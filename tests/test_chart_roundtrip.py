@@ -352,6 +352,30 @@ class TestAxes:
         f = chart.value_axis.tick_labels.font
         assert f.size.pt == 10 and f.name is not None and f.color.type is not None
 
+    def test_value_axis_line_none_wins_over_theme(self, tmp_path):
+        # line "none" removes the value-axis line while the tick labels stay themed,
+        # and the axis c:spPr stays in schema order (before c:txPr).
+        chart = _built_chart(tmp_path, chartType="bar", categories=["A", "B"],
+                             series=[{"name": "s", "values": [1, 2]}],
+                             valueAxis={"line": "none"})
+        val_ax = chart._chartSpace.find(f".//{_C}valAx")
+        lns = val_ax.findall(f"{_C}spPr/{_A}ln")
+        assert len(lns) == 1 and [c.tag for c in lns[0]] == [f"{_A}noFill"]
+        tags = [c.tag for c in val_ax]
+        assert tags.index(f"{_C}spPr") < tags.index(f"{_C}txPr")
+        assert chart.value_axis.tick_labels.font.size.pt == 10
+
+    def test_area_value_axis_keeps_theme_tick_styling(self, tmp_path):
+        cats = ["A", "B", "C"]
+        series = [{"name": "s", "values": [1, 2, 3]}]
+        scaled = _built_chart(tmp_path / "a", chartType="area", categories=cats, series=series,
+                              valueAxis={"max": 5})
+        plain = _built_chart(tmp_path / "b", chartType="area", categories=cats, series=series)
+        sf = scaled.value_axis.tick_labels.font
+        pf = plain.value_axis.tick_labels.font
+        assert (sf.size, sf.name, sf.color.rgb) == (pf.size, pf.name, pf.color.rgb)
+        assert sf.size.pt == 10 and sf.name is not None
+
     def test_radar_value_axis_keeps_theme_tick_styling(self, tmp_path):
         # The chart-radar guide sets valueAxis for the scoring scale; the radial
         # tick labels must still get theme styling (#630).
