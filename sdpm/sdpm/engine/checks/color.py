@@ -21,7 +21,7 @@ from typing import Iterable
 from sdpm.engine.checks.font_size import find_art_direction
 from sdpm.utils.text import parse_styled_text
 
-_ROOT_RE = re.compile(r":root\s*\{(?P<body>.*?)\}", re.DOTALL | re.IGNORECASE)
+_ROOT_OPEN_RE = re.compile(r":root\s*\{", re.IGNORECASE)
 _CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
 # `--name: #RRGGBB;` declarations. `var(--other)` references and other value
 # forms (rgb(), 3-digit hex) are not captured.
@@ -38,8 +38,14 @@ def parse_allowed_colors(art_direction_path: Path) -> set[str]:
 
     text = _CSS_COMMENT_RE.sub("", art_direction_path.read_text(encoding="utf-8"))
     allowed: set[str] = set()
-    for root in _ROOT_RE.finditer(text):
-        allowed.update(m.group(1).upper() for m in _COLOR_TOKEN_RE.finditer(root.group("body")))
+    pos = 0
+    while (opened := _ROOT_OPEN_RE.search(text, pos)) is not None:
+        end = text.find("}", opened.end())
+        if end == -1:
+            break  # unclosed block: no later `}` exists either, so stop instead of rescanning
+        body = text[opened.end():end]
+        allowed.update(m.group(1).upper() for m in _COLOR_TOKEN_RE.finditer(body))
+        pos = end + 1
     return allowed
 
 

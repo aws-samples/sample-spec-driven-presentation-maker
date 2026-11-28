@@ -99,3 +99,13 @@ class TestInlineColors:
     def test_skipped_when_style_has_no_color_tokens(self, tmp_path):
         html = ":root { --fs-body: 16pt; }"
         assert _run(tmp_path, "{{#123456:x}}", html=html) == []
+
+
+def test_unclosed_root_blocks_do_not_make_the_parser_slow(tmp_path):
+    import time
+
+    path = tmp_path / "art-direction.html"
+    path.write_text(":root { --a: #FF9900;\n" * 3000 + "x" * 200_000, encoding="utf-8")
+    start = time.perf_counter()
+    assert parse_allowed_colors(path) == set()
+    assert time.perf_counter() - start < 2
