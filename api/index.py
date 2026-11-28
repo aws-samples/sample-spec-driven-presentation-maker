@@ -1198,16 +1198,25 @@ def get_deck(deck_id: str) -> Dict[str, Any]:
             pass
 
     preview_keys = _list_preview_keys(deck_id)
+    # Speaker notes of a deck built with speakerNotes "markdown" stay with the owner: that
+    # mode keeps the presenter's script out of what an audience receives.
+    share_notes = decision.role == "owner" or _speaker_notes(deck) == "pptx"
     for i, slug in enumerate(slugs):
+        slide_json: Any = None
         if legacy_slides is None:
             # A slug whose slides/{slug}.json is missing or unreadable is not listed.
             try:
                 slide_resp = s3_client.get_object(Bucket=BUCKET_NAME, Key=f"decks/{deck_id}/slides/{slug}.json")
-                json.loads(slide_resp["Body"].read())
+                slide_json = json.loads(slide_resp["Body"].read())
             except Exception:
                 continue
+        else:
+            slide_json = legacy_slides[i]
         slide_preview = _resolve_preview_url(deck_id, slug, preview_keys)
         slide_entry: Dict[str, Any] = {"slug": slug, "previewUrl": slide_preview}
+        notes = slide_json.get("notes") if isinstance(slide_json, dict) else None
+        if share_notes and isinstance(notes, str) and notes.strip():
+            slide_entry["notes"] = notes
         compose_key = latest_compose.get(slug) or latest_compose.get(f"slide_{i + 1}")
         if compose_key:
             slide_entry["composeUrl"] = preview_url(compose_key)

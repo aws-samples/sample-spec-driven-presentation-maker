@@ -108,3 +108,39 @@ def test_get_deck_for_the_owner_keeps_the_session(monkeypatch, index, extra, obj
     result = index.get_deck("d1")
 
     assert result["role"] == "owner" and result["chatSessionId"] == SESSION
+
+
+# --- speaker notes in the slide list ------------------------------------------
+
+_NOTES_OBJECTS = {
+    **_PPTX_OBJECTS,
+    "decks/d1/slides/cover.json": json.dumps({"notes": "Say hello {{bold:first}}"}).encode(),
+}
+
+
+def _notes(result: dict) -> list:
+    return [slide.get("notes") for slide in result["slides"]]
+
+
+def test_get_deck_lists_the_slide_notes_for_the_owner(monkeypatch, index):  # noqa: F811
+    _serve(monkeypatch, index, _record(index, pptxS3Key="pptx/d1/out.pptx"), _NOTES_OBJECTS, OWNER)
+    assert _notes(index.get_deck("d1")) == ["Say hello {{bold:first}}"]
+
+
+def test_get_deck_omits_notes_for_a_slide_without_any(monkeypatch, index):  # noqa: F811
+    _serve(monkeypatch, index, _record(index, pptxS3Key="pptx/d1/out.pptx"), _PPTX_OBJECTS, OWNER)
+    slide = index.get_deck("d1")["slides"][0]
+    assert "notes" not in slide
+
+
+def test_get_deck_viewer_sees_notes_of_a_deck_whose_pptx_carries_them(monkeypatch, index):  # noqa: F811
+    _serve(monkeypatch, index, _record(index, pptxS3Key="pptx/d1/out.pptx"), _NOTES_OBJECTS, VIEWER)
+    assert _notes(index.get_deck("d1")) == ["Say hello {{bold:first}}"]
+
+
+def test_get_deck_viewer_does_not_get_notes_kept_out_of_the_pptx(monkeypatch, index):  # noqa: F811
+    record = _record(index, pptxS3Key="pptx/d1/out.pptx", notesS3Key="pptx/d1/out.notes.md")
+    _serve(monkeypatch, index, record, _NOTES_OBJECTS, VIEWER)
+    assert _notes(index.get_deck("d1")) == [None]
+    _serve(monkeypatch, index, record, _NOTES_OBJECTS, OWNER)
+    assert _notes(index.get_deck("d1")) == ["Say hello {{bold:first}}"]
