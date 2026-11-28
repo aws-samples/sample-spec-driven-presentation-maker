@@ -15,6 +15,15 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **Inline colour token check** (`check_specs`, #135). A colour set inside a text string
+  with `{{#RRGGBB:...}}` (alone, as in `{{bold,#RRGGBB:...}}`, nested, or after a link) is now
+  compared with the `#RRGGBB` custom properties in the `:root` block of the style's
+  `specs/art-direction.html`, case-insensitively. A colour that is not a token is reported as a
+  warning with its location, for example `page02(intro) elements.[0].text:inline`, grouped by
+  colour like the font-size check. The check is skipped when the deck has no
+  `art-direction.html` or the style declares no hex colour token, and it never blocks the build.
+  Colours given as JSON keys (`fill`, `color`) are not covered yet. Local mode and the AWS stack
+  (SdpmRuntime).
 - **Speaker notes destination** (`deck.json` `"speakerNotes"`, #666). `"pptx"` (the
   default, unchanged behaviour) writes each slide's `notes` as speaker notes; `"markdown"`
   leaves them out of the .pptx and writes them to `<output stem>.notes.md` beside it (one
