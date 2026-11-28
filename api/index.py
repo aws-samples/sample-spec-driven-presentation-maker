@@ -1198,9 +1198,9 @@ def get_deck(deck_id: str) -> Dict[str, Any]:
             pass
 
     preview_keys = _list_preview_keys(deck_id)
-    # Speaker notes of a deck built with speakerNotes "markdown" stay with the owner: that
-    # mode keeps the presenter's script out of what an audience receives.
-    share_notes = decision.role == "owner" or _speaker_notes(deck) == "pptx"
+    # Speaker notes stay with the owner: they are often the presenter's private script, and a
+    # deck that is not built yet, or edited since the last build, has them in no download.
+    share_notes = decision.role == "owner"
     for i, slug in enumerate(slugs):
         slide_json: Any = None
         if legacy_slides is None:

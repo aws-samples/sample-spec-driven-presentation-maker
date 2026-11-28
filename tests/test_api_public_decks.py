@@ -133,9 +133,9 @@ def test_get_deck_omits_notes_for_a_slide_without_any(monkeypatch, index):  # no
     assert "notes" not in slide
 
 
-def test_get_deck_viewer_sees_notes_of_a_deck_whose_pptx_carries_them(monkeypatch, index):  # noqa: F811
+def test_get_deck_viewer_gets_no_notes_even_when_the_pptx_carries_them(monkeypatch, index):  # noqa: F811
     _serve(monkeypatch, index, _record(index, pptxS3Key="pptx/d1/out.pptx"), _NOTES_OBJECTS, VIEWER)
-    assert _notes(index.get_deck("d1")) == ["Say hello {{bold:first}}"]
+    assert _notes(index.get_deck("d1")) == [None]
 
 
 def test_get_deck_viewer_does_not_get_notes_kept_out_of_the_pptx(monkeypatch, index):  # noqa: F811
