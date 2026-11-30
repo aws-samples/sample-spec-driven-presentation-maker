@@ -1,12 +1,17 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, screen } from "@testing-library/react"
 import { renderWithIntl } from "@/test/renderWithIntl"
 import type { SlidePreview } from "@/services/deckService"
 
 vi.mock("@/lib/mode", () => ({ IS_LOCAL: false }))
+const { downloadDeckPptx } = vi.hoisted(() => ({ downloadDeckPptx: vi.fn() }))
+vi.mock("@/services/deckService", async (orig) => ({
+  ...(await orig<typeof import("@/services/deckService")>()),
+  downloadDeckPptx,
+}))
 
 const viewMode = { current: "grid" as "grid" | "full" }
 vi.mock("@/hooks/usePreferences", async () => {
@@ -47,7 +52,6 @@ function renderCarousel(props: Partial<React.ComponentProps<typeof SlideCarousel
 
 describe("SlideCarousel — HTML decks", () => {
   beforeEach(() => { viewMode.current = "grid" })
-  afterEach(cleanup)
 
   it("a grid click on slide N opens the player at reveal.js index N-1", () => {
     renderCarousel()
@@ -94,8 +98,52 @@ describe("SlideCarousel — HTML decks", () => {
   })
 })
 
+describe("SlideCarousel — PPTX download (cloud)", () => {
+  beforeEach(() => {
+    viewMode.current = "grid"
+    downloadDeckPptx.mockReset()
+    downloadDeckPptx.mockResolvedValue(undefined)
+  })
+
+  function openMenu(speakerNotes?: "pptx" | "markdown") {
+    renderCarousel({ outputFormat: "pptx", htmlUrl: null, pptxUrl: "https://cdn.example/pptx/d1/b.pptx", idToken: "tok", speakerNotes })
+    fireEvent.keyDown(screen.getByRole("button", { name: "Download PPTX" }), { key: "Enter" })
+    return {
+      withNotes: screen.getByRole("menuitem", { name: "With speaker notes" }),
+      withoutNotes: screen.getByRole("menuitem", { name: "Without speaker notes" }),
+    }
+  }
+
+  it("is a menu, not a link to the URL in the deck detail", () => {
+    renderCarousel({ outputFormat: "pptx", htmlUrl: null, pptxUrl: "https://cdn.example/pptx/d1/b.pptx", idToken: "tok" })
+    expect(document.querySelector("a[href='https://cdn.example/pptx/d1/b.pptx']")).toBeNull()
+  })
+
+  it.each([
+    ["With speaker notes", true],
+    ["Without speaker notes", false],
+  ])("%s downloads through a fresh signed URL", (name, withNotes) => {
+    openMenu("pptx")
+    fireEvent.click(screen.getByRole("menuitem", { name }))
+    expect(downloadDeckPptx).toHaveBeenCalledWith("d1", "tok", { withNotes })
+  })
+
+  it("disables \"with notes\" when the notes were built to Markdown", () => {
+    const items = openMenu("markdown")
+    expect(items.withNotes.getAttribute("aria-disabled")).toBe("true")
+    expect(items.withoutNotes.getAttribute("aria-disabled")).toBeNull()
+    fireEvent.click(items.withNotes)
+    expect(downloadDeckPptx).not.toHaveBeenCalled()
+  })
+
+  it("offers both choices when speakerNotes is not given", () => {
+    const items = openMenu()
+    expect(items.withNotes.getAttribute("aria-disabled")).toBeNull()
+    expect(items.withoutNotes.getAttribute("aria-disabled")).toBeNull()
+  })
+})
+
 describe("SlideCarousel — chat button", () => {
-  afterEach(cleanup)
 
   it("offers to reopen the closed chat sheet and has no button while it is open", () => {
     const onOpenChat = vi.fn()
@@ -113,7 +161,6 @@ describe("SlideCarousel — comment tool", () => {
     viewMode.current = "grid"
     localStorage.clear()
   })
-  afterEach(cleanup)
 
   function renderWithReview(enabled = true, format: "html" | "pptx" = "html") {
     const deckSlides = format === "html" ? slides : slides.map((s) => ({ ...s, previewUrl: `https://bucket.s3.amazonaws.com/d1/${s.slug}.png` }))

@@ -77,13 +77,13 @@ def test_generate_pptx_via_api_facade(mock_storage, monkeypatch):
     assert mock_storage.update_deck.called
 
 
-def test_generate_pptx_export_uploads_notes_beside_the_deck(mock_storage, monkeypatch):
-    """deck.json notesMode "export": the notes file written into the temp workspace is
+def test_generate_pptx_markdown_uploads_notes_beside_the_deck(mock_storage, monkeypatch):
+    """deck.json speakerNotes "markdown": the notes file written into the temp workspace is
     uploaded next to the pptx (same build id), recorded as notesS3Key and returned."""
     import server_utils
     monkeypatch.setattr(server_utils, "schedule_webp_background", MagicMock())
     mock_storage.get_deck_json.return_value = {
-        "template": "", "fonts": {"fullwidth": "", "halfwidth": ""}, "notesMode": "export",
+        "template": "", "fonts": {"fullwidth": "", "halfwidth": ""}, "speakerNotes": "markdown",
     }
     mock_storage.update_deck.return_value = {"pptxS3Key": "pptx/d1/old.pptx", "notesS3Key": "pptx/d1/old.notes.md"}
     mock_storage.presign_url.return_value = "https://signed.example/notes"
@@ -106,13 +106,13 @@ def test_generate_pptx_export_uploads_notes_beside_the_deck(mock_storage, monkey
     assert mock_storage.update_deck.call_args.kwargs["updates"]["notesS3Key"] == notes_keys[0]
     assert result["notesS3Key"] == notes_keys[0]
     assert result["notesUrl"] == "https://signed.example/notes"
-    # Superseded pptx and notes objects are both deleted
+    # Superseded pptx, notes and copy without notes are all deleted
     deleted = {c.kwargs["Key"] for c in mock_storage._s3.delete_object.call_args_list}
-    assert deleted == {"pptx/d1/old.pptx", "pptx/d1/old.notes.md"}
+    assert deleted == {"pptx/d1/old.pptx", "pptx/d1/old.notes.md", "pptx/d1/old.nonotes.pptx"}
 
 
-def test_generate_pptx_keep_clears_notes_key_and_deletes_old_notes(mock_storage, monkeypatch):
-    """A rebuild without "export" clears notesS3Key and removes the old notes object."""
+def test_generate_pptx_pptx_clears_notes_key_and_deletes_old_notes(mock_storage, monkeypatch):
+    """A rebuild with "pptx" (the default) clears notesS3Key and removes the old notes object."""
     import server_utils
     monkeypatch.setattr(server_utils, "schedule_webp_background", MagicMock())
     mock_storage.update_deck.return_value = {"pptxS3Key": "pptx/d1/old.pptx", "notesS3Key": "pptx/d1/old.notes.md"}
@@ -123,7 +123,7 @@ def test_generate_pptx_keep_clears_notes_key_and_deletes_old_notes(mock_storage,
     assert mock_storage.update_deck.call_args.kwargs["updates"]["notesS3Key"] is None
     assert "notesS3Key" not in result and "notesUrl" not in result
     deleted = {c.kwargs["Key"] for c in mock_storage._s3.delete_object.call_args_list}
-    assert "pptx/d1/old.notes.md" in deleted
+    assert deleted == {"pptx/d1/old.pptx", "pptx/d1/old.notes.md", "pptx/d1/old.nonotes.pptx"}
 
 
 def test_generate_pptx_missing_deck(mock_storage):
