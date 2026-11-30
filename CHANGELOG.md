@@ -57,6 +57,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **Charts keep theme styling when `valueAxis` or `categoryAxis` is set.** Setting either
+  no longer drops theme styling of the axis tick labels, axis lines and title. Only a chart
+  read back from a PPTX keeps the styling it came with; JSON written by hand or by an agent
+  (e.g. a radar chart that sets only the scoring scale) now gets the themed tick-label
+  size, colour and font. Local mode and the AWS stack (SdpmRuntime). (#630)
+
 - **Built PPTX decks carry a document title and language.** The PPTX title (`dc:title`)
   came from `deck.json` `title`, or, without one, from the first slide's title placeholder.
   The orchestrator did not write `title`, and a cover drawn with elements keeps no title
