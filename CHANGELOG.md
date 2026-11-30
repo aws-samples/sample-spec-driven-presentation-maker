@@ -79,6 +79,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   as a missing image already was. The asset lookup behind `icons:`/`assets:` references
   refuses `..` segments too, for PPTX and HTML decks alike; such a reference is reported
   like a missing asset.
+- **Video and include paths follow the image path rules.** A video `src` and an include
+  `src` resolve through the same `resolve_deck_path` as images: relative to the deck
+  directory, `~` expanded, no `..` segments. On MCP Remote, image, video and include paths
+  must also resolve inside the deck's build directory (symlinks followed); `icons:` and
+  `assets:` references keep the asset lookup's own `..` rule. MCP Local keeps accepting
+  absolute paths. A path that does not pass is skipped with a warning, and the pre-build
+  include check reports it.
 - **A textbox border keeps its `lineOpacity`** (#667). The textbox builder ignored
   `lineOpacity`, so a translucent border came out fully opaque, and a PPTX → JSON → PPTX
   round trip lost the opacity `pptx_to_json` had read. It now writes the border alpha as

@@ -1,31 +1,60 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""Image utilities: path resolution and image effects."""
+"""Image utilities: deck file path resolution and image effects."""
 from pathlib import Path
 
 from sdpm.knowledge.assets import resolve_asset_path
 from sdpm.utils import xml_safe
+
+# When True, every deck file path (image, video, include) must resolve inside
+# the deck directory. MCP Remote turns it on at startup: its build runs in a
+# per-request working directory, and only files placed there belong to the deck.
+# Local keeps absolute paths: there the agent and the user read local files anyway.
+_confine_to_base_dir = False
+
+
+def confine_paths_to_base_dir(enabled: bool = True) -> None:
+    """Require deck file paths to resolve inside ``base_dir`` (process-wide)."""
+    global _confine_to_base_dir
+    _confine_to_base_dir = enabled
+
+
+def resolve_deck_path(src: str, base_dir: Path | None = None, kind: str = "File") -> Path:
+    """Resolve a file path an element names (image, video, include) to a file.
+
+    ``~`` is expanded; a relative path is taken from ``base_dir`` (the deck
+    directory) when given. ``..`` segments are refused. With
+    :func:`confine_paths_to_base_dir` on, the resolved path (symlinks followed)
+    must also lie inside the resolved ``base_dir``.
+
+    Raises:
+        ValueError: The path does not follow these rules.
+        FileNotFoundError: The file does not exist.
+    """
+    if ".." in Path(src).parts:
+        raise ValueError(f"{kind} path must not contain '..': {src}")
+    path = Path(src).expanduser()
+    if not path.is_absolute() and base_dir is not None:
+        path = Path(base_dir) / path
+    path = path.resolve()
+    if _confine_to_base_dir:
+        if base_dir is None or not path.is_relative_to(Path(base_dir).resolve()):
+            raise ValueError(f"{kind} path must be inside the deck directory: {src}")
+    if not path.exists():
+        raise FileNotFoundError(f"{kind} not found: {src}")
+    return path
 
 
 def resolve_image_path(src: str, theme: str = "light", base_dir: Path | None = None) -> Path:
     """Resolve image source to file path.
 
     ``icons:``/``assets:`` references go to the asset lookup, which refuses
-    ``..`` segments itself. Any other value is a file path (``~`` expanded); a
-    relative one is taken from ``base_dir`` (the deck directory) when given.
-    ``..`` segments are refused here too.
+    ``..`` segments itself. Any other value is a file path, resolved by
+    :func:`resolve_deck_path`.
     """
     if src.startswith("icons:") or src.startswith("assets:"):
         return resolve_asset_path(src, theme)
-    if ".." in Path(src).parts:
-        raise ValueError(f"Image path must not contain '..': {src}")
-    path = Path(src).expanduser()
-    if not path.is_absolute() and base_dir is not None:
-        path = Path(base_dir) / path
-    path = path.resolve()
-    if not path.exists():
-        raise FileNotFoundError(f"Image not found: {src}")
-    return path
+    return resolve_deck_path(src, base_dir, kind="Image")
 
 
 def apply_image_effects(pic_element, elem_def):
