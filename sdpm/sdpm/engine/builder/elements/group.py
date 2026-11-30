@@ -5,6 +5,7 @@ from sdpm.engine.accessibility import write_element_metadata
 from sdpm.engine.builder.constants import ARCH_GROUP_DEFS
 from sdpm.engine.schema.regions import is_comment_element
 from sdpm.utils import xml_safe
+from sdpm.utils.image import resolve_image_path
 
 
 class GroupMixin:
@@ -109,9 +110,7 @@ class GroupMixin:
         new_rids = {}
         for old_rid, rel_path in images_map.items():
             try:
-                img_path = self._base_dir / rel_path
-                if not img_path.exists():
-                    continue
+                img_path = resolve_image_path(rel_path, base_dir=self._base_dir)
                 image_part, rid = slide.part.get_or_add_image_part(str(img_path))
                 new_rids[old_rid] = rid
             except Exception:

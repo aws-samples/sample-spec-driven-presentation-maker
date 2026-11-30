@@ -7,17 +7,26 @@ from sdpm.knowledge.assets import resolve_asset_path
 from sdpm.utils import xml_safe
 
 
-def resolve_image_path(src: str, theme: str = "light") -> Path:
-    """Resolve image source to file path."""
-    if src.startswith("icons:") or src.startswith("assets:"):
+def resolve_image_path(src: str, theme: str = "light", base_dir: Path | None = None) -> Path:
+    """Resolve image source to file path.
+
+    ``icons:``/``assets:`` references go to the asset lookup. Any other value
+    is a file path (``~`` expanded); a relative one is taken from ``base_dir``
+    (the deck directory) when given. ``..`` segments are refused in both forms.
+    """
+    is_asset = src.startswith("icons:") or src.startswith("assets:")
+    ref = src.split(":", 1)[1] if is_asset else src
+    if ".." in Path(ref).parts:
+        raise ValueError(f"Image path must not contain '..': {src}")
+    if is_asset:
         return resolve_asset_path(src, theme)
-    else:
-        path = Path(src).expanduser().resolve()
-        if ".." in Path(src).parts:
-            raise ValueError(f"Path traversal not allowed: {src}")
-        if not path.exists():
-            raise FileNotFoundError(f"Image not found: {src}")
-        return path
+    path = Path(src).expanduser()
+    if not path.is_absolute() and base_dir is not None:
+        path = Path(base_dir) / path
+    path = path.resolve()
+    if not path.exists():
+        raise FileNotFoundError(f"Image not found: {src}")
+    return path
 
 
 def apply_image_effects(pic_element, elem_def):
