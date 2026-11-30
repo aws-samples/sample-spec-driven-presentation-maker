@@ -57,6 +57,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **A textbox border keeps its `lineOpacity`** (#667). The textbox builder ignored
+  `lineOpacity`, so a translucent border came out fully opaque, and a PPTX → JSON → PPTX
+  round trip lost the opacity `pptx_to_json` had read. It now writes the border alpha as
+  shapes do. Local mode and the AWS stack (SdpmRuntime).
+
 - **Charts keep theme styling when `valueAxis` or `categoryAxis` is set.** Setting either
   no longer drops theme styling of the axis tick labels, axis lines and title. Only a chart
   read back from a PPTX keeps the styling it came with; JSON written by hand or by an agent
