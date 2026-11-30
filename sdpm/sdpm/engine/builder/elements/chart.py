@@ -7,6 +7,62 @@ from pptx.util import Pt
 from sdpm.engine.schema.chart import restores_chart_xml
 from sdpm.utils import xml_safe
 
+# OOXML child elements that follow c:spPr / c:majorGridlines in each parent type.
+_AXIS_AFTER_SPPR = (
+    "c:txPr",
+    "c:crossAx",
+    "c:crosses",
+    "c:crossesAt",
+    "c:auto",
+    "c:lblAlgn",
+    "c:lblOffset",
+    "c:tickLblSkip",
+    "c:tickMarkSkip",
+    "c:noMultiLvlLbl",
+    "c:crossBetween",
+    "c:majorUnit",
+    "c:minorUnit",
+    "c:dispUnits",
+    "c:extLst",
+)
+_AXIS_AFTER_MAJOR_GRIDLINES = (
+    "c:minorGridlines",
+    "c:title",
+    "c:numFmt",
+    "c:majorTickMark",
+    "c:minorTickMark",
+    "c:tickLblPos",
+    "c:spPr",
+    *_AXIS_AFTER_SPPR,
+)
+_CHARTSPACE_AFTER_SPPR = (
+    "c:txPr",
+    "c:externalData",
+    "c:printSettings",
+    "c:userShapes",
+    "c:extLst",
+)
+_PLOTAREA_AFTER_SPPR = ("c:extLst",)
+
+
+def _insert_in_order(parent, tag_name: str, before_tags: tuple[str, ...]):
+    """Return existing child `tag_name`, or insert a new one before the first tag in `before_tags`."""
+    from lxml import etree
+    from pptx.oxml.ns import qn
+
+    tag = qn(tag_name)
+    existing = parent.find(tag)
+    if existing is not None:
+        return existing
+    el = etree.Element(tag)
+    before = {qn(t) for t in before_tags}
+    for idx, child in enumerate(parent):
+        if child.tag in before:
+            parent.insert(idx, el)
+            return el
+    parent.append(el)
+    return el
+
 
 class ChartMixin:
     """Mixin providing chart element methods."""
@@ -65,6 +121,8 @@ class ChartMixin:
             ("pie", False, False): XL_CHART_TYPE.PIE,
             ("donut", False, False): XL_CHART_TYPE.DOUGHNUT,
             ("radar", False, False): XL_CHART_TYPE.RADAR_MARKERS if markers else XL_CHART_TYPE.RADAR,
+            ("area", False, False): XL_CHART_TYPE.AREA,
+            ("area", True, False): XL_CHART_TYPE.AREA_STACKED,
         }
         xl_type = type_map.get((chart_type, stacked, horizontal))
         if xl_type is None:
@@ -158,32 +216,35 @@ class ChartMixin:
             title_fc = elem.get("titleFontColor")
             if title_fc:
                 tf.paragraphs[0].font.color.rgb = RGBColor.from_string(title_fc.lstrip("#"))
-            elif not elem.get("valueAxis"):
+            elif elem.get("_chartFontSize") is None:
                 tf.paragraphs[0].font.color.rgb = text_color
             tf.paragraphs[0].font.name = self.fonts["halfwidth"]
     
         # Transparent background (chartSpace + plotArea)
         for target in [chart._chartSpace]:
-            sp_pr = target.find(qn('c:spPr'))
-            if sp_pr is None:
-                sp_pr = etree.SubElement(target, qn('c:spPr'))
+            sp_pr = _insert_in_order(target, 'c:spPr', _CHARTSPACE_AFTER_SPPR)
             for child in list(sp_pr):
                 sp_pr.remove(child)
             etree.SubElement(sp_pr, qn('a:noFill'))
     
         plot_area = chart._chartSpace.find(f'.//{qn("c:plotArea")}')
         if plot_area is not None:
-            pa_sp_pr = plot_area.find(qn('c:spPr'))
-            if pa_sp_pr is None:
-                pa_sp_pr = etree.SubElement(plot_area, qn('c:spPr'))
+            pa_sp_pr = _insert_in_order(plot_area, 'c:spPr', _PLOTAREA_AFTER_SPPR)
             for child in list(pa_sp_pr):
                 pa_sp_pr.remove(child)
             etree.SubElement(pa_sp_pr, qn('a:noFill'))
     
-        # --- Axis & gridline styling (bar/line only) ---
+        # --- Axis & gridline styling (bar/line/area/radar: every chart with axes) ---
         if chart_type not in ("pie", "donut"):
             val_axis_def = elem.get("valueAxis", {})
             cat_axis_def = elem.get("categoryAxis", {})
+            # A chart extracted from a PPTX carries its own tick-label font size
+            # in ``_chartFontSize``; such a chart keeps the styling it came with.
+            # Everything else (fresh JSON, agent JSON that only sets the scale, a
+            # ``--minimal`` round trip that drops the ``_`` keys) gets theme styling,
+            # regardless of whether ``valueAxis``/``categoryAxis`` are present.
+            chart_font_sz = elem.get("_chartFontSize")
+            theme_axis_style = chart_font_sz is None
             
             # Value axis scaling
             if val_axis_def.get("min") is not None:
@@ -201,9 +262,7 @@ class ChartMixin:
                     for gl in val_axis_el.findall(qn('c:majorGridlines')):
                         val_axis_el.remove(gl)
             elif val_axis_el is not None:
-                major_gl = val_axis_el.find(qn('c:majorGridlines'))
-                if major_gl is None:
-                    major_gl = etree.SubElement(val_axis_el, qn('c:majorGridlines'))
+                major_gl = _insert_in_order(val_axis_el, 'c:majorGridlines', _AXIS_AFTER_MAJOR_GRIDLINES)
                 gl_sp_pr = major_gl.find(qn('c:spPr'))
                 if gl_sp_pr is None:
                     gl_sp_pr = etree.SubElement(major_gl, qn('c:spPr'))
@@ -217,15 +276,13 @@ class ChartMixin:
                 prstDash = etree.SubElement(ln, qn('a:prstDash'))
                 prstDash.set('val', gridline_dash)
     
-            # Axis lines: subtle solid (skip for roundtrip)
-            if not val_axis_def and not cat_axis_def:
+            # Axis lines: subtle solid (kept from the extracted XML for a round trip)
+            if theme_axis_style:
                 for ax_tag in ['c:valAx', 'c:catAx']:
                     ax_el = chart._chartSpace.find(f'.//{qn(ax_tag)}')
                     if ax_el is None:
                         continue
-                    ax_sp_pr = ax_el.find(qn('c:spPr'))
-                    if ax_sp_pr is None:
-                        ax_sp_pr = etree.SubElement(ax_el, qn('c:spPr'))
+                    ax_sp_pr = _insert_in_order(ax_el, 'c:spPr', _AXIS_AFTER_SPPR)
                     for old_ln in ax_sp_pr.findall(qn('a:ln')):
                         ax_sp_pr.remove(old_ln)
                     ln = etree.SubElement(ax_sp_pr, qn('a:ln'))
@@ -233,22 +290,18 @@ class ChartMixin:
                     solid = etree.SubElement(ln, qn('a:solidFill'))
                     srgb = etree.SubElement(solid, qn('a:srgbClr'))
                     srgb.set('val', axis_line_color)
-            else:
-                # Roundtrip: apply axis line settings
-                if val_axis_def.get("line") == "none":
-                    ax_el = chart._chartSpace.find(f'.//{qn("c:valAx")}')
-                    if ax_el is not None:
-                        ax_sp_pr = ax_el.find(qn('c:spPr'))
-                        if ax_sp_pr is None:
-                            ax_sp_pr = etree.SubElement(ax_el, qn('c:spPr'))
-                        for old_ln in ax_sp_pr.findall(qn('a:ln')):
-                            ax_sp_pr.remove(old_ln)
-                        ln = etree.SubElement(ax_sp_pr, qn('a:ln'))
-                        etree.SubElement(ln, qn('a:noFill'))
-    
-            # Tick labels: brand font, muted color (skip if roundtrip with axis defs)
-            chart_font_sz = elem.get("_chartFontSize")
-            if not val_axis_def and not cat_axis_def:
+            # Explicit "no value-axis line" always wins (independent of theming)
+            if val_axis_def.get("line") == "none":
+                ax_el = chart._chartSpace.find(f'.//{qn("c:valAx")}')
+                if ax_el is not None:
+                    ax_sp_pr = _insert_in_order(ax_el, 'c:spPr', _AXIS_AFTER_SPPR)
+                    for old_ln in ax_sp_pr.findall(qn('a:ln')):
+                        ax_sp_pr.remove(old_ln)
+                    ln = etree.SubElement(ax_sp_pr, qn('a:ln'))
+                    etree.SubElement(ln, qn('a:noFill'))
+
+            # Tick labels: brand font, muted color (kept from extracted XML for a round trip)
+            if theme_axis_style:
                 for axis in [chart.value_axis, chart.category_axis]:
                     axis.has_title = False
                     axis.tick_labels.font.size = Pt(tick_font_size)
@@ -382,9 +435,8 @@ class ChartMixin:
         if show_data_labels:
             plot.has_data_labels = True
             dl = plot.data_labels
-            val_axis_def = elem.get("valueAxis", {})
-            cat_axis_def = elem.get("categoryAxis", {})
-            if not val_axis_def and not cat_axis_def:
+            chart_font_sz = elem.get("_chartFontSize")
+            if chart_font_sz is None:
                 dl.font.size = Pt(style_font_size or 10)
                 dl.font.color.rgb = text_color
                 dl.font.name = self.fonts["halfwidth"]

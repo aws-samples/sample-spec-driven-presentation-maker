@@ -91,6 +91,23 @@ class TestChartTypes:
         assert chart._chartSpace.find(f".//{_C}radarChart") is not None
         assert chart._chartSpace.find(f".//{_C}barChart") is None
 
+    @pytest.mark.parametrize("stacked", [False, True])
+    def test_area_variants(self, tmp_path, stacked):
+        ch = _one_chart(tmp_path, chartType="area", stacked=stacked,
+                        categories=["Jan", "Feb", "Mar"], series=TWO_SERIES)
+        assert ch["chartType"] == "area"
+        assert ch.get("stacked", False) is stacked
+        assert ch["categories"] == ["Jan", "Feb", "Mar"]
+        assert [s["name"] for s in ch["series"]] == ["p50", "p99"]
+        assert [s["values"] for s in ch["series"]] == [[12, 45, 89], [34, 120, 250]]
+        assert "_chartRebuildable" not in ch
+
+    def test_area_builds_an_area_chart(self, tmp_path):
+        chart = _built_chart(tmp_path, chartType="area", categories=["A", "B"],
+                             series=[{"name": "s", "values": [1, 2]}])
+        assert chart._chartSpace.find(f".//{_C}areaChart") is not None
+        assert chart._chartSpace.find(f".//{_C}barChart") is None
+
     def test_pie(self, tmp_path):
         ch = _one_chart(tmp_path, chartType="pie", categories=["A", "B", "C"],
                         series=[{"name": "share", "values": [20, 30, 50]}])
@@ -143,6 +160,11 @@ class TestColors:
     def test_radar_series_colors(self, tmp_path):
         ch = _one_chart(tmp_path, chartType="radar", categories=["A", "B", "C"], series=TWO_SERIES)
         assert ch["chartType"] == "radar"
+        assert [s["color"] for s in ch["series"]] == ["#FF9900", "#41B3FF"]
+
+    def test_area_series_colors(self, tmp_path):
+        ch = _one_chart(tmp_path, chartType="area", categories=["A", "B", "C"], series=TWO_SERIES)
+        assert ch["chartType"] == "area"
         assert [s["color"] for s in ch["series"]] == ["#FF9900", "#41B3FF"]
 
     def test_default_colors_are_distinct_theme_colors(self, tmp_path):
@@ -294,6 +316,79 @@ class TestAxes:
                              valueAxis={"max": 5}, dataLabels=True, _chartFontSize=1400)
         assert chart.value_axis.tick_labels.font.size.pt == 14
         assert chart.plots[0].data_labels.font.size.pt == 14
+
+    def test_value_axis_scale_keeps_theme_tick_styling(self, tmp_path):
+        # Regression (#630): setting only the scale must not drop theme tick styling.
+        scaled = _built_chart(tmp_path / "a", chartType="bar", categories=["A", "B"],
+                              series=[{"name": "s", "values": [1, 2]}],
+                              valueAxis={"min": 0, "max": 5, "majorUnit": 1})
+        plain = _built_chart(tmp_path / "b", chartType="bar", categories=["A", "B"],
+                             series=[{"name": "s", "values": [1, 2]}])
+        sf = scaled.value_axis.tick_labels.font
+        pf = plain.value_axis.tick_labels.font
+        assert sf.size == pf.size
+        assert sf.name == pf.name
+        assert sf.color.type == pf.color.type
+        assert sf.color.rgb == pf.color.rgb
+        # Theme styling, not the python-pptx default (unset).
+        assert sf.size.pt == 10 and sf.name is not None
+
+    def test_value_axis_scale_keeps_theme_axis_line(self, tmp_path):
+        # The subtle axis line is applied even when only the scale is set.
+        chart = _built_chart(tmp_path, chartType="bar", categories=["A", "B"],
+                             series=[{"name": "s", "values": [1, 2]}], valueAxis={"max": 5})
+        ln = chart._chartSpace.find(f".//{_C}valAx/{_C}spPr/{_A}ln")
+        assert ln is not None and ln.find(f"{_A}solidFill/{_A}srgbClr") is not None
+
+    def test_minimal_round_trip_stays_themed(self, tmp_path):
+        # A --minimal round trip drops the _ keys (incl. _chartFontSize); the
+        # rebuilt chart must look like fresh JSON, not a styling-preserved import.
+        first = _one_chart(tmp_path / "a", chartType="bar", categories=["A", "B"],
+                           series=[{"name": "s", "values": [1, 2]}],
+                           valueAxis={"min": 0, "max": 5, "majorUnit": 1})
+        [stripped] = minimize([{k: v for k, v in first.items()}])
+        chart = _built_chart(tmp_path / "b", **{k: v for k, v in stripped.items() if k != "type"})
+        assert "_chartFontSize" not in stripped
+        f = chart.value_axis.tick_labels.font
+        assert f.size.pt == 10 and f.name is not None and f.color.type is not None
+
+    def test_value_axis_line_none_wins_over_theme(self, tmp_path):
+        # line "none" removes the value-axis line while the tick labels stay themed,
+        # and the axis c:spPr stays in schema order (before c:txPr).
+        chart = _built_chart(tmp_path, chartType="bar", categories=["A", "B"],
+                             series=[{"name": "s", "values": [1, 2]}],
+                             valueAxis={"line": "none"})
+        val_ax = chart._chartSpace.find(f".//{_C}valAx")
+        lns = val_ax.findall(f"{_C}spPr/{_A}ln")
+        assert len(lns) == 1 and [c.tag for c in lns[0]] == [f"{_A}noFill"]
+        tags = [c.tag for c in val_ax]
+        assert tags.index(f"{_C}spPr") < tags.index(f"{_C}txPr")
+        assert chart.value_axis.tick_labels.font.size.pt == 10
+
+    def test_area_value_axis_keeps_theme_tick_styling(self, tmp_path):
+        cats = ["A", "B", "C"]
+        series = [{"name": "s", "values": [1, 2, 3]}]
+        scaled = _built_chart(tmp_path / "a", chartType="area", categories=cats, series=series,
+                              valueAxis={"max": 5})
+        plain = _built_chart(tmp_path / "b", chartType="area", categories=cats, series=series)
+        sf = scaled.value_axis.tick_labels.font
+        pf = plain.value_axis.tick_labels.font
+        assert (sf.size, sf.name, sf.color.rgb) == (pf.size, pf.name, pf.color.rgb)
+        assert sf.size.pt == 10 and sf.name is not None
+
+    def test_radar_value_axis_keeps_theme_tick_styling(self, tmp_path):
+        # The chart-radar guide sets valueAxis for the scoring scale; the radial
+        # tick labels must still get theme styling (#630).
+        cats = ["A", "B", "C"]
+        series = [{"name": "s", "values": [1, 2, 3]}]
+        scaled = _built_chart(tmp_path / "a", chartType="radar", categories=cats, series=series,
+                              valueAxis={"min": 0, "max": 5, "majorUnit": 1})
+        plain = _built_chart(tmp_path / "b", chartType="radar", categories=cats, series=series)
+        sf = scaled.value_axis.tick_labels.font
+        pf = plain.value_axis.tick_labels.font
+        assert scaled._chartSpace.find(f".//{_C}radarChart") is not None
+        assert (sf.size, sf.name, sf.color.rgb) == (pf.size, pf.name, pf.color.rgb)
+        assert sf.size.pt == 10 and sf.name is not None
 
 
 class TestBarAndLineStyle:
@@ -459,6 +554,20 @@ class TestRebuildFromExtracted:
         [frame] = [s for s in Presentation(str(tmp_path / "b" / "out.pptx")).slides[0].shapes if s.has_chart]
         assert frame.chart._chartSpace.find(f".//{_C}ser/{_C}spPr/{_A}ln") is None
 
+    def test_edited_area_is_built_from_json(self, tmp_path):
+        (tmp_path / "a").mkdir()
+        source = _foreign_chart_pptx(tmp_path / "a" / "in.pptx", "area")
+        [ch] = _charts(pptx_to_json(source, tmp_path / "a" / "x")["slides"][-1])
+        assert ch["chartType"] == "area"
+        assert "_chartRebuildable" not in ch
+        ch["series"][0]["values"] = [5, 6]
+        deck = _make_deck(tmp_path / "b", [ch])
+        result = generate(deck, output_path=tmp_path / "b" / "out.pptx")
+        assert "errors" not in result
+        assert _plot_tags(tmp_path / "b" / "out.pptx") == ["areaChart"]
+        [again] = _charts(pptx_to_json(tmp_path / "b" / "out.pptx", tmp_path / "c")["slides"][-1])
+        assert again["series"][0]["values"] == [5, 6]
+
 
 _USER_SHAPES = ('<c:userShapes xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" '
                 'xmlns:cdr="http://schemas.openxmlformats.org/drawingml/2006/chartDrawing"/>')
@@ -504,7 +613,7 @@ def _foreign_chart_pptx(path: Path, kind: str) -> Path:
 
 
 class TestChartsTheJsonCannotDescribe:
-    """A chart read back as a type chartType does not have (area, 100% stacked, combo)
+    """A chart read back as a type chartType does not have (100% stacked, combo)
     keeps its ``_chartXml`` when edited, instead of turning into a bar chart."""
 
     def _extract(self, tmp_path: Path, kind: str) -> tuple[dict, list[str]]:
@@ -519,7 +628,7 @@ class TestChartsTheJsonCannotDescribe:
         result = generate(deck, output_path=tmp_path / "out.pptx")
         return result, _plot_tags(tmp_path / "out.pptx")
 
-    @pytest.mark.parametrize("kind", ["area", "stacked100", "combo"])
+    @pytest.mark.parametrize("kind", ["stacked100", "combo"])
     def test_edited_chart_keeps_its_type(self, tmp_path, kind):
         ch, original = self._extract(tmp_path / "a", kind)
         assert ch["_chartRebuildable"] is False
@@ -530,13 +639,13 @@ class TestChartsTheJsonCannotDescribe:
         assert "chart-edit-ignored" in rules
 
     def test_unedited_chart_has_no_diagnostic(self, tmp_path):
-        ch, original = self._extract(tmp_path / "a", "area")
+        ch, original = self._extract(tmp_path / "a", "stacked100")
         result, plots = self._build(tmp_path / "b", ch)
         assert plots == original
         assert "errors" not in result
 
     def test_without_chart_xml_it_is_built_from_json(self, tmp_path):
-        ch, _ = self._extract(tmp_path / "a", "area")
+        ch, _ = self._extract(tmp_path / "a", "stacked100")
         ch["series"][0]["values"] = [5, 6]
         del ch["_chartXml"]
         result, plots = self._build(tmp_path / "b", ch)
@@ -609,3 +718,39 @@ def test_extracted_chart_is_json_serialisable(tmp_path):
     json.dumps(ch)
     out = pptx_to_json(tmp_path / "out.pptx", tmp_path / "again")
     assert _charts(out["slides"][0])[0]["holeSize"] == 50
+
+
+@pytest.mark.parametrize("chart_type", ["bar", "line", "radar"])
+@pytest.mark.parametrize("extra", [{}, {"valueAxis": {"line": "none"}}])
+def test_axis_sppr_follows_ooxml_schema_order(tmp_path, chart_type, extra):
+    chart = _built_chart(
+        tmp_path,
+        chartType=chart_type,
+        categories=["A", "B", "C"],
+        series=[{"name": "s", "values": [1, 2, 3]}],
+        **extra,
+    )
+    cs = chart._chartSpace
+    cs_tags = [child.tag for child in cs]
+    assert f"{_C}spPr" in cs_tags
+    for later in (f"{_C}txPr", f"{_C}externalData", f"{_C}printSettings", f"{_C}userShapes", f"{_C}extLst"):
+        if later in cs_tags:
+            assert cs_tags.index(f"{_C}spPr") < cs_tags.index(later)
+
+    ax_tags = ["valAx"] if extra else ["valAx", "catAx"]
+    for ax_name in ax_tags:
+        ax = cs.find(f".//{_C}{ax_name}")
+        assert ax is not None
+        tags = [child.tag for child in ax]
+        assert f"{_C}spPr" in tags
+        sppr_idx = tags.index(f"{_C}spPr")
+        if f"{_C}tickLblPos" in tags:
+            assert tags.index(f"{_C}tickLblPos") < sppr_idx
+        for later in (f"{_C}txPr", f"{_C}crossAx", f"{_C}crosses", f"{_C}crossBetween"):
+            if later in tags:
+                assert sppr_idx < tags.index(later)
+        if f"{_C}majorGridlines" in tags:
+            gl_idx = tags.index(f"{_C}majorGridlines")
+            for later in (f"{_C}numFmt", f"{_C}tickLblPos", f"{_C}spPr", f"{_C}txPr", f"{_C}crossAx"):
+                if later in tags:
+                    assert gl_idx < tags.index(later)
