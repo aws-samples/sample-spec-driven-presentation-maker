@@ -61,6 +61,9 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **Lint knows the `cylinder` and `math_not_equal` shapes.** The builder already drew them,
+  but lint warned `shape-unknown-name` and the slide-json-elements guide did not list them.
+  A test now fails when lint's or the guide's shape list drifts from the builder's.
 - **A textbox border keeps its `lineOpacity`** (#667). The textbox builder ignored
   `lineOpacity`, so a translucent border came out fully opaque, and a PPTX → JSON → PPTX
   round trip lost the opacity `pptx_to_json` had read. It now writes the border alpha as
