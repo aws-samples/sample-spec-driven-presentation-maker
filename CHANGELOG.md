@@ -15,15 +15,64 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **Speaker notes destination** (`deck.json` `"speakerNotes"`, #666). `"pptx"` (the
+  default, unchanged behaviour) writes each slide's `notes` as speaker notes; `"markdown"`
+  leaves them out of the .pptx and writes them to `<output stem>.notes.md` beside it (one
+  `## pageNN — title` section per slide, `{{...}}` styling removed), returned as `notes_path`
+  by `generate_pptx`. A deck handed to an audience no longer carries the presenter's script,
+  which imported slides often bring along in their original notes. The slide files keep their
+  `notes`, so composing is unchanged; an invalid value is a `check_specs` error and stops the
+  build. Partial builds (`iso.pptx`) write no notes file; a full `"pptx"` build deletes a
+  notes file left by an earlier `"markdown"` build. PPTX decks only. On the AWS stack the
+  remote `generate_pptx` uploads the notes beside the deck (`pptx/<deckId>/<build>.notes.md`,
+  deck record `notesS3Key`) and returns `notesS3Key` and a signed `notesUrl`; the rebuild
+  after `run_python` uploads them and updates `notesS3Key` the same way.
+- **Download PPTX with or without speaker notes** (Web UI, both modes). The deck list "⋯"
+  menu has two download items, with speaker notes and without speaker notes; on the AWS
+  stack the deck view's PPTX button opens a menu with the same two choices (the local
+  "Open PPTX" button is unchanged). "With speaker notes" is unavailable for a deck built with `speakerNotes: "markdown"`,
+  whose stored .pptx holds no notes. The copy without notes is made from the stored .pptx
+  without a rebuild (`sdpm.engine.notes.strip_speaker_notes`): `GET /decks/{id}/pptx?notes=without`
+  on the AWS stack, which keeps it beside the build as `pptx/<deckId>/<build>.nonotes.pptx`
+  for later downloads, and `GET /api/decks/{id}/pptx?notes=without` locally. Deck list items
+  and the deck detail carry `speakerNotes` (`"pptx"` | `"markdown"`) for the stored .pptx.
+- **`deck-json-spec` guide.** Every `deck.json` field of PPTX and HTML decks in one list:
+  required or optional, default, who writes it and which format it affects.
+  `start_presentation` returns it as `static.deck_spec`, and the AWS stack's agent puts it in
+  the orchestrator's system prompt; `slide-json-spec` and `slide-html-spec` point to it.
 - **Area charts** (`chartType: "area"`, #620). An area chart takes the same categories and
   series as a bar chart; `stacked: true` stacks the areas, and series `color`, `valueAxis`,
   `categoryAxis`, `style`, `legend` and `dataLabels` work as for `bar`. `pptx_to_json`
   reads an area or stacked area chart back as `area`, so an edited one is rebuilt from its
   JSON; a 100% stacked area chart still keeps its `_chartXml`. New `chart-area` guide.
   Local mode and the AWS stack (SdpmRuntime).
+- **Context size report** (#679). `scripts/context_size.py` measures the text each session
+  puts in front of the model: server instructions, tool definitions, prompts, `start_*`
+  payloads, guides, bundled styles, the agent system prompts and the text the agent inserts,
+  and client wiring text, per item and per role bundle (at start, and with the guides the role
+  names), in chars, bytes and approximate tokens (tiktoken `o200k_base`). Contributor files
+  (AGENTS.md, steering) get a table of their own, and the report lists what it does not
+  measure. CI writes the table, with +/- against the base commit, to the `python` job
+  summary. Report only; nothing fails on size. Development only.
 
 ### Fixed
 
+- **Charts keep theme styling when `valueAxis` or `categoryAxis` is set.** Setting either
+  no longer drops theme styling of the axis tick labels, axis lines and title. Only a chart
+  read back from a PPTX keeps the styling it came with; JSON written by hand or by an agent
+  (e.g. a radar chart that sets only the scoring scale) now gets the themed tick-label
+  size, colour and font. Local mode and the AWS stack (SdpmRuntime). (#630)
+
+- **Built PPTX decks carry a document title and language.** The PPTX title (`dc:title`)
+  came from `deck.json` `title`, or, without one, from the first slide's title placeholder.
+  The orchestrator did not write `title`, and a cover drawn with elements keeps no title
+  placeholder, so many decks had no document title. The orchestrator now writes `title`
+  (as the cover states it) and `language` into `deck.json` with the outline, and
+  `check_specs` warns when a PPTX deck has no `title` (a warning; it does not stop the
+  build). Translation now translates `title` along with the slides (`translate_extract.py`
+  puts it in the dictionary, `translate_apply.py` writes it back) and sets the variant's
+  `language` to `--target-lang`. Existing decks are unchanged until their `deck.json` gets a
+  `title`. Local mode and the AWS stack (SdpmRuntime, SdpmData).
 - **Moving between Decks, Styles and Templates no longer flashes the screen.** The rail and
   the logo were plain links, so every move reloaded the page: the whole screen was drawn
   again, the text showed in English for a moment before the chosen language, and the Cloud
@@ -88,6 +137,14 @@ bundle. Charts gain a radar type, and `deploy.sh` checks who owns its source buc
   dark/light colour scheme), `icon.svg` and the PWA icons, which were blank squares before.
   The Claude Desktop bundle (`sdpm.mcpb`) now carries it as its icon. Web UI
   (`deploy_webui.sh`) and the next release's bundle.
+
+### Removed
+
+- **Dead layout routing code.** The `_spread_overlapping_bends` pass and the bend-spreading
+  helpers only it used (`_resolve_crossing_search`, `_separate_close_bends`,
+  `_align_same_source_bends`, `_separate_close_horizontal_segments`, `_apply_bend_shift_*`,
+  `_update_bend_x`, `_min_bend_separation`, `_find_first_crossing`) are gone from
+  `sdpm.engine.layout`. Nothing called them, so generated layouts are unchanged.
 
 ### Security
 
@@ -179,6 +236,10 @@ its data directories, and XML from outside the repository goes through one expli
 
 ### Added
 
+- **Font-size token check covers inline directives.** `{{22pt:text}}`, `{{bold,18pt:text}}` and
+  `{{24pt,link:URL:text}}` are now checked against the style's `--fs-*` tokens like `fontSize`
+  fields, nested ones like `{{bold:{{22pt:text}}}}` included, and reported with an `:inline`
+  location (part of #135).
 - **A writing guide for Japanese decks (`writing-ja`).** For a Japanese deck the
   orchestrator reads it before writing the outline, and composers read it before writing any
   slide text in every pass, in both PPTX and HTML. It says how headlines, bullets, diagram labels and speaker notes are
