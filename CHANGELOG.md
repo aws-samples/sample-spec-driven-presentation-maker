@@ -57,6 +57,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **Charts keep theme styling when `valueAxis` or `categoryAxis` is set.** Setting either
+  no longer drops theme styling of the axis tick labels, axis lines and title. Only a chart
+  read back from a PPTX keeps the styling it came with; JSON written by hand or by an agent
+  (e.g. a radar chart that sets only the scoring scale) now gets the themed tick-label
+  size, colour and font. Local mode and the AWS stack (SdpmRuntime). (#630)
+
 - **Built PPTX decks carry a document title and language.** The PPTX title (`dc:title`)
   came from `deck.json` `title`, or, without one, from the first slide's title placeholder.
   The orchestrator did not write `title`, and a cover drawn with elements keeps no title
@@ -77,6 +83,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   background styling (`c:spPr`, `c:majorGridlines`) was appended as the last child of its
   axis, plot area or chart space, out of schema order. PowerPoint accepts that, but strict
   readers and validators can reject the file. It is now inserted at its schema position.
+  Local mode and the AWS stack (SdpmRuntime).
+- **Bar chart gap width and overlap follow the OOXML schema order** (#665). A bar chart's
+  `c:gapWidth` and `c:overlap` were appended after its axis IDs, out of schema order, for
+  clustered and stacked bars. PowerPoint accepts that, but strict readers and validators can
+  reject the file. They are now inserted before the axis IDs; their values are unchanged.
   Local mode and the AWS stack (SdpmRuntime).
 - **A shape's `paragraphs` take the documented `list` key** (#586). `list: {"type": "disc"}`
   was ignored on shapes, so the paragraph had no bullet; it now makes a bullet, and a
@@ -126,6 +137,14 @@ bundle. Charts gain a radar type, and `deploy.sh` checks who owns its source buc
   dark/light colour scheme), `icon.svg` and the PWA icons, which were blank squares before.
   The Claude Desktop bundle (`sdpm.mcpb`) now carries it as its icon. Web UI
   (`deploy_webui.sh`) and the next release's bundle.
+
+### Removed
+
+- **Dead layout routing code.** The `_spread_overlapping_bends` pass and the bend-spreading
+  helpers only it used (`_resolve_crossing_search`, `_separate_close_bends`,
+  `_align_same_source_bends`, `_separate_close_horizontal_segments`, `_apply_bend_shift_*`,
+  `_update_bend_x`, `_min_bend_separation`, `_find_first_crossing`) are gone from
+  `sdpm.engine.layout`. Nothing called them, so generated layouts are unchanged.
 
 ### Security
 
