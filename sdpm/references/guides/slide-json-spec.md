@@ -82,30 +82,25 @@ A slide has two layers:
 
 Write `notes` before `elements`. You cannot build the implementation without knowing what the slide says.
 
-### How to write notes
+`notes` is a plain string: `{{attr:...}}` styling is stripped for the presenter, and a
+hyperlink keeps its text and its URL. Where the build puts it — inside the .pptx or beside
+the deck — is a `deck.json` field (`deck-json-spec`). **How to write it** is the
+`speaker-notes` guide: `read_guides(["speaker-notes"])`.
 
-Notes are speaker notes (presentation script). Write as words spoken to the audience:
-- Use conversational language that can actually be spoken aloud
-- Include questions and calls to the audience
-- Write as a script addressed to the audience, not as slide composition instructions
-- When slide content has references (official docs, blog posts, papers, etc.), list URLs at the end of notes after a `---` separator
+## Where a line breaks
 
-```
-❌ Meta-instruction: "Introduce the 6 main components of AgentCore.
-   Runtime, Gateway, Memory, Identity, Observability, Built-in Tools.
-   Emphasize that it's framework-agnostic and model-agnostic,
-   working with existing tools and frameworks as-is."
+The build sets a run's language to `ja-JP` when the line contains CJK characters, because
+PowerPoint's East-Asian line breaking — kinsoku, trailing-punctuation compression — keys off
+the run language. So a Japanese line does not wrap mid-sentence and you do not arrange that
+yourself. What you decide is how much goes in a line and where your own breaks go.
 
-✅ Presentation script: "Let's look inside AgentCore. There are six
-   major components. I'll name them one by one, but don't worry about
-   memorizing all of them. The key point is that none of these are
-   tied to a specific framework or model. You can plug them right
-   into the tools you're already using."
-
-✅ With references: "...You can plug them right into the tools you're already using.
-   ---
-   https://docs.aws.amazon.com/bedrock/latest/userguide/agentcore.html"
-```
+- `\n` in a text value is an explicit break. The automatic wrap can fall inside a word; a
+  long Latin word is never broken, so one in a narrow box leaves the line ends ragged.
+- A break you typed is tied to the font size and the box width it was typed for. Change
+  either and it lands somewhere else, so measure a slide you have broken by hand
+  (`measure_slides`) and read where the lines actually end.
+- `autoWidth: true` turns wrapping off entirely: the box grows instead. `wrap: "none"` does
+  the same for a textbox.
 
 ## Slide Layouts
 

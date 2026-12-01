@@ -59,6 +59,11 @@ the project's shared vocabulary for look, and `list_guides("orchestrator")` show
 the user's own guides in their own block first — read any whose description says it applies to the
 deck you are building.
 
+**Where a guide of the user's own disagrees with a bundled one about wording, structure or
+look, follow theirs.** That is what a guide of their own is for. It does not override the
+slide format — a field, a structure, a limit the build enforces — or `verify`'s checks:
+those are not preferences, and no guide makes an invalid slide valid.
+
 ## Delegation
 
 Spawn composers with your environment's sub-agent mechanism, one per dispatch. Any

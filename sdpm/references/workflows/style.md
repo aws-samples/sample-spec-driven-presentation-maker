@@ -209,6 +209,11 @@ The demo slides are read as coordinates, so the format is constrained:
 
 ## Working procedure
 
+**Where a guide of the user's own disagrees with a bundled one about wording, structure or
+look, follow theirs.** That is what a guide of their own is for. It does not override the
+slide format — a field, a structure, a limit the build enforces — or `verify`'s checks:
+those are not preferences, and no guide makes an invalid slide valid.
+
 - If the request starts with `[Style: <name>]`, the user has that style open: save under that
   name. When the user asks to change one of their own styles, save under that style's name.
   For a new style, name it yourself before the first write: a short kebab-case name for what

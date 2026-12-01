@@ -14,8 +14,29 @@ directory of your own; on the hosted service, create it through the guides endpo
 directory is searched first, so a guide you name `design-rules` replaces the shipped one for
 you and for nobody else.
 
-`list_guides()` shows every guide with its description, its tags and whether it is handed
-over automatically. `list_guides(role="composer")` narrows it to one role.
+`list_guides()` returns two blocks: the user's own guides, then the bundled ones, each with
+its description and its tags. `list_guides(role="composer")` narrows both to one role.
+
+## Read the collection before you write
+
+**Start by reading the guides that already cover your ground, in full.** Not the listing —
+the guides. `list_guides(role=...)` gives you the names and one line each; that line is
+written to help a caller decide whether to read, and it is too short to tell you whether the
+thing you are about to write is already there.
+
+Three things come out of reading them, and none of them comes out of the listing:
+
+1. **Whether a guide already decides this.** If one does and you agree with it, there is
+   nothing to write. If one does and you disagree, you are replacing it, not adding — and
+   what replacing costs is set out below.
+2. **Whether your subject is really one guide.** A rule about tables and a rule about
+   headlines go to `table` and to the wording guide, not into one guide of your own.
+3. **What not to repeat.** A guide that restates what another one says doubles the text a
+   role carries, and the two drift. Say the thing once and let the other guide stand.
+
+Read the format guide for your surface too (`slide-json-spec` or `slide-html-spec`). Half of
+what looks like a missing rule is a field that already exists, and a guide cannot change what
+the build does with a field.
 
 ## The frontmatter
 
@@ -30,7 +51,7 @@ tags: [composer, composer-pptx]
 
 Both are required. Nothing else is allowed —
 a fourth key, a comment, an indented sub-key or a missing value makes the guide invalid, and
-an invalid guide is reported in the listing instead of being handed over. That is deliberate:
+an invalid guide is reported in the listing instead of reaching a role. That is deliberate:
 a guide that fails to parse would otherwise disappear silently from every role that needed
 it. A single guide's text is capped at 24,000 bytes, because a guide has to arrive in one
 `read_guides` result: past that budget the client files the result away and hands the model
@@ -53,7 +74,7 @@ The test is the reader, not the length. A 300-line guide read in one moment is o
 40 lines read in two unrelated moments are two.
 
 If you came from a tool where a long document is split into an index and its parts, that
-does not work here: a guide is handed over whole, so two files mean two reads rather than
+does not work here: a guide is read whole, so two files mean two reads rather than
 a cheap first read. Length is a reason to **cut**, not to split. A guide over the cap is
 carrying more than its reader needs — take out what the reader would not act on. If it
 turns out the overflow is read at a different moment, the test above was already telling
@@ -163,11 +184,23 @@ description of the guide they qualify, or in your deck's brief.
 
 ## Saying when to read it
 
-A guide that applies only sometimes needs its condition in the description, because the
-condition is checked by the reader, not by sdpm. No code looks at the deck's language, the
-audience or the template and picks guides from it; selection is by tag alone. So write the
-condition as the first clause of the description, in words the caller can match against what
-it knows.
+The condition is checked by the reader, not by sdpm. No code looks at the deck's language,
+the audience or the template and picks guides from it; selection is by tag alone. So the
+description is where the condition goes, in words the caller can match against what it knows.
+
+**When it applies to every deck you make, say so and give no condition.** "Read before
+writing any slide text" is the whole first clause. The absence of a condition is the signal:
+a caller that finds nothing to check reads it. There is no flag that forces this, by design
+— what a role *cannot work without* is named in its workflow document, and that is the
+project's statement, not yours.
+
+Be clear about what that buys. A role decides from your description, so it can decide wrong.
+Measured on one deck: a guide of the user's own whose description said to read it before any
+slide text was read in the same `read_guides` call as the two guides the role document
+declares, and `list_guides` was never called — the name came from the listing the entry
+returned. That is the mechanism working, not a guarantee it fires every time.
+
+**When it applies only sometimes, write the condition as the first clause.**
 
 Worked through, for the Japanese-deck case. `writing-ja` holds how Japanese text is written
 on a slide: line breaking, punctuation, the spacing between Japanese and Latin runs. Its
@@ -176,7 +209,7 @@ the text.
 
 - Taking the name of a bundled guide to hold them would be wrong: this one adds, so nothing
   needs replacing, and replacing would freeze whatever it took the name of.
-- A `language` condition in code is also wrong. The hand-over happens when the role starts,
+- A `language` condition in code is also wrong. Selection happens when the role starts,
   which is before the outline exists; a deck whose quotes are Japanese and whose body is
   English has no single answer; and one language is not a reason to add a selection axis that
   every future condition would then want.

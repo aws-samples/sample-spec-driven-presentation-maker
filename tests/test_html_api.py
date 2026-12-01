@@ -60,6 +60,25 @@ def test_generate_html_bundled_templates_without_libreoffice(tmp_path, monkeypat
     assert "<title>API deck</title>" in text
 
 
+def test_the_decks_language_becomes_the_html_lang_attribute(tmp_path) -> None:
+    """The browser's line breaking keys off <html lang>, as PowerPoint's keys off a run's
+    language. deck.json's `language` is the deck's own answer, so the build carries it."""
+    import json
+
+    deck = _deck(tmp_path)
+    meta = json.loads((deck / "deck.json").read_text(encoding="utf-8"))
+    meta["language"] = "ja"
+    (deck / "deck.json").write_text(json.dumps(meta), encoding="utf-8")
+    api.generate_html(deck)
+    assert '<html lang="ja">' in (deck / "output.html").read_text(encoding="utf-8")
+
+
+def test_a_deck_with_no_language_gets_no_lang_attribute(tmp_path) -> None:
+    deck = _deck(tmp_path)
+    api.generate_html(deck)
+    assert "<html>" in (deck / "output.html").read_text(encoding="utf-8")
+
+
 def test_generate_html_warnings_and_diagnostics(tmp_path) -> None:
     result = api.generate_html(_deck(tmp_path))
     assert "slides/gone.html missing — skipped" in result["warnings"]

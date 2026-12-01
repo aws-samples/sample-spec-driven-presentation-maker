@@ -15,6 +15,11 @@ written against. `list_guides("translate")` shows everything else, the user's ow
 their own block first — read any whose description says it applies to the deck you are
 translating.
 
+**Where a guide of the user's own disagrees with a bundled one about wording, structure or
+look, follow theirs.** That is what a guide of their own is for. It does not override the
+slide format — a field, a structure, a limit the build enforces — or `verify`'s checks:
+those are not preferences, and no guide makes an invalid slide valid.
+
 - The source must be an sdpm deck (`deck.json` + `slides/*.json`); if the user only has a PPTX,
   import it first (`read_guides(["import-pptx"])`). `start_translation(deck_id, language)`
   returned the source's `deck`, `slides_present` and the `sibling` path the variant will use

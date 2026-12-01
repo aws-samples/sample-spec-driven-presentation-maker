@@ -32,6 +32,11 @@ says. The `slide-html-scripts` guide says how a slide script runs.
 `list_guides("composer-html")` shows everything else, the user's own guides in their own block
 first — read any whose description says it applies to the deck you are writing.
 
+**Where a guide of the user's own disagrees with a bundled one about wording, structure or
+look, follow theirs.** That is what a guide of their own is for. It does not override the
+slide format — a field, a structure, a limit the build enforces — or `verify`'s checks:
+those are not preferences, and no guide makes an invalid slide valid.
+
 ## Building a slide
 
 - **Realise the intent.** Build what the slide's `visual` and the brief ask for; `body` says

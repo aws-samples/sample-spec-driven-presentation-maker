@@ -16,7 +16,7 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 ### Added
 
 - **Guides are one collection, classified by role tags, and you can add your own.** Every
-  guide — the 31 bundled ones and any you write — carries `description` and `tags` in its
+  guide — the 32 bundled ones and any you write — carries `description` and `tags` in its
   frontmatter, and they all resolve from one merged list: your own guides first, then the
   bundled ones, so a guide of yours named `design-rules` replaces the bundled one for you and
   for nobody else. Locally that is `guides/` under your sdpm config directory, or
@@ -37,10 +37,25 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   one `read_guides` call; a read of several fills to that budget — bundled guides first, then
   yours — and names what did not fit rather than letting the client file the result away and
   hand the model its ends.
+  Where a guide of the user's own disagrees with a bundled one about wording, structure or
+  look, the role documents say to follow theirs — the slide format and `verify`'s checks
+  excepted, because those are not preferences. Before this nothing stated it, so a model
+  reconciled a direct conflict with nothing to go on.
   New `verify` guide (the rules a slide owes whatever its style says, read by both composer
-  modes) and `writing-a-guide` (how to write one). `specs/outline.md` now opens with why that
+  modes), `speaker-notes` (how to write a slide's notes — moved out of `slide-json-spec`, so
+  disagreeing with it no longer means freezing the slide format, and the HTML composer gets
+  it too) and `writing-a-guide` (how to write one, starting with reading the collection).
+  The wrapping facts moved the other way, out of `writing-ja` and into each format guide's
+  **Where a line breaks**, so taking the Japanese wording guide's name no longer takes the
+  engine's behaviour with it. `specs/outline.md` now opens with why that
   structure was chosen. Documented in `docs/en/custom-template.md` beside user styles and
   templates. Local mode and the AWS stack.
+
+- **An HTML deck carries its language.** `deck.json`'s `language` becomes `<html lang>`, so
+  the browser's East-Asian line breaking has the deck's own answer to work from — the way the
+  PPTX build already sets a run's language for CJK text. The plumbing existed and no caller
+  passed it, so every HTML deck was emitted with no `lang` attribute whatever its `deck.json`
+  said. HTML decks only.
 
 - **`folded_corner` shape** (rebuilt from #150 by @mskt4440). A shape element can use
   `"shape": "folded_corner"` (a note with a turned-down corner). The builder writes the

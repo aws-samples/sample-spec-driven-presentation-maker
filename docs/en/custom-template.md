@@ -305,7 +305,7 @@ touching the repository.
 ### User-local guides
 
 Guides are the documents the roles read: the slide format, the design rules, how to pick
-a story line, what a finished slide owes. Yours join the same collection as the bundled
+a story line, how to write a slide's notes, what a finished slide owes. Yours join the same collection as the bundled
 ones, so you can add a guide of your own or replace a bundled one for yourself.
 
 Write to `<user-config>/guides/{name}.md` — i.e. `~/.config/sdpm/guides/` on macOS/Linux
@@ -380,6 +380,11 @@ The roles and the tags they carry: orchestrator → `orchestrator`; PPTX compose
 `composer`, `composer-pptx`; HTML composer → `composer`, `composer-html`; style → `style`;
 translate → `translate`. `management` is for guides about sdpm itself, which no role's
 workflow document names.
+
+Where your guide disagrees with a bundled one about wording, structure or look, the role
+documents tell the role to follow yours — that is what your guides are for. They do not
+override the slide format (a field, a structure, a limit the build enforces) or `verify`'s
+checks: those are not preferences, and no guide makes an invalid slide valid.
 
 Taking a bundled guide's name replaces what it says, for you. Every later change the project
 makes to that guide then stops reaching you, and nothing reports it — the right trade only

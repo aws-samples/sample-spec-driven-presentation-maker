@@ -138,12 +138,26 @@ style and template CSS and before the slide styles, so a change re-renders every
 On every slide whose layout has `chrome` boxes, the deck draws the slide number (and a footer
 when the template has literal footer text), marked `data-sdpm-chrome`.
 
+## Where a line breaks
+
+The browser decides, from the text and from `<html lang>`. The build writes that attribute
+from `deck.json`'s `language`, so a deck that declares `ja` gets the browser's East-Asian
+line breaking and a deck that declares nothing gets its defaults.
+
+- Nothing in the deck turns wrapping off. A box is sized by `deck.css` and the style's
+  tokens; text that does not fit wraps, and if it still does not fit the slide overflows.
+- A `<br>` you write is tied to the font size and the box width it was written for. Change
+  either and it lands somewhere else, so measure a slide you have broken by hand
+  (`measure_slides`) and read where the lines actually end. The browser check reads the
+  rendered page, so it sees the break you got rather than the one you meant.
+
 ## Notes and viewing
 
 Speaker notes go in `<aside class="notes">` inside the section. The slide itself carries only
 what the audience reads: every visible text, captions, labels and the starting text of a field
 that a control fills included, names the content. How the presenter operates the slide is
-written only in the notes. Open
+written only in the notes. **How to write them** is the `speaker-notes` guide:
+`read_guides(["speaker-notes"])`. Open
 `<deck>/output.html` in a
 browser: arrow keys step through slides and fragments, `S` opens the speaker view with the
 notes, and `output.html?print-pdf` prints to PDF.

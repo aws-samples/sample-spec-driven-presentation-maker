@@ -79,6 +79,7 @@ BUNDLED = {
     "slide-json-elements": ["composer-pptx"],
     "slide-json-media": ["composer-pptx"],
     "slide-json-spec": ["composer-pptx", "translate"],
+    "speaker-notes": ["composer", "translate"],
     "source-material-guide": ["orchestrator"],
     "story-line": ["orchestrator"],
     "table": ["composer"],
@@ -228,6 +229,41 @@ class TestMandatoryDeclarations:
         assert not any("must_read" in p.read_text(encoding="utf-8") for p in WORKFLOWS_DIR.glob("*.md"))
 
 
+class TestThePrecedenceRule:
+    """Which guide wins is stated in the layer a guide cannot shadow (REQ-2.3's layer).
+
+    A bundled taste guide and a guide of the user's own are both read, so without this the
+    model reconciles a direct conflict with nothing to go on. Measured: `writing-ja` says to
+    use 「。」 and a user guide saying not to was read in the same call.
+    """
+
+    RULE = "Where a guide of the user's own disagrees with a bundled one"
+
+    def test_every_role_document_states_it(self) -> None:
+        assert {p.stem: self.RULE in p.read_text(encoding="utf-8")
+                for p in sorted(WORKFLOWS_DIR.glob("*.md"))} == {
+            "composer": True, "composer-html": True, "orchestrator": True,
+            "style": True, "translate": True,
+        }
+
+    def test_it_exempts_the_format_and_the_checks(self) -> None:
+        # Stating only "follow theirs" would read as a licence to override the slide format.
+        for path in sorted(WORKFLOWS_DIR.glob("*.md")):
+            text = path.read_text(encoding="utf-8")
+            section = text[text.index(self.RULE):][:600]
+            assert "slide format" in section, path.stem
+            assert "`verify`" in section, path.stem
+
+    def test_it_is_worded_identically_everywhere(self) -> None:
+        # Five copies of a sentence drift; a test is the only thing that stops it.
+        blocks = []
+        for path in sorted(WORKFLOWS_DIR.glob("*.md")):
+            text = path.read_text(encoding="utf-8")
+            start = text.index(self.RULE)
+            blocks.append(text[start:text.index("\n\n", start)])
+        assert len(set(blocks)) == 1, blocks
+
+
 class TestStoryLine:
     """REQ-7.4: the backbones and their audience conditions open the guide."""
 
@@ -375,6 +411,7 @@ class TestWritingAGuide:
     """REQ-6.2: one named section per topic, and the Japanese case worked through."""
 
     SECTIONS = [
+        "## Read the collection before you write",
         "## When one guide should become two",
         "## Which tags to set",
         "## How a guide of yours gets read",
@@ -406,12 +443,38 @@ class TestWritingAGuide:
         # Cursor and Claude Code both answer length with "split"; both have a cheap first
         # read this does not. An author arriving from either needs the difference said.
         section = body("writing-a-guide").split("## When one guide should become two")[1]
-        assert "handed over whole" in section
+        assert "read whole" in section
         assert "reason to **cut**, not to split" in section
 
     def test_every_tag_in_the_vocabulary_is_explained(self) -> None:
         text = body("writing-a-guide")
         assert [tag for tag in TAGS if f"`{tag}`" not in text] == []
+
+    def test_it_sends_the_author_to_read_the_guides_first(self) -> None:
+        """The listing's one line per guide is written to help a caller decide whether to read;
+        it cannot tell an author whether the rule they are about to write already exists."""
+        section = body("writing-a-guide").split("## Read the collection before you write")[1].split("\n## ")[0]
+        assert "in full" in section
+        assert "Not the listing" in section
+        assert "already decides this" in section          # one of the three outcomes
+        assert "restates what another one says" in section  # another
+        for spec in ("slide-json-spec", "slide-html-spec"):
+            assert spec in section, spec
+
+    def test_it_covers_the_guide_that_applies_to_every_deck(self) -> None:
+        """The case `always: true` used to serve. Without it the section only tells an author
+        how to write a condition, and says to write one."""
+        section = body("writing-a-guide").split("## Saying when to read it")[1].split("\n## ")[0]
+        assert "every deck you make" in section
+        assert "give no condition" in section
+        assert "no flag that forces this" in section
+        assert "workflow document" in section  # where the project's own statement lives
+
+    def test_it_says_nothing_about_a_hand_over(self) -> None:
+        # The mechanism is gone; the guide that teaches the frontmatter must not imply it.
+        text = body("writing-a-guide") + (GUIDES_DIR / "writing-a-guide.md").read_text(encoding="utf-8")
+        for stale in ("handed over", "hand-over", "always: true", "must_read"):
+            assert stale not in text, stale
 
     def test_it_sends_the_author_to_the_description(self) -> None:
         """REQ-4.1: the description is the only thing that makes a guide of yours reach a role."""
@@ -483,12 +546,17 @@ class TestWritingJa:
     def test_it_has_a_section_on_where_a_line_may_break(self) -> None:
         assert "## 改行" in body("writing-ja")
 
-    def test_kinsoku_is_attributed_to_the_builder_not_to_the_author(self) -> None:
-        # formatting.py sets lang="ja-JP" on every CJK run, so a rule telling the author to keep
-        # 、。）」 off a line start would be work nobody needs to do.
+    def test_the_breaking_section_holds_only_where_to_break(self) -> None:
+        """How wrapping works belongs to the format guides; this one decides where to cut.
+
+        Both facts used to sit here, in a guide whose whole purpose is to be replaceable: a
+        reader who disagreed with 体言止め and took this name lost the engine's behaviour too.
+        """
         section = body("writing-ja").split("## 改行")[1]
-        assert "禁則処理" in section
-        assert "組み上げる側が行う" in section
+        assert "slide-json-spec" in section and "slide-html-spec" in section
+        for engine_fact in ("禁則処理", "組み上げる側", "measure_slides", "ja-JP"):
+            assert engine_fact not in section, engine_fact
+        assert "文節の切れ目" in section
 
     def test_a_manual_break_goes_on_a_clause_boundary(self) -> None:
         section = body("writing-ja").split("## 改行")[1]
@@ -500,11 +568,63 @@ class TestWritingJa:
         section = body("writing-ja").split("## 改行")[1]
         assert "最後の行に 1〜2 字だけ残さない" in section
 
-    def test_a_manual_break_is_sent_to_be_measured(self) -> None:
-        # The break is tied to the font size and the box width it was written against.
-        section = body("writing-ja").split("## 改行")[1]
+
+
+class TestWhereALineBreaks:
+    """The wrapping facts live with the format that produces them, one section per surface.
+
+    They are statements about the build (`formatting.py` sets a run's language; the HTML build
+    writes `<html lang>`), so they move with the code. They were in `writing-ja`, which exists
+    to be replaced — and taking that name to change 体言止め took these with it.
+    """
+
+    def test_the_pptx_spec_attributes_kinsoku_to_the_build(self) -> None:
+        section = body("slide-json-spec").split("## Where a line breaks")[1].split("\n## ")[0]
+        assert "ja-JP" in section and "kinsoku" in section
         assert "measure_slides" in section
-        assert "文字の大きさと枠の幅" in section
+        assert "autoWidth" in section  # the one way wrapping is turned off
+
+    def test_the_html_spec_names_what_the_browser_decides_from(self) -> None:
+        section = body("slide-html-spec").split("## Where a line breaks")[1].split("\n## ")[0]
+        assert "<html lang>" in section
+        assert "`language`" in section  # where the attribute comes from
+        assert "measure_slides" in section
+
+    def test_both_send_a_hand_written_break_to_be_measured(self) -> None:
+        # A break is tied to the font size and box width it was written against.
+        for name in ("slide-json-spec", "slide-html-spec"):
+            section = body(name).split("## Where a line breaks")[1].split("\n## ")[0]
+            assert "font size" in section and "box width" in section, name
+
+
+class TestSpeakerNotes:
+    """Writing advice for notes, out of the format spec it used to sit in."""
+
+    def test_it_separates_the_script_from_the_slide(self) -> None:
+        text = body("speaker-notes")
+        assert "Meta-instruction" in text and "Presentation script" in text
+        assert "read aloud" in text or "read the line out" in text
+
+    def test_it_states_the_register_and_where_references_go(self) -> None:
+        text = body("speaker-notes")
+        assert "Conversational language" in text
+        assert "Questions and calls to the audience" in text
+        assert "---" in text.split("## References")[1]
+
+    def test_it_leaves_the_field_itself_to_the_format_guides(self) -> None:
+        text = body("speaker-notes")
+        for spec in ("slide-json-spec", "slide-html-spec", "deck-json-spec"):
+            assert spec in text, spec
+
+    def test_the_format_guides_point_at_it(self) -> None:
+        for name in ("slide-json-spec", "slide-html-spec"):
+            assert 'read_guides(["speaker-notes"])' in body(name), name
+
+    def test_the_pptx_spec_keeps_the_two_layers_and_drops_the_writing_advice(self) -> None:
+        section = body("slide-json-spec").split("## notes and elements")[1].split("\n## ")[0]
+        assert "Write `notes` before `elements`" in section
+        for moved in ("Conversational", "conversational", "Meta-instruction"):
+            assert moved not in section, moved
 
 
 class TestHumanReviewChecklist:

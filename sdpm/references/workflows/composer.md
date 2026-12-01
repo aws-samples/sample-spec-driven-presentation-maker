@@ -33,6 +33,11 @@ Before your first slide. Those two are what this role cannot work without.
 `list_guides("composer")` shows everything else, the user's own guides in their own block
 first — read any whose description says it applies to the deck you are writing.
 
+**Where a guide of the user's own disagrees with a bundled one about wording, structure or
+look, follow theirs.** That is what a guide of their own is for. It does not override the
+slide format — a field, a structure, a limit the build enforces — or `verify`'s checks:
+those are not preferences, and no guide makes an invalid slide valid.
+
 - `slide-json-spec` is the core of the slide format. Its **Elements** part names the guides
   with each element type's fields, the effects and the visual-form recipes: read the ones
   your slides use. `read_guides(["slide-json-spec"])` brings the core back if it has left

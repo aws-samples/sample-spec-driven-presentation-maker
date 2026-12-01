@@ -1134,6 +1134,10 @@ def _generate_html(
         deck_dir=deck_dir,
         deck_css=deck_css,
         auto_spacing=deck_meta.get("autoSpacing", True),
+        # The browser's line breaking keys off <html lang>, the way PowerPoint's keys off a
+        # run's language (engine/builder/formatting.py). deck.json's `language` is the deck's
+        # own answer, so the HTML build takes it rather than leaving the attribute off.
+        lang=deck_meta.get("language") or None,
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(assembled.html, encoding="utf-8", newline="\n")
