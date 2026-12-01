@@ -87,8 +87,8 @@ Passes, the second waiting for the first to finish:
    that needs to agree. Instruction: compose the assigned slides from the approved specs.
 
 Composers' own tool results are not visible to you. To see the deck, look at the previews
-yourself — `get_preview(deck_id, slugs=[...])`, or the PNGs under `<deck>/preview/` where you
-have the files. To change a slide, afterwards or on any later request, dispatch a composer for that
+yourself: the PNGs under `<deck>/preview/` locally, `get_preview(deck_id, slugs=[...])` in
+the cloud. To change a slide, afterwards or on any later request, dispatch a composer for that
 slug with an instruction describing what you observed.
 
 If a composer fails or is cancelled, stop and ask the user rather than retrying.
