@@ -153,11 +153,10 @@ line breaking and a deck that declares nothing gets its defaults.
 
 ## Notes and viewing
 
-Speaker notes go in `<aside class="notes">` inside the section. The slide itself carries only
-what the audience reads: every visible text, captions, labels and the starting text of a field
-that a control fills included, names the content. How the presenter operates the slide is
-written only in the notes. **How to write them** is the `speaker-notes` guide:
-`read_guides(["speaker-notes"])`. Open
+Speaker notes go in `<aside class="notes">` inside the section: the audience never sees it, the
+speaker view does, and it prints nowhere. **How to write them** is the `speaker-notes` guide:
+`read_guides(["speaker-notes"])`, and what belongs in them rather than on the slide is in your
+own workflow document. Open
 `<deck>/output.html` in a
 browser: arrow keys step through slides and fragments, `S` opens the speaker view with the
 notes, and `output.html?print-pdf` prints to PDF.

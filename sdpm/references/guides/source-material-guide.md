@@ -21,13 +21,12 @@ into the deck first.
 
 1. `read_attachment(source=<source>)` — `deck_text_summary` and `slideCount` tell you what
    the file contains and whether it is worth importing at all.
-2. `import_attachment(source=<source>, deck_id=<deck_id>)` — commits an immutable bundle and
-   returns `importKey`, `bundlePath` (deck-relative, identical on Local and Cloud),
-   `files` and `imageMapping`.
+2. `import_attachment(source=<source>, deck_id=<deck_id>)` — commits the immutable bundle you
+   will read the structure out of.
 
-The bundle holds the source's per-slide JSON at `{bundlePath}/deck/slides/slide-NN.json` and
-its extracted images under `{bundlePath}/extracted/images/`. Bundle files are read-only:
-inspect them with `read_json` / `read_text`, and write only to `specs/` and `slides/`.
+Both tools, what each returns, the bundle's layout and the retry an incomplete import needs
+are in `attachments`. What matters here is only that the bundle is read-only: inspect it, and
+write to `specs/` and `slides/`.
 
 ## Inventory what is reusable
 

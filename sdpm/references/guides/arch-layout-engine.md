@@ -1,6 +1,6 @@
 ---
-description: "Nested-JSON architecture layout engine (auto-routing) — read when building an AWS/system architecture diagram from logical structure instead of hand-placing coordinates"
-tags: [composer]
+description: "Read when a slide-JSON architecture diagram has more than a few connections and should be generated from logical structure rather than hand-placed — the arch_diagram input, auto-routing, the techniques that reach zero crossings, and its QA output"
+tags: [composer-pptx]
 ---
 
 # Architecture Layout Engine (nested-JSON auto-router)

@@ -55,12 +55,13 @@ def _declared(path: Path) -> set[str] | None:
 
 # REQ-7.8. name -> tags
 BUNDLED = {
-    "arch-elements": ["composer"],
-    "arch-layout-engine": ["composer"],
+    "arch-elements": ["composer-pptx"],
+    "arch-layout-engine": ["composer-pptx"],
     "attachments": ["orchestrator"],
     "aws-design": ["composer"],
     "chart-area": ["composer-pptx"],
     "chart-bar": ["composer-pptx"],
+    "chart-choice": ["composer"],
     "chart-line": ["composer-pptx"],
     "chart-pie": ["composer-pptx"],
     "chart-radar": ["composer-pptx"],
@@ -83,7 +84,7 @@ BUNDLED = {
     "source-material-guide": ["orchestrator"],
     "story-line": ["orchestrator"],
     "style-from-pptx": ["style", "orchestrator"],
-    "table": ["composer"],
+    "table": ["composer-pptx"],
     "verify": ["composer", "translate"],
     "visual-forms": ["composer", "style"],
     "writing-a-guide": ["management", "orchestrator"],
@@ -690,6 +691,98 @@ class TestAStyleFromAPptx:
         # them to reach one section. Dropping `style` is what makes the extraction real.
         assert "style" not in BUNDLED["import-pptx"]
         assert len((GUIDES_DIR / "import-pptx.md").read_bytes()) < GUIDE_MAX_BYTES // 2
+
+
+class TestTheTasteEngineLine:
+    """A guide reaches the roles its format applies to, and taste reaches both modes.
+
+    `composer` is both composer modes. Four guides carried it while describing a slide-JSON
+    element or the `arch_diagram` tool's input, so the HTML composer was listed a contract for
+    fields its slides do not have; the five chart guides carried `composer-pptx` while holding
+    the legibility limits — six pie slices, two unstacked area series — that hold wherever the
+    chart is drawn, and the HTML composer has ECharts and D3. The line is the format, not the
+    subject: a table's treatment is taste, the `table` element is not.
+    """
+
+    PPTX_CONTRACTS = ("arch-elements", "arch-layout-engine", "table",
+                      "chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar")
+
+    @pytest.mark.parametrize("name", PPTX_CONTRACTS)
+    def test_a_slide_json_contract_is_not_listed_for_the_html_composer(self, metas, name) -> None:
+        assert "composer" not in metas[name]["tags"], name
+        assert "composer-pptx" in metas[name]["tags"], name
+
+    def test_the_chart_choice_reaches_both_modes(self, metas) -> None:
+        assert metas["chart-choice"]["tags"] == ["composer"]
+
+    def test_it_holds_the_limits_the_type_guides_used_to_hide(self) -> None:
+        text = body("chart-choice")
+        for limit in ("6 categories", "2 to 5 series", "2 series", "3 to 8 categories"):
+            assert limit in text, limit
+        assert "One scale per chart" in text
+
+    def test_no_type_guide_still_states_a_readable_limit(self) -> None:
+        # Left in both places they would drift, and only one of the two readers sees each.
+        for name in ("chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar"):
+            text = body(name)
+            assert "chart-choice" in text, name
+            for moved in ("6 or fewer", "2–5 series", "3–8 categories", "vastly different scales"):
+                assert moved not in text, (name, moved)
+
+    def test_the_shared_chart_style_fields_are_stated_once(self) -> None:
+        # Verified against sdpm/sdpm/engine/builder/elements/chart.py: these nine are read
+        # with no chart_type guard, so an omission in a per-type guide meant nothing. They
+        # had already drifted — axisColor was in area and bar but not line or radar.
+        section = body("slide-json-media").split("### The `style` object")[1]
+        for field in ("gridlineColor", "axisColor", "fontColor", "legendPosition", "titleFontSize"):
+            assert field in section, field
+        for name in ("chart-area", "chart-line", "chart-pie", "chart-radar"):
+            assert "gridlineColor" not in body(name), name
+        # What stays is what the engine guards by type.
+        assert "gapWidth" in body("chart-bar")
+        for name in ("chart-line", "chart-radar"):
+            assert "lineWidth" in body(name), name
+
+    def test_the_html_composer_is_pointed_at_the_chart_choice(self) -> None:
+        assert 'read_guides(["chart-choice"])' in (WORKFLOWS_DIR / "composer-html.md").read_text(encoding="utf-8")
+        assert "chart-choice" in (WORKFLOWS_DIR / "composer.md").read_text(encoding="utf-8")
+
+    def test_the_format_spec_keeps_no_density_preference(self) -> None:
+        # Its name is reserved, so a preference stated here is both exempt from the
+        # precedence rule and impossible to replace.
+        text = body("slide-json-spec")
+        for moved in ("Recommended drawing area", "y + height ≥ 80%", "card width 400–600px"):
+            assert moved not in text, moved
+        assert "design-rules" in text
+
+    def test_the_taste_guide_states_no_font_size_mechanism(self) -> None:
+        # "pt is an absolute unit … No scaling needed" is the PPTX build's behaviour, and this
+        # guide reaches the HTML composer, where a point token needs --sdpm-pt-scale.
+        text = body("design-rules")
+        assert "No scaling needed" not in text
+        assert "slide-html-spec" in text and "slide-json-spec" in text
+
+    def test_the_taste_guide_took_the_table_and_the_density(self) -> None:
+        text = body("design-rules")
+        assert "## Tables" in text
+        assert "400–600px" in text
+        assert "`table` for slide JSON" in text
+
+    def test_the_effects_reference_recommends_no_uses(self) -> None:
+        # design-rules decides which effect a slide wears; the reference had its own list of
+        # what each is "for", which a changed recommendation would have left disagreeing.
+        text = body("slide-json-effects")
+        for moved in ("For card floating", "For neon effects", "For emboss", "For angled screenshots"):
+            assert moved not in text, moved
+        assert "`design-rules`" in text
+
+    def test_the_four_diagram_rules_are_where_both_modes_can_see_them(self) -> None:
+        text = body("visual-forms")
+        for rule in ("Along a grid", "Symmetric where it branches", "One spacing value",
+                     "Hierarchy drawn"):
+            assert rule in text, rule
+        assert "visual-forms" in body("arch-elements")
+        assert "**Grid thinking**" not in body("arch-elements")
 
 
 class TestHumanReviewChecklist:

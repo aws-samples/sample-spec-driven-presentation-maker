@@ -1,6 +1,6 @@
 ---
-description: "Architecture diagram components (groups, arrows, icons, scale) — read when slide contains system/architecture diagram"
-tags: [composer]
+description: "Read when a slide-JSON slide needs a hand-placed system or architecture diagram, or the shared parts around arch_diagram output — groups and their colours, the AWS boundary and logo, box nodes, icon placement, scale and manual arrow geometry"
+tags: [composer-pptx]
 ---
 
 Common components for architecture diagrams (borders, groups, arrows, scale, colors).
@@ -18,10 +18,10 @@ Shared components and rules used across architecture diagram patterns (simple / 
 
 ## Core Principles
 
-1. **Grid thinking**: Place elements along a virtual grid
-2. **Symmetry**: Branching arrows are symmetric from center
-3. **Consistent spacing**: Same type of spacing uses the same value
-4. **Explicit hierarchy**: Use grouping to visualize logical structure
+The four that hold for any drawn form — along a grid, symmetric where it branches, one spacing
+value per kind of gap, hierarchy drawn rather than implied — are in `visual-forms`, which the
+HTML composer and the style author reach too. What follows is what an architecture diagram in
+slide JSON adds to them.
 
 ---
 

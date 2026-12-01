@@ -1,21 +1,18 @@
 ---
-description: "Bar chart JSON structure and style overrides — read when slide contains bar/column chart"
+description: "The bar, column, horizontal and stacked bar chart element in slide JSON — gapWidth and overlap, axis control, and worked examples. Which chart the data calls for, and the readable limits, are in chart-choice"
 tags: [composer-pptx]
 ---
 
 Bar charts (vertical, horizontal, stacked) for comparison data.
 
-## Use cases
-- Latency/cost comparison across services
-- Before/after improvement effects
-- Component-level breakdown (stacked)
-
 ## Design points
 - Single series: legend is auto-hidden (category axis is sufficient)
 - `numberFormat` controls data label format (`"$#,##0"`, `"#,##0"`, etc.)
 
-**Constraints:**
-- You SHOULD set `dataLabels: false` for stacked bars with small segments (<10% of total) because labels overlap and become unreadable
+**Constraints:** You SHOULD set `dataLabels: false` for stacked bars with small segments (<10% of total) because labels overlap and become unreadable
+
+The series, category and scale limits past which this chart stops being readable are in
+`chart-choice`, which the HTML composer reaches too.
 
 ## Variations
 - `stacked: true` → stacked bar
@@ -23,20 +20,14 @@ Bar charts (vertical, horizontal, stacked) for comparison data.
 - Both → horizontal stacked bar
 
 ## Style-adjustable properties
-- `gapWidth`: gap between bars (default: clustered=80, stacked=60)
-- `overlap`: overlap between clustered bars (default: -10, negative=gap, positive=overlap)
-- `gridlineColor`, `gridlineWidth`, `gridlineDash`: gridlines
-- `axisColor`, `axisWidth`: axis lines
-- `fontColor`, `fontSize`: text
-- `legendPosition`: legend position (bottom/right/left/top)
 
-These can be set either as top-level `style` object or individually:
+Bar's own, read for no other type. The nine every chart shares are in `slide-json-media`.
+
+- `gapWidth`: space between bars (default: 80 clustered, 60 stacked — lower is tighter)
+- `overlap`: clustered-series overlap (default: -10)
+
 ```json
-"style": {
-  "gapWidth": 80, "gridlineColor": "#E0E0E0", "gridlineWidth": 0.25,
-  "gridlineDash": "dash", "axisColor": "#CCC", "axisWidth": 0.5,
-  "fontColor": "#333", "fontSize": 10, "legendPosition": "bottom"
-}
+"style": {"gapWidth": 60, "overlap": -10}
 ```
 
 ## Axis control

@@ -16,7 +16,7 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 ### Added
 
 - **Guides are one collection, classified by role tags, and you can add your own.** Every
-  guide — the 33 bundled ones and any you write — carries `description` and `tags` in its
+  guide — the 34 bundled ones and any you write — carries `description` and `tags` in its
   frontmatter, and they all resolve from one merged list: your own guides first, then the
   bundled ones, so a guide of yours named `design-rules` replaces the bundled one for you and
   for nobody else. Locally that is `guides/` under your sdpm config directory, or
@@ -58,6 +58,33 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   role most likely to be writing Japanese that nothing else in the collection governs.
   `specs/outline.md` now opens with why that structure was chosen. Documented in
   `docs/en/custom-template.md` beside user styles and templates. Local mode and the AWS stack.
+
+- **A guide reaches the roles its format applies to, and taste reaches both composer modes.**
+  `composer` means both modes, and `table`, `arch-elements`, `arch-layout-engine` carried it
+  while describing a slide-JSON element or the `arch_diagram` tool's input — so an HTML
+  composer was listed a field contract its slides do not have, under a description that
+  matched any HTML table or diagram. They are `composer-pptx` now, and their descriptions say
+  so. The five `chart-*` guides had the mirror-image problem: behind `composer-pptx` they hid
+  the limits past which a chart stops being readable (six pie slices, two unstacked area
+  series, one scale per chart), which hold wherever the chart is drawn — and an HTML deck has
+  ECharts and D3. New **`chart-choice`** (`composer`) owns which chart the data calls for and
+  those limits; the type guides stay the slide-JSON reference.
+  The nine `style` fields every chart type reads are now stated once, in `slide-json-media`
+  which owns the `chart` element: they had been copied into each type guide and drifted, so
+  `axisColor` appeared under area and bar but not line or radar, and a composer could not tell
+  an unsupported field from an uncopied one. Each type guide keeps only what the engine guards
+  by type — `gapWidth` and `overlap` for bar, `lineWidth` and `markerSize` for line and radar.
+  `design-rules` is the format-neutral design home: it gains table treatment and the block
+  sizes and fill that `slide-json-spec` was carrying (a preference inside a reserved guide is
+  unreplaceable twice over), and it no longer states that "pt is an absolute unit … No scaling
+  needed", which is the PPTX build's behaviour and contradicted `--sdpm-pt-scale` for the HTML
+  composer the same guide reaches. The four rules under any drawn diagram — along a grid,
+  symmetric where it branches, one spacing value per kind of gap, hierarchy drawn rather than
+  implied — moved from `arch-elements` to `visual-forms`, where both modes and the style
+  author see them. `slide-json-effects` no longer recommends a use for each effect beside
+  `design-rules`' own list, `slide-json-media` no longer restates `freeform`'s contract,
+  `source-material-guide` no longer restates `attachments`', and `slide-html-spec` no longer
+  restates the interaction policy its reader's workflow document already carries.
 
 - **New `style-from-pptx` guide: reading a style off an existing deck.** The three lenses on a
   source PPTX — `analyze_template` for what its theme declares, its rendered slides for what

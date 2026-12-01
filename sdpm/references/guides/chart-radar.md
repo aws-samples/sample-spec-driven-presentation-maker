@@ -1,37 +1,28 @@
 ---
-description: "Radar chart JSON structure and style overrides — read when slide contains radar/spider chart"
+description: "The radar chart element in slide JSON — lineWidth and markerSize, setting the rings with valueAxis, and worked examples. Which chart the data calls for, and the readable limits, are in chart-choice"
 tags: [composer-pptx]
 ---
 
 Radar (spider) charts for comparing a few options across several criteria.
-
-## Use cases
-- Vendor or option evaluation across criteria
-- Skill maps
-- Well-Architected pillar scores
 
 ## Design points
 - Markers are shown by default (`markers: false` for plain lines)
 - Each category is one spoke; each series is one closed line
 - Set `valueAxis` `min` / `max` / `majorUnit` so the rings match the scoring scale
 
-**Constraints:**
-- You SHOULD keep to 3–8 categories on the same scale because spokes get crowded and mixed scales distort the shape
-- You SHOULD keep to 2–3 series because overlapping outlines become unreadable
+The series, category and scale limits past which this chart stops being readable are in
+`chart-choice`, which the HTML composer reaches too.
 
 ## Style-adjustable properties
-- `lineWidth`: line thickness (default: 2.5pt)
-- `markerSize`: marker size (default: 8)
-- `gridlineColor`, `gridlineWidth`, `gridlineDash`: rings
-- `fontColor`, `fontSize`: text
-- `legendPosition`: legend position (bottom/right/left/top)
 
-These can be set as a `style` object:
+Radar's own, shared with line and read for no other type. The nine every chart shares are in
+`slide-json-media`; `gridline*` draws radar's rings.
+
+- `lineWidth`: outline thickness (default: 2.5pt)
+- `markerSize`: marker size (default: 8)
+
 ```json
-"style": {
-  "lineWidth": 2.5, "markerSize": 8, "gridlineColor": "#E0E0E0",
-  "fontColor": "#333333", "fontSize": 10, "legendPosition": "bottom"
-}
+"style": {"lineWidth": 2.5, "markerSize": 8}
 ```
 
 ## Axis control

@@ -161,9 +161,9 @@ Call `analyze_template(template, layout="<name>")` to see available indices and 
 - Coordinates and sizes are in pixels (px)
 - Canvas width is always 1920px. Height depends on the template's aspect ratio
   (check `deck.json` `slideSize` or `analyze_template(template)` `slide_size`)
-- Recommended drawing area: x=58–1862, y = title bottom + margin to H−130
-  (H = slide height from slideSize; for 16:9 H=1080 → y=173–950)
-- Bottom-most element: aim for `y + height ≥ 80% of slide height`
+- Drawing area the template leaves: x=58–1862, y = title bottom + margin to H−130
+  (H = slide height from slideSize; for 16:9 H=1080 → y=173–950). `grid` computes regions
+  inside it; how much of it a slide should fill is `design-rules`
 
 ### Coordinate quick reference (16:9 example, H=1080)
 
@@ -178,7 +178,8 @@ Call `analyze_template(template, layout="<name>")` to see available indices and 
 
 For other aspect ratios, y values scale with H (e.g. 4:3 H=1440: 100% y=1440).
 
-**Common sizes**: card width 400–600px, 2-column 900px each, 3-column 600px each, 4-column 450px each. Icon size is relative to context — see the `visual-forms` guide.
+Block sizes that fit those columns, and how full a slide should be, are preferences —
+`design-rules`. Icon size is relative to context — `visual-forms`.
 
 ## Styled Text
 

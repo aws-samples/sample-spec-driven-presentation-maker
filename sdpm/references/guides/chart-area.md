@@ -1,37 +1,22 @@
 ---
-description: "Area chart JSON structure and style overrides — read when slide contains area or stacked area chart"
+description: "The area and stacked-area chart element in slide JSON — the fields of its own, axis control, and worked examples. Which chart the data calls for, and the readable limits, are in chart-choice"
 tags: [composer-pptx]
 ---
 
 Area charts for volume over time and stacked share of a total.
-
-## Use cases
-- Cumulative or stacked volume over time (requests, active users, cost by service)
-- Part-to-whole trends across time periods
-- Emphasizing magnitude of change alongside trend direction
 
 ## Design points
 - `stacked: false` (default) for overlapping areas; `stacked: true` for stacked area charts
 - Use `stacked: true` when showing how components add up to a total
 - Keep series ordered with the largest or most stable component at the bottom
 
-**Constraints:**
-- You SHOULD keep to 2–5 series because stacked layers become hard to compare past 5
-- You SHOULD NOT use unstacked areas with more than 2 series because front series hide back series
+The series, category and scale limits past which this chart stops being readable are in
+`chart-choice`, which the HTML composer reaches too.
 
 ## Style-adjustable properties
-- `gridlineColor`, `gridlineWidth`, `gridlineDash`: gridlines
-- `axisColor`, `axisWidth`: axis lines
-- `fontColor`, `fontSize`: text
-- `legendPosition`: legend position (bottom/right/left/top)
 
-These can be set as a `style` object:
-```json
-"style": {
-  "gridlineColor": "#E0E0E0", "gridlineWidth": 0.25, "gridlineDash": "dash",
-  "fontColor": "#333333", "fontSize": 10, "legendPosition": "bottom"
-}
-```
+Nothing of its own: every field this type reads is one of the nine in `slide-json-media`'s
+`style` object, which lists them once for all chart types.
 
 ## Axis control
 

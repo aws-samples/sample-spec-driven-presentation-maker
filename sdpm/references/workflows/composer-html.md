@@ -66,6 +66,9 @@ those are not preferences, and no guide makes an invalid slide valid.
   parts.
 - **Use the helpers.** `grid(purpose, spec)` computes exact coordinates for row × column
   layouts; `search_assets` finds icons. Code goes in `<pre><code>`, diagrams in HTML / SVG.
+  For a slide that shows numbers, `read_guides(["chart-choice"])` first: which chart the data
+  calls for, and the limits past which one stops being readable, hold for the chart libraries
+  here as much as for a native PPTX chart. `slide-html-scripts` says how to run them.
 - **Check, then move on.** Write each slide with `run_python`
   (`write_text("slides/<slug>.html", …)`). Each write returns warnings — static checks,
   then the browser check's layout findings and JS errors — and a PNG of the slide

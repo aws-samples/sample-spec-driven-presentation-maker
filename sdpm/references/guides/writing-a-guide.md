@@ -114,7 +114,7 @@ your guide against when it decides whether this deck needs it, so write the cond
 description that only names the subject leaves the role guessing whether it applies.
 
 Your guides arrive in their own block, before the bundled ones, in every listing a role sees.
-So a role never has to find yours among 32 others — but it does have to read the description
+So a role never has to find yours among 33 others — but it does have to read the description
 and decide, which is why the condition belongs there.
 
 **Add a name of your own rather than taking a bundled one.** A guide of yours called

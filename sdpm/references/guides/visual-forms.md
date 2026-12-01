@@ -24,7 +24,10 @@ line height; at the head of a card or node, 25–35 % of its shorter side; as a 
 to own its area. Icons in a row share one size and one baseline.
 
 **Recipes** — N items in a region (`rx`, `ry`, `rw`, `rh`); rectangular node size
-`w × h`, circle diameter `s`, gap `g`.
+`w × h`, circle diameter `s`, gap `g`. The geometry is the form's and holds in either deck
+format; the element and preset names in it are slide JSON's (`slide-json-elements` for the
+fields, `slide-json-effects` for the rest). An HTML deck builds the same geometry in HTML and
+SVG — see `slide-html-spec`.
 
 | Form | Use for | Geometry |
 |---|---|---|
@@ -47,6 +50,16 @@ to own its area. Icons in a row share one size and one baseline.
 Quantities with more than one series or period are a native `chart`; exact values to compare
 across rows are a `table` — see their guides.
 
+**Four rules under all of them**, and a diagram is judged against them whatever drew it:
+
+- **Along a grid.** Nothing sits at a coordinate it arrived at by chance. Items on one row
+  share a y; items in one column share an x.
+- **Symmetric where it branches.** Arrows leaving one source spread evenly either side of it.
+- **One spacing value per kind of gap.** Two gaps that mean the same thing are the same size;
+  a different size reads as a different relationship, whether you meant one or not.
+- **Hierarchy drawn, not implied.** What contains what is shown by containing it — a group, a
+  band, a boundary — never by proximity alone.
+
 Checks: connectors end at a node's edge, never its centre or inside its label; labels clear the
-connectors; nodes within one form share one size; the form fills its region rather than
-sitting small in the middle of it.
+connectors and each other; nodes within one form share one size; the form fills its region
+rather than sitting small in the middle of it.

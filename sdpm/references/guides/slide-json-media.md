@@ -109,7 +109,34 @@ Native PPTX chart (editable in PowerPoint).
 - `chartType`: `bar`, `line`, `pie`, `donut`, `radar`, `area`
 - Colors, gridlines, and fonts are auto-adjusted from the theme
 - `stacked`: bar and area variations. `horizontal`: bar only. `smooth`/`markers`: line variations (`markers` also for radar). `holeSize`: donut only
-- For details, variations, axis control, and style overrides, read the relevant guide:
+- Which chart the data calls for, and the series and category limits past which one stops
+  being readable, are in `chart-choice` — they hold for an HTML deck's charts too
+
+### The `style` object, for every chart type
+
+One `style` object on the element. These nine are read for every `chartType`, so an omission
+in a per-type guide below means nothing: each lists only what is *its own*.
+
+```json
+"style": {
+  "gridlineColor": "#E0E0E0", "gridlineWidth": 0.25, "gridlineDash": "dash",
+  "axisColor": "#CCCCCC", "axisWidth": 0.75,
+  "fontColor": "#333333", "fontSize": 10, "legendPosition": "bottom"
+}
+```
+
+- `gridlineColor`, `gridlineWidth`, `gridlineDash` (`solid` / `dash` / `dot`): the gridlines,
+  the rings on a radar. Inert on pie and donut, which have none.
+- `axisColor`, `axisWidth`: the axis lines. Inert on pie and donut.
+- `fontColor`, `fontSize` (default 10): every text in the chart — tick labels, legend, data
+  labels.
+- `legendPosition`: `bottom` (default) / `right` / `left` / `top`.
+- `titleFontSize` (default 14) and `titleFontColor` sit on the element, not in `style`.
+
+Type-specific overrides — `gapWidth` and `overlap` on bar, `lineWidth` and `markerSize` on
+line and radar — are in that type's guide, and are read only for that type.
+
+- For variations, axis control and the type-specific fields, read the relevant guide:
   - `read_guides(["chart-bar"])` — bar/column charts
   - `read_guides(["chart-line"])` — line/trend charts
   - `read_guides(["chart-pie"])` — pie/donut charts
@@ -133,13 +160,12 @@ Native PPTX chart (editable in PowerPoint).
 }
 ```
 
-- `path`: path commands (`M`, `L`, `C`, `Q`, `A`, `Z`). Coordinates are shape-interior px (0,0 = top-left, width,height = bottom-right)
-- `paths`: multi-path alternative (array of path arrays or objects with `commands` and `fill`)
-- `customGeometry`: raw XML string also accepted (`path`/`paths` take priority)
-- Supports `fill`, `line`, `lineWidth`, `lineGradient`, `lineOpacity`, `dashStyle`, `opacity`, effects
-- `headEnd`/`tailEnd`: arrow heads on open paths (`"triangle"`, `"arrow"`, `"stealth"`, etc.)
-- `text`, `items`, `fontSize`, `align`, `verticalAlign`, `marginLeft/Top/Right/Bottom`: text inside freeform
-- For command details, control points, multi-path, fill mode, and coordinate system, call `read_guides(["freeform"])`
+A shape whose outline you write yourself, for a curve or a profile no preset gives you.
+
+`read_guides(["freeform"])` before you write one: the coordinate system, the command set, the
+control points, multiple paths and fill mode, the arrow heads, the text inside, and what the
+shape supports of the usual fill, line and effect fields are all there, and the example above
+is not enough to write a second one from.
 
 ## video
 

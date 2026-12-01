@@ -1,31 +1,22 @@
 ---
-description: "Pie/donut chart JSON structure and style overrides — read when slide contains pie/donut chart"
+description: "The pie and donut chart element in slide JSON — number format, the donut hole, and worked examples. Which chart the data calls for, and the readable limits, are in chart-choice"
 tags: [composer-pptx]
 ---
 
 Pie/donut charts for proportions and breakdowns.
-
-## Use cases
-- Cost breakdown
-- Resource allocation
-- Category-level proportions
 
 ## Design points
 - Percentage display by default (`numberFormat: "0%"`)
 - Use `numberFormat: "#,##0"` for absolute values
 - Legend is auto-placed at the bottom
 
-**Constraints:**
-- You SHOULD keep categories to 6 or fewer because small slices become unreadable
+The series, category and scale limits past which this chart stops being readable are in
+`chart-choice`, which the HTML composer reaches too.
 
 ## Style-adjustable properties
-- `fontColor`, `fontSize`: text
-- `legendPosition`: legend position (bottom/right/left/top)
 
-These can be set as a `style` object:
-```json
-"style": {"fontColor": "#333", "fontSize": 10, "legendPosition": "bottom"}
-```
+Nothing of its own: every field this type reads is one of the nine in `slide-json-media`'s
+`style` object, which lists them once for all chart types.
 
 ## Additional properties
 

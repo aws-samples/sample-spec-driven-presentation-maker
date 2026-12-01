@@ -1,36 +1,27 @@
 ---
-description: "Line chart JSON structure and style overrides — read when slide contains line/trend chart"
+description: "The line chart element in slide JSON — lineWidth and markerSize, smoothing, axis control, and worked examples. Which chart the data calls for, and the readable limits, are in chart-choice"
 tags: [composer-pptx]
 ---
 
 Line charts for time-series and trend data.
 
-## Use cases
-- Throughput/latency trends during load tests
-- Time-series performance data
-- Trend comparison
-
 ## Design points
 - Markers are shown by default (data points are clear)
 - `smooth: true` for smooth curves (good for trend display)
 
-**Constraints:**
-- You SHOULD NOT put two series with vastly different scales on the same chart because the smaller series gets crushed
+The series, category and scale limits past which this chart stops being readable are in
+`chart-choice`, which the HTML composer reaches too.
 
 ## Style-adjustable properties
+
+Line's own, shared with radar and read for no other type. The nine every chart shares are in
+`slide-json-media`.
+
 - `lineWidth`: line thickness (default: 2.5pt)
 - `markerSize`: marker size (default: 8)
-- `gridlineColor`, `gridlineWidth`, `gridlineDash`: gridlines
-- `fontColor`, `fontSize`: text
-- `legendPosition`: legend position (bottom/right/left/top)
 
-These can be set as a `style` object:
 ```json
-"style": {
-  "lineWidth": 2.5, "markerSize": 8, "gridlineColor": "#E0E0E0",
-  "gridlineWidth": 0.25, "gridlineDash": "dash",
-  "fontColor": "#333", "fontSize": 10, "legendPosition": "bottom"
-}
+"style": {"lineWidth": 2.5, "markerSize": 8}
 ```
 
 ## Axis control
