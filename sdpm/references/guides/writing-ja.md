@@ -1,12 +1,13 @@
 ---
 description: "Read when the deck's language is Japanese — headlines, bullet and label wording, style, punctuation, symbol use and where a line may break for Japanese slides"
-tags: [orchestrator, composer]
+tags: [orchestrator, composer, translate]
 ---
 
 # 日本語のスライドの書き方
 
 日本語のデッキで、見出し、本文、図のラベル、スピーカーノートを書くときに読む。
-スライドの文は聞き手が一目で読み取れる長さにし、ノートは話し手がそのまま読み上げられる文にする。
+スライドの文は聞き手が一目で読み取れる長さにする。ノートが何を担うかは言語によらないので
+`speaker-notes` にある。ここはそれを日本語で書くときの文体と表記を決める。
 
 ## 見出し
 
@@ -23,8 +24,7 @@ tags: [orchestrator, composer]
 
 ## 文体
 
-- スライドの文は常体か体言止め、スピーカーノートは敬体で書く。どちらもデッキの中でそろえる。
-- スピーカーノートは声に出して読む原稿として、丁寧な話し言葉で書く。
+- スライドの文は常体か体言止め、スピーカーノートは敬体の話し言葉で書く。どちらもデッキの中でそろえる。
 - 日本の書き手が日本の聞き手に説明するときの言い回しで書く。英語の構文や慣用句を訳した形は、同じ意味の日本語の言い回しに置き換える。
 
 ## 表現

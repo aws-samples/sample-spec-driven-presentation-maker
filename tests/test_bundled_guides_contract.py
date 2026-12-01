@@ -34,7 +34,7 @@ MANDATORY = {
     "composer-html": {"slide-html-spec", "verify"},
     "orchestrator": {"deck-json-spec", "story-line"},
     "style": None,
-    "translate": {"slide-json-spec"},
+    "translate": {"slide-json-spec", "verify"},
 }
 
 
@@ -83,10 +83,10 @@ BUNDLED = {
     "source-material-guide": ["orchestrator"],
     "story-line": ["orchestrator"],
     "table": ["composer"],
-    "verify": ["composer"],
+    "verify": ["composer", "translate"],
     "visual-forms": ["composer", "style"],
     "writing-a-guide": ["management", "orchestrator"],
-    "writing-ja": ["orchestrator", "composer"],
+    "writing-ja": ["orchestrator", "composer", "translate"],
 }
 
 # REQ-9.6. The content of a rewritten or newly authored guide is read by a person; these
@@ -223,6 +223,25 @@ class TestMandatoryDeclarations:
     def test_every_declared_name_is_a_bundled_guide(self) -> None:
         declared = {n for names in MANDATORY.values() if names for n in names}
         assert declared <= set(BUNDLED)
+
+    def test_a_role_can_reach_what_it_declares_mandatory(self) -> None:
+        """A declaration names a guide; the tags decide whether that role is handed it.
+
+        The two are written in different files, so a mandatory name whose guide is tagged for
+        somebody else reads as settled and is not. Measured: `translate.md` called `verify`'s
+        checks non-overridable while `verify` was tagged `composer`, which no translate listing
+        intersects. `read_guides` resolves by name and would still have returned it, but the
+        role had no way to discover that it should, and `list_guides("translate")` denied it.
+        """
+        from sdpm.entry import _ROLE_TAGS
+
+        # Role document stem -> the entry point's key. Only the slide-JSON composer differs.
+        unreachable = {
+            doc: sorted(n for n in names if not set(BUNDLED[n]) & _ROLE_TAGS["composer-pptx" if doc == "composer" else doc])
+            for doc, names in MANDATORY.items()
+            if names
+        }
+        assert unreachable == {doc: [] for doc, names in MANDATORY.items() if names}
 
     def test_the_payload_no_longer_names_them(self) -> None:
         # REQ-2.1: the declaration replaced must_read rather than doubling it.

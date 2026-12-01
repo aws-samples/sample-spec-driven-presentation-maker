@@ -8,12 +8,13 @@ shell access to it (CLI, or an agent whose tools include a shell).
 
 ## What SDPM needs you to know
 
-**Read first: `read_guides(["slide-json-spec"])`.**
-Before you apply anything to the sibling. That is what this role cannot work without: its
-**Elements** part names the guide with each element's fields, which is what overflow fixes are
-written against. `list_guides("translate")` shows everything else, the user's own guides in
-their own block first — read any whose description says it applies to the deck you are
-translating.
+**Read first: `read_guides(["slide-json-spec", "verify"])`.**
+Before you apply anything to the sibling. Those are what this role cannot work without:
+`slide-json-spec`'s **Elements** part names the guide with each element's fields, which is what
+overflow fixes are written against, and `verify` holds the claims a translation can break
+without the build noticing — a number, a quoted line, a hedge, a label. `list_guides("translate")`
+shows everything else, the user's own guides in their own block first — read any whose
+description says it applies to the deck you are translating.
 
 **Where a guide of the user's own disagrees with a bundled one about wording, structure or
 look, follow theirs.** That is what a guide of their own is for. It does not override the

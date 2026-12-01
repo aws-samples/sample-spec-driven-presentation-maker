@@ -42,14 +42,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   excepted, because those are not preferences. Before this nothing stated it, so a model
   reconciled a direct conflict with nothing to go on.
   New `verify` guide (the rules a slide owes whatever its style says, read by both composer
-  modes), `speaker-notes` (how to write a slide's notes — moved out of `slide-json-spec`, so
-  disagreeing with it no longer means freezing the slide format, and the HTML composer gets
-  it too) and `writing-a-guide` (how to write one, starting with reading the collection).
-  The wrapping facts moved the other way, out of `writing-ja` and into each format guide's
-  **Where a line breaks**, so taking the Japanese wording guide's name no longer takes the
-  engine's behaviour with it. `specs/outline.md` now opens with why that
-  structure was chosen. Documented in `docs/en/custom-template.md` beside user styles and
-  templates. Local mode and the AWS stack.
+  modes and by translation — a translation can change a number, reword a quote or drop a hedge
+  and still build), `speaker-notes` (how to write a slide's notes — moved out of
+  `slide-json-spec`, so disagreeing with it no longer means freezing the slide format, and the
+  HTML composer gets it too) and `writing-a-guide` (how to write one, starting with reading the
+  collection). The wrapping facts moved the other way, out of `writing-ja` and into each format
+  guide's **Where a line breaks**, so taking the Japanese wording guide's name no longer takes
+  the engine's behaviour with it. `writing-ja` is now listed for translation too, which is the
+  role most likely to be writing Japanese that nothing else in the collection governs.
+  `specs/outline.md` now opens with why that structure was chosen. Documented in
+  `docs/en/custom-template.md` beside user styles and templates. Local mode and the AWS stack.
 
 - **An HTML deck carries its language.** `deck.json`'s `language` becomes `<html lang>`, so
   the browser's East-Asian line breaking has the deck's own answer to work from — the way the
