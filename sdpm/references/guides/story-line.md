@@ -1,7 +1,6 @@
 ---
 description: "The line a deck's story takes — who to write for, which backbone the slide sequence takes, how many slides, and the order to check the outline in"
 tags: [orchestrator]
-always: true
 ---
 
 # Story Line

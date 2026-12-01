@@ -1,7 +1,6 @@
 ---
 description: "What every slide owes whatever its style and guides say — the claims that can be false, checked before calling a slide done"
 tags: [composer]
-always: true
 ---
 
 # Verify

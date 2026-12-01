@@ -403,8 +403,7 @@ def cmd_list_guides(args):
         return
     print("# Guides" + (f" ({listing['role']})" if listing["role"] else ""))
     for item in listing["guides"]:
-        mark = "*" if item["always"] else " "  # * = this role must read it
-        print(f"{mark} {item['name']:<36} [{','.join(item['tags'])}] {item['description']}")
+        print(f"  {item['name']:<36} [{','.join(item['tags'])}] {item['description']}")
     for bad in listing.get("invalid", []):
         print(f"# invalid ({bad['category']}): {bad['path']}", file=sys.stderr)
 

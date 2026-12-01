@@ -93,7 +93,7 @@ class TestSave:
         ("---\ntags: [composer]\n---\n\nx\n", "description"),
         ("---\ndescription: d\n---\n\nx\n", "tags"),
         ("---\ndescription: d\ntags: [reviewer]\n---\n\nx\n", "tag-value"),
-        ("---\ndescription: d\ntags: [composer]\nalways: yes\n---\n\nx\n", "always"),
+        ("---\ndescription: d\ntags: [composer]\nalways: yes\n---\n\nx\n", "unknown-key"),
     ])
     def test_the_frontmatter_is_validated_at_write_time(self, api, text, category):
         before = dict(api.s3.buckets[BUCKET])
@@ -189,7 +189,7 @@ class TestEndToEnd:
     """REQ-10.6: a guide written here reaches that user's reads, and nobody else's."""
 
     MANDATORY = (
-        "---\ndescription: Our house rules.\ntags: [composer]\nalways: true\n---\n\nAlways read this.\n"
+        "---\ndescription: Our house rules — read before writing any slide.\ntags: [composer]\n---\n\nAlways read this.\n"
     )
 
     def collection(self, api, user: str):

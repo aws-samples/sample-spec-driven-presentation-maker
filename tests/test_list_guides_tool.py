@@ -51,9 +51,9 @@ class TestListGuidesTool:
         assert len(result["guides"]) == 31
         assert "invalid" not in result
 
-    def test_each_entry_carries_the_five_listing_fields(self) -> None:
+    def test_each_entry_carries_the_listing_fields(self) -> None:
         shown = contract.list_guides()["guides"][0]
-        assert set(shown) == {"name", "description", "source", "tags", "always"}
+        assert set(shown) == {"name", "description", "source", "tags"}
 
     @pytest.mark.parametrize("role", TAGS)
     def test_a_role_narrows_the_list(self, role: str) -> None:
@@ -154,7 +154,8 @@ class TestReadGuidesStaysInsideTheBudget:
 
     def test_what_did_not_fit_comes_back_by_name_with_what_to_do(self) -> None:
         result = contract.read_guides(["grid", "table", "verify"])
-        assert result["not_included"] == ["table"]
+        # grid (14,529) fits; table and verify do not, in name order after it.
+        assert result["not_included"] == ["table", "verify"]
         assert "read_guides again" in result["note"]
 
     def test_the_text_carries_the_note_too_for_a_caller_that_keeps_only_the_text(self) -> None:
@@ -171,10 +172,14 @@ class TestReadGuidesStaysInsideTheBudget:
         result = contract.read_guides(["grid", "table", "verify"])
         assert f"{GUIDE_RESULT_BUDGET:,}-character budget" in result["note"]
 
-    def test_the_spec_is_never_what_goes(self) -> None:
-        # verify is bundled and always: a composer that loses it cannot check its own
-        # slide, so the fill order keeps it and sheds the guide read on demand.
-        result = contract.read_guides(["grid", "table", "verify"])
+    def test_the_users_own_guide_sheds_before_a_bundled_one(self, user_dir: Path) -> None:
+        """REQ-6.1: bundled first, so a preference is what goes — whatever the names sort to."""
+        (user_dir / "aaa-mine.md").write_text(
+            GUIDE.format(desc="Mine.", tags="composer", body="x" * 23_000), encoding="utf-8",
+        )
+        # By name alone the user's guide would come first; by source it goes last and sheds.
+        result = contract.read_guides(["aaa-mine", "verify"])
+        assert result["not_included"] == ["aaa-mine"]
         assert "# Guide: verify" in result["guides_text"]
 
     def test_a_set_that_fits_reports_nothing(self) -> None:
@@ -248,3 +253,39 @@ class TestEngineFunctionsServeBothSurfaces:
     def test_an_unknown_role_errors_before_anything_is_listed(self) -> None:
         collection = build_collection([("builtin", [entry_for("x")])])
         assert "error" in guides_listing(collection, "nope")
+
+
+class TestTheCliMirrorsTheTool:
+    """``pptx_builder.py list_guides`` reads the same collection the MCP tools do.
+
+    Nothing covered this function before, so a change to the listing's fields or keys broke
+    the CLI with every other check still green (REQ-3.7).
+    """
+
+    @staticmethod
+    def _run(role: str = "") -> str:
+        import importlib.util
+        from argparse import Namespace
+
+        path = Path(__file__).resolve().parents[1] / "sdpm" / "scripts" / "pptx_builder.py"
+        spec = importlib.util.spec_from_file_location("pptx_builder_cli", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        import io
+        from contextlib import redirect_stdout
+
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            module.cmd_list_guides(Namespace(role=role))
+        return buffer.getvalue()
+
+    def test_it_prints_every_guide_the_role_can_see(self) -> None:
+        out = self._run("composer")
+        listed = {g["name"] for g in contract.list_guides("composer")["guides"]}
+        for name in listed:
+            assert name in out, name
+
+    def test_it_marks_nothing(self) -> None:
+        # The former `*` meant "this role must read it", which the frontmatter no longer says.
+        body = [ln for ln in self._run("composer").splitlines() if ln and not ln.startswith("#")]
+        assert body and not any(ln.startswith("*") for ln in body), body[:3]

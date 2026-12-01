@@ -85,12 +85,11 @@ class TestMerge:
         assert collection["valid"]["table"]["source"] == "builtin"
 
     def test_entry_carries_the_listing_fields(self) -> None:
-        collection = build_collection([("builtin", [entry("story-line", "description: Why.\ntags: [orchestrator]\nalways: true")])])
+        collection = build_collection([("builtin", [entry("story-line", "description: Why.\ntags: [orchestrator]")])])
         assert collection["valid"]["story-line"] == {
             "name": "story-line",
             "description": "Why.",
             "tags": ["orchestrator"],
-            "always": True,
             "body": "Body.\n",
             "source": "builtin",
         }
@@ -121,20 +120,19 @@ class TestShadowingAGuideARoleWasHanded:
     """Shadowing is the one way a role loses a guide with no error anywhere.
 
     Taking a bundled name to say the same thing differently is the point of the feature.
-    Taking it and dropping the ``always`` or a tag is not: the role keeps being told to
-    read that name and no longer receives what it asked for.
+    Taking it and dropping a tag is not: the role that was listed that name no longer sees
+    it at all.
     """
 
-    def test_losing_always_is_warned(self) -> None:
+    def test_losing_a_tag_names_the_source_it_shadowed(self) -> None:
         collection = build_collection([
-            ("user", [valid_entry("verify", body="Mine.\n")]),
-            ("builtin", [entry("verify", "description: Checks.\ntags: [composer]\nalways: true")]),
+            ("user", [valid_entry("verify", tags="[composer-pptx]", body="Mine.\n")]),
+            ("builtin", [entry("verify", "description: Checks.\ntags: [composer]")]),
         ])
         assert collection["valid"]["verify"]["source"] == "user"
         assert len(collection["warnings"]) == 1
         warning = collection["warnings"][0]
         assert warning["name"] == "verify"
-        assert "always: true" in warning["warning"]
         assert "builtin" in warning["warning"]
 
     def test_losing_a_tag_is_warned_with_the_tag_named(self) -> None:
@@ -146,14 +144,14 @@ class TestShadowingAGuideARoleWasHanded:
 
     def test_saying_the_same_thing_differently_is_not_warned(self) -> None:
         collection = build_collection([
-            ("user", [entry("verify", "description: Mine.\ntags: [composer]\nalways: true")]),
-            ("builtin", [entry("verify", "description: Theirs.\ntags: [composer]\nalways: true")]),
+            ("user", [entry("verify", "description: Mine.\ntags: [composer]")]),
+            ("builtin", [entry("verify", "description: Theirs.\ntags: [composer]")]),
         ])
         assert collection["warnings"] == []
 
     def test_adding_to_what_it_gave_is_not_warned(self) -> None:
         collection = build_collection([
-            ("user", [entry("grid", "description: Mine.\ntags: [composer, orchestrator]\nalways: true")]),
+            ("user", [entry("grid", "description: Mine.\ntags: [composer, orchestrator]")]),
             ("builtin", [valid_entry("grid", tags="[composer]")]),
         ])
         assert collection["warnings"] == []
@@ -166,8 +164,8 @@ class TestShadowingAGuideARoleWasHanded:
         from sdpm.knowledge.reference import guides_listing
 
         collection = build_collection([
-            ("user", [valid_entry("verify")]),
-            ("builtin", [entry("verify", "description: Checks.\ntags: [composer]\nalways: true")]),
+            ("user", [valid_entry("verify", tags="[composer-pptx]")]),
+            ("builtin", [entry("verify", "description: Checks.\ntags: [composer]")]),
         ])
         assert guides_listing(collection)["warnings"] == collection["warnings"]
         assert "warnings" not in guides_listing(build_collection([("user", [valid_entry("mine")])]))
@@ -179,8 +177,8 @@ class TestShadowingAGuideARoleWasHanded:
         from sdpm.entry import guide_payload
 
         collection = build_collection([
-            ("user", [valid_entry("verify")]),
-            ("builtin", [entry("verify", "description: Checks.\ntags: [composer]\nalways: true")]),
+            ("user", [valid_entry("verify", tags="[composer-pptx]")]),
+            ("builtin", [entry("verify", "description: Checks.\ntags: [composer]")]),
         ])
         listing = guide_payload(collection, {"composer"})["listing"]
         assert listing["warnings"] == collection["warnings"]
@@ -202,7 +200,7 @@ class TestInvalidEntries:
         ("nodesc", "tags: [composer]", "description"),
         ("notags", "description: d", "tags"),
         ("badtag", "description: d\ntags: [review]", "tag-value"),
-        ("badalways", "description: d\ntags: [composer]\nalways: yes", "always"),
+        ("badalways", "description: d\ntags: [composer]\nalways: yes", "unknown-key"),
     ]
 
     @pytest.mark.parametrize("name,front,category", CASES)

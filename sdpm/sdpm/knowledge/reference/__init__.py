@@ -228,7 +228,7 @@ GUIDE_MAX_BYTES = GUIDE_RESULT_BUDGET - 1_000
 GUIDE_DESCRIPTION_MAX = 400
 GUIDE_NAME_MAX = 100
 
-_GUIDE_KEYS = ("description", "tags", "always")
+_GUIDE_KEYS = ("description", "tags")
 _FM_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):(.*)$")
 
 
@@ -310,11 +310,11 @@ def _parse_tags(raw: Any) -> list[str] | None:
 def guide_meta(name: str, text: str) -> dict[str, Any]:
     """One guide's metadata, or the category under which it is invalid.
 
-    Returns ``{"name", "description", "tags", "always", "body"}`` for a valid guide, and
+    Returns ``{"name", "description", "tags", "body"}`` for a valid guide, and
     ``{"name", "category"}`` for an invalid one, naming the first failed check in this
     order: ``name``, ``frontmatter``, ``unknown-key``, ``description``, ``tags``,
-    ``tag-value``, ``always``, ``size``. A guide breaking several is reported once, so a
-    caller gets one actionable cause rather than a list.
+    ``tag-value``, ``size``. A guide breaking several is reported once, so a caller gets
+    one actionable cause rather than a list.
 
     ``body`` is the frontmatter-stripped text, so this one parse serves both the listing
     and the automatic hand-over and the two cannot disagree about what the text is.
@@ -350,10 +350,6 @@ def guide_meta(name: str, text: str) -> dict[str, Any]:
     if any(tag not in TAGS for tag in tags):
         return invalid("tag-value")
 
-    always = entries.get("always", "false")
-    if always not in ("true", "false"):
-        return invalid("always")
-
     if len(text.encode("utf-8")) > GUIDE_MAX_BYTES:
         return invalid("size")
 
@@ -361,7 +357,6 @@ def guide_meta(name: str, text: str) -> dict[str, Any]:
         "name": name,
         "description": description.strip('"').strip(),
         "tags": tags,
-        "always": always == "true",
         "body": body,
     }
 
@@ -380,11 +375,11 @@ def build_collection(sources: list[tuple[str, list[dict[str, str]]]]) -> dict[st
     listed, read and handed over.
 
     An entry whose name a previous group already won is parsed only to compare: shadowing
-    is the one way to make a role lose a guide it was handed automatically, and a reader
-    who takes a bundled name without its ``always`` or its tags gets no error anywhere
-    else. What the shadowed guide no longer gives any role becomes a warning. Its own
-    metadata is not reported otherwise, and a shadowed entry that is itself invalid is
-    passed over: nothing can be said about what it would have given.
+    is the one way to make a role lose a guide it was listed, and a reader who takes a
+    bundled name without its tags gets no error anywhere else. What the shadowed guide no
+    longer gives any role becomes a warning. Its own metadata is not reported otherwise,
+    and a shadowed entry that is itself invalid is passed over: nothing can be said about
+    what it would have given.
 
     Pure function. The caller supplies the groups, which is what lets the remote merge S3
     bodies and the local merge file reads through this same rule.
@@ -412,25 +407,21 @@ def _shadowing_loss(winner: dict[str, Any], shadowed: dict[str, Any], shadowed_s
     """What no role gets any more because ``winner`` took ``shadowed``'s name, or "".
 
     Only a loss is worth a warning. Taking the name of a guide to say the same thing
-    differently is the point of shadowing; dropping its ``always`` or one of its tags is
-    not, because the role that was handed it keeps asking and no longer receives it.
+    differently is the point of shadowing; dropping one of its tags is not, because the
+    role that was listed it no longer sees the name at all.
     """
     if "category" in shadowed:
         return ""
-    losses = []
-    if shadowed["always"] and not winner["always"]:
-        losses.append("it was handed over automatically and yours is not (no always: true)")
     missing = [tag for tag in shadowed["tags"] if tag not in winner["tags"]]
-    if missing:
-        losses.append(f"it was tagged {', '.join(missing)} and yours is not")
-    if not losses:
+    if not missing:
         return ""
-    return f"shadows the {shadowed_source} guide of this name, but " + "; ".join(losses)
+    return (f"shadows the {shadowed_source} guide of this name, but it was tagged "
+            f"{', '.join(missing)} and yours is not")
 
 
 #: What a listing shows about a guide. The body is deliberately absent: the listing rides
 #: inside every ``start_*`` return, so carrying 31 bodies there would duplicate the prompt.
-_LISTING_FIELDS = ("name", "description", "source", "tags", "always")
+_LISTING_FIELDS = ("name", "description", "source", "tags")
 
 
 def _selected(collection: dict[str, Any], tags: set[str]) -> list[dict[str, Any]]:
@@ -500,16 +491,14 @@ def join_guides(guides: dict[str, str]) -> str:
     return "\n".join(f"# Guide: {name}\n\n{guides[name].rstrip()}\n" for name in sorted(guides))
 
 
-def _spec_first(collection: dict[str, Any], name: str) -> tuple[bool, str]:
-    """Sort key putting the guides a role cannot work without at the front.
+def _bundled_first(collection: dict[str, Any], name: str) -> tuple[bool, str]:
+    """Sort key putting the project's own guides before the user's.
 
-    A bundled guide claiming ``always`` is the format spec and the checks — a composer
-    that loses ``slide-json-spec`` cannot produce a valid slide at all, while a guide of
-    the user's own carries a preference. So when a result has to shed something, this
-    order decides what, and the spec is never what goes.
+    A bundled guide is the project's document — the slide format, the checks — and a guide
+    of the user's own carries their preference. So when a result has to shed something, a
+    preference is what goes, and the format spec is never what does (REQ-6.1).
     """
-    meta = collection["valid"][name]
-    return (not (meta["always"] and meta["source"] != "user"), name)
+    return (collection["valid"][name]["source"] == "user", name)
 
 
 def guides_result(
@@ -521,7 +510,7 @@ def guides_result(
 
     A result past the budget is filed away by the client, which hands the model the ends
     of a guide it was told to read and says nothing. So the result is filled to the budget
-    instead, in :func:`_spec_first` order, and whatever did not fit is named. A caller
+    instead, in :func:`_bundled_first` order, and whatever did not fit is named. A caller
     that can see what it is missing can act; a silently truncated one cannot.
 
     What was left out is said **twice**: under ``not_included`` for a caller reading the
@@ -538,7 +527,7 @@ def guides_result(
     the CLI and the remote server rather than three.
     """
     bodies = guides_by_name(collection, names)
-    ordered = sorted(bodies, key=lambda name: _spec_first(collection, name))
+    ordered = sorted(bodies, key=lambda name: _bundled_first(collection, name))
     kept = list(ordered)
     while True:
         text = join_guides({name: bodies[name] for name in kept})

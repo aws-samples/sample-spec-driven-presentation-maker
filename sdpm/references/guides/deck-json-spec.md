@@ -1,7 +1,6 @@
 ---
 description: "deck.json fields — template, fonts, colours, slide size, output format, document properties, speaker notes, auto-spacing: required or optional, default, who writes each, which format it affects"
 tags: [orchestrator]
-always: true
 ---
 
 # deck.json

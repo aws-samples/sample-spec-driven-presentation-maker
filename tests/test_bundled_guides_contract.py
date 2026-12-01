@@ -43,39 +43,39 @@ def _declared(path: Path) -> set[str] | None:
         return None
     return {name.strip().strip('"') for name in found[0].split(",")}
 
-# REQ-7.8. name -> (tags, always)
+# REQ-7.8. name -> tags
 BUNDLED = {
-    "arch-elements": (["composer"], False),
-    "arch-layout-engine": (["composer"], False),
-    "attachments": (["orchestrator"], False),
-    "aws-design": (["composer"], False),
-    "chart-area": (["composer-pptx"], False),
-    "chart-bar": (["composer-pptx"], False),
-    "chart-line": (["composer-pptx"], False),
-    "chart-pie": (["composer-pptx"], False),
-    "chart-radar": (["composer-pptx"], False),
-    "deck-json-spec": (["orchestrator"], True),
-    "design-review-guide": (["orchestrator"], False),
-    "design-rules": (["composer"], False),
-    "design-vocabulary": (["orchestrator"], False),
-    "freeform": (["composer-pptx"], False),
-    "grid": (["composer", "style"], False),
-    "hand-edit-sync": (["orchestrator", "management"], False),
-    "html-deck": (["orchestrator"], False),
-    "import-pptx": (["orchestrator", "style", "translate", "management"], False),
-    "slide-html-scripts": (["composer-html"], False),
-    "slide-html-spec": (["composer-html"], True),
-    "slide-json-effects": (["composer-pptx"], False),
-    "slide-json-elements": (["composer-pptx"], False),
-    "slide-json-media": (["composer-pptx"], False),
-    "slide-json-spec": (["composer-pptx", "translate"], True),
-    "source-material-guide": (["orchestrator"], False),
-    "story-line": (["orchestrator"], True),
-    "table": (["composer"], False),
-    "verify": (["composer"], True),
-    "visual-forms": (["composer", "style"], False),
-    "writing-a-guide": (["management", "orchestrator"], False),
-    "writing-ja": (["orchestrator", "composer"], False),
+    "arch-elements": ["composer"],
+    "arch-layout-engine": ["composer"],
+    "attachments": ["orchestrator"],
+    "aws-design": ["composer"],
+    "chart-area": ["composer-pptx"],
+    "chart-bar": ["composer-pptx"],
+    "chart-line": ["composer-pptx"],
+    "chart-pie": ["composer-pptx"],
+    "chart-radar": ["composer-pptx"],
+    "deck-json-spec": ["orchestrator"],
+    "design-review-guide": ["orchestrator"],
+    "design-rules": ["composer"],
+    "design-vocabulary": ["orchestrator"],
+    "freeform": ["composer-pptx"],
+    "grid": ["composer", "style"],
+    "hand-edit-sync": ["orchestrator", "management"],
+    "html-deck": ["orchestrator"],
+    "import-pptx": ["orchestrator", "style", "translate", "management"],
+    "slide-html-scripts": ["composer-html"],
+    "slide-html-spec": ["composer-html"],
+    "slide-json-effects": ["composer-pptx"],
+    "slide-json-elements": ["composer-pptx"],
+    "slide-json-media": ["composer-pptx"],
+    "slide-json-spec": ["composer-pptx", "translate"],
+    "source-material-guide": ["orchestrator"],
+    "story-line": ["orchestrator"],
+    "table": ["composer"],
+    "verify": ["composer"],
+    "visual-forms": ["composer", "style"],
+    "writing-a-guide": ["management", "orchestrator"],
+    "writing-ja": ["orchestrator", "composer"],
 }
 
 # REQ-9.6. The content of a rewritten or newly authored guide is read by a person; these
@@ -138,19 +138,14 @@ class TestTheCollection:
         assert {n: m["category"] for n, m in metas.items() if "category" in m} == {}
 
     def test_tags_are_exactly_the_contract(self, metas) -> None:
-        assert {n: m["tags"] for n, m in metas.items()} == {n: tags for n, (tags, _) in BUNDLED.items()}
+        assert {n: m["tags"] for n, m in metas.items()} == BUNDLED
 
-    def test_always_is_exactly_the_contract(self, metas) -> None:
-        assert {n: m["always"] for n, m in metas.items()} == {n: always for n, (_, always) in BUNDLED.items()}
-
-    def test_five_guides_are_handed_over_automatically(self, metas) -> None:
-        assert sorted(n for n, m in metas.items() if m["always"]) == [
-            "deck-json-spec",
-            "slide-html-spec",
-            "slide-json-spec",
-            "story-line",
-            "verify",
-        ]
+    def test_no_guide_carries_an_always_key(self, metas) -> None:
+        """REQ-1.1: what a role must read is declared in its workflow document, not here."""
+        assert [n for n, m in metas.items() if "always" in m] == []
+        assert [p.name for p in sorted(GUIDES_DIR.glob("*.md"))
+                if any(ln == "always: true" or ln == "always: false"
+                       for ln in p.read_text(encoding="utf-8").split("---")[1].splitlines())] == []
 
     def test_management_holds_exactly_three(self, metas) -> None:
         assert sorted(n for n, m in metas.items() if "management" in m["tags"]) == [
@@ -458,7 +453,7 @@ class TestWritingJa:
 
     def test_it_is_not_handed_over_automatically(self, metas) -> None:
         # An English deck would otherwise carry Japanese typography rules in its prompt.
-        assert metas["writing-ja"]["always"] is False
+        assert "always" not in metas["writing-ja"]
 
     def test_line_breaks_are_one_of_the_topics_the_description_lists(self, metas) -> None:
         assert "where a line may break" in metas["writing-ja"]["description"]

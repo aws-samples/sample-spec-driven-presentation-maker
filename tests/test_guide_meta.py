@@ -106,29 +106,29 @@ class TestGuideName:
 
 class TestValidGuide:
     def test_flow_sequence(self):
-        meta = guide_meta("story-line", guide('description: "Why this shape."\ntags: [orchestrator]\nalways: true'))
+        meta = guide_meta("story-line", guide('description: "Why this shape."\ntags: [orchestrator]'))
         assert meta == {
             "name": "story-line",
             "description": "Why this shape.",
             "tags": ["orchestrator"],
-            "always": True,
             "body": "Body line.\n",
         }
 
     def test_block_sequence(self):
         meta = guide_meta("slide-json-spec", guide("description: The spec.\ntags:\n  - composer-pptx\n  - translate"))
         assert meta["tags"] == ["composer-pptx", "translate"]
-        assert meta["always"] is False
+        assert set(meta) == {"name", "description", "tags", "body"}
 
     def test_unindented_block_sequence(self):
         meta = guide_meta("grid", guide("description: The grid.\ntags:\n- composer\n- style"))
         assert meta["tags"] == ["composer", "style"]
 
-    def test_always_defaults_to_false(self):
-        assert guide_meta("table", guide("description: Tables.\ntags: [composer]"))["always"] is False
-
-    def test_always_false_is_explicit_and_valid(self):
-        assert guide_meta("table", guide("description: Tables.\ntags: [composer]\nalways: false"))["always"] is False
+    def test_always_is_not_a_key_any_more(self):
+        """REQ-1.2: the author is told rather than having the line silently ignored."""
+        assert "always" not in guide_meta("table", guide("description: Tables.\ntags: [composer]"))
+        for value in ("true", "false", "yes"):
+            meta = guide_meta("table", guide(f"description: Tables.\ntags: [composer]\nalways: {value}"))
+            assert meta["category"] == "unknown-key", value
 
     def test_body_carries_no_frontmatter(self):
         meta = guide_meta("verify", guide("description: Rules.\ntags: [composer]", body="# Verify\n\nText.\n"))
@@ -219,18 +219,16 @@ class TestInvalidCategories:
     def test_tag_value_outside_the_vocabulary(self):
         assert self.category("x", guide("description: d\ntags: [review]")) == "tag-value"
 
-    def test_tag_value_beats_always(self):
-        # Precedence: tag-value (6) before always (7).
-        assert self.category("x", guide("description: d\ntags: [review]\nalways: yes")) == "tag-value"
+    def test_unknown_key_beats_tag_value(self):
+        # Precedence: unknown-key (3) before tag-value (6).
+        assert self.category("x", guide("description: d\ntags: [review]\nalways: yes")) == "unknown-key"
 
     def test_tag_value_empty_item(self):
         assert self.category("x", guide("description: d\ntags: [composer, ]")) == "tag-value"
 
-    def test_always_not_a_boolean(self):
-        assert self.category("x", guide("description: d\ntags: [composer]\nalways: yes")) == "always"
-
-    def test_always_capitalised_is_not_a_boolean(self):
-        assert self.category("x", guide("description: d\ntags: [composer]\nalways: True")) == "always"
+    def test_always_is_an_unknown_key(self):
+        assert self.category("x", guide("description: d\ntags: [composer]\nalways: yes")) == "unknown-key"
+        assert self.category("x", guide("description: d\ntags: [composer]\nalways: true")) == "unknown-key"
 
     def test_size_over_the_cap(self):
         text = guide("description: d\ntags: [composer]", body="x" * (GUIDE_MAX_BYTES + 1))
