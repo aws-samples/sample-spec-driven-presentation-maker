@@ -84,12 +84,16 @@ class TestItExplainsWhatNothingElseWill:
     def test_it_says_what_the_description_decides(self, flat) -> None:
         assert "when to read it" in flat
 
-    def test_it_says_what_always_does(self, section) -> None:
-        assert "must_read" in section
+    def test_it_says_where_a_roles_mandatory_reading_is_declared(self, section) -> None:
+        # REQ-2.1/REQ-4.1: no frontmatter key makes a guide mandatory, and the docs have to
+        # say where that decision does live, or a reader looks for the missing key.
+        assert "must_read" not in section
+        assert "workflow document" in section
+        assert "no way to mark a guide mandatory" in section
 
     def test_it_covers_the_lossy_shadow_warning(self, flat) -> None:
         assert "`warnings`" in flat
-        assert "drops its `always` or one of its tags" in flat
+        assert "drops one of its tags" in flat
 
     def test_it_sends_the_reader_to_the_authoring_guide_for_the_rest(self, section) -> None:
         assert "writing-a-guide" in section

@@ -360,7 +360,7 @@ class TestWritingAGuide:
     SECTIONS = [
         "## When one guide should become two",
         "## Which tags to set",
-        "## When always is justified",
+        "## How a guide of yours gets read",
         "## Naming a guide, and its one line",
         "## Bringing in a document you already have",
         "## Saying when to read it",
@@ -372,8 +372,10 @@ class TestWritingAGuide:
 
     def test_the_frontmatter_grammar_is_documented(self) -> None:
         text = body("writing-a-guide")
-        for key in ("description", "tags", "always"):
+        for key in ("description", "tags"):
             assert key in text
+        # REQ-1.1: the key that is gone must not be documented as if it still existed.
+        assert "always" not in text
         assert f"{GUIDE_MAX_BYTES:,} bytes" in text
 
     def test_the_cap_is_explained_by_the_one_read_it_has_to_fit(self) -> None:
@@ -394,16 +396,19 @@ class TestWritingAGuide:
         text = body("writing-a-guide")
         assert [tag for tag in TAGS if f"`{tag}`" not in text] == []
 
-    def test_it_says_roughly_how_many_always_guides_a_role_should_carry(self) -> None:
-        section = body("writing-a-guide").split("## When always is justified")[1].split("\n## ")[0]
-        assert "two to five" in section
+    def test_it_sends_the_author_to_the_description(self) -> None:
+        """REQ-4.1: the description is the only thing that makes a guide of yours reach a role."""
+        section = body("writing-a-guide").split("## How a guide of yours gets read")[1].split("\n## ")[0]
+        assert "`description`" in section
+        assert "workflow document" in section  # where a role's mandatory list actually lives
+        assert "their own block" in section
 
-    def test_it_sends_the_author_to_the_roles_existing_mandatory_set(self) -> None:
-        # Nothing in code compares two always guides, so the author has to look.
-        section = body("writing-a-guide").split("## When always is justified")[1].split("\n## ")[0]
-        assert "list_guides(" in section
-        assert "Nothing checks this for you" in section
-        assert "30,000" in section  # the limit the sum has to stay under
+    def test_it_states_both_what_taking_a_bundled_name_costs_and_what_does_not_freeze(self) -> None:
+        """REQ-4.3. Stating only the cost would read as "replacing leaves you behind"."""
+        section = body("writing-a-guide").split("## How a guide of yours gets read")[1].split("\n## ")[0]
+        assert "stops reaching" in section and "Nothing reports it" in section
+        assert "does **not** freeze" in section
+        assert "recomputed from both directories" in section
 
     def test_it_says_how_to_turn_an_existing_document_into_guides(self) -> None:
         section = body("writing-a-guide").split("## Bringing in a document you already have")[1].split("\n## ")[0]
@@ -417,7 +422,7 @@ class TestWritingAGuide:
         assert "writing-ja" in section
         assert "Japanese" in section
         # Both rejected alternatives are named, which is what makes it worked through.
-        assert "always: true` is wrong" in section
+        assert "would be wrong" in section
         assert "in code is also wrong" in section
 
 
