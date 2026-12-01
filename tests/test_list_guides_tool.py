@@ -124,14 +124,18 @@ class TestReadGuidesTool:
 
         assert list(inspect.signature(contract.read_guides).parameters) == ["names"]
 
-    def test_the_budget_holds_for_the_biggest_mandatory_set(self) -> None:
-        from sdpm.entry import _ROLE_TAGS, guide_collection
-        from sdpm.knowledge.reference import GUIDE_RESULT_BUDGET, always_guides
+    def test_the_budget_holds_for_every_declared_mandatory_set(self) -> None:
+        """REQ-2.2's sets, read from the workflow documents the contract test pins."""
+        from sdpm.knowledge.reference import GUIDE_RESULT_BUDGET
 
-        collection = guide_collection()
-        for role, tags in _ROLE_TAGS.items():
-            names = sorted(always_guides(collection, tags))
-            size = len(json.dumps(contract.read_guides(names), ensure_ascii=False)) if names else 0
+        mandatory = {
+            "orchestrator": ["deck-json-spec", "story-line"],
+            "composer-pptx": ["slide-json-spec", "verify"],
+            "composer-html": ["slide-html-spec", "verify"],
+            "translate": ["slide-json-spec"],
+        }
+        for role, names in mandatory.items():
+            size = len(json.dumps(contract.read_guides(names), ensure_ascii=False))
             assert size <= GUIDE_RESULT_BUDGET, (role, size)
 
 
@@ -195,16 +199,20 @@ class TestShadowing:
         assert listed["description"] == "My grid rules."
         assert contract.read_guides(["grid"])["guides_text"] == "# Guide: grid\n\nMine.\n"
 
-    def test_a_user_guide_can_make_itself_mandatory(self, user_dir: Path) -> None:
+    def test_a_user_guide_reaches_the_roles_it_is_tagged_for(self, user_dir: Path) -> None:
         (user_dir / "house-rules.md").write_text(
-            "---\ndescription: Our rules.\ntags: [composer]\nalways: true\n---\n\nAlways this.\n",
+            "---\ndescription: Our rules — read before writing any slide.\ntags: [composer]\n---\n\nAlways this.\n",
             encoding="utf-8",
         )
         from sdpm.entry import _ROLE_TAGS, guide_collection
-        from sdpm.knowledge.reference import always_guides
+        from sdpm.knowledge.reference import select_guides
 
-        mandatory = always_guides(guide_collection(), _ROLE_TAGS["composer-pptx"])
-        assert "house-rules" in mandatory
+        for role in ("composer-pptx", "composer-html"):
+            listed = {g["name"] for g in select_guides(guide_collection(), _ROLE_TAGS[role])}
+            assert "house-rules" in listed, role
+        assert "house-rules" not in {
+            g["name"] for g in select_guides(guide_collection(), _ROLE_TAGS["style"])
+        }
 
     def test_an_invalid_user_guide_is_reported_in_the_listing(self, user_dir: Path) -> None:
         (user_dir / "broken.md").write_text("---\ndescription: d\ntags: [review]\n---\n\nx\n", encoding="utf-8")

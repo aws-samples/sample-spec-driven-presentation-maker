@@ -18,7 +18,7 @@ import pytest
 
 from sdpm import entry, tools
 from sdpm.config import REFERENCES_DIR, _DEFAULTS
-from sdpm.knowledge.reference import always_guides, guides_listing, select_guides
+from sdpm.knowledge.reference import guides_listing, select_guides
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIRS = ("sdpm/sdpm", "servers", "shared", "api", "agent", "scripts")
@@ -109,12 +109,12 @@ class TestRoleDocumentsAreNotGuides:
 class TestNoLanguageInSelection:
     """REQ-3.6 / REQ-9.10: selection is by tag alone."""
 
-    @pytest.mark.parametrize("func", [select_guides, always_guides, guides_listing])
+    @pytest.mark.parametrize("func", [select_guides, guides_listing])
     def test_no_selection_signature_takes_a_language(self, func) -> None:
         assert "lang" not in str(inspect.signature(func)).lower()
 
     def test_no_caller_passes_a_language_into_selection(self, sources) -> None:
-        call = re.compile(r"(select_guides|always_guides|guides_listing)\(([^)]*)\)")
+        call = re.compile(r"(select_guides|guides_listing)\(([^)]*)\)")
         for path, text in sources.items():
             for match in call.finditer(text):
                 assert "lang" not in match.group(2).lower(), (path, match.group(0))

@@ -452,20 +452,6 @@ def select_guides(collection: dict[str, Any], tags: set[str]) -> list[dict[str, 
     return [{key: meta[key] for key in _LISTING_FIELDS} for meta in _selected(collection, tags)]
 
 
-def always_guides(collection: dict[str, Any], tags: set[str]) -> dict[str, str]:
-    """``name -> body`` for the selected guides a caller carrying ``tags`` is handed.
-
-    The same selection as :func:`select_guides`, narrowed to the guides whose frontmatter
-    claims ``always``. That claim applies to every tag the guide carries; there is no
-    per-tag variant. Ascending name order, so the map and its joined form agree.
-    """
-    return {
-        meta["name"]: meta["body"]
-        for meta in _selected(collection, tags)
-        if meta["always"]
-    }
-
-
 def guides_by_name(collection: dict[str, Any], names: Iterable[str]) -> dict[str, str]:
     """``name -> body`` for each requested guide.
 

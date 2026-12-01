@@ -11,8 +11,11 @@ cs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cs)
 
 ORCH = cs.payload_id("start_presentation", {}, "static.workflow")
-SPEC_PPTX = cs.mandatory_id("composer-pptx")
-SPEC_TRANSLATE = cs.mandatory_id("translate")
+# No role's prompt holds a guide body any more (REQ-5.4), so the fixture's two extra payload
+# ids stand in for any other measured payload: what matters here is that identical texts share
+# one id and that a role's bundle sums its own items.
+SPEC_PPTX = cs.payload_id("start_composing", {"mode": "pptx"}, "listing")
+SPEC_TRANSLATE = cs.payload_id("start_translation", {"language": "ja"}, "listing")
 
 
 def _collected() -> dict:

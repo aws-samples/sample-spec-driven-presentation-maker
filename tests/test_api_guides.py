@@ -195,7 +195,7 @@ class TestEndToEnd:
     def collection(self, api, user: str):
         return api._guide_collection(user)
 
-    def test_the_author_sees_it_listed_read_and_mandatory(self, api):
+    def test_the_author_sees_it_listed_and_can_read_it(self, api):
         call(api, api.save_user_guide, body={"name": "house-rules", "text": self.MANDATORY})
         from sdpm.entry import _ROLE_TAGS, guide_payload
         from sdpm.knowledge.reference import guides_by_name, guides_listing
@@ -203,7 +203,8 @@ class TestEndToEnd:
         collection = self.collection(api, "u1")
         assert "house-rules" in {g["name"] for g in guides_listing(collection)["guides"]}
         assert guides_by_name(collection, ["house-rules"]) == {"house-rules": "Always read this.\n"}
-        assert "house-rules" in guide_payload(collection, _ROLE_TAGS["composer-pptx"])["must_read"]
+        listed = guide_payload(collection, _ROLE_TAGS["composer-pptx"])["listing"]["guides"]
+        assert "house-rules" in {g["name"] for g in listed}
 
     def test_nobody_else_sees_it(self, api):
         call(api, api.save_user_guide, body={"name": "house-rules", "text": self.MANDATORY})
@@ -212,11 +213,13 @@ class TestEndToEnd:
 
         other = self.collection(api, "u2")
         assert "house-rules" not in {g["name"] for g in guides_listing(other)["guides"]}
-        assert "house-rules" not in guide_payload(other, _ROLE_TAGS["composer-pptx"])["must_read"]
+        listed = guide_payload(other, _ROLE_TAGS["composer-pptx"])["listing"]["guides"]
+        assert "house-rules" not in {g["name"] for g in listed}
 
-    def test_deleting_it_takes_it_out_of_the_mandatory_set(self, api):
+    def test_deleting_it_takes_it_out_of_the_listing(self, api):
         call(api, api.save_user_guide, body={"name": "house-rules", "text": self.MANDATORY})
         call(api, api.delete_user_guide, "house-rules")
         from sdpm.entry import _ROLE_TAGS, guide_payload
 
-        assert "house-rules" not in guide_payload(self.collection(api, "u1"), _ROLE_TAGS["composer-pptx"])["must_read"]
+        listed = guide_payload(self.collection(api, "u1"), _ROLE_TAGS["composer-pptx"])["listing"]["guides"]
+        assert "house-rules" not in {g["name"] for g in listed}

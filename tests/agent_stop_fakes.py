@@ -81,12 +81,11 @@ class ScriptedModel(Model):
 
 
 # One payload answers every direct call compose_slides and resolve_parts make: check_specs,
-# the start_* role document / must_read / listing / deck part, read_guides' joined text, and
+# the start_* role document / listing / deck part, read_guides' joined text, and
 # generate_pptx.
 _PAYLOAD = {
     "ok": True, "errors": [], "warnings": [], "slugs": ["a", "b"],
     "static": {"workflow": "Compose slides."},
-    "must_read": ["slide-json-spec"],
     "guides_text": "# Guide: slide-json-spec\n\nSlide spec.\n",
     "listing": {"guides": [{"name": "slide-json-spec", "description": "The format.",
                             "source": "builtin", "tags": ["composer-pptx"], "always": True}],

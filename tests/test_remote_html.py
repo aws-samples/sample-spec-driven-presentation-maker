@@ -261,9 +261,9 @@ def test_start_composing_html_materializes_html_slides_and_template(server, cach
 
 def test_start_composing_without_deck_returns_the_html_role_and_its_names(server):
     payload = json.loads(server.start_composing(mode="html"))
-    assert set(payload) == {"static", "must_read", "listing"}
+    assert set(payload) == {"static", "listing"}
     assert payload["static"]["workflow"].startswith("# Composer (HTML)")
-    assert payload["must_read"] == ["slide-html-spec", "verify"]
+    assert 'read_guides(["slide-html-spec", "verify"])' in payload["static"]["workflow"]
 
 
 def test_start_composing_mode_mismatch_reports_deck_format(server):

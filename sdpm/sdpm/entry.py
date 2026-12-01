@@ -9,9 +9,9 @@ call instead of six to eight. The payload is split in two:
 - ``static`` — deck-independent and user-independent (the role document). Identical across
   calls and across users, so an outer agent may cache it per build (L4 places it in the
   system prompt).
-- ``must_read`` / ``listing`` — the guides this role must read, by name, and everything it
-  can see. Outside ``static`` because a user's own guides shadow the bundled ones, so both
-  depend on who is calling. The bodies come from ``read_guides``, which takes those names.
+- ``listing`` — every guide this role can see, by name and description. Outside ``static``
+  because a user's own guides shadow the bundled ones, so it depends on who is calling. What
+  a role must read is named in its workflow document; the bodies come from ``read_guides``.
 - ``deck`` / role-specific keys — dynamic, per invocation.
 
 Servers bind these through :mod:`sdpm.tools`; the remote server materialises
@@ -171,11 +171,11 @@ _ROLE_TAGS = {
 
 
 def guide_payload(collection: dict[str, Any], tags: set[str]) -> dict[str, Any]:
-    """The guide part of a successful ``start_*`` return: names, not bodies.
+    """The guide part of a successful ``start_*`` return: a listing, no bodies.
 
-    ``must_read`` names the selected guides claiming ``always`` — what this role has to
-    read before its first step — and ``listing`` is everything the call can see, invalid
-    entries included. The text comes from ``read_guides``, by name.
+    ``listing`` is everything the call can see, invalid entries included. What this role
+    must read is named in its workflow document, which a user guide cannot shadow; the
+    text comes from ``read_guides``, by name.
 
     The bodies are not here because this payload is a tool result, and a client files a
     result past 30,000 characters and shows the model only its ends. Carrying them made
@@ -184,10 +184,9 @@ def guide_payload(collection: dict[str, Any], tags: set[str]) -> dict[str, Any]:
     stops growing as the collection does.
 
     Deliberately not under ``static``: ``agent.composition._process_cache_key`` shares any
-    pick under ``static.`` across every user, and which guides are mandatory now depends on
-    the user's own collection.
+    pick under ``static.`` across every user, and a user's own guide is in this listing.
     """
-    from sdpm.knowledge.reference import always_guides, select_guides
+    from sdpm.knowledge.reference import select_guides
 
     listing: dict[str, Any] = {
         "guides": select_guides(collection, tags),
@@ -197,7 +196,7 @@ def guide_payload(collection: dict[str, Any], tags: set[str]) -> dict[str, Any]:
     # role has no reason to make, so this listing has to carry it too.
     if collection.get("warnings"):
         listing["warnings"] = collection["warnings"]
-    return {"must_read": sorted(always_guides(collection, tags)), "listing": listing}
+    return {"listing": listing}
 
 
 # Orchestrator notes per deck format: the guide init_deck_workspace returns as
