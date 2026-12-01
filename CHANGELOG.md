@@ -59,6 +59,19 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `specs/outline.md` now opens with why that structure was chosen. Documented in
   `docs/en/custom-template.md` beside user styles and templates. Local mode and the AWS stack.
 
+- **Eleven guide descriptions say what they decide and when to read it.** A description is all
+  a caller sees before spending a whole-file read, and no code picks guides for them, so one
+  that misleads costs either a wasted read or a guide never read when it was needed.
+  `design-rules` and `design-vocabulary` said "read during art direction phase" — but only
+  composers can see `design-rules`, and a composer receives an art direction already frozen,
+  so the named phase has passed before its only reader exists. `hand-edit-sync`'s "only when
+  requested" read as opt-in where its body requires the sync before any further edit, on pain
+  of regenerating over the user's PowerPoint work. `grid`'s "read before placing elements"
+  sounded universal for a guide that subdivides rectangles. `attachments` and `aws-design`
+  named their subject without naming the situation that triggers the read, and `aws-design`'s
+  "AWS-specific design conventions" promised a topic where the body answers two questions.
+  `table` and the five `chart-*` guides now say which format they are the reference for.
+
 - **A guide reaches the roles its format applies to, and taste reaches both composer modes.**
   `composer` means both modes, and `table`, `arch-elements`, `arch-layout-engine` carried it
   while describing a slide-JSON element or the `arch_diagram` tool's input — so an HTML

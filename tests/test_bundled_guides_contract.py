@@ -167,6 +167,19 @@ class TestTheCollection:
             "writing-a-guide",
         ]
 
+    def test_management_is_carried_beside_a_role_tag_never_alone(self, metas) -> None:
+        """`management` adds no reach: no role's tag set contains it.
+
+        So it says what kind of guide this is, beside the role tags of whoever acts on it.
+        Carried alone it would make the guide absent from every role's listing — which is a
+        choice, but not one any of these three wants: each names a job a role is sent to do.
+        `writing-a-guide` says this, and a reviewer read its earlier wording as claiming its
+        own `orchestrator` tag was a mistake.
+        """
+        for name, meta in metas.items():
+            if "management" in meta["tags"]:
+                assert set(meta["tags"]) - {"management"}, name
+
     def test_every_tag_is_in_the_vocabulary(self, metas) -> None:
         assert {tag for m in metas.values() for tag in m["tags"]} <= set(TAGS)
 

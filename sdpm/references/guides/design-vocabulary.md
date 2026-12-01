@@ -1,5 +1,5 @@
 ---
-description: "Design vocabulary for intra-slide visual design — read during art direction phase"
+description: "Read when naming a slide's structure, composition, data relationship, visual treatment, typography, palette or style direction — in an art direction or in an outline's visual. A shared vocabulary of specialist terms, not rules for choosing between them"
 tags: [orchestrator]
 ---
 

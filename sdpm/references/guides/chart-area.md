@@ -1,5 +1,5 @@
 ---
-description: "The area and stacked-area chart element in slide JSON — the fields of its own, axis control, and worked examples. Which chart the data calls for, and the readable limits, are in chart-choice"
+description: "Read when a slide-JSON slide carries an area or stacked-area chart — its own fields, axis control and worked examples. Which chart the data calls for, and where one stops being readable, are in chart-choice; the style fields every type shares are in slide-json-media"
 tags: [composer-pptx]
 ---
 

@@ -1,5 +1,5 @@
 ---
-description: "The native table element in slide JSON — structure and sizing, the style cascade, column and cell overrides, merges, borders, and worked table treatments. Table design itself is in design-rules"
+description: "Read when a slide-JSON slide carries a native data table — its structure and sizing, the style cascade, column and cell overrides, merges and borders, and worked treatments. Which treatment a table should wear is in design-rules"
 tags: [composer-pptx]
 ---
 

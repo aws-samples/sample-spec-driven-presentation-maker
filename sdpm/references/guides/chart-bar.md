@@ -1,5 +1,5 @@
 ---
-description: "The bar, column, horizontal and stacked bar chart element in slide JSON — gapWidth and overlap, axis control, and worked examples. Which chart the data calls for, and the readable limits, are in chart-choice"
+description: "Read when a slide-JSON slide carries a bar, column, horizontal or stacked bar chart — gapWidth and overlap, axis control and worked examples. Which chart the data calls for is in chart-choice; the style fields every type shares are in slide-json-media"
 tags: [composer-pptx]
 ---
 

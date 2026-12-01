@@ -1,5 +1,5 @@
 ---
-description: "Phase 4: Sync after hand-editing (only when requested)"
+description: "Read when the user hand-edited a built PPTX in PowerPoint and then asks for more changes — diff the edited file, sync it back into the slide JSON and keep the builder metadata before editing anything, or the regeneration discards their work. Without a shell, import the file instead"
 tags: [orchestrator, management]
 ---
 

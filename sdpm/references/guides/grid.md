@@ -1,5 +1,5 @@
 ---
-description: "Coordinate calculation via CSS Grid — read before placing elements"
+description: "Read when dividing a rectangular region into rows, columns or nested cells — the grid() call, the track-list syntax it takes, the coordinates it returns, centred item boxes, and worked layouts. Non-rectangular placement (arcs, radial, curves) you compute yourself"
 tags: [composer, style]
 ---
 

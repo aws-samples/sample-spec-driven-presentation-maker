@@ -99,8 +99,11 @@ tagged only `composer-pptx` is invisible to an HTML composer, including in the l
 if it applies to both, tag `composer` and let both modes see it. Use the mode tags only for
 something that genuinely does not exist in the other mode.
 
-`management` is for a guide that is about sdpm rather than about a deck. No role picks it up,
-so it is found only by a caller listing guides without a role — this guide is one.
+`management` is for a guide about sdpm itself rather than about a deck — this guide, and
+`hand-edit-sync`. No role's tag set contains it, so it adds no reach on its own: carry it
+*beside* the role tags of whoever has to act on the guide, and `management` then says what kind
+of guide it is. A guide tagged `management` alone is found only by a caller listing guides with
+no role at all.
 
 ## How a guide of yours gets read
 

@@ -1,5 +1,5 @@
 ---
-description: "AWS-specific design conventions — read when building AWS service content"
+description: "Read when a slide shows AWS services — which asset source to search for a concept against a named service, and which official service-category colour (or aws-light / aws-dark --cat token) to use for group borders, cards and section coding"
 tags: [composer]
 ---
 

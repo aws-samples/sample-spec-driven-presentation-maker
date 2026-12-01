@@ -1,5 +1,5 @@
 ---
-description: "The line chart element in slide JSON — lineWidth and markerSize, smoothing, axis control, and worked examples. Which chart the data calls for, and the readable limits, are in chart-choice"
+description: "Read when a slide-JSON slide carries a line or trend chart — lineWidth, markerSize, smoothing, axis control and worked examples. Which chart the data calls for is in chart-choice; the style fields every type shares are in slide-json-media"
 tags: [composer-pptx]
 ---
 

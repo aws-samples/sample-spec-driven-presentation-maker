@@ -1,5 +1,5 @@
 ---
-description: "The pie and donut chart element in slide JSON — number format, the donut hole, and worked examples. Which chart the data calls for, and the readable limits, are in chart-choice"
+description: "Read when a slide-JSON slide carries a pie or donut chart — number format, the donut hole and worked examples. Which chart the data calls for, and the six-category limit, are in chart-choice; the style fields every type shares are in slide-json-media"
 tags: [composer-pptx]
 ---
 
