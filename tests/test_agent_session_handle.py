@@ -67,7 +67,7 @@ class _PM:
         payload = {
             "static": {"workflow": "# Orchestrator"},
             "guides_text": "# Guide: deck-json-spec\n\n# deck.json\n",
-            "listing": {"guides": [], "invalid": []},
+            "listing": {"user_guides": [], "bundled_guides": [], "invalid": []},
             "styles": [], "templates": [],
         }
         return {"status": "success", "content": [{"text": json.dumps(payload)}]}

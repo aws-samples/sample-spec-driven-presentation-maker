@@ -9,14 +9,15 @@ from pathlib import Path
 import pytest
 
 from sdpm import tools
-#: REQ-2.2. What each role's workflow document declares mandatory. The declaration is the
-#: contract (asserted in test_bundled_guides_contract.py); these tests read the guides it names.
-MANDATORY = {
-    "orchestrator": ["deck-json-spec", "story-line"],
-    "composer-pptx": ["slide-json-spec", "verify"],
-    "composer-html": ["slide-html-spec", "verify"],
-    "translate": ["slide-json-spec"],
-}
+#: REQ-2.2 lives in one place: the declaration line of each role's workflow document, whose
+#: contract is asserted in test_bundled_guides_contract.py. These tests read it from there
+#: rather than keeping a copy that could drift from the documents while staying green.
+def mandatory(role: str) -> list[str]:
+    from test_bundled_guides_contract import WORKFLOWS_DIR, _declared
+
+    names = _declared(WORKFLOWS_DIR / f"{role}.md")
+    assert names is not None, role
+    return sorted(names)
 
 from sdpm.knowledge.reference import GUIDE_RESULT_BUDGET
 
@@ -101,24 +102,24 @@ class TestStartPresentation:
 
         r = tools.start_presentation()
         assert set(r["static"]) == {"workflow"}
-        assert "deck-json-spec" in MANDATORY["orchestrator"]
+        assert "deck-json-spec" in mandatory("orchestrator")
         spec = read_docs(REFERENCES_DIR / "guides", ["deck-json-spec"])[0]["content"]
-        assert spec.strip() in tools.read_guides(MANDATORY["orchestrator"])["guides_text"]
+        assert spec.strip() in tools.read_guides(mandatory("orchestrator"))["guides_text"]
         for field in ("template", "fonts", "defaultTextColor", "defaultBackground", "slideSize",
                       "outputFormat", "title", "language", "speakerNotes", "autoSpacing"):
             assert f"`{field}`" in spec, field
 
     def test_the_role_document_names_the_mandatory_guides(self):
         r = tools.start_presentation()
-        for name in MANDATORY["orchestrator"]:
+        for name in mandatory("orchestrator"):
             assert name in r["static"]["workflow"], name
         assert "must_read" not in r
         assert set(r["listing"]) == {"user_guides", "bundled_guides", "invalid"}
         assert r["listing"]["invalid"] == []
 
     def test_slide_specs_point_to_the_deck_json_spec(self):
-        pptx_spec = tools.read_guides(MANDATORY["composer-pptx"])["guides_text"]
-        html_spec = tools.read_guides(MANDATORY["composer-html"])["guides_text"]
+        pptx_spec = tools.read_guides(mandatory("composer"))["guides_text"]
+        html_spec = tools.read_guides(mandatory("composer-html"))["guides_text"]
         assert "deck-json-spec" in pptx_spec and "deck-json-spec" in html_spec
         assert "speakerNotes" not in pptx_spec and '`"defaultBackground"`' not in pptx_spec
         assert "speakerNotes" not in html_spec
@@ -148,7 +149,7 @@ class TestStartComposing:
         assert "# Composer" in r["static"]["workflow"]
         # The role document, not the payload, names what this role must read.
         assert 'read_guides(["slide-json-spec", "verify"])' in r["static"]["workflow"]
-        assert "deck.json" in tools.read_guides(MANDATORY["composer-pptx"])["guides_text"]
+        assert "deck.json" in tools.read_guides(mandatory("composer"))["guides_text"]
 
     @pytest.mark.parametrize("mode", ["pptx", "html"])
     def test_static_depends_only_on_mode(self, mode: str, request: pytest.FixtureRequest):
@@ -577,7 +578,7 @@ def test_every_slide_format_guide_fits_the_tool_result_budget():
         result = tools.read_guides([name])
         assert result["guides_text"], name
         assert len(json.dumps(result, ensure_ascii=False)) <= _RESULT_BUDGET, name
-    spec = tools.read_guides(MANDATORY["composer-pptx"])["guides_text"]
+    spec = tools.read_guides(mandatory("composer"))["guides_text"]
     assert all(name in spec for name in names[1:5])
 
 

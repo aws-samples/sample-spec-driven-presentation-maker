@@ -131,17 +131,16 @@ class TestReadGuidesTool:
         assert list(inspect.signature(contract.read_guides).parameters) == ["names"]
 
     def test_the_budget_holds_for_every_declared_mandatory_set(self) -> None:
-        """REQ-2.2's sets, read from the workflow documents the contract test pins."""
+        """REQ-2.2's sets, read off the workflow documents rather than copied here."""
         from sdpm.knowledge.reference import GUIDE_RESULT_BUDGET
+        from test_bundled_guides_contract import MANDATORY, WORKFLOWS_DIR, _declared
 
-        mandatory = {
-            "orchestrator": ["deck-json-spec", "story-line"],
-            "composer-pptx": ["slide-json-spec", "verify"],
-            "composer-html": ["slide-html-spec", "verify"],
-            "translate": ["slide-json-spec"],
-        }
-        for role, names in mandatory.items():
-            size = len(json.dumps(contract.read_guides(names), ensure_ascii=False))
+        declared = {role: _declared(WORKFLOWS_DIR / f"{role}.md") for role in MANDATORY}
+        assert declared == MANDATORY  # the documents are the source; this is the pin
+        for role, names in declared.items():
+            if names is None:
+                continue  # style has no mandatory guide
+            size = len(json.dumps(contract.read_guides(sorted(names)), ensure_ascii=False))
             assert size <= GUIDE_RESULT_BUDGET, (role, size)
 
 
@@ -177,6 +176,14 @@ class TestReadGuidesStaysInsideTheBudget:
 
         result = contract.read_guides(["grid", "table", "verify"])
         assert f"{GUIDE_RESULT_BUDGET:,}-character budget" in result["note"]
+
+    def test_same_source_guides_shed_by_name_not_by_the_order_asked_for(self) -> None:
+        """REQ-6.1's second component. Supplied in reverse name order, so a fill that kept the
+        caller's order would keep `table` and shed `grid` instead."""
+        result = contract.read_guides(["table", "grid"])
+        assert "# Guide: grid" in result["guides_text"]
+        assert "# Guide: table" not in result["guides_text"]
+        assert result["not_included"] == ["table"]
 
     def test_the_users_own_guide_sheds_before_a_bundled_one(self, user_dir: Path) -> None:
         """REQ-6.1: bundled first, so a preference is what goes — whatever the names sort to."""

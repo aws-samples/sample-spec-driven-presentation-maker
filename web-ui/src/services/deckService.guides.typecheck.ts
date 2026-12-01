@@ -34,5 +34,13 @@ const withSource: Listing = {
   bundled_guides: [{ name: "verify", description: "Checks.", tags: ["composer"], source: "builtin" }],
 }
 
+// And it may not carry `always`. This case is separate from the two above on purpose: inside a
+// block that is otherwise valid, so re-adding `always` to GuideListingEntry fails here and
+// nowhere else. Folded into the `guides` case it would have been masked by that key's own error.
+const withAlways: Listing = {
+  // @ts-expect-error — `always` is not a field of a listing entry
+  bundled_guides: [{ name: "verify", description: "Checks.", tags: ["composer"], always: true }],
+}
+
 export type { Listing }
-export const _assertions = [ok, oneBlock, withSource]
+export const _assertions = [ok, oneBlock, withSource, withAlways]

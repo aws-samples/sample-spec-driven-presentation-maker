@@ -28,10 +28,10 @@ labels and notes follow it.
 
 ## What SDPM needs you to know
 
-- **Read first: `read_guides(["slide-json-spec", "verify"])`.** Before your first slide. Those
-  two are what this role cannot work without. `list_guides("composer")` shows everything else,
-  the user's own guides in their own block first — read any whose description says it applies
-  to the deck you are writing.
+- **Read first: `read_guides(["slide-json-spec", "verify"])`.**
+  Before your first slide. Those two are what this role cannot work without.
+  `list_guides("composer")` shows everything else, the user's own guides in their own block
+  first — read any whose description says it applies to the deck you are writing.
 - `slide-json-spec` is the core of the slide format. Its **Elements** part names the guides
   with each element type's fields, the effects and the visual-form recipes: read the ones
   your slides use. `read_guides(["slide-json-spec"])` brings the core back if it has left

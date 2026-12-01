@@ -8,11 +8,12 @@ shell access to it (CLI, or an agent whose tools include a shell).
 
 ## What SDPM needs you to know
 
-- **Read first: `read_guides(["slide-json-spec"])`.** Before you apply anything to the sibling.
-  That is what this role cannot work without: its **Elements** part names the guide with each
-  element's fields, which is what overflow fixes are written against.
-  `list_guides("translate")` shows everything else, the user's own guides in their own block
-  first — read any whose description says it applies to the deck you are translating.
+- **Read first: `read_guides(["slide-json-spec"])`.**
+  Before you apply anything to the sibling. That is what this role cannot work without: its
+  **Elements** part names the guide with each element's fields, which is what overflow fixes are
+  written against. `list_guides("translate")` shows everything else, the user's own guides in
+  their own block first — read any whose description says it applies to the deck you are
+  translating.
 - The source must be an sdpm deck (`deck.json` + `slides/*.json`); if the user only has a PPTX,
   import it first (`read_guides(["import-pptx"])`). `start_translation(deck_id, language)`
   returned the source's `deck`, `slides_present` and the `sibling` path the variant will use

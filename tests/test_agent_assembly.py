@@ -113,7 +113,9 @@ class _PresentationMaker:
         payload = {
             "static": {"workflow": f"# Orchestrator (fetched for {self.user})"},
             "guides_text": f"# Guide: deck-json-spec\n\n# deck.json fields (for {self.user})\n",
-            "listing": {"guides": [], "invalid": []},
+            "listing": {"user_guides": [], "bundled_guides": [
+                {"name": "deck-json-spec", "description": "The deck file.", "tags": ["orchestrator"]},
+            ], "invalid": []},
             "templates": [{"name": f"template-of-{self.user}"}],
         }
         return {"status": "success", "content": [{"text": json.dumps(payload)}]}
@@ -219,7 +221,8 @@ def test_start_presentation_and_memory_do_not_wait_for_optional_servers(assembly
     assert "# Orchestrator" in _text(agent.system_prompt)
     # REQ-5.1: the listing travels in the prompt, a guide's body does not.
     # _text serialises to JSON, so the listing's own keys arrive escaped.
-    assert '\\"guides\\"' in _text(agent.system_prompt)
+    for key in ("user_guides", "bundled_guides"):
+        assert f'\\"{key}\\"' in _text(agent.system_prompt), key
     assert "# deck.json fields" not in _text(agent.system_prompt)
     assert status == [
         {"name": "Presentation Maker", "status": "ok"},

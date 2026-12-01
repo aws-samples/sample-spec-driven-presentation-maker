@@ -24,12 +24,13 @@ any prefix-group head, marked `readonly`). These are current. What is left to re
 of the style your slides use and the parts of the brief's Sources your slides need. Facts come
 from the brief and its sources.
 
-**Read first: `read_guides(["slide-html-spec", "verify"])`.** Before your first slide. Those two
-are what this role cannot work without: `slide-html-spec` is the slide format and what a slide can
-use, and `verify` is what every slide owes whatever the style says. The `slide-html-scripts` guide
-says how a slide script runs. `read_guides(["slide-html-spec"])` brings the format back if it has
-left your context, and `list_guides("composer-html")` shows everything else, the user's own guides
-in their own block first — read any whose description says it applies to the deck you are writing.
+**Read first: `read_guides(["slide-html-spec", "verify"])`.**
+Before your first slide. Those two are what this role cannot work without: `slide-html-spec` is the
+slide format and what a slide can use, and `verify` is what every slide owes whatever the style
+says. The `slide-html-scripts` guide says how a slide script runs.
+`read_guides(["slide-html-spec"])` brings the format back if it has left your context, and
+`list_guides("composer-html")` shows everything else, the user's own guides in their own block
+first — read any whose description says it applies to the deck you are writing.
 
 ## Building a slide
 

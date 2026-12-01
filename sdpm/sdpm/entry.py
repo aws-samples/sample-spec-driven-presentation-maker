@@ -157,7 +157,7 @@ def _workflow(role: str) -> str:
     return _read_reference(_WORKFLOWS_DIR, role)
 
 
-# The tag set each entry point calls with. A guide is handed over when its own tags
+# The tag set each entry point calls with. A guide is listed for a role when its own tags
 # intersect this set, so a guide tagged `composer` reaches both composer modes and one
 # tagged `composer-pptx` reaches only the slide-JSON mode. No set contains `management`:
 # those guides are about sdpm itself and are found by listing, not by starting a role.

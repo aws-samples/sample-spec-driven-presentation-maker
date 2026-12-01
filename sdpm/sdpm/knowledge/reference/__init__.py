@@ -317,7 +317,7 @@ def guide_meta(name: str, text: str) -> dict[str, Any]:
     one actionable cause rather than a list.
 
     ``body`` is the frontmatter-stripped text, so this one parse serves both the listing
-    and the automatic hand-over and the two cannot disagree about what the text is.
+    and the read, and the two cannot disagree about what the text is.
 
     Takes the text, not a path: the remote passes an S3 body and the local a file read.
     """
@@ -367,12 +367,12 @@ def build_collection(sources: list[tuple[str, list[dict[str, str]]]]) -> dict[st
     Each group is ``(source, entries)`` — ``source`` being ``"user"`` or ``"builtin"``,
     each entry ``{"name", "location", "text"}``. Pass the user's group first: the first
     valid entry of each name wins, so a user guide shadows the bundled guide of that name
-    for listing, read-by-name and automatic hand-over alike.
+    for listing and for read-by-name alike.
 
     Returns ``{"valid": {name: meta}, "invalid": [{"path", "category"}], "warnings":
     [{"name", "warning"}]}``. An invalid entry never wins a name — resolution continues to
     the next source — and never fails the call: the valid guides beside it are still
-    listed, read and handed over.
+    listed and read.
 
     An entry whose name a previous group already won is parsed only to compare: shadowing
     is the one way to make a role lose a guide it was listed, and a reader who takes a
@@ -460,8 +460,8 @@ def guides_by_name(collection: dict[str, Any], names: Iterable[str]) -> dict[str
     """``name -> body`` for each requested guide.
 
     The only way to address a guide: a caller passes back the identifier a listing showed
-    or a ``start_*`` named as mandatory. A user's guide resolves here exactly as a bundled
-    one does, so shadowing holds for reading as well as for listing.
+    or its role document named. A user's guide resolves here exactly as a bundled one does,
+    so shadowing holds for reading as well as for listing.
 
     Raises ``FileNotFoundError`` naming what the collection does hold — the same failure
     the bundled reader gives, with the merged names instead of one directory's.
@@ -496,7 +496,7 @@ def guides_listing(collection: dict[str, Any], role: str = "") -> dict[str, Any]
 
 
 def join_guides(guides: dict[str, str]) -> str:
-    """One text carrying every handed-over guide, titled and in ascending name order.
+    """One text carrying every requested guide, titled and in ascending name order.
 
     Byte-identical for equal input: the order is the sorted names and each body is
     normalised to one trailing newline, so a prompt built from it is reproducible.
@@ -527,9 +527,8 @@ def guides_result(
     that can see what it is missing can act; a silently truncated one cannot.
 
     What was left out is said **twice**: under ``not_included`` for a caller reading the
-    keys, and at the end of ``guides_text`` itself. A surface that composes a system prompt
-    keeps only the text (``agent/modes`` picks ``guides_text``), so a note living only in a
-    key would reach that model as nothing at all — the same silence this function exists to
+    keys, and at the end of ``guides_text`` itself. A caller that keeps only the text would
+    otherwise receive the note as nothing at all — the same silence this function exists to
     end. Carrying it in the text means it travels wherever the text does.
 
     ``GUIDE_MAX_BYTES`` is derived from this budget, so one guide always fits and the

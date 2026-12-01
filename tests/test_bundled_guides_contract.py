@@ -10,6 +10,7 @@ The content assertions are structural — a section exists, a condition is state
 guide actually says is judged by a person; HUMAN_REVIEW records who and against what.
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -20,10 +21,11 @@ from sdpm.knowledge.reference import GUIDE_MAX_BYTES, TAGS, guide_meta, is_guide
 GUIDES_DIR = Path(__file__).parents[1] / "sdpm" / "references" / "guides"
 WORKFLOWS_DIR = Path(__file__).parents[1] / "sdpm" / "references" / "workflows"
 
-#: REQ-2.4. The one form a mandatory declaration takes. Anchored to a line start so a mention of
-#: the phrase in prose cannot be read as a declaration, and capturing the list so the names can be
-#: compared rather than merely found.
-_DECLARATION = re.compile(r'^(?:- )?\*\*Read first: `read_guides\(\[(.*?)\]\)`\.\*\*', re.M)
+#: REQ-2.4. The one form a mandatory declaration takes. Anchored to **both** ends of the line, so
+#: neither a mention of the phrase in prose nor prose continuing on the same line can pass as a
+#: declaration; the list is captured so the names are compared rather than merely found. The
+#: optional `- ` is the list marker two of the documents carry, and nothing else may precede it.
+_DECLARATION = re.compile(r'^(?:- )?\*\*Read first: `read_guides\(\[(.*?)\]\)`\.\*\*$', re.M)
 
 #: REQ-2.2. Workflow document -> the guides that role cannot work without. ``None`` means the
 #: document must carry no declaration at all, which is the contract for ``style``.
@@ -37,11 +39,19 @@ MANDATORY = {
 
 
 def _declared(path: Path) -> set[str] | None:
-    """The names a workflow document declares mandatory, or ``None`` when it declares nothing."""
+    """The names a workflow document declares mandatory, or ``None`` when it declares nothing.
+
+    The captured list is parsed as JSON rather than split on commas: the declaration is a
+    ``read_guides([...])`` call the model reads and copies, so an unquoted name
+    (``read_guides([deck-json-spec])``) is not the same text at all. Splitting would accept it
+    and compare the same set, leaving the suite green on a declaration no caller could use.
+    """
     found = _DECLARATION.findall(path.read_text(encoding="utf-8"))
     if not found:
         return None
-    return {name.strip().strip('"') for name in found[0].split(",")}
+    names = json.loads(f"[{found[0]}]")
+    assert all(isinstance(name, str) for name in names), (path.name, names)
+    return set(names)
 
 # REQ-7.8. name -> tags
 BUNDLED = {
@@ -201,6 +211,13 @@ class TestMandatoryDeclarations:
         assert {p.stem: len(_DECLARATION.findall(p.read_text(encoding="utf-8"))) for p in sorted(WORKFLOWS_DIR.glob("*.md"))} == {
             "composer": 1, "composer-html": 1, "orchestrator": 1, "style": 0, "translate": 1,
         }
+
+    def test_an_unquoted_declaration_is_not_a_declaration(self, tmp_path: Path) -> None:
+        """The line has to be a `read_guides` call a caller could copy, not just the right names."""
+        doc = tmp_path / "composer.md"
+        doc.write_text('- **Read first: `read_guides([slide-json-spec, verify])`.**\n', encoding="utf-8")
+        with pytest.raises(json.JSONDecodeError):
+            _declared(doc)
 
     def test_every_declared_name_is_a_bundled_guide(self) -> None:
         declared = {n for names in MANDATORY.values() if names for n in names}

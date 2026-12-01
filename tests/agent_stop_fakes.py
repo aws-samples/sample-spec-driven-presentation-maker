@@ -87,8 +87,9 @@ _PAYLOAD = {
     "ok": True, "errors": [], "warnings": [], "slugs": ["a", "b"],
     "static": {"workflow": "Compose slides."},
     "guides_text": "# Guide: slide-json-spec\n\nSlide spec.\n",
-    "listing": {"guides": [{"name": "slide-json-spec", "description": "The format.",
-                            "source": "builtin", "tags": ["composer-pptx"], "always": True}],
+    "listing": {"user_guides": [],
+                "bundled_guides": [{"name": "slide-json-spec", "description": "The format.",
+                                    "tags": ["composer-pptx"]}],
                 "invalid": []},
     "styles": [], "templates": [], "deck": {"specs_ok": True}, "specs_ok": True,
 }
