@@ -549,13 +549,21 @@ def _rejected_guide(name: str, text: str) -> Optional[Dict[str, Any]]:
 
     One call covers the name, the frontmatter and the size cap, in the order the engine
     defines, so a guide breaking several is reported by its first cause.
+
+    A reserved name is refused here as well as in the collection: stored, it would be
+    listed as invalid on every later call, which tells the author nothing at the moment
+    they could still choose another name.
     """
-    from sdpm.knowledge.reference import guide_meta
+    from sdpm.knowledge.reference import RESERVED_GUIDES, guide_meta
 
     if not isinstance(name, str) or not isinstance(text, str):
         return {"error": "name and text must be strings"}
     if not text:
         return {"error": "text is required"}
+    if name in RESERVED_GUIDES:
+        return {"error": f"{name} is the deck or slide format, or the checks — "
+                         f"a guide of your own cannot take its name. Reserved: "
+                         f"{', '.join(RESERVED_GUIDES)}"}
     meta = guide_meta(name, text)
     if "category" in meta:
         return {"error": f"Invalid guide ({meta['category']}): {name}"}

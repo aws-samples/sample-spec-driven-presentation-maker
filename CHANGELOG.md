@@ -40,7 +40,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   Where a guide of the user's own disagrees with a bundled one about wording, structure or
   look, the role documents say to follow theirs — the slide format and `verify`'s checks
   excepted, because those are not preferences. Before this nothing stated it, so a model
-  reconciled a direct conflict with nothing to go on.
+  reconciled a direct conflict with nothing to go on. Those two exceptions are also the
+  four names a guide of yours cannot take (`deck-json-spec`, `slide-html-spec`,
+  `slide-json-spec`, `verify`): resolution is user-first for reading as well as for listing
+  and a faithful copy raises no shadowing warning, so otherwise the rule could be defeated
+  in the one way nothing reports, on the one read a role cannot skip. Taking one is refused
+  on write and reported as `reserved-name` in the listing. Replacing taste is untouched —
+  `story-line` is mandatory too and stays replaceable.
   New `verify` guide (the rules a slide owes whatever its style says, read by both composer
   modes and by translation — a translation can change a number, reword a quote or drop a hedge
   and still build), `speaker-notes` (how to write a slide's notes — moved out of

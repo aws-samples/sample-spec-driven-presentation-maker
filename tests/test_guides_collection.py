@@ -13,7 +13,13 @@ from pathlib import Path
 import pytest
 
 from sdpm.api import get_guides_dirs, get_styles_dirs
-from sdpm.knowledge.reference import BUNDLED_GUIDES_DIR, GUIDE_MAX_BYTES, build_collection
+from sdpm.entry import guide_collection
+from sdpm.knowledge.reference import (
+    BUNDLED_GUIDES_DIR,
+    GUIDE_MAX_BYTES,
+    RESERVED_GUIDES,
+    build_collection,
+)
 
 
 def test_bundled_dir_is_last() -> None:
@@ -126,13 +132,13 @@ class TestShadowingAGuideARoleWasHanded:
 
     def test_losing_a_tag_names_the_source_it_shadowed(self) -> None:
         collection = build_collection([
-            ("user", [valid_entry("verify", tags="[composer-pptx]", body="Mine.\n")]),
-            ("builtin", [entry("verify", "description: Checks.\ntags: [composer]")]),
+            ("user", [valid_entry("table", tags="[composer-pptx]", body="Mine.\n")]),
+            ("builtin", [entry("table", "description: Tables.\ntags: [composer]")]),
         ])
-        assert collection["valid"]["verify"]["source"] == "user"
+        assert collection["valid"]["table"]["source"] == "user"
         assert len(collection["warnings"]) == 1
         warning = collection["warnings"][0]
-        assert warning["name"] == "verify"
+        assert warning["name"] == "table"
         assert "builtin" in warning["warning"]
 
     def test_losing_a_tag_is_warned_with_the_tag_named(self) -> None:
@@ -144,8 +150,8 @@ class TestShadowingAGuideARoleWasHanded:
 
     def test_saying_the_same_thing_differently_is_not_warned(self) -> None:
         collection = build_collection([
-            ("user", [entry("verify", "description: Mine.\ntags: [composer]")]),
-            ("builtin", [entry("verify", "description: Theirs.\ntags: [composer]")]),
+            ("user", [entry("table", "description: Mine.\ntags: [composer]")]),
+            ("builtin", [entry("table", "description: Theirs.\ntags: [composer]")]),
         ])
         assert collection["warnings"] == []
 
@@ -164,8 +170,8 @@ class TestShadowingAGuideARoleWasHanded:
         from sdpm.knowledge.reference import guides_listing
 
         collection = build_collection([
-            ("user", [valid_entry("verify", tags="[composer-pptx]")]),
-            ("builtin", [entry("verify", "description: Checks.\ntags: [composer]")]),
+            ("user", [valid_entry("table", tags="[composer-pptx]")]),
+            ("builtin", [entry("table", "description: Tables.\ntags: [composer]")]),
         ])
         assert guides_listing(collection)["warnings"] == collection["warnings"]
         assert "warnings" not in guides_listing(build_collection([("user", [valid_entry("mine")])]))
@@ -177,8 +183,8 @@ class TestShadowingAGuideARoleWasHanded:
         from sdpm.entry import guide_payload
 
         collection = build_collection([
-            ("user", [valid_entry("verify", tags="[composer-pptx]")]),
-            ("builtin", [entry("verify", "description: Checks.\ntags: [composer]")]),
+            ("user", [valid_entry("table", tags="[composer-pptx]")]),
+            ("builtin", [entry("table", "description: Tables.\ntags: [composer]")]),
         ])
         listing = guide_payload(collection, {"composer"})["listing"]
         assert listing["warnings"] == collection["warnings"]
@@ -245,3 +251,63 @@ class TestInvalidEntries:
         ])
         assert [i["path"] for i in collection["invalid"]] == ["/u/a.b.md", "/b/a.b.md"]
         assert collection["valid"] == {}
+
+
+class TestTheReservedNames:
+    """The format and the checks cannot be shadowed, because the role documents say so.
+
+    Every role document states that a guide of the user's own does not override the slide
+    format or ``verify``'s checks. Resolution is user-first for reading as well as for
+    listing, and a copy carrying the same tags raises no shadowing warning, so before this
+    the rule could be defeated in the one way nothing reports — and the defeated read is
+    the role's own mandatory one.
+    """
+
+    def test_the_reserved_names_are_the_format_and_the_checks(self) -> None:
+        assert RESERVED_GUIDES == ("deck-json-spec", "slide-html-spec", "slide-json-spec", "verify")
+
+    @pytest.mark.parametrize("name", RESERVED_GUIDES)
+    def test_a_user_guide_taking_one_loses_to_the_bundled_body(self, name: str) -> None:
+        collection = build_collection([
+            ("user", [valid_entry(name, body="Mine.\n", location=f"/home/u/guides/{name}.md")]),
+            ("builtin", [valid_entry(name, body="Theirs.\n")]),
+        ])
+        assert collection["valid"][name]["body"] == "Theirs.\n"
+        assert collection["valid"][name]["source"] == "builtin"
+        assert collection["invalid"] == [
+            {"path": f"/home/u/guides/{name}.md", "category": "reserved-name"}
+        ]
+
+    def test_it_is_refused_even_with_the_same_tags(self) -> None:
+        # The case no warning covers: _shadowing_loss reports a dropped tag, and a faithful
+        # copy of the format drops none. That is the copy that would quietly outrank the
+        # project's later corrections to it.
+        bundled = (BUNDLED_GUIDES_DIR / "slide-json-spec.md").read_text(encoding="utf-8")
+        collection = build_collection([
+            ("user", [{"name": "slide-json-spec", "location": "/u/slide-json-spec.md", "text": bundled}]),
+            ("builtin", [{"name": "slide-json-spec", "location": "/b/slide-json-spec.md", "text": bundled}]),
+        ])
+        assert collection["valid"]["slide-json-spec"]["source"] == "builtin"
+        assert collection["warnings"] == []
+        assert [i["category"] for i in collection["invalid"]] == ["reserved-name"]
+
+    def test_a_reserved_name_is_rejected_before_its_text_is_parsed(self) -> None:
+        # Reported as reserved-name rather than by whatever else is wrong with it: the
+        # author's problem is the name, and fixing the frontmatter would not help.
+        collection = build_collection([("user", [entry("verify", "description: d\ntags: [nope]")])])
+        assert [i["category"] for i in collection["invalid"]] == ["reserved-name"]
+
+    def test_the_bundled_collection_still_holds_all_four(self) -> None:
+        # The rejection keys off the source label, so a bug in it would empty the shelf.
+        collection = guide_collection()
+        assert all(collection["valid"][name]["source"] == "builtin" for name in RESERVED_GUIDES)
+
+    def test_replacing_taste_is_untouched(self) -> None:
+        # story-line is mandatory for the orchestrator and is not reserved: a user who
+        # disagrees with how a deck should be structured may still say so and be followed.
+        collection = build_collection([
+            ("user", [valid_entry("story-line", tags="[orchestrator]", body="Mine.\n")]),
+            ("builtin", [valid_entry("story-line", tags="[orchestrator]", body="Theirs.\n")]),
+        ])
+        assert collection["valid"]["story-line"]["body"] == "Mine.\n"
+        assert collection["invalid"] == []

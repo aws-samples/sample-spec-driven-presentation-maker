@@ -228,6 +228,17 @@ GUIDE_MAX_BYTES = GUIDE_RESULT_BUDGET - 1_000
 GUIDE_DESCRIPTION_MAX = 400
 GUIDE_NAME_MAX = 100
 
+#: The names a guide of the user's own cannot take. Everywhere else, taking a bundled
+#: name replaces that guide — the point of the collection being one merged list. These
+#: four are what the role documents say a guide of the user's own does not override: the
+#: deck and slide formats, and the checks. Without reserving them the rule could be
+#: defeated in the one way nothing reports, because resolution is user-first for reading
+#: as well as for listing: a guide named ``slide-json-spec`` with the same tags raises no
+#: shadowing warning and is what the role's own mandatory read then returns, so a stale
+#: copy would quietly outrank every later correction to the format the build enforces.
+#: Replacing *taste* is untouched: ``story-line`` is mandatory too and stays replaceable.
+RESERVED_GUIDES = ("deck-json-spec", "slide-html-spec", "slide-json-spec", "verify")
+
 _GUIDE_KEYS = ("description", "tags")
 _FM_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):(.*)$")
 
@@ -381,6 +392,9 @@ def build_collection(sources: list[tuple[str, list[dict[str, str]]]]) -> dict[st
     and a shadowed entry that is itself invalid is passed over: nothing can be said about
     what it would have given.
 
+    The four reserved names are the exception to all of that: a group other than
+    ``"builtin"`` carrying one is invalid, so the bundled body behind it always wins.
+
     Pure function. The caller supplies the groups, which is what lets the remote merge S3
     bodies and the local merge file reads through this same rule.
     """
@@ -390,6 +404,9 @@ def build_collection(sources: list[tuple[str, list[dict[str, str]]]]) -> dict[st
     for source, entries in sources:
         for entry in entries:
             name = entry["name"]
+            if source != "builtin" and name in RESERVED_GUIDES:
+                invalid.append({"path": entry["location"], "category": "reserved-name"})
+                continue
             if name in valid:
                 lost = _shadowing_loss(valid[name], guide_meta(name, entry["text"]), source)
                 if lost:

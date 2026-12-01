@@ -337,7 +337,12 @@ which matters because yours are the only ones no role document can name. An entr
 no `source` field — the block it is in says whose guide it is.
 
 A guide of yours shadows the bundled guide of the same name, for you and for nobody else,
-and then appears once, in your block.
+and then appears once, in your block. Four names are reserved and cannot be shadowed:
+`deck-json-spec`, `slide-html-spec`, `slide-json-spec` and `verify` — the deck and slide
+formats, and the checks. Those are what the role documents say a guide of your own does not
+override, and resolution is user-first for reading as well as for listing, so without the
+reservation a copy of one could outrank every later correction to it with nothing reported.
+Taking one is refused on write and reported as `reserved-name` in the listing.
 
 On the AWS stack the same collection is served from `user-guides/{user}/` through
 `GET /guides`, `POST /guides/user`, `DELETE /guides/user/<name>` and

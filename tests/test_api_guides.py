@@ -11,6 +11,7 @@ one deck's look.
 
 import pytest
 
+from sdpm.knowledge.reference import RESERVED_GUIDES
 from test_api_html_routes import BUCKET, _Event, index  # noqa: F401 — index is a fixture
 from user_library_fakes import FakeS3, FakeTable
 
@@ -114,6 +115,24 @@ class TestSave:
         text = f"---\ndescription: d\ntags: [composer]\n---\n\n{'x' * (GUIDE_MAX_BYTES + 1)}\n"
         result, status = call(api, api.save_user_guide, body=guide(text))
         assert status == 400 and "size" in result["error"]
+
+    @pytest.mark.parametrize("name", RESERVED_GUIDES)
+    def test_a_reserved_name_is_refused_at_write_time(self, api, name):
+        # The collection would pass it over anyway, but then it is listed as invalid on
+        # every later call and the author hears nothing at the point they could still
+        # pick another name. The error names all four so the next attempt is informed.
+        before = dict(api.s3.buckets[BUCKET])
+        result, status = call(api, api.save_user_guide, body={"name": name, "text": VALID.decode()})
+        assert status == 400
+        assert name in result["error"] and "cannot take its name" in result["error"]
+        assert api.s3.buckets[BUCKET] == before
+
+    def test_a_name_near_a_reserved_one_is_still_allowed(self, api):
+        # The reservation is four exact names, not a pattern: a guide about the format is
+        # a legitimate guide to write, and only replacing the format itself is refused.
+        assert call(api, api.save_user_guide,
+                    body={"name": "slide-json-spec-notes", "text": VALID.decode()}
+                    ) == {"saved": "slide-json-spec-notes"}
 
     @pytest.mark.parametrize("body", [["house-rules", "text"], "house-rules", 7])
     def test_a_body_that_is_not_an_object_is_refused_not_a_server_error(self, api, body):
