@@ -16,7 +16,7 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 ### Added
 
 - **Guides are one collection, classified by role tags, and you can add your own.** Every
-  guide — the 32 bundled ones and any you write — carries `description` and `tags` in its
+  guide — the 33 bundled ones and any you write — carries `description` and `tags` in its
   frontmatter, and they all resolve from one merged list: your own guides first, then the
   bundled ones, so a guide of yours named `design-rules` replaces the bundled one for you and
   for nobody else. Locally that is `guides/` under your sdpm config directory, or
@@ -58,6 +58,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   role most likely to be writing Japanese that nothing else in the collection governs.
   `specs/outline.md` now opens with why that structure was chosen. Documented in
   `docs/en/custom-template.md` beside user styles and templates. Local mode and the AWS stack.
+
+- **New `style-from-pptx` guide: reading a style off an existing deck.** The three lenses on a
+  source PPTX — `analyze_template` for what its theme declares, its rendered slides for what
+  each thing is *for*, pixel frequency for what it actually spends its surface on — and which
+  of the three a given token may come from. This was reachable only by reading past
+  `import-pptx`'s opening, which tells a style author using a PPTX as reference material to
+  stop there; the style contract restated beside it had drifted to 5-6 specimen slides with
+  `Cover Title` placeholder copy, against the style skeleton and its "Nothing is a specimen
+  sheet". `import-pptx` Step 5 now defers to the `style` workflow for the parts and to this
+  guide for the token sourcing, which takes the edit workflow from 22,375 bytes (93% of the
+  per-guide cap) to 11,645 and off the style author's reading list.
 
 - **An HTML deck carries its language.** `deck.json`'s `language` becomes `<html lang>`, so
   the browser's East-Asian line breaking has the deck's own answer to work from — the way the

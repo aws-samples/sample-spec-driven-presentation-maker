@@ -53,7 +53,7 @@ class TestListGuidesTool:
     def test_without_a_role_it_lists_everything(self) -> None:
         result = contract.list_guides()
         assert result["role"] == ""
-        assert len(listed(result)) == 32
+        assert len(listed(result)) == 33
         assert "invalid" not in result
 
     def test_each_entry_carries_the_listing_fields(self) -> None:

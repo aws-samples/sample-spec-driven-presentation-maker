@@ -230,8 +230,11 @@ those are not preferences, and no guide makes an invalid slide valid.
   `Component:` comments of the components that slide is the first to use. A change rewrites
   only the slides it touches and keeps the rest of the file as it is. Each save stays small
   enough to finish in one call, and the user sees the style grow in the gallery.
-- `analyze_template(...)` reads a reference PPTX's theme; `read_guides(["import-pptx"])` when
-  the reference deck should be inspected slide by slide.
+- Deriving the style from a reference PPTX rather than designing it:
+  `read_guides(["style-from-pptx"])`. Its three lenses say where each token value may be read
+  off the source — `analyze_template` for what the deck declares, the rendered slides for what
+  each thing is for, pixel frequency for what it actually spends its surface on — and which of
+  the three a given token may come from. The parts and the density stay this document's.
 - Token choices must survive conversion to PPTX: when the environment offers it, apply the
   style to a sample deck, build and preview before finishing.
 - A change request from the style preview lists the commented slides by number and title,

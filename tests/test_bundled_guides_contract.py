@@ -72,7 +72,7 @@ BUNDLED = {
     "grid": ["composer", "style"],
     "hand-edit-sync": ["orchestrator", "management"],
     "html-deck": ["orchestrator"],
-    "import-pptx": ["orchestrator", "style", "translate", "management"],
+    "import-pptx": ["orchestrator", "translate", "management"],
     "slide-html-scripts": ["composer-html"],
     "slide-html-spec": ["composer-html"],
     "slide-json-effects": ["composer-pptx"],
@@ -82,6 +82,7 @@ BUNDLED = {
     "speaker-notes": ["composer", "translate"],
     "source-material-guide": ["orchestrator"],
     "story-line": ["orchestrator"],
+    "style-from-pptx": ["style", "orchestrator"],
     "table": ["composer"],
     "verify": ["composer", "translate"],
     "visual-forms": ["composer", "style"],
@@ -195,7 +196,7 @@ class TestMandatoryDeclarations:
 
     REQ-2.2 holds the mapping; REQ-2.4 gives the declaration its one exact form so this test can
     tell it from the conditional pointers the same documents carry (`style.md` names
-    `import-pptx` that way). Asserted by set equality in both directions: a document that named a
+    `style-from-pptx` that way). Asserted by set equality in both directions: a document that named a
     sixth guide as mandatory would pass a check that only looked for the expected names.
     """
 
@@ -206,7 +207,7 @@ class TestMandatoryDeclarations:
         # The absent declaration is the contract; the conditional pointer beside it is why the
         # declaration needs its own form rather than being read off any read_guides call.
         assert _declared(WORKFLOWS_DIR / "style.md") is None
-        assert 'read_guides(["import-pptx"])' in (WORKFLOWS_DIR / "style.md").read_text(encoding="utf-8")
+        assert 'read_guides(["style-from-pptx"])' in (WORKFLOWS_DIR / "style.md").read_text(encoding="utf-8")
 
     def test_no_document_carries_two_declarations(self) -> None:
         assert {p.stem: len(_DECLARATION.findall(p.read_text(encoding="utf-8"))) for p in sorted(WORKFLOWS_DIR.glob("*.md"))} == {
@@ -644,6 +645,51 @@ class TestSpeakerNotes:
         assert "Write `notes` before `elements`" in section
         for moved in ("Conversational", "conversational", "Meta-instruction"):
             assert moved not in section, moved
+
+
+class TestAStyleFromAPptx:
+    """Reading a style off somebody else's deck, out of the import workflow it sat in.
+
+    `style.md` sent the style author to `import-pptx` for this, and `import-pptx` opens by
+    refusing the reference-material case and telling them to stop. The lenses were reachable
+    only by reading past that refusal, through 285 lines of an edit workflow, and the style
+    contract restated beside them had drifted: 5-6 specimen slides with `Cover Title`
+    placeholder copy, against this project's skeleton and its "Nothing is a specimen sheet".
+    """
+
+    def test_it_holds_the_three_lenses(self) -> None:
+        text = body("style-from-pptx")
+        for lens in ("Lens A", "Lens B", "Lens C"):
+            assert lens in text, lens
+        assert "analyze_template" in text and "get_preview" in text and "PIL" in text
+
+    def test_it_says_which_lens_a_token_may_come_from(self) -> None:
+        section = body("style-from-pptx").split("## Which lens a token may come from")[1]
+        for token in ("--color-bg", "--color-text", "--font-family", "--radius-*"):
+            assert token in section, token
+
+    def test_it_leaves_the_parts_and_the_density_to_the_role_document(self) -> None:
+        section = body("style-from-pptx").split("## What this does not decide")[1]
+        assert "skeleton" in section and "specimen sheet" in section
+
+    def test_the_style_role_points_at_it_and_no_longer_at_the_edit_workflow(self) -> None:
+        text = (WORKFLOWS_DIR / "style.md").read_text(encoding="utf-8")
+        assert 'read_guides(["style-from-pptx"])' in text
+        assert "import-pptx" not in text
+
+    def test_the_import_workflow_defers_instead_of_restating(self) -> None:
+        step = body("import-pptx").split("## Step 5")[1].split("\n## ")[0]
+        assert 'read_guides(["style-from-pptx"])' in step
+        assert "start_style()" in step
+        # The three claims that contradicted style.md's skeleton, by their own words.
+        for drifted in ("5-6 demonstration", "Cover Title", "Body sample", "component swatches"):
+            assert drifted not in step, drifted
+
+    def test_the_import_workflow_is_no_longer_the_style_authors_problem(self) -> None:
+        # Its 22,375 bytes were 93% of the per-guide cap, and a style author paid all of
+        # them to reach one section. Dropping `style` is what makes the extraction real.
+        assert "style" not in BUNDLED["import-pptx"]
+        assert len((GUIDES_DIR / "import-pptx.md").read_bytes()) < GUIDE_MAX_BYTES // 2
 
 
 class TestHumanReviewChecklist:
