@@ -57,10 +57,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Changed
 
-- **The `import-pptx` guide is about 10% shorter.** Step 5 no longer repeats the style
-  conventions and the HTML skeleton that the `style` workflow and the scaffold it copies
-  already give; the steps and rules are unchanged (about 550 fewer tokens whenever the guide
-  is read). Local mode and the AWS stack (SdpmRuntime).
+- **The `import-pptx` guide is about 13% shorter and agrees with the `style` workflow.**
+  Step 5 no longer repeats the style conventions and the HTML skeleton that the workflow and
+  the scaffold it copies already give. Its art-direction slides now follow the workflow's
+  *Skeleton* with content about the style (no placeholder copy) and are written one slide
+  per save (about 730 fewer tokens whenever the guide is read). Local mode and the AWS
+  stack (SdpmRuntime).
 
 ### Fixed
 

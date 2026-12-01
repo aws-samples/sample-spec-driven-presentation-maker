@@ -202,12 +202,9 @@ The composer reads this file when the user later asks to **edit**
 slides — it consumes the tokens, not the demonstration markup.
 
 > **Critical reframe:** art-direction.html is a *style guide*, not a
-> reproduction. If your demonstration slides contain the source
-> deck's headlines, bullet points, charts, or specific data, you've
-> written the wrong artifact. Demonstration slides should contain
-> placeholder text like "Cover Title" / "Section header" / "Body
-> sample with **bold** and accent" that exists purely to show how
-> the design rules render.
+> reproduction. Its slides follow the style workflow's *Skeleton* and
+> say what the composer needs to know about this style. The source
+> deck's headlines, bullets, charts and data stay in `slides/`.
 
 ### 5-1. Load the style-authoring workflow + scaffold
 
@@ -230,10 +227,8 @@ Then pull a built-in style as a structural reference:
 3. Call `apply_style(deck_id, <scaffold>)` (MCP tool — not via
    `run_python`).
 4. Read the copied file once with `read_text("specs/art-direction.html")`
-   to confirm the demonstration-slide pattern (cover slide first,
-   palette swatches, type ramp, then a couple of component-only
-   variants). Treat its colors / fonts / decorations as
-   **structural examples**, not values to keep.
+   to see the *Skeleton* parts in a finished style. Treat its colors /
+   fonts / decorations as **structural examples**, not values to keep.
 
 ### 5-2. Extract the source PPTX's actual design tokens
 
@@ -384,21 +379,10 @@ to the lens that produced it in 5-2:
 | `--radius-*` / `--shadow-*` / `--border-*` / decoration motifs | Lens A only. If Lens A did not see it, do not declare it. |
 | Margin / grid (where title sits, body x/y) | Lens B `layouts[]` placeholder x/y/width/height. |
 
-After populating tokens, write the demonstration slides. **The
-demonstration slides are NOT a re-render of the source deck.** Read
-the style workflow's skeleton: the style is a short deck about the style,
-built in the style — rules, message grammar and one slide per pattern — with
-its own content, never the source deck's, not even placeholder text like
-"Cover Title" / "Section header" / "Body sample paragraph" /
-"Component swatches". Do not paste source-deck headlines, bullet
-lists, charts, or specific data into the demonstration slides — that
-content lives in `slides/` (placed by Step 4), not in the style
-specification.
-
-Write `specs/art-direction.html` incrementally via `run_python`
-with `write_text` — one call for the skeleton + `:root` + first
-slide, then one or two more for the remaining slides (per the style
-workflow's incremental writing guidance).
+Then write the slides in the *Skeleton*'s parts and order, each one
+saying something true about this style. Write `specs/art-direction.html`
+with `run_python` + `write_text`, one slide per write, as the style
+workflow's *Working procedure* says.
 
 Quality bar before considering this Step done:
 
@@ -407,8 +391,8 @@ Quality bar before considering this Step done:
 - Demonstration slides use `.t-*` text classes and `var(--*)`
   references exclusively (verify with a `grep` for `style="font-size`
   or `style="color`).
-- Demonstration slide *content* is placeholder copy — not the
-  source deck's content.
+- Slide content is about the style, as the *Skeleton* defines; none
+  of it comes from the source deck.
 - `--color-bg` matches what Lens A and Lens C agree the source
   background actually is (dark theme decks have `--color-bg` set
   to dark, not white).
