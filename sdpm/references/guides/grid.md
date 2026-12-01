@@ -95,20 +95,28 @@ When `items` is specified, matched cells get an additional `"item"` key with cen
 
 The starting point of grid is "which region to divide." This decision determines layout quality.
 
-- **Full slide**: Use `analyze_template(template)` to get the title bottom edge and calculate the content area.
-  Content area = title.y2 + margin to H−130 (H = slide height from `slideSize`).
 - **Output from a parent grid**: First split the slide coarsely, then use the output coordinates as the next area
 - **Inside a component**: Use a card or section's coordinates as the area and subdivide its contents
 - **Partial region**: You don't have to use the full area — reserve space above for description text, below for a flow diagram, etc. Narrow the area to fit the content
+- **Full slide**: the region the template's own chrome leaves free. Where that comes from is
+  the one thing in this guide that differs by what you are building:
 
-Call `analyze_template("template.pptx", layout="Title Only")` and calculate
-from the returned placeholder coordinates:
+| You are | The full-slide area comes from |
+|---|---|
+| a slide-JSON composer | `analyze_template(template, layout="Title Only")`. Its title placeholder gives the top edge |
+| an HTML composer | the `template_html` you were already handed — its layouts, placeholders and decorations, whose layout names are the source of truth. Do not call `analyze_template` for this |
+| authoring a style | the style's own 1920×1080 canvas and its geometry tokens. There is no deck template yet |
+
+For slide JSON that calculation is:
 
 ```text
 TITLE: {x:64, y:47, w:1803, h:95, y2:142, ...}
 area_y = title.y2 + margin = 142 + 31 = 173
 area_h = H - 130 - area_y  (H from slideSize; 16:9 H=1080 → h=777)
 ```
+
+Steps 2 and 3 below are the same whichever you are: once you have an area, the division of it
+is arithmetic.
 
 ### Step 2: Divide with grid
 

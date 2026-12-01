@@ -1,5 +1,5 @@
 ---
-description: "Slide JSON media — image masks, crops and colour treatments, QR codes, code blocks, charts, freeform paths and video"
+description: "Read when a slide-JSON slide uses an image treatment, a QR code, a code block, a native chart or video — and for the chart element and the fields every chart type shares, which are here rather than in the per-type guides. It locates the freeform element; the path contract itself is in freeform"
 tags: [composer-pptx]
 ---
 
@@ -130,8 +130,12 @@ in a per-type guide below means nothing: each lists only what is *its own*.
 - `axisColor`, `axisWidth`: the axis lines. Inert on pie and donut.
 - `fontColor`, `fontSize` (default 10): every text in the chart — tick labels, legend, data
   labels.
-- `legendPosition`: `bottom` (default) / `right` / `left` / `top`.
-- `titleFontSize` (default 14) and `titleFontColor` sit on the element, not in `style`.
+- `legendPosition`: `bottom` (default) / `right` / `left` / `top`. A single-series chart hides
+  its legend anyway: the category axis already names the bars.
+
+On the element rather than in `style`, and likewise read for every type: `title`,
+`titleFontSize` (default 14), `titleFontColor`, and `numberFormat` — the data-label format,
+`"0%"` for a share, `"#,##0"` or `"$#,##0"` for an amount.
 
 Type-specific overrides — `gapWidth` and `overlap` on bar, `lineWidth` and `markerSize` on
 line and radar — are in that type's guide, and are read only for that type.

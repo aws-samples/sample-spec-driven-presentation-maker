@@ -197,9 +197,9 @@ This step owns none of how a style is written. Two guides do, and both apply unc
 
 1. **`start_style()`** returns the `style` workflow — what a style is, the parts it must have
    in order, the `:root` contract, the text and component class conventions, the
-   absolute-positioning rules, and how it is saved. Read it before writing anything. The style
-   is itself a short deck built in the style, about the style; nothing in it is a specimen
-   sheet, and none of the source deck's content goes in it, not even as placeholder copy.
+   absolute-positioning rules, and how it is saved. Read it before writing anything, and
+   follow it as written — what a style's slides are and what may go on them is settled there,
+   and this guide adds nothing to it.
 2. **`read_guides(["style-from-pptx"])`** is the part this branch needs on top: the source is
    somebody else's deck, so every token value is read off it with three lenses rather than
    chosen. It names which lens a given token may come from. Inside an import, Lens B's
@@ -212,17 +212,17 @@ as an MCP tool rather than through `run_python`, and read the copied file once w
 `read_text("specs/art-direction.html")`. Its colours, fonts and decorations are examples of
 *shape*, never values to keep.
 
-Write it incrementally through `run_python`, as the `style` workflow's saving guidance says:
-the first call carries the final `<title>`, `:root` and the cover, each later one the next
-slide with the CSS and `Component:` comments that slide is the first to need.
+One difference from the `style` workflow: the file is the deck's own, so it is written with
+`run_python` into `specs/art-direction.html` rather than saved to the style store through
+`run_style_python`. Everything else about building it up, including the order of the saves,
+follows the loaded role.
 
 Before this step is done:
 
 - `:root` declares every colour, font and size the slides reference, and no hex or pt value
   appears outside it. `grep` for `style="font-size` and `style="color` to confirm.
-- Every token traces to a lens, per `style-from-pptx`. In particular `--color-bg` is what
-  Lens A and Lens C agree the source background is: a dark source gets a dark `--color-bg`,
-  not white.
+- Every token traces to a lens, per `style-from-pptx`'s table. A dark source deck therefore
+  ends up with a dark `--color-bg`, not the scaffold's.
 - The slides are the `style` workflow's parts, at the style's own density, carrying their own
   content.
 - **No rebuild.** Step 4 already produced the as-is reproduction for the user to review. This

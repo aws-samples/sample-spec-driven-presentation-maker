@@ -3,16 +3,8 @@ description: "Read when a slide-JSON slide carries a bar, column, horizontal or 
 tags: [composer-pptx]
 ---
 
-Bar charts (vertical, horizontal, stacked) for comparison data.
-
-## Design points
-- Single series: legend is auto-hidden (category axis is sufficient)
-- `numberFormat` controls data label format (`"$#,##0"`, `"#,##0"`, etc.)
-
-**Constraints:** You SHOULD set `dataLabels: false` for stacked bars with small segments (<10% of total) because labels overlap and become unreadable
-
-The series, category and scale limits past which this chart stops being readable are in
-`chart-choice`, which the HTML composer reaches too.
+Fields for `chartType: "bar"` — vertical, horizontal and stacked. Whether a bar chart is what
+the data calls for, and how to treat it so it stays readable, are in `chart-choice`.
 
 ## Variations
 - `stacked: true` → stacked bar
@@ -43,11 +35,10 @@ Bar's own, read for no other type. The nine every chart shares are in `slide-jso
 
 ## Additional properties
 
-- `title`: chart title text
-- `titleFontSize`: title font size (default: 14)
-- `titleFontColor`: title color
-- `pointColors`: per-bar colors `{"0": "#FF0000", "2": "#00FF00"}` (index → color)
+Its own; `title`, `titleFontSize`, `titleFontColor` and `numberFormat` are read for every
+type and are in `slide-json-media`.
 
+- `pointColors`: per-bar colors `{"0": "#FF0000", "2": "#00FF00"}` (index → color)
 ## JSON: Vertical bar (comparison)
 
 (Example coordinates assume 16:9 canvas H=1080. Adjust y/height for other ratios.)

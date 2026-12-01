@@ -3,14 +3,11 @@ description: "Read when a slide-JSON slide carries a line or trend chart — lin
 tags: [composer-pptx]
 ---
 
-Line charts for time-series and trend data.
+Fields for `chartType: "line"`. Whether a line chart is what the data calls for, and how to
+treat it so it stays readable, are in `chart-choice`.
 
 ## Design points
-- Markers are shown by default (data points are clear)
-- `smooth: true` for smooth curves (good for trend display)
-
-The series, category and scale limits past which this chart stops being readable are in
-`chart-choice`, which the HTML composer reaches too.
+- `markers` is on by default; `smooth: true` curves the line between points
 
 ## Style-adjustable properties
 
@@ -30,12 +27,6 @@ Line's own, shared with radar and read for no other type. The nine every chart s
 "valueAxis": {"min": 0, "max": 1000, "majorUnit": 200, "gridlines": true, "line": "none", "tickMark": "none"},
 "categoryAxis": {"tickMark": "none"}
 ```
-
-## Additional properties
-
-- `title`: chart title text
-- `titleFontSize`: title font size (default: 14)
-- `titleFontColor`: title color
 
 ## JSON: Load test trend
 

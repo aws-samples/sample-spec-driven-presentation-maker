@@ -5,8 +5,8 @@ tags: [composer]
 
 # Design Rules
 
-Everything here is a preference, and the applied style outranks it: where a style's rules or a
-guide of the user's own say otherwise, follow those. Nothing here says how a slide is written —
+Everything here is a preference, and the applied style outranks it: where a style's rules say
+otherwise, follow the style. Nothing here says how a slide is written —
 the fields, the units and the limits the build enforces are the format's (`slide-json-spec` for
 slide JSON, `slide-html-spec` for HTML).
 
@@ -26,7 +26,11 @@ Theme detection: if the background color from analyze_template has low brightnes
 Don't rely on color alone to convey information — consider color vision diversity.
 
 **Constraints:**
-- You MUST NOT use emoji in slides because they render inconsistently across platforms — use `search-assets --type general` instead
+- Default to no emoji in slide text, unless the style says otherwise. The built file keeps the
+  character, but the host that renders your preview may carry no emoji face — the remote image
+  installs Noto Sans and Noto Sans CJK and no emoji font — so it draws as a blank box in the
+  one image you check the slide against. `search-assets --type general` gives an icon that
+  renders everywhere
 
 ## Typography
 

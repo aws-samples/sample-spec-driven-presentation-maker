@@ -51,8 +51,8 @@ The list covers PPTX and HTML decks; each field says which format it affects.
 - `speakerNotes` — optional, `"pptx"` (default when absent) or `"markdown"`. Where the build
   puts each slide's `notes`. `"pptx"` writes them as speaker notes. `"markdown"` leaves them
   out of the .pptx and writes them to `<output stem>.notes.md` beside it, one section per
-  slide with styling removed; choose it for a deck handed to the audience, since imported
-  slides often carry their presenter's internal notes. Set on the user's request. Full builds
+  slide with styling removed. Set on the user's request; when to prefer one is in
+  `speaker-notes`. Full builds
   write the Markdown file, and a full `"pptx"` build removes one left by an earlier
   `"markdown"` build. The slide files keep their `notes` with either value, so composing is
   the same. PPTX decks; an HTML deck keeps its `<aside class="notes">`.

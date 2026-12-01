@@ -27,19 +27,8 @@ slide JSON adds to them.
 
 ## Scale Design
 
-Choose scale based on architecture complexity:
-
-| Complexity | Icon size | Icon spacing | Arrow branch width | Use case |
-|------------|-----------|-------------|-------------------|----------|
-| Simple (3-5) | 120px | 200px | ±15px | Overview, single flow |
-| Standard (6-10) | 100px | 160px | ±12px | Typical architecture |
-| Complex (11-15) | 80px | 120px | ±10px | Detailed architecture |
-| High-density (16+) | 60px | 100px | ±8px | Full overview |
-
-**Formulas**:
-- Icon spacing ≈ icon size × 1.6–2.0
-- Arrow branch width ≈ icon size × 0.1–0.15
-- Label font ≈ icon size × 0.1 (min 10px, max 14px)
+How node size, spacing and branch offset follow the node count is in `visual-forms` — it is the
+same on an HTML slide. Read it before choosing coordinates here.
 
 ---
 
@@ -134,7 +123,8 @@ Create a group with category color and service icon:
 
 ## Icons on Group Borders
 
-Icons that straddle a group border (e.g. Internet Gateway) need a background circle underneath to prevent the border from showing through.
+Why a straddling icon needs a disc behind it, and how big, is in `aws-design`. The slide-JSON
+form of it:
 
 ```json
 {"type": "shape", "shape": "oval", "x": 1063, "y": 283, "width": 66, "height": 66, "fill": "#000000", "line": "none"},
@@ -150,9 +140,10 @@ Icons that straddle a group border (e.g. Internet Gateway) need a background cir
 ## Arrows
 
 ### Basic rules
-- **Horizontal/vertical only**: no diagonal arrows
-- **Start**: right edge (or bottom edge) of the icon
-- **End**: just before the left edge (or top edge) of the next icon
+
+Orthogonal only, edge to edge, stopping just short of the target: `visual-forms`. In slide JSON
+that means `x1`/`y1` on the source icon's right or bottom edge and `x2`/`y2` a few px before
+the target's left or top edge.
 
 ### Single arrow
 ```json
@@ -168,7 +159,7 @@ Icons that straddle a group border (e.g. Internet Gateway) need a background cir
 
 ### Branching arrows (one icon to multiple directions)
 
-**Symmetric placement is key**:
+Symmetric from the centre (`visual-forms`):
 ```
 Up arrow Y = icon center Y - branch width
 Down arrow Y = icon center Y + branch width
@@ -219,8 +210,9 @@ Label area = icon bottom to icon bottom + ~30px
 ## Text Placement
 
 ### Arrow labels
-- Do not place on top of the arrow (overlaps and becomes unreadable)
-- Place below the arrow (Y = arrow Y + 10–15px)
+
+Beside the line, not on it (`visual-forms`). In slide JSON: a `textbox` at the connector's
+`y1 + 10–15`, `align: "center"`, spanning the connector's x range.
 
 ```json
 {"type": "line", "x1": 340, "y1": 540, "x2": 500, "y2": 540, "arrowEnd": "arrow"},
@@ -251,13 +243,13 @@ Label area = icon bottom to icon bottom + ~30px
 
 ## Checklist
 
-- [ ] Icon size matches the complexity level
-- [ ] Icons on the same row share the same Y coordinate
-- [ ] Branching arrows are symmetric from center
-- [ ] Arrow labels do not overlap with arrows
-- [ ] Branching arrows do not overlap with icon labels (labelPosition: bottom)
-- [ ] AWS Cloud logo is flush with the boundary border
-- [ ] Group background colors make the hierarchy clear
+The four rules every drawn form is judged against are in `visual-forms`, and the boundary and
+logo conventions in `aws-design`. What this format adds to them:
+
+- [ ] Icon size matches the node count's row in `visual-forms`
+- [ ] Branching arrows clear the icon labels (`labelPosition: "bottom"` puts one below)
+- [ ] Draw order puts a background disc before the icon it sits under
+- [ ] Group `groupType` colours match the services they contain
 
 ---
 

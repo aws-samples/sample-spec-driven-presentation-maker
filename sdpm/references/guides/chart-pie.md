@@ -3,15 +3,11 @@ description: "Read when a slide-JSON slide carries a pie or donut chart — numb
 tags: [composer-pptx]
 ---
 
-Pie/donut charts for proportions and breakdowns.
+Fields for `chartType: "pie"` and `"donut"`. Whether a pie is what the data calls for, and how
+to treat it so it stays readable, are in `chart-choice`.
 
 ## Design points
-- Percentage display by default (`numberFormat: "0%"`)
-- Use `numberFormat: "#,##0"` for absolute values
-- Legend is auto-placed at the bottom
-
-The series, category and scale limits past which this chart stops being readable are in
-`chart-choice`, which the HTML composer reaches too.
+- `numberFormat` defaults to `"0%"`; the donut's `holeSize` is a percentage of the diameter
 
 ## Style-adjustable properties
 
@@ -20,11 +16,10 @@ Nothing of its own: every field this type reads is one of the nine in `slide-jso
 
 ## Additional properties
 
-- `title`: chart title text
-- `titleFontSize`: title font size (default: 14)
-- `titleFontColor`: title color
-- `holeSize`: donut hole size in % (donut only)
+Its own; `title`, `titleFontSize`, `titleFontColor` and `numberFormat` are read for every
+type and are in `slide-json-media`.
 
+- `holeSize`: donut hole size in % (donut only)
 ## JSON: Cost breakdown
 
 (Example coordinates assume 16:9 canvas H=1080. Adjust y/height for other ratios.)

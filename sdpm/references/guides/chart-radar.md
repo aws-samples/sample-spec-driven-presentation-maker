@@ -3,20 +3,17 @@ description: "Read when a slide-JSON slide carries a radar chart — lineWidth, 
 tags: [composer-pptx]
 ---
 
-Radar (spider) charts for comparing a few options across several criteria.
+Fields for `chartType: "radar"`. Whether a radar chart is what the data calls for, and how to
+treat it so it stays readable, are in `chart-choice`.
 
 ## Design points
-- Markers are shown by default (`markers: false` for plain lines)
-- Each category is one spoke; each series is one closed line
-- Set `valueAxis` `min` / `max` / `majorUnit` so the rings match the scoring scale
-
-The series, category and scale limits past which this chart stops being readable are in
-`chart-choice`, which the HTML composer reaches too.
+- One spoke per category, one closed line per series; `markers: false` for plain lines
+- `valueAxis` `min` / `max` / `majorUnit` set where the rings fall
 
 ## Style-adjustable properties
 
 Radar's own, shared with line and read for no other type. The nine every chart shares are in
-`slide-json-media`; `gridline*` draws radar's rings.
+`slide-json-media` (on a radar, `gridline*` is what draws the rings).
 
 - `lineWidth`: outline thickness (default: 2.5pt)
 - `markerSize`: marker size (default: 8)
@@ -30,12 +27,6 @@ Radar's own, shared with line and read for no other type. The nine every chart s
 ```json
 "valueAxis": {"min": 0, "max": 5, "majorUnit": 1, "gridlines": true}
 ```
-
-## Additional properties
-
-- `title`: chart title text
-- `titleFontSize`: title font size (default: 14)
-- `titleFontColor`: title color
 
 ## JSON: Option comparison
 

@@ -1,6 +1,6 @@
 ---
-description: "Read when a slide shows numbers — which chart the data shape calls for, and the series, category and scale limits past which a chart stops being readable, in either deck format"
-tags: [composer]
+description: "Read when a slide shows numbers, in an outline's visual or while building the slide — which chart the data shape calls for, how to treat each type so it stays readable, and the series, category and scale limits past which it is not. Either deck format"
+tags: [composer, orchestrator]
 ---
 
 # Choosing a chart
@@ -23,7 +23,7 @@ is written is the format's: `slide-json-media` and the per-type guides for slide
 | Parts of one whole, at one moment | pie / donut | The whole is the circle, and that is the claim |
 | A few options scored on several criteria | radar | One closed outline per option, compared as a shape |
 | One figure that is the claim | not a chart | A big number, per `visual-forms` |
-| Exact values a reader will compare row by row | not a chart | A table, per the format's table guide |
+| Exact values a reader will compare row by row | not a chart | A table: its treatment is in `design-rules`, its slide-JSON fields in `table`, and an HTML deck builds it as table markup and CSS |
 
 Two charts of the same kind side by side beat one chart carrying two kinds of thing.
 
@@ -41,6 +41,24 @@ Two charts of the same kind side by side beat one chart carrying two kinds of th
 - **Radar categories share one scale**, or the outline's shape is an artefact of the units.
 - **A label that overlaps is worse than no label.** Where segments or points sit too close to
   carry their own values, drop the labels and let the axis do the work.
+
+## Treating each type so it stays readable
+
+Renderer-independent, like the limits above. Which field does it is the format's.
+
+- **Bar.** A single series needs no legend; the category axis already names the bars. On a
+  stacked bar, turn the data labels off once a segment is under about a tenth of the total —
+  the labels overlap and stop being readable before the segments do.
+- **Line.** Markers earn their place when the reader is meant to see the individual
+  observations; smooth the line only for a trend, because smoothing invents values between
+  the points you measured.
+- **Area.** Order the series with the largest, or the most stable, at the bottom. Only the
+  bottom layer sits on a flat baseline, so put the one that has to be read accurately there.
+- **Pie and donut.** Label shares as percentages when the claim is the proportion, and as
+  amounts when the reader needs the magnitude; do not do both. A donut's hole is for the
+  total the slices add up to, which is the one number a pie cannot show.
+- **Radar.** Set the rings to the scoring scale, not to the data's range — a 1-to-5 assessment
+  drawn on a 2.8-to-4.1 axis reads as a far bigger spread than it is.
 
 ## What the chart still owes
 

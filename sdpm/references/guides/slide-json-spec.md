@@ -76,11 +76,10 @@ built as usual.
 
 ## notes and elements
 
-A slide has two layers:
-- `notes` = **Content** (guide for what the presenter says; also serves as a spec for what goes on the slide)
-- `elements` = **Implementation** (builds coordinates and styles based on notes)
-
-Write `notes` before `elements`. You cannot build the implementation without knowing what the slide says.
+A slide has two layers: `notes` is what the presenter says, `elements` is what is drawn. Both
+are optional to the build, and their order in the file has no meaning to it. Which to settle
+first is a way of working, not a format rule — `speaker-notes` says why it is usually the
+notes.
 
 `notes` is a plain string: `{{attr:...}}` styling is stripped for the presenter, and a
 hyperlink keeps its text and its URL. Where the build puts it — inside the .pptx or beside

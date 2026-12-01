@@ -78,7 +78,7 @@ those are not preferences, and no guide makes an invalid slide valid.
 - Page numbers and footers are the template's: never draw them as elements.
 - Font sizes and colors come from the `:root` tokens of `specs/art-direction.html`. Off-token
   font sizes only warn at build time and off-token colors are not checked at all, so keep to
-  the tokens yourself. No emoji in slide text — the renderer has no emoji fonts.
+  the tokens yourself. No emoji in slide text — the build keeps the character, but the host that renders your preview may have no emoji face, so it is a blank box in the image you check against.
 - After writing a slide, build and measure it and look at the preview; fix overflow and
   overlap before moving to the next slug. Text overflow is only visible through measurement.
 

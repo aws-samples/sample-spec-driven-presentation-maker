@@ -61,7 +61,7 @@ BUNDLED = {
     "aws-design": ["composer"],
     "chart-area": ["composer-pptx"],
     "chart-bar": ["composer-pptx"],
-    "chart-choice": ["composer"],
+    "chart-choice": ["composer", "orchestrator"],
     "chart-line": ["composer-pptx"],
     "chart-pie": ["composer-pptx"],
     "chart-radar": ["composer-pptx"],
@@ -656,9 +656,29 @@ class TestSpeakerNotes:
 
     def test_the_pptx_spec_keeps_the_two_layers_and_drops_the_writing_advice(self) -> None:
         section = body("slide-json-spec").split("## notes and elements")[1].split("\n## ")[0]
-        assert "Write `notes` before `elements`" in section
+        assert "`notes` is what the presenter says" in section
         for moved in ("Conversational", "conversational", "Meta-instruction"):
             assert moved not in section, moved
+
+    def test_which_layer_to_settle_first_is_not_in_the_reserved_spec(self) -> None:
+        """Key order has no meaning to the build and `notes` is optional, so this is a method.
+
+        It sat in `slide-json-spec`, whose name is now reserved — exempt from the precedence
+        rule and impossible to shadow, which made a way of working the one preference nobody
+        could disagree with. The earlier version of this test asserted the sentence was there,
+        so the test was holding the mistake in place.
+        """
+        section = body("slide-json-spec").split("## notes and elements")[1].split("\n## ")[0]
+        assert "Write `notes` before `elements`" not in section
+        assert "speaker-notes" in section
+        assert "Settle the notes before the elements" in body("speaker-notes")
+
+    def test_where_notes_are_delivered_is_decided_where_it_can_be_replaced(self) -> None:
+        # `deck-json-spec` is reserved too, and which build a handout should use is the user's.
+        notes_field = body("deck-json-spec").split("- `speakerNotes`")[1].split("\n- `")[0]
+        assert "choose it for a deck handed to the audience" not in notes_field
+        assert "speaker-notes" in notes_field
+        assert "handed" in body("speaker-notes")
 
 
 class TestAStyleFromAPptx:
@@ -725,8 +745,8 @@ class TestTheTasteEngineLine:
         assert "composer" not in metas[name]["tags"], name
         assert "composer-pptx" in metas[name]["tags"], name
 
-    def test_the_chart_choice_reaches_both_modes(self, metas) -> None:
-        assert metas["chart-choice"]["tags"] == ["composer"]
+    def test_the_chart_choice_reaches_both_modes_and_the_role_that_picks_the_form(self, metas) -> None:
+        assert metas["chart-choice"]["tags"] == ["composer", "orchestrator"]
 
     def test_it_holds_the_limits_the_type_guides_used_to_hide(self) -> None:
         text = body("chart-choice")
@@ -796,6 +816,63 @@ class TestTheTasteEngineLine:
             assert rule in text, rule
         assert "visual-forms" in body("arch-elements")
         assert "**Grid thinking**" not in body("arch-elements")
+
+    def test_the_moved_rules_do_not_survive_in_the_old_home(self) -> None:
+        # Round 2: two of the four were still asserted in `arch-elements` after the move, and
+        # the test above passed because it only checked the new home and the old heading.
+        text = body("arch-elements")
+        for restated in ("Symmetric placement is key",
+                         "Icons on the same row share the same Y coordinate",
+                         "Branching arrows are symmetric from center"):
+            assert restated not in text, restated
+
+    def test_the_architecture_taste_is_where_the_html_composer_can_reach_it(self) -> None:
+        """Retagging `arch-elements` to `composer-pptx` stranded rules that are not the format's.
+
+        An HTML composer draws the same diagram in HTML and SVG. Scale by node count, orthogonal
+        routing and label placement are about how it reads; the AWS boundary and a
+        boundary-straddling icon are AWS conventions. None of them is a slide-JSON field.
+        """
+        forms = body("visual-forms")
+        assert "Scale by how much is in the diagram" in forms
+        assert "never diagonally" in forms
+        assert "beside the line, not on it" in forms
+        aws = body("aws-design")
+        assert "## The AWS Cloud boundary" in aws
+        assert "straddles a boundary" in aws
+        arch = body("arch-elements")
+        assert "| Simple (3-5) |" not in arch
+        assert "no diagonal arrows" not in arch
+
+    def test_the_html_composer_is_told_the_forms_guide_exists(self, metas) -> None:
+        # It is not mandatory, so it is found by description or by a pointer. The description
+        # said "in slide JSON" and the HTML workflow never named it, so the one reader the
+        # move was for could skip it.
+        description = metas["visual-forms"]["description"]
+        assert "slide JSON" not in description
+        assert "either deck format" in description
+        assert 'read_guides(["visual-forms"])' in (WORKFLOWS_DIR / "composer-html.md").read_text(encoding="utf-8")
+
+    def test_no_type_guide_still_chooses_the_chart(self, metas) -> None:
+        # Each opener still made the choice `chart-choice` owns, for a reader that has just
+        # made it, and the per-type treatment decisions stayed behind where HTML cannot see.
+        for name in ("chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar"):
+            text = body(name)
+            assert metas[name]["body"].lstrip().startswith("Fields for `chartType:"), name
+            for chose in ("for comparison data", "for time-series and trend data",
+                          "for proportions and breakdowns", "for volume over time"):
+                assert chose not in text, (name, chose)
+        treatment = body("chart-choice").split("## Treating each type")[1]
+        for moved in ("single series needs no legend", "tenth of the total", "flat baseline",
+                      "scoring scale"):
+            assert moved in treatment, moved
+
+    def test_the_shared_element_level_chart_fields_are_stated_once(self) -> None:
+        # title/titleFontSize/titleFontColor/numberFormat are read with no chart_type guard
+        # (chart.py:86,217-218), and had been copied into all five type guides.
+        assert "`titleFontSize` (default 14)" in body("slide-json-media")
+        for name in ("chart-area", "chart-line", "chart-radar"):
+            assert "titleFontColor" not in body(name), name
 
 
 class TestHumanReviewChecklist:

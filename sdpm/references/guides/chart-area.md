@@ -3,15 +3,11 @@ description: "Read when a slide-JSON slide carries an area or stacked-area chart
 tags: [composer-pptx]
 ---
 
-Area charts for volume over time and stacked share of a total.
+Fields for `chartType: "area"`. Whether an area chart is what the data calls for, and how to
+treat it so it stays readable, are in `chart-choice`.
 
 ## Design points
-- `stacked: false` (default) for overlapping areas; `stacked: true` for stacked area charts
-- Use `stacked: true` when showing how components add up to a total
-- Keep series ordered with the largest or most stable component at the bottom
-
-The series, category and scale limits past which this chart stops being readable are in
-`chart-choice`, which the HTML composer reaches too.
+- `stacked: false` (default) overlaps the areas; `stacked: true` stacks them
 
 ## Style-adjustable properties
 
@@ -24,13 +20,6 @@ Nothing of its own: every field this type reads is one of the nine in `slide-jso
 "valueAxis": {"min": 0, "max": 500, "majorUnit": 100, "gridlines": true, "line": "none", "tickMark": "none"},
 "categoryAxis": {"tickMark": "none"}
 ```
-
-## Additional properties
-
-- `title`: chart title text
-- `titleFontSize`: title font size (default: 14)
-- `titleFontColor`: title color
-- `numberFormat`: data label format (e.g. `"#,##0"`)
 
 ## JSON: Stacked area chart
 

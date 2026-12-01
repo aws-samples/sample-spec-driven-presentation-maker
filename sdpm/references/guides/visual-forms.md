@@ -1,5 +1,5 @@
 ---
-description: "Visual forms — when to draw a form instead of text, icon use and sizing, and the geometry of flow, cycle, hub, hierarchy, matrix, timeline, progress and other forms in slide JSON"
+description: "Read when choosing or drawing a visual form, in either deck format — when to draw instead of write, icon use and sizing, the geometry of flow, cycle, hub, hierarchy, matrix, timeline, progress and other forms, and the four rules any drawn form is judged against"
 tags: [composer, style]
 ---
 
@@ -39,7 +39,7 @@ SVG — see `slide-html-spec`.
 | spectrum | one criterion, positions on it | One `line` with `arrowStart` + `arrowEnd`, pole labels at both ends, items as markers at `x = x0 + t·len`. |
 | timeline | dated events | Baseline `line`; `oval` markers on it; date on one side, label on the other; alternate sides when labels are long. |
 | stack | layers built on each other (architecture, maturity) | Full-width bands in one column from `grid`, bottom layer first in meaning; one icon + name at each band's left, what it adds on the right; the band the slide is about in the selected treatment. |
-| funnel / pyramid | narrowing stages, layers | Stack `trapezoid`s. Pyramid: default orientation (narrow top), widths grow top → bottom, label in `text`. Funnel: widths shrink top → bottom and `flipV`; because `flipV` also flips shape text, omit `text` and add an upright centred `textbox` inset slightly from each shape box. |
+| funnel / pyramid | narrowing stages, layers | Stacked trapezoids. Pyramid: narrow at the top, widths growing downward. Funnel: widths shrinking downward. Either way the labels stay upright — in slide JSON that needs care, see `slide-json-elements`. |
 | brace | several items → one conclusion | `right_brace` spanning the items' height; the conclusion beside it, centred on the brace. |
 | progress | a share or completion | Ring: `donut` track `adjustments: [t]` + `block_arc` `[270, "N%", t]` on the same box, figure centred. Bar: track `rectangle` + filled rectangle of width `w·p`. |
 | isotype | a count of things | One single-colour icon repeated on a grid; the counted share in the accent via `iconColor`, the rest muted. |
@@ -47,8 +47,10 @@ SVG — see `slide-html-spec`.
 | icon + label rows | a list of concepts | One `grid` row per concept; icon beside its 1–4 word label. Keep one source, size, baseline and token-driven `iconColor`; size the visible glyph to 1.5–2 × label line height. |
 | big number | one figure carries the claim | The style's `metric` component: figure at metric scale, unit smaller, one comparator line. |
 
-Quantities with more than one series or period are a native `chart`; exact values to compare
-across rows are a `table` — see their guides.
+Quantities with more than one series or period are a chart, and exact values to compare across
+rows are a table. Which chart, and how to keep it readable, is `chart-choice`; a table's
+treatment is `design-rules`. The fields are the format's: `slide-json-media` and `table` for
+slide JSON, `slide-html-scripts` and table markup for HTML.
 
 **Four rules under all of them**, and a diagram is judged against them whatever drew it:
 
@@ -59,6 +61,29 @@ across rows are a `table` — see their guides.
   a different size reads as a different relationship, whether you meant one or not.
 - **Hierarchy drawn, not implied.** What contains what is shown by containing it — a group, a
   band, a boundary — never by proximity alone.
+
+**Scale by how much is in the diagram**, on the shared 1920-wide canvas. More nodes means
+smaller nodes, not a denser crowd of the same ones.
+
+| Nodes | Node size | Node spacing | Branch offset |
+|---|---|---|---|
+| 3-5 | 120px | 200px | ±15px |
+| 6-10 | 100px | 160px | ±12px |
+| 11-15 | 80px | 120px | ±10px |
+| 16+ | 60px | 100px | ±8px |
+
+The ratios are what matter if a diagram falls between rows: spacing ≈ node × 1.6-2.0, branch
+offset ≈ node × 0.1-0.15, label ≈ node × 0.1 (not below 10px, not above 14px).
+
+**Route connectors horizontally and vertically, never diagonally**, and start and end them at
+the nodes' facing edges — stopping just short of the target, so the arrowhead is visible
+against the node rather than touching it. A diagonal reads as a different kind of relationship
+than the orthogonal ones around it, whether you meant one or not.
+
+**A connector's label goes beside the line, not on it** — below a horizontal connector, about
+10-15px clear of it. On the line it overlaps the stroke and both become unreadable. Where
+nodes carry labels under them, a branch leaving downward collides with the label before it
+collides with anything else: check that pair specifically.
 
 Checks: connectors end at a node's edge, never its centre or inside its label; labels clear the
 connectors and each other; nodes within one form share one size; the form fills its region

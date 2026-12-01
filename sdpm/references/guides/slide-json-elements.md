@@ -79,14 +79,17 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
 
 **Width guide**: fullwidth px = `fontSize ÷ ptPerPx × char count`, halfwidth = half that.
   `ptPerPx` is in `deck.json` `slideSize.ptPerPx` (16:9 = 0.5 → ×2, 4:3 = 0.375 → ×2.67)
-- `autoWidth`: turns wrapping off — see `slide-json-spec`'s **Where a line breaks**
+- `autoWidth`, `wrap`, and `\n`: wrapping and explicit breaks are in `slide-json-spec`'s
+  **Where a line breaks**
 - `line`: border color. Omit or `"none"` for no border
 - `lineWidth`: border thickness (pt, default 1)
 - `lineOpacity`: border opacity (default 1.0)
 - `margin*`: px (same 1920-wide canvas basis as other coordinates)
 - `verticalAlign`: `top`, `middle`, `bottom` (default: top for textbox)
-- **Line breaks**: `\n` splits the text into paragraphs. When to type one, and what it costs
-  you later, is in `slide-json-spec`'s **Where a line breaks**
+
+**A flipped shape flips its text.** `flipV` on a shape flips what `text` draws, so a funnel
+built from trapezoids gets upside-down labels. Omit `text` on the flipped shape and put an
+upright centred `textbox` over it, inset slightly from the shape's box.
 
 **Bullets / numbered lists**:
 ```json

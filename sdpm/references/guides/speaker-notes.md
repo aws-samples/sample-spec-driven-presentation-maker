@@ -46,6 +46,18 @@ The test is whether a person could read the line out without rewriting it.
 A deck's own wording guide may narrow this further — `writing-ja` sets the register for
 Japanese notes, for instance — and a guide of the user's own narrows it again.
 
+## Writing them first, and where they are delivered
+
+Settle the notes before the elements. The script is what tells you which facts the slide has to
+carry and therefore what has to be drawn; starting from the drawing means deciding the shape of
+an argument you have not written yet. Neither the order in the file nor the presence of `notes`
+means anything to the build, so this is a way of working you may disagree with.
+
+Where they are delivered is the deck's: `speakerNotes` in `deck.json` puts them inside the
+.pptx or in a Markdown file beside it. Prefer the Markdown file for a deck the audience is
+handed — an imported deck's notes are the previous presenter's, and they travel inside the file
+unless they are taken out.
+
 ## References
 
 When a slide's content rests on something published — official documentation, a blog post, a

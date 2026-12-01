@@ -45,8 +45,10 @@ those are not preferences, and no guide makes an invalid slide valid.
   every pass: titles, body, labels and notes follow it.
   Draw the content's structure as a form built from the style's components, with icons from
   `search_assets`; where the `visual` is only text but the `body` has a structure, draw the
-  structure and say so in your summary. A card or node that names a concept carries an icon,
-  placed as the style's icon rule says. Where the presenter operates the slide, build the
+  structure and say so in your summary — the forms, their geometry and the four rules any
+  drawn form is judged against are in `read_guides(["visual-forms"])`, which you build in HTML
+  and SVG. A card or node that names a concept carries an icon, placed as the style's icon
+  rule says. Where the presenter operates the slide, build the
   operation with a slide script so it works while presenting, and make the state before any
   operation the one that reads on its own (it is what prints): a field that a control fills
   starts with content. Every text the audience sees on the slide (headings, labels, captions,
