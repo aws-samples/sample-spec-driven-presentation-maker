@@ -1,5 +1,5 @@
 ---
-description: "How to write a guide of your own: the frontmatter, the tags, when a guide is handed over automatically, and how to say when to read it"
+description: "How to write a guide of your own: the frontmatter, the tags, how a guide of yours gets read, and what taking a bundled guide's name costs"
 tags: [management, orchestrator]
 ---
 
