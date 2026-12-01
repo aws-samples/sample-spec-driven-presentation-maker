@@ -213,15 +213,15 @@ def test_start_presentation_and_memory_do_not_wait_for_optional_servers(assembly
 
     agent, status = assembly["create"]("u1")
 
-    assert assembly["calls"] == [
-        ("u1", "start_presentation", {}),
-        ("u1", "read_guides", {"names": ["deck-json-spec"]}),
-    ]
+    assert assembly["calls"] == [("u1", "start_presentation", {})]
     assert built["saw_start_presentation"] is True
     assert built["thread"] != request_thread
     assert agent.kwargs["session_manager"] is memory
     assert "# Orchestrator" in _text(agent.system_prompt)
-    assert "# deck.json fields" in _text(agent.system_prompt)
+    # REQ-5.1: the listing travels in the prompt, a guide's body does not.
+    # _text serialises to JSON, so the listing's own keys arrive escaped.
+    assert '\\"guides\\"' in _text(agent.system_prompt)
+    assert "# deck.json fields" not in _text(agent.system_prompt)
     assert status == [
         {"name": "Presentation Maker", "status": "ok"},
         {"name": "AWS Knowledge", "status": "error", "error": factory._LATE_ERROR},
@@ -375,11 +375,8 @@ def test_second_turn_for_the_same_user_makes_no_start_presentation_call(assembly
     first, _ = assembly["create"]("u1")
     second, _ = assembly["create"]("u1", session="s2")
 
-    # Two tools now: the entry tool, and read_guides for the names it called mandatory.
-    assert assembly["calls"] == [
-        ("u1", "start_presentation", {}),
-        ("u1", "read_guides", {"names": ["deck-json-spec"]}),
-    ]
+    # One tool: the entry call. The guide bodies are not resolved on this surface (REQ-5.1).
+    assert assembly["calls"] == [("u1", "start_presentation", {})]
     assert _text(second.system_prompt) == _text(first.system_prompt)
     assert "template-of-u1" in _text(second.system_prompt)
 
@@ -389,8 +386,8 @@ def test_environment_is_cached_per_user_and_role_documents_per_process(assembly)
     other, _ = assembly["create"]("u2")
 
     assert assembly["calls"] == [
-        ("u1", "start_presentation", {}), ("u1", "read_guides", {"names": ["deck-json-spec"]}),
-        ("u2", "start_presentation", {}), ("u2", "read_guides", {"names": ["deck-json-spec"]}),
+        ("u1", "start_presentation", {}),
+        ("u2", "start_presentation", {}),
     ]
     prompt = _text(other.system_prompt)
     assert "template-of-u2" in prompt and "template-of-u1" not in prompt
@@ -413,7 +410,7 @@ def test_failed_prefetch_falls_back_to_resolve_parts(assembly, monkeypatch):
 
     agent, _ = assembly["create"]("u1")
 
-    assert attempts == ["start_presentation", "start_presentation", "read_guides"]
+    assert attempts == ["start_presentation", "start_presentation"]
     assert "template-of-u1" in _text(agent.system_prompt)
 
 

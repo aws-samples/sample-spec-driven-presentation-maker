@@ -69,34 +69,26 @@ _DECK_TOOLS = [
 ]
 
 _STYLE_TOOLS = [
-    "run_style_python", "list_styles", "analyze_template", "read_attachment",
+    "run_style_python", "list_styles", "analyze_template", "read_attachment", "read_guides",
 ]
 
 def _guides(tool: str, args: dict | None = None) -> list[Part]:
-    """The guides this role must read, and the listing of every guide it can see.
+    """The listing of every guide this role can see.
 
-    The text comes from ``read_guides``, called with the names the role's own entry tool
-    reported as mandatory. No guide is named here: which ones a role must read depends on
-    the collection, and a user extends that collection.
+    No body is resolved here. The role document names what the role must read and tells it to
+    call ``read_guides`` (REQ-2.2), so this surface reads guides the way an interactive client
+    does — one mechanism rather than two. Which is why every mode's ``allowed_tools`` carries
+    ``read_guides``.
 
-    This surface has no 30,000-character tool-result limit, so it takes the bodies up front
-    rather than leaving the model to ask. An interactive client reads ``must_read`` and
-    calls ``read_guides`` itself; the role documents say so.
+    Picked from the top level rather than from ``static``: ``_process_cache_key`` shares anything
+    under ``static.`` across every user, and a user's own guide must never reach another user's
+    prompt. The listing sits inside the cached prefix — identical for every user who has not
+    written a guide of their own, and a user who has genuinely has a different prompt.
 
-    Picked from the top level rather than from ``static``: ``_process_cache_key`` shares
-    anything under ``static.`` across every user, and a user's own guide must never reach
-    another user's prompt. Both parts sit inside the cached prefix — identical for every
-    user who has not written a guide of their own, and a user who has genuinely has a
-    different prompt.
+    The listing is what the role document cannot supply: it names the guides the user wrote today.
+    See design.md#C4 for why the pre-load that used to live here was removed.
     """
-    args = args or {}
-    return [
-        Part(
-            Source.mcp("read_guides", {"names": Source.mcp(tool, args, pick="must_read")}, pick="guides_text"),
-            target="system", label="guides",
-        ),
-        Part(Source.mcp(tool, args, pick="listing"), target="system", label="guides-listing"),
-    ]
+    return [Part(Source.mcp(tool, args or {}, pick="listing"), target="system", label="guides-listing")]
 
 _INTERACTION_DIALOGUE = Part(Source.file("wiring/interaction_dialogue"), target="system")
 _INTERACTION_FAST = Part(Source.file("wiring/interaction_fast"), target="system")
