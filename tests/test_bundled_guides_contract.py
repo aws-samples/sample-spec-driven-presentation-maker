@@ -21,11 +21,11 @@ from sdpm.knowledge.reference import GUIDE_MAX_BYTES, TAGS, guide_meta, is_guide
 GUIDES_DIR = Path(__file__).parents[1] / "sdpm" / "references" / "guides"
 WORKFLOWS_DIR = Path(__file__).parents[1] / "sdpm" / "references" / "workflows"
 
-#: REQ-2.4. The one form a mandatory declaration takes. Anchored to **both** ends of the line, so
-#: neither a mention of the phrase in prose nor prose continuing on the same line can pass as a
-#: declaration; the list is captured so the names are compared rather than merely found. The
-#: optional `- ` is the list marker two of the documents carry, and nothing else may precede it.
-_DECLARATION = re.compile(r'^(?:- )?\*\*Read first: `read_guides\(\[(.*?)\]\)`\.\*\*$', re.M)
+#: REQ-2.4. The one form a mandatory declaration takes, with no optional part: the whole line, from
+#: its start to its end. Neither a mention of the phrase in prose, nor prose continuing on the same
+#: line, nor a list marker in front of it passes. The list is captured so the names are compared
+#: rather than merely found.
+_DECLARATION = re.compile(r'^\*\*Read first: `read_guides\(\[(.*?)\]\)`\.\*\*$', re.M)
 
 #: REQ-2.2. Workflow document -> the guides that role cannot work without. ``None`` means the
 #: document must carry no declaration at all, which is the contract for ``style``.
@@ -215,7 +215,7 @@ class TestMandatoryDeclarations:
     def test_an_unquoted_declaration_is_not_a_declaration(self, tmp_path: Path) -> None:
         """The line has to be a `read_guides` call a caller could copy, not just the right names."""
         doc = tmp_path / "composer.md"
-        doc.write_text('- **Read first: `read_guides([slide-json-spec, verify])`.**\n', encoding="utf-8")
+        doc.write_text('**Read first: `read_guides([slide-json-spec, verify])`.**\n', encoding="utf-8")
         with pytest.raises(json.JSONDecodeError):
             _declared(doc)
 
