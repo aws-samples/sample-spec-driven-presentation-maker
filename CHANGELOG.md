@@ -16,29 +16,31 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 ### Added
 
 - **Guides are one collection, classified by role tags, and you can add your own.** Every
-  guide — the 31 bundled ones and any you write — carries `description`, `tags` and an
-  optional `always` in its frontmatter, and they all resolve from one merged list: your own
-  guides first, then the bundled ones, so a guide of yours named `design-rules` replaces the
-  bundled one for you and for nobody else. Locally that is `guides/` under your sdpm config
-  directory, or `$SDPM_GUIDES_DIR`; on the AWS stack it is `user-guides/{user}/` with four
-  endpoints (`GET /guides`, `POST /guides/user`, `DELETE` and `PATCH /guides/user/<name>`)
-  and the Web UI wiring, the same shape styles and templates already have, minus the pin.
-  New `list_guides(role)` tool answers which guides exist, what each decides and which ones a
-  role must read — before this, the only enumeration anywhere was an error message. The tag
-  vocabulary is closed (`orchestrator`, `composer`, `composer-pptx`, `composer-html`, `style`,
-  `translate`, `management`), and a guide with `always: true` is named in its roles'
-  `must_read`, so one of your own guides can be mandatory. An invalid guide is reported in the
-  listing with the reason, never silently dropped; a write is refused with the reason named.
-  Taking a bundled guide's name and dropping its `always` or one of its tags is reported
-  under `warnings`, because that role keeps being told to read the name and no longer
-  receives what it asked for. One guide's text is capped at 24,000 bytes, derived from the
-  25,000-character tool-result budget so a guide that validates fits one `read_guides`
-  call; a read of several fills to that budget and names what did not fit rather than
-  letting the client file the result away and hand the model its ends.
-  New `verify` guide (the rules a slide owes whatever its style says, mandatory for both
-  composer modes) and `writing-a-guide` (how to write one). `specs/outline.md` now opens with
-  why that structure was chosen. Documented in `docs/en/custom-template.md` beside user
-  styles and templates. Local mode and the AWS stack.
+  guide — the 31 bundled ones and any you write — carries `description` and `tags` in its
+  frontmatter, and they all resolve from one merged list: your own guides first, then the
+  bundled ones, so a guide of yours named `design-rules` replaces the bundled one for you and
+  for nobody else. Locally that is `guides/` under your sdpm config directory, or
+  `$SDPM_GUIDES_DIR`; on the AWS stack it is `user-guides/{user}/` with four endpoints
+  (`GET /guides`, `POST /guides/user`, `DELETE` and `PATCH /guides/user/<name>`) and the Web
+  UI wiring, the same shape styles and templates already have, minus the pin.
+  New `list_guides(role)` tool answers which guides exist and what each decides, in two
+  blocks — `user_guides` first, then `bundled_guides` — so a role can tell yours from the
+  project's at a glance; before this, the only enumeration anywhere was an error message. The
+  tag vocabulary is closed (`orchestrator`, `composer`, `composer-pptx`, `composer-html`,
+  `style`, `translate`, `management`), and what makes a guide of yours read is its
+  `description`: what a role cannot work without is named in that role's workflow document,
+  the one layer a guide cannot replace. An invalid guide is reported in the listing with the
+  reason, never silently dropped; a write is refused with the reason named. Taking a bundled
+  guide's name and dropping one of its tags is reported under `warnings`, because the role
+  that was listing that name no longer sees it at all. One guide's text is capped at 24,000
+  bytes, derived from the 25,000-character tool-result budget so a guide that validates fits
+  one `read_guides` call; a read of several fills to that budget — bundled guides first, then
+  yours — and names what did not fit rather than letting the client file the result away and
+  hand the model its ends.
+  New `verify` guide (the rules a slide owes whatever its style says, read by both composer
+  modes) and `writing-a-guide` (how to write one). `specs/outline.md` now opens with why that
+  structure was chosen. Documented in `docs/en/custom-template.md` beside user styles and
+  templates. Local mode and the AWS stack.
 
 - **`folded_corner` shape** (rebuilt from #150 by @mskt4440). A shape element can use
   `"shape": "folded_corner"` (a note with a turned-down corner). The builder writes the
@@ -67,8 +69,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   and the deck detail carry `speakerNotes` (`"pptx"` | `"markdown"`) for the stored .pptx.
 - **`deck-json-spec` guide.** Every `deck.json` field of PPTX and HTML decks in one list:
   required or optional, default, who writes it and which format it affects.
-  `start_presentation` names it in `must_read`, and the AWS stack's agent puts it in the
-  orchestrator's system prompt; `slide-json-spec` and `slide-html-spec` point to it.
+  The orchestrator's workflow document names it as one of the two guides that role reads
+  first; `slide-json-spec` and `slide-html-spec` point to it.
 - **Area charts** (`chartType: "area"`, #620). An area chart takes the same categories and
   series as a bar chart; `stacked: true` stacks the areas, and series `color`, `valueAxis`,
   `categoryAxis`, `style`, `legend` and `dataLabels` work as for `bar`. `pptx_to_json`
@@ -88,12 +90,21 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 - **Breaking: `start_*` no longer returns `static.slide_spec` or `static.deck_spec`.** A
   successful `start_presentation`, `start_composing`, `start_style` or `start_translation`
-  returns `must_read` — the names of the guides that role has to read — and `listing`, and
-  `static` keeps only `workflow`. Callers that read the two removed keys call
-  `read_guides(must_read)` instead. The payload is a tool result, and a client files a result
-  past 30,000 characters and shows the model only its ends; carrying the guide text made that
-  limit depend on how many guides the collection held (about 4,000 characters each), which put
-  a composer with three slides at 30,750. It is about 11,800 now. Error returns are unchanged.
+  returns `listing` — every guide that role can see — and `static` keeps only `workflow`.
+  Callers that read the two removed keys call `read_guides` with the names their role document
+  gives them. The payload is a tool result, and a client files a result past 30,000 characters
+  and shows the model only its ends; carrying the guide text made that limit depend on how
+  many guides the collection held (about 4,000 characters each), which put a composer with
+  three slides at 30,750. It is about 11,800 now. Error returns are unchanged.
+- **Breaking: a role's mandatory reading is declared in its workflow document, not in a
+  guide's frontmatter.** `composer.md`, `composer-html.md`, `orchestrator.md` and
+  `translate.md` each name their guides on one line, `**Read first: `read_guides([...])`.**`;
+  there is no `always` frontmatter key and no `must_read` payload key. Before, setting
+  `always` on a bundled guide meant copying the whole file into your own directory, which
+  froze its body — one frontmatter line cost every later change to that guide, and nothing
+  reported it. A file still carrying `always` is reported as an unrecognised key rather than
+  having the line ignored. The hosted Agent surface reads guides the same way an interactive
+  client does, so `read_guides` is available to every role including the style creator.
 - **Breaking: `read_guides` returns `{"guides_text": str}`** instead of
   `{"documents": [{"name", "content"}]}` — one text, each guide under a `# Guide: <name>`
   heading, in ascending name order. One representation rather than a list that carries every

@@ -112,7 +112,6 @@ class _PresentationMaker:
         self.called.set()
         payload = {
             "static": {"workflow": f"# Orchestrator (fetched for {self.user})"},
-            "must_read": ["deck-json-spec"],
             "guides_text": f"# Guide: deck-json-spec\n\n# deck.json fields (for {self.user})\n",
             "listing": {"guides": [], "invalid": []},
             "templates": [{"name": f"template-of-{self.user}"}],

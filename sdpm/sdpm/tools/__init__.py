@@ -270,7 +270,7 @@ def list_templates() -> dict[str, Any]:
 def list_guides(
     role: Annotated[str, Field(description='Role tag to filter by: orchestrator, composer, composer-pptx, composer-html, style, translate, management. Empty lists every guide.')] = "",
 ) -> dict[str, Any]:
-    """Which guides exist, what each one decides, and which ones a role must read.
+    """Which guides exist and what each one decides: yours first, then the bundled ones.
 
     Call it when you need a guide you were not given, or when asked about sdpm itself.
     Pass a name from here to read_guides.
@@ -282,12 +282,12 @@ def list_guides(
 
 
 def read_guides(
-    names: Annotated[list[str], Field(description='Guide names, as list_guides or must_read gave them.')],
+    names: Annotated[list[str], Field(description='Guide names, as list_guides or your role document gave them.')],
 ) -> dict[str, Any]:
     """Read guides by name, returned as one text with a heading per guide.
 
-    The names come from a start_* call's must_read (the guides that role must read before
-    its first step) or from list_guides.
+    The names come from your role document, which names what this role must read before
+    its first step, or from list_guides.
     """
     from sdpm.entry import guide_collection
     from sdpm.knowledge.reference import guides_result

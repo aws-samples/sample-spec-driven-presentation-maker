@@ -30,8 +30,18 @@ class TestRemovalsAreRecorded:
         assert removed in unreleased
 
     def test_their_replacement(self, unreleased: str) -> None:
-        assert "must_read" in unreleased
-        assert "read_guides(must_read)" in unreleased
+        assert "read_guides" in unreleased
+        assert "workflow document" in unreleased
+
+    def test_the_removed_keys_are_named_only_as_removed(self, unreleased: str) -> None:
+        """REQ-7.2. A Breaking note has to name a key to say it is gone; the Added section
+        describes what you get, so a key named there would read as part of the design."""
+        added = unreleased.split("### Changed")[0]
+        changed = unreleased.split("### Changed")[1].split("\n### ")[0]
+        for key in ("must_read", "always"):
+            assert key not in added, key
+            assert key in changed, key
+        assert "no `always` frontmatter key and no `must_read` payload key" in changed
 
     def test_the_tools_old_and_new_return_shapes(self, unreleased: str) -> None:
         assert '{"documents": [{"name", "content"}]}' in unreleased
@@ -49,7 +59,7 @@ class TestRemovalsAreRecorded:
         assert "`writing-ja` keeps its name" in unreleased
 
     def test_each_removal_is_marked_breaking(self, unreleased: str) -> None:
-        assert unreleased.count("**Breaking:") == 3
+        assert unreleased.count("**Breaking:") == 4
 
 
 class TestTheFeatureIsRecorded:

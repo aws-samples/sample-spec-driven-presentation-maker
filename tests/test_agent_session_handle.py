@@ -66,7 +66,6 @@ class _PM:
         self.state["calls"].append((self.token.token if self.token else "", name))
         payload = {
             "static": {"workflow": "# Orchestrator"},
-            "must_read": ["deck-json-spec"],
             "guides_text": "# Guide: deck-json-spec\n\n# deck.json\n",
             "listing": {"guides": [], "invalid": []},
             "styles": [], "templates": [],
