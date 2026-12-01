@@ -39,7 +39,7 @@ class TestShape:
         collection = build_collection([("builtin", [entry_for("spec", "composer")])])
         payload = guide_payload(collection, _ROLE_TAGS["composer-pptx"])
         assert set(payload) == {"listing"}
-        assert [g["name"] for g in payload["listing"]["guides"]] == ["spec"]
+        assert [g["name"] for g in payload["listing"]["bundled_guides"]] == ["spec"]
 
     def test_no_body_reaches_the_payload(self) -> None:
         collection = build_collection([("builtin", [entry_for("spec", "composer")])])
@@ -52,7 +52,7 @@ class TestShape:
             entry_for("alpha", "composer"),
         ])])
         payload = guide_payload(collection, _ROLE_TAGS["composer-pptx"])
-        assert [g["name"] for g in payload["listing"]["guides"]] == ["alpha", "zeta"]
+        assert [g["name"] for g in payload["listing"]["bundled_guides"]] == ["alpha", "zeta"]
 
     def test_a_role_sees_only_what_its_tags_select(self) -> None:
         collection = build_collection([("builtin", [
@@ -60,7 +60,7 @@ class TestShape:
             entry_for("elsewhere", "style"),
         ])])
         payload = guide_payload(collection, _ROLE_TAGS["composer-pptx"])
-        assert [g["name"] for g in payload["listing"]["guides"]] == ["listed"]
+        assert [g["name"] for g in payload["listing"]["bundled_guides"]] == ["listed"]
 
     def test_invalid_entries_ride_in_the_listing(self) -> None:
         collection = build_collection([("user", [entry_for("broken", "review")])])
@@ -71,7 +71,7 @@ class TestShape:
     def test_every_entry_tool_carries_the_listing(self, name: str) -> None:
         payload = getattr(tools, name)()
         assert "must_read" not in payload
-        assert set(payload["listing"]) == {"guides", "invalid"}
+        assert set(payload["listing"]) == {"user_guides", "bundled_guides", "invalid"}
 
     def test_static_keeps_only_the_role_document(self) -> None:
         for payload in (tools.start_presentation(), tools.start_composing(), tools.start_style()):

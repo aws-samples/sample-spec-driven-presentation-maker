@@ -189,7 +189,7 @@ def guide_payload(collection: dict[str, Any], tags: set[str]) -> dict[str, Any]:
     from sdpm.knowledge.reference import select_guides
 
     listing: dict[str, Any] = {
-        "guides": select_guides(collection, tags),
+        **select_guides(collection, tags),
         "invalid": collection["invalid"],
     }
     # A lossy shadow is only ever reported in a listing, and list_guides is the call a

@@ -24,7 +24,7 @@ class TestContractReference:
         for name in ("design-rules", "hand-edit-sync", "slide-json-spec", "grid", "attachments"):
             assert name not in doc
         assert "list_guides" in doc
-        assert contract.list_guides()["guides"]
+        assert contract.list_guides()["bundled_guides"]
 
     def test_read_slide_spec_as_guide(self):
         result = contract.read_guides(["slide-json-spec"])

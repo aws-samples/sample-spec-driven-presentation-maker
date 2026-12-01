@@ -17,6 +17,11 @@ from user_library_fakes import FakeS3, FakeTable
 VALID = b"---\ndescription: Mine.\ntags: [composer]\n---\n\nMy rules.\n"
 
 
+def listed(payload: dict) -> list[dict]:
+    """Every guide a listing shows, the user's block before the bundled one (REQ-3.1)."""
+    return payload["user_guides"] + payload["bundled_guides"]
+
+
 class _JsonEvent(_Event):
     def __init__(self, user_id: str, body: dict | None = None):
         super().__init__(user_id)
@@ -48,23 +53,25 @@ def guide(text: str) -> dict:
 class TestListing:
     def test_the_users_guides_come_back_over_the_bundled_ones(self, api):
         result = call(api, api.list_guides)
-        names = {g["name"] for g in result["guides"]}
+        assert [g["name"] for g in result["user_guides"]] == ["mine"]
+        names = {g["name"] for g in listed(result)}
         assert "mine" in names  # the caller's own
         assert "story-line" in names  # bundled in the deployment
         assert "theirs" not in names  # another user's
 
     def test_a_user_guide_shadows_the_bundled_guide_of_that_name(self, api):
         api.s3.put_object(Bucket=BUCKET, Key="user-guides/u1/grid.md", Body=VALID)
-        shown = next(g for g in call(api, api.list_guides)["guides"] if g["name"] == "grid")
-        assert shown["source"] == "user"
-        assert shown["description"] == "Mine."
+        result = call(api, api.list_guides)
+        assert "grid" in {g["name"] for g in result["user_guides"]}
+        assert "grid" not in {g["name"] for g in result["bundled_guides"]}
+        assert next(g for g in result["user_guides"] if g["name"] == "grid")["description"] == "Mine."
 
     def test_an_invalid_guide_is_named_with_its_key(self, api):
         api.s3.put_object(Bucket=BUCKET, Key="user-guides/u1/broken.md",
                           Body=b"---\ndescription: d\ntags: [review]\n---\n\nx\n")
         result = call(api, api.list_guides)
         assert result["invalid"] == [{"path": "user-guides/u1/broken.md", "category": "tag-value"}]
-        assert "broken" not in {g["name"] for g in result["guides"]}
+        assert "broken" not in {g["name"] for g in listed(result)}
 
 
 class TestSave:
@@ -201,10 +208,10 @@ class TestEndToEnd:
         from sdpm.knowledge.reference import guides_by_name, guides_listing
 
         collection = self.collection(api, "u1")
-        assert "house-rules" in {g["name"] for g in guides_listing(collection)["guides"]}
+        assert "house-rules" in {g["name"] for g in listed(guides_listing(collection))}
         assert guides_by_name(collection, ["house-rules"]) == {"house-rules": "Always read this.\n"}
-        listed = guide_payload(collection, _ROLE_TAGS["composer-pptx"])["listing"]["guides"]
-        assert "house-rules" in {g["name"] for g in listed}
+        shown = listed(guide_payload(collection, _ROLE_TAGS["composer-pptx"])["listing"])
+        assert "house-rules" in {g["name"] for g in shown}
 
     def test_nobody_else_sees_it(self, api):
         call(api, api.save_user_guide, body={"name": "house-rules", "text": self.MANDATORY})
@@ -212,14 +219,14 @@ class TestEndToEnd:
         from sdpm.knowledge.reference import guides_listing
 
         other = self.collection(api, "u2")
-        assert "house-rules" not in {g["name"] for g in guides_listing(other)["guides"]}
-        listed = guide_payload(other, _ROLE_TAGS["composer-pptx"])["listing"]["guides"]
-        assert "house-rules" not in {g["name"] for g in listed}
+        assert "house-rules" not in {g["name"] for g in listed(guides_listing(other))}
+        shown = listed(guide_payload(other, _ROLE_TAGS["composer-pptx"])["listing"])
+        assert "house-rules" not in {g["name"] for g in shown}
 
     def test_deleting_it_takes_it_out_of_the_listing(self, api):
         call(api, api.save_user_guide, body={"name": "house-rules", "text": self.MANDATORY})
         call(api, api.delete_user_guide, "house-rules")
         from sdpm.entry import _ROLE_TAGS, guide_payload
 
-        listed = guide_payload(self.collection(api, "u1"), _ROLE_TAGS["composer-pptx"])["listing"]["guides"]
-        assert "house-rules" not in {g["name"] for g in listed}
+        shown = listed(guide_payload(self.collection(api, "u1"), _ROLE_TAGS["composer-pptx"])["listing"])
+        assert "house-rules" not in {g["name"] for g in shown}

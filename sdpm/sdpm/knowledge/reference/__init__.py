@@ -421,7 +421,8 @@ def _shadowing_loss(winner: dict[str, Any], shadowed: dict[str, Any], shadowed_s
 
 #: What a listing shows about a guide. The body is deliberately absent: the listing rides
 #: inside every ``start_*`` return, so carrying 31 bodies there would duplicate the prompt.
-_LISTING_FIELDS = ("name", "description", "source", "tags")
+#: ``source`` is absent too — the block an entry is in says it (REQ-3.2).
+_LISTING_FIELDS = ("name", "description", "tags")
 
 
 def _selected(collection: dict[str, Any], tags: set[str]) -> list[dict[str, Any]]:
@@ -433,14 +434,26 @@ def _selected(collection: dict[str, Any], tags: set[str]) -> list[dict[str, Any]
     ]
 
 
-def select_guides(collection: dict[str, Any], tags: set[str]) -> list[dict[str, Any]]:
-    """What a caller carrying ``tags`` can see, in ascending name order.
+def select_guides(collection: dict[str, Any], tags: set[str]) -> dict[str, list[dict[str, Any]]]:
+    """What a caller carrying ``tags`` can see: ``{"user_guides", "bundled_guides"}``.
 
     A guide is selected when its tags intersect the call's tag set, so a guide tagged for
     one composer mode only still appears in that mode's listing. An empty set — a listing
-    request with no role — selects every guide.
+    request with no role — selects every guide. Ascending name order inside each block.
+
+    Two blocks rather than one list with a ``source`` field: a role reading 31 entries in
+    name order cannot see at a glance which three are the user's, and those are the ones no
+    role document can name (REQ-3.1). The user's block comes first for the same reason.
     """
-    return [{key: meta[key] for key in _LISTING_FIELDS} for meta in _selected(collection, tags)]
+    selected = _selected(collection, tags)
+    return {
+        f"{group}_guides": [
+            {key: meta[key] for key in _LISTING_FIELDS}
+            for meta in selected
+            if (meta["source"] == "user") is (group == "user")
+        ]
+        for group in ("user", "bundled")
+    }
 
 
 def guides_by_name(collection: dict[str, Any], names: Iterable[str]) -> dict[str, str]:
@@ -472,7 +485,7 @@ def guides_listing(collection: dict[str, Any], role: str = "") -> dict[str, Any]
     if role and role not in TAGS:
         return {"error": f"role must be one of {list(TAGS)}, got '{role}'"}
     payload: dict[str, Any] = {
-        "guides": select_guides(collection, {role} if role else set()),
+        **select_guides(collection, {role} if role else set()),
         "role": role,
     }
     if collection["invalid"]:

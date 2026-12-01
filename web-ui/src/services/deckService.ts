@@ -626,17 +626,24 @@ export async function renameUserStyle(name: string, newName: string, idToken: st
 // Guides are the third resource type with a per-user store, after styles and templates.
 // No pin functions: guides have no pins and no default.
 
+/** One row of a guide listing. No `source`: the block it is in says whose guide it is. */
+export type GuideListingEntry = { name: string; description: string; tags: string[] }
+
+/** What `GET /guides` returns: two blocks, the user's first. */
+export type GuideListing = {
+  user_guides?: GuideListingEntry[]
+  bundled_guides?: GuideListingEntry[]
+  invalid?: { path: string; category: string }[]
+  error?: string
+}
+
 /**
  * List every guide the signed-in user can see: their own first, then the bundled ones.
  *
  * @param idToken - Cognito ID token for API Gateway authorization
  * @param role - Role tag to filter by; omit for every guide
  */
-export async function listGuides(idToken: string, role = ""): Promise<{
-  guides?: { name: string; description: string; source: string; tags: string[]; always: boolean }[]
-  invalid?: { path: string; category: string }[]
-  error?: string
-}> {
+export async function listGuides(idToken: string, role = ""): Promise<GuideListing> {
   const base = await getApiBaseUrl()
   const query = role ? `?role=${encodeURIComponent(role)}` : ""
   const res = await fetch(`${base}guides${query}`, { headers: { Authorization: `Bearer ${idToken}` } })

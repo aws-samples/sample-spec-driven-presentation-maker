@@ -44,32 +44,38 @@ def entry_for(name: str, tags: str = "orchestrator", body: str = "Body.", desc: 
     return {"name": name, "location": f"/store/{name}.md", "text": text}
 
 
+def listed(payload: dict) -> list[dict]:
+    """Every guide a listing shows, the user's block before the bundled one (REQ-3.1)."""
+    return payload["user_guides"] + payload["bundled_guides"]
+
+
 class TestListGuidesTool:
     def test_without_a_role_it_lists_everything(self) -> None:
         result = contract.list_guides()
         assert result["role"] == ""
-        assert len(result["guides"]) == 31
+        assert len(listed(result)) == 31
         assert "invalid" not in result
 
     def test_each_entry_carries_the_listing_fields(self) -> None:
-        shown = contract.list_guides()["guides"][0]
-        assert set(shown) == {"name", "description", "source", "tags"}
+        # No source field: the block an entry is in says it (REQ-3.2).
+        shown = listed(contract.list_guides())[0]
+        assert set(shown) == {"name", "description", "tags"}
 
     @pytest.mark.parametrize("role", TAGS)
     def test_a_role_narrows_the_list(self, role: str) -> None:
         result = contract.list_guides(role)
         assert result["role"] == role
-        assert result["guides"]
-        assert all(role in g["tags"] for g in result["guides"])
+        assert listed(result)
+        assert all(role in g["tags"] for g in listed(result))
 
     def test_the_composer_modes_see_different_specs(self) -> None:
-        pptx = {g["name"] for g in contract.list_guides("composer-pptx")["guides"]}
-        html = {g["name"] for g in contract.list_guides("composer-html")["guides"]}
+        pptx = {g["name"] for g in listed(contract.list_guides("composer-pptx"))}
+        html = {g["name"] for g in listed(contract.list_guides("composer-html"))}
         assert "slide-json-spec" in pptx and "slide-json-spec" not in html
         assert "slide-html-spec" in html and "slide-html-spec" not in pptx
 
     def test_management_holds_the_guides_about_sdpm_itself(self) -> None:
-        names = {g["name"] for g in contract.list_guides("management")["guides"]}
+        names = {g["name"] for g in listed(contract.list_guides("management"))}
         assert names == {"hand-edit-sync", "import-pptx", "writing-a-guide"}
 
     def test_an_unknown_role_is_an_error_naming_the_valid_values(self) -> None:
@@ -195,13 +201,15 @@ class TestReadGuidesStaysInsideTheBudget:
 class TestShadowing:
     """REQ-9.12: one winning entry, whichever surface asks."""
 
-    def test_a_user_guide_is_listed_read_and_mandatory_as_its_own(self, user_dir: Path) -> None:
+    def test_a_user_guide_is_listed_and_read_as_its_own(self, user_dir: Path) -> None:
         (user_dir / "grid.md").write_text(
             GUIDE.format(desc="My grid rules.", tags="composer, style", body="Mine."), encoding="utf-8"
         )
-        listed = next(g for g in contract.list_guides("composer")["guides"] if g["name"] == "grid")
-        assert listed["source"] == "user"
-        assert listed["description"] == "My grid rules."
+        result = contract.list_guides("composer")
+        # The block it is in says it is the user's; the entry itself no longer carries source.
+        assert [g["name"] for g in result["user_guides"]] == ["grid"]
+        assert "grid" not in {g["name"] for g in result["bundled_guides"]}
+        assert next(g for g in result["user_guides"])["description"] == "My grid rules."
         assert contract.read_guides(["grid"])["guides_text"] == "# Guide: grid\n\nMine.\n"
 
     def test_a_user_guide_reaches_the_roles_it_is_tagged_for(self, user_dir: Path) -> None:
@@ -213,10 +221,10 @@ class TestShadowing:
         from sdpm.knowledge.reference import select_guides
 
         for role in ("composer-pptx", "composer-html"):
-            listed = {g["name"] for g in select_guides(guide_collection(), _ROLE_TAGS[role])}
-            assert "house-rules" in listed, role
+            shown = {g["name"] for g in listed(select_guides(guide_collection(), _ROLE_TAGS[role]))}
+            assert "house-rules" in shown, role
         assert "house-rules" not in {
-            g["name"] for g in select_guides(guide_collection(), _ROLE_TAGS["style"])
+            g["name"] for g in listed(select_guides(guide_collection(), _ROLE_TAGS["style"]))
         }
 
     def test_an_invalid_user_guide_is_reported_in_the_listing(self, user_dir: Path) -> None:
@@ -225,7 +233,7 @@ class TestShadowing:
         assert result["invalid"] == [
             {"path": str(user_dir / "broken.md"), "category": "tag-value"}
         ]
-        assert "broken" not in {g["name"] for g in result["guides"]}
+        assert "broken" not in {g["name"] for g in listed(result)}
 
 
 class TestEngineFunctionsServeBothSurfaces:
@@ -237,7 +245,8 @@ class TestEngineFunctionsServeBothSurfaces:
             ("builtin", [entry_for("theirs")]),
         ])
         result = guides_listing(collection, "orchestrator")
-        assert [(g["name"], g["source"]) for g in result["guides"]] == [("mine", "user"), ("theirs", "builtin")]
+        assert [g["name"] for g in result["user_guides"]] == ["mine"]
+        assert [g["name"] for g in result["bundled_guides"]] == ["theirs"]
 
     def test_reading_an_s3_built_collection(self) -> None:
         collection = build_collection([("user", [entry_for("mine", body="From S3.")])])
@@ -253,6 +262,36 @@ class TestEngineFunctionsServeBothSurfaces:
     def test_an_unknown_role_errors_before_anything_is_listed(self) -> None:
         collection = build_collection([("builtin", [entry_for("x")])])
         assert "error" in guides_listing(collection, "nope")
+
+
+class TestTheTwoBlocks:
+    """REQ-3.1-3.3: the user's guides are their own block, first, each block by name."""
+
+    def test_the_users_block_comes_first_in_the_payload(self) -> None:
+        # A model reads the keys in order, so the block it would otherwise miss leads.
+        assert list(contract.list_guides())[:2] == ["user_guides", "bundled_guides"]
+
+    def test_each_block_is_ascending_by_name_from_unsorted_input(self) -> None:
+        collection = build_collection([
+            ("user", [entry_for("zulu"), entry_for("alpha")]),
+            ("builtin", [entry_for("yankee"), entry_for("bravo")]),
+        ])
+        result = guides_listing(collection, "orchestrator")
+        assert [g["name"] for g in result["user_guides"]] == ["alpha", "zulu"]
+        assert [g["name"] for g in result["bundled_guides"]] == ["bravo", "yankee"]
+
+    def test_a_shadowing_guide_appears_once_and_in_the_users_block(self) -> None:
+        collection = build_collection([
+            ("user", [entry_for("grid", desc="Mine.")]),
+            ("builtin", [entry_for("grid", desc="Theirs.")]),
+        ])
+        result = guides_listing(collection, "orchestrator")
+        assert [g["name"] for g in result["user_guides"]] == ["grid"]
+        assert result["bundled_guides"] == []
+
+    def test_no_entry_carries_a_source_field(self) -> None:
+        result = contract.list_guides()
+        assert all("source" not in g for g in listed(result))
 
 
 class TestTheCliMirrorsTheTool:
@@ -281,11 +320,21 @@ class TestTheCliMirrorsTheTool:
 
     def test_it_prints_every_guide_the_role_can_see(self) -> None:
         out = self._run("composer")
-        listed = {g["name"] for g in contract.list_guides("composer")["guides"]}
-        for name in listed:
+        shown = {g["name"] for g in listed(contract.list_guides("composer"))}
+        for name in shown:
             assert name in out, name
 
     def test_it_marks_nothing(self) -> None:
         # The former `*` meant "this role must read it", which the frontmatter no longer says.
         body = [ln for ln in self._run("composer").splitlines() if ln and not ln.startswith("#")]
         assert body and not any(ln.startswith("*") for ln in body), body[:3]
+
+    def test_it_prints_the_two_headings_whole_and_in_order(self) -> None:
+        # Whole lines, not substrings: REQ-3.7 defines the complete form, and a substring
+        # check would accept a decorated heading that no longer matches it.
+        headings = [ln for ln in self._run("composer").splitlines() if ln.startswith("#")]
+        assert headings == ["# Your guides (composer)", "# Bundled guides"]
+
+    def test_without_a_role_the_first_heading_carries_no_role(self) -> None:
+        headings = [ln for ln in self._run().splitlines() if ln.startswith("#")]
+        assert headings == ["# Your guides", "# Bundled guides"]

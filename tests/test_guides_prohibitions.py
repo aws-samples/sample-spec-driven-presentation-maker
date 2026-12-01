@@ -100,7 +100,8 @@ class TestRoleDocumentsAreNotGuides:
             assert entry._workflow(role) == (REFERENCES_DIR / "workflows" / f"{role}.md").read_text(encoding="utf-8")
 
     def test_no_role_document_is_in_the_collection(self) -> None:
-        listed = {g["name"] for g in guides_listing(entry.guide_collection())["guides"]}
+        payload = guides_listing(entry.guide_collection())
+        listed = {g["name"] for g in payload["user_guides"] + payload["bundled_guides"]}
         assert listed.isdisjoint({p.stem for p in (REFERENCES_DIR / "workflows").iterdir()} - {"style"})
         # `style` is a tag, never a guide name.
         assert "style" not in listed

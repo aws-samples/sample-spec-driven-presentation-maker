@@ -113,7 +113,7 @@ class TestStartPresentation:
         for name in MANDATORY["orchestrator"]:
             assert name in r["static"]["workflow"], name
         assert "must_read" not in r
-        assert set(r["listing"]) == {"guides", "invalid"}
+        assert set(r["listing"]) == {"user_guides", "bundled_guides", "invalid"}
         assert r["listing"]["invalid"] == []
 
     def test_slide_specs_point_to_the_deck_json_spec(self):
