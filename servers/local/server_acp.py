@@ -52,7 +52,7 @@ def read_attachment(
     limit: Annotated[int, Field(description="Max bytes, 512–10240.")] = 10240,
 ) -> dict:
     """Read a user's file or URL (PDF, Office, text, HTML, JSON) as paged, line-numbered
-    text, or an image's metadata. Needs no deck and stores nothing. Paging:
+    text, or an image's metadata. Read-only; works before any deck exists. Paging:
     read_guides(["attachments"])."""
     if classify_source(source) == "local_path":
         try:
@@ -147,7 +147,8 @@ def hearing(
     q3: _Q = None,
 ) -> str:
     """Ask the user up to four questions on one card; the answers arrive in their next
-    message. Make your hypothesis the recommended option. The card adds "Other" itself."""
+    message. Make your hypothesis the recommended option and say why in its description.
+    The card adds "Other" itself. For more, ask on another card after the reply."""
     return "Questions displayed to user. Wait for their response."
 
 

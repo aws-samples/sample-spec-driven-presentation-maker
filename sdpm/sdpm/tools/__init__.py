@@ -25,7 +25,8 @@ from sdpm.config import REFERENCES_DIR as _REFERENCES_DIR
 def start_presentation() -> dict[str, Any]:
     """Start here for any slide work: a new deck, editing or importing a PPTX, restyling.
     Call it before any other sdpm tool; it returns the workflow to follow. To translate
-    a deck, call start_translation instead."""
+    a deck, call start_translation instead; to create or edit a reusable style, call
+    start_style."""
     from sdpm.entry import start_presentation as _start
 
     return _start()
@@ -68,7 +69,7 @@ def init_deck_workspace(
     name: Annotated[str, Field(description='Short deck name, used in the folder name.')],
     output_format: Annotated[Literal["pptx", "html"], Field(description="html only when the user asks for an HTML deck.")] = "pptx",
 ) -> dict[str, Any]:
-    """Create an empty deck. Call it at the step the start_presentation workflow names."""
+    """Create an empty deck once the brief is agreed, before apply_style."""
     from sdpm.api import init
     from sdpm.entry import format_notes
 
@@ -199,7 +200,7 @@ def search_assets(
 
 
 def list_styles(
-    include_all: Annotated[bool, Field(description='Describe every style, not only the pinned and the user\'s own.')] = False,
+    include_all: Annotated[bool, Field(description='Describe every style; by default only the pinned and the user\'s own are described.')] = False,
 ) -> dict[str, Any]:
     """List design styles to choose one for apply_style."""
     from sdpm.api import get_styles_dirs, list_styles_listing

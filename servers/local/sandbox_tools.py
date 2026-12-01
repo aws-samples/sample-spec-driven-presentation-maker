@@ -118,8 +118,8 @@ def run_python(
 ) -> str:
     """Run Python in the deck directory: the only way to read and write deck files. No
     import or open(); use read_json(path), write_json(path, data), read_text(path),
-    write_text(path, text), list_files(subdir). After a write the deck rebuilds and
-    changed slides are previewed."""
+    write_text(path, text), list_files(subdir). A write to a build input rebuilds the deck
+    and previews the changed slides; the result says what was rebuilt."""
     result: dict[str, Any] = {}
     if not deck_id or not Path(deck_id).is_dir():
         result["error"] = (

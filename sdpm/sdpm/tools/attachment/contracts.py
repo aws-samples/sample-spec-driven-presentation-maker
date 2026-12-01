@@ -32,7 +32,7 @@ def read_attachment(
     limit: Annotated[int, Field(description='Max bytes, 512–10240.')] = PAGING_DEFAULT_LIMIT,
 ) -> dict[str, Any]:
     """Read a user's file or URL (PDF, Office, text, HTML, JSON) as paged, line-numbered
-    text, or an image's metadata. Needs no deck and stores nothing. Paging:
+    text, or an image's metadata. Read-only; works before any deck exists. Paging:
     read_guides(["attachments"])."""
     # Parameter validation
     if offset < 0:

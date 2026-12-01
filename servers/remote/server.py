@@ -512,7 +512,8 @@ def _materialize_deck(deck_id: str, target: Path) -> None:
 @offloaded_tool
 def start_presentation() -> str:
     """Start here for any slide work: a new deck, editing or importing a PPTX, restyling.
-    Call it before any other sdpm tool; it returns the workflow to follow."""
+    Call it before any other sdpm tool; it returns the workflow to follow. To create or
+    edit a reusable style, call start_style."""
     from sdpm.entry import start_presentation as _start
 
     user_id = _get_user_id()
@@ -595,7 +596,7 @@ def init_deck_workspace(
     name: Annotated[str, Field(description='Short deck name.')],
     output_format: Annotated[Literal["pptx", "html"], Field(description="html only when the user asks for an HTML deck.")] = "pptx",
 ) -> str:
-    """Create an empty deck. Call it at the step the start_presentation workflow names."""
+    """Create an empty deck once the brief is agreed, before apply_style."""
     return json.dumps(
         init_mod.init_deck_workspace(
             name=name.strip(),
@@ -693,7 +694,7 @@ def read_attachment(
     limit: Annotated[int, Field(description='Max bytes, 512–10240.')] = 10240,
 ) -> dict[str, Any]:
     """Read a user's file or URL (PDF, Office, text, HTML, JSON) as paged, line-numbered
-    text, or the image itself. Needs no deck and stores nothing. Paging:
+    text, or the image itself. Read-only; works before any deck exists. Paging:
     read_guides(["attachments"])."""
     from tools.attachment import read_attachment as _read
 
@@ -824,7 +825,7 @@ def search_assets(
 
 @offloaded_tool
 def list_styles(
-    include_all: Annotated[bool, Field(description='Describe every style, not only the pinned and the user\'s own.')] = False,
+    include_all: Annotated[bool, Field(description='Describe every style; by default only the pinned and the user\'s own are described.')] = False,
 ) -> str:
     """List design styles to choose one for apply_style."""
     user_id = _get_user_id()
@@ -1014,8 +1015,8 @@ def run_python(
 ) -> str:
     """Run Python in the deck workspace: the way to read and write deck files. Helpers:
     read_json(path), write_json(path, data), read_text(path), write_text(path, text),
-    list_files(subdir); open() works too. After a write the deck rebuilds and changed
-    slides are previewed."""
+    list_files(subdir); open() works too. A write to a build input rebuilds the deck and
+    previews the changed slides; the result says what was rebuilt."""
     if not deck_id:
         return json.dumps({
             "error": "deck_id is required: run_python runs inside a deck workspace "
