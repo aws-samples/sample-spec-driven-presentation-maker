@@ -10,6 +10,7 @@ The content assertions are structural — a section exists, a condition is state
 guide actually says is judged by a person; HUMAN_REVIEW records who and against what.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,30 @@ import pytest
 from sdpm.knowledge.reference import GUIDE_MAX_BYTES, TAGS, guide_meta, is_guide_name
 
 GUIDES_DIR = Path(__file__).parents[1] / "sdpm" / "references" / "guides"
+WORKFLOWS_DIR = Path(__file__).parents[1] / "sdpm" / "references" / "workflows"
+
+#: REQ-2.4. The one form a mandatory declaration takes. Anchored to a line start so a mention of
+#: the phrase in prose cannot be read as a declaration, and capturing the list so the names can be
+#: compared rather than merely found.
+_DECLARATION = re.compile(r'^(?:- )?\*\*Read first: `read_guides\(\[(.*?)\]\)`\.\*\*', re.M)
+
+#: REQ-2.2. Workflow document -> the guides that role cannot work without. ``None`` means the
+#: document must carry no declaration at all, which is the contract for ``style``.
+MANDATORY = {
+    "composer": {"slide-json-spec", "verify"},
+    "composer-html": {"slide-html-spec", "verify"},
+    "orchestrator": {"deck-json-spec", "story-line"},
+    "style": None,
+    "translate": {"slide-json-spec"},
+}
+
+
+def _declared(path: Path) -> set[str] | None:
+    """The names a workflow document declares mandatory, or ``None`` when it declares nothing."""
+    found = _DECLARATION.findall(path.read_text(encoding="utf-8"))
+    if not found:
+        return None
+    return {name.strip().strip('"') for name in found[0].split(",")}
 
 # REQ-7.8. name -> (tags, always)
 BUNDLED = {
@@ -157,6 +182,38 @@ class TestTheCollection:
 
     def test_storytelling_vocabulary_is_gone(self, metas) -> None:
         assert "storytelling-vocabulary" not in metas
+
+
+class TestMandatoryDeclarations:
+    """What each role must read is declared in its workflow document, not in a guide's frontmatter.
+
+    REQ-2.2 holds the mapping; REQ-2.4 gives the declaration its one exact form so this test can
+    tell it from the conditional pointers the same documents carry (`style.md` names
+    `import-pptx` that way). Asserted by set equality in both directions: a document that named a
+    sixth guide as mandatory would pass a check that only looked for the expected names.
+    """
+
+    def test_every_document_declares_exactly_the_mapping(self) -> None:
+        assert {p.stem: _declared(p) for p in sorted(WORKFLOWS_DIR.glob("*.md"))} == MANDATORY
+
+    def test_style_declares_nothing_while_still_pointing_at_a_guide(self) -> None:
+        # The absent declaration is the contract; the conditional pointer beside it is why the
+        # declaration needs its own form rather than being read off any read_guides call.
+        assert _declared(WORKFLOWS_DIR / "style.md") is None
+        assert 'read_guides(["import-pptx"])' in (WORKFLOWS_DIR / "style.md").read_text(encoding="utf-8")
+
+    def test_no_document_carries_two_declarations(self) -> None:
+        assert {p.stem: len(_DECLARATION.findall(p.read_text(encoding="utf-8"))) for p in sorted(WORKFLOWS_DIR.glob("*.md"))} == {
+            "composer": 1, "composer-html": 1, "orchestrator": 1, "style": 0, "translate": 1,
+        }
+
+    def test_every_declared_name_is_a_bundled_guide(self) -> None:
+        declared = {n for names in MANDATORY.values() if names for n in names}
+        assert declared <= set(BUNDLED)
+
+    def test_the_payload_no_longer_names_them(self) -> None:
+        # REQ-2.1: the declaration replaced must_read rather than doubling it.
+        assert not any("must_read" in p.read_text(encoding="utf-8") for p in WORKFLOWS_DIR.glob("*.md"))
 
 
 class TestStoryLine:
