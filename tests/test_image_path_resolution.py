@@ -97,3 +97,52 @@ def test_injected_images_use_resolve_image_path_rules(tmp_path):
     embeds = [el.get(r_embed) for el in xml_el.iter("blip")]
     assert embeds[0] == "rIdOut"  # left unmapped
     assert embeds[1] != "rIdIn"  # remapped to the added part
+
+
+# ``icons:``/``assets:`` references: the asset lookup itself refuses ``..``, so
+# every caller (PPTX builder, HTML assembly, the pre-build asset check) gets it.
+
+
+@pytest.fixture
+def outside_asset(tmp_path, monkeypatch):
+    """An image one level above a stand-in assets directory, and the ref that names it."""
+    import sdpm.knowledge.assets as assets_mod
+
+    assets_dir = tmp_path / "assets"
+    (assets_dir / "aws").mkdir(parents=True)
+    monkeypatch.setattr(assets_mod, "ASSETS_DIR", assets_dir)
+    _png(tmp_path / "outside" / "evil.png")
+    return "assets:../outside/evil"
+
+
+@pytest.mark.parametrize("ref", ["assets:../x/y", "assets:aws/../x", "icons:../x", "../x"])
+def test_resolve_asset_path_rejects_parent_segments(ref):
+    from sdpm.knowledge.assets import resolve_asset_path
+
+    with pytest.raises(ValueError):
+        resolve_asset_path(ref)
+
+
+def test_check_asset_exists_refuses_parent_segments(outside_asset):
+    from sdpm.knowledge.assets import check_asset_exists
+
+    assert check_asset_exists(outside_asset) is False
+
+
+def test_html_asset_ref_with_parent_segment_is_not_embedded(tmp_path, outside_asset):
+    from sdpm.engine.html.assemble import _Resolver
+
+    warnings: list[str] = []
+    resolver = _Resolver(tmp_path / "deck", "light", warnings.append)
+    assert resolver.path(outside_asset, "slide 1") is None
+    assert any("'..'" in w for w in warnings)
+
+
+def test_injected_image_with_parent_segment_warns(tmp_path, capsys):
+    deck = tmp_path / "deck"
+    deck.mkdir()
+    _png(tmp_path / "a.png")
+    b = _builder(deck)
+    b.add_slide({"layout": "Blank", "elements": []})
+    b._reattach_xml_images(b.prs.slides[-1], etree.Element("root"), {"rId1": "../a.png"})
+    assert "image skipped" in capsys.readouterr().err

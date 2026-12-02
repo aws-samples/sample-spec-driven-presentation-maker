@@ -60,8 +60,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 - **Image paths resolve one way everywhere.** The image element, images inside imported
   groups and shapes, and video posters now all resolve their file through
   `resolve_image_path`, so they follow the same rules (relative to the deck directory, `~`
-  expanded, no `..` segments; `icons:`/`assets:` references get the same `..` rule). An
-  image that does not pass is skipped with a warning, as a missing image already was.
+  expanded, no `..` segments). An image file that does not pass is skipped with a warning,
+  as a missing image already was. The asset lookup behind `icons:`/`assets:` references
+  refuses `..` segments too, for PPTX and HTML decks alike; such a reference is reported
+  like a missing asset.
 - **A textbox border keeps its `lineOpacity`** (#667). The textbox builder ignored
   `lineOpacity`, so a translucent border came out fully opaque, and a PPTX → JSON → PPTX
   round trip lost the opacity `pptx_to_json` had read. It now writes the border alpha as
