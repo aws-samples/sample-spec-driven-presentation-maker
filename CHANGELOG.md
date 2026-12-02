@@ -66,8 +66,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   needs to call the tool: when to use it, what each argument means, and what the tool does
   not tell it back. Text the role documents, guides or the tool's own result already carry
   is gone. Tool names, arguments and behaviour are unchanged. The tool list every session
-  loads is about 25% smaller (Local MCP 3,533 → 2,645 tokens; Remote MCP 3,669 → 2,799;
-  Local Web UI 3,716 → 2,900). Redeploy every MCP surface: Local MCP and the Local Web UI
+  loads is 21–24% smaller (Local MCP 3,533 → 2,669 tokens; Remote MCP 3,669 → 2,824;
+  Local Web UI 3,716 → 2,942). Redeploy every MCP surface: Local MCP and the Local Web UI
   (`sdpm update`), and the AWS stack (SdpmRuntime; the agent uses the same tools).
 
 ### Fixed
