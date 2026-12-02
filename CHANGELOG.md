@@ -15,6 +15,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
+  (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
+  written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS
+  stack only the owner of a deck gets the notes; a viewer never does, because notes are often the
+  presenter's private script.
+  The Presenter view that reads them is not part of this change.
 - **Inline colours are checked against the style's colour tokens** (part of #135, by
   @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
   `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of
