@@ -34,7 +34,7 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
 ```json
 {"type": "include", "src": "arch/payment-elements.json"}
 ```
-- `src`: path to a JSON file containing an elements array (relative to the slide JSON)
+- `src`: path to a JSON file containing an elements array (relative to the deck folder)
 - Expanded elements are inserted at the include's position (drawn above preceding elements)
 - Can use `arch_diagram(...)` output directly
 - Multiple includes can be placed
