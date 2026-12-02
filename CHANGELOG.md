@@ -69,6 +69,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   loads is about 25% smaller (Local MCP 3,533 → 2,645 tokens; Remote MCP 3,669 → 2,799;
   Local Web UI 3,716 → 2,900). Redeploy every MCP surface: Local MCP and the Local Web UI
   (`sdpm update`), and the AWS stack (SdpmRuntime; the agent uses the same tools).
+- **The `import-pptx` guide is about 13% shorter and agrees with the `style` workflow.**
+  Step 5 no longer repeats the style conventions and the HTML skeleton that the workflow and
+  the scaffold it copies already give. Its art-direction slides now follow the workflow's
+  *Skeleton* with content about the style (no placeholder copy) and are written one slide
+  per save (about 730 fewer tokens whenever the guide is read). Local mode and the AWS
+  stack (SdpmRuntime).
 
 ### Fixed
 
