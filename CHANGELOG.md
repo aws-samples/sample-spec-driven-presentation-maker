@@ -15,6 +15,19 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **The translate role says what a variant may change, and two things that bite a Japanese
+  deck.** `workflows/translate.md` now separates what a translation keeps — the claim, the
+  order, what each drawing means — from the geometry it may change: font sizes, textbox
+  dimensions and positions, and shape frames do not have to match the source, because
+  Japanese sets wider and taller and for some slides keeping the source's boxes and looking
+  right are incompatible. Two engine facts come with it. Each paragraph's `lineSpacingPt`
+  arrives from the source per paragraph and fixed pt wins over a percentage (a real 36-slide
+  import carried 56 distinct values), so headings equal in `x`, `y`, `width` and `fontSize`
+  still sit at different heights. And a preview or PDF through LibreOffice flatters Japanese —
+  it applies the line-breaking rules whatever the run's language and inserts the space
+  between Japanese and Latin itself, where PowerPoint does neither unless the run is marked
+  `ja-JP`. From translating a 36-slide English deck into Japanese.
+
 - **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
   (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
   written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS

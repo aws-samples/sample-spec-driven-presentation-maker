@@ -503,3 +503,56 @@ class TestTranslateDocumentProperties:
         before = (derived / "deck.json").read_text(encoding="utf-8")
         assert _run_apply(str(derived)).returncode == 0
         assert (derived / "deck.json").read_text(encoding="utf-8") == before
+
+
+class TestWhatTheRoleDocumentTellsATranslator:
+    """The two engine facts `workflows/translate.md` asserts, pinned against the engine.
+
+    Both came out of translating a 36-slide English deck into Japanese. Neither is something a
+    translator would guess, and getting either wrong is invisible until the deck is opened in
+    PowerPoint, so the document says them — and these tests fail if the engine stops behaving
+    that way, rather than leaving the document quietly wrong.
+    """
+
+    DOC = _REPO_ROOT / "sdpm" / "references" / "workflows" / "translate.md"
+
+    @property
+    def text(self) -> str:
+        return self.DOC.read_text(encoding="utf-8")
+
+    def test_the_converter_carries_line_spacing_through_from_the_source(self) -> None:
+        # The claim: the variant inherits the source's per-paragraph spacing, so two headings
+        # equal in x/y/width/fontSize still sit at different heights. It holds because the
+        # converter copies the value rather than normalising it.
+        converter = _REPO_ROOT / "sdpm" / "sdpm" / "engine" / "converter"
+        writers = [p for p in converter.rglob("*.py")
+                   if 'elem["lineSpacingPt"]' in p.read_text(encoding="utf-8")
+                   or '"lineSpacingPt"] =' in p.read_text(encoding="utf-8")]
+        assert writers, "no converter writes lineSpacingPt; the document's premise is gone"
+
+    def test_fixed_point_spacing_wins_over_a_percentage(self) -> None:
+        # Why reading lineSpacingPct instead is not enough: pt is checked first and, when
+        # present, is the only one written.
+        builder = (_REPO_ROOT / "sdpm" / "sdpm" / "engine" / "builder" / "elements"
+                   / "textbox.py").read_text(encoding="utf-8")
+        assert "wins over lineSpacingPct" in builder
+        assert "if lnSpcPt:" in builder
+
+    def test_the_document_names_the_value_an_aligning_translator_has_to_read(self) -> None:
+        assert "lineSpacingPt" in self.text
+
+    def test_the_document_separates_what_is_kept_from_what_may_change(self) -> None:
+        # The instruction a translator does not assume: the source's geometry is not binding.
+        # Without it, "the source has it this way" reads as a reason to leave a slide broken.
+        section = self.text.split("## What the variant keeps")[1].split("\n## ")[0]
+        assert "content" in section
+        for changeable in ("Font sizes", "textbox", "shapes"):
+            assert changeable in section, changeable
+
+    def test_the_document_warns_that_the_libreoffice_render_is_the_kinder_one(self) -> None:
+        # A break that looks right in the preview can be wrong in PowerPoint, which applies
+        # the Japanese rules only to runs the builder marked ja-JP.
+        assert "ja-JP" in self.text
+        formatting = (_REPO_ROOT / "sdpm" / "sdpm" / "engine" / "builder"
+                      / "formatting.py").read_text(encoding="utf-8")
+        assert "'lang', 'ja-JP'" in formatting
