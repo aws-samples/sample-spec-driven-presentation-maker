@@ -102,14 +102,14 @@ class ImageMixin:
             return
         
         # Resolve image path
+        theme = "dark" if self.is_dark else "light"
         if src.startswith("icons:") or src.startswith("assets:"):
-            img_path = resolve_image_path(src, "dark" if self.is_dark else "light")
+            img_path = resolve_image_path(src, theme)
         else:
-            img_path = Path(src).expanduser()
-            if not img_path.is_absolute():
-                img_path = self._base_dir / src
-            if not img_path.exists():
-                print(f"Warning: Image not found: {img_path}", file=sys.stderr)
+            try:
+                img_path = resolve_image_path(src, theme, base_dir=self._base_dir)
+            except (ValueError, FileNotFoundError) as e:
+                print(f"Warning: {e} — element dropped from PPTX", file=sys.stderr)
                 return
         
         is_svg = img_path.suffix.lower() == ".svg"
@@ -349,7 +349,12 @@ class ImageMixin:
             return
         
         video_path = self._base_dir / src
-        poster_path = self._base_dir / poster if poster else None
+        poster_path = None
+        if poster:
+            try:
+                poster_path = resolve_image_path(poster, base_dir=self._base_dir)
+            except (ValueError, FileNotFoundError) as e:
+                print(f"Warning: video poster skipped: {e}", file=sys.stderr)
         
         if not video_path or not Path(video_path).exists():
             print(f"Warning: Video not found: {src}", file=sys.stderr)
