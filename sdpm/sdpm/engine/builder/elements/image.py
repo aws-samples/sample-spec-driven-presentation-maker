@@ -6,7 +6,7 @@ from pathlib import Path
 from pptx.dml.color import RGBColor
 from pptx.util import Emu, Pt
 from sdpm.engine.schema.defaults import ELEMENT_DEFAULTS
-from sdpm.utils.image import resolve_image_path, apply_image_effects
+from sdpm.utils.image import resolve_deck_path, resolve_image_path, apply_image_effects
 from sdpm.utils.effects import apply_effects
 from sdpm.utils.svg import _recolor_svg, get_svg_dimensions, generate_qr_svg, add_svg_to_slide
 from sdpm.utils.text import _expand_styled_newlines, parse_styled_text
@@ -348,17 +348,17 @@ class ImageMixin:
             print("Warning: video element without 'src' skipped — element dropped from PPTX", file=sys.stderr)
             return
         
-        video_path = self._base_dir / src
+        try:
+            video_path = resolve_deck_path(src, self._base_dir, kind="Video")
+        except (ValueError, FileNotFoundError) as e:
+            print(f"Warning: {e} — element dropped from PPTX", file=sys.stderr)
+            return
         poster_path = None
         if poster:
             try:
                 poster_path = resolve_image_path(poster, base_dir=self._base_dir)
             except (ValueError, FileNotFoundError) as e:
                 print(f"Warning: video poster skipped: {e}", file=sys.stderr)
-        
-        if not video_path or not Path(video_path).exists():
-            print(f"Warning: Video not found: {src}", file=sys.stderr)
-            return
         
         x = Emu(elem.get("_xEmu") or self._px_to_emu(elem.get("x", 0)))
         y = Emu(elem.get("_yEmu") or self._px_to_emu(elem.get("y", 0)))
