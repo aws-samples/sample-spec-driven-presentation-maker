@@ -101,6 +101,7 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `assets:` references keep the asset lookup's own `..` rule. MCP Local keeps accepting
   absolute paths. A path that does not pass is skipped with a warning, and the pre-build
   include check reports it.
+- **The include guide says `src` is relative to the deck folder**, not to the slide JSON.
 - **A textbox border keeps its `lineOpacity`** (#667). The textbox builder ignored
   `lineOpacity`, so a translucent border came out fully opaque, and a PPTX → JSON → PPTX
   round trip lost the opacity `pptx_to_json` had read. It now writes the border alpha as
