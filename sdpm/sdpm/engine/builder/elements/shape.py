@@ -15,6 +15,58 @@ _DEFAULTS = ELEMENT_DEFAULTS["shape"]
 _OOXML_DASHES = ("lgDash", "dashDot", "lgDashDot", "lgDashDotDot",
                  "sysDash", "sysDot", "sysDashDot", "sysDashDotDot")
 
+# Shape names the builder maps to MSO_SHAPE presets (lint keeps a copy).
+SHAPE_MAP = {
+    "rectangle": MSO_SHAPE.RECTANGLE,
+    "rounded_rectangle": MSO_SHAPE.ROUNDED_RECTANGLE,
+    "oval": MSO_SHAPE.OVAL,
+    "circle": MSO_SHAPE.OVAL,  # Circle is oval with equal width/height
+    "arrow_right": MSO_SHAPE.RIGHT_ARROW,
+    "arrow_left": MSO_SHAPE.LEFT_ARROW,
+    "arrow_up": MSO_SHAPE.UP_ARROW,
+    "arrow_down": MSO_SHAPE.DOWN_ARROW,
+    "arrow_circular": MSO_SHAPE.CIRCULAR_ARROW,
+    "arrow_left_right": MSO_SHAPE.LEFT_RIGHT_ARROW,
+    "arrow_up_down": MSO_SHAPE.UP_DOWN_ARROW,
+    "arrow_curved_right": MSO_SHAPE.CURVED_RIGHT_ARROW,
+    "arrow_curved_left": MSO_SHAPE.CURVED_LEFT_ARROW,
+    "arrow_curved_up": MSO_SHAPE.CURVED_UP_ARROW,
+    "arrow_curved_down": MSO_SHAPE.CURVED_DOWN_ARROW,
+    "arrow_circular_left": MSO_SHAPE.LEFT_CIRCULAR_ARROW,
+    "arrow_circular_left_right": MSO_SHAPE.LEFT_RIGHT_CIRCULAR_ARROW,
+    "triangle": MSO_SHAPE.ISOSCELES_TRIANGLE,
+    "diamond": MSO_SHAPE.DIAMOND,
+    "pentagon": MSO_SHAPE.PENTAGON,
+    "hexagon": MSO_SHAPE.HEXAGON,
+    "cross": MSO_SHAPE.CROSS,
+    "trapezoid": MSO_SHAPE.TRAPEZOID,
+    "parallelogram": MSO_SHAPE.PARALLELOGRAM,
+    "chevron": MSO_SHAPE.CHEVRON,
+    "donut": MSO_SHAPE.DONUT,
+    "arc": MSO_SHAPE.ARC,
+    "block_arc": MSO_SHAPE.BLOCK_ARC,
+    "chord": MSO_SHAPE.CHORD,
+    "pie": MSO_SHAPE.PIE,
+    "pie_wedge": MSO_SHAPE.PIE_WEDGE,
+    "cloud": MSO_SHAPE.CLOUD,
+    "lightning_bolt": MSO_SHAPE.LIGHTNING_BOLT,
+    "star_5_point": MSO_SHAPE.STAR_5_POINT,
+    "no_symbol": MSO_SHAPE.NO_SYMBOL,
+    "callout_rectangle": MSO_SHAPE.RECTANGULAR_CALLOUT,
+    "callout_rounded_rectangle": MSO_SHAPE.ROUNDED_RECTANGULAR_CALLOUT,
+    "callout_oval": MSO_SHAPE.OVAL_CALLOUT,
+    "flowchart_process": MSO_SHAPE.FLOWCHART_PROCESS,
+    "flowchart_decision": MSO_SHAPE.FLOWCHART_DECISION,
+    "flowchart_terminator": MSO_SHAPE.FLOWCHART_TERMINATOR,
+    "left_brace": MSO_SHAPE.LEFT_BRACE,
+    "right_brace": MSO_SHAPE.RIGHT_BRACE,
+    "left_bracket": MSO_SHAPE.LEFT_BRACKET,
+    "right_bracket": MSO_SHAPE.RIGHT_BRACKET,
+    "cylinder": MSO_SHAPE.CAN,
+    "math_not_equal": MSO_SHAPE.MATH_NOT_EQUAL,
+    "folded_corner": MSO_SHAPE.FOLDED_CORNER,
+}
+
 
 class ShapeMixin:
     """Mixin providing shape element methods."""
@@ -43,59 +95,8 @@ class ShapeMixin:
             print("Warning: shape element without 'shape' key skipped — element dropped from PPTX", file=sys.stderr)
             return
         
-        # Map shape names to MSO_SHAPE constants
-        shape_map = {
-            "rectangle": MSO_SHAPE.RECTANGLE,
-            "rounded_rectangle": MSO_SHAPE.ROUNDED_RECTANGLE,
-            "oval": MSO_SHAPE.OVAL,
-            "circle": MSO_SHAPE.OVAL,  # Circle is oval with equal width/height
-            "arrow_right": MSO_SHAPE.RIGHT_ARROW,
-            "arrow_left": MSO_SHAPE.LEFT_ARROW,
-            "arrow_up": MSO_SHAPE.UP_ARROW,
-            "arrow_down": MSO_SHAPE.DOWN_ARROW,
-            "arrow_circular": MSO_SHAPE.CIRCULAR_ARROW,
-            "arrow_left_right": MSO_SHAPE.LEFT_RIGHT_ARROW,
-            "arrow_up_down": MSO_SHAPE.UP_DOWN_ARROW,
-            "arrow_curved_right": MSO_SHAPE.CURVED_RIGHT_ARROW,
-            "arrow_curved_left": MSO_SHAPE.CURVED_LEFT_ARROW,
-            "arrow_curved_up": MSO_SHAPE.CURVED_UP_ARROW,
-            "arrow_curved_down": MSO_SHAPE.CURVED_DOWN_ARROW,
-            "arrow_circular_left": MSO_SHAPE.LEFT_CIRCULAR_ARROW,
-            "arrow_circular_left_right": MSO_SHAPE.LEFT_RIGHT_CIRCULAR_ARROW,
-            "triangle": MSO_SHAPE.ISOSCELES_TRIANGLE,
-            "diamond": MSO_SHAPE.DIAMOND,
-            "pentagon": MSO_SHAPE.PENTAGON,
-            "hexagon": MSO_SHAPE.HEXAGON,
-            "cross": MSO_SHAPE.CROSS,
-            "trapezoid": MSO_SHAPE.TRAPEZOID,
-            "parallelogram": MSO_SHAPE.PARALLELOGRAM,
-            "chevron": MSO_SHAPE.CHEVRON,
-            "donut": MSO_SHAPE.DONUT,
-            "arc": MSO_SHAPE.ARC,
-            "block_arc": MSO_SHAPE.BLOCK_ARC,
-            "chord": MSO_SHAPE.CHORD,
-            "pie": MSO_SHAPE.PIE,
-            "pie_wedge": MSO_SHAPE.PIE_WEDGE,
-            "cloud": MSO_SHAPE.CLOUD,
-            "lightning_bolt": MSO_SHAPE.LIGHTNING_BOLT,
-            "star_5_point": MSO_SHAPE.STAR_5_POINT,
-            "no_symbol": MSO_SHAPE.NO_SYMBOL,
-            "callout_rectangle": MSO_SHAPE.RECTANGULAR_CALLOUT,
-            "callout_rounded_rectangle": MSO_SHAPE.ROUNDED_RECTANGULAR_CALLOUT,
-            "callout_oval": MSO_SHAPE.OVAL_CALLOUT,
-            "flowchart_process": MSO_SHAPE.FLOWCHART_PROCESS,
-            "flowchart_decision": MSO_SHAPE.FLOWCHART_DECISION,
-            "flowchart_terminator": MSO_SHAPE.FLOWCHART_TERMINATOR,
-            "left_brace": MSO_SHAPE.LEFT_BRACE,
-            "right_brace": MSO_SHAPE.RIGHT_BRACE,
-            "left_bracket": MSO_SHAPE.LEFT_BRACKET,
-            "right_bracket": MSO_SHAPE.RIGHT_BRACKET,
-            "cylinder": MSO_SHAPE.CAN,
-            "math_not_equal": MSO_SHAPE.MATH_NOT_EQUAL,
-            "folded_corner": MSO_SHAPE.FOLDED_CORNER,
-        }
         
-        mso_shape = shape_map.get(shape_type)
+        mso_shape = SHAPE_MAP.get(shape_type)
         raw_prst = None
         if not mso_shape:
             # Use rectangle as base, then override prstGeom with raw preset name

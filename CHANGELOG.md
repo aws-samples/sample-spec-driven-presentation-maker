@@ -72,6 +72,9 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **Lint knows the `cylinder` and `math_not_equal` shapes.** The builder already drew them,
+  but lint warned `shape-unknown-name` and the slide-json-elements guide did not list them.
+  A test now fails when lint's or the guide's shape list drifts from the builder's.
 - **Image paths resolve one way everywhere.** The image element, images inside imported
   groups and shapes, and video posters now all resolve their file through
   `resolve_image_path`, so they follow the same rules (relative to the deck directory, `~`
