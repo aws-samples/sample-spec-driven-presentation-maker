@@ -228,7 +228,7 @@ def check_asset_exists(ref: str, theme: str = "light") -> bool:
     try:
         resolve_asset_path(ref, theme=theme)
         return True
-    except FileNotFoundError:
+    except (FileNotFoundError, ValueError):
         return False
 
 
@@ -274,8 +274,12 @@ def resolve_asset_path(ref: str, theme: str = "light") -> Path:
         Resolved file Path.
 
     Raises:
+        ValueError: If the reference contains a ``..`` segment.
         FileNotFoundError: If asset not found in any source.
     """
+    name_part = ref.split(":", 1)[1] if ref.startswith(("assets:", "icons:")) else ref
+    if ".." in Path(name_part).parts:
+        raise ValueError(f"Asset reference must not contain '..': {ref}")
     if ref.startswith("assets:"):
         # assets:aws/Arch_Amazon-S3 → search specific source
         remainder = ref.split(":", 1)[1]

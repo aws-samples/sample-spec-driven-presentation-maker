@@ -10,13 +10,15 @@ as a warning at config-resolution time.
 import json
 from pathlib import Path
 
+from sdpm.utils.image import resolve_deck_path
+
 
 def check_includes(slides_data: dict, base_dir: Path) -> list[str]:
     """Check every include element's src resolves to a non-empty element list.
 
     Returns a list of warning lines (empty if all includes are fine). ``src`` is
-    resolved relative to ``base_dir`` (the deck directory), matching the
-    builder's own resolution.
+    resolved by ``resolve_deck_path`` from ``base_dir`` (the deck directory),
+    matching the builder's own resolution.
     """
     slides = slides_data.get("slides", [])
     findings: list[str] = []
@@ -34,8 +36,13 @@ def check_includes(slides_data: dict, base_dir: Path) -> list[str]:
             if not src:
                 findings.append(f"  {location} element[{e_idx}]: include has no `src`.")
                 continue
-            path = Path(src) if Path(src).is_absolute() else base_dir / src
-            if not path.exists():
+            try:
+                path = resolve_deck_path(src, base_dir, kind="Include")
+            except ValueError as exc:
+                findings.append(f"  {location} element[{e_idx}]: {exc} — the referenced content will be MISSING.")
+                continue
+            except FileNotFoundError:
+                path = Path(src) if Path(src).is_absolute() else base_dir / src
                 findings.append(
                     f"  {location} element[{e_idx}]: include src \"{src}\" not found "
                     f"(resolved to {path}) — the referenced content will be MISSING."

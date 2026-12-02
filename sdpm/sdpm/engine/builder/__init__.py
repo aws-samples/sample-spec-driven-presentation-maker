@@ -10,6 +10,7 @@ PPTXBuilder is composed from mixin classes:
 from pathlib import Path
 
 import json
+import sys
 
 from sdpm.utils.io import read_json
 
@@ -26,7 +27,7 @@ from sdpm.utils.text import (  # noqa: F401
 from sdpm.utils.svg import (  # noqa: F401
     _recolor_svg, get_svg_dimensions, generate_qr_svg, add_svg_to_slide,
 )
-from sdpm.utils.image import resolve_image_path, apply_image_effects  # noqa: F401
+from sdpm.utils.image import resolve_deck_path, resolve_image_path, apply_image_effects  # noqa: F401
 from sdpm.utils.effects import apply_effects  # noqa: F401
 from sdpm.knowledge.assets import (  # noqa: F401
     ICON_DIR, ICON_LOCAL_DIR, resolve_icon_path, check_icon_exists,
@@ -258,7 +259,13 @@ class PPTXBuilder(
         for elem in elements:
             if elem.get("type") == "include":
                 src = elem.get("src", "")
-                include_path = Path(src) if Path(src).is_absolute() else self._base_dir / src
+                try:
+                    include_path = resolve_deck_path(src, self._base_dir, kind="Include")
+                except FileNotFoundError:
+                    continue  # check_includes reports it before the build
+                except ValueError as e:
+                    print(f"Warning: {e} — include skipped", file=sys.stderr)
+                    continue
                 if include_path.exists():
                     try:
                         inc_data = read_json(include_path)
