@@ -15,6 +15,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **Inline colours are checked against the style's colour tokens** (part of #135, by
+  @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
+  `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of
+  `specs/art-direction.html` are reported as warnings with an `:inline` location, like the
+  font-size check. Colours set as JSON keys (`fill`, `color`) are not checked yet. Local mode
+  and the AWS stack (SdpmRuntime).
 - **`folded_corner` shape** (rebuilt from #150 by @mskt4440). A shape element can use
   `"shape": "folded_corner"` (a note with a turned-down corner). The builder writes the
   `foldedCorner` preset, the converter reads it back as `folded_corner`, and lint no longer
