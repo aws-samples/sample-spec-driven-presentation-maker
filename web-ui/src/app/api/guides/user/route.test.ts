@@ -149,7 +149,7 @@ describe("the reserved names", () => {
     const res = await post(name)
     expect(res.status).toBe(400)
     expect(await res.json()).toMatchObject({ error: expect.stringContaining("cannot take its name") })
-    expect(fs.existsSync(path.join(dir, `${name}.md`))).toBe(false)
+    expect(fs.readdirSync(dir)).not.toContain(`${name}.md`)
   })
 
   it.each(RESERVED_GUIDES)("refuses a rename onto %s and keeps the source", async (name) => {
@@ -157,13 +157,13 @@ describe("the reserved names", () => {
     const res = await patch("mine", name)
     expect(res.status).toBe(400)
     expect(await res.json()).toMatchObject({ error: expect.stringContaining("cannot take its name") })
-    expect(fs.existsSync(path.join(dir, "mine.md"))).toBe(true)
-    expect(fs.existsSync(path.join(dir, `${name}.md`))).toBe(false)
+    expect(fs.readdirSync(dir)).toContain("mine.md")
+    expect(fs.readdirSync(dir)).not.toContain(`${name}.md`)
   })
 
   it("still allows a name that only contains a reserved one", async () => {
     const res = await post("slide-json-spec-notes")
     expect(res.status).toBe(200)
-    expect(fs.existsSync(path.join(dir, "slide-json-spec-notes.md"))).toBe(true)
+    expect(fs.readdirSync(dir)).toContain("slide-json-spec-notes.md")
   })
 })
