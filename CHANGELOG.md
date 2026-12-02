@@ -15,6 +15,18 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
+  (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
+  written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS
+  stack only the owner of a deck gets the notes; a viewer never does, because notes are often the
+  presenter's private script.
+  The Presenter view that reads them is not part of this change.
+- **Inline colours are checked against the style's colour tokens** (part of #135, by
+  @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
+  `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of
+  `specs/art-direction.html` are reported as warnings with an `:inline` location, like the
+  font-size check. Colours set as JSON keys (`fill`, `color`) are not checked yet. Local mode
+  and the AWS stack (SdpmRuntime).
 - **`folded_corner` shape** (rebuilt from #150 by @mskt4440). A shape element can use
   `"shape": "folded_corner"` (a note with a turned-down corner). The builder writes the
   `foldedCorner` preset, the converter reads it back as `folded_corner`, and lint no longer
@@ -66,8 +78,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   needs to call the tool: when to use it, what each argument means, and what the tool does
   not tell it back. Text the role documents, guides or the tool's own result already carry
   is gone. Tool names, arguments and behaviour are unchanged. The tool list every session
-  loads is about 25% smaller (Local MCP 3,533 → 2,645 tokens; Remote MCP 3,669 → 2,799;
-  Local Web UI 3,716 → 2,900). Redeploy every MCP surface: Local MCP and the Local Web UI
+  loads is 21–24% smaller (Local MCP 3,533 → 2,669 tokens; Remote MCP 3,669 → 2,824;
+  Local Web UI 3,716 → 2,942). Redeploy every MCP surface: Local MCP and the Local Web UI
   (`sdpm update`), and the AWS stack (SdpmRuntime; the agent uses the same tools).
 
 ### Fixed
