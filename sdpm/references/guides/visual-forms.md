@@ -16,10 +16,12 @@ the content calls for may be drawn, at the style's density.
 **Icons.** `search_assets("keyword")` → `"src": "assets:<source>/<name>"`. An icon stands for a
 concept next to a short label (1–4 words): a list of concepts becomes icon + label rows, a card
 gets an icon at its head, a node carries one; a single large icon may also be a slide's hero.
-How it sits is the style's `icon`: a bare glyph, or on a shape behind it (the icon's `iconColor`
-contrasting with that fill), in the text colour or colour-coded by category. One icon family per
-deck (a general pack for concepts; `aws` for AWS services — those are multi-colour: no
-`iconColor`, nothing drawn behind them). Size is relative: beside a line of text, 1.5–2 × its
+How it sits is the style's `icon`: a bare glyph, or on a shape behind it (the icon's colour
+contrasting with that fill), in the text colour or colour-coded by category. Setting that colour
+is the format's — `iconColor` on the image element in slide JSON, CSS `fill` on the `<svg>` in
+an HTML deck or a style's samples. One icon family per deck: a general pack for concepts, and
+`aws` for AWS services, which are multi-colour and so take no colour of yours and nothing drawn
+behind them. Size is relative: beside a line of text, 1.5–2 × its
 line height; at the head of a card or node, 25–35 % of its shorter side; as a hero, large enough
 to own its area. Icons in a row share one size and one baseline.
 
@@ -42,9 +44,9 @@ SVG — see `slide-html-spec`.
 | funnel / pyramid | narrowing stages, layers | Stacked trapezoids. Pyramid: narrow at the top, widths growing downward. Funnel: widths shrinking downward. Either way the labels stay upright — in slide JSON that needs care, see `slide-json-elements`. |
 | brace | several items → one conclusion | `right_brace` spanning the items' height; the conclusion beside it, centred on the brace. |
 | progress | a share or completion | Ring: `donut` track `adjustments: [t]` + `block_arc` `[270, "N%", t]` on the same box, figure centred. Bar: track `rectangle` + filled rectangle of width `w·p`. |
-| isotype | a count of things | One single-colour icon repeated on a grid; the counted share in the accent via `iconColor`, the rest muted. |
+| isotype | a count of things | One single-colour icon repeated on a grid; the counted share in the accent colour, the rest muted. |
 | before-after | a change of state | Two panels, the after panel in the style's `selected` treatment, an `arrow_right` (or connector) between them. |
-| icon + label rows | a list of concepts | One `grid` row per concept; icon beside its 1–4 word label. Keep one source, size, baseline and token-driven `iconColor`; size the visible glyph to 1.5–2 × label line height. |
+| icon + label rows | a list of concepts | One `grid` row per concept; icon beside its 1–4 word label. Keep one source, size, baseline and token-driven colour; size the visible glyph to 1.5–2 × label line height. |
 | big number | one figure carries the claim | The style's `metric` component: figure at metric scale, unit smaller, one comparator line. |
 
 Quantities with more than one series or period are a chart, and exact values to compare across
@@ -75,10 +77,13 @@ smaller nodes, not a denser crowd of the same ones.
 The ratios are what matter if a diagram falls between rows: spacing ≈ node × 1.6-2.0, branch
 offset ≈ node × 0.1-0.15, label ≈ node × 0.1 (not below 10px, not above 14px).
 
-**Route connectors horizontally and vertically, never diagonally**, and start and end them at
-the nodes' facing edges — stopping just short of the target, so the arrowhead is visible
-against the node rather than touching it. A diagonal reads as a different kind of relationship
-than the orthogonal ones around it, whether you meant one or not.
+**In a form laid out on rows and columns** — a flow, a hierarchy, a stack, an architecture
+diagram — **route connectors horizontally and vertically, never diagonally.** A diagonal there
+reads as a different kind of relationship than the orthogonal ones around it, whether you meant
+one or not. A radial form is the opposite case: a hub's spokes and a cycle's arcs *are* its
+geometry, and straightening them destroys the form. Either way, start and end a connector at
+the nodes' facing edges, stopping just short of the target so the arrowhead reads against the
+node rather than touching it.
 
 **A connector's label goes beside the line, not on it** — below a horizontal connector, about
 10-15px clear of it. On the line it overlaps the stroke and both become unreadable. Where

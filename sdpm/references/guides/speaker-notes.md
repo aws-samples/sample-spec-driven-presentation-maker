@@ -1,6 +1,6 @@
 ---
-description: "Read before writing a slide's notes — what the presenter is handed, the register to write it in, and where references go"
-tags: [composer, translate]
+description: "Read before writing a slide's notes, or when choosing how a PPTX deck delivers them — what the presenter is handed, settling the script before the elements, the register to write it in, where references go, and why a deck handed to the audience takes a separate Markdown notes file"
+tags: [composer, translate, orchestrator]
 ---
 
 # Speaker notes

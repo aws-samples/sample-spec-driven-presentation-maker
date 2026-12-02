@@ -126,9 +126,8 @@ if Lens A saw it doing a job.
 ## What this does not decide
 
 - **The style's parts, and that it is itself a deck built in the style.** The `style`
-  workflow's skeleton: cover, rules, message grammar, one slide per pattern, closing. Nothing
-  in a style is a specimen sheet — the palette is seen on the slides, the type ramp is the
-  slides' own titles and body.
+  workflow's skeleton, which `start_style()` hands you and which this guide does not summarise:
+  a summary here would be one more thing to keep in step with it.
 - **What goes on those slides.** Their own content, never the source deck's: no headline,
   bullet list, chart or figure of the source, and no placeholder copy standing in for one.
   The source's content lives in the deck's `slides/`, not in its style.

@@ -80,7 +80,7 @@ BUNDLED = {
     "slide-json-elements": ["composer-pptx"],
     "slide-json-media": ["composer-pptx"],
     "slide-json-spec": ["composer-pptx", "translate"],
-    "speaker-notes": ["composer", "translate"],
+    "speaker-notes": ["composer", "translate", "orchestrator"],
     "source-material-guide": ["orchestrator"],
     "story-line": ["orchestrator"],
     "style-from-pptx": ["style", "orchestrator"],
@@ -141,6 +141,11 @@ def metas() -> dict[str, dict]:
 
 def body(name: str) -> str:
     return (GUIDES_DIR / f"{name}.md").read_text(encoding="utf-8")
+
+
+def metas_of(name: str) -> dict:
+    """One guide's parsed frontmatter, for a test outside the ``metas`` fixture's class."""
+    return guide_meta(name, body(name))
 
 
 class TestTheCollection:
@@ -688,6 +693,31 @@ class TestSpeakerNotes:
         assert "Write `notes` before `elements`" not in section
         assert "speaker-notes" in section
         assert "Settle the notes before the elements" in body("speaker-notes")
+        # Round 3, from three reviewers at once: this checked one guide, and the method was in
+        # two more. The reserved spec still endorsed an order ("usually the notes") and
+        # `slide-json-elements` still gave it as an instruction, so replacing `speaker-notes`
+        # left the PPTX composer ordered anyway. Checked across every slide-JSON guide.
+        assert "usually the notes" not in section
+        for name in ("slide-json-spec", "slide-json-elements", "slide-json-media",
+                     "slide-json-effects", "slide-html-spec"):
+            text = body(name)
+            for ordered in ("write them before `elements`", "before `elements`.",
+                            "notes before the elements"):
+                assert ordered not in text, (name, ordered)
+
+    def test_the_handout_choice_reaches_the_role_that_can_act_on_it(self) -> None:
+        """It writes `deck.json`, so the orchestrator decides it — and could not see the guide.
+
+        Round 2 moved the preference into `speaker-notes` to make it replaceable, which it is,
+        but that guide was tagged `composer, translate`: the one role that sets `speakerNotes`
+        was the one role whose listing did not contain it.
+        """
+        from sdpm.entry import _ROLE_TAGS
+
+        assert set(BUNDLED["speaker-notes"]) & _ROLE_TAGS["orchestrator"]
+        assert "handed" in body("speaker-notes")
+        # And the listing says so, since the description is all a caller sees first.
+        assert "deliver" in metas_of("speaker-notes")["description"]
 
     def test_where_notes_are_delivered_is_decided_where_it_can_be_replaced(self) -> None:
         # `deck-json-spec` is reserved too, and which build a handout should use is the user's.
@@ -719,8 +749,19 @@ class TestAStyleFromAPptx:
             assert token in section, token
 
     def test_it_leaves_the_parts_and_the_density_to_the_role_document(self) -> None:
+        """Hands them over by pointing, not by summarising.
+
+        The earlier version of this test required the words "skeleton" and "specimen sheet" in
+        that section, which is why a five-part summary of `style.md`'s skeleton survived there —
+        already incomplete beside its seven required patterns, and a second thing to keep in
+        step. Asserted as ownership now: the section names the role document and does not
+        enumerate the parts.
+        """
         section = body("style-from-pptx").split("## What this does not decide")[1]
-        assert "skeleton" in section and "specimen sheet" in section
+        assert "`style`\n  workflow's skeleton" in section or "style` workflow's skeleton" in section
+        for enumerated in ("cover, rules, message grammar", "specimen sheet",
+                           "the palette is seen on the slides"):
+            assert enumerated not in section, enumerated
 
     def test_the_style_role_points_at_it_and_no_longer_at_the_edit_workflow(self) -> None:
         text = (WORKFLOWS_DIR / "style.md").read_text(encoding="utf-8")
@@ -834,13 +875,30 @@ class TestTheTasteEngineLine:
         assert "**Grid thinking**" not in body("arch-elements")
 
     def test_the_moved_rules_do_not_survive_in_the_old_home(self) -> None:
-        # Round 2: two of the four were still asserted in `arch-elements` after the move, and
-        # the test above passed because it only checked the new home and the old heading.
+        """Asserted as ownership, because rejecting phrasings does not work.
+
+        Round 2 rejected three literal sentences, and round 3 found the same three rules
+        restated in `arch-elements` in new words — "Orthogonal only" for "no diagonal arrows",
+        "Symmetric from the centre" for "symmetric from center". A test that bans wording bans
+        only the wording. What is checkable instead: the old home states no rule and no number
+        of its own, so every mention of these subjects there is a reference to the owner.
+        """
         text = body("arch-elements")
-        for restated in ("Symmetric placement is key",
-                         "Icons on the same row share the same Y coordinate",
-                         "Branching arrows are symmetric from center"):
-            assert restated not in text, restated
+        # The rules and their numbers belong to `visual-forms`; `aws-design` owns the AWS look.
+        for owned_elsewhere in ("never diagonally", "edge to edge", "10–15px", "10-15px",
+                                "Symmetric placement is key", "symmetric from center",
+                                "Symmetric from the centre",
+                                "Icons on the same row share the same Y coordinate",
+                                '"line": "#FFFFFF"', "Logo position = boundary position",
+                                "icon 72 → oval 66"):
+            assert owned_elsewhere not in text, owned_elsewhere
+        # And every subject it still raises is handed over by name.
+        for section, owner in (("### Basic rules", "visual-forms"),
+                               ("### Arrow labels", "visual-forms"),
+                               ("## AWS Cloud Boundary", "aws-design"),
+                               ("## Icons on Group Borders", "aws-design")):
+            chunk = text.split(section)[1].split("\n## ")[0]
+            assert owner in chunk, (section, owner)
 
     def test_the_architecture_taste_is_where_the_html_composer_can_reach_it(self) -> None:
         """Retagging `arch-elements` to `composer-pptx` stranded rules that are not the format's.
@@ -853,6 +911,13 @@ class TestTheTasteEngineLine:
         assert "Scale by how much is in the diagram" in forms
         assert "never diagonally" in forms
         assert "beside the line, not on it" in forms
+        # Round 3: moving an architecture-only rule into the all-forms guide made it
+        # contradict that guide's own cycle and hub recipes, whose arcs and radial spokes are
+        # the form. The earlier version of this test required the unconditional phrase, so it
+        # held the contradiction in place.
+        routing = forms.split("route connectors horizontally and vertically")[0][-400:]
+        assert "rows and columns" in routing, "the orthogonal rule states which forms it governs"
+        assert "radial form is the opposite case" in forms
         aws = body("aws-design")
         assert "## The AWS Cloud boundary" in aws
         assert "straddles a boundary" in aws
@@ -882,6 +947,16 @@ class TestTheTasteEngineLine:
         for moved in ("single series needs no legend", "tenth of the total", "flat baseline",
                       "scoring scale"):
             assert moved in treatment, moved
+        # The destination holding it is half the contract; the old homes not holding it is the
+        # other half, and round 3 found two places still holding it.
+        assert "show a total is an effective technique" not in body("chart-pie")
+        assert "the category axis already names the bars" not in body("chart-choice").split(
+            "## Treating each type")[0]
+        media = body("slide-json-media")
+        assert "a chart wants a legend at all is in `chart-choice`" in media
+        # And the field guide no longer overstates the renderer: verified in chart.py, the
+        # auto-hide is guarded to bar and an explicit `legend: true` overrides it.
+        assert "single-series **bar**" in media
 
     def test_the_shared_element_level_chart_fields_are_stated_once(self) -> None:
         # title/titleFontSize/titleFontColor/numberFormat are read with no chart_type guard

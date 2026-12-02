@@ -189,7 +189,8 @@ The combinations of columns/rows/gap/areas are open-ended — invent freely to m
 > Task names on the left, timeline bars on the right.
 >
 > **Step 1: Decide the area**
-> A Gantt chart uses the full slide. Check the content area with `analyze_template(template)`.
+> A Gantt chart uses the full slide, so the area is the full-slide one Step 1 gives for what
+> you are building. The numbers below are the slide-JSON branch's.
 > area: {x:96, y:173, w:1728, h:777}
 >
 > **Step 2: Split the main frame**

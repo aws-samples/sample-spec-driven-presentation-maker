@@ -167,7 +167,10 @@ The demo slides are read as coordinates, so the format is constrained:
 - Frame geometry must fit the largest allowed text: the title box holds two lines at
   `--fs-slide-title` (40pt → 192 px), and `--content-top` sits below it. One-line titles leave
   the second line empty; content never moves up to fill it.
-- No emoji anywhere — the PPTX renderer has no emoji fonts. Icons come from `search_assets`.
+- No emoji, unless the style's decision genuinely calls for them and says why. The build
+  keeps the character; it is the host rendering a preview that may have no emoji face, so a
+  composer checking its slide against that image sees a blank box. Icons come from
+  `search_assets` and render everywhere.
 - Icons are references to the asset catalog. Draw one with
   `<svg class="icon"><use href="#<source>/<name>"/></svg>`, the id being the `search_assets`
   name, so the JSON `src` is `assets:` + the id. The file holds only these references; the
@@ -186,7 +189,7 @@ The demo slides are read as coordinates, so the format is constrained:
 - **Rules that hold for every style, state them anyway** so the style is self-contained: one
   claim per slide; the title is the claim; every colour has a job the style names; text contrast ≥ 4.5:1 (3:1 for ≥ 18pt); charts label
   values directly and drop gridlines that carry no information; margins ≥ 5% of the slide
-  edge; no emoji; structure is drawn, not written — steps, loops, parts, a centre and its
+  edge; where the style stands on emoji; structure is drawn, not written — steps, loops, parts, a centre and its
   satellites, trade-offs and quantities become forms, and text is kept for claims that are
   sentences.
 - **Say how much the style illustrates.** One rule states where icons appear (card heads,

@@ -130,8 +130,9 @@ in a per-type guide below means nothing: each lists only what is *its own*.
 - `axisColor`, `axisWidth`: the axis lines. Inert on pie and donut.
 - `fontColor`, `fontSize` (default 10): every text in the chart — tick labels, legend, data
   labels.
-- `legendPosition`: `bottom` (default) / `right` / `left` / `top`. A single-series chart hides
-  its legend anyway: the category axis already names the bars.
+- `legendPosition`: `bottom` (default) / `right` / `left` / `top`. A single-series **bar**
+  chart hides its legend unless `legend: true` says otherwise; no other type does this. Whether
+  a chart wants a legend at all is in `chart-choice`.
 
 On the element rather than in `style`, and likewise read for every type: `title`,
 `titleFontSize` (default 14), `titleFontColor`, and `numberFormat` — the data-label format,

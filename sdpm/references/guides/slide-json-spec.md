@@ -78,8 +78,8 @@ built as usual.
 
 A slide has two layers: `notes` is what the presenter says, `elements` is what is drawn. Both
 are optional to the build, and their order in the file has no meaning to it. Which to settle
-first is a way of working, not a format rule — `speaker-notes` says why it is usually the
-notes.
+first is a way of working rather than a format rule, so it is not this guide's: `speaker-notes`
+carries one method and says you may disagree with it.
 
 `notes` is a plain string: `{{attr:...}}` styling is stripped for the presenter, and a
 hyperlink keeps its text and its URL. Where the build puts it — inside the .pptx or beside

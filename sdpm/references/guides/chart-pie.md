@@ -101,4 +101,5 @@ type and are in `slide-json-media`.
   ]
 }
 ```
-- `donut` is a variant of `pie`. Overlaying a text element on the center hole to show a total is an effective technique.
+- `donut` is a variant of `pie`; `holeSize` sets its hole. What belongs in the hole is in
+  `chart-choice`. To put it there, overlay a `textbox` centred on the chart's box.

@@ -16,7 +16,7 @@ slide's elements (the slide format core is `slide-json-spec`). Image treatments,
 {"override": "base", "layout": "Title Only with Left Line", "placeholders": {"0": "Agenda - Section 1"}, "elements": [...]}
 ```
 
-Note: `notes` omitted for brevity. In actual slides, write them before `elements`.
+Note: `notes` omitted for brevity.
 
 - Derived slides inherit the base's `elements`; derived `elements` are drawn on top
 - `placeholders`/`notes`/`layout` are NOT inherited
@@ -215,6 +215,12 @@ upright centred `textbox` over it, inset slightly from the shape's box.
 When a shape needs a label, put the label in the shape's own `text` (or
 `paragraphs` / `items`) property. **Do NOT** add a separate `textbox` element
 on top of the shape with the same bounding box.
+
+**The one exception** is a shape carrying a transform that would transform its text with it —
+`flipV` on a funnel's trapezoids being the case that comes up. There the shape's own `text`
+arrives upside down, so omit it and use the inset upright `textbox` described under **A
+flipped shape flips its text** above. Inset is what makes it legal: the warning below detects
+a textbox sharing the shape's bounding box, and this one deliberately does not.
 
 **Wrong** — two elements stacked at the same coordinates:
 ```json

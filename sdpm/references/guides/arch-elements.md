@@ -1,5 +1,5 @@
 ---
-description: "Read when a slide-JSON slide needs a hand-placed system or architecture diagram, or the shared parts around arch_diagram output — groups and their colours, the AWS boundary and logo, box nodes, icon placement, scale and manual arrow geometry"
+description: "Read when a slide-JSON slide needs a hand-placed system or architecture diagram, or the shared slide-JSON parts around arch_diagram output — group types and their colours, box nodes, icon and text placement, and the fields a connector is built from. Diagram scale and routing are in visual-forms, the AWS boundary and its icons in aws-design"
 tags: [composer-pptx]
 ---
 
@@ -43,25 +43,10 @@ Recommended area: x=60–1860, y=200–(H−180) (title_only layout)
 
 ## AWS Cloud Boundary
 
-```json
-{
-  "type": "shape",
-  "shape": "rectangle",
-  "x": "[left margin]",
-  "y": "[top margin]",
-  "width": "[right edge - left margin]",
-  "height": "[bottom edge - top margin]",
-  "fill": "none",
-  "line": "#FFFFFF",
-  "lineWidth": 2
-}
-```
-
-### Logo placement
-```
-Logo position = boundary position + border width
-Example: boundary(420, 200) + border 2px → logo(422, 202)
-```
+What the boundary and its logo look like, and where the logo sits, is in `aws-design`. In slide
+JSON the boundary is one `shape` with `fill: "none"` and the weight and colour that guide
+names, sized to the slide's margins; the logo is an `image` offset from the boundary's corner
+by the border width.
 
 ```json
 {
@@ -131,9 +116,9 @@ form of it:
 {"type": "image", "src": "icons:Res_Amazon-VPC_Internet-Gateway_48", "x": 1060, "y": 280, "width": 72, "height": 72}
 ```
 
-- Make the oval slightly smaller than the icon (icon 72 → oval 66), centered
-- Set fill to match the slide background (dark: `#000000`)
-- Draw order: oval → image (earlier in JSON = drawn below)
+- The size relationship and the fill are `aws-design`'s; the values above are one instance of them
+- Draw order is this format's: the oval must come earlier in the JSON than the image, because
+  earlier is drawn below
 
 ---
 
@@ -141,9 +126,8 @@ form of it:
 
 ### Basic rules
 
-Orthogonal only, edge to edge, stopping just short of the target: `visual-forms`. In slide JSON
-that means `x1`/`y1` on the source icon's right or bottom edge and `x2`/`y2` a few px before
-the target's left or top edge.
+Routing and endpoints follow `visual-forms`. In slide JSON they are `x1`/`y1` on the source
+icon's edge and `x2`/`y2` on the target's.
 
 ### Single arrow
 ```json
@@ -159,11 +143,8 @@ the target's left or top edge.
 
 ### Branching arrows (one icon to multiple directions)
 
-Symmetric from the centre (`visual-forms`):
-```
-Up arrow Y = icon center Y - branch width
-Down arrow Y = icon center Y + branch width
-```
+Branch offsets come from `visual-forms`' symmetry rule and its scale row; in coordinates that
+is `icon center Y ∓ branch offset`.
 
 **⚠️ Avoiding label overlap**:
 When using `labelPosition: "bottom"`, a label is placed below the icon.
@@ -211,8 +192,8 @@ Label area = icon bottom to icon bottom + ~30px
 
 ### Arrow labels
 
-Beside the line, not on it (`visual-forms`). In slide JSON: a `textbox` at the connector's
-`y1 + 10–15`, `align: "center"`, spanning the connector's x range.
+Placement follows `visual-forms`. In slide JSON: a `textbox` below the connector by the
+clearance that guide gives, `align: "center"`, spanning the connector's x range.
 
 ```json
 {"type": "line", "x1": 340, "y1": 540, "x2": 500, "y2": 540, "arrowEnd": "arrow"},
