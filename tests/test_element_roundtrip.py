@@ -81,10 +81,14 @@ def _png(path: Path, size=(400, 200)) -> Path:
 class TestShapePresets:
     @pytest.mark.parametrize("name", [
         "arrow_right", "chevron", "cylinder", "callout_oval", "flowchart_decision",
-        "star_5_point", "cloud", "left_brace", "pie_wedge",
+        "star_5_point", "cloud", "left_brace", "pie_wedge", "folded_corner",
     ])
     def test_named_preset_survives(self, tmp_path, name):
         assert _one(tmp_path, _shape(shape=name))["shape"] == name
+
+    def test_folded_corner_writes_the_ooxml_preset(self, tmp_path):
+        (sp,) = _built_shapes(tmp_path, [_shape(shape="folded_corner")])
+        assert sp._element.spPr.find(f"{_A}prstGeom").get("prst") == "foldedCorner"
 
     def test_unknown_name_passes_through_as_raw_preset(self, tmp_path):
         # Names outside the friendly map are written verbatim as prstGeom.
@@ -506,6 +510,15 @@ class TestTextboxBox:
         assert (out["rotation"], out["flipV"]) == (15.0, True)
         assert (out["verticalAlign"], out["textDirection"]) == ("bottom", "vert270")
         assert (out["marginTop"], out["autoWidth"]) == (5, True)
+
+    def test_border_opacity_survives(self, tmp_path):
+        border = {"text": "t", "line": "#FF0000", "lineWidth": 2}
+        (sp,) = _built_shapes(tmp_path, [_textbox(**border, lineOpacity=0.5)])
+        assert sp._element.spPr.find(f"{_A}ln/{_A}solidFill/{_A}srgbClr/{_A}alpha").get("val") == "50000"
+        assert _one(tmp_path / "rt", _textbox(**border, lineOpacity=0.5))["lineOpacity"] == 0.5
+        for extra in ({}, {"lineOpacity": 1}):
+            (sp,) = _built_shapes(tmp_path / f"o{len(extra)}", [_textbox(**border, **extra)])
+            assert sp._element.spPr.find(f".//{_A}alpha") is None
 
     def test_text_gradient_survives(self, tmp_path):
         out = _one(tmp_path, _textbox(text="grad", fontSize=40,
