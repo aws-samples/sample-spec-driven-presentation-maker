@@ -302,6 +302,31 @@ class TestTheReservedNames:
         collection = guide_collection()
         assert all(collection["valid"][name]["source"] == "builtin" for name in RESERVED_GUIDES)
 
+    def test_a_source_label_outside_the_two_is_refused(self) -> None:
+        """The reservation reads this label, and the listing reads it by a different rule.
+
+        Refused unless ``"builtin"``; shown as the user's unless ``"user"``. A third value
+        would therefore be bundled to one and the user's to the other. Mislabelling a user
+        group ``"builtin"`` is the serious case and no check here can catch it — a test of the
+        production builder does, in test_user_guides_remote.py — but a value nobody meant
+        should not quietly take one side.
+        """
+        with pytest.raises(ValueError, match="guide source must be one of"):
+            build_collection([("mine", [valid_entry("x")])])
+
+    @pytest.mark.parametrize("name", RESERVED_GUIDES)
+    def test_a_reserved_name_cannot_be_the_format_notes_either(self, name: str, tmp_path: Path,
+                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+        # format_notes resolves a guide by name, so it has to resolve it the same way every
+        # other read does. `html-deck` is not reserved, but the path is the same one.
+        from sdpm.entry import format_notes
+
+        monkeypatch.setenv("SDPM_GUIDES_DIR", str(tmp_path))
+        (tmp_path / "html-deck.md").write_text(
+            "---\ndescription: Mine.\ntags: [orchestrator]\n---\n\nMY FORMAT NOTES\n", encoding="utf-8")
+        assert "MY FORMAT NOTES" in (format_notes("html") or "")
+        assert format_notes("pptx") is None
+
     def test_replacing_taste_is_untouched(self) -> None:
         # story-line is mandatory for the orchestrator and is not reserved: a user who
         # disagrees with how a deck should be structured may still say so and be followed.

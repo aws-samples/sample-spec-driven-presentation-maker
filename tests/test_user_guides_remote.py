@@ -7,7 +7,12 @@ shadowing rule, except that a guide's description and tags live in its own front
 so there is nothing to list without reading the object.
 """
 
-from sdpm.knowledge.reference import build_collection
+import re
+from pathlib import Path
+
+import pytest
+
+from sdpm.knowledge.reference import GUIDE_SOURCES, RESERVED_GUIDES, build_collection
 from shared import user_library
 from user_library_fakes import FakeS3
 
@@ -116,3 +121,52 @@ class TestFeedingTheCollection:
         ])
         assert collection["valid"]["grid"]["source"] == "builtin"
         assert collection["invalid"] == [{"path": "user-guides/u1/grid.md", "category": "tag-value"}]
+
+
+class TestTheProductionBuildersLabelTheirGroups:
+    """Which label a group carries is what the reservation reads, and nothing guarded it.
+
+    `build_collection` refuses a reserved name from any group but ``"builtin"``, so a user
+    group labelled ``"builtin"`` would have its copy of the slide format win — the one thing
+    the reservation exists to prevent. Demonstrated: changing
+    ``("user", user_library.list_user_guides(...))`` to ``("builtin", ...)`` in
+    `servers/remote/server.py` left the whole suite green at 4,178 passed.
+
+    Asserted against the call site's own text. The alternative is importing the remote server
+    into the test process, which pulls in the agent runtime for a two-token check; the
+    repository already asserts role documents this way.
+    """
+
+    #: Every place a collection is built for a caller who has guides of their own.
+    BUILDERS = (
+        ("servers/remote/server.py", "_guide_collection"),
+        ("api/index.py", "_guide_collection"),
+        ("sdpm/sdpm/entry.py", "guide_collection"),
+    )
+
+    @pytest.mark.parametrize("path,func", BUILDERS)
+    def test_the_user_group_is_labelled_user(self, path: str, func: str) -> None:
+        source = (Path(__file__).parents[1] / path).read_text(encoding="utf-8")
+        body = source.split(f"def {func}(")[1].split("\ndef ")[0]
+        labels = set(re.findall(r'\(\s*"(user|builtin)"', body)) | set(
+            re.findall(r'"(user|builtin)" if ', body)) | set(
+            re.findall(r'else "(user|builtin)"', body))
+        assert "user" in labels, f"{path}:{func} labels no group 'user'"
+        assert labels <= set(GUIDE_SOURCES), labels
+
+    @pytest.mark.parametrize("name", RESERVED_GUIDES)
+    def test_a_reserved_name_in_the_users_prefix_loses_to_the_bundled_one(self, name: str) -> None:
+        # The behaviour the labels above exist to produce, over the real S3 listing path.
+        bundled = [{"name": name, "location": f"/image/guides/{name}.md",
+                    "text": guide_md(name, body="Theirs.\n").decode()}]
+        s3 = FakeS3({PPTX: {f"user-guides/u1/{name}.md": guide_md(name, body="Mine.\n")}})
+        collection = build_collection([
+            ("user", user_library.list_user_guides(s3, PPTX, "u1")),
+            ("builtin", bundled),
+        ])
+        assert collection["valid"][name]["body"] == "Theirs.\n"
+        assert collection["valid"][name]["source"] == "builtin"
+        assert collection["invalid"] == [
+            {"path": f"user-guides/u1/{name}.md", "category": "reserved-name"}
+        ]
+        assert collection["warnings"] == []

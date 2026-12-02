@@ -5,6 +5,7 @@
 # Security: AWS manages infrastructure security. You manage access control,
 # data classification, and IAM policies. See SECURITY.md for details.
 
+from collections.abc import Callable
 from typing import Any
 
 from storage import Storage
@@ -20,6 +21,7 @@ def init_deck_workspace(
     storage: Storage,
     output_format: str = "pptx",
     mcp_session_id: str | None = None,
+    guide_collection: Callable[[], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Create a Deck, write deck.json and spec files to S3.
 
@@ -32,6 +34,10 @@ def init_deck_workspace(
         storage: Storage backend instance.
         output_format: "pptx" (default) or "html"; deck.json gets
             ``"outputFormat": "html"`` only for HTML decks.
+        guide_collection: Builds the caller's merged guide collection, so a guide of their
+            own named for this format wins here as it does everywhere else. Called only when
+            the format has notes, because building one is an S3 listing. Omitted, the local
+            collection is used.
         mcp_session_id: The MCP session that creates the deck, stored on the deck
             record (``create_deck``).
 
@@ -68,7 +74,7 @@ def init_deck_workspace(
         "name": name,
         "workspace": workspace,
     }
-    notes = format_notes(output_format)
+    notes = format_notes(output_format, guide_collection)
     if notes:
         result["format_notes"] = notes
     return result

@@ -239,6 +239,10 @@ GUIDE_NAME_MAX = 100
 #: Replacing *taste* is untouched: ``story-line`` is mandatory too and stays replaceable.
 RESERVED_GUIDES = ("deck-json-spec", "slide-html-spec", "slide-json-spec", "verify")
 
+#: The two labels a guide group may carry. ``"user"`` is the caller's own, ``"builtin"`` the
+#: ones bundled with the project; the reservation and the listing both key off this value.
+GUIDE_SOURCES = ("user", "builtin")
+
 _GUIDE_KEYS = ("description", "tags")
 _FM_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):(.*)$")
 
@@ -402,6 +406,13 @@ def build_collection(sources: list[tuple[str, list[dict[str, str]]]]) -> dict[st
     invalid: list[dict[str, str]] = []
     warnings: list[dict[str, str]] = []
     for source, entries in sources:
+        if source not in GUIDE_SOURCES:
+            # The reservation and the listing read this label by two different rules —
+            # refused unless ``"builtin"``, shown as the user's unless ``"user"`` — so a third
+            # value would be bundled for one and the user's for the other. A caller mislabelling
+            # a user group ``"builtin"`` is the serious case and this cannot catch it, but it
+            # stops the conventions drifting apart on a value nobody meant.
+            raise ValueError(f"guide source must be one of {GUIDE_SOURCES}, not {source!r}")
         for entry in entries:
             name = entry["name"]
             if source != "builtin" and name in RESERVED_GUIDES:
@@ -437,7 +448,7 @@ def _shadowing_loss(winner: dict[str, Any], shadowed: dict[str, Any], shadowed_s
 
 
 #: What a listing shows about a guide. The body is deliberately absent: the listing rides
-#: inside every ``start_*`` return, so carrying 33 bodies there would duplicate the prompt.
+#: inside every ``start_*`` return, so carrying every body there would duplicate the prompt.
 #: ``source`` is absent too — the block an entry is in says it (REQ-3.2).
 _LISTING_FIELDS = ("name", "description", "tags")
 
@@ -458,7 +469,7 @@ def select_guides(collection: dict[str, Any], tags: set[str]) -> dict[str, list[
     one composer mode only still appears in that mode's listing. An empty set — a listing
     request with no role — selects every guide. Ascending name order inside each block.
 
-    Two blocks rather than one list with a ``source`` field: a role reading 33 entries in
+    Two blocks rather than one list with a ``source`` field: a role reading a long listing in
     name order cannot see at a glance which three are the user's, and those are the ones no
     role document can name (REQ-3.1). The user's block comes first for the same reason.
     """

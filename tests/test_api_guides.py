@@ -204,6 +204,20 @@ class TestRename:
         result, status = call(api, api.rename_user_guide, "mine", body={"newName": new_name})
         assert status == 400 and "Invalid new name" in result["error"]
 
+    @pytest.mark.parametrize("new_name", RESERVED_GUIDES)
+    def test_a_rename_onto_a_reserved_name_is_refused(self, api, new_name):
+        """The write-time refusal covered POST only, and this path deletes the old key.
+
+        Measured before the fix: the rename reported success, `user-guides/u1/mine.md` was
+        gone, and what was left under the reserved name was reported `reserved-name` by every
+        collection and read by none — the guide was destroyed by a call that said it worked.
+        """
+        before = dict(api.s3.buckets[BUCKET])
+        result, status = call(api, api.rename_user_guide, "mine", body={"newName": new_name})
+        assert status == 400
+        assert new_name in result["error"] and "cannot take its name" in result["error"]
+        assert api.s3.buckets[BUCKET] == before
+
 
 class TestNoPins:
     def test_guides_have_no_pin_endpoint(self, api):

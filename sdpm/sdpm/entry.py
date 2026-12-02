@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -204,10 +205,33 @@ def guide_payload(collection: dict[str, Any], tags: set[str]) -> dict[str, Any]:
 _FORMAT_NOTES = {"html": "html-deck"}
 
 
-def format_notes(output_format: str) -> str | None:
-    """What the orchestrator writes into the specs for this format; None when it needs nothing extra."""
+def format_notes(output_format: str, collection: Callable[[], dict[str, Any]] | None = None) -> str | None:
+    """What the orchestrator writes into the specs for this format; None when it needs nothing extra.
+
+    Resolved through the collection, not read out of the bundled directory. The name is a
+    guide's, so a guide of the user's own carrying it wins here exactly as it wins
+    ``read_guides`` and the listing — otherwise this one payload hands the orchestrator a body
+    that no other surface would give it, and nothing reports the disagreement. Measured: with
+    a user ``html-deck`` installed, ``read_guides`` returned theirs and this returned the
+    bundled one.
+
+    ``collection`` builds the caller's; omitted, the local one is built. A server whose user
+    guides live in S3 passes its own, because this body is then user-specific and must not be
+    cached beside the bundled references. It is a callable so that it is not called at all for
+    a format with no notes — on the remote, building one is an S3 listing.
+    """
     name = _FORMAT_NOTES.get(output_format)
-    return _read_reference(_GUIDES_DIR, name) if name else None
+    if not name:
+        return None
+    from sdpm.knowledge.reference import guides_by_name
+
+    resolved = collection() if collection is not None else guide_collection()
+    try:
+        return guides_by_name(resolved, [name])[name]
+    except FileNotFoundError:
+        # The bundled guide is always there, so only a collection missing it reaches this —
+        # a user guide invalid under the name it took, say. The format still has notes.
+        return _read_reference(_GUIDES_DIR, name)
 
 
 def _read_text(path: Path) -> str | None:

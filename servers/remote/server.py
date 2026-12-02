@@ -647,6 +647,7 @@ def init_deck_workspace(
             storage=_storage,
             output_format=output_format,
             mcp_session_id=_request_mcp_session_id(),
+            guide_collection=lambda: _guide_collection(_get_user_id()),
         ),
         ensure_ascii=False,
     )

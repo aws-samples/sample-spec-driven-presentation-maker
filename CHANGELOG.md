@@ -45,8 +45,14 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `slide-json-spec`, `verify`): resolution is user-first for reading as well as for listing
   and a faithful copy raises no shadowing warning, so otherwise the rule could be defeated
   in the one way nothing reports, on the one read a role cannot skip. Taking one is refused
-  on write and reported as `reserved-name` in the listing. Replacing taste is untouched —
-  `story-line` is mandatory too and stays replaceable.
+  on write and reported as `reserved-name` in the listing — on every write path, the cloud
+  rename and both local Web UI routes included, since a rename onto a reserved name deleted
+  the working guide and reported success. Replacing taste is untouched — `story-line` is
+  mandatory too and stays replaceable.
+  `init_deck_workspace`'s `format_notes` resolves through the collection as well: it is a
+  guide's body, and it was read straight from the bundled directory, so a guide of yours named
+  `html-deck` won `read_guides` and the listing while that one payload still handed out the
+  bundled text.
   New `verify` guide (the rules a slide owes whatever its style says, read by both composer
   modes and by translation — a translation can change a number, reword a quote or drop a hedge
   and still build), `speaker-notes` (how to write a slide's notes — moved out of

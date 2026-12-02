@@ -6,6 +6,7 @@
 pinned category by category: an invalid guide must be reported, never silently degraded.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -280,3 +281,25 @@ class TestSizeOfWhatRidesInEveryListing:
     def test_an_interior_space_is_still_a_name(self):
         # No stricter than REQ-2.5 states: a style name admits one, and so does a path.
         assert is_guide_name("house rules") is True
+
+
+class TestTheWebUiMirrorsTheReservedList:
+    """The local Web UI refuses these names too, from its own copy of the list.
+
+    It cannot import Python, and the file already mirrors ``is_guide_name`` the same way and
+    says so. Two lists that must agree and nothing comparing them is how they come apart, and
+    the cost here is a write that reports success and leaves a file nothing ever reads.
+    """
+
+    TS = Path(__file__).parents[1] / "web-ui" / "src" / "lib" / "local" / "guideName.ts"
+
+    def test_the_two_lists_are_the_same(self) -> None:
+        from sdpm.knowledge.reference import RESERVED_GUIDES
+
+        block = self.TS.read_text(encoding="utf-8").split("export const RESERVED_GUIDES = [")[1].split("]")[0]
+        assert tuple(re.findall(r'"([^"]+)"', block)) == RESERVED_GUIDES
+
+    def test_both_write_routes_consult_it(self) -> None:
+        routes = Path(__file__).parents[1] / "web-ui" / "src" / "app" / "api" / "guides" / "user"
+        for route in (routes / "route.ts", routes / "[name]" / "route.ts"):
+            assert "isReservedGuideName" in route.read_text(encoding="utf-8"), route.name

@@ -4,7 +4,7 @@
 import fs from "fs"
 import { getUserGuidesDir } from "@/lib/local/sdpmPaths"
 import { resolveWithin } from "@/lib/local/contained"
-import { isGuideName } from "@/lib/local/guideName"
+import { isGuideName, isReservedGuideName, RESERVED_GUIDES } from "@/lib/local/guideName"
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params
@@ -31,6 +31,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ name: 
 
   if (!isGuideName(name) || !isGuideName(newName)) {
     return Response.json({ error: "invalid guide name (no dots or separators)" }, { status: 400 })
+  }
+  if (isReservedGuideName(newName)) {
+    return Response.json(
+      { error: `${newName} is the deck or slide format, or the checks — a guide of your own cannot take its name. Reserved: ${RESERVED_GUIDES.join(", ")}` },
+      { status: 400 },
+    )
   }
 
   const dir = getUserGuidesDir()

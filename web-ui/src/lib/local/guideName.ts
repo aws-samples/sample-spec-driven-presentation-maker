@@ -25,3 +25,27 @@ export function isGuideName(name: unknown): name is string {
     !/[\x00-\x1f\x7f]/.test(name)
   )
 }
+
+/**
+ * The names a guide of the user's own cannot take, as
+ * sdpm.knowledge.reference.RESERVED_GUIDES lists them.
+ *
+ * The deck and slide formats, and the checks — what every role document says a guide of the
+ * user's own does not override. `build_collection` refuses one from any source but the
+ * bundled group, so a file written under one of these names is reported `reserved-name` and
+ * never read. Refusing it here means the author hears it while they can still pick another
+ * name, instead of writing a file that silently does nothing.
+ *
+ * Kept in step with the Python tuple by tests/test_guide_meta.py.
+ */
+export const RESERVED_GUIDES = [
+  "deck-json-spec",
+  "slide-html-spec",
+  "slide-json-spec",
+  "verify",
+] as const
+
+/** Whether `name` is one of the reserved names. */
+export function isReservedGuideName(name: string): boolean {
+  return (RESERVED_GUIDES as readonly string[]).includes(name)
+}

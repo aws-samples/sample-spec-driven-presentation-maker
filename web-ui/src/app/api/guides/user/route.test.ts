@@ -12,6 +12,8 @@ import os from "os"
 import path from "path"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { RESERVED_GUIDES } from "@/lib/local/guideName"
+
 let base: string
 let dir: string
 let outside: string
@@ -135,5 +137,33 @@ describe("PATCH /api/guides/user/[name]", () => {
   it.each(["acme.v2", "sub/x", ""])("400s the new name %j", async (newName) => {
     await post("plain")
     expect((await patch("plain", newName)).status).toBe(400)
+  })
+})
+
+describe("the reserved names", () => {
+  // `build_collection` refuses one of these from the user's directory, so a file written
+  // under one is reported `reserved-name` and read by nothing. Before this check both
+  // routes reported success and left exactly that file behind — and this surface has no
+  // caller that renders the collection's `invalid` list, so the author heard nothing at all.
+  it.each(RESERVED_GUIDES)("refuses POST of %s and writes nothing", async (name) => {
+    const res = await post(name)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ error: expect.stringContaining("cannot take its name") })
+    expect(fs.existsSync(path.join(dir, `${name}.md`))).toBe(false)
+  })
+
+  it.each(RESERVED_GUIDES)("refuses a rename onto %s and keeps the source", async (name) => {
+    await post("mine")
+    const res = await patch("mine", name)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ error: expect.stringContaining("cannot take its name") })
+    expect(fs.existsSync(path.join(dir, "mine.md"))).toBe(true)
+    expect(fs.existsSync(path.join(dir, `${name}.md`))).toBe(false)
+  })
+
+  it("still allows a name that only contains a reserved one", async () => {
+    const res = await post("slide-json-spec-notes")
+    expect(res.status).toBe(200)
+    expect(fs.existsSync(path.join(dir, "slide-json-spec-notes.md"))).toBe(true)
   })
 })

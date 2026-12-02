@@ -175,7 +175,13 @@ class TestTheCollection:
         choice, but not one any of these three wants: each names a job a role is sent to do.
         `writing-a-guide` says this, and a reviewer read its earlier wording as claiming its
         own `orchestrator` tag was a mistake.
+
+        The premise is asserted first. Without it the test did not look at a role's tags at
+        all, so `management` could start granting reach and this stayed green.
         """
+        from sdpm.entry import _ROLE_TAGS
+
+        assert [role for role, tags in _ROLE_TAGS.items() if "management" in tags] == []
         for name, meta in metas.items():
             if "management" in meta["tags"]:
                 assert set(meta["tags"]) - {"management"}, name
@@ -240,23 +246,33 @@ class TestMandatoryDeclarations:
         assert declared <= set(BUNDLED)
 
     def test_a_role_can_reach_what_it_declares_mandatory(self) -> None:
-        """A declaration names a guide; the tags decide whether that role is handed it.
+        """A declaration names a guide; the listing decides whether that role is handed it.
 
-        The two are written in different files, so a mandatory name whose guide is tagged for
-        somebody else reads as settled and is not. Measured: `translate.md` called `verify`'s
-        checks non-overridable while `verify` was tagged `composer`, which no translate listing
+        The two are written in different files, so a mandatory name absent from the role's
+        listing reads as settled and is not. Measured: `translate.md` called `verify`'s checks
+        non-overridable while `verify` was tagged `composer`, which no translate listing
         intersects. `read_guides` resolves by name and would still have returned it, but the
         role had no way to discover that it should, and `list_guides("translate")` denied it.
-        """
-        from sdpm.entry import _ROLE_TAGS
 
+        Asserted against the real `guide_payload` listing rather than against the tag map.
+        An earlier version intersected `BUNDLED` with `_ROLE_TAGS` and so proved only that two
+        constants agree: a mutation excluding `verify` inside `_selected` itself passed the
+        whole suite.
+        """
+        from sdpm.entry import _ROLE_TAGS, guide_collection, guide_payload
+
+        collection = guide_collection()
         # Role document stem -> the entry point's key. Only the slide-JSON composer differs.
-        unreachable = {
-            doc: sorted(n for n in names if not set(BUNDLED[n]) & _ROLE_TAGS["composer-pptx" if doc == "composer" else doc])
-            for doc, names in MANDATORY.items()
-            if names
-        }
-        assert unreachable == {doc: [] for doc, names in MANDATORY.items() if names}
+        missing = {}
+        for doc, names in MANDATORY.items():
+            if not names:
+                continue
+            role = "composer-pptx" if doc == "composer" else doc
+            listed = {e["name"]
+                      for block in ("user_guides", "bundled_guides")
+                      for e in guide_payload(collection, _ROLE_TAGS[role])["listing"][block]}
+            missing[doc] = sorted(names - listed)
+        assert missing == {doc: [] for doc, names in MANDATORY.items() if names}
 
     def test_the_payload_no_longer_names_them(self) -> None:
         # REQ-2.1: the declaration replaced must_read rather than doubling it.

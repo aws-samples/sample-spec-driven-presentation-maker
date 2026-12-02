@@ -629,13 +629,19 @@ def rename_user_guide(guide_name: str) -> Dict[str, Any]:
 
     Body: {"newName": str}
     """
-    from sdpm.knowledge.reference import is_guide_name
+    from sdpm.knowledge.reference import RESERVED_GUIDES, is_guide_name
 
     new_name = app.current_event.json_body.get("newName", "")
     if not is_guide_name(guide_name):
         return {"error": f"Invalid guide name: {guide_name}"}, 400
     if not is_guide_name(new_name):
         return {"error": f"Invalid new name: {new_name}"}, 400
+    # Without this a rename lands a guide on a reserved name: the write reports success, the
+    # usable old key is deleted, and what is left is reported `reserved-name` for ever.
+    if new_name in RESERVED_GUIDES:
+        return {"error": f"{new_name} is the deck or slide format, or the checks — "
+                         f"a guide of your own cannot take its name. Reserved: "
+                         f"{', '.join(RESERVED_GUIDES)}"}, 400
 
     user_id = get_user_id(app.current_event)
     old_key = user_library.user_guide_key(user_id, guide_name)
