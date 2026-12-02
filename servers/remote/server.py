@@ -533,8 +533,9 @@ def start_presentation() -> str:
     """Start here for anything about slides — a new deck, editing or importing a PPTX,
     restyling a deck. Call it before any other sdpm tool.
 
-    Returns the orchestrator role document (how to run the work end to end) plus what
-    it needs first: the deck.json field reference and PPTX templates.
+    Returns the orchestrator role document (how to run the work end to end), the guides
+    tagged for that role as a listing of names and descriptions, and PPTX templates. The
+    document names what to read first; fetch those with read_guides.
     """
     from sdpm.entry import start_presentation as _start
 
@@ -556,10 +557,10 @@ def start_composing(
     """Composer entry. You are a composer when your instruction gives you a deck_id and
     assigned_slugs — call this first with those values and the mode.
 
-    Validates the specs, then returns the composer role document, the slide spec for the
-    mode, and everything the deck gives you: deck.json, brief, outline, a table of contents of
-    the art direction, template analysis (template_html in html mode), which slides exist, and
-    your assigned slides (plus any override-group head they inherit from, marked read-only).
+    Validates the specs, then returns the composer role document, your mode's guide listing,
+    and what the deck gives you: deck.json, brief, outline, an art-direction table of contents,
+    template analysis (template_html in html mode), which slides exist, and your assigned
+    slides (plus any override-group head, read-only). Read what it names with read_guides.
     specs_ok=false with errors means stop and report.
     """
     import tempfile

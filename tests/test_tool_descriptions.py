@@ -161,7 +161,10 @@ def test_list_styles_describes_its_own_listing(any_server_tools):
     doc = any_server_tools["list_styles"].description
     assert "start_presentation" not in doc
     assert "other_styles" in doc and "include_all" in doc
-    assert "styles" not in any_server_tools["start_presentation"].description.split("needs first:", 1)[1]
+    # Asserted over the whole description rather than after a "needs first:" anchor, which the
+    # description no longer carries: what matters is that it advertises no styles anywhere,
+    # not where in the sentence it stops.
+    assert "styles" not in any_server_tools["start_presentation"].description
 
 
 def test_contract_functions_are_annotated_not_docstring_args():

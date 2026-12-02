@@ -184,12 +184,29 @@ class TestTheCollection:
         The premise is asserted first. Without it the test did not look at a role's tags at
         all, so `management` could start granting reach and this stayed green.
         """
-        from sdpm.entry import _ROLE_TAGS
+        from sdpm.entry import _ROLE_TAGS, guide_collection, guide_payload
 
         assert [role for role, tags in _ROLE_TAGS.items() if "management" in tags] == []
         for name, meta in metas.items():
             if "management" in meta["tags"]:
                 assert set(meta["tags"]) - {"management"}, name
+
+        # Round 3: the two assertions above read only constants, so the selector could grant
+        # `management` reach without either noticing. Demonstrated — adding `{"management"}` to
+        # the tag set inside `guide_payload` left the whole suite green. Asserted against what
+        # a role is actually handed, and with a guide that carries nothing else.
+        collection = guide_collection()
+        collection["valid"]["management-only-probe"] = {
+            "name": "management-only-probe", "description": "Probe.", "tags": ["management"],
+            "body": "Probe.\n", "source": "builtin",
+        }
+        for role, tags in _ROLE_TAGS.items():
+            listed = {e["name"]
+                      for block in ("user_guides", "bundled_guides")
+                      for e in guide_payload(collection, tags)["listing"][block]}
+            assert "management-only-probe" not in listed, role
+            for listed_name in listed:
+                assert set(collection["valid"][listed_name]["tags"]) & tags, (role, listed_name)
 
     def test_every_tag_is_in_the_vocabulary(self, metas) -> None:
         assert {tag for m in metas.values() for tag in m["tags"]} <= set(TAGS)

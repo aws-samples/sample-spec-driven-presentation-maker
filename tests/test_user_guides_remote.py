@@ -145,14 +145,39 @@ class TestTheProductionBuildersLabelTheirGroups:
     )
 
     @pytest.mark.parametrize("path,func", BUILDERS)
-    def test_the_user_group_is_labelled_user(self, path: str, func: str) -> None:
+    def test_each_group_carries_the_label_that_matches_it(self, path: str, func: str) -> None:
+        """Bound label-to-expression, because a set of labels cannot see them swapped.
+
+        An earlier version asserted that `"user"` appeared and that every label was one of the
+        two. Swapping them satisfies both: `("user", bundled_guide_entries())` left that test
+        green, and it makes all four legitimate reserved guides invalid on that surface —
+        the opposite half of the same regression, with the same set of labels.
+        """
         source = (Path(__file__).parents[1] / path).read_text(encoding="utf-8")
         body = source.split(f"def {func}(")[1].split("\ndef ")[0]
-        labels = set(re.findall(r'\(\s*"(user|builtin)"', body)) | set(
-            re.findall(r'"(user|builtin)" if ', body)) | set(
-            re.findall(r'else "(user|builtin)"', body))
-        assert "user" in labels, f"{path}:{func} labels no group 'user'"
-        assert labels <= set(GUIDE_SOURCES), labels
+        # Every (label, expression) pair the builder passes to build_collection.
+        pairs = re.findall(r'\(\s*"(user|builtin)"\s*,\s*([^\n]+)', body)
+        conditional = re.findall(r'"(user|builtin)" if ([^\n]+?) else "(user|builtin)"', body)
+        assert pairs or conditional, f"{path}:{func} passes no labelled group"
+        for label, expression in pairs:
+            names = "user" if label == "user" else "bundled"
+            assert names in expression or (label == "user" and "list_user_guides" in expression), \
+                f"{path}:{func} labels {expression.strip()!r} as {label!r}"
+        for label, _condition, other in conditional:
+            # entry.guide_collection picks per directory; the two arms must differ.
+            assert {label, other} == set(GUIDE_SOURCES), (label, other)
+        assert {label for label, _ in pairs} | {a for a, _, b in conditional} | {
+            b for _, _, b in conditional} <= set(GUIDE_SOURCES)
+
+    @pytest.mark.parametrize("name", RESERVED_GUIDES)
+    def test_the_bundled_group_keeps_the_reserved_names_readable(self, name: str) -> None:
+        # The consequence of the swap the test above now catches: bundled guides labelled as
+        # the user's make the four reserved names invalid, so the format is unreadable.
+        bundled = [{"name": name, "location": f"/image/guides/{name}.md",
+                    "text": guide_md(name, body="Theirs.\n").decode()}]
+        collection = build_collection([("user", []), ("builtin", bundled)])
+        assert collection["valid"][name]["body"] == "Theirs.\n"
+        assert collection["invalid"] == []
 
     @pytest.mark.parametrize("name", RESERVED_GUIDES)
     def test_a_reserved_name_in_the_users_prefix_loses_to_the_bundled_one(self, name: str) -> None:

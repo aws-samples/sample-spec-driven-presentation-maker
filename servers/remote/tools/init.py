@@ -51,8 +51,12 @@ def init_deck_workspace(
     from sdpm.engine.schema import new_deck_json
     from sdpm.entry import format_notes
 
-    # Validate before creating anything.
+    # Validate before creating anything. Resolving the notes belongs here for the same reason
+    # the format does: on this server it reads the user's guide store, so it can fail, and a
+    # failure after the deck record and the spec files are written leaves a deck behind that a
+    # retry would duplicate. It still costs nothing for a format with no notes.
     deck_json: dict[str, Any] = new_deck_json(output_format)
+    notes = format_notes(output_format, guide_collection)
 
     # Create deck META in DDB
     deck = create_deck(name=name, user_id=user_id, storage=storage, mcp_session_id=mcp_session_id)
@@ -74,7 +78,6 @@ def init_deck_workspace(
         "name": name,
         "workspace": workspace,
     }
-    notes = format_notes(output_format, guide_collection)
     if notes:
         result["format_notes"] = notes
     return result

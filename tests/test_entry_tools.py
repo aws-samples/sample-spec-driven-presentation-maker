@@ -640,3 +640,59 @@ class TestOutlineRationale:
         payload = tools.start_composing(str(deck), ["intro"])
         assert payload["deck"]["specs_ok"] is True
         assert "Why this structure" in payload["deck"]["outline"]
+
+
+def _listed(payload: dict) -> set[str]:
+    """Every guide name the caller of a ``start_*`` can see."""
+    listing = payload["listing"]
+    return {e["name"] for block in ("user_guides", "bundled_guides") for e in listing[block]}
+
+
+class TestEachEntryPointAsksForItsOwnRole:
+    """The role key at the call site, checked at the call site.
+
+    `test_bundled_guides_contract.py` asserts that the tag map, the selector and the mandatory
+    declarations agree. None of it reaches the five `guide_payload(collection, _ROLE_TAGS[...])`
+    expressions in `sdpm/sdpm/entry.py`, so a stale or copied key there hands a role somebody
+    else's listing with every other test green. Demonstrated: making `start_translation` pass
+    `_ROLE_TAGS["style"]` left the whole Python suite passing.
+    """
+
+    #: Each single-role entry function and the key it must use. Asserted against the source
+    #: because the literal at the call site is the thing that goes wrong.
+    EXPECTED = {
+        "start_presentation": '_ROLE_TAGS["orchestrator"]',
+        "start_style": '_ROLE_TAGS["style"]',
+        "start_translation": '_ROLE_TAGS["translate"]',
+    }
+
+    @staticmethod
+    def _entry_source(name: str) -> str:
+        from sdpm import entry
+
+        source = Path(entry.__file__).read_text(encoding="utf-8")
+        return source.split(f"def {name}(")[1].split("\ndef ")[0]
+
+    @pytest.mark.parametrize("func,key", sorted(EXPECTED.items()))
+    def test_the_call_site_names_its_own_role(self, func: str, key: str) -> None:
+        used = re.findall(r"_ROLE_TAGS\[[^\]]+\]", self._entry_source(func))
+        assert used == [key], f"{func} passes {used}, expected [{key}]"
+
+    def test_the_composer_entry_keys_off_the_mode(self) -> None:
+        # Both composer modes share one function, so its key is built from the argument.
+        used = re.findall(r"_ROLE_TAGS\[[^\]]+\]", self._entry_source("start_composing"))
+        assert set(used) == {'_ROLE_TAGS[f"composer-{mode}"]'}, used
+
+    def test_the_orchestrator_is_handed_what_its_document_declares(self) -> None:
+        assert set(mandatory("orchestrator")) <= _listed(tools.start_presentation())
+
+    def test_the_pptx_composer_is_handed_its_own_format_and_not_the_other(self, deck: Path) -> None:
+        listed = _listed(tools.start_composing(str(deck), ["intro"]))
+        assert set(mandatory("composer")) <= listed
+        assert "slide-html-spec" not in listed
+
+    def test_the_html_composer_is_handed_its_own_format_and_not_the_other(self, html_deck: Path) -> None:
+        # The shape the mutation produced: a listing that belongs to a different role.
+        listed = _listed(tools.start_composing(str(html_deck), ["intro"], mode="html"))
+        assert set(mandatory("composer-html")) <= listed
+        assert "slide-json-spec" not in listed

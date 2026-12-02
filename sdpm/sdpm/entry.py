@@ -226,12 +226,12 @@ def format_notes(output_format: str, collection: Callable[[], dict[str, Any]] | 
     from sdpm.knowledge.reference import guides_by_name
 
     resolved = collection() if collection is not None else guide_collection()
-    try:
-        return guides_by_name(resolved, [name])[name]
-    except FileNotFoundError:
-        # The bundled guide is always there, so only a collection missing it reaches this —
-        # a user guide invalid under the name it took, say. The format still has notes.
-        return _read_reference(_GUIDES_DIR, name)
+    # No fallback to the bundled file. There is no case for one: the bundled guide is always
+    # in the collection, and a user guide that took its name and failed to parse never wins,
+    # so a collection without this name is a broken invariant rather than a situation to
+    # paper over. A fallback here was also the bypass this function was changed to close —
+    # measured: an empty collection still returned the bundled body.
+    return guides_by_name(resolved, [name])[name]
 
 
 def _read_text(path: Path) -> str | None:
