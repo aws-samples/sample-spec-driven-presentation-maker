@@ -15,6 +15,18 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
+  (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
+  written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS
+  stack only the owner of a deck gets the notes; a viewer never does, because notes are often the
+  presenter's private script.
+  The Presenter view that reads them is not part of this change.
+- **Inline colours are checked against the style's colour tokens** (part of #135, by
+  @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
+  `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of
+  `specs/art-direction.html` are reported as warnings with an `:inline` location, like the
+  font-size check. Colours set as JSON keys (`fill`, `color`) are not checked yet. Local mode
+  and the AWS stack (SdpmRuntime).
 - **Guides are one collection, classified by role tags, and you can add your own.** Every
   guide — the 34 bundled ones and any you write — carries `description` and `tags` in its
   frontmatter, and they all resolve from one merged list: your own guides first, then the
@@ -202,12 +214,29 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   needs to call the tool: when to use it, what each argument means, and what the tool does
   not tell it back. Text the role documents, guides or the tool's own result already carry
   is gone. Tool names, arguments and behaviour are unchanged. The tool list every session
-  loads is about 25% smaller (Local MCP 3,533 → 2,645 tokens; Remote MCP 3,669 → 2,799;
-  Local Web UI 3,716 → 2,900). Redeploy every MCP surface: Local MCP and the Local Web UI
+  loads is 21–24% smaller (Local MCP 3,533 → 2,669 tokens; Remote MCP 3,669 → 2,824;
+  Local Web UI 3,716 → 2,942). Redeploy every MCP surface: Local MCP and the Local Web UI
   (`sdpm update`), and the AWS stack (SdpmRuntime; the agent uses the same tools).
 
 ### Fixed
 
+- **Lint knows the `cylinder` and `math_not_equal` shapes.** The builder already drew them,
+  but lint warned `shape-unknown-name` and the slide-json-elements guide did not list them.
+  A test now fails when lint's or the guide's shape list drifts from the builder's.
+- **Image paths resolve one way everywhere.** The image element, images inside imported
+  groups and shapes, and video posters now all resolve their file through
+  `resolve_image_path`, so they follow the same rules (relative to the deck directory, `~`
+  expanded, no `..` segments). An image file that does not pass is skipped with a warning,
+  as a missing image already was. The asset lookup behind `icons:`/`assets:` references
+  refuses `..` segments too, for PPTX and HTML decks alike; such a reference is reported
+  like a missing asset.
+- **Video and include paths follow the image path rules.** A video `src` and an include
+  `src` resolve through the same `resolve_deck_path` as images: relative to the deck
+  directory, `~` expanded, no `..` segments. On MCP Remote, image, video and include paths
+  must also resolve inside the deck's build directory (symlinks followed); `icons:` and
+  `assets:` references keep the asset lookup's own `..` rule. MCP Local keeps accepting
+  absolute paths. A path that does not pass is skipped with a warning, and the pre-build
+  include check reports it.
 - **A textbox border keeps its `lineOpacity`** (#667). The textbox builder ignored
   `lineOpacity`, so a translucent border came out fully opaque, and a PPTX → JSON → PPTX
   round trip lost the opacity `pptx_to_json` had read. It now writes the border alpha as

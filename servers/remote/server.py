@@ -1666,6 +1666,12 @@ if __name__ == "__main__":
     import uvicorn  # noqa: E402
 
     from shared import snapshot_random  # noqa: E402
+    from sdpm.utils.image import confine_paths_to_base_dir  # noqa: E402
+
+    # Deck builds run in a per-request working directory that holds only the deck's
+    # own files (from S3) and the referenced assets: element paths stay inside it.
+    # Set here, not at import, so tests that import this module keep Local rules.
+    confine_paths_to_base_dir()
 
     # Before the server starts (and so before the V2 snapshot): OpenTelemetry ids and
     # retry jitter drawn from the random module stay distinct across restored microVMs.

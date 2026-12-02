@@ -78,9 +78,10 @@ those are not preferences, and no guide makes an invalid slide valid.
   genuinely needs a different region, change its coordinates rather than dropping them, and say
   so in your summary.
 - Page numbers and footers are the template's: never draw them as elements.
-- Font sizes and colors come from the `:root` tokens of `specs/art-direction.html`. Off-token
-  font sizes only warn at build time and off-token colors are not checked at all, so keep to
-  the tokens yourself. No emoji in slide text unless the style says otherwise — the build keeps the character, but the host that renders your preview may have no emoji face, so it is a blank box in the image you check against.
+- Font sizes and colors come from the `:root` tokens of `specs/art-direction.html`. The build
+  warns about an off-token font size, and about an off-token colour set inline in text
+  (`{{#RRGGBB:…}}`); a colour given as a JSON key — `fill`, `color` — is not checked, so keep
+  that one to the tokens yourself. No emoji in slide text unless the style says otherwise — the build keeps the character, but the host that renders your preview may have no emoji face, so it is a blank box in the image you check against.
 - After writing a slide, build and measure it and look at the preview; fix overflow and
   overlap before moving to the next slug. Text overflow is only visible through measurement.
 

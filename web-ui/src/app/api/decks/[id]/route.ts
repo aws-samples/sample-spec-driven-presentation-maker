@@ -35,6 +35,16 @@ function versionedUrl(filePath: string, url: string): string | null {
   try { return `${url}?v=${Math.floor(fs.statSync(filePath).mtimeMs)}` } catch { return null }
 }
 
+/** The `notes` text of `slides/<slug>.json` (speaker notes); null when absent, empty or unreadable. */
+function slideNotes(dp: string, slug: string): string | null {
+  const text = safeRead(dp, "slides", `${slug}.json`)
+  if (!text) return null
+  try {
+    const notes = (JSON.parse(text) as { notes?: unknown } | null)?.notes
+    return typeof notes === "string" && notes.trim() ? notes : null
+  } catch { return null }
+}
+
 /** HTML deck slides: `slides/<slug>.html` in outline order, previews from `preview/<slug>.html`. */
 function htmlSlides(dp: string, deckId: string, outlineSlugs: string[]): Record<string, unknown>[] {
   // `dp` comes from resolveDeckDir (allow-list + realpath check); every slug passes HTML_SLUG_RE before it is joined.
@@ -113,8 +123,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       pageNum++
       const composeFile = composeBySlug.get(slug)
       const previewFile = previewBySlug.get(slug) || previewByPage.get(pageNum)
+      const notes = slideNotes(dp, slug)
       slides.push({
         slug,
+        ...(notes ? { notes } : {}),
         previewUrl: previewFile ? `/api/preview/${deckId}/preview/${previewFile}` : null,
         composeUrl: composeFile ? `/api/preview/${deckId}/compose/${composeFile}` : null,
         updatedAt: new Date().toISOString(),

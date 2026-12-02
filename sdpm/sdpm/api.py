@@ -870,10 +870,19 @@ def _resolve_config(
         raise ValueError(f"Missing assets ({len(missing)}): {', '.join(sorted(missing)[:10])}")
 
     # Token discipline: fontSize must come from --fs-* tokens in active style
-    from sdpm.engine.checks import check_font_size_tokens, check_includes, check_overlay_textbox
+    from sdpm.engine.checks import (
+        check_font_size_tokens,
+        check_includes,
+        check_inline_color_tokens,
+        check_overlay_textbox,
+    )
 
     fs_warnings = check_font_size_tokens(data, input_path)
     warnings.extend(fs_warnings)
+
+    # Inline colours ({{#RRGGBB:...}}) must come from the style's colour tokens
+    color_warnings = check_inline_color_tokens(data, input_path)
+    warnings.extend(color_warnings)
 
     # Overlay textbox: textbox stacked on a shape with the same bounding box
     overlay_warnings = check_overlay_textbox(data)

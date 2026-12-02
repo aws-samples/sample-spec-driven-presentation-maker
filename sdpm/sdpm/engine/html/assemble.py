@@ -232,6 +232,9 @@ class _Resolver:
             except FileNotFoundError:
                 self.warn(f"{where}: asset not found: {ref}; take the name from search_assets")
                 return None
+            except ValueError as e:
+                self.warn(f"{where}: {e} — not embedded; take the name from search_assets")
+                return None
         if kind == "relative":
             target = (self.deck_dir / ref.strip().split("#", 1)[0].split("?", 1)[0]).resolve()
             if not target.is_relative_to(self.deck_dir):
