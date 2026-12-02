@@ -40,6 +40,11 @@ beforeAll(async () => {
   write("html/deck.json", JSON.stringify({ name: "H", outputFormat: "html", slideSize: { width: 1600, height: 900 } }))
   write("built/deck.json", JSON.stringify({ name: "B" }))
   write("built/output.pptx", "PK")
+  write("withnotes/deck.json", JSON.stringify({ name: "N" }))
+  write("withnotes/specs/outline.md", "- [intro] Intro\n- [empty] Empty\n- [broken] Broken\n")
+  write("withnotes/slides/intro.json", JSON.stringify({ notes: "Say hello {{bold:first}}" }))
+  write("withnotes/slides/empty.json", JSON.stringify({ notes: "  " }))
+  write("withnotes/slides/broken.json", "{not json")
   write("mdnotes/deck.json", JSON.stringify({ name: "M", speakerNotes: "markdown" }))
   write("mdnotes/output.pptx", "PK")
   write("mdnotes/output.notes.md", "# Speaker notes\n")
@@ -80,5 +85,15 @@ describe("GET /api/decks/[id] speakerNotes", () => {
 
   it("is not given for an HTML deck", async () => {
     expect((await deck("html")).speakerNotes).toBeUndefined()
+  })
+})
+
+describe("GET /api/decks/[id] slide notes", () => {
+  it("gives each slide its notes text and leaves the key out when there are none", async () => {
+    const body = await deck("withnotes")
+    expect(body.slides.map((s: { slug: string }) => s.slug)).toEqual(["intro", "empty", "broken"])
+    expect(body.slides[0].notes).toBe("Say hello {{bold:first}}")
+    expect("notes" in body.slides[1]).toBe(false)
+    expect("notes" in body.slides[2]).toBe(false)
   })
 })
