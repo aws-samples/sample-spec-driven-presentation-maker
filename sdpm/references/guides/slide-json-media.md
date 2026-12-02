@@ -153,5 +153,5 @@ Native PPTX chart (editable in PowerPoint).
 }
 ```
 
-- `src`: video file path (mp4, avi, wmv, mov)
-- `poster`: poster frame image (optional)
+- `src`: video file path (mp4, avi, wmv, mov), written like an image file path (`slide-json-elements`)
+- `poster`: poster frame image (optional), the same

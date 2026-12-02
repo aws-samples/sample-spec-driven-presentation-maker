@@ -35,7 +35,7 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
 ```json
 {"type": "include", "src": "arch/payment-elements.json"}
 ```
-- `src`: path to a JSON file containing an elements array (relative to the slide JSON)
+- `src`: path to a JSON file containing an elements array, written like an image file path (see `image`)
 - Expanded elements are inserted at the include's position (drawn above preceding elements)
 - Can use `arch_diagram(...)` output directly
 - Multiple includes can be placed
@@ -132,7 +132,9 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
 }
 ```
 
-- `src`: `assets:SOURCE/NAME`, `icons:NAME` (backward compatible), `qr:URL`, file path, relative path
+- `src`: `assets:SOURCE/NAME`, `icons:NAME` (backward compatible), `qr:URL`, or a file path
+  relative to the deck folder (`images/photo.png`), without `..`. On the cloud stack the file
+  must be inside the deck folder: bring other files in with `import_attachment`
 - `height`: omit to maintain aspect ratio
 - `fit`: `"contain"` (default) | `"cover"` | `"stretch"` — controls sizing when both width and height are specified
   - `contain`: maintain aspect ratio, fit within the box, centered (may leave even gaps on two sides)
