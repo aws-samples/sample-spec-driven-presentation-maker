@@ -49,8 +49,8 @@ tags: [composer, composer-pptx]
 ---
 ```
 
-Both are required. Nothing else is allowed —
-a fourth key, a comment, an indented sub-key or a missing value makes the guide invalid, and
+Both are required, and they are the only two. Nothing else is allowed —
+a third key, a comment, an indented sub-key or a missing value makes the guide invalid, and
 an invalid guide is reported in the listing instead of reaching a role. That is deliberate:
 a guide that fails to parse would otherwise disappear silently from every role that needed
 it. A single guide's text is capped at 24,000 bytes, because a guide has to arrive in one
@@ -128,9 +128,10 @@ guide says and want it gone — which is a real case, and the only way to be rid
 reject. It is the wrong trade when you only wanted to add something, because then you have
 frozen a document you did not want to own.
 
-One thing does **not** freeze: the set of guides. It is recomputed from both directories on
-every call, so a guide the project adds later still arrives, and a role's mandatory list still
-grows, whatever you have replaced.
+One thing does **not** freeze: the set of guides. It is recomputed from every guides
+directory on every call — `$SDPM_GUIDES_DIR`, your config directory's `guides/`, then the
+bundled ones — so a guide the project adds later still arrives, and what a role must read
+still grows, whatever you have replaced.
 
 **Four names are reserved** — `deck-json-spec`, `slide-html-spec`, `slide-json-spec` and
 `verify`. A guide of yours taking one is reported invalid and the bundled body is what the
@@ -184,9 +185,10 @@ Three things not to carry over:
 
 - **Instructions about the other tool.** Commands, file layouts, the other agent's own rules.
   The reader here has sdpm's tools and nothing else.
-- **Parts that restate what sdpm already does.** Read the guides the role is already handed
-  first. A paragraph that repeats the slide format costs the same as one that adds something
-  and contradicts it the moment the format changes.
+- **Parts that restate what sdpm already does.** Read the guides the role's **Read first**
+  line names before you write, and run `list_guides` for the rest. A paragraph that repeats
+  the slide format costs the same as one that adds something, and contradicts it the moment
+  the format changes.
 - **The document's own preamble.** Its purpose, its history, who approved it. A guide opens
   with the decision it settles.
 

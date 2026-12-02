@@ -406,7 +406,9 @@ one of `name`, `frontmatter`, `unknown-key`, `description`, `tags`, `tag-value` 
 
 Shadowing a bundled guide is reported too, when it loses something. If you take a bundled
 guide's name and your version drops one of its tags, `list_guides` says so under
-`warnings`: the role that was listing that name no longer sees it at all. Replacing a
+`warnings`: a role that reached that guide through the dropped tag no longer finds it in
+its listing. What it loses is discovery, not the guide — a role whose **Read first** line
+names it still reads your version, because `read_guides` resolves by name. Replacing a
 bundled guide with your own wording, keeping its tags, is the point of the feature and says
 nothing.
 

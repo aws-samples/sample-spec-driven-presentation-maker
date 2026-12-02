@@ -329,6 +329,28 @@ def read_dev_files(root: Path) -> dict[str, str]:
 
 _GUIDE_CUE = re.compile(r"\bguides?\b|read_guides")
 _QUOTED_NAME = re.compile(r"[`\"]([a-z0-9-]+)[`\"]")
+_READ_FIRST = re.compile(r"\*\*Read first: `read_guides\(\[(.*?)\]\)`")
+
+
+def read_first_guides(texts: list[str], guides: set[str]) -> list[str]:
+    """Guides a role document declares mandatory, in order of first declaration.
+
+    These are not optional reading, so they belong in the role's start bundle rather than in
+    the "+ guides it names" bundle beside it: every session of that role makes the call. The
+    start bundles used to leave them out, which understated a session by 1,800-4,000 tokens
+    depending on the role — the orchestrator by 65% of what the script reported.
+
+    Matched on the same line ``tests/test_bundled_guides_contract.py`` parses to check that a
+    role can reach what it declares, so a change of wording fails a test before it quietly
+    empties this.
+    """
+    found: list[str] = []
+    for text in texts:
+        for call in _READ_FIRST.findall(text):
+            for name in re.findall(r'"([^"]+)"', call):
+                if name in guides and name not in found:
+                    found.append(name)
+    return found
 
 
 def named_guides(texts: list[str], guides: set[str]) -> list[str]:
@@ -370,6 +392,13 @@ def assemble(files: dict[str, str], collected: dict[str, dict]) -> tuple[dict[st
     def ids(names: list[str]) -> list[str]:
         return [alias.get(n, n) for n in names if alias.get(n, n) in items]
 
+    guides = {Path(i).stem for i in items if i.startswith(f"{GUIDES_DIR}/")}
+
+    def with_read_first(bundle: list[str]) -> list[str]:
+        """A bundle plus the guides whatever role document is in it declares mandatory."""
+        extra = [f"{GUIDES_DIR}/{n}.md" for n in read_first_guides([items[i] for i in bundle], guides)]
+        return bundle + [g for g in extra if g not in bundle]
+
     bundles: dict[str, list[str]] = {}
     for surface in ("local", "acp", "agent", "remote"):
         if surface == "agent":
@@ -377,16 +406,16 @@ def assemble(files: dict[str, str], collected: dict[str, dict]) -> tuple[dict[st
                 allowed = spec["mcp_tools"]
                 remote = [i for i in collected["remote"]["items"] if i.startswith("mcp/remote/tool/")]
                 mcp = [i for i in remote if allowed is None or i.rsplit("/", 1)[-1] in allowed]
-                bundles[f"{SURFACE_TITLES['agent']} / {mode}"] = ids(spec["parts"] + spec["own_tools"] + mcp)
+                bundles[f"{SURFACE_TITLES['agent']} / {mode}"] = with_read_first(
+                    ids(spec["parts"] + spec["own_tools"] + mcp))
             continue
         base = [i for i in collected[surface]["items"] if "/prompt/" not in i]  # prompts are user-invoked
         bundles[f"{SURFACE_TITLES[surface]} / tools only"] = ids(base)
         for role, (tool, args, picks) in ROLES.items():
             role_items = [payload_id(tool, args, p) for p in picks]
-            bundles[f"{SURFACE_TITLES[surface]} / {role}"] = ids(base + role_items)
-    # A typical session of a role on the most used surface: its start bundle plus every guide
-    # the role's own texts name. Other surfaces add the same guides to their own start bundle.
-    guides = {Path(i).stem for i in items if i.startswith(f"{GUIDES_DIR}/")}
+            bundles[f"{SURFACE_TITLES[surface]} / {role}"] = with_read_first(ids(base + role_items))
+    # A typical session of a role on the most used surface: its start bundle — mandatory
+    # guides included — plus every further guide the role's own texts name.
     for role, (tool, args, picks) in ROLES.items():
         start = bundles[f"{SURFACE_TITLES['local']} / {role}"]
         # The role document and the spec it comes with; catalogues and a style's HTML are data.

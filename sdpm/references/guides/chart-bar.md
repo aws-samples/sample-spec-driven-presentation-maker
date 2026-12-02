@@ -11,15 +11,19 @@ the data calls for, and how to treat it so it stays readable, are in `chart-choi
 - `horizontal: true` → horizontal bar
 - Both → horizontal stacked bar
 
-## Style-adjustable properties
+## Bar's own properties
 
-Bar's own, read for no other type. The nine every chart shares are in `slide-json-media`.
+Read for no other type. The nine every chart shares are in `slide-json-media`. The two are
+read from different places, so where you write them matters:
 
-- `gapWidth`: space between bars (default: 80 clustered, 60 stacked — lower is tighter)
-- `overlap`: clustered-series overlap (default: -10)
+- `gapWidth` — space between bars (default: 80 clustered, 60 stacked; lower is tighter).
+  Taken from the element first, then from `style`, so a style may set the deck's gap and one
+  slide may override it.
+- `overlap` — clustered-series overlap (default: -10). **Element only**, and only when
+  `stacked` is false. In `style` it is read by nothing and silently does nothing.
 
 ```json
-"style": {"gapWidth": 60, "overlap": -10}
+{"type": "chart", "chartType": "bar", "overlap": -10, "style": {"gapWidth": 60}}
 ```
 
 ## Axis control

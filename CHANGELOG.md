@@ -43,8 +43,9 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `description`: what a role cannot work without is named in that role's workflow document,
   the one layer a guide cannot replace. An invalid guide is reported in the listing with the
   reason, never silently dropped; a write is refused with the reason named. Taking a bundled
-  guide's name and dropping one of its tags is reported under `warnings`, because the role
-  that was listing that name no longer sees it at all. One guide's text is capped at 24,000
+  guide's name and dropping one of its tags is reported under `warnings`, because a role
+  that reached it through that tag can no longer find it in its listing — it still reads
+  yours where its **Read first** line names it. One guide's text is capped at 24,000
   bytes, derived from the 25,000-character tool-result budget so a guide that validates fits
   one `read_guides` call; a read of several fills to that budget — bundled guides first, then
   yours — and names what did not fit rather than letting the client file the result away and

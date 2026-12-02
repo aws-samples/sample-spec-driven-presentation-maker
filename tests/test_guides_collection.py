@@ -336,3 +336,62 @@ class TestTheReservedNames:
         ])
         assert collection["valid"]["story-line"]["body"] == "Mine.\n"
         assert collection["invalid"] == []
+
+
+class TestAFileTheReaderCannotDecode:
+    """A file in the user's guides directory that is not UTF-8 text is reported, not raised.
+
+    Every entry point walks this directory, and the directory is the user's own: a
+    half-written file, a stray binary, a name ending ``.md`` that is really a directory.
+    Measured before the fix: one ``0xff`` byte in one file made ``start_presentation``,
+    ``start_style``, ``list_guides``, ``read_guides(["verify"])`` and
+    ``init_deck_workspace(output_format="html")`` all raise ``UnicodeDecodeError``, so the
+    whole tool surface was unusable until the user found and deleted that file — with no
+    message naming it. The same directory on ``main`` was fine.
+
+    The reported category is ``frontmatter``, because the text the reader hands on is ``""``.
+    That names the file in the listing, which is what an author needs; a category of its own
+    would be a contract both servers and the Web UI's mirror would have to carry.
+    """
+
+    GOOD = "---\ndescription: Mine.\ntags: [composer]\n---\n\nMy rules.\n"
+
+    @pytest.fixture
+    def guides(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        monkeypatch.setenv("SDPM_GUIDES_DIR", str(tmp_path))
+        (tmp_path / "good.md").write_text(self.GOOD, encoding="utf-8")
+        (tmp_path / "bad.md").write_bytes(b"---\ndescription: Bad.\ntags: [composer]\n---\n\n\xff\n")
+        return tmp_path
+
+    def test_the_valid_guide_beside_it_is_still_read(self, guides: Path) -> None:
+        collection = guide_collection()
+        assert collection["valid"]["good"]["body"].strip() == "My rules."
+        assert {i["category"] for i in collection["invalid"] if i["path"].endswith("bad.md")} == {"frontmatter"}
+
+    def test_the_bundled_guides_are_still_there(self, guides: Path) -> None:
+        # The failure mode worth naming: an unreadable file in the user's directory taking
+        # the project's own guides down with it.
+        collection = guide_collection()
+        assert "verify" in collection["valid"]
+        assert len(collection["valid"]) > 30
+
+    def test_a_directory_named_like_a_guide_is_reported_too(self, guides: Path) -> None:
+        # OSError, not UnicodeDecodeError: the same walk, a different errno.
+        (guides / "folder.md").mkdir()
+        collection = guide_collection()
+        assert {i["category"] for i in collection["invalid"] if i["path"].endswith("folder.md")} == {"frontmatter"}
+        assert "good" in collection["valid"]
+
+    @pytest.mark.parametrize("call", ["list_guides", "read_guides", "format_notes", "guides_listing"])
+    def test_every_reader_still_answers(self, guides: Path, call: str) -> None:
+        from sdpm.entry import format_notes, guide_payload
+        from sdpm.tools import list_guides, read_guides
+
+        if call == "list_guides":
+            assert "error" not in list_guides("composer")
+        elif call == "read_guides":
+            assert "error" not in read_guides(["verify"])
+        elif call == "format_notes":
+            assert format_notes("html")
+        else:
+            assert guide_payload(guide_collection(), {"orchestrator"})["listing"]

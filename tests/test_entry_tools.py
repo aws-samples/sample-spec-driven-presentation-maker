@@ -649,37 +649,102 @@ def _listed(payload: dict) -> set[str]:
 
 
 class TestNothingIsCreatedBeforeTheGuideIsRead:
-    """`format_notes` reads a guide, so a guide of the user's own can make it fail.
+    """`format_notes` resolves a guide, and a failure there must not leave a deck behind.
 
     It used to be called after the deck record, `deck.json` and the spec files were written,
-    which left a complete empty deck behind on a failure and a retry duplicated it. Measured
-    with a guide whose body ends in a byte that is not UTF-8: `decks/<stamp>-left-behind/`
-    stayed on disk and the error was still reported. The remote surface was reordered first;
-    the local tool and the CLI were not, which is what this holds.
+    so a failure left a complete empty deck on disk and a retry duplicated it. Measured then
+    with a user `html-deck` whose body ends in a byte that is not UTF-8:
+    `decks/<stamp>-left-behind/` stayed and the error was still reported. The remote surface
+    was reordered first; the local tool and the CLI were not, which is what this holds.
+
+    That particular cause no longer reaches here — a file the reader cannot decode now lands
+    in the collection's `invalid` list, and the bundled guide of that name wins, which
+    `test_guides_collection.py` holds. What remains fallible is the resolution itself: with no
+    fallback to the bundled file, a collection missing the name raises. So the failure is
+    injected rather than staged, which is also what keeps this test about the ordering instead
+    of about one way of breaking a guide.
     """
 
     @pytest.fixture
-    def broken_html_deck(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    def out_dir(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        # SDPM_DECK_ROOT, not SDPM_OUTPUT_DIR: `_get_output_base_dir` reads the first of the
+        # two, and conftest's autouse `_isolated_deck_root` has already set it. An earlier
+        # version of this fixture set only SDPM_OUTPUT_DIR, so decks went to conftest's root
+        # and every assertion about this directory looked at an empty one.
+        out = tmp_path / "out"
+        out.mkdir()
+        monkeypatch.setenv("SDPM_DECK_ROOT", str(out))
+        return out
+
+    def test_the_tool_leaves_no_deck_behind(self, out_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        def raising(_format: str, collection=None) -> str:
+            raise KeyError("html-deck")
+
+        monkeypatch.setattr("sdpm.entry.format_notes", raising)
+        with pytest.raises(KeyError):
+            tools.init_deck_workspace("left-behind", output_format="html")
+        # `init` writes straight into SDPM_OUTPUT_DIR as `<stamp>-<name>/`. An earlier version
+        # of this test looked for a `decks/` subdirectory, which is the remote surface's S3
+        # layout and never exists here — so the condition was `… if False else True` and the
+        # test passed with the ordering reverted. Assert the directory is still empty.
+        assert list(out_dir.iterdir()) == []
+
+    def test_a_format_with_no_notes_never_resolves_a_guide(self, out_dir: Path,
+                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+        # PPTX has no notes, so the collection is never built: a resolution that would raise
+        # must not be reached at all, and the deck is created normally.
+        def raising(_format: str, collection=None) -> str:
+            raise KeyError("html-deck")
+
+        monkeypatch.setattr("sdpm.entry.format_notes", lambda f, collection=None: raising(f) if f == "html" else None)
+        result = tools.init_deck_workspace("pptx-is-fine")
+        assert "format_notes" not in result
+        assert (Path(result["output_dir"]) / "deck.json").is_file()
+
+    def test_the_cli_leaves_no_deck_behind_and_exits_1(self, tmp_path: Path,
+                                                       monkeypatch: pytest.MonkeyPatch,
+                                                       capsys: pytest.CaptureFixture) -> None:
+        """The CLI is the second call site, and it had the same order.
+
+        `cmd_init` resolves the notes itself rather than going through the tool, so the tool's
+        fix did not reach it. It reports to stderr and exits 1 instead of raising, because a
+        traceback out of a CLI is not a diagnosis.
+        """
+        import argparse
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "pptx_builder_under_test", Path(__file__).resolve().parents[1] / "sdpm" / "scripts" / "pptx_builder.py")
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+
+        def raising(_format: str, collection=None) -> str:
+            raise KeyError("html-deck")
+
+        monkeypatch.setattr("sdpm.entry.format_notes", raising)
+        deck = tmp_path / "d"
+        with pytest.raises(SystemExit) as exit_info:
+            cli.cmd_init(argparse.Namespace(name="left-behind", output=str(deck), output_format="html"))
+        assert exit_info.value.code == 1
+        assert not deck.exists()
+        assert "format notes" in capsys.readouterr().err
+
+    def test_an_undecodable_user_guide_of_that_name_no_longer_reaches_it(
+            self, out_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """What item 1 of the maintainer's review changed, stated as behaviour.
+
+        Before: this raised `UnicodeDecodeError` out of `init_deck_workspace`. Now the bad
+        file is reported invalid, the bundled `html-deck` wins, and the deck is created with
+        the bundled notes.
+        """
         guides = tmp_path / "guides"
         guides.mkdir()
         (guides / "html-deck.md").write_bytes(
             b"---\ndescription: Mine.\ntags: [orchestrator]\n---\n\nbody \xff\n")
-        out = tmp_path / "out"
-        out.mkdir()
         monkeypatch.setenv("SDPM_GUIDES_DIR", str(guides))
-        monkeypatch.setenv("SDPM_OUTPUT_DIR", str(out))
-        return out
 
-    def test_the_tool_leaves_no_deck_behind(self, broken_html_deck: Path) -> None:
-        with pytest.raises(UnicodeDecodeError):
-            tools.init_deck_workspace("left-behind", output_format="html")
-        assert not list((broken_html_deck / "decks").glob("*")) if (broken_html_deck / "decks").is_dir() else True
-
-    def test_a_format_with_no_notes_never_reads_a_guide(self, broken_html_deck: Path) -> None:
-        # The same broken guide must not reach a PPTX deck at all: that format has no notes,
-        # so the collection is never built and the deck is created normally.
-        result = tools.init_deck_workspace("pptx-is-fine")
-        assert "format_notes" not in result
+        result = tools.init_deck_workspace("decodes-fine", output_format="html")
+        assert "HTML deck" in result["format_notes"]
         assert (Path(result["output_dir"]) / "deck.json").is_file()
 
 

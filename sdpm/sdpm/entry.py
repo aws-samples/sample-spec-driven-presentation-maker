@@ -101,11 +101,22 @@ def _guide_text(path: Path) -> str:
     every ``start_*`` walks the directory. One character past the cap is enough for
     ``guide_meta`` to reject it on size, and the frontmatter it checks first is at the top
     either way, so the reported cause is the same as reading the whole file would give.
+
+    A file this cannot read becomes ``""``, which ``guide_meta`` rejects, so the entry lands
+    in the collection's ``invalid`` list beside the valid guides. Raising instead took down
+    every caller: one stray byte that is not UTF-8 in one file made ``start_presentation``,
+    ``start_style``, ``list_guides``, ``read_guides`` and ``init_deck_workspace`` all raise
+    ``UnicodeDecodeError``, because each of them walks this directory. The directory belongs
+    to the user, and anything can end up in it — a half-written file, a stray binary, a
+    name ending ``.md`` that is really a directory.
     """
     from sdpm.knowledge.reference import GUIDE_MAX_BYTES
 
-    with path.open(encoding="utf-8") as handle:
-        return handle.read(GUIDE_MAX_BYTES + 1)
+    try:
+        with path.open(encoding="utf-8") as handle:
+            return handle.read(GUIDE_MAX_BYTES + 1)
+    except (UnicodeDecodeError, OSError):
+        return ""
 
 
 def bundled_guide_entries() -> list[dict[str, str]]:

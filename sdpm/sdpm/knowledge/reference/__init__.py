@@ -435,8 +435,13 @@ def _shadowing_loss(winner: dict[str, Any], shadowed: dict[str, Any], shadowed_s
     """What no role gets any more because ``winner`` took ``shadowed``'s name, or "".
 
     Only a loss is worth a warning. Taking the name of a guide to say the same thing
-    differently is the point of shadowing; dropping one of its tags is not, because the
-    role that was listed it no longer sees the name at all.
+    differently is the point of shadowing; dropping one of its tags is not, because a role
+    that reached the guide through that tag no longer finds it in its listing.
+
+    It is a listing loss, not a silence. A role whose ``Read first`` line names the guide
+    still reads the user's version, because ``read_guides`` resolves by name and resolution
+    is user-first there too. What the warning says is gone is discovery: that role can no
+    longer find the guide from its description, and nothing else reports it.
     """
     if "category" in shadowed:
         return ""

@@ -676,7 +676,12 @@ class TestWritingAGuide:
         section = body("writing-a-guide").split("## How a guide of yours gets read")[1].split("\n## ")[0]
         assert "stops reaching" in section and "Nothing reports it" in section
         assert "does **not** freeze" in section
-        assert "recomputed from both directories" in section
+        # Asserted as the fact, not the sentence: the earlier version pinned "recomputed from
+        # both directories", which outlived the two-directory count it was describing and had
+        # to be corrected in the guide and here together. There are three layers.
+        assert "recomputed" in section
+        for layer in ("SDPM_GUIDES_DIR", "config directory", "bundled"):
+            assert layer in section, layer
 
     def test_it_says_how_to_turn_an_existing_document_into_guides(self) -> None:
         section = body("writing-a-guide").split("## Bringing in a document you already have")[1].split("\n## ")[0]
