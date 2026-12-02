@@ -29,8 +29,8 @@ Don't rely on color alone to convey information — consider color vision divers
 - Default to no emoji in slide text, unless the style says otherwise. The built file keeps the
   character, but the host that renders your preview may carry no emoji face — the remote image
   installs Noto Sans and Noto Sans CJK and no emoji font — so it draws as a blank box in the
-  one image you check the slide against. `search-assets --type general` gives an icon that
-  renders everywhere
+  one image you check the slide against. `search_assets(query="…", type_filter="general")`
+  gives an icon that renders everywhere
 
 ## Typography
 

@@ -1214,3 +1214,35 @@ class TestTheCodeBlockRecipeUsesThePathTheToolReturns:
         # The CLI's own flags, which neither MCP surface exposes.
         for flag in ("--font-size", "--no-label", "--font-family", "-l"):
             assert flag not in section, flag
+
+
+class TestTheFullSlideAreaRowIsTrueOnBothSurfaces:
+    """`grid` prescribed `analyze_template(template, layout="Title Only")` to every
+    slide-JSON composer. Only the local tool takes `layout`.
+
+    The remote tool exposes `template` and `deck_id` only, and its analysis is
+    `sdpm.engine.analyzer.analyze_template`, which returns layout *names* — no placeholder
+    boxes and no `layout_detail`. So a cloud slide-JSON composer could not make the call and
+    had nowhere else to get the top edge. Giving the remote tool the argument is a design
+    call for the maintainer (#716); the row has to be true either way.
+    """
+
+    def test_the_local_tool_takes_layout_and_the_remote_one_does_not(self) -> None:
+        import inspect
+
+        from sdpm.tools import analyze_template
+
+        assert "layout" in inspect.signature(analyze_template).parameters
+        remote = (Path(__file__).parents[1] / "servers" / "remote" / "server.py").read_text(encoding="utf-8")
+        signature = remote.split("def analyze_template(")[1].split(") -> ")[0]
+        assert "template:" in signature and "deck_id:" in signature
+        assert "layout" not in signature
+
+    def test_the_row_says_what_to_do_without_it(self) -> None:
+        row = [line for line in body("grid").splitlines()
+               if line.startswith("| a slide-JSON composer |")]
+        assert len(row) == 1, row
+        text = row[0]
+        assert 'layout="Title Only"' in text
+        for stated in ("no `layout`", "slide_size", "geometry tokens"):
+            assert stated in text, stated

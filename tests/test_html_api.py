@@ -79,6 +79,28 @@ def test_a_deck_with_no_language_gets_no_lang_attribute(tmp_path) -> None:
     assert "<html>" in (deck / "output.html").read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("language", [5, 0, True, [], {}, ["ja"], {"ja": 1}, None, "", 1.5])
+def test_a_language_that_is_not_text_leaves_the_attribute_off(tmp_path, language) -> None:
+    """Nothing validates deck.json on the way in, and the assembler calls html.escape on this.
+
+    `"language": 5` raised `AttributeError: 'int' object has no attribute 'replace'` out of
+    `generate_html`, naming neither the file nor the key. A value that is not text now leaves
+    the attribute off, the same as a deck with no language — refusing the build belongs in the
+    deck-JSON check, not in the tag.
+    """
+    import json
+
+    deck = _deck(tmp_path)
+    meta = json.loads((deck / "deck.json").read_text(encoding="utf-8"))
+    meta["language"] = language
+    (deck / "deck.json").write_text(json.dumps(meta), encoding="utf-8")
+    api.generate_html(deck)
+    html = (deck / "output.html").read_text(encoding="utf-8")
+    # The deck's own opening tag, which is the first one. A vendored asset further down
+    # carries its own `<html lang="en">`, so a search over the whole file proves nothing.
+    assert re.search(r"<html[^>]*>", html).group(0) == "<html>"
+
+
 def test_generate_html_warnings_and_diagnostics(tmp_path) -> None:
     result = api.generate_html(_deck(tmp_path))
     assert "slides/gone.html missing — skipped" in result["warnings"]

@@ -9,8 +9,9 @@ Design guide for AWS architecture diagrams and AWS service introduction slides.
 
 ## Icon selection
 
-- General concepts → `search-assets --type general`
-- Actual AWS services → `search-assets -s aws` to find the corresponding AWS icon
+- General concepts → `search_assets(query="…", type_filter="general")`
+- Actual AWS services → `search_assets(query="…", source_filter="aws")` to find the
+  corresponding AWS icon
 
 ## AWS service category colors
 
@@ -27,7 +28,7 @@ The bundled `aws-light` / `aws-dark` styles carry the same values as `--cat-<cat
 | Red | #DD344C | Business Applications, Contact Center, Front End Web & Mobile, Robotics, Security Identity & Compliance |
 | Magenta | #C925D1 | Customer Enablement, Databases, Developer Tools, Satellite |
 
-Identify the category from the `[category/service]` display in `search-assets`, then look up the color in this table.
+Identify the category from the `[category/service]` display in `search_assets`' results, then look up the color in this table.
 
 ## The AWS Cloud boundary
 

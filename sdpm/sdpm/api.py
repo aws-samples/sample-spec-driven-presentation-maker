@@ -1070,6 +1070,21 @@ def _outline_title(outline_path: Path) -> str | None:
     return None
 
 
+def _html_lang(value: Any) -> str | None:
+    """``deck.json``'s ``language`` as ``<html lang>`` takes it, or None.
+
+    Nothing validates ``deck.json`` on the way in — an agent or a person writes it — and the
+    assembler hands this straight to ``html.escape``, which calls ``.replace`` on it. So
+    ``"language": 5`` raised ``AttributeError: 'int' object has no attribute 'replace'`` out
+    of ``generate_html``, naming neither the file nor the key.
+
+    A value that is not a non-empty string leaves the attribute off, which is what a deck
+    with no language already does. Refusing the build instead would belong in the deck-JSON
+    check, not here, where the only question is what to write into the tag.
+    """
+    return value if isinstance(value, str) and value else None
+
+
 def _generate_html(
     deck_dir: Path,
     output_path: Path,
@@ -1146,7 +1161,12 @@ def _generate_html(
         # The browser's line breaking keys off <html lang>, the way PowerPoint's keys off a
         # run's language (engine/builder/formatting.py). deck.json's `language` is the deck's
         # own answer, so the HTML build takes it rather than leaving the attribute off.
-        lang=deck_meta.get("language") or None,
+        # Guarded because nothing validates deck.json on the way in: `"language": 5` reached
+        # `html.escape` and raised `AttributeError: 'int' object has no attribute 'replace'`,
+        # which names neither the file nor the key. A value that is not a string leaves the
+        # attribute off, the same as no language at all. The PPTX path does not need this —
+        # python-pptx stores a non-string as its repr.
+        lang=_html_lang(deck_meta.get("language")),
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(assembled.html, encoding="utf-8", newline="\n")
