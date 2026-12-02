@@ -83,6 +83,27 @@ class TestLintShape:
         ]}])
         assert not any(d["rule"] == "shape-unknown-name" for d in diags)
 
+    def test_folded_corner_is_a_known_name(self):
+        diags = lint([{"elements": [
+            {"type": "shape", "shape": "folded_corner", "x": 0, "y": 0, "width": 100, "height": 50}
+        ]}])
+        assert not any(d["rule"] == "shape-unknown-name" for d in diags)
+
+    def test_names_match_the_builder(self):
+        # Lint stays free of python-pptx, so it keeps its own copy of the
+        # names. This fails when the copy and the builder drift apart.
+        from sdpm.engine.builder.elements.shape import SHAPE_MAP
+        from sdpm.engine.schema.lint import _SHAPE_NAMES
+        assert _SHAPE_NAMES == set(SHAPE_MAP)
+
+    def test_guide_names_match_the_builder(self):
+        import re
+        from pathlib import Path
+        from sdpm.engine.builder.elements.shape import SHAPE_MAP
+        guide = Path(__file__).parents[1] / "sdpm/references/guides/slide-json-elements.md"
+        names = re.search(r'"shape": "(rectangle\|[^"]+)"', guide.read_text()).group(1)
+        assert set(names.split("|")) == set(SHAPE_MAP)
+
     def test_missing_position(self):
         diags = lint([{"elements": [{"type": "shape", "shape": "rectangle", "width": 100}]}])
         assert any("missing 'x'" in d["message"] for d in diags)
