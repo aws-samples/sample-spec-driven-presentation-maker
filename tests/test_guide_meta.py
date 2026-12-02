@@ -332,7 +332,7 @@ class TestTheWebUiMirrorsTheGrammar:
         import json
 
         rows = json.loads(self.CASES.read_text(encoding="utf-8"))["cases"]
-        assert len(rows) >= 33, "the shared table lost cases"
+        assert len(rows) >= 41, "the shared table lost cases"
         return rows
 
     def test_the_engine_agrees_with_every_case(self, cases) -> None:

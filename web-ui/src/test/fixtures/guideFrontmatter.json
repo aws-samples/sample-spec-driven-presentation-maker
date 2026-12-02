@@ -6,7 +6,10 @@
     "save time so the author can still fix it; the engine refuses the same guide when it is",
     "listed. Both must name the same category, or one of the two surfaces is lying.",
     "`category` is null for a valid guide. `{c*N}` in `text` expands to the character c",
-    "repeated N times, so an oversize case does not have to be written out."
+    "repeated N times, so an oversize case does not have to be written out.",
+    "The last block holds the places the two implementations have actually disagreed: how a",
+    "character is counted, where a line ends, and how many quotes are stripped. Each one was",
+    "a guide one side accepted and the other refused."
   ],
   "cases": [
     { "label": "a flow sequence", "text": "---\ndescription: d\ntags: [composer]\n---\n\nBody line.\n", "category": null },
@@ -47,6 +50,15 @@
     { "label": "a bad tag before an oversize body", "text": "---\ndescription: d\ntags: [review]\n---\n\n{x*24001}", "category": "tag-value" },
 
     { "label": "a body over the cap", "text": "---\ndescription: d\ntags: [composer]\n---\n\n{x*24001}", "category": "size" },
-    { "label": "multi-byte text under the cap in characters and over it in bytes", "text": "---\ndescription: d\ntags: [composer]\n---\n\n{あ*8000}", "category": "size" }
+    { "label": "multi-byte text under the cap in characters and over it in bytes", "text": "---\ndescription: d\ntags: [composer]\n---\n\n{あ*8000}", "category": "size" },
+
+    { "label": "a description of 400 astral characters, at the cap in characters", "text": "---\ndescription: {😀*400}\ntags: [composer]\n---\n\nBody.\n", "category": null },
+    { "label": "a description of 401 astral characters, one over", "text": "---\ndescription: {😀*401}\ntags: [composer]\n---\n\nBody.\n", "category": "description" },
+    { "label": "CR-only line endings", "text": "---\rdescription: d\rtags: [composer]\r---\r\rBody.\r", "category": null },
+    { "label": "a vertical tab ending the frontmatter line", "text": "---\u000bdescription: d\u000btags: [composer]\u000b---\u000b\u000bBody.\n", "category": null },
+    { "label": "NEL ending the frontmatter line", "text": "---\u0085description: d\u0085tags: [composer]\u0085---\u0085\u0085Body.\n", "category": null },
+    { "label": "a description of nothing but quotes", "text": "---\ndescription: \"\"\"\"\ntags: [composer]\n---\n\nBody.\n", "category": "description" },
+    { "label": "a tag wrapped in two quotes each side", "text": "---\ndescription: d\ntags: [\"\"composer\"\"]\n---\n\nBody.\n", "category": null },
+    { "label": "a block-sequence tag wrapped in two quotes each side", "text": "---\ndescription: d\ntags:\n  - \"\"composer\"\"\n---\n\nBody.\n", "category": null }
   ]
 }

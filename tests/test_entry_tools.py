@@ -683,10 +683,11 @@ class TestNothingIsCreatedBeforeTheGuideIsRead:
         monkeypatch.setattr("sdpm.entry.format_notes", raising)
         with pytest.raises(KeyError):
             tools.init_deck_workspace("left-behind", output_format="html")
-        # `init` writes straight into SDPM_OUTPUT_DIR as `<stamp>-<name>/`. An earlier version
-        # of this test looked for a `decks/` subdirectory, which is the remote surface's S3
-        # layout and never exists here — so the condition was `… if False else True` and the
-        # test passed with the ordering reverted. Assert the directory is still empty.
+        # `init` writes straight into the deck root — SDPM_DECK_ROOT here, which is what the
+        # fixture sets — as `<stamp>-<name>/`. An earlier version of this test looked for a
+        # `decks/` subdirectory, which is the remote surface's S3 layout and never exists
+        # here, so the condition was `… if False else True` and the test passed with the
+        # ordering reverted. Assert the directory is still empty.
         assert list(out_dir.iterdir()) == []
 
     def test_a_format_with_no_notes_never_resolves_a_guide(self, out_dir: Path,

@@ -75,6 +75,24 @@ describe("POST /api/guides/user", () => {
     expect(fs.readFileSync(path.join(dir, "plain.md"), "utf-8")).toBe(GUIDE)
   })
 
+  // GUIDE_NAME_MAX is 100 characters, as Python's `len` counts them. `.length` counts UTF-16
+  // units, so it halved the budget past the BMP and refused a name `is_guide_name` accepts.
+  //
+  // 60 emoji, not 100: the filename is what bounds the top of the band. 100 emoji is 403 bytes
+  // as `<name>.md` and no filesystem takes it, so a refusal there would prove nothing. 51 to
+  // 63 is where the two rules actually disagree about a name that can be written — 102 to 126
+  // UTF-16 units, still 100 characters or fewer, still inside 255 bytes.
+  it("measures the name in characters, not UTF-16 units", async () => {
+    expect((await post("\u{1F600}".repeat(60))).status).toBe(200)
+    expect(fs.existsSync(path.join(dir, `${"\u{1F600}".repeat(60)}.md`))).toBe(true)
+  })
+
+  it("still refuses a name past the character cap", async () => {
+    // ASCII, so the cap is the only thing that can refuse it.
+    expect((await post("a".repeat(100))).status).toBe(200)
+    expect((await post("a".repeat(101))).status).toBe(400)
+  })
+
   it("accepts a name a style route's regex would refuse", async () => {
     expect((await post("社内標準")).status).toBe(200)
     expect(fs.existsSync(path.join(dir, "社内標準.md"))).toBe(true)

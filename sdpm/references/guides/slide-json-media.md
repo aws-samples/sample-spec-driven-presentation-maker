@@ -65,21 +65,23 @@ code_to_slide(deck_id="{deck_dir}", code="<source>", name="code",
               language="python", x=480, y=100, width=500, height=200)
 ```
 
-Include in slide JSON:
+It writes the file and returns `include_path`. Put **that** on the slide, verbatim:
+
 ```json
 {
   "elements": [
-    {"type": "include", "src": "code.json"}
+    {"type": "include", "src": "includes/code.json"}
   ]
 }
 ```
 
-Options:
-- `-l` / `--language`: language name (python, typescript, go, java, yaml, json, etc. default: text)
-- `--font-size`: font size (default: 12)
-- `--theme`: dark/light (default: dark)
-- `--no-label`: hide language label
-- `--x`, `--y`, `--width`, `--height`: position and size (px)
+An `include`'s `src` is relative to the deck folder, so the bare file name names nothing and
+the code block is simply absent from the built slide. `slide-json-elements` has the `include`
+element itself.
+
+The call takes `language` (python, typescript, go, java, yaml, json, …; default python),
+`theme` (`dark` or `light`, default dark), and `x` / `y` / `width` / `height` in px. Nothing
+else: the font size and the language label are not adjustable here.
 
 Height includes the language label (22px). Code body height is `height - 22`.
 

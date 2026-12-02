@@ -34,6 +34,23 @@ const GUIDE_KEYS = ["description", "tags"]
 
 const FM_KEY = /^([A-Za-z_][A-Za-z0-9_-]*):(.*)$/
 
+/**
+ * Every boundary Python's `str.splitlines` breaks on, which is what the engine parses with.
+ *
+ * `/\r?\n/` left a CR-only file as one unsplit line, so a guide Python reads fine was refused
+ * as `frontmatter`. The exotic ones (VT, FF, the information separators, NEL, LS, PS) are here
+ * for the same reason the UTF-8 guard in `_guide_text` exists: a guides directory collects
+ * whatever a half-finished save or a foreign editor leaves in it, and the two sides have to
+ * agree about it or one of them lies to the author.
+ */
+const LINE_BOUNDARY = /\r\n|[\n\r\v\f\u001c\u001d\u001e\u0085\u2028\u2029]/
+
+/** Characters, as Python's `len` counts them — not UTF-16 units, which double an emoji. */
+export const codePoints = (value: string): number => [...value].length
+
+/** Leading and trailing quotes, all of them, as Python's `strip('"')` removes them. */
+const unquoteAll = (value: string): string => value.replace(/^"+|"+$/g, "")
+
 type Entries = Record<string, string | string[]>
 
 /**
@@ -42,7 +59,7 @@ type Entries = Record<string, string | string[]>
  * value. The body is not returned — only the engine reads a guide's text.
  */
 function parseFrontmatter(text: string): Entries | "frontmatter" {
-  const lines = text.split(/\r?\n/)
+  const lines = text.split(LINE_BOUNDARY)
   if (lines.length === 0 || lines[0].trim() !== "---") return "frontmatter"
   const close = lines.findIndex((line, i) => i > 0 && line.trim() === "---")
   if (close < 0) return "frontmatter"
@@ -53,7 +70,7 @@ function parseFrontmatter(text: string): Entries | "frontmatter" {
     if (!raw.trim()) continue
     if (raw.trimStart().startsWith("- ")) {
       if (sequence === null) return "frontmatter"
-      sequence.push(raw.trimStart().slice(2).trim().replace(/^"|"$/g, ""))
+      sequence.push(unquoteAll(raw.trimStart().slice(2).trim()))
       continue
     }
     // Indented and not a sequence item: a nested map or a folded scalar.
@@ -81,12 +98,13 @@ function parseTags(raw: string | string[]): string[] | null {
   if (Array.isArray(raw)) return raw
   if (raw.startsWith("[") && raw.endsWith("]")) {
     const inner = raw.slice(1, -1).trim()
-    return inner ? inner.split(",").map((item) => item.trim().replace(/^"|"$/g, "")) : []
+    return inner ? inner.split(",").map((item) => unquoteAll(item.trim())) : []
   }
   return null
 }
 
-const unquote = (value: string) => value.replace(/^"|"$/g, "").trim()
+/** `guide_meta`'s `description.strip('"').strip()` — quotes first, then whitespace. */
+const unquote = (value: string) => unquoteAll(value).trim()
 
 /**
  * The category under which this guide text is invalid, or `null` when it is valid.
@@ -103,7 +121,7 @@ export function guideProblem(text: string): string | null {
 
   const description = entries.description
   if (typeof description !== "string" || !unquote(description)) return "description"
-  if (unquote(description).length > GUIDE_DESCRIPTION_MAX) return "description"
+  if (codePoints(unquote(description)) > GUIDE_DESCRIPTION_MAX) return "description"
 
   const rawTags = entries.tags
   if (rawTags === undefined) return "tags"

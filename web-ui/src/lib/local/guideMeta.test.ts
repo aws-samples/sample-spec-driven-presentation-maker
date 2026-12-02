@@ -32,7 +32,7 @@ describe("guideProblem", () => {
   )
 
   it("runs the whole shared table, so a shrunken fixture is visible", () => {
-    expect(cases.cases.length).toBeGreaterThanOrEqual(33)
+    expect(cases.cases.length).toBeGreaterThanOrEqual(41)
   })
 })
 

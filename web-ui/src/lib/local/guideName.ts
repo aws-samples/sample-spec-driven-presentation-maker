@@ -17,7 +17,10 @@ export function isGuideName(name: unknown): name is string {
   return (
     typeof name === "string" &&
     name.length > 0 &&
-    name.length <= 100 &&
+    // Characters, as Python's `len` counts them. `.length` counts UTF-16 units, so it halved
+    // the budget for any name past the BMP and refused a 100-character Japanese or emoji name
+    // that `is_guide_name` accepts.
+    [...name].length <= 100 &&
     name.trim() === name &&
     !SEPARATORS.test(name) &&
     !DRIVE.test(name) &&

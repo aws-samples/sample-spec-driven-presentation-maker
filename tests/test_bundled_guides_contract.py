@@ -1173,3 +1173,44 @@ class TestHumanReviewChecklist:
 
     def test_every_reviewed_guide_is_a_bundled_guide(self) -> None:
         assert set(HUMAN_REVIEW) <= set(BUNDLED)
+
+
+class TestTheCodeBlockRecipeUsesThePathTheToolReturns:
+    """`slide-json-media` told the composer to write `"src": "code.json"`.
+
+    `code_to_slide` writes `includes/<name>.json` and returns that as `include_path`, and
+    upstream #715 then stated that an `include`'s `src` is relative to the deck folder — so the
+    bare file name names nothing and the code block was simply absent from the built slide,
+    with no error. The path is derived from the real call here rather than quoted, because a
+    guide and a tool agreeing in two places is how they came apart in the first place.
+    """
+
+    def test_the_guide_shows_the_path_the_call_hands_back(self, tmp_path) -> None:
+        from sdpm.tools import code_to_slide
+
+        result = code_to_slide(deck_id=str(tmp_path), code="x = 1\n", name="code")
+        assert "error" not in result, result
+        section = body("slide-json-media").split("## code blocks")[1].split("\n## ")[0]
+        assert f'"src": "{result["include_path"]}"' in section
+        assert (tmp_path / result["include_path"]).is_file()
+
+    def test_it_no_longer_spells_a_second_path(self) -> None:
+        section = body("slide-json-media").split("## code blocks")[1].split("\n## ")[0]
+        assert '"src": "code.json"' not in section
+        assert "relative to the deck folder" in section
+
+    def test_it_advertises_only_parameters_the_tool_takes(self) -> None:
+        import inspect
+
+        from sdpm.tools import code_to_slide
+
+        section = body("slide-json-media").split("## code blocks")[1].split("\n## ")[0]
+        taken = set(inspect.signature(code_to_slide).parameters)
+        for named in re.findall(r"`([a-z_]+)`", section):
+            if named in ("include_path", "include", "src", "dark", "light", "python",
+                         "typescript", "go", "java", "yaml", "json"):
+                continue
+            assert named in taken, named
+        # The CLI's own flags, which neither MCP surface exposes.
+        for flag in ("--font-size", "--no-label", "--font-family", "-l"):
+            assert flag not in section, flag
