@@ -71,9 +71,12 @@ Use `arch-group` type to draw official-style groups in one element.
 
 ### Predefined groupTypes
 
+The colours below are the group type's own, not yours to choose. `aws-cloud` is the one that
+follows the theme: the build draws it `#FFFFFF` on a dark slide and `#232F3E` on a light one.
+
 | groupType | Color | dash | Icon | Label position |
 |-----------|-------|------|------|----------------|
-| aws-cloud | #FFFFFF | - | top-left (AWS logo) | top-left |
+| aws-cloud | theme-aware | - | top-left (AWS logo) | top-left |
 | region | #00A4A6 | sysDash | top-left | top-left |
 | az | #00A4A6 | dash | none | center |
 | vpc | #8C4FFF | - | top-left | top-left |
@@ -112,11 +115,12 @@ Why a straddling icon needs a disc behind it, and how big, is in `aws-design`. T
 form of it:
 
 ```json
-{"type": "shape", "shape": "oval", "x": 1063, "y": 283, "width": 66, "height": 66, "fill": "#000000", "line": "none"},
-{"type": "image", "src": "icons:Res_Amazon-VPC_Internet-Gateway_48", "x": 1060, "y": 280, "width": 72, "height": 72}
+{"type": "shape", "shape": "oval", "x": "[centred on the icon]", "y": "[centred on the icon]",
+ "width": "[disc size]", "height": "[disc size]", "fill": "[slide background]", "line": "none"},
+{"type": "image", "src": "icons:Res_Amazon-VPC_Internet-Gateway_48",
+ "x": 1060, "y": 280, "width": "[icon size]", "height": "[icon size]"}
 ```
 
-- The size relationship and the fill are `aws-design`'s; the values above are one instance of them
 - Draw order is this format's: the oval must come earlier in the JSON than the image, because
   earlier is drawn below
 
@@ -146,18 +150,9 @@ icon's edge and `x2`/`y2` on the target's.
 Branch offsets come from `visual-forms`' symmetry rule and its scale row; in coordinates that
 is `icon center Y ∓ branch offset`.
 
-**⚠️ Avoiding label overlap**:
-When using `labelPosition: "bottom"`, a label is placed below the icon.
-Set branching arrow start Y to avoid the label area.
-
-```
-Icon bottom = icon Y + icon size
-Label area = icon bottom to icon bottom + ~30px
-```
-
-**Recommended patterns**:
-1. **No label (labelPosition: "none")**: arrows can start freely from icon center
-2. **With label (labelPosition: "bottom")**: horizontal arrows start from icon center Y (above the label)
+The field fact this format adds, for the label clearance `visual-forms` asks you to keep:
+`labelPosition: "bottom"` renders the icon's label in a band starting at `icon Y + icon size`,
+so that band is what a downward branch has to clear. `labelPosition: "none"` leaves no band.
 
 ### Elbow arrows
 ```json
@@ -212,9 +207,11 @@ clearance that guide gives, `align: "center"`, spanning the connector's x range.
 
 ## Color Design (dark theme)
 
+The AWS Cloud boundary is `aws-design`'s, and the `arch-group` types bring their own colours.
+What is left to set by hand on a dark slide:
+
 | Usage | Color |
 |-------|-------|
-| AWS Cloud boundary | #FFFFFF |
 | Sub-group boundary | #5A6B7D |
 | Sub-group background | #1A242F |
 | Text (secondary) | #8FA7C4 |
@@ -228,7 +225,6 @@ The four rules every drawn form is judged against are in `visual-forms`, and the
 logo conventions in `aws-design`. What this format adds to them:
 
 - [ ] Icon size matches the node count's row in `visual-forms`
-- [ ] Branching arrows clear the icon labels (`labelPosition: "bottom"` puts one below)
 - [ ] Draw order puts a background disc before the icon it sits under
 - [ ] Group `groupType` colours match the services they contain
 

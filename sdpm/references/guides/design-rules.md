@@ -1,6 +1,6 @@
 ---
 description: "Read while composing or revising a slide's visual treatment — choosing theme-compatible colours, a readable type hierarchy, effects, gradients, whitespace, table treatment and vertical balance, with the contrast ratios and minimum sizes"
-tags: [composer]
+tags: [composer, style]
 ---
 
 # Design Rules

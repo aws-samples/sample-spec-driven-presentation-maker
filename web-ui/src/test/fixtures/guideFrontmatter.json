@@ -1,0 +1,52 @@
+{
+  "note": [
+    "The guide frontmatter grammar, as one table both implementations are run against:",
+    "sdpm.knowledge.reference.guide_meta (tests/test_guide_meta.py) and the web UI's",
+    "guideProblem (web-ui/src/lib/local/guideMeta.test.ts). The web UI refuses a guide at",
+    "save time so the author can still fix it; the engine refuses the same guide when it is",
+    "listed. Both must name the same category, or one of the two surfaces is lying.",
+    "`category` is null for a valid guide. `{c*N}` in `text` expands to the character c",
+    "repeated N times, so an oversize case does not have to be written out."
+  ],
+  "cases": [
+    { "label": "a flow sequence", "text": "---\ndescription: d\ntags: [composer]\n---\n\nBody line.\n", "category": null },
+    { "label": "a block sequence", "text": "---\ndescription: d\ntags:\n  - composer\n  - style\n---\n\nBody line.\n", "category": null },
+    { "label": "an unindented block sequence", "text": "---\ndescription: d\ntags:\n- composer\n---\n\nBody line.\n", "category": null },
+    { "label": "a quoted description", "text": "---\ndescription: \"Read when d\"\ntags: [composer]\n---\n\nBody line.\n", "category": null },
+    { "label": "a blank line inside the frontmatter", "text": "---\ndescription: d\n\ntags: [composer]\n---\n\nBody line.\n", "category": null },
+    { "label": "every tag in the vocabulary", "text": "---\ndescription: d\ntags: [orchestrator, composer, composer-pptx, composer-html, style, translate, management]\n---\n\nBody line.\n", "category": null },
+    { "label": "a description at the cap", "text": "---\ndescription: {d*400}\ntags: [composer]\n---\n\nBody line.\n", "category": null },
+    { "label": "text at the cap", "text": "---\ndescription: d\ntags: [composer]\n---\n\n{x*23959}", "category": null },
+
+    { "label": "no frontmatter at all", "text": "# No frontmatter\n", "category": "frontmatter" },
+    { "label": "an unterminated block", "text": "---\ndescription: d\ntags: [composer]\n", "category": "frontmatter" },
+    { "label": "a comment line", "text": "---\n# a comment\ndescription: d\ntags: [composer]\n---\n\nBody line.\n", "category": "frontmatter" },
+    { "label": "a duplicate key", "text": "---\ndescription: a\ndescription: b\ntags: [composer]\n---\n\nBody line.\n", "category": "frontmatter" },
+    { "label": "a nested mapping", "text": "---\ndescription: d\ntags: [composer]\nmeta:\n  nested: 1\n---\n\nBody line.\n", "category": "frontmatter" },
+    { "label": "a multiline scalar", "text": "---\ndescription: |\n  two\n  lines\ntags: [composer]\n---\n\nBody line.\n", "category": "frontmatter" },
+    { "label": "a null value on description", "text": "---\ndescription:\ntags: [composer]\n---\n\nBody line.\n", "category": "frontmatter" },
+    { "label": "a sequence item before any key", "text": "---\n- composer\ndescription: d\n---\n\nBody line.\n", "category": "frontmatter" },
+    { "label": "a sequence item under the wrong key", "text": "---\ndescription: d\ntags: [composer]\n- extra\n---\n\nBody line.\n", "category": "frontmatter" },
+
+    { "label": "an unknown key", "text": "---\ndescription: d\ntags: [composer]\ncategory: guide\n---\n\nBody line.\n", "category": "unknown-key" },
+    { "label": "always, which is no longer a key", "text": "---\ndescription: d\ntags: [composer]\nalways: yes\n---\n\nBody line.\n", "category": "unknown-key" },
+    { "label": "an unknown key before a later failure", "text": "---\ndescription: d\ntags: [nope]\nname: x\n---\n\nBody line.\n", "category": "unknown-key" },
+
+    { "label": "no description", "text": "---\ntags: [composer]\n---\n\nBody line.\n", "category": "description" },
+    { "label": "an empty description", "text": "---\ndescription: \"\"\ntags: [composer]\n---\n\nBody line.\n", "category": "description" },
+    { "label": "a description one over the cap", "text": "---\ndescription: {d*401}\ntags: [composer]\n---\n\nBody line.\n", "category": "description" },
+
+    { "label": "no tags", "text": "---\ndescription: d\n---\n\nBody line.\n", "category": "tags" },
+    { "label": "an empty flow sequence", "text": "---\ndescription: d\ntags: []\n---\n\nBody line.\n", "category": "tags" },
+    { "label": "an empty block sequence", "text": "---\ndescription: d\ntags:\n---\n\nBody line.\n", "category": "tags" },
+    { "label": "a scalar where a sequence belongs", "text": "---\ndescription: d\ntags: composer\n---\n\nBody line.\n", "category": "tags" },
+    { "label": "an unterminated flow sequence", "text": "---\ndescription: d\ntags: [composer\n---\n\nBody line.\n", "category": "tags" },
+
+    { "label": "a tag outside the vocabulary", "text": "---\ndescription: d\ntags: [review]\n---\n\nBody line.\n", "category": "tag-value" },
+    { "label": "an empty item in the sequence", "text": "---\ndescription: d\ntags: [composer, ]\n---\n\nBody line.\n", "category": "tag-value" },
+    { "label": "a bad tag before an oversize body", "text": "---\ndescription: d\ntags: [review]\n---\n\n{x*24001}", "category": "tag-value" },
+
+    { "label": "a body over the cap", "text": "---\ndescription: d\ntags: [composer]\n---\n\n{x*24001}", "category": "size" },
+    { "label": "multi-byte text under the cap in characters and over it in bytes", "text": "---\ndescription: d\ntags: [composer]\n---\n\n{あ*8000}", "category": "size" }
+  ]
+}

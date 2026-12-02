@@ -303,3 +303,76 @@ class TestTheWebUiMirrorsTheReservedList:
         routes = Path(__file__).parents[1] / "web-ui" / "src" / "app" / "api" / "guides" / "user"
         for route in (routes / "route.ts", routes / "[name]" / "route.ts"):
             assert "isReservedGuideName" in route.read_text(encoding="utf-8"), route.name
+
+
+class TestTheWebUiMirrorsTheGrammar:
+    """The local Web UI's save route refuses a guide the engine would refuse, naming the
+    same category.
+
+    Before this, the route checked only that the text started with ``---``, so a guide with
+    ``tags: [review]`` — a tag no role reads — was written and answered 200. The author heard
+    nothing; the guide appeared in no hand-over, and the only report of why was in a listing
+    they had no reason to open. The route cannot import Python, so it carries a mirror of the
+    grammar, and these tests are what keeps the two from drifting: both are run over one
+    table of cases, and the vocabulary and caps it refuses against are compared value by
+    value.
+    """
+
+    WEB_UI = Path(__file__).parents[1] / "web-ui"
+    LIB = WEB_UI / "src" / "lib" / "local" / "guideMeta.ts"
+    CASES = WEB_UI / "src" / "test" / "fixtures" / "guideFrontmatter.json"
+
+    @staticmethod
+    def _expand(text: str) -> str:
+        """``{c*N}`` -> the character c, N times. The fixture's own convention."""
+        return re.sub(r"\{(.)\*(\d+)\}", lambda m: m.group(1) * int(m.group(2)), text)
+
+    @pytest.fixture
+    def cases(self) -> list[dict]:
+        import json
+
+        rows = json.loads(self.CASES.read_text(encoding="utf-8"))["cases"]
+        assert len(rows) >= 33, "the shared table lost cases"
+        return rows
+
+    def test_the_engine_agrees_with_every_case(self, cases) -> None:
+        # The same table web-ui/src/lib/local/guideMeta.test.ts runs guideProblem over. A
+        # disagreement means one of the two surfaces is lying to an author.
+        verdicts = {}
+        for row in cases:
+            meta = guide_meta("x", self._expand(row["text"]))
+            verdicts[row["label"]] = meta.get("category")
+        assert verdicts == {row["label"]: row["category"] for row in cases}
+
+    def test_the_table_covers_every_category_the_engine_can_report(self, cases) -> None:
+        # `name` is not here: the route checks the name separately, before the text.
+        covered = {row["category"] for row in cases}
+        assert covered == {None, "frontmatter", "unknown-key", "description", "tags",
+                           "tag-value", "size"}
+
+    def test_the_vocabulary_and_the_caps_are_the_same_values(self) -> None:
+        from sdpm.knowledge.reference import GUIDE_DESCRIPTION_MAX
+
+        text = self.LIB.read_text(encoding="utf-8")
+        tags = text.split("export const GUIDE_TAGS = [")[1].split("]")[0]
+        assert tuple(re.findall(r'"([^"]+)"', tags)) == TAGS
+
+        def number(name: str) -> int:
+            line = text.split(f"export const {name} = ")[1].split("\n")[0]
+            return int(line.rstrip().rstrip(",").replace("_", ""))
+
+        assert number("GUIDE_DESCRIPTION_MAX") == GUIDE_DESCRIPTION_MAX
+        assert number("GUIDE_MAX_BYTES") == GUIDE_MAX_BYTES
+
+    def test_the_keys_are_the_same_two(self) -> None:
+        from sdpm.knowledge.reference import _GUIDE_KEYS
+
+        block = self.LIB.read_text(encoding="utf-8").split("const GUIDE_KEYS = [")[1].split("]")[0]
+        assert tuple(re.findall(r'"([^"]+)"', block)) == _GUIDE_KEYS
+
+    def test_the_save_route_consults_it(self) -> None:
+        route = self.WEB_UI / "src" / "app" / "api" / "guides" / "user" / "route.ts"
+        text = route.read_text(encoding="utf-8")
+        assert "guideProblem(text)" in text
+        # The check the route used to carry on its own, which passed `tags: [review]`.
+        assert 'text.startsWith("---")' not in text

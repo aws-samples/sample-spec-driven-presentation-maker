@@ -29,9 +29,11 @@ labels and notes follow it.
 ## What SDPM needs you to know
 
 **Read first: `read_guides(["slide-json-spec", "verify"])`.**
-Before your first slide. Those two are what this role cannot work without.
-`list_guides("composer")` shows everything else, the user's own guides in their own block
-first — read any whose description says it applies to the deck you are writing.
+Before your first slide. Those two are what this role cannot work without. Everything else you
+can see is the `listing` this call returned, the user's own guides in their own block first —
+read any whose description says it applies to the deck you are writing. `list_guides` takes one
+tag, and this mode has two (`composer` and `composer-pptx`), so no single call reproduces that
+listing: to rebuild it, ask for both and put them together.
 
 **Where a guide of the user's own disagrees with a bundled one about wording, structure or
 look, follow theirs.** That is what a guide of their own is for. It does not override the
@@ -41,7 +43,7 @@ those are not preferences, and no guide makes an invalid slide valid.
 - `slide-json-spec` is the core of the slide format. Its **Elements** part names the guides
   with each element type's fields, the effects and the visual-form recipes: read the ones
   your slides use. `read_guides(["slide-json-spec"])` brings the core back if it has left
-  your context, and `list_guides("composer")` shows what else exists.
+  your context; what else exists is in this call's `listing`.
 - `specs/art-direction.html` is the style — a short deck built in the style, about the style.
   Design = style expressed in the spec's JSON: its `Frame:` comments say what repeats on every
   slide, its `Component:` comments the parts slides are built from (by role), its `Pattern:`
@@ -78,7 +80,7 @@ those are not preferences, and no guide makes an invalid slide valid.
 - Page numbers and footers are the template's: never draw them as elements.
 - Font sizes and colors come from the `:root` tokens of `specs/art-direction.html`. Off-token
   font sizes only warn at build time and off-token colors are not checked at all, so keep to
-  the tokens yourself. No emoji in slide text — the build keeps the character, but the host that renders your preview may have no emoji face, so it is a blank box in the image you check against.
+  the tokens yourself. No emoji in slide text unless the style says otherwise — the build keeps the character, but the host that renders your preview may have no emoji face, so it is a blank box in the image you check against.
 - After writing a slide, build and measure it and look at the preview; fix overflow and
   overlap before moving to the next slug. Text overflow is only visible through measurement.
 

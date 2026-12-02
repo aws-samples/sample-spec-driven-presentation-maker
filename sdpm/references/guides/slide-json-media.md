@@ -1,6 +1,6 @@
 ---
 description: "Read when a slide-JSON slide uses an image treatment, a QR code, a code block, a native chart or video — and for the chart element and the fields every chart type shares, which are here rather than in the per-type guides. It locates the freeform element; the path contract itself is in freeform"
-tags: [composer-pptx]
+tags: [composer-pptx, translate]
 ---
 
 # Slide JSON Media

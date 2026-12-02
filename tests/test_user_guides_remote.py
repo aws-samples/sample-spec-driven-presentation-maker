@@ -155,7 +155,7 @@ class TestTheProductionBuildersLabelTheirGroups:
         """
         source = (Path(__file__).parents[1] / path).read_text(encoding="utf-8")
         body = source.split(f"def {func}(")[1].split("\ndef ")[0]
-        # Every (label, expression) pair the builder passes to build_collection.
+        # Every (label, expression) pair the builder passes to build_collection, in order.
         pairs = re.findall(r'\(\s*"(user|builtin)"\s*,\s*([^\n]+)', body)
         conditional = re.findall(r'"(user|builtin)" if ([^\n]+?) else "(user|builtin)"', body)
         assert pairs or conditional, f"{path}:{func} passes no labelled group"
@@ -168,6 +168,42 @@ class TestTheProductionBuildersLabelTheirGroups:
             assert {label, other} == set(GUIDE_SOURCES), (label, other)
         assert {label for label, _ in pairs} | {a for a, _, b in conditional} | {
             b for _, _, b in conditional} <= set(GUIDE_SOURCES)
+        # And in that order. `build_collection` is first-wins, so two correctly labelled
+        # groups passed the other way round silently disable user overrides — the feature
+        # itself. Demonstrated: swapping them kept every assertion above true and the whole
+        # suite green.
+        if pairs:
+            assert [label for label, _ in pairs] == ["user", "builtin"], \
+                f"{path}:{func} passes its groups in the order {[l for l, _ in pairs]}"
+
+    def test_the_users_guide_wins_through_the_real_remote_builder(self) -> None:
+        """The behaviour the labels and their order exist to produce, end to end.
+
+        Asserted through `servers/remote/server.py::_guide_collection` itself rather than a
+        reconstruction of it, because the ordering mutation that disabled user overrides was
+        invisible to every structural assertion in this class.
+        """
+        import importlib.util
+        import sys
+        from types import SimpleNamespace
+
+        root = Path(__file__).parents[1]
+        spec = importlib.util.spec_from_file_location(
+            "_remote_for_builder_test", root / "servers" / "remote" / "server.py")
+        if spec is None or spec.loader is None:
+            pytest.skip("the remote server module cannot be loaded here")
+        sys.path[:0] = [str(root / "servers" / "remote"), str(root / "shared"), str(root)]
+        try:
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        except Exception as exc:  # the remote surface pulls in the agent runtime
+            pytest.skip(f"the remote server module cannot be imported here: {exc}")
+
+        s3 = FakeS3({PPTX: {"user-guides/u1/grid.md": guide_md("grid", body="Mine.\n")}})
+        module._storage = SimpleNamespace(_s3=s3, pptx_bucket=PPTX)
+        collection = module._guide_collection("u1")
+        assert collection["valid"]["grid"]["source"] == "user"
+        assert collection["valid"]["grid"]["body"] == "Mine.\n"
 
     @pytest.mark.parametrize("name", RESERVED_GUIDES)
     def test_the_bundled_group_keeps_the_reserved_names_readable(self, name: str) -> None:

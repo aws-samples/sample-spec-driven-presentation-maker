@@ -28,9 +28,11 @@ from the brief and its sources.
 Before your first slide. Those two are what this role cannot work without: `slide-html-spec` is the
 slide format and what a slide can use, and `verify` is what every slide owes whatever the style
 says. The `slide-html-scripts` guide says how a slide script runs.
-`read_guides(["slide-html-spec"])` brings the format back if it has left your context, and
-`list_guides("composer-html")` shows everything else, the user's own guides in their own block
-first — read any whose description says it applies to the deck you are writing.
+`read_guides(["slide-html-spec"])` brings the format back if it has left your context.
+Everything else you can see is the `listing` this call returned, the user's own guides in their
+own block first — read any whose description says it applies to the deck you are writing.
+`list_guides` takes one tag, and this mode has two (`composer` and `composer-html`), so no
+single call reproduces that listing: to rebuild it, ask for both and put them together.
 
 **Where a guide of the user's own disagrees with a bundled one about wording, structure or
 look, follow theirs.** That is what a guide of their own is for. It does not override the
@@ -60,7 +62,7 @@ those are not preferences, and no guide makes an invalid slide valid.
   style: its `Frame:` comments say what repeats on every slide, its `Component:` comments the
   parts slides are built from, its `Pattern:` slides how it builds each slide type and which
   regions that divides into. Match its density and its look; its patterns show how it draws,
-  and a slide may show more than they do. Slide text is words, without emoji. Read the parts
+  and a slide may show more than they do. Slide text is words, without emoji unless the style says otherwise. Read the parts
   your slides use (the `:root` tokens, the rules, the frames, and the components and patterns
   that fit your slides' `visual`) and more whenever a slide calls for it: each line of
   `art_direction_toc.toc` is a line range of the file (1-based, inclusive) with its comments,

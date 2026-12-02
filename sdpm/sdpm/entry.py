@@ -30,7 +30,9 @@ from typing import Any
 from sdpm.config import REFERENCES_DIR
 
 _WORKFLOWS_DIR = REFERENCES_DIR / "workflows"
-_GUIDES_DIR = REFERENCES_DIR / "guides"
+# No module-level guides directory on purpose: every guide body goes through the collection
+# (`guide_collection` → `guides_by_name`), which is what applies the frontmatter contract, the
+# size cap, the reservation and the user's own guides. A path here invites a second reader.
 
 _DEFAULT_BASE_STYLE = "typographic"  # smallest bundled style that follows the full skeleton
 
@@ -147,8 +149,11 @@ def preload_references() -> None:
         _guide_cache = {}
     for role in ("orchestrator", "composer", "composer-html", "style", "translate"):
         _workflow(role)
-    for guide in _FORMAT_NOTES.values():
-        _read_reference(_GUIDES_DIR, guide)
+    # Only the entries, never a guide body through ``_read_reference``. That generic reader
+    # skips the frontmatter check, the size cap, the source label, the reservation and the
+    # user's own guides, so warming one here put a body in the process that no guide surface
+    # would have returned. Nothing read it once ``format_notes`` stopped falling back to the
+    # bundled file, which made it a bypass holding dead bytes.
     from sdpm.knowledge.reference import BUNDLED_GUIDES_DIR
 
     _guide_entries(BUNDLED_GUIDES_DIR)

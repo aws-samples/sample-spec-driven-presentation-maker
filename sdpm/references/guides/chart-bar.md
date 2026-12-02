@@ -1,6 +1,6 @@
 ---
 description: "Read when a slide-JSON slide carries a bar, column, horizontal or stacked bar chart — gapWidth and overlap, axis control and worked examples. Which chart the data calls for is in chart-choice; the style fields every type shares are in slide-json-media"
-tags: [composer-pptx]
+tags: [composer-pptx, translate]
 ---
 
 Fields for `chartType: "bar"` — vertical, horizontal and stacked. Whether a bar chart is what

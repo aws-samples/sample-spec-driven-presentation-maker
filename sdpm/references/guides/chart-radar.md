@@ -1,6 +1,6 @@
 ---
 description: "Read when a slide-JSON slide carries a radar chart — lineWidth, markerSize, setting the rings with valueAxis, and worked examples. Which chart the data calls for, and its spoke and series limits, are in chart-choice; the shared style fields are in slide-json-media"
-tags: [composer-pptx]
+tags: [composer-pptx, translate]
 ---
 
 Fields for `chartType: "radar"`. Whether a radar chart is what the data calls for, and how to

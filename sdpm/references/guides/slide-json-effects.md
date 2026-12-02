@@ -1,6 +1,6 @@
 ---
 description: "Slide JSON effects — shadow, glow, softEdge, reflection, bevel and rotation3d on shapes, textboxes and images"
-tags: [composer-pptx]
+tags: [composer-pptx, translate]
 ---
 
 # Slide JSON Effects

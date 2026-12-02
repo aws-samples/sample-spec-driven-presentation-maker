@@ -1,6 +1,6 @@
 ---
-description: "Read when a slide-JSON slide carries a pie or donut chart — number format, the donut hole and worked examples. Which chart the data calls for, and the six-category limit, are in chart-choice; the style fields every type shares are in slide-json-media"
-tags: [composer-pptx]
+description: "Read when a slide-JSON slide carries a pie or donut chart — its numberFormat and holeSize fields and worked examples. Which chart the data calls for, the six-category limit and what belongs in a donut hole are in chart-choice; the style fields every type shares are in slide-json-media"
+tags: [composer-pptx, translate]
 ---
 
 Fields for `chartType: "pie"` and `"donut"`. Whether a pie is what the data calls for, and how
@@ -77,7 +77,7 @@ type and are in `slide-json-media`.
 }
 ```
 
-## JSON: Donut (center area can hold a total or label)
+## JSON: Donut, with holeSize
 
 ```json
 {

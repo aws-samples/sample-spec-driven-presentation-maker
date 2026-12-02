@@ -72,8 +72,12 @@ def init_deck_workspace(
     from sdpm.api import init
     from sdpm.entry import format_notes
 
-    result = init(name=name, output_format=output_format)
+    # Resolved before anything is created. The notes are a guide body, so reading them can
+    # fail on a guide of the user's own, and a failure after `init` leaves a complete empty
+    # deck behind that a retry would duplicate. Measured: a guide whose body ends in a byte
+    # that is not UTF-8 left `decks/<stamp>-<name>/` on disk and still reported the error.
     notes = format_notes(output_format)
+    result = init(name=name, output_format=output_format)
     if notes:
         result["format_notes"] = notes
     return result

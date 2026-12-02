@@ -208,7 +208,11 @@ Each element type's fields are in a guide that `read_guides` returns:
   (`code_to_slide`), `chart`, `freeform`, `video`
 - `slide-json-effects` — shadow, glow, soft edge, reflection, bevel and 3D rotation on shapes,
   textboxes and images
-- `visual-forms` — when to draw a form, icon use and sizes, and the geometry of flow, cycle,
-  hub, hierarchy, matrix, timeline, progress and the other forms
 - `table`, `chart-bar` / `chart-line` / `chart-pie` / `chart-radar` / `chart-area`, `freeform` — the full references of those
   elements
+
+What to draw out of those elements is a separate question, and not every reader of this guide
+gets to decide it: `visual-forms` holds when a form is worth drawing, icon use and sizes, and
+the geometry of flow, cycle, hub, hierarchy, matrix, timeline, progress and the rest. A
+composer is handed it. A translator is not — a translation repairs the fields above and
+changes no visual treatment.

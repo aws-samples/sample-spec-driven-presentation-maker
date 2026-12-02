@@ -433,6 +433,14 @@ def cmd_init(args):
     from sdpm.api import init
     from sdpm.entry import format_notes
     output_format = getattr(args, 'output_format', None) or "pptx"
+    # Before init, for the reason the tool has: reading the notes is reading a guide, which a
+    # guide of the user's own can break, and failing after init leaves a deck behind — here
+    # with its paths already printed.
+    try:
+        notes = format_notes(output_format)
+    except Exception as e:
+        print(f"Error: cannot read the format notes: {e}", file=sys.stderr)
+        sys.exit(1)
     try:
         result = init(
             name=args.name or "",
@@ -447,8 +455,8 @@ def cmd_init(args):
     for f in result["workspace"]:
         if f.startswith("specs/"):
             print(f"specs:       {Path(result['output_dir']) / f}")
-    # Same notes the init_deck_workspace tool returns as format_notes (HTML only).
-    notes = format_notes(output_format)
+    # Same notes the init_deck_workspace tool returns as format_notes (HTML only), read
+    # above so a guide that cannot be read is reported before a deck exists.
     if notes:
         print("\nformat_notes:\n")
         print(notes)

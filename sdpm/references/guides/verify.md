@@ -37,6 +37,17 @@ below applies **only when the slide is using that element to encode the thing be
 Where the content encodes none of these, the shape is free: a drawing that is there to be
 looked at is a legitimate choice, and the style decides how far to take it.
 
+## What a person who cannot see it is told
+
+Every image, icon, chart, table and video that carries meaning needs a short sentence stating
+the message it shows — not what it is a picture of. Anything purely visual is marked decorative
+instead, so it is skipped rather than read out as noise. Both halves are claims about the
+slide, so both can be false: a decorative mark on a chart hides the chart's point, and a
+description of a diagram that names its shapes without its message says nothing.
+
+The fields are the format's: `alt` and `decorative` in slide JSON (`slide-json-elements`), and
+`alt` with the accessible-name and decorative markup rules in `slide-html-spec`.
+
 ## Whether the text is true
 
 The deck is read as a claim about the world, and the audience cannot check it. Nothing on

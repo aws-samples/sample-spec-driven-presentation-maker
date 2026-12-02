@@ -1,6 +1,6 @@
 ---
 description: "Slide JSON elements — fields of textbox, shape, line, image, include and group, alt text, text sizing, labeled shapes, and slide override (inheritance)"
-tags: [composer-pptx]
+tags: [composer-pptx, translate]
 ---
 
 # Slide JSON Elements
@@ -147,10 +147,12 @@ upright centred `textbox` over it, inset slightly from the shape's box.
 
 ## alt and decorative (any element)
 
+What owes an accessible name, and what counts as decorative, is in `verify` — it is the same
+in either deck format. The fields that carry it here:
+
 - `alt`: alt text — what a screen reader says for the element and what PowerPoint's
-  Accessibility Checker looks for. Give every image, icon, chart, table and video that carries
-  meaning a short sentence stating the message it shows.
-  On an image with a `label`, it describes the picture; the label stays its own text
+  Accessibility Checker looks for. On an image with a `label`, it describes the picture; the
+  label stays its own text
 - `decorative`: `true` for an element that is purely visual; screen
   readers skip it and the checker accepts it without alt text
 - On a `group`, set them on the children (a group is expanded into its children)

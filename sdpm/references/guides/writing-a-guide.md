@@ -134,11 +134,11 @@ grows, whatever you have replaced.
 
 **Four names are reserved** — `deck-json-spec`, `slide-html-spec`, `slide-json-spec` and
 `verify`. A guide of yours taking one is reported invalid and the bundled body is what the
-role reads. These are the two things the role documents say your guide does not override: the
-format the build enforces, and the checks. Freezing either would not change a preference, it
-would make a later correction stop arriving for the one document where arriving is the whole
-point. Everything a style decides is a preference and stays replaceable, `story-line` and the
-rest of the mandatory reading included.
+role reads. They are the exceptions your role document already names — read the precedence
+paragraph there for what wins; this is only where the line is drawn in the collection.
+Freezing one of these would not change a preference, it would make a later correction stop
+arriving for the one document where arriving is the whole point. Everything else stays
+replaceable, `story-line` and the rest of the mandatory reading included.
 
 ## Naming a guide, and its one line
 

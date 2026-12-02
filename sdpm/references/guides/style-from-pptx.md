@@ -1,6 +1,6 @@
 ---
 description: "Read when a style must be derived from an existing PPTX — how to read the source's real tokens from its theme XML, its rendered slides and their pixel frequencies, and which of the three a given token may come from"
-tags: [style, orchestrator]
+tags: [style, orchestrator, translate]
 ---
 
 # A style from a PPTX
@@ -32,13 +32,24 @@ Inside an import the source is the immutable bundle's template, so the path is
 
 It returns:
 
-- `theme_colors` — the canonical 12 slots (`lt1`, `dk1`, `accent1`-`accent6`, `hlink`,
-  `folHlink`). The primary source for every `--color-*` token. Read every accent: the names
-  map to whatever the source intends, and `themeHints.accentColors` stops at three.
-- `fonts.latin` / `fonts.eastAsian` / `fonts.complex` — carry them through verbatim. No
-  system-font substitution unless the source itself uses one.
-- `layouts[]` — placeholder positions per layout: where the title sits, where body content
-  starts, how wide it runs.
+- `theme_colors` — up to ten resolved hex values, named `text`, `background`, `text2`,
+  `background2` and `accent1`-`accent6`. The engine has already applied the master's colour
+  map, so `background` is already the colour the source's master puts behind its slides and
+  `text` the one it puts on top — whichever theme slots those turn out to be, and whether the
+  deck is light or dark. This is the primary source for every `--color-*` token. Read every
+  accent: the names map to whatever the source intends, and `themeHints.accentColors` stops at
+  three.
+- `fonts.halfwidth` / `fonts.fullwidth` — the theme's minor font, Latin and East Asian. Carry
+  them through verbatim; no system-font substitution unless the source itself uses one. Either
+  can come back empty, and no third (complex-script) family is reported.
+- `slide_size` — `width`, `height` and `ptPerPx`. Every `NNpt` token derives through that
+  factor.
+- `layouts[]` — the layout *names*, each with its author's notes where the source carries
+  any. Placeholder boxes are not in it. Ask for them one layout at a time with
+  `analyze_template(template=…, layout="<name>")`, which adds `layout_detail.placeholders`:
+  `idx`, `x`, `y`, `width`, `height`, a `description`, and `fontSize` where the layout sets
+  one. `layout=` is on the local tool only — the cloud's `analyze_template` does not take it,
+  so a cloud derivation reads margins and type sizes from Lens A instead.
 
 **Lens A — the rendered slides, looked at.** What the deck *does*, and what each thing is for.
 Lens C can tell you a hex is on 8% of the pixels; only looking tells you that it is a section
@@ -46,16 +57,16 @@ divider, or that the box has a soft shadow and a 12px radius. Needs rendered sli
 an import it comes after the build; for a reference deck the user has not imported, import it
 first or ask them for images.
 
-```
-get_preview(deck_id, slugs=["slide-001", "slide-003", "slide-005",
-                            "<a section-header slug>",
-                            "<a content slug with cards / lists>"],
-            quality="high")
-```
-
 Pick 4-6 slugs spanning the deck's variety: cover, a section header, a typical content slide,
-one with a chart or table, the closing slide. `quality="high"` (1280px) earns its tokens here,
-because line weights, corner radii and shadow softness are invisible at low quality.
+one with a chart or table, the closing slide. How you get their PNGs differs by surface,
+because only the cloud has a preview tool:
+
+- **Cloud** — `get_preview(deck_id, slugs=["slide-001", "slide-003", "<a section-header
+  slug>", "<a content slug with cards / lists>"], quality="high")`. Ask for `high` (1280px):
+  line weights, corner radii and shadow softness are invisible at `low`.
+- **Local** — there is no `get_preview`. The PNGs are a by-product of the build, already at
+  1280px: pass the same slugs as `run_python(…, measure_slides=[…])`, and the result lists the
+  absolute paths it wrote under `preview_files`. Open those.
 
 Write down, per slide:
 
@@ -66,41 +77,36 @@ Write down, per slide:
   coloured), corner radii (sharp, rounded, pill), divider lines (1px, thicker, coloured), card
   backgrounds (filled, bordered, shadowed), bullet markers (round, square, arrow).
 - **Layout grid** — left and right margin, title position, where body content starts, vertical
-  rhythm. Cross-check against Lens B's `layouts[]`.
+  rhythm. Cross-check against Lens B's `layout_detail.placeholders` for the layout the slide
+  uses.
 - **Typography hierarchy** — cover title against slide title against body: relative size,
   weight, italics, how much the font pair contrasts.
 
 These are the only source for `--radius-*`, `--shadow-*`, `--border-*` and the decoration
 tokens. Neither of the other lenses can produce them.
 
-**Lens C — pixel frequency, through PIL.** What the deck actually *spends its surface on*.
-Lens B says what is defined; a deck can define six accents and use one. Run it over the same
-rendered PNGs Lens A looked at:
+**Lens C — pixel frequency, through `analyze_template`'s `color_usage`.** What the deck
+actually *spends its surface on*. Lens B says what is defined; a deck can define six accents
+and use one.
 
-```python
-from collections import Counter
-from PIL import Image
-import os
+No code of your own: the Lens B call already carries it. `color_usage` is up to 20
+`{"color": "#RRGGBB", "percentage": n.n}` rows, descending, over the source's own rendered
+slides, and it drops everything under 0.2%.
 
-preview_files = sorted(p for p in os.listdir("previews") if p.endswith(".png"))
-sample = preview_files[:6]  # cover + a few content slides
-pixel_counts = Counter()
-for f in sample:
-    img = Image.open(os.path.join("previews", f)).convert("RGB").resize((150, 150))
-    for count, rgb in img.getcolors(maxcolors=150 * 150):
-        pixel_counts[rgb] += count
-common = pixel_counts.most_common(20)
-swatches = ["#{:02X}{:02X}{:02X}".format(r, g, b) for (r, g, b), _ in common]
-print("Top 20 hex by pixel frequency:", swatches)
-```
+**It can come back `[]`.** The field is served from a cache keyed on the .pptx and its
+modification time, and `analyze_template` only reads that cache — it never fills it. So an
+empty `color_usage` is not a deck without colours and not something a second call fixes: it
+means **Lens C is unavailable for this source**. Say so, and work from two lenses. Every token
+the table below credits to Lens C falls to Lens A, and a value Lens A cannot see is left out
+rather than guessed.
 
 Reconciled against the other two:
 
-- A frequency near `lt1` or `dk1` confirms the **real** background, which differs from
-  `themeHints.backgroundLuminance` whenever the deck uses a non-default master.
-- The deck's hero colour is the most frequent accent that is neither background nor text. It
-  is rarely `accent1`.
-- A high frequency matching nothing in `theme_colors` is a brand colour the theme never
+- A percentage near `theme_colors.background` confirms the **real** background, which differs
+  from `themeHints.backgroundLuminance` whenever the deck uses a non-default master.
+- The deck's hero colour is the highest-percentage accent that is neither background nor text.
+  It is rarely `accent1`.
+- A high percentage matching nothing in `theme_colors` is a brand colour the theme never
   declared. Give it its own token, `--color-brand-<name>`, with Lens A saying what it is for.
 
 ## Which lens a token may come from
@@ -110,14 +116,14 @@ one, because the composer then builds every slide on it.
 
 | Token kind | Source |
 |---|---|
-| `--color-bg` | Lens B `theme_colors.lt1` (light deck) or `dk1` (dark deck), confirmed by Lens C frequency. **Not** a guessed neutral, and not the scaffold's. |
-| `--color-text` (required by `apply_style`) | Lens B `theme_colors.dk1` (light deck) or `lt1` (dark deck) |
-| `--accent`, `--accent-2` (one per accent in use) | Lens B `theme_colors.accent1..6`. The hero is Lens C's most-used, not necessarily `accent1`. |
-| A brand colour outside the theme | Lens C outliers — high frequency, absent from `theme_colors`. `--color-brand-<name>`, its role from Lens A. |
-| `--font-family` (the HTML's; the PPTX font comes from the template) | Lens B `fonts.latin / eastAsian / complex`, verbatim |
-| `--fs-cover-title` / `--fs-slide-title` / `--fs-body` (`NNpt`) | Lens B `layouts[]` text-frame heights, derived to pt; cross-checked against Lens A's hierarchy |
+| `--color-bg` | Lens B `theme_colors.background`, confirmed by a Lens C percentage. **Not** a guessed neutral, and not the scaffold's. |
+| `--color-text` (required by `apply_style`) | Lens B `theme_colors.text` |
+| `--accent`, `--accent-2` (one per accent in use) | Lens B `theme_colors.accent1..6`. The hero is Lens C's highest percentage, not necessarily `accent1`. |
+| A brand colour outside the theme | Lens C outliers — high percentage, absent from `theme_colors`. `--color-brand-<name>`, its role from Lens A. |
+| `--font-family` (the HTML's; the PPTX font comes from the template) | Lens B `fonts.halfwidth`, with `fonts.fullwidth` behind it for Japanese, verbatim |
+| `--fs-cover-title` / `--fs-slide-title` / `--fs-body` (`NNpt`) | Lens B `layout_detail.placeholders` — a `fontSize` where the layout sets one, otherwise the text-frame `height` through `slide_size.ptPerPx`; cross-checked against Lens A's hierarchy |
 | `--radius-*` / `--shadow-*` / `--border-*`, decoration motifs | Lens A only. Not seen, not declared. |
-| Margin and grid (title position, body x/y) | Lens B `layouts[]` placeholder x/y/width/height |
+| Margin and grid (title position, body x/y) | Lens B `layout_detail.placeholders` `x` / `y` / `width` / `height`, one layout per call |
 
 A value only one lens saw is still a value. Lens A gives meaning and Lens C only prevalence,
 so a colour that sits on one slide and ranks twentieth by pixel count is encoded all the same

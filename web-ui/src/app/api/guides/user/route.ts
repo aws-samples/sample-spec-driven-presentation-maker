@@ -5,6 +5,7 @@ import fs from "fs"
 import { getUserGuidesDir } from "@/lib/local/sdpmPaths"
 import { resolveWithin } from "@/lib/local/contained"
 import { isGuideName, isReservedGuideName, RESERVED_GUIDES } from "@/lib/local/guideName"
+import { guideProblem, guideProblemMessage } from "@/lib/local/guideMeta"
 import { rejectCrossSite } from "@/lib/local/requestGuard"
 
 export async function POST(req: Request) {
@@ -14,12 +15,6 @@ export async function POST(req: Request) {
   if (!text) {
     return Response.json({ error: "name and text required" }, { status: 400 })
   }
-  // The frontmatter grammar is the engine's, so it is checked when the guide is read and
-  // reported in the listing. The one mistake worth catching here is the common one: a file
-  // with no frontmatter at all, which would be excluded from every hand-over.
-  if (!text.startsWith("---")) {
-    return Response.json({ error: "a guide starts with a --- frontmatter block" }, { status: 400 })
-  }
   if (!isGuideName(name)) {
     return Response.json({ error: "invalid guide name" }, { status: 400 })
   }
@@ -28,6 +23,13 @@ export async function POST(req: Request) {
       { error: `${name} is the deck or slide format, or the checks — a guide of your own cannot take its name. Reserved: ${RESERVED_GUIDES.join(", ")}` },
       { status: 400 },
     )
+  }
+  // The engine parses this text again when the guide is listed and reports the same
+  // category, but by then the file is already written and in no hand-over. Refusing it
+  // here is the only point at which the author can still fix it.
+  const problem = guideProblem(text)
+  if (problem) {
+    return Response.json({ error: guideProblemMessage(problem), category: problem }, { status: 400 })
   }
 
   const dir = getUserGuidesDir()

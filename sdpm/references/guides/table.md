@@ -1,6 +1,6 @@
 ---
 description: "Read when a slide-JSON slide carries a native data table — its structure and sizing, the style cascade, column and cell overrides, merges and borders, and worked treatments. Which treatment a table should wear is in design-rules"
-tags: [composer-pptx]
+tags: [composer-pptx, translate]
 ---
 
 Tables for structured data: comparisons, feature matrices, status dashboards, pricing plans.

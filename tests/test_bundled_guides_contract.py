@@ -59,32 +59,32 @@ BUNDLED = {
     "arch-layout-engine": ["composer-pptx"],
     "attachments": ["orchestrator"],
     "aws-design": ["composer"],
-    "chart-area": ["composer-pptx"],
-    "chart-bar": ["composer-pptx"],
-    "chart-choice": ["composer", "orchestrator"],
-    "chart-line": ["composer-pptx"],
-    "chart-pie": ["composer-pptx"],
-    "chart-radar": ["composer-pptx"],
+    "chart-area": ["composer-pptx", "translate"],
+    "chart-bar": ["composer-pptx", "translate"],
+    "chart-choice": ["composer", "orchestrator", "style"],
+    "chart-line": ["composer-pptx", "translate"],
+    "chart-pie": ["composer-pptx", "translate"],
+    "chart-radar": ["composer-pptx", "translate"],
     "deck-json-spec": ["orchestrator"],
     "design-review-guide": ["orchestrator"],
-    "design-rules": ["composer"],
+    "design-rules": ["composer", "style"],
     "design-vocabulary": ["orchestrator"],
-    "freeform": ["composer-pptx"],
+    "freeform": ["composer-pptx", "translate"],
     "grid": ["composer", "style"],
     "hand-edit-sync": ["orchestrator", "management"],
     "html-deck": ["orchestrator"],
     "import-pptx": ["orchestrator", "translate", "management"],
     "slide-html-scripts": ["composer-html"],
     "slide-html-spec": ["composer-html"],
-    "slide-json-effects": ["composer-pptx"],
-    "slide-json-elements": ["composer-pptx"],
-    "slide-json-media": ["composer-pptx"],
+    "slide-json-effects": ["composer-pptx", "translate"],
+    "slide-json-elements": ["composer-pptx", "translate"],
+    "slide-json-media": ["composer-pptx", "translate"],
     "slide-json-spec": ["composer-pptx", "translate"],
     "speaker-notes": ["composer", "translate", "orchestrator"],
     "source-material-guide": ["orchestrator"],
     "story-line": ["orchestrator"],
-    "style-from-pptx": ["style", "orchestrator"],
-    "table": ["composer-pptx"],
+    "style-from-pptx": ["style", "orchestrator", "translate"],
+    "table": ["composer-pptx", "translate"],
     "verify": ["composer", "translate"],
     "visual-forms": ["composer", "style"],
     "writing-a-guide": ["management", "orchestrator"],
@@ -146,6 +146,38 @@ def body(name: str) -> str:
 def metas_of(name: str) -> dict:
     """One guide's parsed frontmatter, for a test outside the ``metas`` fixture's class."""
     return guide_meta(name, body(name))
+
+
+#: Sections of a guide that hand a decision to another guide, by heading.
+_HANDOVER_SECTIONS = {
+    "arch-elements": ("### Basic rules", "### Arrow labels", "## AWS Cloud Boundary",
+                      "## Icons on Group Borders"),
+}
+
+
+def _handover_prose(name: str) -> dict[str, list[str]]:
+    """Each handed-over section's prose, fenced code and tables dropped.
+
+    Load-bearing text asserted by equality rather than by a denylist: the point of a hand-over
+    is that this guide states no rule of its own, and a test that bans known phrasings cannot
+    say that — three rounds of review each found the rule back in new words.
+    """
+    text = body(name)
+    out: dict[str, list[str]] = {}
+    for heading in _HANDOVER_SECTIONS[name]:
+        chunk = text.split(heading, 1)[1].split("\n## ")[0].split("\n### ")[0]
+        lines, in_fence = [], False
+        for line in chunk.splitlines():
+            if line.startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence or not line.strip() or line.lstrip().startswith("|"):
+                continue
+            if line.strip() == "---":  # the separator between sections
+                continue
+            lines.append(line.rstrip())
+        out[heading] = lines
+    return out
 
 
 class TestTheCollection:
@@ -299,6 +331,90 @@ class TestMandatoryDeclarations:
     def test_the_payload_no_longer_names_them(self) -> None:
         # REQ-2.1: the declaration replaced must_read rather than doubling it.
         assert not any("must_read" in p.read_text(encoding="utf-8") for p in WORKFLOWS_DIR.glob("*.md"))
+
+
+class TestWhatAGuideTellsItsReaderToCall:
+    """A `read_guides([…])` call written inside a guide is one its reader can discover.
+
+    `read_guides` resolves by name, so the call itself works for whoever makes it. The step
+    after does not: a role handed a guide that sends it to a name absent from its own listing
+    never sees that guide's description, cannot rediscover it through `list_guides`, and has
+    nothing to fall back on when the name in the prose goes stale. Measured: `import-pptx`
+    reaches translate, and its Step 5 requires `read_guides(["style-from-pptx"])` while that
+    guide was tagged `style, orchestrator` only.
+
+    Call sites only, not every name a body mentions. A guide naming the other format's spec —
+    `slide-json-spec` for slide JSON, `slide-html-spec` for HTML — is correct prose, and the
+    reader in the other format is deliberately not handed it. Measured over the collection:
+    the broad rule has 70 such pairs, and the call-site rule has none.
+    """
+
+    CALL = re.compile(r"read_guides\(\[([^\]]*)\]")
+
+    @staticmethod
+    def _listings() -> dict[str, set[str]]:
+        from sdpm.entry import _ROLE_TAGS, guide_collection, guide_payload
+
+        collection = guide_collection()
+        return {role: {e["name"]
+                       for block in ("user_guides", "bundled_guides")
+                       for e in guide_payload(collection, tags)["listing"][block]}
+                for role, tags in _ROLE_TAGS.items()}
+
+    def test_every_call_site_names_a_guide_its_readers_are_listed(self) -> None:
+        listings = self._listings()
+        known = set().union(*listings.values())
+
+        gaps = []
+        for path in sorted(GUIDES_DIR.glob("*.md")):
+            name = path.stem
+            cited = {target
+                     for call in self.CALL.finditer(path.read_text(encoding="utf-8"))
+                     for target in re.findall(r'"([^"]+)"', call.group(1))} & known
+            for role, listed in listings.items():
+                if name in listed:
+                    gaps += [(name, target, role) for target in sorted(cited - listed)]
+        assert gaps == []
+
+    def test_the_sweep_sees_the_call_sites(self) -> None:
+        # Without this the test above passes on an empty sweep: a changed call spelling, or a
+        # guides directory that moved, would read as closure.
+        found = {p.stem for p in GUIDES_DIR.glob("*.md")
+                 if self.CALL.search(p.read_text(encoding="utf-8"))}
+        assert "import-pptx" in found
+        assert len(found) >= 5, sorted(found)
+
+    def test_the_translator_can_reach_the_field_guides_its_mandatory_spec_names(self) -> None:
+        """`slide-json-spec` is mandatory for translate and points at the field references.
+
+        Not a `read_guides` call, so the sweep above does not cover it: the spec says "Each
+        element type's fields are in a guide that `read_guides` returns" and then lists them
+        in prose. The translator is told, in the same breath, to write overflow fixes against
+        those fields — so the names are a pointer, not an aside. They were all tagged
+        `composer-pptx` only.
+        """
+        listed = self._listings()["translate"]
+        after = body("slide-json-spec").split("Each element type's fields are in a guide")[1]
+        # The bullet list and nothing after it: a line that is neither a bullet nor one of its
+        # continuations ends the list. `visual-forms` sits in the prose below it on purpose —
+        # a translation repairs these fields and chooses no visual treatment.
+        bullets = []
+        for line in after.splitlines()[2:]:
+            if line.startswith("- ") or (line.startswith("  ") and bullets):
+                bullets.append(line)
+            elif line.strip():
+                break
+        named = {n for n in re.findall(r"`([a-z0-9-]+)`", "\n".join(bullets)) if n in BUNDLED}
+        assert named, "the section stopped naming guides"
+        assert sorted(named - listed) == []
+
+    def test_the_style_author_can_reach_the_chart_and_table_owners(self) -> None:
+        """A style must carry a `table` and a `chart` pattern, and `visual-forms` — which the
+        style author is handed — names who owns each decision."""
+        listed = self._listings()["style"]
+        for owner in ("chart-choice", "design-rules"):
+            assert owner in body("visual-forms"), owner
+            assert owner in listed, owner
 
 
 class TestThePrecedenceRule:
@@ -758,7 +874,40 @@ class TestAStyleFromAPptx:
         text = body("style-from-pptx")
         for lens in ("Lens A", "Lens B", "Lens C"):
             assert lens in text, lens
-        assert "analyze_template" in text and "get_preview" in text and "PIL" in text
+        # One surface per lens, each of which exists. Lens C used to be a PIL recipe over a
+        # `previews/` directory: local `run_python` forbids `import` and `open()`, and the
+        # cloud sandbox is not given the preview files, so it had no runnable home anywhere.
+        # `analyze_template` already returns the same thing as `color_usage`.
+        assert "analyze_template" in text and "get_preview" in text
+        assert "color_usage" in text
+        for unrunnable in ("from PIL import", "import os", "os.listdir"):
+            assert unrunnable not in text, unrunnable
+
+    def test_it_states_the_return_schema_analyze_template_really_has(self) -> None:
+        """The keys a reader looks up, against sdpm.engine.analyzer.
+
+        It described a canonical theme (`lt1`, `dk1`, `hlink`), `fonts.latin/eastAsian/complex`
+        and placeholder boxes in `layouts[]`. The tool returns clrMap-resolved roles, two font
+        keys, and layout names only — so the whole of Lens B was keys that do not exist, and
+        three token families had no derivable source.
+        """
+        text = body("style-from-pptx")
+        for real in ("theme_colors", "background", "accent1", "fonts.halfwidth",
+                     "fonts.fullwidth", "layout_detail", "slide_size"):
+            assert real in text, real
+        for absent in ("`lt1`", "`dk1`", "hlink", "fonts.latin", "eastAsian",
+                       "`fonts.complex`"):
+            assert absent not in text, absent
+
+    def test_lens_c_says_what_to_do_when_the_field_comes_back_empty(self) -> None:
+        # The MCP tool reads the colour-usage cache and never fills it, so `color_usage` is
+        # `[]` on a source nothing has analysed. Without this the reader has a token table
+        # crediting a lens that silently produced nothing.
+        lens_c = body("style-from-pptx").split("**Lens C —")[1].split("## Which lens")[0]
+        assert "[]" in lens_c
+        # Not "retry": the tool reads the cache and never fills it, so a second call returns
+        # the same empty list. What the reader does instead is work from the other two.
+        assert "Lens A" in lens_c and "unavailable" in lens_c
 
     def test_it_says_which_lens_a_token_may_come_from(self) -> None:
         section = body("style-from-pptx").split("## Which lens a token may come from")[1]
@@ -820,7 +969,10 @@ class TestTheTasteEngineLine:
         assert "composer-pptx" in metas[name]["tags"], name
 
     def test_the_chart_choice_reaches_both_modes_and_the_role_that_picks_the_form(self, metas) -> None:
-        assert metas["chart-choice"]["tags"] == ["composer", "orchestrator"]
+        # `composer` covers both formats; `orchestrator` picks the form in an outline's visual.
+        # `style` is here because a style guide fixes the chart palette and the legend's place,
+        # and those are decided per chart type.
+        assert metas["chart-choice"]["tags"] == ["composer", "orchestrator", "style"]
 
     def test_it_holds_the_limits_the_type_guides_used_to_hide(self) -> None:
         text = body("chart-choice")
@@ -900,22 +1052,34 @@ class TestTheTasteEngineLine:
         only the wording. What is checkable instead: the old home states no rule and no number
         of its own, so every mention of these subjects there is a reference to the owner.
         """
-        text = body("arch-elements")
-        # The rules and their numbers belong to `visual-forms`; `aws-design` owns the AWS look.
-        for owned_elsewhere in ("never diagonally", "edge to edge", "10–15px", "10-15px",
-                                "Symmetric placement is key", "symmetric from center",
-                                "Symmetric from the centre",
-                                "Icons on the same row share the same Y coordinate",
-                                '"line": "#FFFFFF"', "Logo position = boundary position",
-                                "icon 72 → oval 66"):
-            assert owned_elsewhere not in text, owned_elsewhere
-        # And every subject it still raises is handed over by name.
-        for section, owner in (("### Basic rules", "visual-forms"),
-                               ("### Arrow labels", "visual-forms"),
-                               ("## AWS Cloud Boundary", "aws-design"),
-                               ("## Icons on Group Borders", "aws-design")):
-            chunk = text.split(section)[1].split("\n## ")[0]
-            assert owner in chunk, (section, owner)
+        # Asserted as the complete prose of each handed-over section, because the two weaker
+        # forms both failed. Round 2 banned three literal sentences and round 3 found the same
+        # rules back in new words; round 3 banned more phrasings and required the owner's name,
+        # and round 4 showed that appending "Prefer right-angle connector routes, as
+        # `visual-forms` explains." to **Basic rules** passed all 111 tests — a denylist plus
+        # the owner's name blesses the duplicate it was meant to catch. Only equality closes it.
+        assert _handover_prose("arch-elements") == {
+            "### Basic rules": [
+                "Routing and endpoints follow `visual-forms`. In slide JSON they are `x1`/`y1` on the source",
+                "icon's edge and `x2`/`y2` on the target's.",
+            ],
+            "### Arrow labels": [
+                "Placement follows `visual-forms`. In slide JSON: a `textbox` below the connector by the",
+                "clearance that guide gives, `align: \"center\"`, spanning the connector's x range.",
+            ],
+            "## AWS Cloud Boundary": [
+                "What the boundary and its logo look like, and where the logo sits, is in `aws-design`. In slide",
+                "JSON the boundary is one `shape` with `fill: \"none\"` and the weight and colour that guide",
+                "names, sized to the slide's margins; the logo is an `image` offset from the boundary's corner",
+                "by the border width.",
+            ],
+            "## Icons on Group Borders": [
+                "Why a straddling icon needs a disc behind it, and how big, is in `aws-design`. The slide-JSON",
+                "form of it:",
+                "- Draw order is this format's: the oval must come earlier in the JSON than the image, because",
+                "  earlier is drawn below",
+            ],
+        }
 
     def test_the_architecture_taste_is_where_the_html_composer_can_reach_it(self) -> None:
         """Retagging `arch-elements` to `composer-pptx` stranded rules that are not the format's.

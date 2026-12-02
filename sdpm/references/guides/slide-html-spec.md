@@ -125,9 +125,9 @@ style and template CSS and before the slide styles, so a change re-renders every
 ## Icons and images
 
 - Icons: `search_assets` → `<img src="assets:<source>/<name>">`. SVG icons are inlined; `alt`
-  becomes the accessible label. Each icon contrasts with the background it sits on: choose the
-  variant with `search_assets` `theme_filter`, or set the inlined SVG's colour with CSS `fill`
-  (icon packs without light and dark variants draw in black by default).
+  becomes the accessible label. Two ways to set the colour an icon draws in: pick the variant
+  with `search_assets` `theme_filter`, or set the inlined SVG's `fill` in CSS — a pack with no
+  light and dark variants draws black until you do. Which colour it should be is `visual-forms`.
 - Images: paths relative to the deck root (`images/photo.png`) or `attachments/…`, in `src`,
   `srcset`, `poster`, SVG `<image href>` and CSS `url(…)` / `image-set(…)`; each is embedded
   as a data URI. A deck SVG file stays an image; to style or animate an SVG, write the `<svg>`

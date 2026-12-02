@@ -648,6 +648,76 @@ def _listed(payload: dict) -> set[str]:
     return {e["name"] for block in ("user_guides", "bundled_guides") for e in listing[block]}
 
 
+class TestNothingIsCreatedBeforeTheGuideIsRead:
+    """`format_notes` reads a guide, so a guide of the user's own can make it fail.
+
+    It used to be called after the deck record, `deck.json` and the spec files were written,
+    which left a complete empty deck behind on a failure and a retry duplicated it. Measured
+    with a guide whose body ends in a byte that is not UTF-8: `decks/<stamp>-left-behind/`
+    stayed on disk and the error was still reported. The remote surface was reordered first;
+    the local tool and the CLI were not, which is what this holds.
+    """
+
+    @pytest.fixture
+    def broken_html_deck(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        guides = tmp_path / "guides"
+        guides.mkdir()
+        (guides / "html-deck.md").write_bytes(
+            b"---\ndescription: Mine.\ntags: [orchestrator]\n---\n\nbody \xff\n")
+        out = tmp_path / "out"
+        out.mkdir()
+        monkeypatch.setenv("SDPM_GUIDES_DIR", str(guides))
+        monkeypatch.setenv("SDPM_OUTPUT_DIR", str(out))
+        return out
+
+    def test_the_tool_leaves_no_deck_behind(self, broken_html_deck: Path) -> None:
+        with pytest.raises(UnicodeDecodeError):
+            tools.init_deck_workspace("left-behind", output_format="html")
+        assert not list((broken_html_deck / "decks").glob("*")) if (broken_html_deck / "decks").is_dir() else True
+
+    def test_a_format_with_no_notes_never_reads_a_guide(self, broken_html_deck: Path) -> None:
+        # The same broken guide must not reach a PPTX deck at all: that format has no notes,
+        # so the collection is never built and the deck is created normally.
+        result = tools.init_deck_workspace("pptx-is-fine")
+        assert "format_notes" not in result
+        assert (Path(result["output_dir"]) / "deck.json").is_file()
+
+
+class TestThePreloadReadsNoGuideBody:
+    """`preload_references()` warmed `html-deck` through the generic document reader.
+
+    That reader skips the frontmatter contract, the size cap, the source label, the reservation
+    and the user's own guides, so the warmed body was one no guide surface would return — and
+    once `format_notes` stopped falling back to the bundled file, nothing read it. Third such
+    bypass found in three review rounds, so this asserts the shape rather than the instance.
+    """
+
+    def test_it_warms_entries_and_never_a_body(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from sdpm import entry
+
+        seen: list[tuple[str, str]] = []
+        original = entry._read_reference
+
+        def record(directory, name):
+            seen.append((directory.name, name))
+            return original(directory, name)
+
+        monkeypatch.setattr(entry, "_read_reference", record)
+        monkeypatch.setattr(entry, "_reference_cache", None)
+        monkeypatch.setattr(entry, "_guide_cache", None)
+        entry.preload_references()
+        assert seen, "the preload reads at least the workflow documents"
+        assert [name for directory, name in seen if directory == "guides"] == []
+        assert {name for directory, name in seen if directory == "workflows"} == {
+            "orchestrator", "composer", "composer-html", "style", "translate"}
+
+    def test_the_module_keeps_no_guides_directory(self) -> None:
+        # A path here is what invites a second reader beside the collection.
+        from sdpm import entry
+
+        assert not hasattr(entry, "_GUIDES_DIR")
+
+
 class TestEachEntryPointAsksForItsOwnRole:
     """The role key at the call site, checked at the call site.
 
@@ -696,3 +766,71 @@ class TestEachEntryPointAsksForItsOwnRole:
         listed = _listed(tools.start_composing(str(html_deck), ["intro"], mode="html"))
         assert set(mandatory("composer-html")) <= listed
         assert "slide-json-spec" not in listed
+
+
+def _probe(name: str, tags: str) -> dict:
+    return {"name": name, "location": f"/probe/{name}.md",
+            "text": f"---\ndescription: {name}.\ntags: [{tags}]\n---\n\n{name} body.\n"}
+
+
+#: One guide per tag in the vocabulary, so a listing names exactly which tags selected it.
+PROBE_TAGS = ("orchestrator", "composer", "composer-pptx", "composer-html", "style",
+              "translate", "management")
+
+
+@pytest.fixture
+def probes() -> dict:
+    from sdpm.knowledge.reference import build_collection
+
+    return build_collection([("builtin", [_probe(f"probe-{t}", t) for t in PROBE_TAGS])])
+
+
+class TestEveryEntryPointIsHandedItsOwnRolesGuides:
+    """The real `start_*` results, against a collection whose names say which tag selected them.
+
+    The source-regex check above proves a token appears at the call site; it cannot prove what
+    that token maps to, nor that the call adds a tag on the way. Both of those survived the
+    whole suite as one-line mutations: `_ROLE_TAGS["style"] = {"translate"}`, and `start_style`
+    passing `_ROLE_TAGS["style"] | {"management"}`. Asserted here as the exact set of names a
+    real entry point returns, which is the only thing that distinguishes them.
+
+    `management` is in no role's set, so `probe-management` must appear in no listing at all.
+    """
+
+    def test_the_orchestrator(self, probes) -> None:
+        from sdpm.entry import start_presentation
+
+        assert _listed(start_presentation(collection=probes)) == {"probe-orchestrator"}
+
+    @pytest.mark.parametrize("mode,own", [("pptx", "probe-composer-pptx"),
+                                          ("html", "probe-composer-html")])
+    def test_each_composer_mode(self, probes, mode, own, deck: Path, html_deck: Path) -> None:
+        from sdpm.entry import start_composing
+
+        payload = start_composing(deck_dir=str(deck if mode == "pptx" else html_deck),
+                                  assigned_slugs=["intro"], mode=mode, collection=probes)
+        assert _listed(payload) == {"probe-composer", own}
+
+    def test_the_style_author(self, probes) -> None:
+        from sdpm.entry import start_style
+
+        assert _listed(start_style(collection=probes)) == {"probe-style"}
+
+    def test_the_translator(self, probes, deck: Path) -> None:
+        from sdpm.entry import start_translation
+
+        assert _listed(start_translation(deck, "ja", collection=probes)) == {"probe-translate"}
+
+    def test_no_entry_point_hands_out_a_management_guide(self, probes, deck: Path) -> None:
+        from sdpm.entry import (
+            start_composing, start_presentation, start_style, start_translation,
+        )
+
+        payloads = [
+            start_presentation(collection=probes),
+            start_composing(deck_dir=str(deck), assigned_slugs=["intro"], collection=probes),
+            start_style(collection=probes),
+            start_translation(deck, "ja", collection=probes),
+        ]
+        for payload in payloads:
+            assert "probe-management" not in _listed(payload)

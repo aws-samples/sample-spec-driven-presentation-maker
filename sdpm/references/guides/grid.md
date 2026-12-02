@@ -1,5 +1,5 @@
 ---
-description: "Read when dividing a rectangular region into rows, columns or nested cells — the grid() call, the track-list syntax it takes, the coordinates it returns, centred item boxes, and worked layouts. Non-rectangular placement (arcs, radial, curves) you compute yourself"
+description: "Read when choosing the usable full-slide area or dividing any rectangular region into rows, columns or nested cells — where that area comes from for slide JSON, HTML and a style, the grid() call, the track-list syntax it takes, the coordinates it returns, centred item boxes, and worked layouts. Non-rectangular placement (arcs, radial, curves) you compute yourself"
 tags: [composer, style]
 ---
 

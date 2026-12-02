@@ -95,6 +95,21 @@ describe("POST /api/guides/user", () => {
     expect(fs.readFileSync(path.join(outside, "keep.md"), "utf-8")).toBe("keep")
     expect(fs.existsSync(path.join(outside, "new.md"))).toBe(false)
   })
+
+  // A guide only reaches a role through its tags, and only gets opened through its
+  // description. A file saved without either is in no hand-over, and the route answering
+  // 200 was the author's only signal. guideMeta.test.ts holds the grammar case by case;
+  // these are the three that used to be written.
+  it.each([
+    ["a tag no role reads", "---\ndescription: Mine.\ntags: [review]\n---\n\nMy rules.\n", "tag-value"],
+    ["no tags at all", "---\ndescription: Mine.\n---\n\nMy rules.\n", "tags"],
+    ["a --- line and nothing else", "---\nMy rules.\n", "frontmatter"],
+  ])("refuses %s, and writes nothing", async (_label, text, category) => {
+    const res = await post("unreachable", text)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ category })
+    expect(fs.existsSync(path.join(dir, "unreachable.md"))).toBe(false)
+  })
 })
 
 describe("DELETE /api/guides/user/[name]", () => {

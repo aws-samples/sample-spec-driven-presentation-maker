@@ -1,6 +1,6 @@
 ---
 description: "Read when a slide shows numbers, in an outline's visual or while building the slide — which chart the data shape calls for, how to treat each type so it stays readable, and the series, category and scale limits past which it is not. Either deck format"
-tags: [composer, orchestrator]
+tags: [composer, orchestrator, style]
 ---
 
 # Choosing a chart

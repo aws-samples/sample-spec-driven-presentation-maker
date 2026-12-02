@@ -233,10 +233,11 @@ Before this step is done:
 
 ## Step 6 — Present to the user
 
-Call `get_preview` to surface visuals:
+Surface the visuals. Only the cloud has a preview tool:
 
-- Local: `get_preview(slides_json_path=deck_id, pages="")`
-- Cloud: `get_preview(deck_id, slugs=[...])`
+- Cloud: `get_preview(deck_id, slugs=[...], quality="high")`
+- Local: there is none. Step 4's build already wrote the PNGs; `run_python`'s result lists
+  their absolute paths under `preview_files`. Open those.
 
 Then use a single `hearing` (the only user-facing hearing of this
 guide) to wrap up: surface what was auto-generated and let the user
