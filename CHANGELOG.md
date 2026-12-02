@@ -15,6 +15,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **`folded_corner` shape** (rebuilt from #150 by @mskt4440). A shape element can use
+  `"shape": "folded_corner"` (a note with a turned-down corner). The builder writes the
+  `foldedCorner` preset, the converter reads it back as `folded_corner`, and lint no longer
+  flags the name. Local mode and the AWS stack (SdpmRuntime).
 - **Speaker notes destination** (`deck.json` `"speakerNotes"`, #666). `"pptx"` (the
   default, unchanged behaviour) writes each slide's `notes` as speaker notes; `"markdown"`
   leaves them out of the .pptx and writes them to `<output stem>.notes.md` beside it (one
@@ -55,7 +59,46 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   measure. CI writes the table, with +/- against the base commit, to the `python` job
   summary. Report only; nothing fails on size. Development only.
 
+### Changed
+
+- **Shorter MCP tool descriptions and server instructions.** Every tool description,
+  argument description and the server `instructions` were rewritten from what the model
+  needs to call the tool: when to use it, what each argument means, and what the tool does
+  not tell it back. Text the role documents, guides or the tool's own result already carry
+  is gone. Tool names, arguments and behaviour are unchanged. The tool list every session
+  loads is about 25% smaller (Local MCP 3,533 → 2,645 tokens; Remote MCP 3,669 → 2,799;
+  Local Web UI 3,716 → 2,900). Redeploy every MCP surface: Local MCP and the Local Web UI
+  (`sdpm update`), and the AWS stack (SdpmRuntime; the agent uses the same tools).
+
 ### Fixed
+
+- **Lint knows the `cylinder` and `math_not_equal` shapes.** The builder already drew them,
+  but lint warned `shape-unknown-name` and the slide-json-elements guide did not list them.
+  A test now fails when lint's or the guide's shape list drifts from the builder's.
+- **Image paths resolve one way everywhere.** The image element, images inside imported
+  groups and shapes, and video posters now all resolve their file through
+  `resolve_image_path`, so they follow the same rules (relative to the deck directory, `~`
+  expanded, no `..` segments). An image file that does not pass is skipped with a warning,
+  as a missing image already was. The asset lookup behind `icons:`/`assets:` references
+  refuses `..` segments too, for PPTX and HTML decks alike; such a reference is reported
+  like a missing asset.
+- **Video and include paths follow the image path rules.** A video `src` and an include
+  `src` resolve through the same `resolve_deck_path` as images: relative to the deck
+  directory, `~` expanded, no `..` segments. On MCP Remote, image, video and include paths
+  must also resolve inside the deck's build directory (symlinks followed); `icons:` and
+  `assets:` references keep the asset lookup's own `..` rule. MCP Local keeps accepting
+  absolute paths. A path that does not pass is skipped with a warning, and the pre-build
+  include check reports it.
+- **A textbox border keeps its `lineOpacity`** (#667). The textbox builder ignored
+  `lineOpacity`, so a translucent border came out fully opaque, and a PPTX → JSON → PPTX
+  round trip lost the opacity `pptx_to_json` had read. It now writes the border alpha as
+  shapes do. Local mode and the AWS stack (SdpmRuntime).
+
+- **Charts keep theme styling when `valueAxis` or `categoryAxis` is set.** Setting either
+  no longer drops theme styling of the axis tick labels, axis lines and title. Only a chart
+  read back from a PPTX keeps the styling it came with; JSON written by hand or by an agent
+  (e.g. a radar chart that sets only the scoring scale) now gets the themed tick-label
+  size, colour and font. Local mode and the AWS stack (SdpmRuntime). (#630)
 
 - **Built PPTX decks carry a document title and language.** The PPTX title (`dc:title`)
   came from `deck.json` `title`, or, without one, from the first slide's title placeholder.
@@ -77,6 +120,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   background styling (`c:spPr`, `c:majorGridlines`) was appended as the last child of its
   axis, plot area or chart space, out of schema order. PowerPoint accepts that, but strict
   readers and validators can reject the file. It is now inserted at its schema position.
+  Local mode and the AWS stack (SdpmRuntime).
+- **Bar chart gap width and overlap follow the OOXML schema order** (#665). A bar chart's
+  `c:gapWidth` and `c:overlap` were appended after its axis IDs, out of schema order, for
+  clustered and stacked bars. PowerPoint accepts that, but strict readers and validators can
+  reject the file. They are now inserted before the axis IDs; their values are unchanged.
   Local mode and the AWS stack (SdpmRuntime).
 - **A shape's `paragraphs` take the documented `list` key** (#586). `list: {"type": "disc"}`
   was ignored on shapes, so the paragraph had no bullet; it now makes a bullet, and a
@@ -126,6 +174,14 @@ bundle. Charts gain a radar type, and `deploy.sh` checks who owns its source buc
   dark/light colour scheme), `icon.svg` and the PWA icons, which were blank squares before.
   The Claude Desktop bundle (`sdpm.mcpb`) now carries it as its icon. Web UI
   (`deploy_webui.sh`) and the next release's bundle.
+
+### Removed
+
+- **Dead layout routing code.** The `_spread_overlapping_bends` pass and the bend-spreading
+  helpers only it used (`_resolve_crossing_search`, `_separate_close_bends`,
+  `_align_same_source_bends`, `_separate_close_horizontal_segments`, `_apply_bend_shift_*`,
+  `_update_bend_x`, `_min_bend_separation`, `_find_first_crossing`) are gone from
+  `sdpm.engine.layout`. Nothing called them, so generated layouts are unchanged.
 
 ### Security
 
