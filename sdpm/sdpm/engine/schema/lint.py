@@ -8,7 +8,7 @@ import re
 
 from sdpm.engine.builder.formatting import TEXT_WARPS
 from sdpm.engine.schema.chart import chart_edit_ignored
-from sdpm.engine.schema.regions import is_comment_element
+from sdpm.engine.schema.regions import declares_region, extract_regions, is_comment_element
 
 _COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
 _ALIGN_VALUES = {"left", "center", "right"}
@@ -69,14 +69,11 @@ def _diag(slide: int, element: int, rule: str, message: str) -> dict:
 
 def _lint_element(si: int, ei: int, elem: dict) -> list[dict]:
     if is_comment_element(elem):
-        comment = elem.get("_comment")
-        if isinstance(comment, str) and comment.strip().lower().startswith("region"):
-            from sdpm.engine.schema.regions import extract_regions
-
-            if not extract_regions({"elements": [elem]}):
-                return [_diag(si, ei, "region-missing-coords",
-                              f"region comment {comment!r} has no x/y/w/h — the layout pass "
-                              "wrote coordinates; keep them (the Web UI draws them)")]
+        if declares_region(elem) and not extract_regions({"elements": [elem]}):
+            label = elem.get("region", elem.get("_comment"))
+            return [_diag(si, ei, "region-missing-coords",
+                          f"region {label!r} has no name or no x/y/w/h — the layout pass "
+                          "wrote a name and coordinates; keep them (the Web UI draws them)")]
         return []
     # A typed element may carry ``_comment`` as an annotation; lint it as usual.
     etype = elem.get("type")
