@@ -198,6 +198,7 @@ in either deck format. The fields that carry it here:
 - `verticalAlign`: `top`, `middle`, `bottom` (default: middle for shape)
 - `rotation`: rotation angle (degrees, clockwise). Base orientation at 0° differs per shape: `arrow_right` points right, `triangle` points up — a right-pointing triangle is `"shape": "triangle", "rotation": 90`
 - `gradient.angle`: gradient angle, clockwise from right. 0°=left→right, 90°=top→bottom, 180°=right→left, 270°=bottom→top. Same convention as block_arc/pie shapes
+- `gradient.type`: `linear` (default, the one `angle` applies to) or a path gradient that ignores it — `circle` (radial), `rect`, `shape`. `fillToRect` places the first stop; each side is an inset from that edge in 1/1000 %, an omitted side is 0, and all four at 50000 centres it. `tileRect` takes the same keys. Optional `flip` (`x|y|xy`), `rotWithShape` (default true), `scaled: false` (keep a linear angle geometric). Sphere shading: `{"type": "circle", "fillToRect": {"l": 50000, "t": 50000, "r": 50000, "b": 50000}, "stops": [...]}`
 - `sendToBack`: render this element BEHIND template placeholders (title/subtitle). Elements normally stack in array order, all in front of placeholders — use this on full-bleed decorative shapes/images that must not cover the title. Works on any element type
 - `circle`: alias for oval. Squared using min(width, height)
 - `arrow_circular` / `arrow_circular_left` / `arrow_circular_left_right`: arc arrows for cycle diagrams
@@ -262,10 +263,13 @@ is found, but you should not produce it in the first place.
   "adjustments": [0.5],
   "arrowStart": "arrow|triangle|stealth|oval|diamond|none",
   "arrowEnd": "arrow|triangle|stealth|oval|diamond|none",
+  "arrowStartWidth": "sm|med|lg", "arrowStartLength": "sm|med|lg",
+  "arrowEndWidth": "sm|med|lg", "arrowEndLength": "sm|med|lg",
   "lineGradient": {"angle": 0, "stops": [...]}
 }
 ```
 
+- `arrow*Width` / `arrow*Length`: arrowhead size relative to the line width, `med` when omitted. Worth setting on a thick line, where `med` reads as a blunt tip
 - `preset`: connector preset name (e.g. `bentConnector3`, `bentConnector4`, `bentConnector5`)
 - `adjustments`: elbow/curved connector waypoints (0–1 ratio array). Auto-selects bentConnector3/4/5 by count
 - `elbowStart`: first segment direction for elbow connectors. `"horizontal"` (default, H-V-H) or `"vertical"` (V-H-V)
