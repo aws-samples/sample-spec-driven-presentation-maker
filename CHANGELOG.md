@@ -84,6 +84,9 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **Lint knows the `cylinder` and `math_not_equal` shapes.** The builder already drew them,
+  but lint warned `shape-unknown-name` and the slide-json-elements guide did not list them.
+  A test now fails when lint's or the guide's shape list drifts from the builder's.
 - **Text kept as raw DrawingML is translated, spaced and tagged like any other text**
   (#720). A rotated group, a group holding freeforms or sub-pixel children, and a group
   whose fill is a gradient are imported as the whole `p:grpSp` string, and that string is
@@ -99,9 +102,6 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   paragraph split across runs reaches the dictionary in pieces, which `translate_extract`
   now names with its slide. A run already marked `zh-CN` or `ko-KR` keeps its language, and
   a field's cached text is left to PowerPoint.
-- **Lint knows the `cylinder` and `math_not_equal` shapes.** The builder already drew them,
-  but lint warned `shape-unknown-name` and the slide-json-elements guide did not list them.
-  A test now fails when lint's or the guide's shape list drifts from the builder's.
 - **Image paths resolve one way everywhere.** The image element, images inside imported
   groups and shapes, and video posters now all resolve their file through
   `resolve_image_path`, so they follow the same rules (relative to the deck directory, `~`
