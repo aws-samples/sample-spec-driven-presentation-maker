@@ -6,6 +6,7 @@ import sys
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from sdpm.engine.accessibility import read_element_metadata
+from sdpm.engine.builder.formatting import TEXT_WARPS, warp_guide_names
 from ..constants import _NS, get_emu_per_px, _base_element, _hex
 from ..xml_helpers import _extract_fill_from_xml
 from .shapes import extract_line_element, extract_freeform_element, extract_shape_element
@@ -116,19 +117,24 @@ def _dispatch_shape(shape, theme_colors=None, color_mapping=None, theme_styles=N
 def _read_text_warp(shape):
     """``{"preset", "adjustments"?}`` for a warp the builder can write back.
 
-    ``None`` when the shape has no warp, or has one whose guides are not plain
-    ``val`` formulas — ``adjustments`` is a list of numbers, so a guide written
-    as a reference to another guide has nowhere to go and the shape is better
-    kept verbatim.
+    ``None`` when the shape has no warp, has one whose preset is outside the
+    OOXML enumeration, or has guides the builder cannot reproduce from a list
+    of numbers: a formula that refers to another guide, a name the preset does
+    not define, or a name out of the preset's own order. Reading one of those
+    back would hand the rebuild a warp it writes differently, so the shape
+    keeps its verbatim XML instead.
     """
     body_pr = shape._element.find(f'.//{{{_NS["a"]}}}bodyPr')
     warp = body_pr.find(f'{{{_NS["a"]}}}prstTxWarp') if body_pr is not None else None
     preset = warp.get('prst') if warp is not None else None
-    if not preset or preset == 'textNoShape':
+    if not preset or preset == 'textNoShape' or preset not in TEXT_WARPS:
         return None
     out = {"preset": preset}
+    names = warp_guide_names(preset)
     adjustments = []
-    for gd in warp.findall(f'{{{_NS["a"]}}}avLst/{{{_NS["a"]}}}gd'):
+    for index, gd in enumerate(warp.findall(f'{{{_NS["a"]}}}avLst/{{{_NS["a"]}}}gd')):
+        if index >= len(names) or gd.get('name') != names[index]:
+            return None
         fmla = gd.get('fmla') or ''
         if not fmla.startswith('val '):
             return None

@@ -460,6 +460,72 @@ class TestTextWarp:
         assert out["type"] == "textbox"          # not "rawShape"
         assert out["textWarp"] == expected
 
+    @pytest.mark.parametrize("preset,given,written", [
+        # The two-handle presets name their guides adj1/adj2; the rest use adj.
+        # Naming them by how many values the author gave writes a guide the
+        # preset does not define, which the renderer ignores: the warp then
+        # draws at its default and the adjustment is silently lost.
+        ("textWave1", [0.2], [("adj1", "val 20000")]),
+        ("textWave1", [0.2, 0.4], [("adj1", "val 20000"), ("adj2", "val 40000")]),
+        ("textArchUp", [0.5], [("adj", "val 50000")]),
+        ("textArchUp", [0.5, 0.3], [("adj", "val 50000")]),
+        ("textNoShape", [0.5], []),
+    ])
+    def test_the_guide_names_are_the_presets_own(self, tmp_path, preset, given, written):
+        (sp,) = _built_shapes(tmp_path, [{
+            "type": "textbox", "x": 0, "y": 0, "width": 400, "height": 200,
+            "text": "x", "textWarp": {"preset": preset, "adjustments": given}}])
+        warp = self._body_pr(sp).find(f"{_A}prstTxWarp")
+        assert warp.get("prst") == preset
+        assert [(g.get("name"), g.get("fmla"))
+                for g in warp.findall(f"{_A}avLst/{_A}gd")] == written
+
+    def test_more_values_than_the_preset_has_handles_is_said_out_loud(self, tmp_path, capsys):
+        _built_shapes(tmp_path, [{
+            "type": "textbox", "x": 0, "y": 0, "width": 400, "height": 200,
+            "text": "x", "textWarp": {"preset": "textArchUp", "adjustments": [0.5, 0.3]}}])
+        err = capsys.readouterr().err
+        assert "textArchUp" in err and "1 adjustment" in err
+
+    def test_a_preset_outside_the_enumeration_is_refused(self, tmp_path, capsys):
+        """``ST_TextShapeType`` is a closed list of 41 names.
+
+        PowerPoint offers to repair a file whose ``prst`` is not one of them,
+        so the name is checked rather than passed through — the same guard
+        ``lineCap`` has, and workable here because the list is fixed and short.
+        """
+        (sp,) = _built_shapes(tmp_path, [{
+            "type": "textbox", "x": 0, "y": 0, "width": 400, "height": 200,
+            "text": "x", "textWarp": {"preset": "arch"}}])
+        assert self._body_pr(sp).find(f"{_A}prstTxWarp") is None
+        assert "'arch'" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("names", [
+        ["adj1"],           # textArchUp defines adj, not adj1
+        ["adj2"],           # a two-handle name, and out of order besides
+        ["adj", "adj2"],    # one more guide than the preset has
+    ], ids=["wrong-name", "out-of-order", "too-many"])
+    def test_guides_the_preset_does_not_define_keep_the_shape_verbatim(self, tmp_path, names):
+        """Reading them back would hand the rebuild a warp it writes differently.
+
+        ``adjustments`` is positional, so a guide sdpm would not write under
+        that name cannot survive the trip. The shape keeps its own XML.
+        """
+        deck = _make_deck(tmp_path, [{"type": "textbox", "x": 100, "y": 100, "width": 600,
+                                      "height": 240, "text": "ARCH",
+                                      "textWarp": {"preset": "textArchUp"}}])
+        out = tmp_path / "out.pptx"
+        generate(deck, output_path=out)
+        prs = Presentation(str(out))
+        av_lst = prs.slides[0].shapes[0]._element.find(f".//{_A}prstTxWarp/{_A}avLst")
+        for name in names:
+            gd = etree.SubElement(av_lst, f"{_A}gd")
+            gd.set("name", name)
+            gd.set("fmla", "val 50000")
+        prs.save(out)
+        back = pptx_to_json(out, tmp_path / "ex")["slides"][0]["elements"]
+        assert [e["type"] for e in back] == ["rawShape"]
+
     def test_a_warp_with_a_computed_guide_is_still_kept_verbatim(self, tmp_path):
         """``adjustments`` is a list of numbers, so a guide that is a formula
         referring to another guide has nowhere to go. Such a shape keeps the

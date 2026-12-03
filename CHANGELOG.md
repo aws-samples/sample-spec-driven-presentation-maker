@@ -23,15 +23,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   The Presenter view that reads them is not part of this change.
 - **Text that follows a curve, `textWarp`** (#695). `{"preset": "textArchUp", "adjustments":
   [0.5]}` on a `textbox` or a `shape` writes `bodyPr/a:prstTxWarp`, so a label can sit on a
-  ring, a badge can wrap around an arc and a caption can follow a sloped surface. Before this
-  the only way to get warped text out of sdpm was to import a file that already had it: such a
-  shape was kept as verbatim XML and the builder wrote no warp at all. Any OOXML WordArt
-  preset name passes through, the way an `image`'s `mask` does for picture geometry. Import
-  reads it back as the key rather than as raw XML, so warped text is editable after a round
-  trip — a warp whose geometry guides are formulas rather than plain values still takes the
-  verbatim path, because `adjustments` is a list of numbers. Two things worth knowing: a
-  warped frame is pinned to no autofit (a warp and autofit fight each other), and warped text
-  is **not measured** — `measure` reports what the renderer painted, not what PowerPoint will.
+  ring and a caption can follow a sloped surface. Before this, warped text could only be
+  imported, not authored: such a shape was kept as verbatim XML and the builder wrote no warp.
+  Import now reads it back as the key, so it stays editable after a round trip. Two caveats: a
+  warped frame is pinned to no autofit, and `measure` ignores the warp, so check the preview.
   Local mode and the AWS stack (SdpmRuntime).
 - **Inline colours are checked against the style's colour tokens** (part of #135, by
   @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in

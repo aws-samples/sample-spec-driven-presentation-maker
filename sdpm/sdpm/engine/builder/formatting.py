@@ -25,13 +25,46 @@ _LN_ORDER = [
 ]
 
 
+#: The eight ``ST_TextShapeType`` presets whose geometry defines two
+#: adjustment handles, named ``adj1`` and ``adj2``.
+_TWO_HANDLE_WARPS = frozenset({
+    'textArchUpPour', 'textArchDownPour', 'textCirclePour', 'textButtonPour',
+    'textWave1', 'textWave2', 'textWave4', 'textDoubleWave1',
+})
+#: Every ``ST_TextShapeType`` value. The enumeration is closed and short, so a
+#: name outside it is caught here rather than written: PowerPoint offers to
+#: repair a file carrying one. The remaining presets define a single handle
+#: named ``adj``; ``textNoShape`` defines none.
+TEXT_WARPS = _TWO_HANDLE_WARPS | frozenset({
+    'textNoShape', 'textPlain', 'textStop', 'textTriangle', 'textTriangleInverted',
+    'textChevron', 'textChevronInverted', 'textRingInside', 'textRingOutside',
+    'textArchUp', 'textArchDown', 'textCircle', 'textButton', 'textCurveUp',
+    'textCurveDown', 'textCanUp', 'textCanDown', 'textInflate', 'textDeflate',
+    'textInflateBottom', 'textDeflateBottom', 'textInflateTop', 'textDeflateTop',
+    'textDeflateInflate', 'textDeflateInflateDeflate', 'textFadeRight',
+    'textFadeLeft', 'textFadeUp', 'textFadeDown', 'textSlantUp', 'textSlantDown',
+    'textCascadeUp', 'textCascadeDown',
+})
+
+
+def warp_guide_names(preset: str) -> tuple[str, ...]:
+    """The ``a:gd`` names *preset*'s own geometry defines, in order.
+
+    A guide the preset does not define is ignored by the renderer, so the warp
+    draws at its default and the adjustment is lost without a word. The names
+    are fixed per preset, not by how many values an author happens to give.
+    """
+    if preset == 'textNoShape':
+        return ()
+    return ('adj1', 'adj2') if preset in _TWO_HANDLE_WARPS else ('adj',)
+
+
 def apply_text_warp(text_frame, elem) -> bool:
     """Write ``bodyPr/a:prstTxWarp`` from *elem*'s ``textWarp``. True when written.
 
-    ``preset`` passes through as the OOXML name, the way an ``image``'s ``mask``
-    does for picture geometry: there are 40-odd of them and none needs code of
-    its own. ``adjustments`` are fractions, written as ``a:gd`` values in
-    1/1000 of a percent, named ``adj`` for one and ``adj1``/``adj2`` beyond.
+    ``preset`` is an OOXML ``ST_TextShapeType`` name, checked against the
+    enumeration. ``adjustments`` are fractions, written as ``a:gd`` values in
+    1/1000 of a percent under the guide names the preset itself defines.
 
     ``a:prstTxWarp`` is the FIRST child of ``CT_TextBodyProperties``, before the
     autofit choice, so it is inserted at the front rather than appended.
@@ -51,6 +84,10 @@ def apply_text_warp(text_frame, elem) -> bool:
     if not preset:
         print("Warning: textWarp without preset ignored", file=sys.stderr)
         return False
+    if preset not in TEXT_WARPS:
+        print(f"Warning: textWarp preset {preset!r} is not an OOXML warp name — ignored",
+              file=sys.stderr)
+        return False
 
     body_pr = text_frame._txBody.find(qn('a:bodyPr'))
     if body_pr is None:
@@ -65,7 +102,11 @@ def apply_text_warp(text_frame, elem) -> bool:
     prst.set('prst', preset)
     av_lst = etree.SubElement(prst, qn('a:avLst'))
     adjustments = (warp.get("adjustments") if isinstance(warp, dict) else None) or []
-    for index, value in enumerate(adjustments):
+    names = warp_guide_names(preset)
+    if len(adjustments) > len(names):
+        print(f"Warning: textWarp {preset!r} has {len(names)} adjustment(s), "
+              f"{len(adjustments)} given — the extra one(s) ignored", file=sys.stderr)
+    for name, value in zip(names, adjustments):
         try:
             scaled = int(round(float(value) * 100000))
         except (TypeError, ValueError):
@@ -73,7 +114,7 @@ def apply_text_warp(text_frame, elem) -> bool:
                   file=sys.stderr)
             continue
         gd = etree.SubElement(av_lst, qn('a:gd'))
-        gd.set('name', 'adj' if len(adjustments) == 1 else f'adj{index + 1}')
+        gd.set('name', name)
         gd.set('fmla', f'val {scaled}')
     body_pr.insert(0, prst)
     body_pr.append(etree.Element(qn('a:noAutofit')))
