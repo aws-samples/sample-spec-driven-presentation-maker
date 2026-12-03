@@ -11,6 +11,7 @@ from pathlib import Path
 
 import copy
 import json
+import sys
 from functools import lru_cache
 
 from sdpm.utils.io import read_json
@@ -28,7 +29,7 @@ from sdpm.utils.text import (  # noqa: F401
 from sdpm.utils.svg import (  # noqa: F401
     _recolor_svg, get_svg_dimensions, generate_qr_svg, add_svg_to_slide,
 )
-from sdpm.utils.image import resolve_image_path, apply_image_effects  # noqa: F401
+from sdpm.utils.image import resolve_deck_path, resolve_image_path, apply_image_effects  # noqa: F401
 from sdpm.utils.effects import apply_effects  # noqa: F401
 from sdpm.knowledge.assets import (  # noqa: F401
     ICON_DIR, ICON_LOCAL_DIR, resolve_icon_path, check_icon_exists,
@@ -78,7 +79,8 @@ class PPTXBuilder(
     def __init__(self, template_path: Path, custom_template: bool = False,
                  fonts: dict = None, base_dir: Path = None, keep_empty_placeholders: bool = False,
                  default_text_color: str = None, auto_spacing: bool = True,
-                 default_background: str = None, animations_enabled: bool = False,
+                 default_background: str = None, write_notes: bool = True,
+                 animations_enabled: bool = False,
                  transitions_enabled: bool = False):
         """Initialize PPTXBuilder.
 
@@ -93,6 +95,8 @@ class PPTXBuilder(
             default_background: Solid background applied to every slide that does
                    not set its own "background" (deck.json "defaultBackground").
                    None keeps the template background.
+            write_notes: Write each slide's "notes" as speaker notes. False leaves
+                   them out of the .pptx (deck.json "speakerNotes" "markdown").
             animations_enabled: Write object-animation timing (deck.json
                    "animations.enabled" after caller override). False still
                    preserves media timing required for video playback.
@@ -130,6 +134,7 @@ class PPTXBuilder(
         self.custom_template = custom_template
         self.fonts = fonts
         self.auto_spacing = auto_spacing  # CJK↔Latin spacing; False = keep source text verbatim
+        self.write_notes = write_notes  # False: slide "notes" stay out of the .pptx
         self.keep_empty_placeholders = keep_empty_placeholders
         self.layouts = self._build_layout_map()
         self.invalid_layouts: list[dict] = []  # {"slug", "attempted", "used", "available"}
@@ -441,7 +446,7 @@ class PPTXBuilder(
                     sp_tree.insert(back_cursor, node)
                     back_cursor += 1
 
-        if "notes" in slide_def:
+        if "notes" in slide_def and self.write_notes:
             notes_frame = slide.notes_slide.notes_text_frame
             if notes_frame is not None:
                 notes_frame.clear()
@@ -692,7 +697,11 @@ def expand_includes(elements, base_dir: Path) -> list:
 
     A missing include file is skipped rather than raised, which is the build's
     existing behaviour: ``check_includes`` reports it as a warning so one bad
-    path does not stop a deck from building.
+    path does not stop a deck from building. The path goes through
+    ``resolve_deck_path``, so an include follows the same rules as an image and
+    a video — relative to the deck directory, ``~`` expanded, no ``..``
+    segments, and inside the build directory on the Remote server. A path that
+    does not pass is skipped with a warning, the way a refused image is.
     """
     expanded: list = []
     for elem in elements or ():
@@ -703,7 +712,13 @@ def expand_includes(elements, base_dir: Path) -> list:
             expanded.append(elem)
             continue
         src = elem.get("src", "")
-        include_path = Path(src) if Path(src).is_absolute() else base_dir / src
+        try:
+            include_path = resolve_deck_path(src, base_dir, kind="Include")
+        except FileNotFoundError:
+            continue  # check_includes reports it before the build
+        except ValueError as error:
+            print(f"Warning: {error} — include skipped", file=sys.stderr)
+            continue
         try:
             stat = include_path.stat()
         except OSError:

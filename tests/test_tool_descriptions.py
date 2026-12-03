@@ -141,10 +141,13 @@ def test_hearing_matches_the_cloud_tool(acp_tools):
         assert "inference" not in json.dumps(schema)
 
 
-def test_read_guides_description_lists_the_catalogue(local_tools):
+def test_the_catalogue_is_list_guides_not_a_description(local_tools):
+    # A description fixed at import time could never carry a user's own guides.
     doc = local_tools["read_guides"].description
     for g in (p.stem for p in (_ROOT / "sdpm" / "references" / "guides").glob("*.md")):
-        assert g in doc, g
+        assert g not in doc, g
+    assert "list_guides" in doc
+    assert "Which guides exist" in local_tools["list_guides"].description
 
 
 def test_entry_tools_are_the_only_ones_that_start_a_request(any_server_tools):
@@ -153,12 +156,17 @@ def test_entry_tools_are_the_only_ones_that_start_a_request(any_server_tools):
     assert starters <= entries and "start_presentation" in starters, starters
 
 
-def test_list_styles_describes_its_own_listing(any_server_tools):
-    """The orchestrator gets the styles from list_styles alone; start_presentation returns templates."""
-    doc = any_server_tools["list_styles"].description
-    assert "start_presentation" not in doc
-    assert "other_styles" in doc and "include_all" in doc
-    assert "styles" not in any_server_tools["start_presentation"].description.split("needs first:", 1)[1]
+def test_list_styles_is_widened_through_include_all(any_server_tools):
+    """The orchestrator gets the styles from list_styles alone; start_presentation returns templates.
+
+    The orchestrator role document says how the pinned listing works; the tool keeps the
+    one fact a caller needs to widen it, on the include_all argument. start_presentation
+    may route to start_style, but does not describe the style listing."""
+    tool = any_server_tools["list_styles"]
+    assert "start_presentation" not in tool.description
+    assert "pinned" in tool.input_schema["properties"]["include_all"]["description"]
+    entry = any_server_tools["start_presentation"].description
+    assert "list_styles" not in entry and "pinned" not in entry
 
 
 def test_contract_functions_are_annotated_not_docstring_args():

@@ -302,6 +302,134 @@ touching the repository.
 
 ---
 
+### User-local guides
+
+Guides are the documents the roles read: the slide format, the design rules, how to pick
+a story line, how to write a slide's notes, what a finished slide owes. Yours join the same collection as the bundled
+ones, so you can add a guide of your own or replace a bundled one for yourself.
+
+Write to `<user-config>/guides/{name}.md` — i.e. `~/.config/sdpm/guides/` on macOS/Linux
+or `%APPDATA%/sdpm/guides/` on Windows:
+
+```bash
+mkdir -p ~/.config/sdpm/guides
+cat > ~/.config/sdpm/guides/house-style.md <<'EOF'
+---
+description: "Read when the deck is for an external audience — our wording rules"
+tags: [orchestrator, composer]
+---
+
+# House style
+
+- Spell out a number's unit on first use.
+EOF
+```
+
+Search order (first match wins on same file name):
+
+1. Directories listed in `$SDPM_GUIDES_DIR` (platform path separator, like `PATH`)
+2. `<user-config>/guides/`
+3. `sdpm/references/guides/` (package-bundled)
+
+`list_guides` scans all three and returns **two blocks**: `user_guides` first, then
+`bundled_guides`. A role can therefore tell your guides from the project's at a glance,
+which matters because yours are the only ones no role document can name. An entry carries
+no `source` field — the block it is in says whose guide it is.
+
+A guide of yours shadows the bundled guide of the same name, for you and for nobody else,
+and then appears once, in your block. Four names are reserved and cannot be shadowed:
+`deck-json-spec`, `slide-html-spec`, `slide-json-spec` and `verify` — the deck and slide
+formats, and the checks. Those are what the role documents say a guide of your own does not
+override, and resolution is user-first for reading as well as for listing, so without the
+reservation a copy of one could outrank every later correction to it with nothing reported.
+Taking one is refused on write and reported as `reserved-name` in the listing.
+
+On the AWS stack the same collection is served from `user-guides/{user}/` through
+`GET /guides`, `POST /guides/user`, `DELETE /guides/user/<name>` and
+`PATCH /guides/user/<name>`, and the Web UI writes there.
+
+#### The frontmatter
+
+The frontmatter is the contract. How it is read:
+
+- The block must open on the file's first line, as `---`, and close with `---`.
+- Keys are `key: value`, one per line. A nested key, an indented continuation or a
+  missing value makes the guide invalid.
+- **An unrecognised key is an error, not ignored.** If you have used a tool that skips
+  keys it does not know, this one does the opposite, so a typo is reported instead of
+  silently doing nothing.
+
+| Field | Required | Description |
+|---|---|---|
+| `description` | yes | What the guide decides, and when to read it. This is what a role matches against when choosing whether to read it, so it has to say both. At most 400 characters. |
+| `tags` | yes | Which roles can see the guide, as `[a, b]`. Closed vocabulary: `orchestrator`, `composer`, `composer-pptx`, `composer-html`, `style`, `translate`, `management`. A tag outside it makes the guide invalid. |
+
+There is no third key. In particular there is no way to mark a guide mandatory: what a role
+must read is named in its own workflow document, which a guide cannot replace. A file
+carrying `always` is reported as an unrecognised key.
+
+A guide's text is capped at 24,000 bytes, because it has to arrive in one `read_guides`
+result. Past that budget the client files the result away and hands the model only its
+ends, so a guide nobody can read in one call would be accepted and then lost.
+
+#### When a role reads your guide
+
+`tags` decide which roles see it at all; the `description` decides whether they read it.
+
+| Tagged for the role | What the role does |
+|---|---|
+| yes | Listed in that role's `user_guides` block, with your `description`. The role reads it when the description says it applies — so write the condition into that line, not just the subject |
+| no | Not listed for that role at all. `tags` is the only thing that decides this |
+
+The roles and the tags they carry: orchestrator → `orchestrator`; PPTX composer →
+`composer`, `composer-pptx`; HTML composer → `composer`, `composer-html`; style → `style`;
+translate → `translate`. `management` is for guides about sdpm itself, which no role's
+workflow document names.
+
+Where your guide disagrees with a bundled one about wording, structure or look, the role
+documents tell the role to follow yours — that is what your guides are for. They do not
+override the slide format (a field, a structure, a limit the build enforces) or `verify`'s
+checks: those are not preferences, and no guide makes an invalid slide valid.
+
+Taking a bundled guide's name replaces what it says, for you. Every later change the project
+makes to that guide then stops reaching you, and nothing reports it — the right trade only
+when you want the bundled text gone. What does **not** freeze is the set of guides: it is
+recomputed from all three directories on every call, so a guide the project adds later still
+arrives whatever you have replaced.
+
+#### When a guide is refused
+
+An invalid guide is never silently dropped. It is left out of the collection and reported
+in `list_guides` under `invalid`, as the file's path and the first thing wrong with it —
+one of `name`, `frontmatter`, `unknown-key`, `description`, `tags`, `tag-value` or
+`size`. A write through `POST /guides/user` is refused with the same cause.
+
+Shadowing a bundled guide is reported too, when it loses something. If you take a bundled
+guide's name and your version drops one of its tags, `list_guides` says so under
+`warnings`: a role that reached that guide through the dropped tag no longer finds it in
+its listing. What it loses is discovery, not the guide — a role whose **Read first** line
+names it still reads your version, because `read_guides` resolves by name. Replacing a
+bundled guide with your own wording, keeping its tags, is the point of the feature and says
+nothing.
+
+#### If your guide is not being read
+
+1. Check `list_guides` for it. If it is under `invalid`, the cause is named there.
+2. If it is listed but the role never reads it, the `description` is doing the deciding.
+   Say when to read it, not only what it covers — "Read when the deck's language is
+   Japanese — …" rather than "Japanese writing".
+3. Check it is tagged for that role, in the table above. A guide the role cannot see is
+   never read however its description reads.
+4. If the role should read it on every deck, say so in the `description` as a plain
+   instruction — there is no flag that forces it, by design: what a role must read is
+   named in its workflow document.
+
+The bundled `writing-a-guide` guide covers the rest: when one guide should become two,
+which tags to set, how a guide of yours gets read, and how to bring in a document you
+already have. Read it with `read_guides(["writing-a-guide"])`.
+
+---
+
 ### Built-in Asset Sources
 
 spec-driven-presentation-maker includes download scripts for two icon sets:

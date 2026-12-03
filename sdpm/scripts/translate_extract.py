@@ -14,7 +14,8 @@ Creates a derived deck ``{deck_dir}-{lang}/`` (or the path given via
 ``--output-dir``) containing copies of the source deck plus a
 ``translate/`` sub-directory with an empty dictionary template
 (``translation_map.json``) and a review-oriented TSV dump
-(``texts.tsv``).
+(``texts.tsv``). The dictionary includes the deck.json ``title``, and the
+derived deck's deck.json ``language`` is set to the target language.
 
 The original deck is untouched.
 """
@@ -23,8 +24,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
+from html import unescape
 from pathlib import Path
 
 # Copied verbatim to keep the script self-contained (no sdpm.* imports
@@ -37,6 +40,21 @@ _TRANSLATABLE_KEYS = {
     "label",
     "notes",
 }
+# Keys whose value is a whole DrawingML element kept as a string. The text
+# inside them is the copy that gets rendered — the builder injects the string
+# and never reads the child elements extracted beside it — so it has to reach
+# the dictionary, and a string-level substitution is what puts the translation
+# back without re-serialising the XML around it.
+_RAW_XML_KEYS = {
+    "_groupXml",
+    "_shapeXml",
+}
+# Only a run's own text. An ``a:fld`` holds what PowerPoint last rendered for
+# a date or a slide number and recomputes it on open, so its ``a:t`` is not
+# text anyone wrote — the build leaves fields alone for the same reason.
+_RUN_RE = re.compile(r"<a:r(?:\s[^>]*)?>.*?</a:r>", re.DOTALL)
+_RUN_TEXT_RE = re.compile(r"(<a:t(?:\s[^>]*)?>)(.*?)(</a:t>)", re.DOTALL)
+_PARAGRAPH_RE = re.compile(r"<a:p[>\s].*?</a:p>", re.DOTALL)
 _SKIP_KEYS = {
     "layout",
     "type",
@@ -80,6 +98,45 @@ def _is_translatable_string(value: str, skip_short: int) -> bool:
     return True
 
 
+def _run_texts(raw_xml: str) -> list[str]:
+    """The text of every run (``a:r`` / ``a:t``) in a raw DrawingML string, unescaped."""
+    return [unescape(t.group(2))
+            for run in _RUN_RE.finditer(raw_xml)
+            for t in _RUN_TEXT_RE.finditer(run.group(0))]
+
+
+def _split_paragraphs(raw_xml: str) -> list[str]:
+    """Joined text of each paragraph in ``raw_xml`` that spans more than one run.
+
+    Each run is extracted as its own dictionary entry, which keeps every run's
+    formatting but means a paragraph split across runs is offered to the
+    translator in pieces. Measured on an imported 36-slide deck, 97 of 97
+    paragraphs inside raw group XML held exactly one run, so this is rare —
+    worth naming when it happens rather than guessing how to rejoin it.
+    """
+    split = []
+    for para in _PARAGRAPH_RE.finditer(raw_xml):
+        texts = [t for t in _run_texts(para.group(0)) if t.strip()]
+        if len(texts) > 1:
+            split.append("".join(texts))
+    return split
+
+
+def _raw_xml_split_paragraphs(node: object) -> list[str]:
+    """Every multi-run raw-XML paragraph anywhere under ``node``."""
+    found: list[str] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in _RAW_XML_KEYS and isinstance(value, str):
+                found.extend(_split_paragraphs(value))
+            elif isinstance(value, (dict, list)):
+                found.extend(_raw_xml_split_paragraphs(value))
+    elif isinstance(node, list):
+        for child in node:
+            found.extend(_raw_xml_split_paragraphs(child))
+    return found
+
+
 def _collect(node: object, out: dict[str, None], skip_short: int) -> None:
     """Walk a slide dict/list and collect translatable strings as keys."""
     if isinstance(node, dict):
@@ -91,7 +148,11 @@ def _collect(node: object, out: dict[str, None], skip_short: int) -> None:
                 # carries the gradient; not a primary extraction target.
                 continue
             if isinstance(value, str):
-                if key in _TRANSLATABLE_KEYS and _is_translatable_string(value, skip_short):
+                if key in _RAW_XML_KEYS:
+                    for text in _run_texts(value):
+                        if _is_translatable_string(text, skip_short):
+                            out.setdefault(text, None)
+                elif key in _TRANSLATABLE_KEYS and _is_translatable_string(value, skip_short):
                     out.setdefault(value, None)
             elif isinstance(value, list):
                 if key == "items":
@@ -145,7 +206,8 @@ def main() -> int:
     parser.add_argument(
         "--target-lang",
         required=True,
-        help="Target language code (appended to derived-deck name)",
+        help="Target language code (BCP 47, e.g. ja); appended to the derived-deck name "
+        "and written as its deck.json language",
     )
     parser.add_argument(
         "--skip-short",
@@ -183,8 +245,26 @@ def main() -> int:
 
     _copy_deck(src, dst)
 
-    # Walk slides/*.json in the derived deck and collect translatable text.
+    # The derived deck's deck.json: its document title is translatable text, and its
+    # document language is the target language.
     collected: dict[str, None] = {}
+    deck_json_path = dst / "deck.json"
+    try:
+        deck_json = json.loads(deck_json_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"Warning: failed to parse deck.json: {e}", file=sys.stderr)
+        deck_json = None
+    if isinstance(deck_json, dict):
+        title = deck_json.get("title")
+        if _is_translatable_string(title, args.skip_short):
+            collected.setdefault(title, None)
+        deck_json["language"] = args.target_lang
+        deck_json_path.write_text(
+            json.dumps(deck_json, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    # Walk slides/*.json in the derived deck and collect translatable text.
     slides_dir = dst / "slides"
     if slides_dir.is_dir():
         for slide_file in sorted(slides_dir.glob("*.json")):
@@ -194,6 +274,13 @@ def main() -> int:
                 print(f"Warning: failed to parse {slide_file.name}: {e}", file=sys.stderr)
                 continue
             _collect(data, collected, args.skip_short)
+            for joined in _raw_xml_split_paragraphs(data):
+                print(
+                    f"Warning: {slide_file.name}: a paragraph inside raw group XML is "
+                    f"split across runs, so it is in the dictionary as separate pieces "
+                    f"rather than one entry: {joined!r}",
+                    file=sys.stderr,
+                )
 
     # Write translate/translation_map.json (empty values) + texts.tsv.
     translate_dir = dst / "translate"

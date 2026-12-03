@@ -15,6 +15,58 @@ _DEFAULTS = ELEMENT_DEFAULTS["shape"]
 _OOXML_DASHES = ("lgDash", "dashDot", "lgDashDot", "lgDashDotDot",
                  "sysDash", "sysDot", "sysDashDot", "sysDashDotDot")
 
+# Shape names the builder maps to MSO_SHAPE presets (lint keeps a copy).
+SHAPE_MAP = {
+    "rectangle": MSO_SHAPE.RECTANGLE,
+    "rounded_rectangle": MSO_SHAPE.ROUNDED_RECTANGLE,
+    "oval": MSO_SHAPE.OVAL,
+    "circle": MSO_SHAPE.OVAL,  # Circle is oval with equal width/height
+    "arrow_right": MSO_SHAPE.RIGHT_ARROW,
+    "arrow_left": MSO_SHAPE.LEFT_ARROW,
+    "arrow_up": MSO_SHAPE.UP_ARROW,
+    "arrow_down": MSO_SHAPE.DOWN_ARROW,
+    "arrow_circular": MSO_SHAPE.CIRCULAR_ARROW,
+    "arrow_left_right": MSO_SHAPE.LEFT_RIGHT_ARROW,
+    "arrow_up_down": MSO_SHAPE.UP_DOWN_ARROW,
+    "arrow_curved_right": MSO_SHAPE.CURVED_RIGHT_ARROW,
+    "arrow_curved_left": MSO_SHAPE.CURVED_LEFT_ARROW,
+    "arrow_curved_up": MSO_SHAPE.CURVED_UP_ARROW,
+    "arrow_curved_down": MSO_SHAPE.CURVED_DOWN_ARROW,
+    "arrow_circular_left": MSO_SHAPE.LEFT_CIRCULAR_ARROW,
+    "arrow_circular_left_right": MSO_SHAPE.LEFT_RIGHT_CIRCULAR_ARROW,
+    "triangle": MSO_SHAPE.ISOSCELES_TRIANGLE,
+    "diamond": MSO_SHAPE.DIAMOND,
+    "pentagon": MSO_SHAPE.PENTAGON,
+    "hexagon": MSO_SHAPE.HEXAGON,
+    "cross": MSO_SHAPE.CROSS,
+    "trapezoid": MSO_SHAPE.TRAPEZOID,
+    "parallelogram": MSO_SHAPE.PARALLELOGRAM,
+    "chevron": MSO_SHAPE.CHEVRON,
+    "donut": MSO_SHAPE.DONUT,
+    "arc": MSO_SHAPE.ARC,
+    "block_arc": MSO_SHAPE.BLOCK_ARC,
+    "chord": MSO_SHAPE.CHORD,
+    "pie": MSO_SHAPE.PIE,
+    "pie_wedge": MSO_SHAPE.PIE_WEDGE,
+    "cloud": MSO_SHAPE.CLOUD,
+    "lightning_bolt": MSO_SHAPE.LIGHTNING_BOLT,
+    "star_5_point": MSO_SHAPE.STAR_5_POINT,
+    "no_symbol": MSO_SHAPE.NO_SYMBOL,
+    "callout_rectangle": MSO_SHAPE.RECTANGULAR_CALLOUT,
+    "callout_rounded_rectangle": MSO_SHAPE.ROUNDED_RECTANGULAR_CALLOUT,
+    "callout_oval": MSO_SHAPE.OVAL_CALLOUT,
+    "flowchart_process": MSO_SHAPE.FLOWCHART_PROCESS,
+    "flowchart_decision": MSO_SHAPE.FLOWCHART_DECISION,
+    "flowchart_terminator": MSO_SHAPE.FLOWCHART_TERMINATOR,
+    "left_brace": MSO_SHAPE.LEFT_BRACE,
+    "right_brace": MSO_SHAPE.RIGHT_BRACE,
+    "left_bracket": MSO_SHAPE.LEFT_BRACKET,
+    "right_bracket": MSO_SHAPE.RIGHT_BRACKET,
+    "cylinder": MSO_SHAPE.CAN,
+    "math_not_equal": MSO_SHAPE.MATH_NOT_EQUAL,
+    "folded_corner": MSO_SHAPE.FOLDED_CORNER,
+}
+
 
 class ShapeMixin:
     """Mixin providing shape element methods."""
@@ -43,58 +95,8 @@ class ShapeMixin:
             print("Warning: shape element without 'shape' key skipped — element dropped from PPTX", file=sys.stderr)
             return
         
-        # Map shape names to MSO_SHAPE constants
-        shape_map = {
-            "rectangle": MSO_SHAPE.RECTANGLE,
-            "rounded_rectangle": MSO_SHAPE.ROUNDED_RECTANGLE,
-            "oval": MSO_SHAPE.OVAL,
-            "circle": MSO_SHAPE.OVAL,  # Circle is oval with equal width/height
-            "arrow_right": MSO_SHAPE.RIGHT_ARROW,
-            "arrow_left": MSO_SHAPE.LEFT_ARROW,
-            "arrow_up": MSO_SHAPE.UP_ARROW,
-            "arrow_down": MSO_SHAPE.DOWN_ARROW,
-            "arrow_circular": MSO_SHAPE.CIRCULAR_ARROW,
-            "arrow_left_right": MSO_SHAPE.LEFT_RIGHT_ARROW,
-            "arrow_up_down": MSO_SHAPE.UP_DOWN_ARROW,
-            "arrow_curved_right": MSO_SHAPE.CURVED_RIGHT_ARROW,
-            "arrow_curved_left": MSO_SHAPE.CURVED_LEFT_ARROW,
-            "arrow_curved_up": MSO_SHAPE.CURVED_UP_ARROW,
-            "arrow_curved_down": MSO_SHAPE.CURVED_DOWN_ARROW,
-            "arrow_circular_left": MSO_SHAPE.LEFT_CIRCULAR_ARROW,
-            "arrow_circular_left_right": MSO_SHAPE.LEFT_RIGHT_CIRCULAR_ARROW,
-            "triangle": MSO_SHAPE.ISOSCELES_TRIANGLE,
-            "diamond": MSO_SHAPE.DIAMOND,
-            "pentagon": MSO_SHAPE.PENTAGON,
-            "hexagon": MSO_SHAPE.HEXAGON,
-            "cross": MSO_SHAPE.CROSS,
-            "trapezoid": MSO_SHAPE.TRAPEZOID,
-            "parallelogram": MSO_SHAPE.PARALLELOGRAM,
-            "chevron": MSO_SHAPE.CHEVRON,
-            "donut": MSO_SHAPE.DONUT,
-            "arc": MSO_SHAPE.ARC,
-            "block_arc": MSO_SHAPE.BLOCK_ARC,
-            "chord": MSO_SHAPE.CHORD,
-            "pie": MSO_SHAPE.PIE,
-            "pie_wedge": MSO_SHAPE.PIE_WEDGE,
-            "cloud": MSO_SHAPE.CLOUD,
-            "lightning_bolt": MSO_SHAPE.LIGHTNING_BOLT,
-            "star_5_point": MSO_SHAPE.STAR_5_POINT,
-            "no_symbol": MSO_SHAPE.NO_SYMBOL,
-            "callout_rectangle": MSO_SHAPE.RECTANGULAR_CALLOUT,
-            "callout_rounded_rectangle": MSO_SHAPE.ROUNDED_RECTANGULAR_CALLOUT,
-            "callout_oval": MSO_SHAPE.OVAL_CALLOUT,
-            "flowchart_process": MSO_SHAPE.FLOWCHART_PROCESS,
-            "flowchart_decision": MSO_SHAPE.FLOWCHART_DECISION,
-            "flowchart_terminator": MSO_SHAPE.FLOWCHART_TERMINATOR,
-            "left_brace": MSO_SHAPE.LEFT_BRACE,
-            "right_brace": MSO_SHAPE.RIGHT_BRACE,
-            "left_bracket": MSO_SHAPE.LEFT_BRACKET,
-            "right_bracket": MSO_SHAPE.RIGHT_BRACKET,
-            "cylinder": MSO_SHAPE.CAN,
-            "math_not_equal": MSO_SHAPE.MATH_NOT_EQUAL,
-        }
         
-        mso_shape = shape_map.get(shape_type)
+        mso_shape = SHAPE_MAP.get(shape_type)
         raw_prst = None
         if not mso_shape:
             # Use rectangle as base, then override prstGeom with raw preset name
@@ -180,35 +182,7 @@ class ShapeMixin:
         # Apply pattern fill
         pattern_fill = elem.get("patternFill")
         if pattern_fill:
-            from lxml import etree
-            from pptx.oxml.ns import qn
-            sp_pr = shape._element.spPr
-            # Remove existing fill
-            for tag in ('a:solidFill', 'a:gradFill', 'a:noFill', 'a:pattFill'):
-                for el in sp_pr.findall(qn(tag)):
-                    sp_pr.remove(el)
-            patt = etree.Element(qn('a:pattFill'))
-            patt.set('prst', pattern_fill.get("pattern", "dkDnDiag"))
-            fg = etree.SubElement(patt, qn('a:fgClr'))
-            fg_srgb = etree.SubElement(fg, qn('a:srgbClr'))
-            fg_srgb.set('val', pattern_fill.get("fgColor", "#FFFFFF").lstrip("#"))
-            bg = etree.SubElement(patt, qn('a:bgClr'))
-            bg_srgb = etree.SubElement(bg, qn('a:srgbClr'))
-            bg_srgb.set('val', pattern_fill.get("bgColor", "#000000").lstrip("#"))
-            # CT_ShapeProperties is an ordered sequence: the fill must come
-            # BEFORE a:ln/a:effectLst. PowerPoint silently ignores fills that
-            # appear out of order (LibreOffice is lenient, so renders hid the
-            # bug). Insert after prstGeom/custGeom when present.
-            anchor = None
-            for tag in ('a:prstGeom', 'a:custGeom', 'a:xfrm'):
-                el = sp_pr.find(qn(tag))
-                if el is not None:
-                    anchor = el
-                    break
-            if anchor is not None:
-                anchor.addnext(patt)
-            else:
-                sp_pr.insert(0, patt)
+            self._apply_pattern_fill(shape, pattern_fill)
         
         # Apply line color or gradient
         line_gradient = elem.get("lineGradient")
@@ -234,6 +208,9 @@ class ShapeMixin:
                 int(hex_color[4:6], 16)
             )
             shape.line.width = Pt(line_width)
+            line_opacity = elem.get("lineOpacity")
+            if line_opacity is not None and 0 <= line_opacity < 1:
+                self._set_line_opacity(shape, line_opacity)
             if elem.get("_lineCap"):
                 from pptx.oxml.ns import qn as _qn_cap
                 ln_cap = shape._element.spPr.find(_qn_cap('a:ln'))
@@ -328,9 +305,17 @@ class ShapeMixin:
                         para_def = {"text": para_def}
                     para_text = para_def.get("text", "")
                     para_fs = para_def.get("fontSize")  # None = inherit from shape
-                    # Bullet
+                    # Bullet / numbered list (documented `list` key, plus legacy `bullet` alias)
+                    list_def = para_def.get("list")
                     bu = para_def.get("bullet")
-                    if bu:
+                    if list_def and isinstance(list_def, dict):
+                        list_type = list_def.get("type", "disc")
+                        p.level = list_def.get("level", 0)
+                        if list_type == "disc":
+                            self._set_bullet(p)
+                        else:
+                            self._set_numbering(p, list_type)
+                    elif bu:
                         p.level = 0
                         self._set_bullet(p, char=bu if isinstance(bu, str) else None)
                     # Text

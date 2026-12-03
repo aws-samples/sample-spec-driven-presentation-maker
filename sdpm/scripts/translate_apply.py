@@ -8,8 +8,9 @@ Usage::
     uv run python3 scripts/translate_apply.py {deck_dir} [--dry-run]
 
 Reads ``{deck_dir}/translate/translation_map.json`` and rewrites each
-``{deck_dir}/slides/*.json`` in place, replacing translatable strings whose
-key exists in the dictionary (and whose value is non-empty).
+``{deck_dir}/slides/*.json`` and the deck.json ``title`` in place, replacing
+translatable strings whose key exists in the dictionary (and whose value is
+non-empty).
 
 Structural attributes (layout, type, shape, src, fontColor, fontFamily, etc.)
 are never touched. ``\x0b`` (vertical tab) is preserved because the map file
@@ -28,8 +29,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
+from html import unescape
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 # Keep in sync with translate_extract.py.
 _TRANSLATABLE_KEYS = {
@@ -40,6 +44,19 @@ _TRANSLATABLE_KEYS = {
     "label",
     "notes",
 }
+# Keys whose value is a whole DrawingML element kept as a string. The text
+# inside them is the copy that gets rendered — the builder injects the string
+# and never reads the child elements extracted beside it — so the translation
+# is substituted into the string, leaving every other byte of the XML alone.
+_RAW_XML_KEYS = {
+    "_groupXml",
+    "_shapeXml",
+}
+# Only a run's own text. An ``a:fld`` holds what PowerPoint last rendered for
+# a date or a slide number and recomputes it on open, so its ``a:t`` is not
+# text anyone wrote — the build leaves fields alone for the same reason.
+_RUN_RE = re.compile(r"<a:r(?:\s[^>]*)?>.*?</a:r>", re.DOTALL)
+_RUN_TEXT_RE = re.compile(r"(<a:t(?:\s[^>]*)?>)(.*?)(</a:t>)", re.DOTALL)
 _SKIP_KEYS = {
     "layout",
     "type",
@@ -80,6 +97,25 @@ def _translate_string(
     return value
 
 
+def _translate_raw_xml(
+    raw_xml: str, dictionary: dict[str, str], counter: dict[str, int],
+) -> str:
+    """Replace each run's text (``a:r`` / ``a:t``) in a raw DrawingML string."""
+
+    def _replace(match: re.Match) -> str:
+        open_tag, body, close_tag = match.group(1), match.group(2), match.group(3)
+        replacement = dictionary.get(unescape(body))
+        if not replacement:  # empty value means "leave it"
+            return match.group(0)
+        counter["replaced"] = counter.get("replaced", 0) + 1
+        if replacement != replacement.strip() and "xml:space" not in open_tag:
+            # A reader may drop leading or trailing whitespace without this.
+            open_tag = open_tag[:-1] + ' xml:space="preserve">'
+        return open_tag + escape(replacement) + close_tag
+
+    return _RUN_RE.sub(lambda run: _RUN_TEXT_RE.sub(_replace, run.group(0)), raw_xml)
+
+
 def _apply(
     node, dictionary: dict[str, str], counter: dict[str, int],
 ):
@@ -95,7 +131,9 @@ def _apply(
             if key == "_textGradientRuns":
                 continue  # auto-synced later at paragraph level
             if isinstance(value, str):
-                if key in _TRANSLATABLE_KEYS:
+                if key in _RAW_XML_KEYS:
+                    node[key] = _translate_raw_xml(value, dictionary, counter)
+                elif key in _TRANSLATABLE_KEYS:
                     node[key] = _translate_string(value, dictionary, counter)
             elif isinstance(value, list):
                 if key == "items":
@@ -250,6 +288,28 @@ def main() -> int:
         return 1
 
     total_changes = 0
+    deck_json_path = deck / "deck.json"
+    try:
+        deck_json = json.loads(deck_json_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"Warning: failed to parse deck.json: {e}", file=sys.stderr)
+        deck_json = None
+    if isinstance(deck_json, dict) and isinstance(deck_json.get("title"), str):
+        before_title = deck_json["title"]
+        title_counter: dict[str, int] = {}
+        after_title = _translate_string(before_title, dictionary, title_counter)
+        if after_title != before_title:
+            total_changes += 1
+            if args.dry_run:
+                print("deck.json: 1 change(s)")
+                print(f"  - title {before_title!r} → {after_title!r}")
+            else:
+                deck_json["title"] = after_title
+                deck_json_path.write_text(
+                    json.dumps(deck_json, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8",
+                )
+
     for slide_file in sorted(slides_dir.glob("*.json")):
         try:
             data_text = slide_file.read_text(encoding="utf-8")

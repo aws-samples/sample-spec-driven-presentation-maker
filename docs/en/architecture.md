@@ -132,6 +132,9 @@ S3 (pptx bucket):
   decks/{deckId}/includes/          — code block JSON
   decks/{deckId}/compose/           — per-slide SVG compose JSON (for Web UI animation)
   previews/{deckId}/{slideId}.png   — slide previews
+  pptx/{deckId}/{build}.pptx        — built PPTX (DynamoDB pptxS3Key)
+  pptx/{deckId}/{build}.notes.md    — its speaker notes with speakerNotes "markdown" (notesS3Key)
+  pptx/{deckId}/{build}.nonotes.pptx — copy without speaker notes, made on the first such download
   html/{deckId}/{uuid}.html         — HTML deck output.html (DynamoDB htmlS3Key)
   html/{deckId}/preview/{slug}_{epoch}.html — HTML slide thumbnails (latest epoch wins)
   template-html-cache/{cacheKey}/   — template HTML conversion (theme.css, template.json,
@@ -385,7 +388,8 @@ To add custom roles (e.g., team-based access), modify the `resolve_role` functio
 | Sandbox | `run_python`, `run_style_python` | Run Python against the deck workspace in a local process (edits, measuring, previews returned as `preview_files`); the style variant for the style workflow |
 | Assets | `search_assets`, `list_templates` | Search icons (empty query = discovery), list templates |
 | References | `list_styles` | Bundled and user styles. For a client that declares MCP Apps, the result shows as a style gallery in the chat; the user's pick comes back as their message |
-| References | `read_guides` | Design rules, guides, and the slide JSON spec (`slide-json-spec`) |
+| References | `list_guides` | Which guides exist for a role and what each one decides. Bundled and user guides in one list, with any invalid entry named and any shadowing loss warned. What a role *must* read is not here: each role document declares it on its own **Read first** line |
+| References | `read_guides` | Guides by name, as one text. Design rules, the slide JSON spec (`slide-json-spec`), and anything the user added. Fills to the result budget and names what did not fit |
 | Layout | `grid`, `arch_diagram` | CSS Grid coordinate calculation; architecture diagram layout |
 | Utility | `code_to_slide` | Code highlighting |
 

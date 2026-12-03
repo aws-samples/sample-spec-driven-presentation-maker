@@ -14,6 +14,7 @@ Single Lambda with Powertools APIGatewayHttpResolver.
 Ported from spec-driven-presentation-maker-web deck-api, upload-api.
 """
 
+import io
 import json
 import os
 import re
@@ -44,7 +45,7 @@ from html_presign import (
     presigned_html_url,
     slide_size,
 )
-from shared.artifact_keys import build_html_preview_key_map, preview_prefix as html_preview_prefix
+from shared.artifact_keys import build_html_preview_key_map, no_notes_pptx_key, preview_prefix as html_preview_prefix
 from shared.review import (
     MAX_BODY_BYTES as REVIEW_MAX_BODY_BYTES,
     build_review_file,
@@ -197,6 +198,14 @@ def _html_presigned(key: str, purpose: str = "view", deck_name: str = "") -> Opt
         return None
 
 
+PPTX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+
+def _is_pptx_key(key: object) -> bool:
+    """A key under ``pptx/`` ending in ``.pptx``, without ``..``."""
+    return isinstance(key, str) and key.startswith("pptx/") and key.endswith(".pptx") and ".." not in key
+
+
 def _pptx_download_url(key: str, deck_name: str = "") -> Optional[str]:
     """Signed URL that downloads a built PPTX as ``<deck title>.pptx``.
 
@@ -206,7 +215,7 @@ def _pptx_download_url(key: str, deck_name: str = "") -> Optional[str]:
     Without CloudFront configured, an S3 presign on the API's client (as before).
     None for a key outside ``pptx/**.pptx``.
     """
-    if not isinstance(key, str) or not key.startswith("pptx/") or not key.endswith(".pptx") or ".." in key:
+    if not _is_pptx_key(key):
         return None
     disposition = attachment_disposition(deck_name, ".pptx")
     return _cf_signed_url(key, query={"response-content-disposition": disposition}) or s3_client.generate_presigned_url(
@@ -267,6 +276,13 @@ def _get_deck_extras(deck_items: List[Dict]) -> Dict[str, Dict]:
     return extras
 
 
+def _speaker_notes(record: Dict) -> str:
+    """How the stored PPTX holds its speaker notes: ``"markdown"`` when the last build
+    wrote them to a separate file (``notesS3Key``, deck.json ``speakerNotes``
+    ``"markdown"``), so there is no download with notes; ``"pptx"`` otherwise."""
+    return "markdown" if record.get("notesS3Key") else "pptx"
+
+
 def _deck_summary(item: Dict, extras: Dict[str, Dict], owner: bool = False) -> Dict[str, Any]:
     """Build a consistent deck summary dict from a DDB item.
 
@@ -290,6 +306,7 @@ def _deck_summary(item: Dict, extras: Dict[str, Dict], owner: bool = False) -> D
         "visibility": item.get("visibility", "private"),
         # A built PPTX exists (GET /decks/{id}/pptx signs it on demand; the list stays URL-free).
         "hasPptx": bool(item.get("pptxS3Key")),
+        "speakerNotes": _speaker_notes(item),
     }
     if owner:
         summary["chatSessionId"] = _chat_session_id(item)
@@ -504,6 +521,145 @@ def rename_user_style(style_name: str) -> Dict[str, Any]:
         user_library.put_style_pins(table, user_id, current_pins)
 
     return {"renamed": {"from": style_name, "to": new_name}}
+
+
+# ---------------------------------------------------------------------------
+# Guide endpoints
+# ---------------------------------------------------------------------------
+#
+# Same four shapes as the style endpoints, minus the pin: guides have no pins and no
+# default. A guide is validated at write time, not only at read time — a style that fails
+# to parse degrades one deck's look, while a guide that fails to parse is left out of every
+# hand-over, so the author has to learn about it here rather than from a listing later.
+
+
+def _guide_collection(user_id: str) -> Dict[str, Any]:
+    """The caller's own guides over the ones bundled in this deployment."""
+    from sdpm.entry import bundled_guide_entries
+    from sdpm.knowledge.reference import build_collection
+
+    return build_collection([
+        ("user", user_library.list_user_guides(s3_client, BUCKET_NAME, user_id)),
+        ("builtin", bundled_guide_entries()),
+    ])
+
+
+def _rejected_guide(name: str, text: str) -> Optional[Dict[str, Any]]:
+    """The reason a write must be refused, or None.
+
+    One call covers the name, the frontmatter and the size cap, in the order the engine
+    defines, so a guide breaking several is reported by its first cause.
+
+    A reserved name is refused here as well as in the collection: stored, it would be
+    listed as invalid on every later call, which tells the author nothing at the moment
+    they could still choose another name.
+    """
+    from sdpm.knowledge.reference import RESERVED_GUIDES, guide_meta
+
+    if not isinstance(name, str) or not isinstance(text, str):
+        return {"error": "name and text must be strings"}
+    if not text:
+        return {"error": "text is required"}
+    if name in RESERVED_GUIDES:
+        return {"error": f"{name} is the deck or slide format, or the checks — "
+                         f"a guide of your own cannot take its name. Reserved: "
+                         f"{', '.join(RESERVED_GUIDES)}"}
+    meta = guide_meta(name, text)
+    if "category" in meta:
+        return {"error": f"Invalid guide ({meta['category']}): {name}"}
+    return None
+
+
+@app.get("/guides")
+def list_guides() -> Dict[str, Any]:
+    """The caller's guides merged over the bundled ones, with any invalid entry named.
+
+    ``?role=<tag>`` narrows the list to one role; an unknown role is an error, not an
+    empty list.
+    """
+    from sdpm.knowledge.reference import guides_listing
+
+    role = app.current_event.get_query_string_value("role") or ""
+    return guides_listing(_guide_collection(get_user_id(app.current_event)), role)
+
+
+@app.post("/guides/user")
+def save_user_guide() -> Dict[str, Any]:
+    """Create or replace one of the caller's guides.
+
+    Body: {"name": str, "text": str}
+    """
+    body = app.current_event.json_body
+    if not isinstance(body, dict):
+        return {"error": 'body must be an object: {"name": str, "text": str}'}, 400
+    name = body.get("name", "")
+    text = body.get("text", "")
+
+    rejected = _rejected_guide(name, text)
+    if rejected is not None:
+        return rejected, 400
+
+    user_id = get_user_id(app.current_event)
+    key = user_library.user_guide_key(user_id, name)
+    s3_client.put_object(Bucket=BUCKET_NAME, Key=key, Body=text.encode("utf-8"), ContentType="text/markdown")
+    return {"saved": name}
+
+
+@app.delete("/guides/user/<guide_name>")
+def delete_user_guide(guide_name: str) -> Dict[str, Any]:
+    """Delete one of the caller's guides."""
+    from sdpm.knowledge.reference import is_guide_name
+
+    if not is_guide_name(guide_name):
+        return {"error": f"Invalid guide name: {guide_name}"}, 400
+
+    user_id = get_user_id(app.current_event)
+    key = user_library.user_guide_key(user_id, guide_name)
+    try:
+        s3_client.head_object(Bucket=BUCKET_NAME, Key=key)
+    except Exception:
+        return {"error": f"Guide not found: {guide_name}"}, 404
+    s3_client.delete_object(Bucket=BUCKET_NAME, Key=key)
+    return {"deleted": guide_name}
+
+
+@app.patch("/guides/user/<guide_name>")
+def rename_user_guide(guide_name: str) -> Dict[str, Any]:
+    """Rename one of the caller's guides.
+
+    Body: {"newName": str}
+    """
+    from sdpm.knowledge.reference import RESERVED_GUIDES, is_guide_name
+
+    new_name = app.current_event.json_body.get("newName", "")
+    if not is_guide_name(guide_name):
+        return {"error": f"Invalid guide name: {guide_name}"}, 400
+    if not is_guide_name(new_name):
+        return {"error": f"Invalid new name: {new_name}"}, 400
+    # Without this a rename lands a guide on a reserved name: the write reports success, the
+    # usable old key is deleted, and what is left is reported `reserved-name` for ever.
+    if new_name in RESERVED_GUIDES:
+        return {"error": f"{new_name} is the deck or slide format, or the checks — "
+                         f"a guide of your own cannot take its name. Reserved: "
+                         f"{', '.join(RESERVED_GUIDES)}"}, 400
+
+    user_id = get_user_id(app.current_event)
+    old_key = user_library.user_guide_key(user_id, guide_name)
+    new_key = user_library.user_guide_key(user_id, new_name)
+
+    try:
+        text_bytes = s3_client.get_object(Bucket=BUCKET_NAME, Key=old_key)["Body"].read()
+    except Exception:
+        return {"error": f"Guide not found: {guide_name}"}, 404
+    try:
+        s3_client.head_object(Bucket=BUCKET_NAME, Key=new_key)
+        return {"error": f"Guide already exists: {new_name}"}, 409
+    except Exception:
+        pass
+
+    s3_client.put_object(Bucket=BUCKET_NAME, Key=new_key, Body=text_bytes, ContentType="text/markdown")
+    s3_client.delete_object(Bucket=BUCKET_NAME, Key=old_key)
+    return {"renamed": {"from": guide_name, "to": new_name}}
 
 
 # ---------------------------------------------------------------------------
@@ -1072,6 +1228,13 @@ def get_deck_pptx(deck_id: str) -> Any:
     Same read permission as get_deck (owner, or viewer of a public deck); 404 when no
     PPTX is built or the deck is an HTML deck (get_deck gives those no pptxUrl either).
 
+    Query parameters:
+        notes: ``without`` signs a copy without speaker notes, made from the stored
+            PPTX on the first such request and kept beside it
+            (``pptx/<deck>/<build>.nonotes.pptx``; a rebuild has a new build id, so the
+            copy always matches the stored PPTX). Any other value, or none, signs the
+            stored PPTX.
+
     Returns:
         Dict with url and expiresIn (seconds).
     """
@@ -1083,10 +1246,38 @@ def get_deck_pptx(deck_id: str) -> Any:
 
     deck = decision.deck
     pptx_key = deck.get("pptxS3Key")
-    url = _pptx_download_url(pptx_key, deck.get("name", "")) if pptx_key else None
-    if not url or is_html_deck(_read_deck_json(deck_id)):
+    if not _is_pptx_key(pptx_key) or is_html_deck(_read_deck_json(deck_id)):
         return {"error": "PPTX not built yet"}, 404
+    if app.current_event.get_query_string_value("notes") == "without":
+        pptx_key = _no_notes_copy(pptx_key)
+    url = _pptx_download_url(pptx_key, deck.get("name", ""))
     return {"url": url, "expiresIn": PRESIGNED_URL_EXPIRY}
+
+
+def _no_notes_copy(pptx_key: str) -> str:
+    """Key of the copy of ``pptx_key`` without speaker notes, made on first use.
+
+    The copy is ``sdpm.engine.notes.strip_speaker_notes`` of the stored PPTX (no
+    rebuild); a read error or a broken PPTX propagates (500).
+    """
+    from sdpm.engine.notes import strip_speaker_notes
+
+    key = no_notes_pptx_key(pptx_key)
+    if key is None:
+        raise ValueError(f"not a stored PPTX key: {pptx_key!r}")
+    try:
+        s3_client.head_object(Bucket=BUCKET_NAME, Key=key)
+        exists = True
+    except Exception:
+        exists = False
+    if exists:
+        return key
+    body = s3_client.get_object(Bucket=BUCKET_NAME, Key=pptx_key)["Body"].read()
+    out = io.BytesIO()
+    removed = strip_speaker_notes(io.BytesIO(body), out)
+    s3_client.put_object(Bucket=BUCKET_NAME, Key=key, Body=out.getvalue(), ContentType=PPTX_CONTENT_TYPE)
+    logger.info(f"Made {key} ({removed} notes slides removed)")
+    return key
 
 
 @app.get("/decks/<deck_id>")
@@ -1146,16 +1337,25 @@ def get_deck(deck_id: str) -> Dict[str, Any]:
             pass
 
     preview_keys = _list_preview_keys(deck_id)
+    # Speaker notes stay with the owner: they are often the presenter's private script, and a
+    # deck that is not built yet, or edited since the last build, has them in no download.
+    share_notes = decision.role == "owner"
     for i, slug in enumerate(slugs):
+        slide_json: Any = None
         if legacy_slides is None:
             # A slug whose slides/{slug}.json is missing or unreadable is not listed.
             try:
                 slide_resp = s3_client.get_object(Bucket=BUCKET_NAME, Key=f"decks/{deck_id}/slides/{slug}.json")
-                json.loads(slide_resp["Body"].read())
+                slide_json = json.loads(slide_resp["Body"].read())
             except Exception:
                 continue
+        else:
+            slide_json = legacy_slides[i]
         slide_preview = _resolve_preview_url(deck_id, slug, preview_keys)
         slide_entry: Dict[str, Any] = {"slug": slug, "previewUrl": slide_preview}
+        notes = slide_json.get("notes") if isinstance(slide_json, dict) else None
+        if share_notes and isinstance(notes, str) and notes.strip():
+            slide_entry["notes"] = notes
         compose_key = latest_compose.get(slug) or latest_compose.get(f"slide_{i + 1}")
         if compose_key:
             slide_entry["composeUrl"] = preview_url(compose_key)
@@ -1175,6 +1375,7 @@ def get_deck(deck_id: str) -> Dict[str, Any]:
         "template": template,
         "defsUrl": preview_url(defs_key) if has_defs else None,
         "pptxUrl": _pptx_download_url(pptx_key, deck.get("name", "")) if pptx_key else None,
+        "speakerNotes": _speaker_notes(deck),
         "slideSize": slide_size(deck_json),
         "updatedAt": deck.get("updatedAt", ""),
         "chatSessionId": _owner_chat_session_id(decision),

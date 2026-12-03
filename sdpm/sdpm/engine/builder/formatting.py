@@ -4,7 +4,7 @@
 from pptx.dml.color import RGBColor
 from pptx.util import Emu, Pt
 from sdpm.engine.schema.defaults import GRADIENT_DEFAULTS
-from sdpm.utils.text import is_fullwidth, parse_styled_text
+from sdpm.utils.text import is_fullwidth, needs_ja_lang, parse_styled_text
 
 # CT_ShapeProperties child order per the OOXML schema. PowerPoint silently
 # IGNORES children that appear out of sequence (LibreOffice is lenient, so
@@ -135,7 +135,13 @@ class FormattingMixin:
             opacity = elem.get("opacity")
             if opacity is not None and 0 <= opacity < 1:
                 self._set_fill_opacity(shape, opacity)
-        
+
+        # A pattern replaces whatever fill was just applied. Freeforms reach
+        # pattern fills only here — _add_shape applies its own.
+        pattern_fill = elem.get("patternFill")
+        if pattern_fill:
+            self._apply_pattern_fill(shape, pattern_fill)
+
         line_color = elem.get("line")
         line_width = elem.get("lineWidth", 1)
         line_gradient = elem.get("lineGradient")
@@ -188,19 +194,7 @@ class FormattingMixin:
             # Apply line opacity
             line_opacity = elem.get("lineOpacity")
             if line_opacity is not None and 0 <= line_opacity < 1:
-                try:
-                    from lxml import etree
-                    from pptx.oxml.ns import qn as _qn
-                    _ln = shape._element.spPr.find(_qn('a:ln'))
-                    if _ln is not None:
-                        _sf = _ln.find(_qn('a:solidFill'))
-                        if _sf is not None:
-                            _clr = _sf.find(_qn('a:srgbClr'))
-                            if _clr is not None:
-                                _alpha = etree.SubElement(_clr, _qn('a:alpha'))
-                                _alpha.set('val', str(int(line_opacity * 100000)))
-                except Exception:
-                    pass
+                self._set_line_opacity(shape, line_opacity)
         elif line_color == "none":
             shape.line.fill.background()
             if elem.get("_lineWidthEmu") is not None:
@@ -214,6 +208,38 @@ class FormattingMixin:
                 if ln is not None:
                     ln.set('w', str(int(line_width * 12700)))
     
+    def _apply_pattern_fill(self, shape, pattern_fill):
+        """Replace the shape's fill with an <a:pattFill> (hatch, grid, dots)."""
+        from lxml import etree
+        from pptx.oxml.ns import qn
+        sp_pr = shape._element.spPr
+        # Remove existing fill
+        for tag in ('a:solidFill', 'a:gradFill', 'a:noFill', 'a:pattFill'):
+            for el in sp_pr.findall(qn(tag)):
+                sp_pr.remove(el)
+        patt = etree.Element(qn('a:pattFill'))
+        patt.set('prst', pattern_fill.get("pattern", "dkDnDiag"))
+        fg = etree.SubElement(patt, qn('a:fgClr'))
+        fg_srgb = etree.SubElement(fg, qn('a:srgbClr'))
+        fg_srgb.set('val', pattern_fill.get("fgColor", "#FFFFFF").lstrip("#"))
+        bg = etree.SubElement(patt, qn('a:bgClr'))
+        bg_srgb = etree.SubElement(bg, qn('a:srgbClr'))
+        bg_srgb.set('val', pattern_fill.get("bgColor", "#000000").lstrip("#"))
+        # CT_ShapeProperties is an ordered sequence: the fill must come
+        # BEFORE a:ln/a:effectLst. PowerPoint silently ignores fills that
+        # appear out of order (LibreOffice is lenient, so renders hid the
+        # bug). Insert after prstGeom/custGeom when present.
+        anchor = None
+        for tag in ('a:prstGeom', 'a:custGeom', 'a:xfrm'):
+            el = sp_pr.find(qn(tag))
+            if el is not None:
+                anchor = el
+                break
+        if anchor is not None:
+            anchor.addnext(patt)
+        else:
+            sp_pr.insert(0, patt)
+
     def _px_to_emu(self, px):
         """Convert pixels (1920x1080 basis) to EMU."""
         return Emu(int(px * self.EMU_PER_PX))
@@ -268,6 +294,25 @@ class FormattingMixin:
                 # Add alpha element
                 alpha_elem = etree.SubElement(srgbClr, '{http://schemas.openxmlformats.org/drawingml/2006/main}alpha')
                 alpha_elem.set('val', str(alpha_val))
+
+    def _set_line_opacity(self, shape, opacity):
+        """Set line opacity (0.0 = fully transparent, 1.0 = fully opaque) via XML."""
+        from lxml import etree
+        from pptx.oxml.ns import qn
+
+        ln = shape._element.spPr.find(qn('a:ln'))
+        if ln is None:
+            return
+        solid_fill = ln.find(qn('a:solidFill'))
+        if solid_fill is None:
+            return
+        srgb_clr = solid_fill.find(qn('a:srgbClr'))
+        if srgb_clr is None:
+            return
+        for existing in srgb_clr.findall(qn('a:alpha')):
+            srgb_clr.remove(existing)
+        alpha_elem = etree.SubElement(srgb_clr, qn('a:alpha'))
+        alpha_elem.set('val', str(int(opacity * 100000)))
     
 
     def _apply_styled_text(self, paragraph, text, default_color=None, default_font_size=None, font_family=None, no_default_color=False, no_default_font=False):
@@ -311,24 +356,20 @@ class FormattingMixin:
                     # PowerPoint's East-Asian line breaking (kinsoku, trailing
                     # punctuation compression) keys off the run language —
                     # without it borderline Japanese lines wrap mid-sentence.
-                    if any('\u3000' <= ch <= '\u9fff' or '\uff00' <= ch <= '\uffef' for ch in line):
+                    if needs_ja_lang(line):
                         run._r.get_or_add_rPr().set('lang', 'ja-JP')
                     run.font.name = seg.get("fontName") or (None if no_default_font else font_name) or None
-                    # python-pptx only writes a:latin; CJK glyphs render with
-                    # a:ea, so an explicit font tag must set both or Japanese
-                    # text silently keeps the theme font.
-                    if seg.get("fontName"):
-                        from lxml import etree as _et_ea
-                        from pptx.oxml.ns import qn as _qn_ea
-                        rPr = run._r.get_or_add_rPr()
-                        ea = rPr.find(_qn_ea('a:ea'))
-                        if ea is None:
-                            ea = _et_ea.SubElement(rPr, _qn_ea('a:ea'))
-                            latin = rPr.find(_qn_ea('a:latin'))
-                            if latin is not None:
-                                rPr.remove(ea)
-                                rPr.insert(list(rPr).index(latin) + 1, ea)
-                        ea.set('typeface', seg["fontName"])
+                    # python-pptx writes only a:latin, which covers Latin
+                    # script alone — CJK glyphs resolve through a:ea. Name the
+                    # East Asian font on every run we font, or the deck's
+                    # fullwidth font is dropped for Japanese text (measured:
+                    # LibreOffice fell back to Noto Sans for a deck that asked
+                    # for Noto Serif JP) and a latin font without CJK glyphs
+                    # renders tofu. Runs whose font is inherited (placeholders,
+                    # imported lstStyle) keep theirs: name is None there.
+                    if run.font.name:
+                        self._set_east_asian_font(
+                            run, seg.get("fontName") or self.fonts.get("fullwidth"))
                     # Set sym font for symbol fonts (Wingdings etc)
                     actual_font = run.font.name
                     if actual_font and actual_font.startswith(('Wingdings', 'Symbol', 'Webdings')):
@@ -455,7 +496,31 @@ class FormattingMixin:
             lin.set('ang', str(_gradient_angle_to_ooxml(gradient.get("angle", 0))))
             lin.set('scaled', '0')
             rPr.insert(0, grad_fill)
-    
+
+    def _set_east_asian_font(self, run, typeface):
+        """Name the run's East Asian typeface (<a:ea>), beside <a:latin>.
+
+        PowerPoint picks the font per script: a:latin for Latin text, a:ea for
+        CJK. python-pptx writes only a:latin, so this must be set for Japanese
+        text to use the font the deck asked for.
+        """
+        if not typeface:
+            return
+        from lxml import etree
+        from pptx.oxml.ns import qn
+        rPr = run._r.get_or_add_rPr()
+        ea = rPr.find(qn('a:ea'))
+        if ea is None:
+            # CT_TextCharacterProperties is an ordered sequence: a:ea follows
+            # a:latin (and precedes a:cs / a:sym, which other styling adds).
+            ea = etree.Element(qn('a:ea'))
+            latin = rPr.find(qn('a:latin'))
+            if latin is not None:
+                latin.addnext(ea)
+            else:
+                rPr.append(ea)
+        ea.set('typeface', typeface)
+
     def _split_by_width(self, text, halfwidth_font=None):
         """Split text into runs by character width (fullwidth/halfwidth).
 

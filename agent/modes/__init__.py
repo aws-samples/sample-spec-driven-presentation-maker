@@ -69,8 +69,26 @@ _DECK_TOOLS = [
 ]
 
 _STYLE_TOOLS = [
-    "run_style_python", "list_styles", "analyze_template", "read_attachment",
+    "run_style_python", "list_styles", "analyze_template", "read_attachment", "read_guides",
 ]
+
+def _guides(tool: str, args: dict | None = None) -> list[Part]:
+    """The listing of every guide this role can see.
+
+    No body is resolved here. The role document names what the role must read and tells it to
+    call ``read_guides`` (REQ-2.2), so this surface reads guides the way an interactive client
+    does — one mechanism rather than two. Which is why every mode's ``allowed_tools`` carries
+    ``read_guides``.
+
+    Picked from the top level rather than from ``static``: ``_process_cache_key`` shares anything
+    under ``static.`` across every user, and a user's own guide must never reach another user's
+    prompt. The listing sits inside the cached prefix — identical for every user who has not
+    written a guide of their own, and a user who has genuinely has a different prompt.
+
+    The listing is what the role document cannot supply: it names the guides the user wrote today.
+    See design.md#C4 for why the pre-load that used to live here was removed.
+    """
+    return [Part(Source.mcp(tool, args or {}, pick="listing"), target="system", label="guides-listing")]
 
 _INTERACTION_DIALOGUE = Part(Source.file("wiring/interaction_dialogue"), target="system")
 _INTERACTION_FAST = Part(Source.file("wiring/interaction_fast"), target="system")
@@ -82,6 +100,7 @@ def _orchestrator(*wiring: Part, use_composer: bool = True, **overrides) -> Mode
         parts=[
             _COMMON_LANGUAGE,
             _role("start_presentation"),
+            *_guides("start_presentation"),
             *wiring,
             _COMMON_ATTACHMENTS,
             *([_WIRING_COMPOSE_REPORT] if use_composer else []),
@@ -100,30 +119,28 @@ _ORCHESTRATOR = _orchestrator()
 _ORCHESTRATOR_DIALOGUE = _orchestrator(_INTERACTION_DIALOGUE)
 _ORCHESTRATOR_FAST = _orchestrator(_INTERACTION_FAST)
 
-# Composer: the whole static part of start_composing (role document + slide
-# spec) is system and cached across groups and repeat composes; the per-deck
-# part is replayed per group by compose_slides as a start_composing tool result.
+# Composer: the role document and the mode's guides are system and cached across
+# groups and repeat composes; the per-deck part is replayed per group by compose_slides
+# as a start_composing tool result.
 _COMPOSER = ModeConfig(
     parts=[
         Part(Source.mcp("start_composing", {}, pick="static.workflow"), target="system", label="workflow:composer"),
-        Part(Source.mcp("start_composing", {}, pick="static.slide_spec"), target="system", label="slide-json-spec"),
+        *_guides("start_composing"),
     ],
     use_composer=False,
     allowed_tools=_DECK_TOOLS,
 )
 
-# HTML composer: the html mode of the same entry tool (composer-html workflow +
-# slide HTML spec). compose_slides picks it for decks with outputFormat html.
+# HTML composer: the html mode of the same entry tool. Its tag set picks up
+# slide-html-spec where the pptx mode picks up slide-json-spec. compose_slides chooses
+# this mode for decks with outputFormat html.
 _HTML_COMPOSER = ModeConfig(
     parts=[
         Part(
             Source.mcp("start_composing", {"mode": "html"}, pick="static.workflow"),
             target="system", label="workflow:composer-html",
         ),
-        Part(
-            Source.mcp("start_composing", {"mode": "html"}, pick="static.slide_spec"),
-            target="system", label="slide-html-spec",
-        ),
+        *_guides("start_composing", {"mode": "html"}),
     ],
     use_composer=False,
     allowed_tools=_DECK_TOOLS,
@@ -133,6 +150,7 @@ _STYLE_CREATOR = ModeConfig(
     parts=[
         _COMMON_LANGUAGE,
         _role("start_style"),
+        *_guides("start_style"),
         Part(Source.file("wiring/style_remote"), target="system"),
         _NOW,
     ],

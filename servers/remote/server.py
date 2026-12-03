@@ -51,12 +51,9 @@ logger = logging.getLogger("sdpm.mcp")
 #
 # Cloud clients already carry transport-specific wiring, so this entry stays
 # shorter than the interactive local instructions.
-_INSTRUCTIONS = """spec-driven-presentation-maker: AI-powered PowerPoint generation from JSON.
-
-The agent edits deck files through `run_python`; MCP tools handle workflows,
-initialization, generation, previews, and references.
-To create or edit slides, call `start_presentation()` first; a composer calls
-`start_composing(deck_id, assigned_slugs)` first.
+_INSTRUCTIONS = """sdpm makes slide decks (PPTX or HTML). Start any slide work with \
+start_presentation; it says what to do next. Read and write deck files only through \
+run_python.
 """
 
 mcp = MCPServer(
@@ -512,47 +509,56 @@ def _materialize_deck(deck_id: str, target: Path) -> None:
         dest.write_bytes(_storage.download_file_from_pptx_bucket(key=key))
 
 
+def _guide_collection(user_id: str) -> dict:
+    """The user's guides over the ones bundled in the image, merged once per call.
+
+    Third instance of the override pattern templates and styles already use: the engine
+    reads the image, this adds the S3 side. Built here and passed in, so the listing, the
+    hand-over and read_guides all resolve the same winning entry.
+    """
+    from sdpm.entry import bundled_guide_entries
+    from sdpm.knowledge.reference import build_collection
+
+    return build_collection([
+        ("user", user_library.list_user_guides(_storage._s3, _storage.pptx_bucket, user_id)),
+        ("builtin", bundled_guide_entries()),
+    ])
+
+
 @offloaded_tool
 def start_presentation() -> str:
-    """Start here for anything about slides — a new deck, editing or importing a PPTX,
-    restyling a deck. Call it before any other sdpm tool.
-
-    Returns the orchestrator role document (how to run the work end to end) plus what
-    it needs first: PPTX templates.
-    """
+    """Start here for any slide work: a new deck, editing or importing a PPTX, restyling.
+    Call it before any other sdpm tool; it returns the workflow to follow. To create or
+    edit a reusable style, call start_style."""
     from sdpm.entry import start_presentation as _start
 
     user_id = _get_user_id()
     templates = template_mod.list_templates(storage=_storage, user_id=user_id).get("templates", [])
-    return json.dumps(_start(templates=templates, output_dir=""), ensure_ascii=False)
+    payload = _start(templates=templates, output_dir="", collection=_guide_collection(user_id))
+    return json.dumps(payload, ensure_ascii=False)
 
 
 @offloaded_tool
 def start_composing(
-    deck_id: Annotated[str, Field(description="Deck ID, as given in your instruction.")] = "",
+    deck_id: Annotated[str, Field(description="Deck ID from your instruction.")] = "",
     assigned_slugs: Annotated[
         list[str] | None,
-        Field(description="The slugs you own. Other slides belong to other composers running in parallel."),
+        Field(description="Slides you own; other composers write the rest in parallel."),
     ] = None,
-    mode: Annotated[Literal["pptx", "html"], Field(description='Composer mode from your instruction: pptx (slide JSON) or html (slide HTML).')] = "pptx",
+    mode: Annotated[Literal["pptx", "html"], Field(description='Mode from your instruction.')] = "pptx",
 ) -> str:
-    """Composer entry. You are a composer when your instruction gives you a deck_id and
-    assigned_slugs — call this first with those values and the mode.
-
-    Validates the specs, then returns the composer role document, the slide spec for the
-    mode, and everything the deck gives you: deck.json, brief, outline, a table of contents of
-    the art direction, template analysis (template_html in html mode), which slides exist, and
-    your assigned slides (plus any override-group head they inherit from, marked read-only).
-    specs_ok=false with errors means stop and report.
-    """
+    """Call this first when your instruction gives you a deck_id and assigned_slugs: you
+    are a composer. Returns the composer workflow, the deck's specs and your slides.
+    specs_ok=false: stop and report the errors."""
     import tempfile
 
     from sdpm.engine.schema import read_deck_format
     from sdpm.entry import start_composing as _start
 
     if not deck_id or not deck_id.strip():
-        return json.dumps(_start(mode=mode), ensure_ascii=False)
+        return json.dumps(_start(mode=mode, collection=_guide_collection(_get_user_id())), ensure_ascii=False)
     _check_deck_access(deck_id, action="generate_pptx")
+    collection = _guide_collection(_get_user_id())
 
     with tempfile.TemporaryDirectory() as tmpdir:
         root = Path(tmpdir)
@@ -564,7 +570,10 @@ def start_composing(
                 is_html = False
             deck_json = json.loads((root / "deck.json").read_text(encoding="utf-8")) if is_html else {}
             template_html = _template_html(deck_id, deck_json, root) if is_html else None
-            payload = _start(root, assigned_slugs, deck_id=deck_id, template_html=template_html, mode="html")
+            payload = _start(
+                root, assigned_slugs, deck_id=deck_id, template_html=template_html, mode="html",
+                collection=collection,
+            )
             return json.dumps(payload, ensure_ascii=False)
         analysis: dict | None = None
         try:
@@ -575,19 +584,18 @@ def start_composing(
                 )
         except Exception:  # analysis is an aid, never a blocker
             analysis = None
-        payload = _start(root, assigned_slugs, deck_id=deck_id, template_analysis=analysis or {})
+        payload = _start(
+            root, assigned_slugs, deck_id=deck_id, template_analysis=analysis or {}, collection=collection,
+        )
     return json.dumps(payload, ensure_ascii=False)
 
 
 @offloaded_tool
 def start_style(
-    base: Annotated[str, Field(description="Existing style to use as the skeleton; a bundled default when omitted.")] = "",
+    base: Annotated[str, Field(description="Style to start from; a bundled one when empty.")] = "",
 ) -> str:
-    """Call first when asked to create or edit a reusable style guide. (To restyle one
-    deck, that is apply_style inside the start_presentation workflow.)
-
-    Returns the style role document, the style catalogue, and one style's HTML to imitate.
-    """
+    """Call first to create or edit a reusable style. To restyle one deck, use
+    start_presentation."""
     from sdpm.entry import start_style as _start
 
     user_id = _get_user_id()
@@ -600,7 +608,8 @@ def start_style(
             base_html = _storage.download_file_from_pptx_bucket(key=user_library.user_style_key(user_id, base)).decode("utf-8")
         except Exception:
             base_html = None  # fall through to the bundled lookup inside sdpm.entry
-    return json.dumps(_start(base, styles=styles, base_html=base_html), ensure_ascii=False)
+    payload = _start(base, styles=styles, base_html=base_html, collection=_guide_collection(user_id))
+    return json.dumps(payload, ensure_ascii=False)
 
 
 # --- Workflow Tools ---
@@ -608,14 +617,10 @@ def start_style(
 
 @offloaded_tool
 def init_deck_workspace(
-    name: Annotated[str, Field(description='Presentation name, e.g. "lambda-overview".')],
-    output_format: Annotated[Literal["pptx", "html"], Field(description="html only when the user asks for an HTML / browser deck; pptx otherwise.")] = "pptx",
+    name: Annotated[str, Field(description='Short deck name.')],
+    output_format: Annotated[Literal["pptx", "html"], Field(description="html only when the user asks for an HTML deck.")] = "pptx",
 ) -> str:
-    """Create an empty deck workspace (deck.json, specs/). A step inside the orchestrator
-    workflow — after the brief is agreed, before apply_style — not where a request
-    starts; start_presentation is. Returns the deckId and the workspace file list, plus
-    format_notes for an HTML deck.
-    """
+    """Create an empty deck once the brief is agreed, before apply_style."""
     return json.dumps(
         init_mod.init_deck_workspace(
             name=name.strip(),
@@ -623,6 +628,7 @@ def init_deck_workspace(
             storage=_storage,
             output_format=output_format,
             mcp_session_id=_request_mcp_session_id(),
+            guide_collection=lambda: _guide_collection(_get_user_id()),
         ),
         ensure_ascii=False,
     )
@@ -631,12 +637,9 @@ def init_deck_workspace(
 @offloaded_tool
 def check_specs(
     deck_id: Annotated[str, Field(description='Deck ID.')],
-    assigned_slugs: Annotated[list[str] | None, Field(description='Slugs about to be dispatched; each must exist in the outline.')] = None,
+    assigned_slugs: Annotated[list[str] | None, Field(description='Slugs you will dispatch.')] = None,
 ) -> str:
-    """Validate deck.json and specs/outline.md before dispatching composers; ok=false means
-    do not dispatch. Checks deck metadata, outline format and fields, TBD markers and the
-    assigned slugs. Composers run the same check inside start_composing.
-    """
+    """Validate deck.json and specs/outline.md. Dispatch composers only when ok is true."""
     _check_deck_access(deck_id, action="generate_pptx")
 
     errors: list[str] = []
@@ -666,12 +669,10 @@ def check_specs(
 
 @offloaded_tool
 def analyze_template(
-    template: Annotated[str, Field(description='Template name, or a deck-owned template: attachments/imports/{importKey}/deck/template.pptx from import_attachment (needs deck_id).')],
-    deck_id: Annotated[str, Field(description='Deck ID; required for a deck-owned template.')] = "",
+    template: Annotated[str, Field(description='Template name, or attachments/imports/{importKey}/deck/template.pptx from import_attachment (needs deck_id).')],
+    deck_id: Annotated[str, Field(description='Deck ID; needed for a deck template.')] = "",
 ) -> str:
-    """Layouts, theme colors, fonts and slide size of a PPTX template. slide_size.ptPerPx
-    belongs in deck.json slideSize (arch_diagram reads it).
-    """
+    """Layouts, theme colors, fonts and slide size of a PPTX template."""
     if not template or not template.strip():
         return json.dumps({"error": "template is required"})
 
@@ -713,14 +714,13 @@ def analyze_template(
 
 @offloaded_tool
 def read_attachment(
-    source: Annotated[str, Field(description='Upload handle from the [Attached:...] marker (uploads/{uuid}/{name}), or an https:// URL.')],
-    offset: Annotated[int, Field(description='UTF-8 byte offset into the text to start from.')] = 0,
-    limit: Annotated[int, Field(description='Max bytes returned, 512–10240.')] = 10240,
+    source: Annotated[str, Field(description='Upload handle from the [Attached:...] marker, or an https:// URL.')],
+    offset: Annotated[int, Field(description='Byte offset to start from.')] = 0,
+    limit: Annotated[int, Field(description='Max bytes, 512–10240.')] = 10240,
 ) -> dict[str, Any]:
-    """Read a user-supplied file or URL as paged, line-numbered text — PDF, DOCX, XLSX, PPTX,
-    text, CSV, HTML, JSON — or the image itself. Pure read, nothing is stored; works before
-    a deck exists. Formats and paging: read_guides(["attachments"]).
-    """
+    """Read a user's file or URL (PDF, Office, text, HTML, JSON) as paged, line-numbered
+    text, or the image itself. Read-only; works before any deck exists. Paging:
+    read_guides(["attachments"])."""
     from tools.attachment import read_attachment as _read
 
     return _read(
@@ -734,15 +734,13 @@ def read_attachment(
 
 @offloaded_tool
 def import_attachment(
-    source: Annotated[str, Field(description='Upload handle from the [Attached:...] marker (uploads/{uuid}/{name}), or an https:// URL.')],
+    source: Annotated[str, Field(description='Upload handle from the [Attached:...] marker, or an https:// URL.')],
     deck_id: Annotated[str, Field(description='Deck ID.')],
-    filename: Annotated[str, Field(description="Filename override; defaults to the source's name.")] = "",
+    filename: Annotated[str, Field(description="File name; the source's name when empty.")] = "",
 ) -> str:
-    """Import a file or URL into the deck's attachments/ so slides can use it: images
-    (converted to PNG), PDF/DOCX/XLSX (text + images), PPTX (full deck structure), URLs.
-    Idempotent per source. On IMPORT_INCOMPLETE call again with the same arguments.
-    Bundle layout: read_guides(["attachments"]).
-    """
+    """Copy a file or URL into the deck's attachments/ for slides to use: images become PNG,
+    PDF/DOCX/XLSX give text and images, a PPTX gives its whole deck. Layout:
+    read_guides(["attachments"])."""
     from tools.attachment import import_attachment as _import
 
     _check_deck_access(deck_id, action="edit_slide")
@@ -764,11 +762,8 @@ def generate_pptx(
     animation_mode: Annotated[str, Field(description='Object animations: inherit|on|off, overriding deck.json.')] = "inherit",
     transition_mode: Annotated[str, Field(description='Slide transitions: inherit|on|off, overriding deck.json.')] = "inherit",
 ) -> str:
-    """Finalize the deck: full PPTX build, the WebP preview set, knowledge-base sync, and a
-    whole-deck warnings report. run_python already rebuilds the PPTX after edits; this is
-    the explicit hand-off step. HTML decks are finalized as HTML (output.html and slide
-    thumbnails, no PPTX).
-    """
+    """Finalize a finished deck: full build, previews, knowledge-base sync and a whole-deck
+    warnings report. run_python already rebuilds after each edit."""
     _check_deck_access(deck_id, action="generate_pptx")
     import traceback
 
@@ -796,13 +791,11 @@ def generate_pptx(
 @offloaded_tool
 def get_preview(
     deck_id: Annotated[str, Field(description='Deck ID.')],
-    slugs: Annotated[list[str], Field(description='Slides to preview; at least one.')],
-    quality: Annotated[str, Field(description='low (800px, ~480 tokens/slide) to review many slides; high (1280px, ~1229 tokens/slide) for detail.')] = "high",
+    slugs: Annotated[list[str], Field(description='Slides to show; at least one.')],
+    quality: Annotated[str, Field(description='low (800px, ~480 tokens/slide) for many slides; high (1280px, ~1229 tokens/slide) for detail.')] = "high",
 ) -> list:
-    """Look at slides: returns PNG images of the given slugs for visual review. Available
-    once the deck has been built (run_python with measure_slides, or generate_pptx).
-    HTML decks: the PNGs run_python's browser check made of the slides it checked.
-    """
+    """PNG images of slides for visual review, once run_python or generate_pptx has built
+    them."""
     _check_deck_access(deck_id, action="preview")
     if not slugs:
         return [{"type": "text", "text": "Error: slugs must not be empty"}]
@@ -837,15 +830,14 @@ def get_preview(
 
 @offloaded_tool
 def search_assets(
-    query: Annotated[str, Field(description='Keywords, space-separated. Empty string lists the available sources instead.')] = "",
-    source_filter: Annotated[str, Field(description='Only this source, e.g. aws or material.')] = "",
+    query: Annotated[str, Field(description='Space-separated keywords; empty lists the sources.')] = "",
+    source_filter: Annotated[str, Field(description='Only this source.')] = "",
     limit: Annotated[int, Field(description='Max results per keyword.')] = 20,
-    type_filter: Annotated[str, Field(description='Only this asset type, e.g. Architecture-Service.')] = "",
+    type_filter: Annotated[str, Field(description='Only this asset type.')] = "",
     theme_filter: Annotated[str, Field(description='dark or light.')] = "",
 ) -> str:
-    """Search icons and images by keyword. With an empty query, lists the available sources
-    (icon packs, image libraries) with counts, types and themes.
-    """
+    """Search icons and images. An empty query lists the sources with their types and
+    themes."""
     return json.dumps(
         assets.search_assets(
             query=query,
@@ -863,12 +855,9 @@ def search_assets(
 
 @offloaded_tool
 def list_styles(
-    include_all: Annotated[bool, Field(description='Include styles hidden by the pin filter.')] = False,
+    include_all: Annotated[bool, Field(description='Describe every style; by default only the pinned and the user\'s own are described.')] = False,
 ) -> str:
-    """List design styles: the user's pinned and own styles with descriptions (every
-    style when nothing is pinned), the names of the rest in other_styles; include_all
-    lists every style with its description. Names go to apply_style.
-    """
+    """List design styles to choose one for apply_style."""
     user_id = _get_user_id()
     return json.dumps(
         reference.list_styles(storage=_storage, user_id=user_id, include_all=include_all),
@@ -879,15 +868,11 @@ def list_styles(
 @offloaded_tool
 def apply_style(
     deck_id: Annotated[str, Field(description='Deck ID.')],
-    style: Annotated[str, Field(description='Style name, e.g. "report".')],
-    template: Annotated[str, Field(description='Template name, with or without .pptx.')] = "",
+    style: Annotated[str, Field(description='Style name from list_styles.')],
+    template: Annotated[str, Field(description='Template name.')] = "",
 ) -> str:
-    """Apply a style (and optionally a template) to a deck: writes specs/art-direction.html
-    and completes deck.json (template, defaultTextColor, fonts, slideSize). Returns what
-    was written, which fields changed and where each value came from — fix anything
-    wrong in deck.json with run_python — and style_toc, a line-numbered map of the
-    style file for reading the parts you need with run_python read_text.
-    """
+    """Apply a style, and optionally a template, to a deck: writes specs/art-direction.html
+    and fills deck.json."""
     _check_deck_access(deck_id, action="edit_slide")
     if not user_library.is_valid_style_name(style):
         raise ValueError("Invalid style name")
@@ -959,9 +944,38 @@ def apply_style(
     )
 
 
-# --- Reference tools (bound from the shared contract; bundled data baked into the image) ---
+# --- Reference tools ---
+# The guide tools take the caller's own collection (their S3 guides over the image's), so
+# they are bound here rather than from the shared contract, which reads the filesystem.
+# Same names, same parameters, same return shapes as the local surface.
 
-offloaded_tool(contract.read_guides)
+
+@offloaded_tool
+def list_guides(
+    role: Annotated[str, Field(description='Role tag to filter by: orchestrator, composer, composer-pptx, composer-html, style, translate, management. Empty lists every guide.')] = "",
+) -> str:
+    """Which guides exist and what each one decides: yours first, then the bundled ones.
+
+    Call it when you need a guide you were not given, or when asked about sdpm itself.
+    Pass a name from here to read_guides.
+    """
+    from sdpm.knowledge.reference import guides_listing
+
+    return json.dumps(guides_listing(_guide_collection(_get_user_id()), role), ensure_ascii=False)
+
+
+@offloaded_tool
+def read_guides(
+    names: Annotated[list[str], Field(description='Guide names, as list_guides or your role document gave them.')],
+) -> str:
+    """Read guides by name, returned as one text with a heading per guide.
+
+    The names come from your role document, which names what this role must read before
+    its first step, or from list_guides.
+    """
+    from sdpm.knowledge.reference import guides_result
+
+    return json.dumps(guides_result(_guide_collection(_get_user_id()), names), ensure_ascii=False)
 
 # User-invoked entry points (slash commands / prompt menu): vibe, spec, style, translate
 from sdpm.tools import prompts as _prompts  # noqa: E402
@@ -1011,9 +1025,7 @@ _apps.register(
 
 @offloaded_tool
 def list_templates() -> str:
-    """List available PPTX templates (name, source, description).
-    start_presentation already returns this list.
-    """
+    """List PPTX templates. start_presentation already returns this list."""
     return json.dumps(
         template_mod.list_templates(storage=_storage, user_id=_get_user_id()),
     )
@@ -1022,18 +1034,17 @@ def list_templates() -> str:
 @offloaded_tool
 def code_to_slide(
     deck_id: Annotated[str, Field(description='Deck ID.')],
-    code: Annotated[str, Field(description='Source code text.')],
-    name: Annotated[str, Field(description='Basename of the includes file, without .json.')],
-    language: Annotated[str, Field(description='Language for syntax highlighting.')] = "python",
+    code: Annotated[str, Field(description='Source code.')],
+    name: Annotated[str, Field(description='File name without .json.')],
+    language: Annotated[str, Field(description='Language for highlighting.')] = "python",
     theme: Annotated[str, Field(description='dark or light.')] = "dark",
-    x: Annotated[int, Field(description='Left edge in px.')] = 0,
-    y: Annotated[int, Field(description='Top edge in px.')] = 0,
-    width: Annotated[int, Field(description='Width in px.')] = 800,
-    height: Annotated[int, Field(description='Height in px.')] = 300,
+    x: Annotated[int, Field(description='Left edge, px.')] = 0,
+    y: Annotated[int, Field(description='Top edge, px.')] = 0,
+    width: Annotated[int, Field(description='Width, px.')] = 800,
+    height: Annotated[int, Field(description='Height, px.')] = 300,
 ) -> str:
-    """Render source code as a syntax-highlighted block saved to includes/<name>.json in the
-    deck. Reference it from a slide as {"type": "include", "src": "<returned include_path>"}.
-    """
+    """Save code as a syntax-highlighted block in includes/<name>.json. Put it on a slide
+    as {"type": "include", "src": "includes/<name>.json"}."""
     _check_deck_access(deck_id, action="edit_slide")
     return json.dumps(
         code_block_mod.code_block_to_include(
@@ -1059,17 +1070,12 @@ def run_python(
     purpose: Annotated[str, Field(description="One line on what this code does, in the user's language (shown in the UI).")],
     code: Annotated[str, Field(description='Python code.')],
     deck_id: Annotated[str, Field(description='Deck ID.')],
-    measure_slides: Annotated[list[str] | None, Field(description='Slugs to measure for text overflow and lint after the code ran — the ones you edited.')] = None,
+    measure_slides: Annotated[list[str] | None, Field(description='Slugs you edited: checks text overflow, lints and previews them.')] = None,
 ) -> str:
-    """Run Python inside the deck workspace — the way to read and write deck files
-    (deck.json, specs/, slides/, includes/, attachments/). Helpers: read_json(path),
-    write_json(path, data), read_text(path), write_text(path, text), list_files(subdir=".")
-    (folders end with "/"); plain open() also works. Writes persist (read-only decks: discarded, and the result
-    says so); output.pptx (output.html for HTML decks) rebuilds and changed slides are
-    re-rendered and previewed when deck.json, slides/, includes/ or specs/outline.md
-    changed. measure_slides measures text overflow and lints those slugs, and previews them;
-    HTML decks get static checks plus browser layout / JS checks and PNG previews.
-    """
+    """Run Python in the deck workspace: the way to read and write deck files. Helpers:
+    read_json(path), write_json(path, data), read_text(path), write_text(path, text),
+    list_files(subdir); open() works too. A write to a build input rebuilds the deck and
+    previews the changed slides; the result says what was rebuilt."""
     if not deck_id:
         return json.dumps({
             "error": "deck_id is required: run_python runs inside a deck workspace "
@@ -1194,7 +1200,7 @@ def _refresh_pptx_deck(
 
         t = time.monotonic()
         if plan["artifact"] and refresh.pptx_path is not None:
-            _refresh_pptx_artifact(deck_id, user_id, refresh.pptx_path, len(slides), result)
+            _refresh_pptx_artifact(deck_id, user_id, refresh.pptx_path, len(slides), result, refresh.notes_path)
         phase["artifact_s3"] = time.monotonic() - t
 
         if refresh.render_slugs:
@@ -1241,38 +1247,64 @@ def _delete_quietly(key: str) -> None:
         pass
 
 
-def _refresh_pptx_artifact(deck_id: str, user_id: str, pptx_path: Path, slide_count: int, result: dict) -> None:
+def _refresh_pptx_artifact(deck_id: str, user_id: str, pptx_path: Path, slide_count: int, result: dict,
+                           notes_path: Path | None = None) -> None:
     """Upload the rebuilt PPTX and point the deck record at it (same shape as
-    generate_pptx). A failure leaves the download artifact STALE, so it goes into
-    ``result["pptx_error"]``, not only the log."""
+    generate_pptx): with deck.json ``speakerNotes`` ``"markdown"`` the build wrote the
+    speaker notes to ``notes_path``, uploaded beside the PPTX (same build id) as
+    ``notesS3Key``; without it ``notesS3Key`` is cleared. A failure leaves the
+    download artifact STALE, so it goes into ``result["pptx_error"]``, not only the log."""
     import uuid
     from datetime import datetime, timezone
 
+    from shared.artifact_keys import no_notes_pptx_key
+
     key = None
+    notes_key = None
     try:
-        key = f"pptx/{deck_id}/{uuid.uuid4()}.pptx"
+        build_id = uuid.uuid4()
+        key = f"pptx/{deck_id}/{build_id}.pptx"
         _storage.upload_file(
             key=key,
             data=pptx_path.read_bytes(),
             content_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
         )
+        if notes_path is not None:
+            notes_key = f"pptx/{deck_id}/{build_id}.notes.md"
+            _storage.upload_file(
+                key=notes_key,
+                data=notes_path.read_bytes(),
+                content_type="text/markdown; charset=utf-8",
+            )
         old = _storage.update_deck(
             deck_id=deck_id,
             user_id=user_id,
-            updates={"pptxS3Key": key, "updatedAt": datetime.now(timezone.utc).isoformat(), "slideCount": slide_count},
+            updates={
+                "pptxS3Key": key,
+                "notesS3Key": notes_key,
+                "updatedAt": datetime.now(timezone.utc).isoformat(),
+                "slideCount": slide_count,
+            },
         )
-        # The record points at the new artifact: delete the superseded one so the
+        # The record points at the new artifacts: delete the superseded ones so the
         # auto-refresh does not pile up orphans (best effort; lifecycle rules are the backstop).
-        old_key = (old or {}).get("pptxS3Key")
-        if old_key and old_key != key:
-            _delete_quietly(old_key)
+        old_pptx = (old or {}).get("pptxS3Key")
+        for old_key, new_key in (
+            (old_pptx, key),
+            ((old or {}).get("notesS3Key"), notes_key),
+            (no_notes_pptx_key(old_pptx), no_notes_pptx_key(key)),
+        ):
+            if old_key and old_key != new_key:
+                _delete_quietly(old_key)
     except Exception as e:
         logger.warning("PPTX artifact refresh failed: %s", e)
         result["pptx_error"] = (
             f"PPTX artifact refresh failed — the downloadable PPTX is stale. Run generate_pptx to refresh it. ({e})"
         )
-        if key:  # the record update may have failed after the upload: delete the orphan
-            _delete_quietly(key)
+        # The record update may have failed after the uploads: delete the orphans
+        for orphan in (key, notes_key):
+            if orphan:
+                _delete_quietly(orphan)
 
 
 def _finish_compose_and_previews(deck_id, refresh, tmpdir: Path, epoch: int, old_keys: list[str],
@@ -1374,13 +1406,12 @@ offloaded_tool(contract.arch_diagram)
 @offloaded_tool
 def run_style_python(
     purpose: Annotated[str, Field(description="One line on what this code does, in the user's language (shown in the UI).")],
-    code: Annotated[str, Field(description='Python code; imports allowed (PIL, colorsys, numpy installed).')],
-    style_name: Annotated[str | None, Field(description='Style to load as style.html (read/write).')] = None,
-    ref_styles: Annotated[list[str] | None, Field(description='Styles to load read-only as ref/{name}.html.')] = None,
+    code: Annotated[str, Field(description='Python code; PIL, colorsys and numpy can be imported.')],
+    style_name: Annotated[str | None, Field(description='Style to edit as style.html.')] = None,
+    ref_styles: Annotated[list[str] | None, Field(description='Styles to read as ref/{name}.html.')] = None,
 ) -> str:
-    """Run Python in a style workspace: style.html is the style named by style_name, ref/ holds
-    the ref_styles. Writes to style.html persist to the user's style store on every run.
-    """
+    """Run Python to write a style: style.html is style_name, and each run saves it to the
+    user's styles; ref/ holds ref_styles, read-only."""
     if style_name and not user_library.is_valid_style_name(style_name):
         raise ValueError("Invalid style name: use letters, digits, '_' and '-'")
     user_id = _get_user_id()
@@ -1640,6 +1671,12 @@ if __name__ == "__main__":
     import uvicorn  # noqa: E402
 
     from shared import snapshot_random  # noqa: E402
+    from sdpm.utils.image import confine_paths_to_base_dir  # noqa: E402
+
+    # Deck builds run in a per-request working directory that holds only the deck's
+    # own files (from S3) and the referenced assets: element paths stay inside it.
+    # Set here, not at import, so tests that import this module keep Local rules.
+    confine_paths_to_base_dir()
 
     # Before the server starts (and so before the V2 snapshot): OpenTelemetry ids and
     # retry jitter drawn from the random module stay distinct across restored microVMs.

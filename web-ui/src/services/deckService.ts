@@ -22,6 +22,9 @@ export interface DeckSummary {
   visibility?: "public" | "private"
   /** A built PPTX exists; download it with downloadDeckPptx (the list carries no URL). */
   hasPptx?: boolean
+  /** How the stored PPTX holds its speaker notes; "markdown" = they are in a separate file,
+   *  so there is no download with notes. Missing means "pptx". */
+  speakerNotes?: "pptx" | "markdown"
 }
 
 export interface SlidePreview {
@@ -62,6 +65,8 @@ export interface DeckDetail {
   slideSize?: { width: number; height: number }
   /** HTML decks: slides whose script can send data outside the deck (static check). */
   scriptWarnings?: ScriptWarning[]
+  /** PPTX decks: how the stored PPTX holds its speaker notes (see DeckSummary.speakerNotes). */
+  speakerNotes?: "pptx" | "markdown"
 }
 
 /** How a slide script can reach outside an HTML deck (static check `script-external`). */
@@ -86,11 +91,16 @@ function startDownload(url: string): void {
 /**
  * Download a deck's built PPTX, saved as `<deck title>.pptx`.
  * Cloud: asks GET /decks/{id}/pptx for a 15-minute presigned URL; Local: the file route itself.
+ * `withNotes: false` downloads a copy without speaker notes (`?notes=without`).
  *
  * @throws Error when the deck is not readable or has no PPTX (cloud)
  */
-export async function downloadDeckPptx(deckId: string, idToken: string): Promise<void> {
-  const path = `decks/${encodeURIComponent(deckId)}/pptx`
+export async function downloadDeckPptx(
+  deckId: string,
+  idToken: string,
+  { withNotes = true }: { withNotes?: boolean } = {},
+): Promise<void> {
+  const path = `decks/${encodeURIComponent(deckId)}/pptx${withNotes ? "" : "?notes=without"}`
   if (IS_LOCAL) {
     startDownload(`/api/${path}`)
     return
@@ -604,6 +614,78 @@ export async function deleteUserStyle(name: string, idToken: string): Promise<{ 
 export async function renameUserStyle(name: string, newName: string, idToken: string): Promise<{ renamed?: { from: string; to: string }; error?: string }> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}styles/user/${encodeURIComponent(name)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+    body: JSON.stringify({ newName }),
+  })
+  return res.json()
+}
+
+// ── Guide Management ──
+//
+// Guides are the third resource type with a per-user store, after styles and templates.
+// No pin functions: guides have no pins and no default.
+
+/** One row of a guide listing. No `source`: the block it is in says whose guide it is. */
+export type GuideListingEntry = { name: string; description: string; tags: string[] }
+
+/** What `GET /guides` returns: two blocks, the user's first. */
+export type GuideListing = {
+  user_guides?: GuideListingEntry[]
+  bundled_guides?: GuideListingEntry[]
+  invalid?: { path: string; category: string }[]
+  error?: string
+}
+
+/**
+ * List every guide the signed-in user can see: their own first, then the bundled ones.
+ *
+ * @param idToken - Cognito ID token for API Gateway authorization
+ * @param role - Role tag to filter by; omit for every guide
+ */
+export async function listGuides(idToken: string, role = ""): Promise<GuideListing> {
+  const base = await getApiBaseUrl()
+  const query = role ? `?role=${encodeURIComponent(role)}` : ""
+  const res = await fetch(`${base}guides${query}`, { headers: { Authorization: `Bearer ${idToken}` } })
+  return res.json()
+}
+
+/**
+ * Create or replace one of the user's guides. The service validates the name, the
+ * frontmatter and the size, so a 400 names which of them failed.
+ *
+ * @param name - Guide name, with no dots or separators
+ * @param text - The whole guide, frontmatter included
+ * @param idToken - Cognito ID token for API Gateway authorization
+ */
+export async function saveUserGuide(name: string, text: string, idToken: string): Promise<{ saved?: string; error?: string }> {
+  const base = await getApiBaseUrl()
+  const res = await fetch(`${base}guides/user`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+    body: JSON.stringify({ name, text }),
+  })
+  return res.json()
+}
+
+/**
+ * Delete one of the user's guides.
+ *
+ * @param name - Guide name
+ * @param idToken - Cognito ID token for API Gateway authorization
+ */
+export async function deleteUserGuide(name: string, idToken: string): Promise<{ deleted?: string; error?: string }> {
+  const base = await getApiBaseUrl()
+  const res = await fetch(`${base}guides/user/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${idToken}` },
+  })
+  return res.json()
+}
+
+export async function renameUserGuide(name: string, newName: string, idToken: string): Promise<{ renamed?: { from: string; to: string }; error?: string }> {
+  const base = await getApiBaseUrl()
+  const res = await fetch(`${base}guides/user/${encodeURIComponent(name)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
     body: JSON.stringify({ newName }),

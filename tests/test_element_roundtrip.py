@@ -81,10 +81,14 @@ def _png(path: Path, size=(400, 200)) -> Path:
 class TestShapePresets:
     @pytest.mark.parametrize("name", [
         "arrow_right", "chevron", "cylinder", "callout_oval", "flowchart_decision",
-        "star_5_point", "cloud", "left_brace", "pie_wedge",
+        "star_5_point", "cloud", "left_brace", "pie_wedge", "folded_corner",
     ])
     def test_named_preset_survives(self, tmp_path, name):
         assert _one(tmp_path, _shape(shape=name))["shape"] == name
+
+    def test_folded_corner_writes_the_ooxml_preset(self, tmp_path):
+        (sp,) = _built_shapes(tmp_path, [_shape(shape="folded_corner")])
+        assert sp._element.spPr.find(f"{_A}prstGeom").get("prst") == "foldedCorner"
 
     def test_unknown_name_passes_through_as_raw_preset(self, tmp_path):
         # Names outside the friendly map are written verbatim as prstGeom.
@@ -237,16 +241,17 @@ class TestShapeText:
         assert ps[1]._p.pPr.find(f"{_A}buChar").get("char") == "–"
         assert ps[2]._p.find(f"{_A}endParaRPr").get("sz") == "2000"
 
-    @pytest.mark.xfail(strict=True, reason="shape paragraphs read 'bullet'; the documented "
-                       "key is list: {type: disc} (slide-json-elements.md), which is ignored")
     def test_documented_paragraph_list_makes_a_bullet(self, tmp_path):
         (sp,) = _built_shapes(tmp_path, [_shape(paragraphs=[
-            {"text": "Body", "list": {"type": "disc"}}])])
-        assert sp.text_frame.paragraphs[0]._p.pPr is not None
-        assert sp.text_frame.paragraphs[0]._p.pPr.find(f"{_A}buChar") is not None
+            {"text": "Body", "list": {"type": "disc"}},
+            {"text": "Step 1", "list": {"type": "arabicPeriod", "level": 1}},
+        ])])
+        ps = sp.text_frame.paragraphs
+        assert ps[0]._p.pPr is not None
+        assert ps[0]._p.pPr.find(f"{_A}buChar") is not None
+        assert ps[1].level == 1
+        assert ps[1]._p.pPr.find(f"{_A}buAutoNum").get("type") == "arabicPeriod"
 
-    @pytest.mark.xfail(strict=True, reason="lineOpacity is documented for shape but only "
-                       "applied to freeforms")
     def test_line_opacity(self, tmp_path):
         assert _one(tmp_path, _shape(line="#FFFFFF", lineOpacity=0.5)).get("lineOpacity") == 0.5
 
@@ -298,6 +303,16 @@ class TestFreeform:
     def test_gradient_survives(self, tmp_path):
         out = _one(tmp_path, _freeform(gradient=GRADIENT, line="#FFFFFF", path=CLOSED_PATH))
         assert out["gradient"]["angle"] == 45
+
+    def test_pattern_fill_survives_and_precedes_line(self, tmp_path):
+        # The pattern used to be applied on the shape path only, so a freeform
+        # carrying patternFill came out with no fill at all.
+        patt = {"pattern": "ltDnDiag", "fgColor": "#FF0000", "bgColor": "#00FF00"}
+        elem = _freeform(fill=None, patternFill=patt, line="#FFFFFF", path=CLOSED_PATH)
+        assert _one(tmp_path, elem)["patternFill"] == patt
+        (sp,) = _built_shapes(tmp_path / "xml", [elem])
+        tags = _tags(sp._element.spPr)
+        assert tags.index("pattFill") < tags.index("ln")
 
     @pytest.mark.parametrize("dash", ["dash", "long_dash"])
     def test_dash_style_survives_a_second_build(self, tmp_path, dash):
@@ -495,6 +510,15 @@ class TestTextboxBox:
         assert (out["rotation"], out["flipV"]) == (15.0, True)
         assert (out["verticalAlign"], out["textDirection"]) == ("bottom", "vert270")
         assert (out["marginTop"], out["autoWidth"]) == (5, True)
+
+    def test_border_opacity_survives(self, tmp_path):
+        border = {"text": "t", "line": "#FF0000", "lineWidth": 2}
+        (sp,) = _built_shapes(tmp_path, [_textbox(**border, lineOpacity=0.5)])
+        assert sp._element.spPr.find(f"{_A}ln/{_A}solidFill/{_A}srgbClr/{_A}alpha").get("val") == "50000"
+        assert _one(tmp_path / "rt", _textbox(**border, lineOpacity=0.5))["lineOpacity"] == 0.5
+        for extra in ({}, {"lineOpacity": 1}):
+            (sp,) = _built_shapes(tmp_path / f"o{len(extra)}", [_textbox(**border, **extra)])
+            assert sp._element.spPr.find(f".//{_A}alpha") is None
 
     def test_text_gradient_survives(self, tmp_path):
         out = _one(tmp_path, _textbox(text="grad", fontSize=40,
@@ -705,11 +729,11 @@ class TestImageProperties:
         assert str(pic.line.color.rgb) == "00FF00"
         assert pic.line.width.pt == 2.0
 
-    @pytest.mark.xfail(strict=True, reason="picture borders are not extracted by the converter")
     def test_border_survives(self, tmp_path):
         out = _one(tmp_path, _image(_png(tmp_path / "p.png"), width=200, height=100,
                                     line="#00FF00", lineWidth=2))
         assert out.get("line") == "#00FF00"
+        assert out.get("lineWidth") == 2.0
 
     def test_icon_color_on_raster_warns(self, tmp_path, capsys):
         _built_shapes(tmp_path, [_image(_png(tmp_path / "p.png"), width=20, iconColor="#FF0000")])

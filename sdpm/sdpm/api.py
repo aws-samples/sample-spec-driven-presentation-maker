@@ -47,6 +47,20 @@ def get_styles_dirs() -> list[Path]:
     return _get_resource_dirs("SDPM_STYLES_DIR", "styles", BUNDLED_STYLES_DIR)
 
 
+def get_guides_dirs() -> list[Path]:
+    """Return ordered list of directories to search for guides.
+
+    Search order (first match wins):
+      1. $SDPM_GUIDES_DIR — os.pathsep-separated list (same semantics as PATH)
+      2. get_user_config_dir()/guides/ — the user's own guides
+      3. Package-bundled references/guides/ directory
+    """
+    from sdpm.config import _get_resource_dirs
+    from sdpm.knowledge.reference import BUNDLED_GUIDES_DIR
+
+    return _get_resource_dirs("SDPM_GUIDES_DIR", "guides", BUNDLED_GUIDES_DIR)
+
+
 def _list_styles_tagged(styles_dirs: list[Path]) -> list[dict]:
     """Merge styles across dirs and tag each with source ("user" | "builtin")."""
     from sdpm.config import get_user_config_dir
@@ -651,6 +665,7 @@ class BuildConfig:
     transitions_enabled: bool = False
     title: str | None = None  # deck.json "title" -> dc:title; None falls back to the first slide's title
     language: str | None = None  # deck.json "language" -> dc:language (BCP 47, e.g. "en-US")
+    speaker_notes: str = "pptx"  # deck.json "speakerNotes": pptx | markdown (sdpm.engine.schema.SPEAKER_NOTES)
 
 
 def _assemble_slides_from_dir(
@@ -806,6 +821,11 @@ def _resolve_config(
 
     template_file, custom = _resolve_template(data, str(input_path), templates_dirs)
 
+    # Where the speaker notes go; an invalid value stops the build (no silent default)
+    from sdpm.engine.schema import deck_speaker_notes
+
+    speaker_notes = deck_speaker_notes(data)
+
     # Auto-fill fonts
     from sdpm.engine.analyzer import extract_fonts as _extract_fonts
     from sdpm.engine.analyzer import _extract_theme_colors_raw
@@ -869,6 +889,7 @@ def _resolve_config(
     from sdpm.engine.checks import (
         check_font_size_tokens,
         check_includes,
+        check_inline_color_tokens,
         check_morph_pairing,
         check_overlay_textbox,
         check_text_build,
@@ -876,6 +897,10 @@ def _resolve_config(
 
     fs_warnings = check_font_size_tokens(data, input_path)
     warnings.extend(fs_warnings)
+
+    # Inline colours ({{#RRGGBB:...}}) must come from the style's colour tokens
+    color_warnings = check_inline_color_tokens(data, input_path)
+    warnings.extend(color_warnings)
 
     # Overlay textbox: textbox stacked on a shape with the same bounding box
     overlay_warnings = check_overlay_textbox(data)
@@ -987,6 +1012,7 @@ def _resolve_config(
         transitions_enabled=transitions_enabled,
         title=data.get("title") or None,
         language=data.get("language") or None,
+        speaker_notes=speaker_notes,
     )
 
 
@@ -1004,11 +1030,18 @@ def _build(config: BuildConfig, output_path: Path) -> Path:
         default_background=config.default_background,
         animations_enabled=config.animations_enabled,
         transitions_enabled=config.transitions_enabled,
+        write_notes=config.speaker_notes == "pptx",
     )
     for s in config.slides:
         builder.add_slide(s)
     builder.save(output_path, title=config.title, language=config.language)
     return output_path, builder.invalid_layouts
+
+
+def _notes_markdown_path(output_path: Path) -> Path:
+    """Where ``speakerNotes: "markdown"`` writes the speaker notes: ``<output stem>.notes.md``
+    next to the .pptx (``output.pptx`` -> ``output.notes.md``)."""
+    return output_path.with_name(f"{output_path.stem}.notes.md")
 
 
 def generate(
@@ -1038,7 +1071,10 @@ def generate(
             bias lines are then left out of ``warnings``.
 
     Returns:
-        Dict with output_path, slide_count, slides summary, warnings.
+        Dict with output_path, slide_count, slides summary, warnings. With deck.json
+        ``"speakerNotes": "markdown"`` and a full build (``only_slugs`` None), also
+        ``notes_path``: the Markdown file holding the speaker notes that were left
+        out of the .pptx (``<output stem>.notes.md`` next to it).
 
     Raises:
         ValueError: If animation_mode or transition_mode is not inherit, on, or
@@ -1067,6 +1103,23 @@ def generate(
         out = Path(output_path)
 
     _, invalid_layouts = _build(config, out)
+
+    # "markdown": the notes stay out of the .pptx and go to a Markdown file beside it.
+    # A partial build (only_slugs, e.g. iso.pptx) does not write one: it would hold
+    # only the rebuilt slides and overwrite nothing useful.
+    notes_path: Path | None = None
+    if only_slugs is None:
+        if config.speaker_notes == "markdown":
+            from sdpm.engine.notes import speaker_notes_markdown
+
+            notes_path = _notes_markdown_path(out)
+            notes_path.write_text(speaker_notes_markdown(config.slides, title=config.title), encoding="utf-8")
+        else:
+            # A notes file from an earlier "markdown" build must not outlive the
+            # switch back to "pptx": the notes now live in the .pptx itself.
+            stale = _notes_markdown_path(out)
+            if stale.is_file():
+                stale.unlink()
 
     imbalance = check_layout_imbalance_data(out, config.slides)
     if imbalance and not include_checks:
@@ -1104,6 +1157,8 @@ def generate(
         "warnings": config.warnings,
         "animated_slides": animated_slides,
     }
+    if notes_path is not None:
+        result["notes_path"] = str(notes_path)
     if invalid_layouts:
         result["invalid_layouts"] = [
             {"slug": e["slug"], "attempted": e["attempted"], "used": e["used"]} for e in invalid_layouts
@@ -1146,6 +1201,21 @@ def _outline_title(outline_path: Path) -> str | None:
         if line.startswith("# "):
             return line[2:].strip() or None
     return None
+
+
+def _html_lang(value: Any) -> str | None:
+    """``deck.json``'s ``language`` as ``<html lang>`` takes it, or None.
+
+    Nothing validates ``deck.json`` on the way in — an agent or a person writes it — and the
+    assembler hands this straight to ``html.escape``, which calls ``.replace`` on it. So
+    ``"language": 5`` raised ``AttributeError: 'int' object has no attribute 'replace'`` out
+    of ``generate_html``, naming neither the file nor the key.
+
+    A value that is not a non-empty string leaves the attribute off, which is what a deck
+    with no language already does. Refusing the build instead would belong in the deck-JSON
+    check, not here, where the only question is what to write into the tag.
+    """
+    return value if isinstance(value, str) and value else None
 
 
 def _generate_html(
@@ -1221,6 +1291,15 @@ def _generate_html(
         deck_dir=deck_dir,
         deck_css=deck_css,
         auto_spacing=deck_meta.get("autoSpacing", True),
+        # The browser's line breaking keys off <html lang>, the way PowerPoint's keys off a
+        # run's language (engine/builder/formatting.py). deck.json's `language` is the deck's
+        # own answer, so the HTML build takes it rather than leaving the attribute off.
+        # Guarded because nothing validates deck.json on the way in: `"language": 5` reached
+        # `html.escape` and raised `AttributeError: 'int' object has no attribute 'replace'`,
+        # which names neither the file nor the key. A value that is not a string leaves the
+        # attribute off, the same as no language at all. The PPTX path does not need this —
+        # python-pptx stores a non-string as its repr.
+        lang=_html_lang(deck_meta.get("language")),
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(assembled.html, encoding="utf-8", newline="\n")
@@ -1509,6 +1588,8 @@ class PptxRefresh:
             and ``preview`` (``preview_unavailable``) — all only with measure_slides,
             for the measured slugs — and ``pptx_error`` when the full build failed.
         pptx_path: ``<deck>/output.pptx``; None when the full build failed.
+        notes_path: the Markdown speaker notes the full build wrote next to it
+            (deck.json ``speakerNotes`` ``"markdown"``); None otherwise.
         render_slugs: slides that get fresh compose and previews, in deck order.
         compose_slugs: render_slugs plus ``compose_also``, without slides whose layout
             fell back (an invalid layout name), in deck order. Reading it makes the render.
@@ -1521,6 +1602,7 @@ class PptxRefresh:
         self.plan = plan
         self.result: dict[str, Any] = {}
         self.pptx_path: Path | None = None
+        self.notes_path: Path | None = None
         self.render_slugs: list[str] = []
         self.render_error: str | None = None
         self._compose_slugs: list[str] = []
@@ -1739,6 +1821,7 @@ def refresh_pptx(
     try:
         built = generate(json_path=deck_input, output_path=str(deck / "output.pptx"), include_checks=True)
         refresh.pptx_path = Path(built.get("output_path", deck / "output.pptx"))
+        refresh.notes_path = Path(built["notes_path"]) if built.get("notes_path") else None
         build_warnings = built.get("warnings", [])
         checks = built.get("checks", {})
     except Exception as exc:
