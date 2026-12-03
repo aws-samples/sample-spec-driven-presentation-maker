@@ -493,8 +493,10 @@ def remap_fragment(
     :class:`RawReplayError` before anything is inserted — a half-remapped
     fragment is never written into a package.
     """
-    enforce_xml_limits(xml_bytes, what=what)
-    node = etree.fromstring(xml_bytes)
+    # The hardened parse from enforce_xml_limits, not a second one: lxml's default
+    # parser resolves external entities on lxml < 5, so re-parsing these bytes
+    # undid the check that had just passed.
+    node = enforce_xml_limits(xml_bytes, what=what)
 
     for element in node.iter():
         if not isinstance(element.tag, str):

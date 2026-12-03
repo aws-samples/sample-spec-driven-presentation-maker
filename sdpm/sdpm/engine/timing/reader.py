@@ -772,14 +772,16 @@ def enforce_xml_limits(
     what: str,
     max_depth: int = MAX_TIMING_XML_DEPTH,
     max_elements: int = MAX_TIMING_XML_ELEMENTS,
-) -> None:
-    """Apply the depth/element/DTD contract and raise the structured code.
+) -> etree._Element:
+    """Apply the depth/element/DTD contract, raise the structured code, return the root.
 
     The measurement is on the uncompressed XML and happens *before* any
-    sidecar is created, exactly as REQ-5.3a requires.
+    sidecar is created, exactly as REQ-5.3a requires. The parsed root comes back
+    so a caller that needs the tree reuses this hardened parse instead of running
+    lxml's default parser over the same bytes.
     """
     try:
-        validate_xml_resource_limits(xml_bytes, max_depth=max_depth, max_elements=max_elements)
+        return validate_xml_resource_limits(xml_bytes, max_depth=max_depth, max_elements=max_elements)
     except TimingXmlLimitError as error:
         raise ImportLimitExceeded(f"{what}: {error}") from error
 

@@ -407,8 +407,23 @@ def validate_xml_resource_limits(
     *,
     max_depth: int = MAX_TIMING_XML_DEPTH,
     max_elements: int = MAX_TIMING_XML_ELEMENTS,
-) -> None:
-    """Parse non-executing XML and enforce depth and element-count limits."""
+) -> Any:
+    """Parse non-executing XML, enforce depth and element limits, return the root.
+
+    The root is returned so that a caller which needs the tree does not parse the
+    same bytes a second time. A second parse is where the hardening is lost: this
+    one names ``resolve_entities=False``, ``load_dtd=False`` and ``no_network=True``,
+    and lxml's default parser names none of them.
+
+    The DTD check runs twice on purpose. The byte search is a fast path that gives
+    the precise diagnostic, and it is also the only thing that catches an entity
+    declaration with no DOCTYPE around it, which is not well-formed and would
+    otherwise surface as a syntax error. The ``docinfo`` check after parsing is the
+    guarantee: the byte search looks for UTF-8 spellings, so a document encoded as
+    UTF-16 contains neither ``<!DOCTYPE`` nor ``<!ENTITY`` as bytes and passed
+    (measured). ``docinfo.doctype`` is recorded whatever the encoding, and stays
+    empty when there is no DOCTYPE.
+    """
     from lxml import etree
 
     if b"<!DOCTYPE" in xml_bytes.upper() or b"<!ENTITY" in xml_bytes.upper():
@@ -418,6 +433,8 @@ def validate_xml_resource_limits(
         root = etree.fromstring(xml_bytes, parser=parser)
     except etree.XMLSyntaxError as error:
         raise TimingXmlLimitError(f"invalid or over-depth timing XML: {error}") from error
+    if root.getroottree().docinfo.doctype:
+        raise TimingXmlLimitError("DTD and entity declarations are forbidden")
 
     count = 0
     stack = [(root, 1)]
@@ -429,3 +446,4 @@ def validate_xml_resource_limits(
         if depth > max_depth:
             raise TimingXmlLimitError(f"timing XML exceeds depth {max_depth}")
         stack.extend((child, depth + 1) for child in element)
+    return root

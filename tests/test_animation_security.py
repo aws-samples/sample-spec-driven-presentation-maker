@@ -238,6 +238,41 @@ class TestDtdAndEntities:
         assert error.value.code == IMPORT_LIMIT_CODE
         assert "forbidden" in str(error.value)
 
+    @pytest.mark.parametrize("encoding", ["utf-16", "utf-32"])
+    def test_a_dtd_the_byte_search_cannot_see_is_refused(self, encoding):
+        """The byte search looks for UTF-8 spellings; a wide encoding carries neither.
+
+        Measured before the fix: the same document refused as UTF-8 passed as UTF-16,
+        because `b"<!DOCTYPE" in xml_bytes.upper()` is false when every character is
+        two bytes. `remap_fragment` then parsed the bytes again with lxml's default
+        parser, which resolves external entities on lxml < 5 — so a crafted sidecar
+        could read a local file into the generated PPTX. `docinfo.doctype` is recorded
+        whatever the encoding, so the check after parsing does not depend on one.
+
+        Both encodings here are the BOM-carrying spellings, because those are the
+        wide encodings lxml detects from the bytes alone. A BOM-less `utf-16-le`
+        or `utf-16-be` document is refused too, but as "Document is empty" from
+        the parser rather than by this check: with no BOM and no hint from us,
+        lxml never reaches the declaration.
+        """
+        document = (
+            '<!DOCTYPE timing [<!ENTITY payload SYSTEM "file:///etc/hostname">]>'
+            f'<p:timing xmlns:p="{P}">x</p:timing>'
+        ).encode(encoding)
+        assert b"<!DOCTYPE" not in document.upper(), "the byte search would have caught it"
+        with pytest.raises(ImportLimitExceeded) as error:
+            enforce_xml_limits(document, what="hostile fixture")
+        assert error.value.code == IMPORT_LIMIT_CODE
+        assert "forbidden" in str(error.value)
+
+    def test_the_limits_check_hands_back_the_tree_it_parsed(self):
+        """So that a caller needing the tree does not re-parse with the default parser."""
+        root = enforce_xml_limits(
+            f'<p:timing xmlns:p="{P}"><p:tnLst/></p:timing>'.encode(), what="fixture")
+        assert root is not None
+        assert etree.QName(root).localname == "timing"
+        assert [etree.QName(child).localname for child in root] == ["tnLst"]
+
 
 # --- resource limits ------------------------------------------------------
 
