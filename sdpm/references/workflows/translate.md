@@ -6,15 +6,12 @@ You produce a translated sibling deck, leaving the source deck untouched. Work i
 language. This workflow runs scripts from the sdpm checkout, so it needs an environment with
 shell access to it (CLI, or an agent whose tools include a shell).
 
-## What the variant keeps, and what it may change
+## What the variant keeps
 
-Keep the slide's **content**: its claim, the order of its parts, and what each drawing means.
-
-Change whatever geometry the target language needs. Font sizes, textbox dimensions and
-positions, and the frames of shapes do **not** have to match the source. Japanese sets wider
-and taller than English, so for some slides keeping the source's boxes and looking right are
-incompatible, and the boxes lose. "The source has it this way" is not a reason for a line that
-overlaps a figure or runs off the slide.
+Keep each slide's claim, the order of its parts and what each drawing means. Font sizes, box
+sizes and positions may change to fit the target language: Japanese sets wider and taller, so
+on some slides keeping the source's boxes and looking right are incompatible, and the boxes
+lose. The source's geometry is not binding.
 
 ## What SDPM needs you to know
 
@@ -46,13 +43,9 @@ overlaps a figure or runs off the slide.
   the guide with each element's fields; `read_guides(["slide-json-spec"])` brings it back).
   Measurement does not catch unnatural line breaks in the target language — check the
   previews for those.
-- Each paragraph's `lineSpacingPt` came through from the source, per paragraph, and fixed pt
-  spacing wins over a percentage. A real 36-slide import carried 56 distinct values. So two
-  headings with the same `x`, `y`, `width` and `fontSize` still sit at different heights, and
-  equalising those four does not align them. When you align a run of slides, read
-  `lineSpacingPt` too and give the role one value.
-- A preview or PDF rendered through LibreOffice flatters Japanese: it applies line-breaking
-  rules whatever the run's language, and inserts the space between Japanese and Latin itself.
-  PowerPoint applies those rules only to runs marked `ja-JP`, and inserts no space. A break
-  that looks right in the preview can therefore be wrong in PowerPoint — if the deck is going
-  to be presented from PowerPoint, confirm the slides you changed there.
+- An imported deck carries `lineSpacingPt` per paragraph, and it overrides `lineSpacingPct`.
+  Two headings equal in position and size still sit at different heights, so when you align a
+  run of slides, give them one `lineSpacingPt` as well.
+- In an imported deck (`autoSpacing: false`) nothing adds the space between Japanese and Latin.
+  The LibreOffice preview adds it and PowerPoint does not, so ask the user to check those
+  slides in PowerPoint.
