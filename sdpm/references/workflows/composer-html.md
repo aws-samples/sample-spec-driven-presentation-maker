@@ -24,9 +24,20 @@ any prefix-group head, marked `readonly`). These are current. What is left to re
 of the style your slides use and the parts of the brief's Sources your slides need. Facts come
 from the brief and its sources.
 
-`slide_spec`, returned with this document, is the slide format and what a slide can use; the
-`slide-html-scripts` guide says how a slide script runs. `read_guides(["slide-html-spec"])`
-brings the format back if it has left your context.
+**Read first: `read_guides(["slide-html-spec", "verify"])`.**
+Before your first slide. Those two are what this role cannot work without: `slide-html-spec` is the
+slide format and what a slide can use, and `verify` is what every slide owes whatever the style
+says. The `slide-html-scripts` guide says how a slide script runs.
+`read_guides(["slide-html-spec"])` brings the format back if it has left your context.
+Everything else you can see is the `listing` this call returned, the user's own guides in their
+own block first — read any whose description says it applies to the deck you are writing.
+`list_guides` takes one tag, and this mode has two (`composer` and `composer-html`), so no
+single call reproduces that listing: to rebuild it, ask for both and put them together.
+
+**Where a guide of the user's own disagrees with a bundled one about wording, structure or
+look, follow theirs.** That is what a guide of their own is for. It does not override the
+slide format — a field, a structure, a limit the build enforces — or `verify`'s checks:
+those are not preferences, and no guide makes an invalid slide valid.
 
 ## Building a slide
 
@@ -36,8 +47,10 @@ brings the format back if it has left your context.
   every pass: titles, body, labels and notes follow it.
   Draw the content's structure as a form built from the style's components, with icons from
   `search_assets`; where the `visual` is only text but the `body` has a structure, draw the
-  structure and say so in your summary. A card or node that names a concept carries an icon,
-  placed as the style's icon rule says. Where the presenter operates the slide, build the
+  structure and say so in your summary — the forms, their geometry and the four rules any
+  drawn form is judged against are in `read_guides(["visual-forms"])`, which you build in HTML
+  and SVG. A card or node that names a concept carries an icon, placed as the style's icon
+  rule says. Where the presenter operates the slide, build the
   operation with a slide script so it works while presenting, and make the state before any
   operation the one that reads on its own (it is what prints): a field that a control fills
   starts with content. Every text the audience sees on the slide (headings, labels, captions,
@@ -49,7 +62,7 @@ brings the format back if it has left your context.
   style: its `Frame:` comments say what repeats on every slide, its `Component:` comments the
   parts slides are built from, its `Pattern:` slides how it builds each slide type and which
   regions that divides into. Match its density and its look; its patterns show how it draws,
-  and a slide may show more than they do. Slide text is words, without emoji. Read the parts
+  and a slide may show more than they do. Slide text is words, without emoji unless the style says otherwise. Read the parts
   your slides use (the `:root` tokens, the rules, the frames, and the components and patterns
   that fit your slides' `visual`) and more whenever a slide calls for it: each line of
   `art_direction_toc.toc` is a line range of the file (1-based, inclusive) with its comments,
@@ -57,6 +70,9 @@ brings the format back if it has left your context.
   parts.
 - **Use the helpers.** `grid(purpose, spec)` computes exact coordinates for row × column
   layouts; `search_assets` finds icons. Code goes in `<pre><code>`, diagrams in HTML / SVG.
+  For a slide that shows numbers, `read_guides(["chart-choice"])` first: which chart the data
+  calls for, and the limits past which one stops being readable, hold for the chart libraries
+  here as much as for a native PPTX chart. `slide-html-scripts` says how to run them.
 - **Check, then move on.** Write each slide with `run_python`
   (`write_text("slides/<slug>.html", …)`). Each write returns warnings — static checks,
   then the browser check's layout findings and JS errors — and a PNG of the slide
