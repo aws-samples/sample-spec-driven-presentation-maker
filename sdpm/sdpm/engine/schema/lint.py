@@ -208,7 +208,7 @@ _SHAPE_NAMES = {
     "arrow_circular", "arrow_left_right", "arrow_up_down",
     "arrow_curved_right", "arrow_curved_left", "arrow_curved_up", "arrow_curved_down",
     "arrow_circular_left", "arrow_circular_left_right",
-    "triangle", "diamond", "pentagon", "hexagon", "cross",
+    "triangle", "diamond", "pentagon", "regular_pentagon", "hexagon", "cross",
     "trapezoid", "parallelogram", "chevron", "donut", "arc", "block_arc",
     "chord", "pie", "pie_wedge", "cloud", "lightning_bolt", "star_5_point",
     "no_symbol",

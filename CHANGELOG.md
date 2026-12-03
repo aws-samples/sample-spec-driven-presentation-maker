@@ -323,6 +323,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 - **An image's border survives `pptx_to_json`** (#586). The builder draws `line` /
   `lineWidth` on an image, but the converter did not read them back, so the border was
   lost when the deck was read and built again. Local mode and the AWS stack (SdpmRuntime).
+- **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
+  OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
+  home plate, so a regular pentagon came back as an arrow-like home plate. It now reads as
+  the new name `regular_pentagon`. `pentagon` still draws a home plate, so existing decks
+  are unchanged. Local mode and the AWS stack (SdpmRuntime).
 
 ## [0.19.0] - 2026-11-18
 

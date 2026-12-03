@@ -36,7 +36,8 @@ SHAPE_MAP = {
     "arrow_circular_left_right": MSO_SHAPE.LEFT_RIGHT_CIRCULAR_ARROW,
     "triangle": MSO_SHAPE.ISOSCELES_TRIANGLE,
     "diamond": MSO_SHAPE.DIAMOND,
-    "pentagon": MSO_SHAPE.PENTAGON,
+    "pentagon": MSO_SHAPE.PENTAGON,  # homePlate; kept for existing decks
+    "regular_pentagon": MSO_SHAPE.REGULAR_PENTAGON,  # OOXML "pentagon"
     "hexagon": MSO_SHAPE.HEXAGON,
     "cross": MSO_SHAPE.CROSS,
     "trapezoid": MSO_SHAPE.TRAPEZOID,
