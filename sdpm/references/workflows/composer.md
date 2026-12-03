@@ -65,16 +65,18 @@ those are not preferences, and no guide makes an invalid slide valid.
   style spec — use it for rectangular arrangements instead of hand-placing; compute
   non-rectangular positions (arcs, radial, curves) yourself.
 - Guides exist for specific needs, load only when a slide calls for one:
-  `grid`, `design-rules`, `table`, `freeform`,
+  `grid`, `design-rules`, `table`, `freeform`, `illustration` (a slide whose `visual` is a
+  drawing of a thing or a place, and the layout pass when any slide's is),
   `chart-choice` then that type's `chart-bar` / `chart-line` / `chart-pie` / `chart-radar` /
   `chart-area`, `arch-layout-engine` + `arch-elements` (architecture diagrams via
   `arch_diagram`).
 - Slugs sharing a prefix (`demo-1`, `demo-2`) are one override group: later slides inherit
   from the first via `override` (`slide-json-elements`) — use it for progressive builds.
 - If `slides/<slug>.json` already exists, the layout pass wrote it: keep its frame elements and
-  realize your content inside the regions it left (`_comment` elements with `x`, `y`, `w`, `h`).
+  realize your content inside the regions it left (`region` elements with `x`, `y`, `w`, `h`;
+  a region's `_comment` is the layout pass's note on what goes there).
   Leave those region elements in place with their coordinates — the Web UI draws them as the
-  slide fills in; a region comment without coordinates is a lint warning. If the content
+  slide fills in; a region without coordinates is a lint warning. If the content
   genuinely needs a different region, change its coordinates rather than dropping them, and say
   so in your summary.
 - Page numbers and footers are the template's: never draw them as elements.
@@ -93,10 +95,13 @@ the content composers work inside it. From the outline (headline, `body`, `visua
 slide) and `specs/art-direction.html`, write for each slide its `layout`, the frame — every
 element the style repeats across slides (decoration, title band, section label) with the
 slide's title and section taken from the outline — and the regions its content will occupy —
-one body area, two columns, three steps, media beside text — as named `_comment` elements
-(`{"_comment": "region: body", "x": 96, "y": 210, "w": 1728, "h": 640}`) at the head of
-`elements`. The name is shown as a label in the Web UI: a short identifier (`body`, `step-1`,
-`media`), nothing else. Start from the style's patterns: pick the `Pattern:` slide that fits each slide's `visual`
+one body area, two columns, three steps, media beside text — as region elements
+(`{"region": "body", "x": 96, "y": 210, "w": 1728, "h": 640}`) at the head of
+`elements`. `region` is shown as a label in the Web UI: a short identifier (`body`, `step-1`,
+`media`), nothing else. A region's `_comment` is your note to the content composer on what
+goes there, for what the outline alone leaves open. A slide whose `visual` is an
+illustration gets one region holding the drawing and its labels, shaped to the subject and
+left undivided; `illustration` says what its `_comment` carries. Start from the style's patterns: pick the `Pattern:` slide that fits each slide's `visual`
 and take its regions, adapting only what the content needs. Derive all coordinates from one grid
 (margins, gutters — the `grid` tool computes them), so the same kind of expression gets the same region set across the deck.
 The body — text, images, charts, tables — belongs to the content composers.
