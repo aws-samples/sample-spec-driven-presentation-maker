@@ -47,7 +47,12 @@ from sdpm.engine.timing import (
     write_slide_timing,
 )
 from sdpm.engine.timing.transition import build_transition
-from sdpm.engine.timing.writer import capability_cache_info, default_catalog_path
+from sdpm.engine.timing.writer import (
+    BEHAVIOR_CHILD_SEQUENCE,
+    VALUE_CHILD_ORDER,
+    capability_cache_info,
+    default_catalog_path,
+)
 
 #: The PowerPoint 2010 extension namespace, which Bounce End's two attributes
 #: live in and which the `mc:AlternateContent` wrapper declares a requirement on.
@@ -3502,3 +3507,115 @@ def test_a_lifted_tile_keeps_the_duration_its_option_was_measured_at():
         ".//p:animEffect/p:cBhvr/p:cTn/@dur", namespaces=NS
     )
     assert durations == ["1000"], durations
+
+# ---------------------------------------------------------------------------
+# ECMA-376 sequence order of a behavior's children (#646)
+# ---------------------------------------------------------------------------
+
+
+class TestBehaviorChildrenFollowTheSchemaSequence:
+    """ECMA-376 declares a behavior's children as an ``xsd:sequence``, not a choice.
+
+    `CT_TLAnimateScaleBehavior` and `CT_TLAnimateColorBehavior` are
+    ``cBhvr, by?, from?, to?``; `CT_TLAnimateBehavior` is ``cBhvr, tavLst?``;
+    `CT_TLSetBehavior` is ``cBhvr, to?``. PowerPoint's parser accepts any
+    order, which is why writing `to` before `from` broke nothing visible — but
+    the reader compares these children by name, so a file authored in schema
+    order imported as semantic JSON and was regenerated out of it, and a strict
+    validator rejects the result.
+
+    The suite had no schema-order check on generated timing: the existing order
+    assertion looks at the `p:timing` insertion point in the slide, not inside
+    a behavior.
+    """
+
+    GALLERY = ("animation.gallery.entrance.", "animation.gallery.exit.",
+               "animation.gallery.emphasis.")
+
+    def _presets(self, index):
+        for key in sorted(index.items):
+            if key.startswith(self.GALLERY):
+                category, effect = key.rsplit(".", 2)[-2:]
+                yield key, category, effect
+
+    def _timing_for(self, index, registry, key, category, effect):
+        """Build one preset, trying both duration forms.
+
+        Some presets refuse an explicit durationMs (the ribbon reports "Auto",
+        so there is no numeric duration to scale to) and others require one
+        (the captured form hides the shape 1 ms before the active duration
+        ends). Neither is this test's subject, so it takes whichever the entry
+        accepts and returns None when it takes neither.
+        """
+        for timing in ({"durationMs": 500}, {}):
+            writer = TimingWriter(registry, index=index, slide_slug=key)
+            try:
+                return writer.build({
+                    "mainSequence": [_effect("fx", "catalogTarget", timing=timing,
+                                             preset={"category": category, "effect": effect})],
+                    "interactiveSequences": [],
+                })
+            except TimingWriteError:
+                continue
+        return None
+
+    def _behaviors(self, timing):
+        for tag, sequence in BEHAVIOR_CHILD_SEQUENCE.items():
+            for node in timing.iter("{%s}%s" % (NS["p"], tag.split(":", 1)[1])):
+                yield tag, sequence, node
+
+    def test_the_order_is_the_schema_s_for_every_measured_preset(self, index, registry):
+        """Generate every gallery preset and check each behavior's children."""
+        checked, skipped = 0, []
+        for key, category, effect in self._presets(index):
+            timing = self._timing_for(index, registry, key, category, effect)
+            if timing is None:
+                skipped.append(key)
+                continue
+            for tag, sequence, node in self._behaviors(timing):
+                names = [f"p:{etree.QName(child).localname}" for child in node]
+                allowed = [n for n in names if n in sequence]
+                assert allowed == sorted(allowed, key=sequence.index), (key, tag, names)
+                assert names[:1] == ["p:cBhvr"], (key, tag, names)
+                checked += 1
+        assert checked > 0, "no behavior was generated — the preset walk found nothing"
+        # Skipping must stay the exception, or the walk covers nothing quietly.
+        assert len(skipped) < len(list(self._presets(index))) // 4, skipped
+
+    def test_the_two_presets_that_carry_both_from_and_to_write_from_first(self, index, registry):
+        """The only measured behaviours with more than one of by/from/to.
+
+        Both are `p:animScale`. They are what made this a real defect rather
+        than a latent one: every other behaviour carries a single value child,
+        where no order can be wrong.
+        """
+        seen, skipped = [], []
+        for key, category, effect in self._presets(index):
+            timing = self._timing_for(index, registry, key, category, effect)
+            if timing is None:
+                skipped.append(key)
+                continue
+            for node in timing.iter("{%s}animScale" % NS["p"]):
+                names = [etree.QName(child).localname for child in node]
+                if "from" in names and "to" in names:
+                    seen.append((key, names))
+        assert seen, "the catalog no longer records a behaviour with both from and to"
+        for key, names in seen:
+            assert names.index("from") < names.index("to"), (key, names)
+            assert names[0] == "cBhvr", (key, names)
+
+    def test_the_writer_orders_by_the_shared_constant(self):
+        """The order is the schema's, so it is declared once and not inlined.
+
+        A behaviour element that gains a child has to be added to the sequence
+        map as well, or the check above silently stops covering it.
+        """
+        assert VALUE_CHILD_ORDER == ("by", "from", "to", "tavLst")
+        for key in VALUE_CHILD_ORDER:
+            tag = f"p:{key}"
+            assert any(tag in sequence for sequence in BEHAVIOR_CHILD_SEQUENCE.values()), key
+        for tag, sequence in BEHAVIOR_CHILD_SEQUENCE.items():
+            assert sequence[0] == "p:cBhvr", tag
+            ordered = [n for n in sequence[1:] if n in {f"p:{k}" for k in VALUE_CHILD_ORDER}]
+            expected = [f"p:{k}" for k in VALUE_CHILD_ORDER if f"p:{k}" in sequence]
+            assert ordered == expected, (tag, sequence)

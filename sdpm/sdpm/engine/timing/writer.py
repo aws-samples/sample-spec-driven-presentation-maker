@@ -186,6 +186,29 @@ ANIM_EFFECT_TRANSITIONS = frozenset({"in", "out", "none"})  # ST_TLAnimateEffect
 #: ``p:animClr/p:to/a:srgbClr/@val`` is ST_HexColorRGB.
 SRGB_RE = re.compile(r"^#?[0-9A-Fa-f]{6}$")
 
+#: The order a behavior's value children are written in, after its ``p:cBhvr``.
+#: ECMA-376 declares them as an ``xsd:sequence``, so the order is the schema's
+#: and not a preference: ``CT_TLAnimateScaleBehavior`` and
+#: ``CT_TLAnimateColorBehavior`` are ``cBhvr, by?, from?, to?``,
+#: ``CT_TLAnimateBehavior`` is ``cBhvr, tavLst?`` and ``CT_TLSetBehavior`` is
+#: ``cBhvr, to?``. One order serves all four because no measured behavior
+#: carries ``tavLst`` beside any of the other three.
+VALUE_CHILD_ORDER: tuple[str, ...] = ("by", "from", "to", "tavLst")
+
+#: What ECMA-376 allows after each behavior element's ``p:cBhvr``, in sequence
+#: order. Used to check what the writer emits, so a child added to the wrong
+#: slot fails rather than relying on PowerPoint's tolerance for either order.
+BEHAVIOR_CHILD_SEQUENCE: dict[str, tuple[str, ...]] = {
+    "p:anim": ("p:cBhvr", "p:tavLst"),
+    "p:animClr": ("p:cBhvr", "p:by", "p:from", "p:to"),
+    "p:animEffect": ("p:cBhvr", "p:progress"),
+    "p:animMotion": ("p:cBhvr", "p:by", "p:from", "p:to", "p:rCtr"),
+    "p:animRot": ("p:cBhvr",),
+    "p:animScale": ("p:cBhvr", "p:by", "p:from", "p:to"),
+    "p:cmd": ("p:cBhvr",),
+    "p:set": ("p:cBhvr", "p:to"),
+}
+
 #: The JSON keys that give each behavior element something to animate. A
 #: behavior with none of them would be an empty node, so the writer rejects it
 #: instead of emitting a payload-free approximation.
@@ -1814,7 +1837,12 @@ class TimingWriter:
                 attr_lst = sub(carrier, "p:attrNameLst")
                 for name in names:
                     sub(attr_lst, "p:attrName").text = name
-            for key in ("to", "from", "by", "tavLst"):
+            # ECMA-376 declares these as an xsd:sequence, not a choice, so the
+            # order is the schema's — see VALUE_CHILD_ORDER. PowerPoint's
+            # parser accepts any order, which is why writing `to` before `from`
+            # broke nothing visible; but the reader compares these children by
+            # name, so a file authored in schema order came back out of it.
+            for key in VALUE_CHILD_ORDER:
                 payload = (behavior.get("values") or {}).get(key)
                 if payload is not None:
                     node.append(_subtree_element(payload))
