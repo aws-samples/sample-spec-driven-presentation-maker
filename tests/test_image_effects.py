@@ -5,7 +5,7 @@
 ``sdpm.utils.image.apply_image_effects`` writes the OOXML that
 ``converter/elements/media.py`` reads back into ``_originalEffects`` (crop ->
 ``a:srcRect`` in 1/1000 %, mask -> ``a:prstGeom`` + ``a:avLst``, brightness /
-contrast -> ``a:lum``, saturation -> ``a:satMod``, duotone -> ``a:duotone``).
+contrast -> ``a:lum``, saturation -100 -> ``a:grayscl``, duotone -> ``a:duotone``).
 The tests pin those encodings on a bare ``<p:pic>``.
 """
 
@@ -156,13 +156,51 @@ def test_contrast_only():
     assert dict(_blip(pic).find(qn("a:lum")).attrib) == {"contrast": "15000"}
 
 
-@pytest.mark.parametrize("saturation,val", [(-10, "90000"), (50, "150000"), (-150, "0")])
-def test_saturation_is_a_sat_mod(saturation, val):
+# CT_Blip (ECMA-376 Part 1 §20.1.8, dml-main.xsd): any number of these blip effects, then
+# an optional a:extLst last. a:satMod is a colour transform and is not allowed.
+_CT_BLIP_EFFECTS = {
+    "alphaBiLevel", "alphaCeiling", "alphaFloor", "alphaInv", "alphaMod", "alphaModFix",
+    "alphaRepl", "biLevel", "blur", "clrChange", "clrRepl", "duotone", "fillOverlay",
+    "grayscl", "hsl", "lum", "tint",
+}
+
+
+def _assert_valid_blip(blip):
+    names = [c.tag.split("}")[-1] for c in blip]
+    if "extLst" in names:
+        assert names.index("extLst") == len(names) - 1, names
+        names.remove("extLst")
+    assert set(names) <= _CT_BLIP_EFFECTS, names
+
+
+@pytest.mark.parametrize("saturation", [-100, -150])
+def test_full_desaturation_is_grayscl(saturation):
     pic = _pic()
-    apply_image_effects(pic, {"saturation": 5})
+    apply_image_effects(pic, {"saturation": -100})
     apply_image_effects(pic, {"saturation": saturation})
-    mods = _blip(pic).findall(qn("a:satMod"))
-    assert len(mods) == 1 and mods[0].get("val") == val
+    blip = _blip(pic)
+    _assert_valid_blip(blip)
+    assert [c.tag for c in blip] == [qn("a:grayscl")]
+
+
+@pytest.mark.parametrize("saturation", [0, -10, 50])
+def test_partial_saturation_writes_nothing(saturation):
+    pic = _pic()
+    apply_image_effects(pic, {"saturation": -100})
+    apply_image_effects(pic, {"saturation": saturation})
+    assert len(_blip(pic)) == 0
+
+
+def test_effects_go_before_blip_ext_lst():
+    # SVG pictures carry a:extLst (asvg:svgBlip) on the blip; it must stay last.
+    pic = parse_xml(_PIC_XML.replace(
+        '<a:blip r:embed="rId1"/>',
+        '<a:blip r:embed="rId1"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"/>'
+        '</a:extLst></a:blip>'))
+    apply_image_effects(pic, {"brightness": 10, "saturation": -100, "duotone": ["#000000", "#FFFFFF"]})
+    blip = _blip(pic)
+    _assert_valid_blip(blip)
+    assert [c.tag.split("}")[-1] for c in blip] == ["lum", "grayscl", "duotone", "extLst"]
 
 
 def test_duotone_uses_first_two_colors():
@@ -207,5 +245,5 @@ def test_pic_namespace_variant_is_supported():
     assert pic.find(qn("pic:spPr")).find(qn("a:prstGeom")).get("prst") == "ellipse"
     blip = fill.find(qn("a:blip"))
     assert blip.find(qn("a:lum")) is not None
-    assert blip.find(qn("a:satMod")).get("val") == "100000"
+    assert blip.find(qn("a:satMod")) is None and blip.find(qn("a:grayscl")) is None
     assert blip.find(qn("a:duotone")) is not None

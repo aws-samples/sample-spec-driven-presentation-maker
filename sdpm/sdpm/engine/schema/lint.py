@@ -264,6 +264,11 @@ def _lint_image(si: int, ei: int, elem: dict) -> list[dict]:
         results.append(_diag(si, ei, "image-missing-src",
                              "image element requires 'src'."))
     results.extend(_lint_bbox_required(si, ei, elem, "image"))
+    sat = elem.get("saturation")
+    if sat is not None and sat not in (0, -100):
+        results.append(_diag(si, ei, "image-saturation-unsupported",
+                             f"saturation {sat!r} is not applied; only -100 (grayscale) "
+                             "is supported. Use duotone for a tinted look."))
     return results
 
 
