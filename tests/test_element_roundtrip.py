@@ -408,6 +408,99 @@ class TestPolyline:
         assert [(c["x"], c["y"]) for c in out["path"]] == [(0, 0), (200, 0)]
 
 
+class TestTextWarp:
+    """Text following a curve, which slide JSON could not ask for.
+
+    The only way to get warped text out of sdpm was to import a file that
+    already had it: the extractor kept such a shape as a ``rawShape`` carrying
+    verbatim XML, and the builder wrote ``a:prstTxWarp`` nowhere.
+    """
+
+    _BODY = f"{_A}bodyPr"
+
+    def _body_pr(self, shape):
+        return shape._element.find(f".//{self._BODY}")
+
+    @pytest.mark.parametrize("elem", [
+        {"type": "textbox", "x": 100, "y": 100, "width": 600, "height": 240,
+         "text": "ARCH", "textWarp": {"preset": "textArchUp", "adjustments": [0.5]}},
+        _shape(text="BADGE", textWarp={"preset": "textArchUp", "adjustments": [0.5]}),
+    ], ids=["textbox", "shape"])
+    def test_the_preset_and_its_adjustment_reach_the_file(self, tmp_path, elem):
+        (sp,) = _built_shapes(tmp_path, [elem])
+        warp = self._body_pr(sp).find(f"{_A}prstTxWarp")
+        assert warp.get("prst") == "textArchUp"
+        gds = [(g.get("name"), g.get("fmla")) for g in warp.findall(f"{_A}avLst/{_A}gd")]
+        assert gds == [("adj", "val 50000")]
+
+    def test_the_warp_is_the_first_child_of_bodyPr(self, tmp_path):
+        """``CT_TextBodyProperties`` puts it before the autofit choice."""
+        (sp,) = _built_shapes(tmp_path, [{
+            "type": "textbox", "x": 0, "y": 0, "width": 400, "height": 200,
+            "text": "x", "textWarp": {"preset": "textWave1"}}])
+        assert _tags(self._body_pr(sp))[0] == "prstTxWarp"
+
+    def test_a_warped_frame_is_pinned_to_noAutofit(self, tmp_path):
+        """A warp and autofit fight: PowerPoint re-flows, then warps the result."""
+        (sp,) = _built_shapes(tmp_path, [{
+            "type": "textbox", "x": 0, "y": 0, "width": 400, "height": 200,
+            "text": "x", "_spAutoFit": True, "textWarp": {"preset": "textWave1"}}])
+        tags = _tags(self._body_pr(sp))
+        assert "noAutofit" in tags
+        assert not {"spAutoFit", "normAutofit"} & set(tags)
+
+    @pytest.mark.parametrize("warp,expected", [
+        ({"preset": "textCircle"}, {"preset": "textCircle"}),
+        ({"preset": "textArchUp", "adjustments": [0.25]},
+         {"preset": "textArchUp", "adjustments": [0.25]}),
+    ])
+    def test_it_comes_back_as_the_key_not_as_raw_xml(self, tmp_path, warp, expected):
+        out = _one(tmp_path, {"type": "textbox", "x": 100, "y": 100, "width": 600,
+                              "height": 240, "text": "ARCH", "textWarp": warp})
+        assert out["type"] == "textbox"          # not "rawShape"
+        assert out["textWarp"] == expected
+
+    def test_a_warp_with_a_computed_guide_is_still_kept_verbatim(self, tmp_path):
+        """``adjustments`` is a list of numbers, so a guide that is a formula
+        referring to another guide has nowhere to go. Such a shape keeps the
+        older raw-XML path rather than coming back without it."""
+        deck = _make_deck(tmp_path, [{"type": "textbox", "x": 100, "y": 100, "width": 600,
+                                      "height": 240, "text": "ARCH",
+                                      "textWarp": {"preset": "textArchUp"}}])
+        out = tmp_path / "out.pptx"
+        generate(deck, output_path=out)
+        prs = Presentation(str(out))
+        warp = prs.slides[0].shapes[0]._element.find(f".//{_A}prstTxWarp")
+        gd = etree.SubElement(warp.find(f"{_A}avLst"), f"{_A}gd")
+        gd.set("name", "adj")
+        gd.set("fmla", "*/ 100 w ss")           # a real OOXML guide, not a plain value
+        prs.save(out)
+        back = pptx_to_json(out, tmp_path / "ex")["slides"][0]["elements"]
+        assert [e["type"] for e in back] == ["rawShape"]
+
+    def test_adjustments_without_a_preset_are_a_mistake_worth_saying(self, tmp_path, capsys):
+        (sp,) = _built_shapes(tmp_path, [{"type": "textbox", "x": 0, "y": 0, "width": 400,
+                                          "height": 200, "text": "x",
+                                          "textWarp": {"adjustments": [0.5]}}])
+        assert self._body_pr(sp).find(f"{_A}prstTxWarp") is None
+        assert "preset" in capsys.readouterr().err
+
+    def test_an_empty_warp_asks_for_nothing_and_says_nothing(self, tmp_path, capsys):
+        (sp,) = _built_shapes(tmp_path, [{"type": "textbox", "x": 0, "y": 0, "width": 400,
+                                          "height": 200, "text": "x", "textWarp": {}}])
+        assert self._body_pr(sp).find(f"{_A}prstTxWarp") is None
+        assert "textWarp" not in capsys.readouterr().err
+
+    def test_an_adjustment_that_is_not_a_number_is_ignored(self, tmp_path, capsys):
+        (sp,) = _built_shapes(tmp_path, [{
+            "type": "textbox", "x": 0, "y": 0, "width": 400, "height": 200, "text": "x",
+            "textWarp": {"preset": "textArchUp", "adjustments": ["half"]}}])
+        warp = self._body_pr(sp).find(f"{_A}prstTxWarp")
+        assert warp.get("prst") == "textArchUp"
+        assert warp.findall(f"{_A}avLst/{_A}gd") == []
+        assert "not a number" in capsys.readouterr().err
+
+
 class TestLinePropertiesOrder:
     """a:ln children follow the schema sequence (PowerPoint drops what does not)."""
 

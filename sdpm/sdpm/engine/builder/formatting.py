@@ -1,6 +1,8 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
 """Common shape formatting: fill, line, opacity, unit conversion, text styling."""
+import sys
+
 from pptx.dml.color import RGBColor
 from pptx.util import Emu, Pt
 from sdpm.engine.schema.defaults import GRADIENT_DEFAULTS
@@ -21,6 +23,61 @@ _LN_ORDER = [
     'noFill', 'solidFill', 'gradFill', 'pattFill', 'prstDash', 'custDash',
     'round', 'bevel', 'miter', 'headEnd', 'tailEnd', 'extLst',
 ]
+
+
+def apply_text_warp(text_frame, elem) -> bool:
+    """Write ``bodyPr/a:prstTxWarp`` from *elem*'s ``textWarp``. True when written.
+
+    ``preset`` passes through as the OOXML name, the way an ``image``'s ``mask``
+    does for picture geometry: there are 40-odd of them and none needs code of
+    its own. ``adjustments`` are fractions, written as ``a:gd`` values in
+    1/1000 of a percent, named ``adj`` for one and ``adj1``/``adj2`` beyond.
+
+    ``a:prstTxWarp`` is the FIRST child of ``CT_TextBodyProperties``, before the
+    autofit choice, so it is inserted at the front rather than appended.
+
+    A warp and autofit fight each other — PowerPoint re-flows the text and then
+    warps the result — so a warped frame is pinned to ``a:noAutofit``. The
+    extents are then the author's, which is also what keeps the file from
+    moving when PowerPoint reopens it.
+    """
+    from lxml import etree
+    from pptx.oxml.ns import qn
+
+    warp = elem.get("textWarp")
+    if not warp or text_frame is None:
+        return False
+    preset = warp.get("preset") if isinstance(warp, dict) else warp
+    if not preset:
+        print("Warning: textWarp without preset ignored", file=sys.stderr)
+        return False
+
+    body_pr = text_frame._txBody.find(qn('a:bodyPr'))
+    if body_pr is None:
+        return False
+    for existing in body_pr.findall(qn('a:prstTxWarp')):
+        body_pr.remove(existing)
+    for tag in ('a:spAutoFit', 'a:normAutofit', 'a:noAutofit'):
+        for existing in body_pr.findall(qn(tag)):
+            body_pr.remove(existing)
+
+    prst = etree.Element(qn('a:prstTxWarp'))
+    prst.set('prst', preset)
+    av_lst = etree.SubElement(prst, qn('a:avLst'))
+    adjustments = (warp.get("adjustments") if isinstance(warp, dict) else None) or []
+    for index, value in enumerate(adjustments):
+        try:
+            scaled = int(round(float(value) * 100000))
+        except (TypeError, ValueError):
+            print(f"Warning: textWarp adjustment {value!r} is not a number — ignored",
+                  file=sys.stderr)
+            continue
+        gd = etree.SubElement(av_lst, qn('a:gd'))
+        gd.set('name', 'adj' if len(adjustments) == 1 else f'adj{index + 1}')
+        gd.set('fmla', f'val {scaled}')
+    body_pr.insert(0, prst)
+    body_pr.append(etree.Element(qn('a:noAutofit')))
+    return True
 
 
 def _sort_children(el, order) -> None:

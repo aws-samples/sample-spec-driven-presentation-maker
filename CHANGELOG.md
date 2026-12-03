@@ -21,6 +21,18 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   stack only the owner of a deck gets the notes; a viewer never does, because notes are often the
   presenter's private script.
   The Presenter view that reads them is not part of this change.
+- **Text that follows a curve, `textWarp`** (#695). `{"preset": "textArchUp", "adjustments":
+  [0.5]}` on a `textbox` or a `shape` writes `bodyPr/a:prstTxWarp`, so a label can sit on a
+  ring, a badge can wrap around an arc and a caption can follow a sloped surface. Before this
+  the only way to get warped text out of sdpm was to import a file that already had it: such a
+  shape was kept as verbatim XML and the builder wrote no warp at all. Any OOXML WordArt
+  preset name passes through, the way an `image`'s `mask` does for picture geometry. Import
+  reads it back as the key rather than as raw XML, so warped text is editable after a round
+  trip — a warp whose geometry guides are formulas rather than plain values still takes the
+  verbatim path, because `adjustments` is a list of numbers. Two things worth knowing: a
+  warped frame is pinned to no autofit (a warp and autofit fight each other), and warped text
+  is **not measured** — `measure` reports what the renderer painted, not what PowerPoint will.
+  Local mode and the AWS stack (SdpmRuntime).
 - **Inline colours are checked against the style's colour tokens** (part of #135, by
   @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
   `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of

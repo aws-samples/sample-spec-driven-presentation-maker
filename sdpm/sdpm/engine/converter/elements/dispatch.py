@@ -22,7 +22,12 @@ def _shape_needs_raw_passthrough(shape):
     try:
         x_el = shape._element
         warp = x_el.find(f'.//{{{_NS["a"]}}}prstTxWarp')
-        if warp is not None and warp.get('prst') not in (None, 'textNoShape'):
+        # A warp the builder can write comes back as the element's own
+        # textWarp, below. Only one it cannot — a geometry guide that is not a
+        # plain value, which `adjustments` has no field for — still needs the
+        # whole shape kept verbatim.
+        if warp is not None and warp.get('prst') not in (None, 'textNoShape') \
+                and _read_text_warp(shape) is None:
             return True
         tx_body = x_el.find(f'.//{{{_NS["p"]}}}txBody')
         if tx_body is not None:
@@ -101,7 +106,39 @@ def _dispatch_shape(shape, theme_colors=None, color_mapping=None, theme_styles=N
     # decorative; only its children's (read when they are dispatched) survive.
     if elem and (elem.get("type") != "group" or "_groupXml" in elem):
         elem.update(read_element_metadata(shape._element))
+    if elem and elem.get("type") in ("textbox", "shape", "freeform"):
+        warp = _read_text_warp(shape)
+        if warp:
+            elem["textWarp"] = warp
     return elem, img_counter
+
+
+def _read_text_warp(shape):
+    """``{"preset", "adjustments"?}`` for a warp the builder can write back.
+
+    ``None`` when the shape has no warp, or has one whose guides are not plain
+    ``val`` formulas — ``adjustments`` is a list of numbers, so a guide written
+    as a reference to another guide has nowhere to go and the shape is better
+    kept verbatim.
+    """
+    body_pr = shape._element.find(f'.//{{{_NS["a"]}}}bodyPr')
+    warp = body_pr.find(f'{{{_NS["a"]}}}prstTxWarp') if body_pr is not None else None
+    preset = warp.get('prst') if warp is not None else None
+    if not preset or preset == 'textNoShape':
+        return None
+    out = {"preset": preset}
+    adjustments = []
+    for gd in warp.findall(f'{{{_NS["a"]}}}avLst/{{{_NS["a"]}}}gd'):
+        fmla = gd.get('fmla') or ''
+        if not fmla.startswith('val '):
+            return None
+        try:
+            adjustments.append(round(int(fmla[4:]) / 100000, 5))
+        except ValueError:
+            return None
+    if adjustments:
+        out["adjustments"] = adjustments
+    return out
 
 def _scale_table_tracks(elem, sx, sy):
     """Scale a table's colWidths/rowHeights with its frame.

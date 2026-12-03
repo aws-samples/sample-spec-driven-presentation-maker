@@ -399,6 +399,10 @@ class ShapeMixin:
                 he = _et.SubElement(ln, f'{{{ns_a}}}headEnd')
                 he.set('type', arrow_start)
         
+        if shape.has_text_frame:
+            from sdpm.engine.builder.formatting import apply_text_warp
+            apply_text_warp(shape.text_frame, elem)
+
         # Apply character spacing
         spc = elem.get("_spc")
         if spc is not None and shape.has_text_frame:
@@ -714,7 +718,11 @@ class ShapeMixin:
             align_val = {"center": 2, "right": 3, "left": 1}.get(elem.get("align", "center"), 2)
             for p in tf.paragraphs:
                 p.alignment = align_val
-        
+
+        if shape.has_text_frame:
+            from sdpm.engine.builder.formatting import apply_text_warp
+            apply_text_warp(shape.text_frame, elem)
+
         # Apply visual effects
         apply_effects(shape._element, elem, self.EMU_PER_PX)
     
