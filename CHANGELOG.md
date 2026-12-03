@@ -243,6 +243,23 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 - **Lint knows the `cylinder` and `math_not_equal` shapes.** The builder already drew them,
   but lint warned `shape-unknown-name` and the slide-json-elements guide did not list them.
   A test now fails when lint's or the guide's shape list drifts from the builder's.
+- **Text kept as raw DrawingML is translated, spaced and tagged like any other text**
+  (#720). A rotated group, a group holding freeforms or sub-pixel children, and a group
+  whose fill is a gradient are imported as the whole `p:grpSp` string, and that string is
+  the copy PowerPoint renders — the group's children are extracted into the slide JSON
+  beside it but never built. Being injected verbatim, it reached none of the text steps, so
+  three things missed it at once: `translate_extract` / `translate_apply` did not see the
+  text (editing the child copy changed the JSON and not the slide), `autoSpacing` had no
+  effect on those shapes, and a Japanese run kept the source deck's `en-US`, which stops
+  PowerPoint applying kinsoku to it — invisible in a LibreOffice PDF, which applies kinsoku
+  whatever the language. The translation scripts now walk each run's text inside
+  `_groupXml` and `_shapeXml` and substitute into the string, leaving every other byte of
+  the XML alone, and the build applies the spacing and run-language steps to it. A
+  paragraph split across runs reaches the dictionary in pieces, which `translate_extract`
+  now names with its slide. A run already marked `zh-CN` or `ko-KR` keeps its language. A
+  field's cached text — a date, a slide number — is left to PowerPoint on every surface: it
+  is not offered for translation, not substituted, and not touched on build, because
+  PowerPoint recomputes it when the deck opens.
 - **Image paths resolve one way everywhere.** The image element, images inside imported
   groups and shapes, and video posters now all resolve their file through
   `resolve_image_path`, so they follow the same rules (relative to the deck directory, `~`

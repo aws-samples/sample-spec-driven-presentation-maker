@@ -15,6 +15,25 @@ def is_fullwidth(char):
             or 0x20000 <= cp <= 0x2FA1F)  # CJK拡張
 
 
+def needs_ja_lang(text):
+    """True when a run holding ``text`` should be tagged ``lang="ja-JP"``.
+
+    PowerPoint applies East-Asian line breaking — kinsoku, trailing-punctuation
+    compression — only to runs whose language is an East-Asian one, so a
+    Japanese run that keeps the source deck's ``en-US`` wraps mid-sentence
+    there. LibreOffice applies the rules whatever the language, which is why a
+    PDF rendered through it hides the defect.
+
+    The range set is deliberately not :func:`is_fullwidth`: that one answers
+    "does this glyph occupy two columns", and this one answers "is this run
+    East-Asian text". They disagree at the edges (half-width katakana
+    U+FF61–FFEF is East-Asian text in a narrow column; U+2E80–U+2FFF is a
+    radical, not running text). Every surface that tags a run calls this, so
+    the injected raw DrawingML in a group and a built text frame agree.
+    """
+    return any('\u3000' <= ch <= '\u9fff' or '\uff00' <= ch <= '\uffef' for ch in text)
+
+
 def is_cjk_punctuation(char):
     """CJK punctuation and full-width symbols (、。・「」／（）：〜 …): characters that
     take no space next to half-width text. Letter-like marks (々 〆 〇 ー) are not
