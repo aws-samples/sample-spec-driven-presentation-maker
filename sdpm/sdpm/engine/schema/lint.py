@@ -218,6 +218,19 @@ _SHAPE_NAMES = {
     "cylinder", "math_not_equal", "folded_corner",
 }
 
+# OOXML preset names that are all lowercase, minus the ones _SHAPE_NAMES
+# already spells the same way. The builder writes any unmapped name straight
+# into prstGeom, so these draw; the camelCase test below lets a mixed-case
+# preset through on its shape alone, and these have no uppercase letter to
+# recognise, so they need naming. Lint keeps its own copy to stay free of
+# python-pptx (as _SHAPE_NAMES does); a test derives the expected set from
+# MSO_SHAPE, so the copy cannot go stale.
+_OOXML_LOWERCASE_PRESETS = {
+    "bevel", "can", "corner", "cube", "decagon", "dodecagon", "ellipse",
+    "frame", "funnel", "heart", "heptagon", "moon", "octagon", "plaque",
+    "plus", "rect", "ribbon", "sun", "teardrop", "wave",
+}
+
 
 def _lint_shape(si: int, ei: int, elem: dict) -> list[dict]:
     results: list[dict] = []
@@ -228,6 +241,12 @@ def _lint_shape(si: int, ei: int, elem: dict) -> list[dict]:
         results.append(_diag(si, ei, "shape-missing-name",
                              "shape element requires 'shape' (e.g. 'rectangle'). "
                              "Without it the element is silently dropped from the PPTX."))
+    elif shape in _OOXML_LOWERCASE_PRESETS:
+        # A preset whose OOXML name is all lowercase, so the camelCase test
+        # below cannot tell it from a typo. The builder draws it (verified:
+        # 'heart' comes out as <a:prstGeom prst="heart">), so warning here
+        # told the composer a working shape did not exist.
+        pass
     elif shape not in _SHAPE_NAMES:
         if re.fullmatch(r"[a-z][a-zA-Z0-9]*", shape) and re.search(r"[A-Z0-9]", shape):
             # camelCase = raw OOXML preset (round2SameRect, snip1Rect, …).
