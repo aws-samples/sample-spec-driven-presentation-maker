@@ -189,7 +189,7 @@ in either deck format. The fields that carry it here:
 }
 ```
 
-- `shape`: a name from the list above, or **any OOXML preset name**, which is written straight into the geometry — `heart`, `cube`, `moon`, `octagon`, `teardrop`, `sun`, `plaque`, `wave`, `ribbon`, `frame`, `can`, `bevel`, `corner`, `funnel`, `plus`, `decagon`, `heptagon`, `dodecagon`, `ellipse`, `rect`, and the camelCase ones (`round2SameRect`, `snip1Rect`, `leftRightRibbon`, …). `adjustments` works on these too, where the preset has handles. A name that is neither gets `shape-unknown-name` from lint, because the builder would write it as a geometry PowerPoint cannot resolve
+- `shape`: a name from the list above, or **any other OOXML preset name** (`heart`, `cube`, `round2SameRect`, …), which is written straight into the geometry. `adjustments` works on these too, where the preset has handles
 - `opacity`: fill opacity (default 1.0)
 - `line`: border color. Omit or `"none"` for no border
 - `lineWidth`: border thickness (pt, default 1)
