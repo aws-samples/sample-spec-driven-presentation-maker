@@ -57,6 +57,10 @@ class Source:
         keyed by the last path segment. Identical (tool, args) calls are made once
         per resolve_parts run, so several parts may pick from one response, and
         picked values are kept per process (see _process_cache_key).
+
+        ``args`` holds plain values. A part cannot address one tool's result by
+        another's: see design.md#C5 of the SPEC that removed that support, whose
+        only caller was the guide pre-load.
         """
         return cls(type="mcp", value=tool_name, args=args, pick=pick)
 
@@ -138,6 +142,11 @@ _PROCESS_CACHE: dict[tuple, str] = {}
 _PROCESS_CACHE_LOCK = threading.Lock()
 
 
+def _args_key(args: dict) -> str:
+    """Stable JSON key material for ``args``."""
+    return json.dumps(args, sort_keys=True)
+
+
 def _process_cache_key(source: Source, user_id: str | None) -> tuple | None:
     """Process-cache key for a picking Source.mcp, or None when it is not cached.
 
@@ -151,7 +160,7 @@ def _process_cache_key(source: Source, user_id: str | None) -> tuple | None:
     """
     if source.type != "mcp" or not source.pick:
         return None
-    base = (source.value, json.dumps(source.args, sort_keys=True), source.pick)
+    base = (source.value, _args_key(source.args), source.pick)
     paths = [p.strip() for p in source.pick.split(",") if p.strip()]
     if paths and all(p == "static" or p.startswith("static.") for p in paths):
         return ("static", *base)
@@ -178,13 +187,14 @@ def _resolve_source(
                 cached = _PROCESS_CACHE.get(cache_key)
             if cached is not None:
                 return cached
+        args = source.args
         # Only picking sources share one call: they exist to slice a single
         # response. Plain Source.mcp keeps its one-call-per-part semantics.
-        key = (source.value, json.dumps(source.args, sort_keys=True))
+        key = (source.value, _args_key(args))
         if source.pick and memo is not None and key in memo:
             text = memo[key]
         else:
-            text = _call_mcp(mcp_client, source.value, source.args)
+            text = _call_mcp(mcp_client, source.value, args)
             if source.pick and memo is not None:
                 memo[key] = text
         content = pick_from_text(text, source.pick) if text else text

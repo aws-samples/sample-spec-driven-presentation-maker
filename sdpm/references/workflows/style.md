@@ -167,7 +167,10 @@ The demo slides are read as coordinates, so the format is constrained:
 - Frame geometry must fit the largest allowed text: the title box holds two lines at
   `--fs-slide-title` (40pt → 192 px), and `--content-top` sits below it. One-line titles leave
   the second line empty; content never moves up to fill it.
-- No emoji anywhere — the PPTX renderer has no emoji fonts. Icons come from `search_assets`.
+- No emoji, unless the style's decision genuinely calls for them and says why. The build
+  keeps the character; it is the host rendering a preview that may have no emoji face, so a
+  composer checking its slide against that image sees a blank box. Icons come from
+  `search_assets` and render everywhere.
 - Icons are references to the asset catalog. Draw one with
   `<svg class="icon"><use href="#<source>/<name>"/></svg>`, the id being the `search_assets`
   name, so the JSON `src` is `assets:` + the id. The file holds only these references; the
@@ -186,7 +189,7 @@ The demo slides are read as coordinates, so the format is constrained:
 - **Rules that hold for every style, state them anyway** so the style is self-contained: one
   claim per slide; the title is the claim; every colour has a job the style names; text contrast ≥ 4.5:1 (3:1 for ≥ 18pt); charts label
   values directly and drop gridlines that carry no information; margins ≥ 5% of the slide
-  edge; no emoji; structure is drawn, not written — steps, loops, parts, a centre and its
+  edge; where the style stands on emoji; structure is drawn, not written — steps, loops, parts, a centre and its
   satellites, trade-offs and quantities become forms, and text is kept for claims that are
   sentences.
 - **Say how much the style illustrates.** One rule states where icons appear (card heads,
@@ -209,6 +212,11 @@ The demo slides are read as coordinates, so the format is constrained:
 
 ## Working procedure
 
+**Where a guide of the user's own disagrees with a bundled one about wording, structure or
+look, follow theirs.** That is what a guide of their own is for. It does not override the
+slide format — a field, a structure, a limit the build enforces — or `verify`'s checks:
+those are not preferences, and no guide makes an invalid slide valid.
+
 - If the request starts with `[Style: <name>]`, the user has that style open: save under that
   name. When the user asks to change one of their own styles, save under that style's name.
   For a new style, name it yourself before the first write: a short kebab-case name for what
@@ -225,8 +233,11 @@ The demo slides are read as coordinates, so the format is constrained:
   `Component:` comments of the components that slide is the first to use. A change rewrites
   only the slides it touches and keeps the rest of the file as it is. Each save stays small
   enough to finish in one call, and the user sees the style grow in the gallery.
-- `analyze_template(...)` reads a reference PPTX's theme; `read_guides(["import-pptx"])` when
-  the reference deck should be inspected slide by slide.
+- Deriving the style from a reference PPTX rather than designing it:
+  `read_guides(["style-from-pptx"])`. Its three lenses say where each token value may be read
+  off the source — `analyze_template` for what the deck declares, the rendered slides for what
+  each thing is for, pixel frequency for what it actually spends its surface on — and which of
+  the three a given token may come from. The parts and the density stay this document's.
 - Token choices must survive conversion to PPTX: when the environment offers it, apply the
   style to a sample deck, build and preview before finishing.
 - A change request from the style preview lists the commented slides by number and title,

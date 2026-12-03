@@ -1,7 +1,6 @@
 ---
-name: slide-html-spec
 description: "Slide HTML format — slides/<slug>.html sections, data-ph / data-region, tokens, deck.css, notes, images, chrome; slide scripts are in slide-html-scripts"
-category: guide
+tags: [composer-html]
 ---
 
 # Slide HTML Reference
@@ -126,9 +125,9 @@ style and template CSS and before the slide styles, so a change re-renders every
 ## Icons and images
 
 - Icons: `search_assets` → `<img src="assets:<source>/<name>">`. SVG icons are inlined; `alt`
-  becomes the accessible label. Each icon contrasts with the background it sits on: choose the
-  variant with `search_assets` `theme_filter`, or set the inlined SVG's colour with CSS `fill`
-  (icon packs without light and dark variants draw in black by default).
+  becomes the accessible label. Two ways to set the colour an icon draws in: pick the variant
+  with `search_assets` `theme_filter`, or set the inlined SVG's `fill` in CSS — a pack with no
+  light and dark variants draws black until you do. Which colour it should be is `visual-forms`.
 - Images: paths relative to the deck root (`images/photo.png`) or `attachments/…`, in `src`,
   `srcset`, `poster`, SVG `<image href>` and CSS `url(…)` / `image-set(…)`; each is embedded
   as a data URI. A deck SVG file stays an image; to style or animate an SVG, write the `<svg>`
@@ -139,12 +138,25 @@ style and template CSS and before the slide styles, so a change re-renders every
 On every slide whose layout has `chrome` boxes, the deck draws the slide number (and a footer
 when the template has literal footer text), marked `data-sdpm-chrome`.
 
+## Where a line breaks
+
+The browser decides, from the text and from `<html lang>`. The build writes that attribute
+from `deck.json`'s `language`, so a deck that declares `ja` gets the browser's East-Asian
+line breaking and a deck that declares nothing gets its defaults.
+
+- Nothing in the deck turns wrapping off. A box is sized by `deck.css` and the style's
+  tokens; text that does not fit wraps, and if it still does not fit the slide overflows.
+- A `<br>` you write is tied to the font size and the box width it was written for. Change
+  either and it lands somewhere else, so measure a slide you have broken by hand
+  (`measure_slides`) and read where the lines actually end. The browser check reads the
+  rendered page, so it sees the break you got rather than the one you meant.
+
 ## Notes and viewing
 
-Speaker notes go in `<aside class="notes">` inside the section. The slide itself carries only
-what the audience reads: every visible text, captions, labels and the starting text of a field
-that a control fills included, names the content. How the presenter operates the slide is
-written only in the notes. Open
+Speaker notes go in `<aside class="notes">` inside the section: the audience never sees it, the
+speaker view does, and it prints nowhere. **How to write them** is the `speaker-notes` guide:
+`read_guides(["speaker-notes"])`, and what belongs in them rather than on the slide is in your
+own workflow document. Open
 `<deck>/output.html` in a
 browser: arrow keys step through slides and fragments, `S` opens the speaker view with the
 notes, and `output.html?print-pdf` prints to PDF.

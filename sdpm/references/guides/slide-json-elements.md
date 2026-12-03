@@ -1,7 +1,6 @@
 ---
-name: slide-json-elements
 description: "Slide JSON elements — fields of textbox, shape, line, image, include and group, alt text, text sizing, labeled shapes, and slide override (inheritance)"
-category: guide
+tags: [composer-pptx, translate]
 ---
 
 # Slide JSON Elements
@@ -17,7 +16,7 @@ slide's elements (the slide format core is `slide-json-spec`). Image treatments,
 {"override": "base", "layout": "Title Only with Left Line", "placeholders": {"0": "Agenda - Section 1"}, "elements": [...]}
 ```
 
-Note: `notes` omitted for brevity. In actual slides, write them before `elements`.
+Note: `notes` omitted for brevity.
 
 - Derived slides inherit the base's `elements`; derived `elements` are drawn on top
 - `placeholders`/`notes`/`layout` are NOT inherited
@@ -80,13 +79,17 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
 
 **Width guide**: fullwidth px = `fontSize ÷ ptPerPx × char count`, halfwidth = half that.
   `ptPerPx` is in `deck.json` `slideSize.ptPerPx` (16:9 = 0.5 → ×2, 4:3 = 0.375 → ×2.67)
-- `autoWidth`: true → word_wrap disabled (width fits text)
+- `autoWidth`, `wrap`, and `\n`: wrapping and explicit breaks are in `slide-json-spec`'s
+  **Where a line breaks**
 - `line`: border color. Omit or `"none"` for no border
 - `lineWidth`: border thickness (pt, default 1)
 - `lineOpacity`: border opacity (default 1.0)
 - `margin*`: px (same 1920-wide canvas basis as other coordinates)
 - `verticalAlign`: `top`, `middle`, `bottom` (default: top for textbox)
-- **Line breaks**: `\n` creates a line break (internally split into paragraphs)
+
+**A flipped shape flips its text.** `flipV` on a shape flips what `text` draws, so a funnel
+built from trapezoids gets upside-down labels. Omit `text` on the flipped shape and put an
+upright centred `textbox` over it, inset slightly from the shape's box.
 
 **Bullets / numbered lists**:
 ```json
@@ -144,10 +147,12 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
 
 ## alt and decorative (any element)
 
+What owes an accessible name, and what counts as decorative, is in `verify` — it is the same
+in either deck format. The fields that carry it here:
+
 - `alt`: alt text — what a screen reader says for the element and what PowerPoint's
-  Accessibility Checker looks for. Give every image, icon, chart, table and video that carries
-  meaning a short sentence stating the message it shows.
-  On an image with a `label`, it describes the picture; the label stays its own text
+  Accessibility Checker looks for. On an image with a `label`, it describes the picture; the
+  label stays its own text
 - `decorative`: `true` for an element that is purely visual; screen
   readers skip it and the checker accepts it without alt text
 - On a `group`, set them on the children (a group is expanded into its children)
@@ -213,6 +218,12 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
 When a shape needs a label, put the label in the shape's own `text` (or
 `paragraphs` / `items`) property. **Do NOT** add a separate `textbox` element
 on top of the shape with the same bounding box.
+
+**The one exception** is a shape carrying a transform that would transform its text with it —
+`flipV` on a funnel's trapezoids being the case that comes up. There the shape's own `text`
+arrives upside down, so omit it and use the inset upright `textbox` described under **A
+flipped shape flips its text** above. Inset is what makes it legal: the warning below detects
+a textbox sharing the shape's bounding box, and this one deliberately does not.
 
 **Wrong** — two elements stacked at the same coordinates:
 ```json

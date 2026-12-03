@@ -1,38 +1,25 @@
 ---
-description: "Pie/donut chart JSON structure and style overrides — read when slide contains pie/donut chart"
+description: "Read when a slide-JSON slide carries a pie or donut chart — its numberFormat and holeSize fields and worked examples. Which chart the data calls for, the six-category limit and what belongs in a donut hole are in chart-choice; the style fields every type shares are in slide-json-media"
+tags: [composer-pptx, translate]
 ---
 
-Pie/donut charts for proportions and breakdowns.
-
-## Use cases
-- Cost breakdown
-- Resource allocation
-- Category-level proportions
+Fields for `chartType: "pie"` and `"donut"`. Whether a pie is what the data calls for, and how
+to treat it so it stays readable, are in `chart-choice`.
 
 ## Design points
-- Percentage display by default (`numberFormat: "0%"`)
-- Use `numberFormat: "#,##0"` for absolute values
-- Legend is auto-placed at the bottom
-
-**Constraints:**
-- You SHOULD keep categories to 6 or fewer because small slices become unreadable
+- `numberFormat` defaults to `"0%"`; the donut's `holeSize` is a percentage of the diameter
 
 ## Style-adjustable properties
-- `fontColor`, `fontSize`: text
-- `legendPosition`: legend position (bottom/right/left/top)
 
-These can be set as a `style` object:
-```json
-"style": {"fontColor": "#333", "fontSize": 10, "legendPosition": "bottom"}
-```
+Nothing of its own: every field this type reads is one of the nine in `slide-json-media`'s
+`style` object, which lists them once for all chart types.
 
 ## Additional properties
 
-- `title`: chart title text
-- `titleFontSize`: title font size (default: 14)
-- `titleFontColor`: title color
-- `holeSize`: donut hole size in % (donut only)
+Its own; `title`, `titleFontSize`, `titleFontColor` and `numberFormat` are read for every
+type and are in `slide-json-media`.
 
+- `holeSize`: donut hole size in % (donut only)
 ## JSON: Cost breakdown
 
 (Example coordinates assume 16:9 canvas H=1080. Adjust y/height for other ratios.)
@@ -90,7 +77,7 @@ These can be set as a `style` object:
 }
 ```
 
-## JSON: Donut (center area can hold a total or label)
+## JSON: Donut, with holeSize
 
 ```json
 {
@@ -114,4 +101,5 @@ These can be set as a `style` object:
   ]
 }
 ```
-- `donut` is a variant of `pie`. Overlaying a text element on the center hole to show a total is an effective technique.
+- `donut` is a variant of `pie`; `holeSize` sets its hole. What belongs in the hole is in
+  `chart-choice`. To put it there, overlay a `textbox` centred on the chart's box.
