@@ -21,6 +21,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   stack only the owner of a deck gets the notes; a viewer never does, because notes are often the
   presenter's private script.
   The Presenter view that reads them is not part of this change.
+- **A picture as a shape's surface, `imageFill`** (#693). `{"src": "images/wall.png", "fit":
+  "stretch|tile"}` on a `shape` or a `freeform` fills it with a picture while the shape keeps
+  its own `line`, `text` and effects — a roof, water, a wall, a textured panel. An `image`
+  element could not do this (its `mask` replaces the picture's geometry with a preset and
+  carries nothing else), and a `freeform`'s own path could not be given a picture at all.
+  `src` resolves through the same call an `image` makes, so `icons:`, `assets:` and
+  deck-relative files mean the same thing and nothing new can be addressed; PNG and JPEG
+  only. Such a shape now comes back as itself on import, where it used to be flattened into
+  an `image` and lose its outline and text — a fill sdpm cannot author (a crop, an alpha, a
+  duotone) still takes that older path, so nothing is read back shorn of what it carried.
+  Local mode and the AWS stack (SdpmRuntime).
 - **Inline colours are checked against the style's colour tokens** (part of #135, by
   @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
   `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of

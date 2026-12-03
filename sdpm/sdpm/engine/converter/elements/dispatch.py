@@ -11,7 +11,8 @@ from ..xml_helpers import _extract_fill_from_xml
 from .shapes import extract_line_element, extract_freeform_element, extract_shape_element
 from .textbox import extract_textbox_element
 from .media import (extract_video_element, extract_picture_element,
-                    _extract_blipfill_image, _save_referenced_images)
+                    _extract_blipfill_image, _save_referenced_images,
+                    _image_ext, _save_image_part)
 
 def _shape_needs_raw_passthrough(shape):
     """WordArt-class decoration the JSON schema can't express.
@@ -80,7 +81,12 @@ def _dispatch_shape(shape, theme_colors=None, color_mapping=None, theme_styles=N
         if elem:
             img_counter += 1
     elif shape.shape_type in (MSO_SHAPE_TYPE.AUTO_SHAPE, MSO_SHAPE_TYPE.FREEFORM):
-        elem = _extract_blipfill_image(shape, output_dir, slide_idx, img_counter)
+        # A picture fill the builder can write comes back as the shape's own
+        # imageFill, below. Flattening it into an image element is for the
+        # fills it cannot — a crop, an alpha, a duotone — where the shape would
+        # otherwise come back without what it carried.
+        elem = (None if _image_fill_kind(shape)
+                else _extract_blipfill_image(shape, output_dir, slide_idx, img_counter))
         if elem:
             img_counter += 1
             elem.update(read_element_metadata(shape._element))
@@ -101,7 +107,58 @@ def _dispatch_shape(shape, theme_colors=None, color_mapping=None, theme_styles=N
     # decorative; only its children's (read when they are dispatched) survive.
     if elem and (elem.get("type") != "group" or "_groupXml" in elem):
         elem.update(read_element_metadata(shape._element))
+    if elem and elem.get("type") in ("shape", "freeform"):
+        image_fill, img_counter = _read_image_fill(shape, output_dir, slide_idx, img_counter)
+        if image_fill:
+            elem["imageFill"] = image_fill
+            # The picture is the surface now; a fill colour read off the same
+            # spPr would be the one the picture replaced.
+            elem.pop("fill", None)
     return elem, img_counter
+
+
+def _image_fill_kind(shape):
+    """``"stretch"`` / ``"tile"`` when the shape's picture fill is one the builder writes.
+
+    ``None`` for anything else, which includes having no picture fill at all.
+    A ``srcRect`` crop, an alpha or a duotone on the blip has no ``imageFill``
+    field to come back to, so a shape carrying one is left to the paths that
+    keep it whole rather than returned shorn of what it had.
+    """
+    sp_pr = getattr(shape._element, "spPr", None)
+    blip_fill = sp_pr.find(f'{{{_NS["a"]}}}blipFill') if sp_pr is not None else None
+    if blip_fill is None:
+        return None
+    kinds = [child.tag.split('}')[-1] for child in blip_fill]
+    if kinds not in (["blip", "stretch"], ["blip", "tile"]):
+        return None
+    blip = blip_fill.find(f'{{{_NS["a"]}}}blip')
+    if len(blip) or blip.get("cstate"):
+        return None
+    return kinds[1]
+
+
+def _read_image_fill(shape, output_dir, slide_idx, img_counter):
+    """``({"src", "fit"?}, counter)`` for a shape filled with a picture."""
+    kind = _image_fill_kind(shape)
+    if kind is None or output_dir is None:
+        return None, img_counter
+    r_ns = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+    blip = shape._element.spPr.find(f'{{{_NS["a"]}}}blipFill/{{{_NS["a"]}}}blip')
+    rid = blip.get(f'{{{r_ns}}}embed')
+    if not rid:
+        return None, img_counter
+    try:
+        part = shape.part.rels[rid].target_part
+        name = f"slide{slide_idx + 1}_fill{img_counter + 1}.{_image_ext(part)}"
+        src = _save_image_part(part, output_dir, name)
+    except Exception as error:
+        print(f"Warning: could not save a shape's picture fill: {error}", file=sys.stderr)
+        return None, img_counter
+    fill = {"src": src}
+    if kind == "tile":
+        fill["fit"] = "tile"
+    return fill, img_counter + 1
 
 def _scale_table_tracks(elem, sx, sy):
     """Scale a table's colWidths/rowHeights with its frame.

@@ -541,6 +541,88 @@ class TestTextboxBox:
         assert p.find(f"{_A}endParaRPr").get("sz") == "2000"
 
 
+def _texture(tmp_path: Path, name: str = "texture.png") -> str:
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    path = tmp_path / name
+    Image.new("RGB", (48, 48), "#3F7F3F").save(path)
+    return str(path)
+
+
+class TestImageFill:
+    """A picture as the surface of a shape, which keeps its own outline and text.
+
+    An ``image`` with a ``mask`` could not do this: it replaces the picture's
+    geometry with a preset and carries no line, text or effects of its own, and
+    a ``freeform``'s ``custGeom`` it cannot reach at all.
+    """
+
+    def test_a_preset_shape_keeps_its_line_and_text(self, tmp_path):
+        elem = _shape(imageFill={"src": _texture(tmp_path / "img")},
+                      line="#FFFFFF", lineWidth=3, text="roof")
+        (sp,) = _built_shapes(tmp_path / "xml", [elem])
+        tags = _tags(sp._element.spPr)
+        assert tags.index("blipFill") < tags.index("ln"), tags
+        assert "solidFill" not in tags  # the picture replaced the colour
+        assert sp.text_frame.text == "roof"
+        assert sp._element.spPr.find(f"{_A}blipFill/{_A}stretch") is not None
+
+    def test_a_freeform_reaches_a_picture_at_all(self, tmp_path):
+        elem = _freeform(path=CLOSED_PATH, line="#FFFFFF",
+                         imageFill={"src": _texture(tmp_path / "img"), "fit": "tile"})
+        (sp,) = _built_shapes(tmp_path / "xml", [elem])
+        sp_pr = sp._element.spPr
+        assert sp_pr.find(f"{_A}custGeom") is not None
+        assert sp_pr.find(f"{_A}blipFill/{_A}tile") is not None
+
+    @pytest.mark.parametrize("elem_for", [_shape, _freeform])
+    def test_it_comes_back_as_the_same_shape(self, tmp_path, elem_for):
+        extra = {"path": CLOSED_PATH} if elem_for is _freeform else {}
+        src = _texture(tmp_path / "img")
+        out = _one(tmp_path, elem_for(imageFill={"src": src, "fit": "tile"},
+                                      line="#FFFFFF", **extra))
+        # Not flattened into an image element, which is what used to happen.
+        assert out["type"] == ("freeform" if elem_for is _freeform else "shape")
+        assert out["imageFill"]["fit"] == "tile"
+        assert (tmp_path / "extracted" / out["imageFill"]["src"]).read_bytes() \
+            == Path(src).read_bytes()
+
+    def test_an_unresolvable_src_leaves_the_colour_fill(self, tmp_path, capsys):
+        (sp,) = _built_shapes(tmp_path, [_shape(fill="#123456",
+                                                imageFill={"src": "images/nope.png"})])
+        assert _tags(sp._element.spPr).count("solidFill") == 1
+        assert "imageFill" in capsys.readouterr().err
+
+    def test_an_svg_is_refused_rather_than_written(self, tmp_path, capsys):
+        # python-pptx has no SVG image part, and a fill has no size of its own
+        # to rasterise against the way _add_image does.
+        svg = tmp_path / "icon.svg"
+        svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>')
+        (sp,) = _built_shapes(tmp_path, [_shape(imageFill={"src": str(svg)})])
+        assert "blipFill" not in _tags(sp._element.spPr)
+        assert "SVG" in capsys.readouterr().err
+
+    def test_a_cropped_fill_still_comes_back_whole(self, tmp_path):
+        """As an ``image``, because ``imageFill`` has no field for the crop.
+
+        Reading it as an ``imageFill`` would drop the crop silently, so the
+        older path that keeps the picture is left in place for it.
+        """
+        src = _texture(tmp_path / "img")
+        (sp,) = _built_shapes(tmp_path / "xml", [_shape(imageFill={"src": src})])
+        blip_fill = sp._element.spPr.find(f"{_A}blipFill")
+        etree.SubElement(blip_fill, f"{_A}srcRect").set("l", "10000")
+        # Rebuild the file with the crop in it and read that back.
+        deck = _make_deck(tmp_path / "deck2", [_shape(imageFill={"src": src})])
+        out = tmp_path / "cropped.pptx"
+        generate(deck, output_path=out)
+        prs = Presentation(str(out))
+        target = prs.slides[0].shapes[0]._element.spPr.find(f"{_A}blipFill")
+        etree.SubElement(target, f"{_A}srcRect").set("l", "10000")
+        prs.save(out)
+        back = pptx_to_json(out, tmp_path / "ex2")["slides"][0]["elements"]
+        assert [e["type"] for e in back] == ["image"]
+
+
 # ── group / arch-group / rawShape ────────────────────────────────────────
 
 class TestGroup:
