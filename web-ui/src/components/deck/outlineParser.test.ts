@@ -180,6 +180,35 @@ describe("outlineParser", () => {
     })
   })
 
+  describe("the outline's opening rationale", () => {
+    // workflows/orchestrator.md requires the rationale between the deck title and the
+    // first `##`, as prose. These two cases are why: the storyboard groups entries by
+    // section and numbers each group that has one, so a `##` here is a chapter with no
+    // slides in it, and every chapter after it is numbered one higher.
+    const rationale = "Conclusion-first: the audience approves budgets, so the ask leads.\nA narrative arc was the alternative."
+
+    it("renders as prose, with no section before the first chapter, when written as the guide says", () => {
+      const md = `# Deck\n\n${rationale}\n\n## Intro\n- [intro] Why this matters`
+      const entries = parseOutline(md)
+      const firstSection = entries.findIndex((e) => e.type === "section")
+      expect((entries[firstSection] as SectionEntry).title).toBe("Intro")
+      // Everything before the first chapter is prose: the title line and the rationale.
+      expect(entries.slice(0, firstSection).every((e) => e.type === "prose")).toBe(true)
+      expect(entries.filter((e) => e.type === "section")).toHaveLength(1)
+    })
+
+    it("becomes a chapter of its own under a ## heading, which is what the guide forbids", () => {
+      const md = `# Deck\n\n## Why this structure\n\n${rationale}\n\n## Intro\n- [intro] Why this matters`
+      const entries = parseOutline(md)
+      const sections = entries.filter((e): e is SectionEntry => e.type === "section")
+      expect(sections.map((s) => s.title)).toEqual(["Why this structure", "Intro"])
+      // No slide belongs to the first one: the storyboard draws it as an empty chapter 01.
+      const firstSectionAt = entries.findIndex((e) => e.type === "section")
+      const beforeNextSection = entries.slice(firstSectionAt + 1, entries.findIndex((e, i) => i > firstSectionAt && e.type === "section"))
+      expect(beforeNextSection.some((e) => e.type === "slide")).toBe(false)
+    })
+  })
+
   describe("backward compatibility — old OutlineSlide[] consumers", () => {
     it("slide entries have all fields expected by legacy consumers", () => {
       const md = "- [intro] Welcome\n  - body: Hello\n  - evidence: Data"

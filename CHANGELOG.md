@@ -41,7 +41,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   tag vocabulary is closed (`orchestrator`, `composer`, `composer-pptx`, `composer-html`,
   `style`, `translate`, `management`), and what makes a guide of yours read is its
   `description`: what a role cannot work without is named in that role's workflow document,
-  the one layer a guide cannot replace. An invalid guide is reported in the listing with the
+  the one layer a guide cannot replace. `composer.md`, `composer-html.md`, `orchestrator.md`
+  and `translate.md` each name their guides on one line, `**Read first: `read_guides([...])`.**`
+  — there is no `always` frontmatter key and no `must_read` payload key, and a guide carrying
+  `always` is reported as an unrecognised key rather than having the line ignored. Neither key
+  is in a release, so there is nothing to migrate. Declaring it in the
+  guide instead would have meant copying a bundled guide into your own directory to mark it,
+  which freezes its body: one frontmatter line would cost you every later change to that
+  guide, with nothing reporting it. The hosted Agent surface reads guides the same way an
+  interactive client does, so `read_guides` is available to every role including the style
+  creator. An invalid guide is reported in the listing with the
   reason, never silently dropped; a write is refused with the reason named. Taking a bundled
   guide's name and dropping one of its tags is reported under `warnings`, because a role
   that reached it through that tag can no longer find it in its listing — it still reads
@@ -189,15 +198,6 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   and shows the model only its ends; carrying the guide text made that limit depend on how
   many guides the collection held (about 4,000 characters each), which put a composer with
   three slides at 30,750. It is about 11,800 now. Error returns are unchanged.
-- **Breaking: a role's mandatory reading is declared in its workflow document, not in a
-  guide's frontmatter.** `composer.md`, `composer-html.md`, `orchestrator.md` and
-  `translate.md` each name their guides on one line, `**Read first: `read_guides([...])`.**`;
-  there is no `always` frontmatter key and no `must_read` payload key. Before, setting
-  `always` on a bundled guide meant copying the whole file into your own directory, which
-  froze its body — one frontmatter line cost every later change to that guide, and nothing
-  reported it. A file still carrying `always` is reported as an unrecognised key rather than
-  having the line ignored. The hosted Agent surface reads guides the same way an interactive
-  client does, so `read_guides` is available to every role including the style creator.
 - **Breaking: `read_guides` returns `{"guides_text": str}`** instead of
   `{"documents": [{"name", "content"}]}` — one text, each guide under a `# Guide: <name>`
   heading, in ascending name order. One representation rather than a list that carries every

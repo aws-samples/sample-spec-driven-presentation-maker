@@ -7,6 +7,7 @@ guide's name — and a caller only finds out from the CHANGELOG. So the entry is
 rather than trusted: each removal has to appear beside its replacement in `## [Unreleased]`.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -33,15 +34,22 @@ class TestRemovalsAreRecorded:
         assert "read_guides" in unreleased
         assert "workflow document" in unreleased
 
-    def test_the_removed_keys_are_named_only_as_removed(self, unreleased: str) -> None:
-        """REQ-7.2. A Breaking note has to name a key to say it is gone; the Added section
-        describes what you get, so a key named there would read as part of the design."""
+    def test_the_two_keys_no_release_carried_are_recorded_as_design_not_as_removals(
+        self, unreleased: str
+    ) -> None:
+        """`always` and `must_read` came with #690, which was closed unmerged.
+
+        No release has either — neither name appears anywhere under `v0.19.0`, and `main`
+        does not carry them — so a caller has nothing to migrate and a Breaking note about
+        them describes a "before" nobody had. They belong to what this release adds, a role
+        naming its own mandatory guides, so the Added section is where they are named.
+        """
         added = unreleased.split("### Changed")[0]
         changed = unreleased.split("### Changed")[1].split("\n### ")[0]
         for key in ("must_read", "always"):
-            assert key not in added, key
-            assert key in changed, key
-        assert "no `always` frontmatter key and no `must_read` payload key" in changed
+            assert key in added, key
+            assert key not in changed, key
+        assert "no `always` frontmatter key and no `must_read` payload key" in added
 
     def test_the_tools_old_and_new_return_shapes(self, unreleased: str) -> None:
         assert '{"documents": [{"name", "content"}]}' in unreleased
@@ -58,8 +66,19 @@ class TestRemovalsAreRecorded:
         # writing-ja was the other rename candidate; its name does not change.
         assert "`writing-ja` keeps its name" in unreleased
 
-    def test_each_removal_is_marked_breaking(self, unreleased: str) -> None:
-        assert unreleased.count("**Breaking:") == 4
+    def test_every_breaking_note_is_a_surface_some_release_carried(self, unreleased: str) -> None:
+        """A Breaking note is a migration instruction, so it has to name a published surface.
+
+        `v0.19.0` carries three of them: the `static.slide_spec` / `static.deck_spec` payload
+        keys, `read_guides` returning `{"documents": [...]}`, and the guide name
+        `storytelling-vocabulary`. It carries no `listing` key, no `list_guides` and neither
+        `always` nor `must_read`, so those changes are additions, not removals.
+        """
+        headlines = re.findall(r"\*\*Breaking: (.+?)\.?\*\*", unreleased, re.S)
+        assert len(headlines) == 3, headlines
+        joined = " ".join(headlines)
+        for surface in ("static.slide_spec", "read_guides", "storytelling-vocabulary"):
+            assert surface in joined, (surface, headlines)
 
 
 class TestTheFeatureIsRecorded:

@@ -593,8 +593,6 @@ def test_start_presentation_fits_the_tool_result_budget():
 
 _RATIONALE = """# Deck
 
-## Why this structure
-
 Conclusion-first: the audience approves budgets and has the context already, so the
 recommendation leads and the evidence follows. A narrative arc was the alternative; it
 would have spent three slides before the ask.
@@ -615,6 +613,26 @@ class TestOutlineRationale:
         assert "Open the file with why this structure" in text
         assert "before the first `- [slug]` line" in text
         assert "story-line" in text
+
+    def test_it_is_told_to_put_it_above_the_first_chapter_as_prose(self):
+        """A `##` here is a chapter with no slides, and it renumbers every chapter after it.
+
+        The Web UI groups outline entries by section and numbers each group that has one
+        (``OutlineView.tsx``), so the rationale under a heading of its own draws an empty
+        chapter 01. Prose above the first chapter renders as a paragraph.
+        """
+        from sdpm.config import REFERENCES_DIR
+
+        text = (REFERENCES_DIR / "workflows" / "orchestrator.md").read_text(encoding="utf-8")
+        assert "between the deck title and the first `##` heading" in text
+        assert "Never under a `##` heading of its own" in text
+
+    def test_it_is_told_to_leave_out_what_editing_the_outline_invalidates(self):
+        """The slide count and a chapter summary go stale the moment the user reorders."""
+        from sdpm.config import REFERENCES_DIR
+
+        text = (REFERENCES_DIR / "workflows" / "orchestrator.md").read_text(encoding="utf-8")
+        assert "Leave out the slide count, the running time and any summary of the chapters" in text
 
     def test_it_is_told_not_to_write_it_as_a_sub_item(self):
         from sdpm.config import REFERENCES_DIR
@@ -639,7 +657,9 @@ class TestOutlineRationale:
         (deck / "specs" / "outline.md").write_text(_RATIONALE, encoding="utf-8")
         payload = tools.start_composing(str(deck), ["intro"])
         assert payload["deck"]["specs_ok"] is True
-        assert "Why this structure" in payload["deck"]["outline"]
+        # The rationale is prose above the first chapter, so nothing marks it off as a
+        # section: a composer gets it only because the whole file is handed over.
+        assert "A narrative arc was the alternative" in payload["deck"]["outline"]
 
 
 def _listed(payload: dict) -> set[str]:
