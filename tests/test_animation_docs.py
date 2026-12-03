@@ -537,8 +537,23 @@ class TestConditionalLoading:
 
     def test_orchestrator_decides_the_switches(self, orchestrator):
         for token in ("animations.enabled", "transitions.enabled", "deck.json", "inherit"):
-            assert token in orchestrator
-        assert 'read_guides(["animations"])' in orchestrator
+            assert token in orchestrator, token
+
+    def test_the_orchestrator_does_not_name_the_motion_guides_as_a_call(self):
+        """It reaches them through its listing instead, which is what the tag is for.
+
+        `scripts/context_size.py` counts a guide into a role's bundle when the role document
+        names it as a `read_guides([...])` call. Naming both motion guides there measured
+        +10,739 tokens on `orchestrator + guides it names` — paid by every deck, including the
+        still ones — for a contract this role needs only when it judges whether what the user
+        asked for is expressible. The three rules it does need are in the document itself.
+        """
+        text = (_WORKFLOWS / "orchestrator.md").read_text(encoding="utf-8")
+        for name in ("animations", "transitions", "animation-craft", "import-animations"):
+            assert f'read_guides(["{name}"])' not in text, name
+        assert 'list_guides("orchestrator")' in text
+        listed = {entry["name"] for entry in contract.list_guides("orchestrator")["bundled_guides"]}
+        assert {"animations", "transitions"} <= listed, sorted(listed)
 
 
 # --- import and hand-edit sync ---------------------------------------------

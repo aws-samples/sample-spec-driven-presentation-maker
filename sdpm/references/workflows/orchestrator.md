@@ -64,23 +64,18 @@ look, follow theirs.** That is what a guide of their own is for. It does not ove
 slide format — a field, a structure, a limit the build enforces — or `verify`'s checks:
 those are not preferences, and no guide makes an invalid slide valid.
 
-Motion is yours to decide, once, in `deck.json`. `animations.enabled` (object animations)
-and `transitions.enabled` (slide transitions) are independent booleans and both default to
-off; an absent switch is off. Leave them off unless the user asks for animation or
-transitions, or an imported PPTX brought them in (`import_attachment` writes each switch from
-what it detected). Set them with `run_python` on `deck.json` **before** you dispatch
-composers — `deck.json` is frozen once they start, and a composer loads the detailed
-`animations` / `transitions` guides only when a switch is on or its own slide already carries
-those fields, so flipping a switch later leaves the deck half-animated. Decide it in the same
-breath as the style: motion is part of how the deck is delivered, not a per-slide whim. A
-deck must read correctly with both switches off (previews, PDF and print never play motion),
-so never let a claim live only in an animated state. `read_guides(["animations"])` and
-`read_guides(["transitions"])` are the contracts if you need to judge whether what the user
-asked for is expressible, and `transitions` is also where Morph pairing is assigned — a
-`morphId` spans two slides, so it belongs in the spec before dispatch rather than to either
-composer. The
-generation-time `animation_mode` / `transition_mode` overrides (`inherit` / `on` / `off`) can
-mute either feature for one build without editing the deck.
+Motion is yours to decide, once, in `deck.json`. `animations.enabled` (object animations) and
+`transitions.enabled` (slide transitions) are independent booleans, **both default to off**,
+and an absent switch is off. Leave them off unless the user asks for motion or an imported
+PPTX brought it in. Set them with `run_python` **before you dispatch composers**: `deck.json`
+is frozen once they start, and a composer loads the motion guides only when a switch is on,
+so flipping one later leaves the deck half-animated. A deck must read correctly with both
+switches off, because previews, PDF and print never play motion — so never let a claim live
+only in an animated state. One thing is yours rather than a composer's: a Morph pairing spans
+two slides, so assign the matching identities in the spec before dispatch. The motion guides
+are in `list_guides("orchestrator")` when you need the contract; the generation-time
+`animation_mode` / `transition_mode` overrides (`inherit` / `on` / `off`) can mute either
+feature for one build without editing the deck.
 
 ## Delegation
 

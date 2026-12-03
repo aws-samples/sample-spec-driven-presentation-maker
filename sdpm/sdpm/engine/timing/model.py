@@ -426,7 +426,8 @@ def validate_xml_resource_limits(
     """
     from lxml import etree
 
-    if b"<!DOCTYPE" in xml_bytes.upper() or b"<!ENTITY" in xml_bytes.upper():
+    upper = xml_bytes.upper()
+    if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
         raise TimingXmlLimitError("DTD and entity declarations are forbidden")
     parser = etree.XMLParser(resolve_entities=False, load_dtd=False, no_network=True, huge_tree=False)
     try:
