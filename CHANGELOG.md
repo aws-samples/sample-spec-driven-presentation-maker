@@ -15,6 +15,19 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **Two outline-level checks in `storytelling-vocabulary`.** `verify` reads one slide at a
+  time, so nothing checked the deck as a sequence. The guide that owns how slides are
+  sequenced now closes that: is what the brief asked for in here, and does each slide follow
+  from the one before it — with the rule that a slide has to be understandable from the
+  immediately preceding slide alone, and that a deliberate reversal is signalled on the
+  slide before the turn, not sprung on the slide after. Beside them, what the opening owes
+  (it makes the audience want the rest, and it carries the deck's point on its own, which is
+  what a deck circulated rather than presented rests on) and the audience to design for (the
+  least attentive one the brief admits, listening or reading). They read in the same sitting
+  as the backbone, so they sit in this guide rather than one of their own, and the guide
+  names its source. The guide goes from 3,531 to 6,464 characters. Guide text only; no
+  behaviour changes.
+
 - **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
   (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
   written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS
