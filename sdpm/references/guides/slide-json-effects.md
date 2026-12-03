@@ -1,12 +1,13 @@
 ---
-name: slide-json-effects
 description: "Slide JSON effects — shadow, glow, softEdge, reflection, bevel and rotation3d on shapes, textboxes and images"
-category: guide
+tags: [composer-pptx, translate]
 ---
 
 # Slide JSON Effects
 
-Effects applicable to shape, textbox, and image.
+Effects applicable to shape, textbox, and image. The accepted values, their defaults and
+their units are here; which effect a slide should wear, and when none is the answer, is
+`design-rules`.
 
 ## shadow
 ```json
@@ -17,7 +18,6 @@ Effects applicable to shape, textbox, and image.
 ```
 - Presets: `"sm"` / `"md"` / `"lg"` (outer shadow, varying size)
 - Custom: `type` (outer/inner), `blur` (blur radius px), `distance` (px), `direction` (angle deg), `color`, `opacity`
-- For card floating effect, text readability, layer expression
 - Effects are explicit: an element with no effect keys renders with none. The template
   theme's own shadow (Office default themes carry one) never applies to elements built from
   JSON. `"shadow": "none"` is an explicit off (same for `glow`, `softEdge`, `reflection`, `bevel`).
@@ -31,13 +31,12 @@ Effects applicable to shape, textbox, and image.
 ```
 - Presets: `"sm"` / `"md"` / `"lg"` (default color: #FF9900)
 - Custom: `radius` (glow radius px), `color`, `opacity`
-- For neon effects, highlights on dark backgrounds, attention guidance
 
 ## softEdge
 ```json
 "softEdge": 10
 ```
-- Blur radius (px). Blurs the edges of shapes/images to blend into the background
+- Blur radius (px)
 
 ## reflection
 ```json
@@ -48,7 +47,6 @@ Effects applicable to shape, textbox, and image.
 ```
 - Presets: `"sm"` / `"md"` / `"lg"`
 - Custom: `blur` (px), `distance` (px), `size` (reflection size %), `opacity`
-- For Apple Keynote-style polish, product image reflections
 
 ## bevel
 ```json
@@ -59,7 +57,6 @@ Effects applicable to shape, textbox, and image.
 ```
 - Presets: `"sm"` / `"md"` / `"lg"`
 - Custom: `type` (bevel shape), `width`/`height` (pt)
-- For emboss, button-UI style, texture expression
 
 ## rotation3d
 ```json
@@ -72,4 +69,3 @@ Effects applicable to shape, textbox, and image.
 ```
 - Presets: perspective (with depth), isometric (parallel projection)
 - Custom: `rotX`/`rotY`/`rotZ` (rotation degrees), `perspective` (field of view pt, 0=parallel)
-- For angled screenshots, mockup style, "doesn't look like PowerPoint" effect

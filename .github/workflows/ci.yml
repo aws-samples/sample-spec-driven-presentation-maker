@@ -258,6 +258,17 @@ jobs:
             -e TABLE_NAME=ci -e PPTX_BUCKET=ci -e AWS_DEFAULT_REGION=us-east-1 \
             public.ecr.aws/lambda/python:3.13 \
             -I -S -c "import sys; sys.path.insert(0, '/var/task'); import index, sdpm.api"
+      - name: A guide listing from the bundle alone is not empty
+        # The guides live outside the package, so they need their own copy in the bundle.
+        # Nothing raises when they are missing — a directory that does not exist reads as
+        # no guides, which is what a user with no guides of their own looks like — so
+        # GET /guides answered bundled_guides: [] and only a deploy showed it.
+        run: |
+          docker run --rm --entrypoint /var/lang/bin/python3 \
+            -v "$RUNNER_TEMP/api-bundle:/var/task:ro" \
+            -e TABLE_NAME=ci -e PPTX_BUCKET=ci -e AWS_DEFAULT_REGION=us-east-1 \
+            public.ecr.aws/lambda/python:3.13 \
+            -I -S -c "import sys; sys.path.insert(0, '/var/task'); from sdpm.entry import bundled_guide_entries; from sdpm.knowledge.reference import RESERVED_GUIDES; names = {entry['name'] for entry in bundled_guide_entries()}; assert names, 'the bundle carries no guides'; missing = sorted(set(RESERVED_GUIDES) - names); assert not missing, f'reserved guides missing from the bundle: {missing}'; print(len(names), 'guides in the bundle')"
 
   guard:
     runs-on: ubuntu-latest

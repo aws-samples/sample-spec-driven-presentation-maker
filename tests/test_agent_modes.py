@@ -13,7 +13,7 @@ _AGENT_DIR = _ROOT / "agent"
 
 sys.path.insert(0, str(_AGENT_DIR))
 try:
-    from composition import clear_process_cache, resolve_parts
+    from composition import Source, clear_process_cache, resolve_parts
     from modes import MODES
 finally:
     sys.path.remove(str(_AGENT_DIR))
@@ -97,23 +97,61 @@ def _file_parts(mode):
 
 
 @pytest.mark.parametrize("mode", ["orchestrator", "vibe", "spec"])
-def test_orchestrator_system_carries_deck_spec_before_cache_point(mode):
-    """The deck.json reference is deck-independent: system, inside the cached prefix."""
+def test_orchestrator_system_carries_its_guide_listing_before_cache_point(mode):
+    """One guide part, the listing: identical for a user with none of their own, so it sits
+    inside the cached prefix — and never under ``static``, which is shared across users."""
     parts = MODES[mode].parts
     cache_idx = max(i for i, p in enumerate(parts) if p.cache_point)
-    spec = [i for i, p in enumerate(parts)
-            if p.source.type == "mcp" and p.source.value == "start_presentation" and p.source.pick == "static.deck_spec"]
-    assert len(spec) == 1 and spec[0] < cache_idx
-    assert parts[spec[0]].target == "system"
+    picks = [i for i, p in enumerate(parts)
+             if p.source.type == "mcp" and p.source.pick in ("guides_text", "listing")]
+    assert len(picks) == 1 and max(picks) < cache_idx
+    assert all(parts[i].target == "system" for i in picks)
 
 
-def test_orchestrator_system_prompt_includes_deck_spec():
+@pytest.mark.parametrize("mode", ["orchestrator", "vibe", "spec", "composer", "html_composer", "style_creator"])
+def test_no_guide_bearing_pick_is_under_static(mode):
+    # _process_cache_key shares any static.* pick across every user; guide text is per user.
+    for part in MODES[mode].parts:
+        if part.source.type == "mcp" and part.source.pick in ("guides_text", "listing"):
+            assert not part.source.pick.startswith("static.")
+
+
+def test_orchestrator_system_prompt_carries_the_listing_and_not_the_bodies():
+    """REQ-5.1: this surface no longer resolves guide bodies. The role document names what to
+    read and the model calls ``read_guides`` itself, as an interactive client does."""
     client = ContractFakeMCPClient()
     system_prompt, _messages = resolve_parts(
         MODES["orchestrator"].parts, mcp_client=client, context={}, enable_cache=False,
     )
-    assert contract.start_presentation()["static"]["deck_spec"] in system_prompt
+    assert "read_guides" not in [name for name, _ in client.calls]
+    body = contract.read_guides(["storytelling-vocabulary"])["guides_text"]
+    assert body not in system_prompt
+    # The listing is what the role document cannot supply: the names the user wrote today.
+    assert "storytelling-vocabulary" in system_prompt
     assert [name for name, _ in client.calls].count("start_presentation") == 1
+
+
+def test_guides_part_is_the_listing_alone_in_every_mode():
+    for mode, config in MODES.items():
+        picks = [p.source.pick for p in config.parts
+                 if p.source.type == "mcp" and p.source.pick in ("guides_text", "listing")]
+        assert picks == ["listing"], mode
+
+
+def test_no_source_is_nested_inside_another_sources_args():
+    """REQ-5.3: the nested-source support exists for no caller once the pre-load is gone."""
+    for mode, config in MODES.items():
+        for part in config.parts:
+            if part.source.type != "mcp":
+                continue
+            assert not [v for v in part.source.args.values() if isinstance(v, Source)], mode
+
+
+def test_every_mode_may_call_read_guides():
+    """REQ-5.2: without it the style role could reach no guide at all, pre-load or not."""
+    assert {mode: "read_guides" in config.allowed_tools for mode, config in MODES.items()} == {
+        mode: True for mode in MODES
+    }
 
 
 @pytest.mark.parametrize("mode,token", [
@@ -188,31 +226,46 @@ def test_orchestrator_picks_styles_through_list_styles():
         assert all(p.source.pick != "styles" and "styles," not in p.source.pick for p in MODES[name].parts)
 
 
-def test_composer_static_is_workflow_plus_slide_spec_and_cacheable():
+def test_composer_system_is_workflow_plus_its_guide_listing():
     parts = MODES["composer"].parts
     assert [p.source.value for p in parts] == ["start_composing", "start_composing"]
-    assert [p.source.pick for p in parts] == ["static.workflow", "static.slide_spec"]
-    assert all(p.source.args == {} for p in parts)
+    assert [p.source.pick for p in parts] == ["static.workflow", "listing"]
     system_prompt, messages = resolve_parts(parts, mcp_client=ContractFakeMCPClient(), context={}, enable_cache=False)
     assert "# Composer" in system_prompt and "deck.json" in system_prompt
+    # The workflow document, not the configuration, says what this role must read.
+    assert 'read_guides(["slide-json-spec", "verify"])' in system_prompt
     assert messages == []
 
 
-def test_html_composer_static_is_the_html_mode_of_start_composing():
+def test_html_composer_is_the_html_mode_of_start_composing():
     parts = MODES["html_composer"].parts
     assert [p.source.value for p in parts] == ["start_composing", "start_composing"]
-    assert [p.source.pick for p in parts] == ["static.workflow", "static.slide_spec"]
-    assert all(p.source.args == {"mode": "html"} for p in parts)
+    assert [p.source.pick for p in parts] == ["static.workflow", "listing"]
+    assert [p.source.args for p in parts] == [{"mode": "html"}, {"mode": "html"}]
     assert all(p.target == "system" for p in parts)
     assert MODES["html_composer"].use_composer is False
     assert MODES["html_composer"].allowed_tools == MODES["composer"].allowed_tools
     client = ContractFakeMCPClient()
     system_prompt, messages = resolve_parts(parts, mcp_client=client, context={}, enable_cache=False)
-    static = contract.start_composing(mode="html")["static"]
+    payload = contract.start_composing(mode="html")
     assert "# Composer (HTML)" in system_prompt
-    assert static["workflow"] in system_prompt and static["slide_spec"] in system_prompt
+    assert payload["static"]["workflow"] in system_prompt
+    assert 'read_guides(["slide-html-spec", "verify"])' in system_prompt
+    # One entry call, and no body resolved on this surface.
     assert client.calls == [("start_composing", {"mode": "html"})]
     assert messages == []
+
+
+def test_style_creator_sees_the_listing_and_can_read_from_it():
+    parts = MODES["style_creator"].parts
+    picks = [(p.source.value, p.source.pick) for p in parts if p.source.type == "mcp"]
+    assert picks == [
+        ("start_style", "static.workflow"),
+        ("start_style", "listing"),
+    ]
+    # This role has no mandatory guide, so the listing is its only route to one — and read_guides
+    # is how it travels. Without that tool the style role could reach no guide at all.
+    assert "read_guides" in MODES["style_creator"].allowed_tools
 
 
 def test_orchestrator_carries_compose_report_wiring():

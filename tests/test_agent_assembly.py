@@ -111,7 +111,11 @@ class _PresentationMaker:
         self.calls.append((self.user, name, arguments))
         self.called.set()
         payload = {
-            "static": {"workflow": f"# Orchestrator (fetched for {self.user})", "deck_spec": "# deck.json fields"},
+            "static": {"workflow": f"# Orchestrator (fetched for {self.user})"},
+            "guides_text": f"# Guide: deck-json-spec\n\n# deck.json fields (for {self.user})\n",
+            "listing": {"user_guides": [], "bundled_guides": [
+                {"name": "deck-json-spec", "description": "The deck file.", "tags": ["orchestrator"]},
+            ], "invalid": []},
             "templates": [{"name": f"template-of-{self.user}"}],
         }
         return {"status": "success", "content": [{"text": json.dumps(payload)}]}
@@ -215,7 +219,11 @@ def test_start_presentation_and_memory_do_not_wait_for_optional_servers(assembly
     assert built["thread"] != request_thread
     assert agent.kwargs["session_manager"] is memory
     assert "# Orchestrator" in _text(agent.system_prompt)
-    assert "# deck.json fields" in _text(agent.system_prompt)
+    # REQ-5.1: the listing travels in the prompt, a guide's body does not.
+    # _text serialises to JSON, so the listing's own keys arrive escaped.
+    for key in ("user_guides", "bundled_guides"):
+        assert f'\\"{key}\\"' in _text(agent.system_prompt), key
+    assert "# deck.json fields" not in _text(agent.system_prompt)
     assert status == [
         {"name": "Presentation Maker", "status": "ok"},
         {"name": "AWS Knowledge", "status": "error", "error": factory._LATE_ERROR},
@@ -369,6 +377,7 @@ def test_second_turn_for_the_same_user_makes_no_start_presentation_call(assembly
     first, _ = assembly["create"]("u1")
     second, _ = assembly["create"]("u1", session="s2")
 
+    # One tool: the entry call. The guide bodies are not resolved on this surface (REQ-5.1).
     assert assembly["calls"] == [("u1", "start_presentation", {})]
     assert _text(second.system_prompt) == _text(first.system_prompt)
     assert "template-of-u1" in _text(second.system_prompt)
@@ -378,7 +387,10 @@ def test_environment_is_cached_per_user_and_role_documents_per_process(assembly)
     assembly["create"]("u1")
     other, _ = assembly["create"]("u2")
 
-    assert assembly["calls"] == [("u1", "start_presentation", {}), ("u2", "start_presentation", {})]
+    assert assembly["calls"] == [
+        ("u1", "start_presentation", {}),
+        ("u2", "start_presentation", {}),
+    ]
     prompt = _text(other.system_prompt)
     assert "template-of-u2" in prompt and "template-of-u1" not in prompt
     # The role document is user-independent: the process keeps the first fetch.
