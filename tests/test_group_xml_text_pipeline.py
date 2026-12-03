@@ -218,6 +218,9 @@ def test_a_raw_shape_built_into_a_slide_carries_the_language():
 
 # --- translation ------------------------------------------------------------
 
+_SHADOW_CHILD_TEXT = "The child copy the builder never reads"
+
+
 def _deck_with_raw_group(deck_dir: Path, *paragraphs: str) -> None:
     deck_dir.mkdir(parents=True, exist_ok=True)
     (deck_dir / "deck.json").write_text(
@@ -231,9 +234,12 @@ def _deck_with_raw_group(deck_dir: Path, *paragraphs: str) -> None:
             "elements": [{
                 "type": "group",
                 "_groupXml": raw,
-                # The converter extracts the children as well; these are the
-                # shadow copies the builder never reads.
-                "elements": [{"type": "textbox", "text": "Each cycle makes the graph smarter"}],
+                # The converter extracts the children as well, and the builder
+                # never reads them. Its text differs from the raw XML's here on
+                # purpose: in a real deck both copies hold the same string, so
+                # a test asserting on that string would pass whether or not the
+                # raw XML was walked at all.
+                "elements": [{"type": "textbox", "text": _SHADOW_CHILD_TEXT}],
             }],
         }, ensure_ascii=False),
         encoding="utf-8",
@@ -259,7 +265,9 @@ def test_extract_finds_text_inside_raw_group_xml(tmp_path):
     result = _run_cli(_EXTRACT_CLI, str(src), "--target-lang", "ja", "--output-dir", str(out))
     assert result.returncode == 0, result.stderr
     dictionary = json.loads((out / "translate" / "translation_map.json").read_text(encoding="utf-8"))
+    # Only the raw XML holds this string, so it can only have come from there.
     assert "Each cycle makes the graph smarter" in dictionary
+    assert _SHADOW_CHILD_TEXT in dictionary  # the ordinary walk still works
 
 
 def test_apply_rewrites_the_copy_that_renders(tmp_path):
