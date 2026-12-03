@@ -1,36 +1,25 @@
 ---
-description: "Radar chart JSON structure and style overrides — read when slide contains radar/spider chart"
+description: "Read when a slide-JSON slide carries a radar chart — lineWidth, markerSize, setting the rings with valueAxis, and worked examples. Which chart the data calls for, and its spoke and series limits, are in chart-choice; the shared style fields are in slide-json-media"
+tags: [composer-pptx, translate]
 ---
 
-Radar (spider) charts for comparing a few options across several criteria.
-
-## Use cases
-- Vendor or option evaluation across criteria
-- Skill maps
-- Well-Architected pillar scores
+Fields for `chartType: "radar"`. Whether a radar chart is what the data calls for, and how to
+treat it so it stays readable, are in `chart-choice`.
 
 ## Design points
-- Markers are shown by default (`markers: false` for plain lines)
-- Each category is one spoke; each series is one closed line
-- Set `valueAxis` `min` / `max` / `majorUnit` so the rings match the scoring scale
-
-**Constraints:**
-- You SHOULD keep to 3–8 categories on the same scale because spokes get crowded and mixed scales distort the shape
-- You SHOULD keep to 2–3 series because overlapping outlines become unreadable
+- One spoke per category, one closed line per series; `markers: false` for plain lines
+- `valueAxis` `min` / `max` / `majorUnit` set where the rings fall
 
 ## Style-adjustable properties
-- `lineWidth`: line thickness (default: 2.5pt)
-- `markerSize`: marker size (default: 8)
-- `gridlineColor`, `gridlineWidth`, `gridlineDash`: rings
-- `fontColor`, `fontSize`: text
-- `legendPosition`: legend position (bottom/right/left/top)
 
-These can be set as a `style` object:
+Radar's own, shared with line and read for no other type. The nine every chart shares are in
+`slide-json-media` (on a radar, `gridline*` is what draws the rings).
+
+- `lineWidth`: outline thickness (default: 2.5pt)
+- `markerSize`: marker size (default: 8)
+
 ```json
-"style": {
-  "lineWidth": 2.5, "markerSize": 8, "gridlineColor": "#E0E0E0",
-  "fontColor": "#333333", "fontSize": 10, "legendPosition": "bottom"
-}
+"style": {"lineWidth": 2.5, "markerSize": 8}
 ```
 
 ## Axis control
@@ -38,12 +27,6 @@ These can be set as a `style` object:
 ```json
 "valueAxis": {"min": 0, "max": 5, "majorUnit": 1, "gridlines": true}
 ```
-
-## Additional properties
-
-- `title`: chart title text
-- `titleFontSize`: title font size (default: 14)
-- `titleFontColor`: title color
 
 ## JSON: Option comparison
 

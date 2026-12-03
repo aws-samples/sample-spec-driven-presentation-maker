@@ -9,6 +9,17 @@ from pathlib import Path
 import pytest
 
 from sdpm import tools
+#: REQ-2.2 lives in one place: the declaration line of each role's workflow document, whose
+#: contract is asserted in test_bundled_guides_contract.py. These tests read it from there
+#: rather than keeping a copy that could drift from the documents while staying green.
+def mandatory(role: str) -> list[str]:
+    from test_bundled_guides_contract import WORKFLOWS_DIR, _declared
+
+    names = _declared(WORKFLOWS_DIR / f"{role}.md")
+    assert names is not None, role
+    return sorted(names)
+
+from sdpm.knowledge.reference import GUIDE_RESULT_BUDGET
 
 _OUTLINE = """# Deck
 
@@ -85,21 +96,30 @@ class TestStartPresentation:
         for html_only in ("ECharts", "D3", "deck.css", "fragment", "preview/png", "slider"):
             assert html_only not in wf, html_only
 
-    def test_static_carries_the_deck_json_spec(self):
+    def test_the_deck_json_spec_is_handed_over_as_a_guide(self):
         from sdpm.config import REFERENCES_DIR
         from sdpm.knowledge.reference import read_docs
 
         r = tools.start_presentation()
-        assert set(r["static"]) == {"workflow", "deck_spec"}
-        spec = r["static"]["deck_spec"]
-        assert spec == read_docs(REFERENCES_DIR / "guides", ["deck-json-spec"])[0]["content"]
+        assert set(r["static"]) == {"workflow"}
+        assert "deck-json-spec" in mandatory("orchestrator")
+        spec = read_docs(REFERENCES_DIR / "guides", ["deck-json-spec"])[0]["content"]
+        assert spec.strip() in tools.read_guides(mandatory("orchestrator"))["guides_text"]
         for field in ("template", "fonts", "defaultTextColor", "defaultBackground", "slideSize",
                       "outputFormat", "title", "language", "speakerNotes", "autoSpacing"):
             assert f"`{field}`" in spec, field
 
+    def test_the_role_document_names_the_mandatory_guides(self):
+        r = tools.start_presentation()
+        for name in mandatory("orchestrator"):
+            assert name in r["static"]["workflow"], name
+        assert "must_read" not in r
+        assert set(r["listing"]) == {"user_guides", "bundled_guides", "invalid"}
+        assert r["listing"]["invalid"] == []
+
     def test_slide_specs_point_to_the_deck_json_spec(self):
-        pptx_spec = tools.start_composing()["static"]["slide_spec"]
-        html_spec = tools.start_composing(mode="html")["static"]["slide_spec"]
+        pptx_spec = tools.read_guides(mandatory("composer"))["guides_text"]
+        html_spec = tools.read_guides(mandatory("composer-html"))["guides_text"]
         assert "deck-json-spec" in pptx_spec and "deck-json-spec" in html_spec
         assert "speakerNotes" not in pptx_spec and '`"defaultBackground"`' not in pptx_spec
         assert "speakerNotes" not in html_spec
@@ -122,11 +142,14 @@ class TestInitDeckWorkspace:
 
 
 class TestStartComposing:
-    def test_static_only_without_deck(self):
+    def test_role_document_and_listing_without_deck(self):
         r = tools.start_composing()
-        assert set(r) == {"static"}
+        assert set(r) == {"static", "listing"}
+        assert set(r["static"]) == {"workflow"}
         assert "# Composer" in r["static"]["workflow"]
-        assert "deck.json" in r["static"]["slide_spec"]
+        # The role document, not the payload, names what this role must read.
+        assert 'read_guides(["slide-json-spec", "verify"])' in r["static"]["workflow"]
+        assert "deck.json" in tools.read_guides(mandatory("composer"))["guides_text"]
 
     @pytest.mark.parametrize("mode", ["pptx", "html"])
     def test_static_depends_only_on_mode(self, mode: str, request: pytest.FixtureRequest):
@@ -135,13 +158,14 @@ class TestStartComposing:
         assert with_deck["deck"]["specs_ok"] is True
         assert tools.start_composing(mode=mode)["static"] == with_deck["static"]
 
-    def test_static_differs_between_modes(self):
-        pptx = tools.start_composing()["static"]
-        html = tools.start_composing(mode="html")["static"]
-        assert pptx == tools.start_composing(mode="pptx")["static"]
-        assert pptx != html
-        assert "# Composer" in html["workflow"] and "html" in html["workflow"].lower()
-        assert "slide-html" in html["slide_spec"] or "data-layout" in html["slide_spec"]
+    def test_the_mode_decides_the_role_document_and_the_guides(self):
+        pptx = tools.start_composing()
+        html = tools.start_composing(mode="html")
+        assert pptx["static"] == tools.start_composing(mode="pptx")["static"]
+        assert pptx["static"] != html["static"]
+        assert "# Composer" in html["static"]["workflow"] and "html" in html["static"]["workflow"].lower()
+        assert 'read_guides(["slide-json-spec", "verify"])' in pptx["static"]["workflow"]
+        assert 'read_guides(["slide-html-spec", "verify"])' in html["static"]["workflow"]
 
     def test_invalid_mode_is_rejected(self, deck: Path):
         for args in ((), (str(deck), ["intro"])):
@@ -308,7 +332,8 @@ class TestStartTranslation:
     def test_payload(self, deck: Path):
         r = tools.start_translation(str(deck), "en")
         assert "# Translate" in r["static"]["workflow"]
-        assert "deck.json" in r["static"]["slide_spec"]
+        assert 'read_guides(["slide-json-spec"])' in r["static"]["workflow"]
+        assert "must_read" not in r
         d = r["deck"]
         assert d["slides_present"] == ["demo-1", "demo-2", "intro"]
         assert d["sibling"] == str(deck.with_name(deck.name + "-en"))
@@ -473,9 +498,7 @@ def test_apply_style_returns_a_line_numbered_toc(tmp_path: Path):
 # Size budget: the start_composing result reaches the composer inline
 # ---------------------------------------------------------------------------
 
-# Kiro CLI V3 moves a tool result of 30,000+ characters to a file and shows the model
-# only its ends; Claude Code caps MCP output too. 25,000 leaves room for larger groups.
-_RESULT_BUDGET = 25_000
+_RESULT_BUDGET = GUIDE_RESULT_BUDGET
 
 _BUDGET_OUTLINE = """# Deck
 
@@ -553,12 +576,347 @@ def test_every_slide_format_guide_fits_the_tool_result_budget():
              "visual-forms", "slide-html-spec", "slide-html-scripts"]
     for name in names:
         result = tools.read_guides([name])
-        assert result["documents"][0]["content"], name
+        assert result["guides_text"], name
         assert len(json.dumps(result, ensure_ascii=False)) <= _RESULT_BUDGET, name
-    spec = tools.start_composing()["static"]["slide_spec"]
+    spec = tools.read_guides(mandatory("composer"))["guides_text"]
     assert all(name in spec for name in names[1:5])
 
 
 def test_start_presentation_fits_the_tool_result_budget():
     """The orchestrator's entry comes back inline too; the styles are list_styles' part."""
     assert len(json.dumps(tools.start_presentation(), ensure_ascii=False)) <= _RESULT_BUDGET
+
+
+# ---------------------------------------------------------------------------
+# The outline opens with why that structure was chosen (REQ-8)
+# ---------------------------------------------------------------------------
+
+_RATIONALE = """# Deck
+
+Conclusion-first: the audience approves budgets and has the context already, so the
+recommendation leads and the evidence follows. A narrative arc was the alternative; it
+would have spent three slides before the ask.
+
+## Intro
+- [intro] Why this matters
+  - body: One paragraph of context
+  - visual: A single statement
+  - evidence: brief Sources 1
+"""
+
+
+class TestOutlineRationale:
+    def test_the_orchestrator_is_told_to_open_the_outline_with_it(self):
+        from sdpm.config import REFERENCES_DIR
+
+        text = (REFERENCES_DIR / "workflows" / "orchestrator.md").read_text(encoding="utf-8")
+        assert "Open the file with why this structure" in text
+        assert "before the first `- [slug]` line" in text
+        assert "storytelling-vocabulary" in text
+
+    def test_it_is_told_to_put_it_above_the_first_chapter_as_prose(self):
+        """A `##` here is a chapter with no slides, and it renumbers every chapter after it.
+
+        The Web UI groups outline entries by section and numbers each group that has one
+        (``OutlineView.tsx``), so the rationale under a heading of its own draws an empty
+        chapter 01. Prose above the first chapter renders as a paragraph.
+        """
+        from sdpm.config import REFERENCES_DIR
+
+        text = (REFERENCES_DIR / "workflows" / "orchestrator.md").read_text(encoding="utf-8")
+        assert "between the deck title and the first `##` heading" in text
+        assert "Never under a `##` heading of its own" in text
+
+    def test_it_is_told_to_leave_out_what_editing_the_outline_invalidates(self):
+        """The slide count and a chapter summary go stale the moment the user reorders."""
+        from sdpm.config import REFERENCES_DIR
+
+        text = (REFERENCES_DIR / "workflows" / "orchestrator.md").read_text(encoding="utf-8")
+        assert "Leave out the slide count, the running time and any summary of the chapters" in text
+
+    def test_it_is_told_not_to_write_it_as_a_sub_item(self):
+        from sdpm.config import REFERENCES_DIR
+
+        text = (REFERENCES_DIR / "workflows" / "orchestrator.md").read_text(encoding="utf-8")
+        # _SUB_ITEM_RE would read an indented `- key: value` line as a slide's sub-item.
+        assert "never as an indented `- key: value` line" in text
+
+    def test_such_an_outline_still_passes_check_specs(self, deck: Path):
+        (deck / "specs" / "outline.md").write_text(_RATIONALE, encoding="utf-8")
+        result = tools.check_specs(str(deck), ["intro"])
+        assert result["ok"] is True, result
+
+    def test_the_slug_list_is_unchanged_by_the_prose(self, deck: Path):
+        before = tools.check_specs(str(deck))["slugs"]
+        (deck / "specs" / "outline.md").write_text(_RATIONALE, encoding="utf-8")
+        after = tools.check_specs(str(deck))["slugs"]
+        assert after == ["intro"]
+        assert before[0] == "intro"
+
+    def test_a_composer_reads_the_outline_whole(self, deck: Path):
+        (deck / "specs" / "outline.md").write_text(_RATIONALE, encoding="utf-8")
+        payload = tools.start_composing(str(deck), ["intro"])
+        assert payload["deck"]["specs_ok"] is True
+        # The rationale is prose above the first chapter, so nothing marks it off as a
+        # section: a composer gets it only because the whole file is handed over.
+        assert "A narrative arc was the alternative" in payload["deck"]["outline"]
+
+
+def _listed(payload: dict) -> set[str]:
+    """Every guide name the caller of a ``start_*`` can see."""
+    listing = payload["listing"]
+    return {e["name"] for block in ("user_guides", "bundled_guides") for e in listing[block]}
+
+
+class TestNothingIsCreatedBeforeTheGuideIsRead:
+    """`format_notes` resolves a guide, and a failure there must not leave a deck behind.
+
+    It used to be called after the deck record, `deck.json` and the spec files were written,
+    so a failure left a complete empty deck on disk and a retry duplicated it. Measured then
+    with a user `html-deck` whose body ends in a byte that is not UTF-8:
+    `decks/<stamp>-left-behind/` stayed and the error was still reported. The remote surface
+    was reordered first; the local tool and the CLI were not, which is what this holds.
+
+    That particular cause no longer reaches here — a file the reader cannot decode now lands
+    in the collection's `invalid` list, and the bundled guide of that name wins, which
+    `test_guides_collection.py` holds. What remains fallible is the resolution itself: with no
+    fallback to the bundled file, a collection missing the name raises. So the failure is
+    injected rather than staged, which is also what keeps this test about the ordering instead
+    of about one way of breaking a guide.
+    """
+
+    @pytest.fixture
+    def out_dir(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        # SDPM_DECK_ROOT, not SDPM_OUTPUT_DIR: `_get_output_base_dir` reads the first of the
+        # two, and conftest's autouse `_isolated_deck_root` has already set it. An earlier
+        # version of this fixture set only SDPM_OUTPUT_DIR, so decks went to conftest's root
+        # and every assertion about this directory looked at an empty one.
+        out = tmp_path / "out"
+        out.mkdir()
+        monkeypatch.setenv("SDPM_DECK_ROOT", str(out))
+        return out
+
+    def test_the_tool_leaves_no_deck_behind(self, out_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        def raising(_format: str, collection=None) -> str:
+            raise KeyError("html-deck")
+
+        monkeypatch.setattr("sdpm.entry.format_notes", raising)
+        with pytest.raises(KeyError):
+            tools.init_deck_workspace("left-behind", output_format="html")
+        # `init` writes straight into the deck root — SDPM_DECK_ROOT here, which is what the
+        # fixture sets — as `<stamp>-<name>/`. An earlier version of this test looked for a
+        # `decks/` subdirectory, which is the remote surface's S3 layout and never exists
+        # here, so the condition was `… if False else True` and the test passed with the
+        # ordering reverted. Assert the directory is still empty.
+        assert list(out_dir.iterdir()) == []
+
+    def test_a_format_with_no_notes_never_resolves_a_guide(self, out_dir: Path,
+                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+        # PPTX has no notes, so the collection is never built: a resolution that would raise
+        # must not be reached at all, and the deck is created normally.
+        def raising(_format: str, collection=None) -> str:
+            raise KeyError("html-deck")
+
+        monkeypatch.setattr("sdpm.entry.format_notes", lambda f, collection=None: raising(f) if f == "html" else None)
+        result = tools.init_deck_workspace("pptx-is-fine")
+        assert "format_notes" not in result
+        assert (Path(result["output_dir"]) / "deck.json").is_file()
+
+    def test_the_cli_leaves_no_deck_behind_and_exits_1(self, tmp_path: Path,
+                                                       monkeypatch: pytest.MonkeyPatch,
+                                                       capsys: pytest.CaptureFixture) -> None:
+        """The CLI is the second call site, and it had the same order.
+
+        `cmd_init` resolves the notes itself rather than going through the tool, so the tool's
+        fix did not reach it. It reports to stderr and exits 1 instead of raising, because a
+        traceback out of a CLI is not a diagnosis.
+        """
+        import argparse
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "pptx_builder_under_test", Path(__file__).resolve().parents[1] / "sdpm" / "scripts" / "pptx_builder.py")
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+
+        def raising(_format: str, collection=None) -> str:
+            raise KeyError("html-deck")
+
+        monkeypatch.setattr("sdpm.entry.format_notes", raising)
+        deck = tmp_path / "d"
+        with pytest.raises(SystemExit) as exit_info:
+            cli.cmd_init(argparse.Namespace(name="left-behind", output=str(deck), output_format="html"))
+        assert exit_info.value.code == 1
+        assert not deck.exists()
+        assert "format notes" in capsys.readouterr().err
+
+    def test_an_undecodable_user_guide_of_that_name_no_longer_reaches_it(
+            self, out_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """What item 1 of the maintainer's review changed, stated as behaviour.
+
+        Before: this raised `UnicodeDecodeError` out of `init_deck_workspace`. Now the bad
+        file is reported invalid, the bundled `html-deck` wins, and the deck is created with
+        the bundled notes.
+        """
+        guides = tmp_path / "guides"
+        guides.mkdir()
+        (guides / "html-deck.md").write_bytes(
+            b"---\ndescription: Mine.\ntags: [orchestrator]\n---\n\nbody \xff\n")
+        monkeypatch.setenv("SDPM_GUIDES_DIR", str(guides))
+
+        result = tools.init_deck_workspace("decodes-fine", output_format="html")
+        assert "HTML deck" in result["format_notes"]
+        assert (Path(result["output_dir"]) / "deck.json").is_file()
+
+
+class TestThePreloadReadsNoGuideBody:
+    """`preload_references()` warmed `html-deck` through the generic document reader.
+
+    That reader skips the frontmatter contract, the size cap, the source label, the reservation
+    and the user's own guides, so the warmed body was one no guide surface would return — and
+    once `format_notes` stopped falling back to the bundled file, nothing read it. Third such
+    bypass found in three review rounds, so this asserts the shape rather than the instance.
+    """
+
+    def test_it_warms_entries_and_never_a_body(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from sdpm import entry
+
+        seen: list[tuple[str, str]] = []
+        original = entry._read_reference
+
+        def record(directory, name):
+            seen.append((directory.name, name))
+            return original(directory, name)
+
+        monkeypatch.setattr(entry, "_read_reference", record)
+        monkeypatch.setattr(entry, "_reference_cache", None)
+        monkeypatch.setattr(entry, "_guide_cache", None)
+        entry.preload_references()
+        assert seen, "the preload reads at least the workflow documents"
+        assert [name for directory, name in seen if directory == "guides"] == []
+        assert {name for directory, name in seen if directory == "workflows"} == {
+            "orchestrator", "composer", "composer-html", "style", "translate"}
+
+    def test_the_module_keeps_no_guides_directory(self) -> None:
+        # A path here is what invites a second reader beside the collection.
+        from sdpm import entry
+
+        assert not hasattr(entry, "_GUIDES_DIR")
+
+
+class TestEachEntryPointAsksForItsOwnRole:
+    """The role key at the call site, checked at the call site.
+
+    `test_bundled_guides_contract.py` asserts that the tag map, the selector and the mandatory
+    declarations agree. None of it reaches the five `guide_payload(collection, _ROLE_TAGS[...])`
+    expressions in `sdpm/sdpm/entry.py`, so a stale or copied key there hands a role somebody
+    else's listing with every other test green. Demonstrated: making `start_translation` pass
+    `_ROLE_TAGS["style"]` left the whole Python suite passing.
+    """
+
+    #: Each single-role entry function and the key it must use. Asserted against the source
+    #: because the literal at the call site is the thing that goes wrong.
+    EXPECTED = {
+        "start_presentation": '_ROLE_TAGS["orchestrator"]',
+        "start_style": '_ROLE_TAGS["style"]',
+        "start_translation": '_ROLE_TAGS["translate"]',
+    }
+
+    @staticmethod
+    def _entry_source(name: str) -> str:
+        from sdpm import entry
+
+        source = Path(entry.__file__).read_text(encoding="utf-8")
+        return source.split(f"def {name}(")[1].split("\ndef ")[0]
+
+    @pytest.mark.parametrize("func,key", sorted(EXPECTED.items()))
+    def test_the_call_site_names_its_own_role(self, func: str, key: str) -> None:
+        used = re.findall(r"_ROLE_TAGS\[[^\]]+\]", self._entry_source(func))
+        assert used == [key], f"{func} passes {used}, expected [{key}]"
+
+    def test_the_composer_entry_keys_off_the_mode(self) -> None:
+        # Both composer modes share one function, so its key is built from the argument.
+        used = re.findall(r"_ROLE_TAGS\[[^\]]+\]", self._entry_source("start_composing"))
+        assert set(used) == {'_ROLE_TAGS[f"composer-{mode}"]'}, used
+
+    def test_the_orchestrator_is_handed_what_its_document_declares(self) -> None:
+        assert set(mandatory("orchestrator")) <= _listed(tools.start_presentation())
+
+    def test_the_pptx_composer_is_handed_its_own_format_and_not_the_other(self, deck: Path) -> None:
+        listed = _listed(tools.start_composing(str(deck), ["intro"]))
+        assert set(mandatory("composer")) <= listed
+        assert "slide-html-spec" not in listed
+
+    def test_the_html_composer_is_handed_its_own_format_and_not_the_other(self, html_deck: Path) -> None:
+        # The shape the mutation produced: a listing that belongs to a different role.
+        listed = _listed(tools.start_composing(str(html_deck), ["intro"], mode="html"))
+        assert set(mandatory("composer-html")) <= listed
+        assert "slide-json-spec" not in listed
+
+
+def _probe(name: str, tags: str) -> dict:
+    return {"name": name, "location": f"/probe/{name}.md",
+            "text": f"---\ndescription: {name}.\ntags: [{tags}]\n---\n\n{name} body.\n"}
+
+
+#: One guide per tag in the vocabulary, so a listing names exactly which tags selected it.
+PROBE_TAGS = ("orchestrator", "composer", "composer-pptx", "composer-html", "style",
+              "translate", "management")
+
+
+@pytest.fixture
+def probes() -> dict:
+    from sdpm.knowledge.reference import build_collection
+
+    return build_collection([("builtin", [_probe(f"probe-{t}", t) for t in PROBE_TAGS])])
+
+
+class TestEveryEntryPointIsHandedItsOwnRolesGuides:
+    """The real `start_*` results, against a collection whose names say which tag selected them.
+
+    The source-regex check above proves a token appears at the call site; it cannot prove what
+    that token maps to, nor that the call adds a tag on the way. Both of those survived the
+    whole suite as one-line mutations: `_ROLE_TAGS["style"] = {"translate"}`, and `start_style`
+    passing `_ROLE_TAGS["style"] | {"management"}`. Asserted here as the exact set of names a
+    real entry point returns, which is the only thing that distinguishes them.
+
+    `management` is in no role's set, so `probe-management` must appear in no listing at all.
+    """
+
+    def test_the_orchestrator(self, probes) -> None:
+        from sdpm.entry import start_presentation
+
+        assert _listed(start_presentation(collection=probes)) == {"probe-orchestrator"}
+
+    @pytest.mark.parametrize("mode,own", [("pptx", "probe-composer-pptx"),
+                                          ("html", "probe-composer-html")])
+    def test_each_composer_mode(self, probes, mode, own, deck: Path, html_deck: Path) -> None:
+        from sdpm.entry import start_composing
+
+        payload = start_composing(deck_dir=str(deck if mode == "pptx" else html_deck),
+                                  assigned_slugs=["intro"], mode=mode, collection=probes)
+        assert _listed(payload) == {"probe-composer", own}
+
+    def test_the_style_author(self, probes) -> None:
+        from sdpm.entry import start_style
+
+        assert _listed(start_style(collection=probes)) == {"probe-style"}
+
+    def test_the_translator(self, probes, deck: Path) -> None:
+        from sdpm.entry import start_translation
+
+        assert _listed(start_translation(deck, "ja", collection=probes)) == {"probe-translate"}
+
+    def test_no_entry_point_hands_out_a_management_guide(self, probes, deck: Path) -> None:
+        from sdpm.entry import (
+            start_composing, start_presentation, start_style, start_translation,
+        )
+
+        payloads = [
+            start_presentation(collection=probes),
+            start_composing(deck_dir=str(deck), assigned_slugs=["intro"], collection=probes),
+            start_style(collection=probes),
+            start_translation(deck, "ja", collection=probes),
+        ]
+        for payload in payloads:
+            assert "probe-management" not in _listed(payload)
