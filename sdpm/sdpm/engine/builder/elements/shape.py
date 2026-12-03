@@ -211,11 +211,9 @@ class ShapeMixin:
             line_opacity = elem.get("lineOpacity")
             if line_opacity is not None and 0 <= line_opacity < 1:
                 self._set_line_opacity(shape, line_opacity)
-            if elem.get("_lineCap"):
-                from pptx.oxml.ns import qn as _qn_cap
-                ln_cap = shape._element.spPr.find(_qn_cap('a:ln'))
-                if ln_cap is not None:
-                    ln_cap.set('cap', elem["_lineCap"])
+            from pptx.oxml.ns import qn as _qn_cap
+            from sdpm.engine.builder.formatting import apply_line_cap_and_join
+            apply_line_cap_and_join(shape._element.spPr.find(_qn_cap('a:ln')), elem)
 
         # Apply dash style to shape line
         self._apply_dash_style(shape, elem)

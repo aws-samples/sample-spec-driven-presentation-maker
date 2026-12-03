@@ -426,6 +426,78 @@ class TestLinePropertiesOrder:
         assert tags == [t for t in self._ORDER if t in tags]
         assert {"headEnd", "tailEnd"} <= set(tags)
 
+    def test_the_join_sits_between_the_dash_and_the_arrowheads(self, tmp_path):
+        (sp,) = _built_shapes(tmp_path, [_freeform(
+            line="#FFFFFF", lineJoin="round", dashStyle="sysDash",
+            headEnd="triangle", tailEnd="oval", path=CLOSED_PATH[:2])])
+        tags = _tags(sp._element.spPr.find(f"{_A}ln"))
+        assert tags == ["solidFill", "prstDash", "round", "headEnd", "tailEnd"], tags
+
+
+class TestLineCapAndJoin:
+    """A thick stroke ended in a square corner, so a pipe or a cable read as cut off.
+
+    ``lineCap`` was reachable only as ``_lineCap``, which an import filled in;
+    an authored element had no key for it. The join was written nowhere.
+    """
+
+    @pytest.mark.parametrize("elem_for,extra", [
+        (_shape, {}),
+        (_freeform, {"path": CLOSED_PATH}),
+        (_line, {}),
+    ], ids=["shape", "freeform", "line"])
+    def test_both_keys_reach_the_file_and_come_back(self, tmp_path, elem_for, extra):
+        elem = elem_for(line="#FFFFFF", lineWidth=12, lineCap="round", lineJoin="round",
+                        **extra)
+        (sp,) = _built_shapes(tmp_path / "xml", [elem])
+        ln = sp._element.spPr.find(f"{_A}ln")
+        assert ln.get("cap") == "rnd"          # OOXML spells round "rnd"
+        assert ln.find(f"{_A}round") is not None
+
+        out = _one(tmp_path, elem)
+        assert (out["lineCap"], out["lineJoin"]) == ("round", "round")
+
+    @pytest.mark.parametrize("cap,written", [("flat", "flat"), ("round", "rnd"),
+                                             ("square", "sq")])
+    def test_each_cap_writes_its_ooxml_spelling(self, tmp_path, cap, written):
+        (sp,) = _built_shapes(tmp_path, [_shape(line="#FFFFFF", lineCap=cap)])
+        assert sp._element.spPr.find(f"{_A}ln").get("cap") == written
+
+    @pytest.mark.parametrize("join", ["round", "bevel", "miter"])
+    def test_each_join_writes_its_own_child(self, tmp_path, join):
+        (sp,) = _built_shapes(tmp_path, [_shape(line="#FFFFFF", lineJoin=join)])
+        assert sp._element.spPr.find(f"{_A}ln/{_A}{join}") is not None
+
+    def test_the_defaults_do_not_move(self, tmp_path):
+        """No existing deck changes: each family keeps what it wrote before.
+
+        A freeform was hard-capped ``flat``; a preset shape and a ``line`` wrote
+        no ``cap`` at all and took the OOXML default.
+        """
+        shapes = _built_shapes(tmp_path, [
+            _freeform(line="#FFFFFF", path=CLOSED_PATH),
+            _shape(line="#FFFFFF"),
+            _line(),
+        ])
+        caps = [s._element.spPr.find(f"{_A}ln").get("cap") for s in shapes]
+        assert caps == ["flat", None, None]
+        joins = [_tags(s._element.spPr.find(f"{_A}ln")) for s in shapes]
+        assert not any({"round", "bevel", "miter"} & set(t) for t in joins)
+
+    @pytest.mark.parametrize("props", [{"lineCap": "rounded"}, {"lineJoin": "sharp"}])
+    def test_a_value_outside_the_enumeration_is_ignored(self, tmp_path, capsys, props):
+        """PowerPoint repairs a file whose @cap is outside the enumeration."""
+        (sp,) = _built_shapes(tmp_path, [_shape(line="#FFFFFF", **props)])
+        ln = sp._element.spPr.find(f"{_A}ln")
+        assert ln.get("cap") is None
+        assert not {"round", "bevel", "miter"} & set(_tags(ln))
+        assert "ignored" in capsys.readouterr().err
+
+    def test_an_imported_internal_cap_still_resolves(self, tmp_path):
+        """``_lineCap`` is what an earlier import left behind, in OOXML spelling."""
+        (sp,) = _built_shapes(tmp_path, [_shape(line="#FFFFFF", _lineCap="rnd")])
+        assert sp._element.spPr.find(f"{_A}ln").get("cap") == "rnd"
+
 
 # ── textbox ──────────────────────────────────────────────────────────────
 

@@ -194,6 +194,8 @@ in either deck format. The fields that carry it here:
 - `lineWidth`: border thickness (pt, default 1)
 - `flipH`/`flipV`: horizontal/vertical flip (default false)
 - `patternFill`: pattern fill `{"pattern": "dkDnDiag|ltHorz|ltVert|dkHorz|dkVert|smGrid|lgGrid|dnDiag|upDiag|...", "fgColor": "#...", "bgColor": "#..."}`
+- `lineCap`: `flat` (default) / `round` / `square` — how a stroke ends. A thick stroke ends square unless you say `round`, which is what makes a pipe, a cable or a trail read as one continuous object instead of cut off. Also on `freeform` and `line`
+- `lineJoin`: `round` / `bevel` / `miter` — how a corner turns. `round` for anything drawn to look continuous. Also on `freeform` and `line`
 - `adjustments`: adjustment handle values (corner radius for rounded_rectangle, etc.)
 - `verticalAlign`: `top`, `middle`, `bottom` (default: middle for shape)
 - `rotation`: rotation angle (degrees, clockwise). Base orientation at 0° differs per shape: `arrow_right` points right, `triangle` points up — a right-pointing triangle is `"shape": "triangle", "rotation": 90`
