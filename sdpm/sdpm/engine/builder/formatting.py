@@ -4,7 +4,7 @@
 from pptx.dml.color import RGBColor
 from pptx.util import Emu, Pt
 from sdpm.engine.schema.defaults import GRADIENT_DEFAULTS
-from sdpm.utils.text import is_fullwidth, parse_styled_text
+from sdpm.utils.text import is_fullwidth, needs_ja_lang, parse_styled_text
 
 # CT_ShapeProperties child order per the OOXML schema. PowerPoint silently
 # IGNORES children that appear out of sequence (LibreOffice is lenient, so
@@ -318,7 +318,7 @@ class FormattingMixin:
                     # PowerPoint's East-Asian line breaking (kinsoku, trailing
                     # punctuation compression) keys off the run language —
                     # without it borderline Japanese lines wrap mid-sentence.
-                    if any('\u3000' <= ch <= '\u9fff' or '\uff00' <= ch <= '\uffef' for ch in line):
+                    if needs_ja_lang(line):
                         run._r.get_or_add_rPr().set('lang', 'ja-JP')
                     run.font.name = seg.get("fontName") or (None if no_default_font else font_name) or None
                     # python-pptx only writes a:latin; CJK glyphs render with

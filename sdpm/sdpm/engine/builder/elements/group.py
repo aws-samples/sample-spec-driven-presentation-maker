@@ -24,6 +24,7 @@ class GroupMixin:
             # rIds are meaningless in this package, so add each saved image
             # as a part of the new slide and rewrite r:embed/r:link.
             self._reattach_xml_images(slide, grp_el, elem.get("_groupImages"))
+            self._apply_text_pipeline_to_injected_xml(grp_el)
             spTree = slide._element.find(qn('p:cSld')).find(qn('p:spTree'))
             spTree.append(grp_el)
             return
@@ -103,6 +104,77 @@ class GroupMixin:
                             dst.set(k, v)
             parent.replace(gf, pic)
 
+    def _apply_text_pipeline_to_injected_xml(self, xml_el):
+        """Apply the spacing and run-language steps to text inside injected XML.
+
+        A rotated group, a group holding freeforms or sub-pixel children, and a
+        group whose fill is a gradient are kept as the whole ``p:grpSp`` string
+        (``converter/elements/dispatch.py``) and appended verbatim. That string
+        is the copy PowerPoint renders: the group's children are extracted into
+        the slide JSON as well, but ``_add_group`` returns before it reads them.
+        Verbatim means the text never reaches ``_apply_styled_text``, where
+        CJK/Latin spacing and the ``ja-JP`` run language are applied — so
+        without this pass ``autoSpacing`` has no effect on these shapes, and a
+        Japanese run keeps the source deck's language, which stops PowerPoint
+        applying kinsoku to it (LibreOffice applies kinsoku whatever the
+        language, so a PDF rendered through it hides that).
+
+        Text is rewritten on the parsed element, so no other part of the
+        injected XML is re-serialised. Only ``a:r`` text is touched: a field's
+        cached ``a:t`` is PowerPoint's to rewrite.
+        """
+        from lxml import etree
+        from pptx.oxml.ns import qn
+
+        from sdpm.utils.text import needs_ja_lang, spacing_points
+
+        xml_space = '{http://www.w3.org/XML/1998/namespace}space'
+        auto_spacing = getattr(self, 'auto_spacing', True)
+        for para in xml_el.iter(qn('a:p')):
+            pairs = []
+            for run in para.iter(qn('a:r')):
+                t_el = run.find(qn('a:t'))
+                if t_el is not None:
+                    pairs.append((run, t_el))
+            if not pairs:
+                continue
+
+            if auto_spacing:
+                # One paragraph is one string for the spacing rule: a boundary
+                # that falls between two runs has to be found on the joined
+                # text, and the space then goes at the end of the run before
+                # it, keeping that run's formatting.
+                texts = [t_el.text or '' for _, t_el in pairs]
+                points = set(spacing_points(''.join(texts)))
+                if points:
+                    base = 0
+                    for (_, t_el), text in zip(pairs, texts):
+                        chunk = []
+                        for offset, ch in enumerate(text):
+                            chunk.append(ch)
+                            if base + offset in points:
+                                chunk.append(' ')
+                        spaced = ''.join(chunk)
+                        if spaced != text:
+                            t_el.text = spaced
+                            if spaced != spaced.strip():
+                                t_el.set(xml_space, 'preserve')
+                        base += len(text)
+
+            for run, t_el in pairs:
+                if not needs_ja_lang(t_el.text or ''):
+                    continue
+                r_pr = run.find(qn('a:rPr'))
+                if r_pr is None:
+                    r_pr = etree.Element(qn('a:rPr'))
+                    run.insert(0, r_pr)  # CT_RegularTextRun: rPr?, then t
+                # An East-Asian language already on the run is the source
+                # deck's own and already gets kinsoku; replacing zh-CN or
+                # ko-KR with ja-JP would be a guess about the text.
+                current = r_pr.get('lang') or ''
+                if not current.lower().startswith(('ja', 'zh', 'ko')):
+                    r_pr.set('lang', 'ja-JP')
+
     def _reattach_xml_images(self, slide, xml_el, images_map):
         """Rewrite r:embed/r:link ids in injected XML to freshly added parts."""
         self._sanitize_injected_xml(xml_el)
@@ -133,6 +205,7 @@ class GroupMixin:
         from pptx.oxml.ns import qn
         sp_el = xml_safe.fromstring(shape_xml)
         self._reattach_xml_images(slide, sp_el, elem.get("_shapeImages"))
+        self._apply_text_pipeline_to_injected_xml(sp_el)
         spTree = slide._element.find(qn('p:cSld')).find(qn('p:spTree'))
         spTree.append(sp_el)
 
