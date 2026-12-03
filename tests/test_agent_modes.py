@@ -124,10 +124,10 @@ def test_orchestrator_system_prompt_carries_the_listing_and_not_the_bodies():
         MODES["orchestrator"].parts, mcp_client=client, context={}, enable_cache=False,
     )
     assert "read_guides" not in [name for name, _ in client.calls]
-    body = contract.read_guides(["story-line"])["guides_text"]
+    body = contract.read_guides(["storytelling-vocabulary"])["guides_text"]
     assert body not in system_prompt
     # The listing is what the role document cannot supply: the names the user wrote today.
-    assert "story-line" in system_prompt
+    assert "storytelling-vocabulary" in system_prompt
     assert [name for name, _ in client.calls].count("start_presentation") == 1
 
 

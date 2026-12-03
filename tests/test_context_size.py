@@ -133,10 +133,10 @@ def test_developer_files_are_reported_apart_with_not_measured():
 
 
 def test_read_first_guides_reads_the_declaration_line():
-    guides = {"deck-json-spec", "story-line", "verify", "table"}
-    doc = ('# Orchestrator\n\n**Read first: `read_guides(["deck-json-spec", "story-line"])`.**\n\n'
+    guides = {"deck-json-spec", "storytelling-vocabulary", "verify", "table"}
+    doc = ('# Orchestrator\n\n**Read first: `read_guides(["deck-json-spec", "storytelling-vocabulary"])`.**\n\n'
            'Later the `table` guide is merely mentioned, and `verify` too.\n')
-    assert cs.read_first_guides([doc], guides) == ["deck-json-spec", "story-line"]
+    assert cs.read_first_guides([doc], guides) == ["deck-json-spec", "storytelling-vocabulary"]
     # A mention is not a declaration; named_guides is what covers those, in its own bundle.
     assert cs.read_first_guides(["The `table` guide explains it."], guides) == []
     # A declared name that is not a guide in this checkout is left out rather than invented.
@@ -153,8 +153,8 @@ def test_the_start_bundle_carries_what_the_role_declares_mandatory():
     """
     files = {
         "sdpm/references/workflows/orchestrator.md":
-            'orchestrator doc\n\n**Read first: `read_guides(["story-line"])`.**\n\nAlso the `table` guide.',
-        "sdpm/references/guides/story-line.md": "backbone",
+            'orchestrator doc\n\n**Read first: `read_guides(["storytelling-vocabulary"])`.**\n\nAlso the `table` guide.',
+        "sdpm/references/guides/storytelling-vocabulary.md": "backbone",
         "sdpm/references/guides/table.md": "t",
     }
     doc = files["sdpm/references/workflows/orchestrator.md"]
@@ -163,11 +163,11 @@ def test_the_start_bundle_carries_what_the_role_declares_mandatory():
     _, bundles = cs.assemble(files, collected)
 
     for name in ("Local MCP / orchestrator", "Remote MCP / orchestrator", "Agent (AWS) / orchestrator"):
-        assert "sdpm/references/guides/story-line.md" in bundles[name], name
+        assert "sdpm/references/guides/storytelling-vocabulary.md" in bundles[name], name
         assert "sdpm/references/guides/table.md" not in bundles[name], name
     # Mandatory once, not twice, when the mention bundle adds the rest.
     named = bundles["Local MCP / orchestrator + guides it names"]
-    assert named.count("sdpm/references/guides/story-line.md") == 1
+    assert named.count("sdpm/references/guides/storytelling-vocabulary.md") == 1
     assert "sdpm/references/guides/table.md" in named
     # A role with no declaration gains nothing.
     assert not any(i.startswith("sdpm/references/guides/") for i in bundles["Local MCP / style"])

@@ -91,9 +91,9 @@ class TestMerge:
         assert collection["valid"]["table"]["source"] == "builtin"
 
     def test_entry_carries_the_listing_fields(self) -> None:
-        collection = build_collection([("builtin", [entry("story-line", "description: Why.\ntags: [orchestrator]")])])
-        assert collection["valid"]["story-line"] == {
-            "name": "story-line",
+        collection = build_collection([("builtin", [entry("storytelling-vocabulary", "description: Why.\ntags: [orchestrator]")])])
+        assert collection["valid"]["storytelling-vocabulary"] == {
+            "name": "storytelling-vocabulary",
             "description": "Why.",
             "tags": ["orchestrator"],
             "body": "Body.\n",
@@ -328,13 +328,13 @@ class TestTheReservedNames:
         assert format_notes("pptx") is None
 
     def test_replacing_taste_is_untouched(self) -> None:
-        # story-line is mandatory for the orchestrator and is not reserved: a user who
+        # storytelling-vocabulary is mandatory for the orchestrator and is not reserved: a user who
         # disagrees with how a deck should be structured may still say so and be followed.
         collection = build_collection([
-            ("user", [valid_entry("story-line", tags="[orchestrator]", body="Mine.\n")]),
-            ("builtin", [valid_entry("story-line", tags="[orchestrator]", body="Theirs.\n")]),
+            ("user", [valid_entry("storytelling-vocabulary", tags="[orchestrator]", body="Mine.\n")]),
+            ("builtin", [valid_entry("storytelling-vocabulary", tags="[orchestrator]", body="Theirs.\n")]),
         ])
-        assert collection["valid"]["story-line"]["body"] == "Mine.\n"
+        assert collection["valid"]["storytelling-vocabulary"]["body"] == "Mine.\n"
         assert collection["invalid"] == []
 
 

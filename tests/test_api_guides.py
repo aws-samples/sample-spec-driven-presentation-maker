@@ -57,7 +57,7 @@ class TestListing:
         assert [g["name"] for g in result["user_guides"]] == ["mine"]
         names = {g["name"] for g in listed(result)}
         assert "mine" in names  # the caller's own
-        assert "story-line" in names  # bundled in the deployment
+        assert "storytelling-vocabulary" in names  # bundled in the deployment
         assert "theirs" not in names  # another user's
 
     def test_a_user_guide_shadows_the_bundled_guide_of_that_name(self, api):

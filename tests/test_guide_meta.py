@@ -78,7 +78,7 @@ class TestGuideName:
     def test_rejected(self, name):
         assert is_guide_name(name) is False
 
-    @pytest.mark.parametrize("name", ["story-line", "verify", "writing_a_guide", "社内標準", "a1"])
+    @pytest.mark.parametrize("name", ["storytelling-vocabulary", "verify", "writing_a_guide", "社内標準", "a1"])
     def test_accepted(self, name):
         assert is_guide_name(name) is True
 
@@ -107,9 +107,9 @@ class TestGuideName:
 
 class TestValidGuide:
     def test_flow_sequence(self):
-        meta = guide_meta("story-line", guide('description: "Why this shape."\ntags: [orchestrator]'))
+        meta = guide_meta("storytelling-vocabulary", guide('description: "Why this shape."\ntags: [orchestrator]'))
         assert meta == {
-            "name": "story-line",
+            "name": "storytelling-vocabulary",
             "description": "Why this shape.",
             "tags": ["orchestrator"],
             "body": "Body line.\n",

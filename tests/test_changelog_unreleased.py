@@ -55,29 +55,33 @@ class TestRemovalsAreRecorded:
         assert '{"documents": [{"name", "content"}]}' in unreleased
         assert '{"guides_text": str}' in unreleased
 
-    def test_the_removed_guide_name_and_its_replacement(self, unreleased: str) -> None:
-        assert "storytelling-vocabulary" in unreleased
-        assert "story-line" in unreleased
-
     def test_the_deleted_guide(self, unreleased: str) -> None:
         assert "`setup` is deleted" in unreleased
 
-    def test_the_guide_that_is_kept_is_said_to_be_kept(self, unreleased: str) -> None:
-        # writing-ja was the other rename candidate; its name does not change.
-        assert "`writing-ja` keeps its name" in unreleased
+    def test_no_other_published_guide_name_is_removed(self, unreleased: str) -> None:
+        """An earlier revision renamed `storytelling-vocabulary`; the entry has to say it did not.
+
+        A reader of this section counts the guide names it mentions and assumes each one is
+        going away. `setup` is the only one. `storytelling-vocabulary` is named here because
+        it becomes mandatory reading, so the entry states that its name, text and
+        description are the ones the release already shipped.
+        """
+        changed = unreleased.split("### Changed")[1].split("\n### ")[0]
+        assert "Every other published guide name is unchanged" in changed
+        assert "is now `story-line`" not in unreleased
 
     def test_every_breaking_note_is_a_surface_some_release_carried(self, unreleased: str) -> None:
         """A Breaking note is a migration instruction, so it has to name a published surface.
 
         `v0.19.0` carries three of them: the `static.slide_spec` / `static.deck_spec` payload
-        keys, `read_guides` returning `{"documents": [...]}`, and the guide name
-        `storytelling-vocabulary`. It carries no `listing` key, no `list_guides` and neither
-        `always` nor `must_read`, so those changes are additions, not removals.
+        keys, `read_guides` returning `{"documents": [...]}`, and the guide `setup`. It
+        carries no `listing` key, no `list_guides` and neither `always` nor `must_read`, so
+        those changes are additions, not removals.
         """
         headlines = re.findall(r"\*\*Breaking: (.+?)\.?\*\*", unreleased, re.S)
         assert len(headlines) == 3, headlines
         joined = " ".join(headlines)
-        for surface in ("static.slide_spec", "read_guides", "storytelling-vocabulary"):
+        for surface in ("static.slide_spec", "read_guides", "`setup`"):
             assert surface in joined, (surface, headlines)
 
 

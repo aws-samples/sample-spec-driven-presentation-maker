@@ -139,17 +139,17 @@ role reads. They are the exceptions your role document already names — read th
 paragraph there for what wins; this is only where the line is drawn in the collection.
 Freezing one of these would not change a preference, it would make a later correction stop
 arriving for the one document where arriving is the whole point. Everything else stays
-replaceable, `story-line` and the rest of the mandatory reading included.
+replaceable, `storytelling-vocabulary` and the rest of the mandatory reading included.
 
 ## Naming a guide, and its one line
 
 The file name is the guide's name, and it is what every caller types. It is a single name
-with no dots, no slashes and no extension beyond `.md`: `story-line`, `slide-json-spec`,
+with no dots, no slashes and no extension beyond `.md`: `storytelling-vocabulary`, `slide-json-spec`,
 `acme-brand-rules`.
 
-Name it after what it decides, not the category it belongs to. `story-line` says the thing it
-settles; `structure` does not say what is being structured. If the name needs the description
-to make sense, rename it.
+Name it after what it decides, not the category it belongs to. `chart-choice` says the thing it
+settles; `charts` does not say what about charts, and `structure` does not say what is being
+structured. If the name needs the description to make sense, rename it.
 
 The description is one line and it is the only thing a caller sees before deciding to read
 the guide. Write what the guide decides and when it applies. Two failure modes:

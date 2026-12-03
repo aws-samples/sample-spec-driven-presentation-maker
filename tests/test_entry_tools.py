@@ -612,7 +612,7 @@ class TestOutlineRationale:
         text = (REFERENCES_DIR / "workflows" / "orchestrator.md").read_text(encoding="utf-8")
         assert "Open the file with why this structure" in text
         assert "before the first `- [slug]` line" in text
-        assert "story-line" in text
+        assert "storytelling-vocabulary" in text
 
     def test_it_is_told_to_put_it_above_the_first_chapter_as_prose(self):
         """A `##` here is a chapter with no slides, and it renumbers every chapter after it.

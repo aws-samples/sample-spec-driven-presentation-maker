@@ -236,7 +236,7 @@ GUIDE_NAME_MAX = 100
 #: as well as for listing: a guide named ``slide-json-spec`` with the same tags raises no
 #: shadowing warning and is what the role's own mandatory read then returns, so a stale
 #: copy would quietly outrank every later correction to the format the build enforces.
-#: Replacing *taste* is untouched: ``story-line`` is mandatory too and stays replaceable.
+#: Replacing *taste* is untouched: ``storytelling-vocabulary`` is mandatory too and stays replaceable.
 RESERVED_GUIDES = ("deck-json-spec", "slide-html-spec", "slide-json-spec", "verify")
 
 #: The two labels a guide group may carry. ``"user"`` is the caller's own, ``"builtin"`` the

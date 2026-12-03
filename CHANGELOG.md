@@ -69,7 +69,7 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   in the one way nothing reports, on the one read a role cannot skip. Taking one is refused
   on write and reported as `reserved-name` in the listing — on every write path, the cloud
   rename and both local Web UI routes included, since a rename onto a reserved name deleted
-  the working guide and reported success. Replacing taste is untouched — `story-line` is
+  the working guide and reported success. Replacing taste is untouched — `storytelling-vocabulary` is
   mandatory too and stays replaceable.
   `init_deck_workspace`'s `format_notes` resolves through the collection as well: it is a
   guide's body, and it was read straight from the bundled directory, so a guide of yours named
@@ -204,12 +204,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   body a second time, and a single string is what a system prompt can hold. Its `names`
   parameter is unchanged, and page specifiers (`name/3`) are gone with `documents`: they were
   a .pptx affordance and every guide is markdown.
-- **Breaking: the guide `storytelling-vocabulary` is now `story-line`.** Callers that named it
-  use `story-line`. The five backbone families a deck's slide sequence can take, each with the
-  audience condition that chooses it, moved from the middle of the document to its opening,
-  and the vocabulary sits behind them; the orchestrator is handed it on every deck. The guide
-  `writing-ja` keeps its name. The guide `setup` is deleted: nothing referenced it and it told
-  the reader to enter a directory this repository does not contain.
+- **Breaking: the guide `setup` is deleted.** Nothing referenced it, and it told the reader
+  to enter a `skill/` directory this repository does not contain. A caller that names it now
+  gets the unknown-guide error. Every other published guide name is unchanged, including
+  `storytelling-vocabulary`, which is the orchestrator's mandatory reading in this release
+  and keeps the text and the description it shipped with.
 - **Shorter MCP tool descriptions and server instructions.** Every tool description,
   argument description and the server `instructions` were rewritten from what the model
   needs to call the tool: when to use it, what each argument means, and what the tool does

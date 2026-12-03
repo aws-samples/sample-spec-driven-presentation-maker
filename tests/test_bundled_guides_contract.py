@@ -32,7 +32,7 @@ _DECLARATION = re.compile(r'^\*\*Read first: `read_guides\(\[(.*?)\]\)`\.\*\*$',
 MANDATORY = {
     "composer": {"slide-json-spec", "verify"},
     "composer-html": {"slide-html-spec", "verify"},
-    "orchestrator": {"deck-json-spec", "story-line"},
+    "orchestrator": {"deck-json-spec", "storytelling-vocabulary"},
     "style": None,
     "translate": {"slide-json-spec", "verify"},
 }
@@ -82,7 +82,7 @@ BUNDLED = {
     "slide-json-spec": ["composer-pptx", "translate"],
     "speaker-notes": ["composer", "translate", "orchestrator"],
     "source-material-guide": ["orchestrator"],
-    "story-line": ["orchestrator"],
+    "storytelling-vocabulary": ["orchestrator"],
     "style-from-pptx": ["style", "orchestrator", "translate"],
     "table": ["composer-pptx", "translate"],
     "verify": ["composer", "translate"],
@@ -95,14 +95,6 @@ BUNDLED = {
 # rows say by whom, against what, and where the receipt goes. A row with a blank field is
 # a row nobody can act on, so the test below rejects one.
 HUMAN_REVIEW = {
-    "story-line": {
-        "reviewer": "the maintainer who writes decks with sdpm",
-        "criterion": "pick a backbone for a deck you have already written, using only the five "
-                     "families and their When clauses",
-        "passes_when": "the family you reach matches the structure that deck actually used, and no "
-                       "second family reads as equally right",
-        "receipt": "notes.md ## Code Review Ledger",
-    },
     "verify": {
         "reviewer": "the maintainer, against a slide an sdpm composer already produced",
         "criterion": "walk the asserts table and the text rules over that slide",
@@ -261,8 +253,18 @@ class TestTheCollection:
     def test_setup_is_gone(self, metas) -> None:
         assert "setup" not in metas
 
-    def test_storytelling_vocabulary_is_gone(self, metas) -> None:
-        assert "storytelling-vocabulary" not in metas
+    def test_storytelling_vocabulary_is_kept(self, metas) -> None:
+        """It is in `v0.19.0`, and renaming a published guide buys nothing on its own.
+
+        An earlier revision of this PR renamed it `story-line` and reworked it. The rename
+        was a breaking change to a released name for no functional gain, and the material
+        added with it was written for a talk given live — slide counts from the running
+        time, pacing in slides per minute, holding spare material for questions — while a
+        deck is as often read as presented. Both are out; what survives the read case goes
+        up separately, with its sources in the guide.
+        """
+        assert "storytelling-vocabulary" in metas
+        assert "story-line" not in metas
 
 
 class TestMandatoryDeclarations:
@@ -452,97 +454,65 @@ class TestThePrecedenceRule:
         assert len(set(blocks)) == 1, blocks
 
 
-class TestStoryLine:
-    """REQ-7.4: the backbones and their audience conditions open the guide."""
+class TestStorytellingVocabulary:
+    """The guide the orchestrator reads first, unchanged from the release that ships it.
 
-    FAMILIES = [
-        "### Conclusion-First",
-        "### Persuasion Sequence",
-        "### Contrast / Vision",
-        "### Narrative Arc",
-        "### Logical Grouping",
-    ]
-    VOCABULARY = ["### Narrative Technique", "### Rhetorical Device", "### Slide Technique", "### Data Storytelling"]
+    `workflows/orchestrator.md` names it on the **Read first** line and says what it holds
+    — the backbones a slide sequence can take and the audience condition that chooses
+    between them. That is a claim about a file this role document cannot see, so the claim
+    is checked here. Nothing else about the guide is this PR's business: it is `v0.19.0`'s
+    file plus the `tags` line the collection needs.
+    """
+
+    # The condition each family is chosen by, as the guide states it. A family whose
+    # condition is deleted or reworded away leaves the orchestrator choosing by name.
+    CONDITIONS = {
+        "### Conclusion-First": "already has context or is time-constrained",
+        "### Persuasion Sequence": "doesn't yet feel the urgency",
+        "### Contrast / Vision": "needs to see a future worth moving toward",
+        "### Narrative Arc": "needs to feel the journey",
+        "### Logical Grouping": "Content is broad or multi-faceted",
+    }
+    VOCABULARY = ["## Narrative Technique", "## Rhetorical Device", "## Slide Technique", "## Data Storytelling"]
 
     def test_the_five_families_are_there(self) -> None:
-        text = body("story-line")
-        assert [f for f in self.FAMILIES if f not in text] == []
+        text = body("storytelling-vocabulary")
+        assert [f for f in self.CONDITIONS if f not in text] == []
 
-    def test_each_family_states_its_audience_condition(self) -> None:
-        text = body("story-line")
-        for family in self.FAMILIES:
+    def test_each_family_states_the_condition_that_chooses_it(self) -> None:
+        text = body("storytelling-vocabulary")
+        for family, condition in self.CONDITIONS.items():
             section = text[text.index(family):]
             section = section[: section.find("###", len(family))]
-            assert "**When**:" in section, family
+            assert condition in section, family
+
+    def test_it_says_to_take_one_of_them_as_the_backbone(self) -> None:
+        # orchestrator.md sends the role here to pick one, not to read five options.
+        assert "Pick one as the backbone" in body("storytelling-vocabulary")
 
     def test_the_families_come_before_the_vocabulary(self) -> None:
-        text = body("story-line")
-        assert max(text.index(f) for f in self.FAMILIES) < min(text.index(v) for v in self.VOCABULARY)
+        text = body("storytelling-vocabulary")
+        assert max(text.index(f) for f in self.CONDITIONS) < min(text.index(v) for v in self.VOCABULARY)
 
     def test_the_vocabulary_is_retained(self) -> None:
-        text = body("story-line")
+        text = body("storytelling-vocabulary")
         assert [v for v in self.VOCABULARY if v not in text] == []
         # A sample from each retained group, so a wholesale deletion cannot pass.
         for term in ("sparkline", "anaphora", "cold-open", "small-multiples"):
             assert term in text
 
-    SECTIONS = [
-        "## Who you are writing for",
-        "## Pick one backbone",
-        "## How many slides",
-        "## The opening",
-        "## Check the outline against these, in this order",
-        "## What you left out",
-        "## Shape the slides inside it",
-    ]
+    def test_the_tags_line_is_the_only_thing_this_pr_added_to_it(self) -> None:
+        """`tags` is what the collection needs; the description stays as the release has it.
 
-    def test_the_sections_are_in_the_order_the_work_happens(self) -> None:
-        text = body("story-line")
-        positions = [text.find(s) for s in self.SECTIONS]
-        assert -1 not in positions, [s for s, i in zip(self.SECTIONS, positions) if i == -1]
-        assert positions == sorted(positions)
-
-    def test_it_says_to_expect_less_of_the_audience_than_the_brief_implies(self) -> None:
-        section = body("story-line").split("## Who you are writing for")[1].split("\n## ")[0]
-        for gap in ("Knowledge", "Foresight", "Comprehension", "Attention", "Motivation", "Condition"):
-            assert f"**{gap}.**" in section, gap
-        assert "least attentive" in section
-
-    def test_the_slide_count_has_both_bounds(self) -> None:
-        section = body("story-line").split("## How many slides")[1].split("\n## ")[0]
-        assert "30 seconds" in section  # the floor
-        for band in ("1–1.5 min", "1–2 min", "1.5–3 min"):
-            assert band in section, band
-
-    def test_the_opening_carries_the_point_on_its_own(self) -> None:
-        section = body("story-line").split("## The opening")[1].split("\n## ")[0]
-        assert "on its own" in section
-        assert "two stages" in section
-
-    def test_the_outline_checks_are_ordered_and_say_why(self) -> None:
-        section = body("story-line").split("## Check the outline against these, in this order")[1].split("\n## ")[0]
-        assert "a failure high on the list is not fixed by" in section
-        for n, phrase in enumerate(
-            ["Does it fit the time?", "Is what the brief asked for in here?",
-             "Does each slide follow from the one before it?", "Is it concrete?",
-             "Is the difficulty right?", "Is the tension managed?"], start=1):
-            assert f"{n}. **{phrase}**" in section, phrase
-        # The consistency check carries the sequence rule it belongs to.
-        assert "the immediately preceding slide alone" in section
-        assert "sawtooth" in section
-
-    def test_the_unused_material_has_four_destinations(self) -> None:
-        section = body("story-line").split("## What you left out")[1].split("\n## ")[0]
-        assert "four things to do with it" in section
-        assert section.count("\n- **") == 4
-
-    def test_it_prescribes_no_particular_slide_to_place_or_omit(self) -> None:
-        # Deliberately left out: a rule against a table-of-contents slide or a closing
-        # "thank you" slide, and a dedicated breather slide. Which slides exist is the
-        # deck's business, not this guide's.
-        text = body("story-line")
-        for omitted in ("table of contents", "Thank you"):
-            assert omitted not in text, omitted
+        It has the "read during outline phase" shape this PR rewrote in eleven other
+        descriptions. It is left alone deliberately: the maintainer asked for this guide
+        as it is on `main`, and a role reading it from a **Read first** line never sees
+        its description anyway.
+        """
+        meta = metas_of("storytelling-vocabulary")
+        assert meta["tags"] == ["orchestrator"], meta
+        assert "read during outline phase" in meta["description"]
+        assert "category" not in meta, meta
 
 
 class TestVerify:
@@ -1156,9 +1126,10 @@ class TestHumanReviewChecklist:
     """The checklist is itself checked: a row with a missing field helps nobody."""
 
     def test_it_covers_every_rewritten_or_authored_guide(self) -> None:
+        # storytelling-vocabulary is not in this list: this PR adds its `tags` line and
+        # changes no word of its body, so there is nothing for a person to read against.
         assert sorted(HUMAN_REVIEW) == [
             "source-material-guide",
-            "story-line",
             "verify",
             "writing-a-guide",
             "writing-ja",
