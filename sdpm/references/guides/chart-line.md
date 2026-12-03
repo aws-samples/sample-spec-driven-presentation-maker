@@ -1,35 +1,24 @@
 ---
-description: "Line chart JSON structure and style overrides — read when slide contains line/trend chart"
+description: "Read when a slide-JSON slide carries a line or trend chart — lineWidth, markerSize, smoothing, axis control and worked examples. Which chart the data calls for is in chart-choice; the style fields every type shares are in slide-json-media"
+tags: [composer-pptx, translate]
 ---
 
-Line charts for time-series and trend data.
-
-## Use cases
-- Throughput/latency trends during load tests
-- Time-series performance data
-- Trend comparison
+Fields for `chartType: "line"`. Whether a line chart is what the data calls for, and how to
+treat it so it stays readable, are in `chart-choice`.
 
 ## Design points
-- Markers are shown by default (data points are clear)
-- `smooth: true` for smooth curves (good for trend display)
-
-**Constraints:**
-- You SHOULD NOT put two series with vastly different scales on the same chart because the smaller series gets crushed
+- `markers` is on by default; `smooth: true` curves the line between points
 
 ## Style-adjustable properties
+
+Line's own, shared with radar and read for no other type. The nine every chart shares are in
+`slide-json-media`.
+
 - `lineWidth`: line thickness (default: 2.5pt)
 - `markerSize`: marker size (default: 8)
-- `gridlineColor`, `gridlineWidth`, `gridlineDash`: gridlines
-- `fontColor`, `fontSize`: text
-- `legendPosition`: legend position (bottom/right/left/top)
 
-These can be set as a `style` object:
 ```json
-"style": {
-  "lineWidth": 2.5, "markerSize": 8, "gridlineColor": "#E0E0E0",
-  "gridlineWidth": 0.25, "gridlineDash": "dash",
-  "fontColor": "#333", "fontSize": 10, "legendPosition": "bottom"
-}
+"style": {"lineWidth": 2.5, "markerSize": 8}
 ```
 
 ## Axis control
@@ -38,12 +27,6 @@ These can be set as a `style` object:
 "valueAxis": {"min": 0, "max": 1000, "majorUnit": 200, "gridlines": true, "line": "none", "tickMark": "none"},
 "categoryAxis": {"tickMark": "none"}
 ```
-
-## Additional properties
-
-- `title`: chart title text
-- `titleFontSize`: title font size (default: 14)
-- `titleFontColor`: title color
 
 ## JSON: Load test trend
 

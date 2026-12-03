@@ -47,6 +47,20 @@ def get_styles_dirs() -> list[Path]:
     return _get_resource_dirs("SDPM_STYLES_DIR", "styles", BUNDLED_STYLES_DIR)
 
 
+def get_guides_dirs() -> list[Path]:
+    """Return ordered list of directories to search for guides.
+
+    Search order (first match wins):
+      1. $SDPM_GUIDES_DIR — os.pathsep-separated list (same semantics as PATH)
+      2. get_user_config_dir()/guides/ — the user's own guides
+      3. Package-bundled references/guides/ directory
+    """
+    from sdpm.config import _get_resource_dirs
+    from sdpm.knowledge.reference import BUNDLED_GUIDES_DIR
+
+    return _get_resource_dirs("SDPM_GUIDES_DIR", "guides", BUNDLED_GUIDES_DIR)
+
+
 def _list_styles_tagged(styles_dirs: list[Path]) -> list[dict]:
     """Merge styles across dirs and tag each with source ("user" | "builtin")."""
     from sdpm.config import get_user_config_dir
@@ -856,10 +870,19 @@ def _resolve_config(
         raise ValueError(f"Missing assets ({len(missing)}): {', '.join(sorted(missing)[:10])}")
 
     # Token discipline: fontSize must come from --fs-* tokens in active style
-    from sdpm.engine.checks import check_font_size_tokens, check_includes, check_overlay_textbox
+    from sdpm.engine.checks import (
+        check_font_size_tokens,
+        check_includes,
+        check_inline_color_tokens,
+        check_overlay_textbox,
+    )
 
     fs_warnings = check_font_size_tokens(data, input_path)
     warnings.extend(fs_warnings)
+
+    # Inline colours ({{#RRGGBB:...}}) must come from the style's colour tokens
+    color_warnings = check_inline_color_tokens(data, input_path)
+    warnings.extend(color_warnings)
 
     # Overlay textbox: textbox stacked on a shape with the same bounding box
     overlay_warnings = check_overlay_textbox(data)
@@ -1047,6 +1070,21 @@ def _outline_title(outline_path: Path) -> str | None:
     return None
 
 
+def _html_lang(value: Any) -> str | None:
+    """``deck.json``'s ``language`` as ``<html lang>`` takes it, or None.
+
+    Nothing validates ``deck.json`` on the way in — an agent or a person writes it — and the
+    assembler hands this straight to ``html.escape``, which calls ``.replace`` on it. So
+    ``"language": 5`` raised ``AttributeError: 'int' object has no attribute 'replace'`` out
+    of ``generate_html``, naming neither the file nor the key.
+
+    A value that is not a non-empty string leaves the attribute off, which is what a deck
+    with no language already does. Refusing the build instead would belong in the deck-JSON
+    check, not here, where the only question is what to write into the tag.
+    """
+    return value if isinstance(value, str) and value else None
+
+
 def _generate_html(
     deck_dir: Path,
     output_path: Path,
@@ -1120,6 +1158,15 @@ def _generate_html(
         deck_dir=deck_dir,
         deck_css=deck_css,
         auto_spacing=deck_meta.get("autoSpacing", True),
+        # The browser's line breaking keys off <html lang>, the way PowerPoint's keys off a
+        # run's language (engine/builder/formatting.py). deck.json's `language` is the deck's
+        # own answer, so the HTML build takes it rather than leaving the attribute off.
+        # Guarded because nothing validates deck.json on the way in: `"language": 5` reached
+        # `html.escape` and raised `AttributeError: 'int' object has no attribute 'replace'`,
+        # which names neither the file nor the key. A value that is not a string leaves the
+        # attribute off, the same as no language at all. The PPTX path does not need this —
+        # python-pptx stores a non-string as its repr.
+        lang=_html_lang(deck_meta.get("language")),
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(assembled.html, encoding="utf-8", newline="\n")

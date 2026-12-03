@@ -1,5 +1,6 @@
 ---
 description: "Storytelling vocabulary for inter-slide narrative and presentation techniques — read during outline phase"
+tags: [orchestrator]
 ---
 
 # Storytelling Vocabulary

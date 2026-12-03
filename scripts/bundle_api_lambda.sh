@@ -48,3 +48,10 @@ cp -r "$ROOT/shared" "$OUT/shared"
 # sdpm Engine — required by sdpm.engine.analyzer for template analysis
 # (GET /templates, POST /templates/user); its dependencies come from sdpm-skill.
 cp -r "$ROOT/sdpm/sdpm" "$OUT/sdpm"
+# The bundled guides, which GET /guides merges the caller's own over. They are not inside
+# the package: sdpm/config.py anchors them at SKILL_ROOT/references, and SKILL_ROOT is the
+# package directory's parent — so the layout above puts them at "$OUT/references/guides".
+# Without this copy the directory simply does not exist, and _guide_entries reads a missing
+# directory as no guides, so the endpoint answered `bundled_guides: []` with no error.
+mkdir -p "$OUT/references"
+cp -r "$ROOT/sdpm/references/guides" "$OUT/references/guides"
