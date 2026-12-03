@@ -35,15 +35,17 @@ class TestItIsReachable:
     def test_the_guide_file_exists(self):
         assert (GUIDES / f"{NAME}.md").is_file()
 
-    def test_it_rides_in_the_read_guides_catalogue(self):
-        """`_guide_names()` enumerates the directory, so a new guide is listed
-        without touching the tool description — this pins that it stayed true."""
-        assert NAME in contract.read_guides.__doc__
+    def test_it_rides_in_the_listing_rather_than_the_tool_description(self):
+        """The listing enumerates the collection, so a new guide is discoverable without
+        touching a tool description that rides every turn of every conversation."""
+        assert NAME not in (contract.read_guides.__doc__ or "")
+        listed = {e["name"] for e in contract.list_guides("composer-pptx")["bundled_guides"]}
+        assert NAME in listed
 
     def test_read_guides_serves_it(self):
-        result = contract.read_guides([NAME])
-        assert len(result["documents"]) == 1
-        assert result["documents"][0]["content"].strip()
+        text = contract.read_guides([NAME])["guides_text"]
+        assert f"# Guide: {NAME}" in text
+        assert text.strip()
 
     def test_the_mechanical_guide_points_at_it(self, mechanics):
         assert f'read_guides(["{NAME}"])' in mechanics

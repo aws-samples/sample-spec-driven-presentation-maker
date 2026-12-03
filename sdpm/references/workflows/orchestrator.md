@@ -70,12 +70,15 @@ off; an absent switch is off. Leave them off unless the user asks for animation 
 transitions, or an imported PPTX brought them in (`import_attachment` writes each switch from
 what it detected). Set them with `run_python` on `deck.json` **before** you dispatch
 composers — `deck.json` is frozen once they start, and a composer loads the detailed
-`animations` guide only when a switch is on or its own slide already carries `transition` /
-`animations`, so flipping a switch later leaves the deck half-animated. Decide it in the same
+`animations` / `transitions` guides only when a switch is on or its own slide already carries
+those fields, so flipping a switch later leaves the deck half-animated. Decide it in the same
 breath as the style: motion is part of how the deck is delivered, not a per-slide whim. A
 deck must read correctly with both switches off (previews, PDF and print never play motion),
-so never let a claim live only in an animated state. `read_guides(["animations"])` is the
-contract if you need to judge whether what the user asked for is expressible; the
+so never let a claim live only in an animated state. `read_guides(["animations"])` and
+`read_guides(["transitions"])` are the contracts if you need to judge whether what the user
+asked for is expressible, and `transitions` is also where Morph pairing is assigned — a
+`morphId` spans two slides, so it belongs in the spec before dispatch rather than to either
+composer. The
 generation-time `animation_mode` / `transition_mode` overrides (`inherit` / `on` / `off`) can
 mute either feature for one build without editing the deck.
 

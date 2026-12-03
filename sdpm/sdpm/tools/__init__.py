@@ -258,17 +258,24 @@ def list_guides(
 
 
 #: Prefixes `read_guides` answers from the animation catalog rather than from
-#: the guide collection. They live on `names` instead of a parameter of their
-#: own because a new schema property costs about 150 characters of the per-turn
-#: tool budget and the whole surface has roughly 160 to spare; widening one
-#: description costs 60 and is just as discoverable.
+#: the guide collection. Deliberately undocumented on this tool: a tool's
+#: description and parameter descriptions ride every turn of every conversation,
+#: including the decks with no animation in them, and these prefixes are of use
+#: only to whoever is authoring one. The three callers that need them —
+#: ``animations``, ``transitions`` and ``animation-craft`` — name them in their
+#: own text, and ``animations``' listing description points at ``effect:``, so a
+#: role meets them where the work is. They share ``names`` rather than taking a
+#: parameter of their own for the same reason: a new schema property costs about
+#: 150 characters of the per-turn budget and buys no discoverability a guide
+#: cannot give. An unknown prefix is answered with the list below, so a caller
+#: who guesses one gets the vocabulary back instead of a missing-guide error.
 _CATALOG_LOOKUPS = ("effect", "transition", "category")
 
 
 def read_guides(
-    names: Annotated[list[str], Field(description='Guide names, as list_guides or your role document gave them; or "effect:flyIn" / "transition:push" / "effect:" to describe catalog entries.')],
+    names: Annotated[list[str], Field(description='Guide names, as list_guides or your role document gave them.')],
 ) -> dict[str, Any]:
-    """Read guides by name, and describe catalog entries named as "effect:<name>".
+    """Read guides by name.
 
     The guide names come from your role document, which names what this role must read
     before its first step, or from list_guides.
@@ -296,7 +303,19 @@ def read_guides(
                 + ", ".join(f"{prefix}:" for prefix in _CATALOG_LOOKUPS)
             )
 
-    out = guides_result(guide_collection(), guides) if guides else {"guides_text": ""}
+    collection = guide_collection()
+    # One name nobody can resolve must not take the call down with it. The reader raises on
+    # the first name it cannot find, so a single typo returned nothing for the names that
+    # were right, and a call carrying a lookup lost that answer too. Reported per name
+    # instead, with the same list of what does exist the exception carried.
+    unknown = {name for name in guides if name not in collection["valid"]}
+    for name in sorted(unknown):
+        errors[name] = (
+            f"{name!r} is not a guide. Available: " + ", ".join(sorted(collection["valid"]))
+        )
+    guides = [name for name in guides if name not in unknown]
+
+    out = guides_result(collection, guides) if guides else {"guides_text": ""}
     if lookups:
         from sdpm.engine.timing.describe import effects
 

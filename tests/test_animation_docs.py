@@ -35,7 +35,17 @@ _WORKFLOWS = _REFERENCES / "workflows"
 
 _GUIDE_NAME = "animations"
 _GUIDE_PATH = _GUIDES / f"{_GUIDE_NAME}.md"
+_TRANSITIONS_PATH = _GUIDES / "transitions.md"
+_IMPORT_ANIMATIONS_PATH = _GUIDES / "import-animations.md"
 _SPEC_PATH = _GUIDES / "slide-json-spec.md"
+
+#: The documents that together carry the motion contract, in the order a reader meets them.
+#: Each one is under the per-guide byte cap on its own, which is why there are four rather
+#: than one: `animations` alone was 52,566 bytes against a 24,000 cap. The completeness
+#: checks below read the union, because they assert the contract is documented — not that it
+#: is documented in one file. Which file a fact belongs in is asserted separately, by the
+#: tests that read a single path.
+_CONTRACT_PATHS = (_GUIDE_PATH, _TRANSITIONS_PATH, _IMPORT_ANIMATIONS_PATH)
 
 #: The only motion field names the always-loaded slide spec may mention. Everything
 #: else the engine validates belongs in the optional guide, so a field added to the
@@ -56,7 +66,19 @@ _BULK_KEY_PREFIXES = (
 
 @pytest.fixture(scope="module")
 def guide() -> str:
+    """Every document the motion contract lives in, concatenated."""
+    return "\n".join(path.read_text(encoding="utf-8") for path in _CONTRACT_PATHS)
+
+
+@pytest.fixture(scope="module")
+def animations_guide() -> str:
+    """Just `animations` — for the rules that have to be in the guide a composer loads."""
     return _GUIDE_PATH.read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def transitions_guide() -> str:
+    return _TRANSITIONS_PATH.read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="module")
@@ -141,22 +163,32 @@ class TestDiscoverable:
     """The guide is reached exactly like every other guide: no new mechanism."""
 
     def test_read_guides_serves_it(self):
-        result = contract.read_guides([_GUIDE_NAME])
-        assert len(result["documents"]) == 1
-        document = result["documents"][0]
-        assert document["name"] == _GUIDE_NAME
-        assert document["content"].strip()
+        text = contract.read_guides([_GUIDE_NAME])["guides_text"]
+        assert f"# Guide: {_GUIDE_NAME}" in text
         # Frontmatter is stripped by the same reader path as the other guides.
-        assert not document["content"].lstrip().startswith("---")
-        assert "animations.mainSequence" in document["content"] or "mainSequence" in document["content"]
+        assert "tags: [composer-pptx" not in text
+        assert "mainSequence" in text
 
-    def test_the_catalogue_in_the_tool_description_names_it(self):
-        assert _GUIDE_NAME in contract.read_guides.__doc__
+    def test_the_listing_is_what_names_it(self):
+        """Not the tool description.
 
-    def test_the_category_listing_carries_a_description(self):
+        A tool's description and its parameter descriptions ride every turn of every
+        conversation, including the decks with no animation in them, so neither names these
+        guides or the `effect:` lookup. The listing a role is handed does, which is where a
+        role browsing for a guide it was not given actually looks.
+        """
+        assert _GUIDE_NAME not in (contract.read_guides.__doc__ or "")
+        names = contract.read_guides.__annotations__["names"]
+        assert "effect:" not in str(names)
+        listing = contract.list_guides("composer-pptx")
+        entry = next(e for e in listing["bundled_guides"] if e["name"] == _GUIDE_NAME)
+        assert "effect:" in entry["description"], entry
+
+    @pytest.mark.parametrize("name", ["animations", "transitions", "animation-craft"])
+    def test_the_category_listing_carries_a_description(self, name):
         items = {item["name"]: item["description"] for item in list_category(_GUIDES)}
-        assert _GUIDE_NAME in items
-        assert items[_GUIDE_NAME].strip()
+        assert name in items
+        assert items[name].strip()
 
 
 # --- completeness against the engine ---------------------------------------
@@ -185,8 +217,8 @@ class TestCompleteAgainstTheEngine:
                 f"writer can generate {sorted(names)}"
             )
 
-    def test_every_transition_effect_is_listed(self, guide, index):
-        documented = _first_column_tokens(guide, "### Transition effects and their option sets")
+    def test_every_transition_effect_is_listed(self, transitions_guide, index):
+        documented = _first_column_tokens(transitions_guide, "## Effects and their option sets")
         assert documented == set(index.transition_slugs())
 
     def test_every_build_value_is_documented(self, guide, index):
@@ -217,7 +249,8 @@ class TestCompleteAgainstTheEngine:
 class TestGuideRules:
     """REQ-8.1 / REQ-8.2 content the guide has to carry as a rule, not a footnote."""
 
-    def test_static_comprehensibility_is_a_rule(self, guide):
+    def test_static_comprehensibility_is_a_rule(self, animations_guide):
+        guide = animations_guide
         heading = next(
             (line for line in guide.splitlines() if line.startswith("## ") and "motion off" in line),
             None,
@@ -226,10 +259,11 @@ class TestGuideRules:
         section = guide[guide.index(heading) : guide.index("\n## ", guide.index(heading) + len(heading))]
         assert "only" in section and "PDF" in section and "print" in section
 
-    def test_inspecting_the_storyboard_is_a_rule(self, guide):
+    def test_inspecting_the_storyboard_is_a_rule(self, animations_guide):
         """An animated deck looks finished in the ordinary preview no matter
         what its build order does, so "look at the frames" has to be a rule in
         the guide rather than advice buried in a section about something else."""
+        guide = animations_guide
         heading = next(
             (line for line in guide.splitlines()
              if line.startswith("## ") and "storyboard" in line.lower()),
@@ -255,10 +289,13 @@ class TestGuideRules:
             assert token in guide
         assert "caller override" in guide
 
-    def test_it_explains_raw_preservation_and_morph(self, guide):
+    def test_it_explains_raw_preservation_and_morph(self, guide, animations_guide, transitions_guide):
         for token in ("_rawTiming", "_rawTransition", "animations/manifest.json", "IMPORT_LIMIT_EXCEEDED"):
-            assert token in guide
-        assert "## `animations`" in guide and "### Morph" in guide
+            assert token in guide, token
+        # Each contract heads its own document: the sequences object where a composer
+        # writes animations, Morph where it writes a transition.
+        assert "## `animations`" in animations_guide
+        assert "## Morph" in transitions_guide
 
 
 # --- the always-loaded spec stays a pointer ---------------------------------
@@ -282,7 +319,16 @@ def orchestrator() -> str:
 
 @pytest.fixture(scope="module")
 def import_guide() -> str:
-    return (_GUIDES / "import-pptx.md").read_text(encoding="utf-8")
+    """The import workflow plus the motion guide it hands off to.
+
+    `import-pptx` stayed under half the per-guide cap — the receipt for the style
+    extraction — so the import-side motion account is its own conditional guide, reached
+    from Step 2 when the bundle carries motion.
+    """
+    return "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (_GUIDES / "import-pptx.md", _IMPORT_ANIMATIONS_PATH)
+    )
 
 
 @pytest.fixture(scope="module")
@@ -315,12 +361,12 @@ class TestTheDocumentedLookupRouteWorks:
 
     def test_a_guide_and_a_lookup_come_back_from_one_call(self):
         result = contract.read_guides(["animations", "effect:flyIn"])
-        assert len(result["documents"]) == 1
+        assert "# Guide: animations" in result["guides_text"]
         assert "effect:flyIn" in result["described"]
 
     def test_a_plain_name_is_still_a_guide(self):
         result = contract.read_guides(["animations"])
-        assert len(result["documents"]) == 1
+        assert "# Guide: animations" in result["guides_text"]
         assert "described" not in result
 
     def test_the_guide_does_not_name_the_route_the_sandbox_rejects(self, guide):
@@ -389,7 +435,8 @@ class TestOneBadNameDoesNotLoseTheRest:
 
     def test_an_unknown_guide_name_is_reported_beside_the_ones_that_worked(self):
         result = contract.read_guides(["animations", "nosuchguide", "effect:flyIn"])
-        assert [doc["name"] for doc in result["documents"]] == ["animations"]
+        assert "# Guide: animations" in result["guides_text"]
+        assert "nosuchguide" not in result["guides_text"]
         assert "effect:flyIn" in result["described"]
         assert "nosuchguide" in result["errors"]
 

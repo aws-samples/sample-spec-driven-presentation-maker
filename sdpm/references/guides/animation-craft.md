@@ -1,8 +1,14 @@
+---
+description: "Whether to animate at all and how much — presenter vs cinematic register, what motion is for, which effect to pick, durations and easing, choreography, and the two rules an animated deck is held to"
+tags: [composer-pptx, orchestrator, translate]
+---
+
 # Animation craft — whether to animate, and how much
 
-Judgement, not mechanics. `read_guides(["animations"])` is the companion: what is authorable,
-what each effect measurably writes, what survives a round trip. This one answers the question
-that comes first — given that an effect *can* be written, should it be, and with what timing.
+Judgement, not mechanics. `read_guides(["animations"])` and `read_guides(["transitions"])` are
+the companions: what is authorable, what each effect measurably writes, what survives a round
+trip. This one answers the question that comes first — given that an effect *can* be written,
+should it be, which one, and with what timing.
 
 Recommendations throughout, with two exceptions that say so where they appear: a slide has to
 work with motion off, and an animated deck gets checked against its storyboard frames.
@@ -61,6 +67,37 @@ cueing the structure helps. The test is whether someone who missed the motion al
 point. Edward Tufte's
 [critique of slideware](https://www.edwardtufte.com/book/the-cognitive-style-of-powerpoint-pitching-out-corrupts-within/)
 is worth reading as a reason to justify each effect, not as a reason to avoid motion.
+
+---
+
+## Choosing the effect
+
+A name does not say what moves. `Boomerang` and `Whip` both move and resize, `Teeter` rotates,
+`Stretch` resizes without moving — so picking from the gallery's labels is picking blind. Ask
+the catalog, which answers from the measured behaviours:
+
+- `read_guides(["effect:"])` groups every authorable effect by what it actually changes —
+  moves, resizes, recolours, rotates, wipes, follows a path, restyles text, and the
+  combinations. About 500 tokens, and the way in when you do not know the names.
+- `read_guides(["effect:flyIn"])` gives one effect's behaviours as expressions like
+  `anim(ppt_x: 1+#ppt_w/2 -> #ppt_x)@500`, where `@` is a duration in milliseconds, `+` a
+  delay and `#ppt_w` the shape's own width. So `1+#ppt_w/2` is half a shape-width past the
+  right edge — which is what "from the right" means, and is not a thing to guess at.
+
+Ask about the two or three you are choosing between: one effect is about 300 tokens and all
+209 together about 9,000.
+
+### Prefer a preset; compose only when none fits
+
+A preset writes bytes PowerPoint was measured producing and names the effect in PowerPoint's
+own UI, so its Effect Options keep working for whoever opens the file. A `behaviors` list is
+unverified by comparison — the writer transcribes a preset's measured values, while a composed
+list is whatever the caller wrote, and the idioms are not obvious: `1+#ppt_w/2` scales with the
+shape, a plausible-looking constant does not.
+
+For a deck generated once and never reopened this costs little. But `import_attachment` and
+the hand-edit diff both read animations back, so a deck that will be re-imported should use
+presets. Compose only when no gallery effect expresses the intent.
 
 ---
 
@@ -255,7 +292,8 @@ storyboard frame first.
 
 ## Verifying
 
-Build, render the storyboard, look at the frames — `read_guides(["animations"])` has the call.
+Build, render the storyboard, look at the frames — `read_guides(["animations"])` has the call
+and the manifest's fields.
 Three questions the frames answer and a build log cannot:
 
 1. **Frame 0** — is anything visible that should not be yet?
@@ -300,8 +338,11 @@ rules, measured on the decks here, and carry no external authority.
 
 ## Related guides
 
-- `read_guides(["animations"])` — what is authorable, what each effect measurably does, what
-  survives import.
-- `read_guides(["design-rules"])` — the non-motion half of the same judgement.
-- `read_guides(["storytelling-vocabulary"])` — naming what a slide is for before deciding how it
-  should move.
+- `read_guides(["animations"])` — the object-animation contract: what is authorable, what each
+  effect measurably does, what survives import.
+- `read_guides(["transitions"])` — the slide-transition contract, including Morph and the
+  `morphId` pairing this guide refers to.
+
+`design-rules` is the non-motion half of the same judgement, and `storytelling-vocabulary`
+names what a slide is for before you decide how it should move. Both are reached from the
+role document that owns them.

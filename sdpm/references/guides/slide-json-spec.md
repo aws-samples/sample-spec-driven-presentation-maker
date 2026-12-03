@@ -78,9 +78,10 @@ built as usual.
 
 A slide may carry `transition` and `animations`; `deck.json` carries only the
 `animations.enabled` / `transitions.enabled` switches; elements carry `id` and `morphId` as
-targets. Write none of it from this section — the contract (effect and transition catalogs,
-triggers, timing, Morph, what round-trips) is `read_guides(["animations"])`. A slide must
-still say everything with motion off.
+targets. Write none of it from this section — the contracts are
+`read_guides(["animations"])` for object animations (sequences, presets, triggers, timing,
+builds) and `read_guides(["transitions"])` for slide transitions (effect option sets, Morph,
+`morphId`). A slide must still say everything with motion off.
 
 ## notes and elements
 

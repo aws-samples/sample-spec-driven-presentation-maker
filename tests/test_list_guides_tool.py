@@ -53,7 +53,7 @@ class TestListGuidesTool:
     def test_without_a_role_it_lists_everything(self) -> None:
         result = contract.list_guides()
         assert result["role"] == ""
-        assert len(listed(result)) == 34
+        assert len(listed(result)) == 38
         assert "invalid" not in result
 
     def test_each_entry_carries_the_listing_fields(self) -> None:
@@ -76,7 +76,7 @@ class TestListGuidesTool:
 
     def test_management_holds_the_guides_about_sdpm_itself(self) -> None:
         names = {g["name"] for g in listed(contract.list_guides("management"))}
-        assert names == {"hand-edit-sync", "import-pptx", "writing-a-guide"}
+        assert names == {"hand-edit-sync", "import-animations", "import-pptx", "writing-a-guide"}
 
     def test_an_unknown_role_is_an_error_naming_the_valid_values(self) -> None:
         result = contract.list_guides("reviewer")
@@ -119,10 +119,17 @@ class TestReadGuidesTool:
         assert "tags:" not in text and "description:" not in text
 
     def test_an_unknown_name_names_what_does_exist(self) -> None:
-        with pytest.raises(FileNotFoundError) as exc:
-            contract.read_guides(["no-such-guide"])
-        assert "no-such-guide" in str(exc.value)
-        assert "grid" in str(exc.value)
+        """Reported per name rather than raised, so one typo keeps the rest of the call.
+
+        The reader still raises; the tool resolves the names against the collection first
+        and reports the ones nobody can resolve, carrying the same list of what does exist
+        that the exception carried.
+        """
+        result = contract.read_guides(["grid", "no-such-guide"])
+        assert "# Guide: grid" in result["guides_text"]
+        error = result["errors"]["no-such-guide"]
+        assert "no-such-guide" in error
+        assert "grid" in error
 
     def test_it_takes_names_and_nothing_else(self) -> None:
         # No role or mode selector: the only way to address a guide is by name.

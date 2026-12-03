@@ -55,6 +55,8 @@ def _declared(path: Path) -> set[str] | None:
 
 # REQ-7.8. name -> tags
 BUNDLED = {
+    "animation-craft": ["composer-pptx", "orchestrator", "translate"],
+    "animations": ["composer-pptx", "orchestrator", "translate"],
     "arch-elements": ["composer-pptx"],
     "arch-layout-engine": ["composer-pptx"],
     "attachments": ["orchestrator"],
@@ -73,6 +75,7 @@ BUNDLED = {
     "grid": ["composer", "style"],
     "hand-edit-sync": ["orchestrator", "management"],
     "html-deck": ["orchestrator"],
+    "import-animations": ["orchestrator", "translate", "management"],
     "import-pptx": ["orchestrator", "translate", "management"],
     "slide-html-scripts": ["composer-html"],
     "slide-html-spec": ["composer-html"],
@@ -85,6 +88,7 @@ BUNDLED = {
     "storytelling-vocabulary": ["orchestrator"],
     "style-from-pptx": ["style", "orchestrator", "translate"],
     "table": ["composer-pptx", "translate"],
+    "transitions": ["composer-pptx", "orchestrator", "translate"],
     "verify": ["composer", "translate"],
     "visual-forms": ["composer", "style"],
     "writing-a-guide": ["management", "orchestrator"],
@@ -189,9 +193,10 @@ class TestTheCollection:
                 if any(ln == "always: true" or ln == "always: false"
                        for ln in p.read_text(encoding="utf-8").split("---")[1].splitlines())] == []
 
-    def test_management_holds_exactly_three(self, metas) -> None:
+    def test_management_holds_exactly_these(self, metas) -> None:
         assert sorted(n for n, m in metas.items() if "management" in m["tags"]) == [
             "hand-edit-sync",
+            "import-animations",
             "import-pptx",
             "writing-a-guide",
         ]

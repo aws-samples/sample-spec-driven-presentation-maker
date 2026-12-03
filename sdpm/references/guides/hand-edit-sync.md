@@ -60,7 +60,8 @@ Read the diff output and apply the hand-edit changes to the deck's slide JSON.
 
 Only relevant when the diff reports transition or animation changes, or when the user says
 they used the Animations / Transitions tabs. The contract for the fields below is
-`read_guides(["animations"])`.
+`read_guides(["animations"])` for object animations and `read_guides(["transitions"])` for
+slide transitions.
 
 The diff reports motion the same way it reports anything else — added, removed, reordered
 and modified effects by their stable effect ID, and changed transition fields — and

@@ -334,9 +334,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   actually contained, recovers transitions, sequences, triggers, timing and `morphId` as
   editable JSON, and preserves anything it cannot decode semantically as raw XML in the
   import bundle with a hashed dependency manifest, so a GUI-edited deck round-trips instead
-  of losing its motion. The authoring contract is a new optional guide,
-  `read_guides(["animations"])`: composers load it only when a switch is on or a slide
-  already carries those fields, so ordinary still decks pay no context for it. Authoring
+  of losing its motion. The authoring contract is three new optional guides —
+  `read_guides(["animations"])` for object animations, `read_guides(["transitions"])` for
+  slide transitions and Morph pairing, and `read_guides(["import-animations"])` for what an
+  imported deck's motion becomes — loaded only when a switch is on or a slide already
+  carries those fields, so ordinary still decks pay no context for any of them. Authoring
   coverage is deliberately partial and the guide says exactly where — 12 entrance and 12
   exit effects, media play, all 53 transition effects and all three Morph variants are
   generated today, while effect directions, emphasis and motion-path galleries,
@@ -348,9 +350,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   move, resize, recolour, rotate, fade, wipe or follow a path), an effect name returns every
   behaviour it writes with keyframes and durations, and a transition name returns the
   `parameters` sets it accepts. A name the routing table shows qualified is asked for that
-  way (`effect:entrance.bounce`, which is a different effect from `motionPath.bounce`). It rides on `read_guides` rather than being a tool of its
-  own because a tool's description is sent on every turn of every conversation, including the
-  decks that carry no animation; the MCP tool count is unchanged.
+  way (`effect:entrance.bounce`, which is a different effect from `motionPath.bounce`). It
+  rides on `read_guides` rather than being a tool of its own, and neither the tool's
+  description nor its parameter's mentions the prefixes, because both are sent on every turn
+  of every conversation including the decks that carry no animation. The guides that use them
+  name them, and the `animations` listing entry points at `effect:`, so a role meets them
+  where the work is; the MCP tool count is unchanged.
+- **`read_guides` reports a name it cannot resolve instead of failing the call.** An unknown
+  guide name comes back under `errors`, carrying the same list of what does exist that the
+  exception carried, and the guides and catalog lookups that did resolve come back as usual.
+  Before this, one typo returned nothing for the names that were right.
 - **A storyboard: one still frame per click.** `storyboard()` (CLI: `storyboard <deck>`)
   derives the state after each click from the animation catalog and renders it, so a build
   can be inspected. The ordinary preview draws every element where it is authored, which is

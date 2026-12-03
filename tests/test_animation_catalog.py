@@ -2727,19 +2727,31 @@ def test_the_guide_table_matches_what_the_catalog_measured():
     from sdpm.engine.timing import load_capability_index
     from sdpm.engine.timing.describe import axis_table
 
+    from sdpm import tools as contract
+
     index = load_capability_index(
         REPO_ROOT / "sdpm/references/catalogs/powerpoint-animation-catalog.json"
     )
-    guide = (REPO_ROOT / "sdpm/references/guides/animations.md").read_text()
     rows = axis_table(index)
     assert rows, "nothing was derived, so this guard checks nothing"
-    for label, effects in rows:
-        line = f"| {label} | {', '.join(effects)} |"
-        assert line in guide, f"the guide does not carry the derived row: {line}"
 
-    # Cheap enough to keep in a guide that is read every time: the whole table
-    # is about 300 tokens, against about 9,000 for every expression.
-    size = sum(len(f"| {label} | {', '.join(effects)} |") for label, effects in rows)
+    # The table is served by the lookup rather than copied into the guide: it is byte-for-byte
+    # what `effect:` returns, and `animations.md` is 22,600 bytes against a 24,000 cap, so a
+    # second copy of it is the one thing that cannot be afforded there. Asserted against the
+    # live payload, which is stronger than asserting against a copy.
+    served = contract.read_guides(["effect:"])["described"]["effect:"]["changes"]
+    assert [(row["changes"], tuple(row["effects"])) for row in served] == [
+        (label, tuple(effects)) for label, effects in rows
+    ]
+
+    guide = (REPO_ROOT / "sdpm/references/guides/animations.md").read_text()
+    assert 'read_guides(["effect:"])' in guide, "the guide must name the call that serves it"
+    for label, effects in rows:
+        assert f"| {label} | {', '.join(effects)} |" not in guide, label
+
+    # Still cheap to ask for: the whole table is about 500 tokens, against about 9,000 for
+    # every expression.
+    size = sum(len(f"{label} {', '.join(effects)}") for label, effects in rows)
     assert size < 2000, f"the routing table has grown to {size} characters"
 
 
@@ -2829,16 +2841,22 @@ def test_the_guide_says_to_prefer_a_preset_over_composing_behaviours():
     do not apply — and that its values are **unverified**, where a preset's
     were measured.
     """
-    guide = (REPO_ROOT / "sdpm/references/guides/animations.md").read_text()
-    assert "Prefer a `preset`" in guide
-    for token in (
-        "does not carry is a `presetID`",
-        "round-trip byte-for-byte",
-        "unverified",
-        "import_attachment",
-    ):
-        assert token in guide, token
+    guides = REPO_ROOT / "sdpm/references/guides"
+    contract_guide = (guides / "animations.md").read_text()
+    craft = (guides / "animation-craft.md").read_text()
+
+    # The contract guide says what each form does to the file; the craft guide says which to
+    # reach for. Which is why the recommendation reads as judgement rather than as a rule the
+    # writer enforces.
+    for token in ("carries no `presetID`", "round-trips byte-for-byte", "Effect Options"):
+        assert token in contract_guide, token
+    assert "judgement" in contract_guide
+    assert "Prefer a preset" in craft
+    for token in ("unverified", "import_attachment"):
+        assert token in craft, token
+
     # The claim that a behaviour list imports as raw must be gone, not merely
     # softened: it is no longer true and would send a caller the wrong way.
-    assert "imports as\nraw" not in guide
-    assert "cannot invert it" not in guide
+    for text in (contract_guide, craft):
+        assert "imports as\nraw" not in text
+        assert "cannot invert it" not in text

@@ -70,11 +70,12 @@ those are not preferences, and no guide makes an invalid slide valid.
   `chart-area`, `arch-layout-engine` + `arch-elements` (architecture diagrams via
   `arch_diagram`).
 - Animations and transitions are off by default and are **not** ordinary composition. Load
-  `read_guides(["animations"])` only when `deck` has `animations.enabled` or
-  `transitions.enabled` true, or an assigned slide in `existing_slides` already carries
-  `transition`, `animations` or a `morphId`. Otherwise do not load it, and write none of
-  those fields whatever the outline's `visual` suggests. The switches are the
-  orchestrator's, in `deck.json`; never turn them on.
+  `read_guides(["animations"])` only when `deck` has `animations.enabled` true or an assigned
+  slide already carries `animations`, and `read_guides(["transitions"])` only when
+  `transitions.enabled` is true or an assigned slide carries `transition` or a `morphId`.
+  Read the condition against `deck` and `existing_slides`; otherwise **do not load** either,
+  and write none of those fields whatever the outline's `visual` suggests. The switches are
+  the orchestrator's, in `deck.json`; never turn them on.
 - An animated slide must still say everything with motion disabled. No claim, number or
   label may live only in an animated state: previews, PDF and print never play motion. Say
   in your summary what the motion adds.
