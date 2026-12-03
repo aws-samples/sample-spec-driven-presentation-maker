@@ -27,12 +27,12 @@ It renders one PNG per click and returns a manifest — the elements on and off 
 frame, plus a note for anything a still frame cannot show — written beside the PNGs. It comes
 from the same catalog the writer uses, so it finds authoring mistakes, not fidelity.
 
-**Frame 0** shows anything that has no entrance, the **last frame** is the resting state most
-people actually read, and each middle frame has to read on its own. What a still frame cannot
-tell you is named per frame so silence is not mistaken for "nothing happens": an emphasis that
-returns to where it started (`pulse`, `colorPulse`, `teeter`, `spin`, `growShrink`) looks
-identical in every frame, and a dim is indicated by recolouring rather than reproduced.
-`read_guides(["animation-craft"])` has what to look for and the defects this has caught.
+**Frame 0** shows anything that has no entrance and the **last frame** is the resting state
+most people actually read. What a still cannot tell you is named per frame, so silence is not
+mistaken for "nothing happens": an emphasis that returns to where it started (`pulse`,
+`colorPulse`, `teeter`, `spin`, `growShrink`) looks identical in every frame, and a dim is
+indicated by recolouring rather than reproduced. `read_guides(["animation-craft"])` has what
+to look for and the defects this has caught.
 
 ## Rule — the slide must carry its whole meaning with motion off
 
@@ -47,18 +47,18 @@ slide per build step, each complete on its own.
 `deck.json` carries two switches and nothing else about motion:
 `{"animations": {"enabled": false}, "transitions": {"enabled": false}}`.
 
-- Both fields are optional and an absent switch means disabled, so a deck written before this
-  feature existed builds exactly as it did before. `enabled` must be a boolean, and neither
-  object accepts any other key.
+- Both are optional and an absent switch means disabled, so a deck written before this feature
+  existed builds exactly as it did before. `enabled` must be a boolean, and neither object
+  accepts any other key.
 - `animations.enabled` and `transitions.enabled` are independent: transitions on with
   animations off is a normal configuration, and so is the reverse.
 - A new PPTX import writes each switch from the content it detected. Hand-edit sync keeps a
   switch the user set explicitly and derives only a missing one.
 
 Generation accepts an independent override per feature, `inherit | on | off`, on the public
-API, the CLI and both MCP servers. Precedence is **caller override → deck switch → `false`**,
-and no override ever rewrites `deck.json`. With `animations` off, no object-animation timing
-is written, semantic or raw; timing needed for supported media playback still is, so a video
+API, the CLI and both MCP servers; precedence is **caller override → deck switch → `false`**
+and no override rewrites `deck.json`. With `animations` off, no object-animation timing is
+written, semantic or raw; timing needed for supported media playback still is, so a video
 keeps playing.
 
 Each slide's motion lives in that slide's own JSON file, `slides/<slug>.json`, as an
@@ -144,8 +144,8 @@ A deck-wide `morphId` is a different field with a different owner —
 
 ### Presets
 
-`preset.category` is one of `entrance`, `emphasis`, `exit`, `motionPath`, `media`, `custom`.
-`preset.effect` is a catalog effect name. Only these are authorable today:
+`preset.category` is `entrance`, `emphasis`, `exit`, `motionPath`, `media` or `custom`, and
+`preset.effect` a catalog effect name. Only these are authorable today:
 
 | Category | Authorable effects |
 |---|---|
@@ -157,8 +157,8 @@ A deck-wide `morphId` is a different field with a different owner —
 | `custom` | none ever |
 
 That is the whole Animations ribbon, minus the four Path Animation entries drawn on the canvas
-(Draw Curve, Freeform, Line, Scribble), which have no fixed geometry to write. `custom` is not
-a gallery: a custom motion path is written as a `motion` behavior.
+(Draw Curve, Freeform, Line, Scribble), which have no fixed geometry to write. A custom motion
+path is written as a `motion` behavior rather than as a `custom` preset.
 
 ### Asking the catalog about an effect
 
@@ -251,15 +251,15 @@ written at any duration once an option names one.
 - `start.delayMs` is a non-negative delay in milliseconds.
 - `start.target` is only accepted for `onShapeClick`, must name an existing element, and must
   equal its own interactive sequence's `trigger.target`. PowerPoint stores one trigger shape
-  per sequence, so a second shape needs a second interactive sequence. An `onShapeClick`
+  per sequence, so a second shape needs a second interactive sequence; an `onShapeClick`
   effect in `mainSequence` is an error telling you to move it.
 - `interactiveSequences[].trigger` takes the same object as `start`, and its `id` must be
   unique among sequences. That id survives a round trip, but a package PowerPoint wrote
   carries none, so its sequences come back as `interactive-0`, `interactive-1`, by position.
 - The **first** effect of an interactive sequence starts on that sequence's own trigger, so
-  give it `{"type": "onShapeClick", "target": "<the trigger shape>"}`. Writing `onPageClick`
-  there generates the same package but reads back as `onShapeClick`, because the trigger is
-  what the XML records.
+  give it `{"type": "onShapeClick", "target": "<the trigger shape>"}`. `onPageClick` there
+  generates the same package but reads back as `onShapeClick`: the trigger is what the XML
+  records.
 
 ### Timing
 
@@ -281,10 +281,8 @@ written at any duration once an option names one.
 | `smoothEnd` | Boolean. | **no** — use `deceleration` |
 | `bounceEnd` | `0`–`1` fraction, like `acceleration`. **Motion paths only.** | yes |
 
-`smoothStart` and `smoothEnd` are not missing features: they are the Animation Pane's names
-for `acceleration` / `deceleration` at `0.5`, so asking for either is refused with the field
-to use instead.
-
+`smoothStart` and `smoothEnd` are the Animation Pane's names for `acceleration` /
+`deceleration` at `0.5`, so asking for either is refused with the field to use instead.
 `bounceEnd` works only on a **motion path**, and asking for it elsewhere is an error rather
 than a silent no-op — PowerPoint's own limit, not sdpm's. Using it also puts the slide's
 timing inside an `mc:AlternateContent`, because its attributes are in the PowerPoint 2010
@@ -310,9 +308,9 @@ colour there is rejected rather than quietly dropped.
 
 ### Builds — text, chart, SmartArt
 
-One shape and effect group carries exactly one build, so an effect may ask for text options,
-a chart build or a SmartArt build — never two of them. Asking for two names both and tells
-you to split the effect.
+One shape and effect group carries exactly one build, so an effect may ask for text options, a
+chart build or a SmartArt build — never two. Asking for two names both and tells you to split
+the effect.
 
 ```json
 {"text": {"sequence": "byParagraph", "unit": "byWord", "interItemDelayPercent": 10}}
@@ -330,18 +328,18 @@ you to split the effect.
 | `smartArt.build` | `allAtOnce`, `asOneObject`, `byBranchOneByOne`, `byLevelAtOnce`, `byLevelOneByOne`, `oneByOne` |
 
 **Set `sequence` or `level`, not both.** Both write into the one `p:bldP` this effect has, so
-a package carries only one of them and a round trip returns whichever the bytes resolve to;
-each survives on its own, so the pair buys nothing and generation warns when it sees both.
-They must also agree — `asOneObject` with `byParagraphLevel2` is rejected with both values
-named, while a level that only refines its sequence generates correctly.
+a package carries only one and a round trip returns whichever the bytes resolve to; each
+survives on its own, so the pair buys nothing and generation warns when it sees both. They
+must also agree — `asOneObject` with `byParagraphLevel2` is rejected with both values named,
+while a level that only refines its sequence generates correctly.
 
-Four spellings write bytes another spelling also writes, so a round trip returns the other
-one: `level: "asOneObject"` and `sequence: "asOneObject"` come back as nothing, as does
-`unit: "byParagraph"`, and `level: "allParagraphLevels"` comes back as
-`sequence: "allAtOnce"`. The animation is identical either way; only the JSON differs.
+Four spellings write bytes another spelling also writes, so a round trip returns the other:
+`level`/`sequence: "asOneObject"` and `unit: "byParagraph"` come back as nothing, and
+`level: "allParagraphLevels"` comes back as `sequence: "allAtOnce"`. The animation is
+identical either way; only the JSON differs.
 
-Use `target.paragraphRange` when the effect should animate a slice of the paragraphs rather
-than build the whole text frame.
+Use `target.paragraphRange` to animate a slice of the paragraphs rather than build the whole
+text frame.
 
 ### `behaviors` — the advanced form
 
@@ -363,34 +361,33 @@ Replace `preset` with `behaviors` to write PowerPoint's behavior primitives dire
 | `set` | `to`; plus `attrName` | — |
 | `none` | — | persists nothing |
 
-Every behavior may carry its own `durationMs`; otherwise it inherits the effect's. A behavior
-with no payload is an error, not an empty node, and so is a list containing only `none`:
-PowerPoint does not persist an empty behavior list. Out-of-enum attribute values fail with the
-allowed values rather than reaching the package, so PowerPoint never shows a repair prompt.
+Every behavior may carry its own `durationMs`; otherwise it inherits the effect's. A payloadless
+behavior is an error, not an empty node, and so is a list containing only `none`. Out-of-enum
+attribute values fail with the allowed values rather than reaching the package, so PowerPoint
+never shows a repair prompt.
 
 ## Not authorable today
 
-Six settings are in the catalog with their PowerPoint evidence and are **preserved** when they
-arrive from an imported PPTX, but sdpm refuses to *write* them from semantic JSON: an effect
-sound (`animation.sound.effect`), stop-previous-sound
-(`animation.sound.stopPreviousSound`), a media bookmark as a start trigger
-(`animation.media.bookmarkTrigger`), `start.type: none` (`animation.start.none`) and
-`timing.smoothStart` / `smoothEnd` (`animation.timing.smoothStart`,
-`animation.timing.smoothEnd`). So is every gallery preset outside the preset table above
-(`animation.gallery.`), every `animation.effectOptions.direction.` scripting name, a `media`
-command other than `mediaPlay`, and a custom motion path. The refusal is
-deliberate and unconditional, because a silent default substitution would lose the user's
-setting, and it names the catalog key, the recorded gap and the slide:
+These are in the catalog with their PowerPoint evidence and are **preserved** when they arrive
+from an imported PPTX, but sdpm refuses to *write* them from semantic JSON:
+`animation.sound.effect`, `animation.sound.stopPreviousSound`,
+`animation.media.bookmarkTrigger` (a bookmark as a start trigger), `animation.start.none`,
+`animation.timing.smoothStart` and `animation.timing.smoothEnd`. So is every gallery preset
+outside the preset table above (`animation.gallery.`), every
+`animation.effectOptions.direction.` scripting name, a `media` command other than
+`mediaPlay`, and a custom motion path. The refusal is deliberate and unconditional, because a
+silent default substitution would lose the user's setting, and it names the key, the recorded
+gap and the slide:
 
 ```
 slide 'intro': mainSequence[0].timing.smoothStart cannot be generated: catalog entry
 'animation.timing.smoothStart' is semantic-preservation-only (<recorded gap>).
 ```
 
-A sound needs an audio part plus a package relationship the writer does not create. Its shape
-is still validated when present — `src` a safe workspace-relative path, `mediaType` starting
-with `audio/`, `loop` a boolean — so an authored sound is refused by name rather than quietly
-ignored.
+`sound` must stay `null`: a sound needs an audio part plus a package relationship the writer
+does not create. Its shape is still validated when present — `src` a safe workspace-relative
+path, `mediaType` starting with `audio/`, `loop` a boolean — so an authored sound is refused
+by name rather than quietly ignored.
 
 An imported animation sdpm could not read semantically is preserved as raw XML in the import
 bundle, and the slide carries a `_rawTiming` reference instead of an `animations` field. Do
