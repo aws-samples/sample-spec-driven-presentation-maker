@@ -109,6 +109,40 @@ class TestElementAlt:
         assert pic.get("descr") == "Icon"
         assert _is_decorative(shape)
 
+    def test_an_unwrapped_group_does_not_take_its_child_s_alt(self):
+        """No child has a box to measure, so no group is written to describe.
+
+        The group's own description then has nowhere to go. It must not land
+        on the first child instead, which would replace what that child says.
+
+        Built through ``PPTXBuilder`` rather than ``generate``: a shape with
+        no transform reaches the slide's own shape tree here, and the layout
+        balance check ``generate`` runs afterwards cannot measure one.
+        """
+        from lxml import etree
+
+        from sdpm.engine.builder import PPTXBuilder
+
+        prs = Presentation()
+        tb = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_textbox(
+            0, 0, Emu(914400), Emu(457200))
+        tb._element.xpath("./*[1]/p:cNvPr")[0].set("descr", "Quarterly figures")
+        xfrm = tb._element.spPr.find(
+            "{http://schemas.openxmlformats.org/drawingml/2006/main}xfrm")
+        xfrm.getparent().remove(xfrm)
+        xml = etree.tostring(tb._element, encoding="unicode")
+
+        builder = PPTXBuilder(str(TEMPLATES_DIR / "blank-light.pptx"),
+                              fonts={"fullwidth": "Meiryo", "halfwidth": "Arial"},
+                              default_text_color="#FFFFFF")
+        builder.add_slide({"layout": "Blank", "elements": [
+            {"type": "group", "alt": "Architecture diagram",
+             "elements": [{"type": "rawShape", "_shapeXml": xml}]}]})
+
+        shapes = [s for s in builder.prs.slides[0].shapes if not s.is_placeholder]
+        (child,) = [s._element.xpath("./*[1]/p:cNvPr")[0] for s in shapes]
+        assert child.get("descr") == "Quarterly figures"
+
 
 class TestRoundTrip:
     @pytest.mark.parametrize("props", [{"alt": "Sales grew 20%"}, {"decorative": True}])

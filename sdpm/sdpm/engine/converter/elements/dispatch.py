@@ -134,6 +134,13 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
     # rotated groups, groups containing freeforms (recursively — vector
     # icon art nests them deep), and groups whose child coordinate space
     # is sub-pixel (px-rounded flattening collapses everything to 0x0).
+    #
+    # The last two only lose something when the group scales its children.
+    # A group written from slide JSON, or one merely moved in PowerPoint,
+    # keeps chExt equal to ext, so a child is read exactly as a top-level
+    # element would be — and keeping that group verbatim is itself a loss,
+    # because the builder then ignores `elements` and an edit to a child
+    # never reaches the rebuilt deck.
     def _has_freeforms(g):
         for child in g.shapes:
             if child.shape_type == 6 and _has_freeforms(child):
@@ -155,8 +162,18 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
         except Exception:
             return False
 
-    has_freeforms = _has_freeforms(shape)
-    if rot is not None or has_freeforms or _subpixel_children(shape):
+    def _unscaled(g):
+        xf = g._element.find(f'{{{_NS["p"]}}}grpSpPr/{{{_NS["a"]}}}xfrm')
+        if xf is None:
+            return False
+        ext = xf.find(f'{{{_NS["a"]}}}ext')
+        che = xf.find(f'{{{_NS["a"]}}}chExt')
+        if ext is None or che is None:
+            return False
+        return (ext.get('cx'), ext.get('cy')) == (che.get('cx'), che.get('cy'))
+
+    scaled = not _unscaled(shape)
+    if rot is not None or (scaled and (_has_freeforms(shape) or _subpixel_children(shape))):
         try:
             from lxml import etree as _et
             elem["_groupXml"] = _et.tostring(shape._element, encoding='unicode')

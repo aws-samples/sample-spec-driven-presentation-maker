@@ -558,6 +558,10 @@ class TestGroup:
         {"type": "textbox", "text": "inside", "x": 120, "y": 400, "width": 400, "height": 60},
         _shape(x=100, y=200, width=300, height=150),
         _line(),
+        # A figure drawn out of parts is usually drawn out of freeforms, and
+        # the extractor keeps some groups of them verbatim — so a freeform
+        # belongs in the children every group test runs over.
+        _freeform(fill="#884400", path=CLOSED_PATH),
         {"type": "group", "elements": [_shape(shape="oval", fill="#00FF00")]},
     ]
 
@@ -570,7 +574,7 @@ class TestGroup:
         """
         (group,) = _built_shapes(tmp_path, [{"type": "group", "elements": self._CHILDREN}])
         assert group._element.tag == f"{_P}grpSp"
-        assert len(group.shapes) == 4
+        assert len(group.shapes) == 5
         # The nested group is a group of its own, not flattened into this one.
         assert sum(s.shape_type == MSO_SHAPE_TYPE.GROUP for s in group.shapes) == 1
 
@@ -578,7 +582,56 @@ class TestGroup:
         (back,) = _roundtrip(tmp_path, [{"type": "group", "elements": self._CHILDREN}])["elements"]
         assert back["type"] == "group"
         assert sorted(e["type"] for e in _descendants(back["elements"])) == [
-            "group", "line", "shape", "shape", "textbox"]
+            "freeform", "group", "line", "shape", "shape", "textbox"]
+
+    def test_a_child_edited_after_import_lands_on_the_rebuild(self, tmp_path):
+        """Which is what an importable group is for.
+
+        A group kept as verbatim XML is rebuilt from that XML and its
+        ``elements`` are ignored, so an edit to a child silently disappears.
+        Flattening used to hide this: an authored group never reached the
+        checks that keep a group verbatim, because it was taken apart on the
+        way in. Now that it arrives as a group, those checks have to let an
+        unscaled group through — a child of one is read exactly as a
+        top-level element is.
+        """
+        (back,) = _roundtrip(tmp_path / "rt", [{"type": "group", "elements": self._CHILDREN}])["elements"]
+        assert "_groupXml" not in back
+        (edited,) = [e for e in back["elements"] if e["type"] == "freeform"]
+        edited["fill"] = "#ABCDEF"
+
+        (group,) = _built_shapes(tmp_path / "again", [back])
+        painted = {el.get("val") for el in group._element.iter(f"{_A}srgbClr")}
+        assert "ABCDEF" in painted
+
+    def test_a_thin_group_comes_back_editable(self, tmp_path):
+        """Two 4px bars: a child space under 10px no longer forces verbatim XML.
+
+        The sub-pixel check guards against a miniature child coordinate
+        system that px rounding collapses. An unscaled group has no child
+        coordinate system of its own, however small its box is.
+        """
+        bars = [_shape(x=100, y=100, width=300, height=4),
+                _shape(x=100, y=105, width=300, height=4, fill="#00FF00")]
+        (back,) = _roundtrip(tmp_path, [{"type": "group", "elements": bars}])["elements"]
+        assert "_groupXml" not in back
+        assert [(e["y"], e["height"]) for e in back["elements"]] == [(100, 4), (105, 4)]
+
+    def test_a_scaled_group_of_freeforms_is_still_kept_verbatim(self, tmp_path):
+        """The case the check exists for: PowerPoint icon art that scales its children.
+
+        Built with python-pptx rather than from slide JSON, because sdpm
+        itself never writes a group whose ``ext`` differs from its ``chExt``.
+        """
+        (built,) = _built_shapes(tmp_path / "out", [{"type": "group", "elements": [
+            _freeform(fill="#884400", path=CLOSED_PATH),
+            _shape(x=400, y=100, width=300, height=200)]}])
+        ext = built._element.find(f"{_P}grpSpPr/{_A}xfrm/{_A}ext")
+        ext.set("cx", str(int(ext.get("cx")) * 2))
+        built.part.package.save(str(tmp_path / "scaled.pptx"))
+
+        (back,) = pptx_to_json(tmp_path / "scaled.pptx", tmp_path / "x")["slides"][0]["elements"]
+        assert "_groupXml" in back
 
     def test_the_group_box_is_the_children_bounding_box(self, tmp_path):
         """``chOff`` / ``chExt`` mirror it, so a child keeps slide coordinates.

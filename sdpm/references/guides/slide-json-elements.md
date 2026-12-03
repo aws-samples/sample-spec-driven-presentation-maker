@@ -296,9 +296,9 @@ is found, but you should not produce it in the first place.
   "elements": [{"type": "shape", ...}, {"type": "textbox", ...}]
 }
 ```
-- Written as one PowerPoint group, so the figure moves, copies and resizes as a single object. Reach for it whenever a drawing is made of parts that belong together — otherwise a reader who drags one part takes it out of the drawing
-- Children take any element type (`shape`, `textbox`, `image`, `line`, `freeform`, `chart`, `table`, `video`, `arch-group`, nested `group`) at **slide coordinates**: the group's box is their bounding box and its child space matches it, so a child's `x`/`y` means the same inside a group as outside
-- `alt` / `decorative` on the group describe the whole figure; a child keeps its own
+- Written as one PowerPoint group: the figure moves and resizes as one object
+- Children take any element type (`shape`, `textbox`, `image`, `line`, `freeform`, `chart`, `table`, `video`, `arch-group`, nested `group`) at slide coordinates
+- `alt` / `decorative` on the group describe the whole figure
 
 ## Placeholder (for user editing)
 

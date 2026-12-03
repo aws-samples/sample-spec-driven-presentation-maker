@@ -18,6 +18,20 @@ _P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 _XFRM_PATHS = (f"{_P}spPr/{_A}xfrm", f"{_P}xfrm", f"{_P}grpSpPr/{_A}xfrm")
 
 
+def takes_element_metadata(node, elem):
+    """Whether *node* is the shape that carries *elem*'s own ``alt`` / ``decorative``.
+
+    A group's description is of the whole figure, so it belongs on the
+    group's own ``p:grpSp``. When no child carried a transform there is no
+    box to measure and no group is written (see ``_wrap_in_group_shape``);
+    the first child then sits at the group's index, and describing the
+    figure there would replace that child's own description.
+    """
+    if elem.get("type") != "group":
+        return True
+    return node.tag == f"{_P}grpSp"
+
+
 def _node_rect(node):
     """``(x, y, cx, cy)`` in EMU for one shape node, or ``None`` without a transform.
 
@@ -134,7 +148,7 @@ class GroupMixin:
                       file=sys.stderr)
             # alt / decorative go on the child's own shape (see add_slide). A
             # nested group has one of its own now, so it is no exception.
-            if len(sp_tree) > n_before:
+            if len(sp_tree) > n_before and takes_element_metadata(sp_tree[n_before], sub_elem):
                 write_element_metadata(sp_tree[n_before], sub_elem)
 
         self._wrap_in_group_shape(slide, list(sp_tree)[group_start:])
