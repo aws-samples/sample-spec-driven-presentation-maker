@@ -16,6 +16,7 @@ import pytest
 from lxml import etree
 from PIL import Image
 from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from sdpm.api import generate
 from sdpm.engine.builder.elements.shape import ShapeMixin
@@ -543,16 +544,61 @@ class TestTextboxBox:
 
 # ── group / arch-group / rawShape ────────────────────────────────────────
 
+def _descendants(elements: list[dict]) -> list[dict]:
+    """Every element, groups walked into — a group's children are not top level."""
+    out = []
+    for elem in elements:
+        out.append(elem)
+        out += _descendants(elem.get("elements", []))
+    return out
+
+
 class TestGroup:
-    def test_children_are_flattened_onto_the_slide(self, tmp_path):
-        slide = _roundtrip(tmp_path, [{"type": "group", "elements": [
-            _textbox(text="inside"),
-            _shape(),
-            _line(),
-            {"type": "group", "elements": [_shape(shape="oval", fill="#00FF00")]},
+    _CHILDREN = [
+        {"type": "textbox", "text": "inside", "x": 120, "y": 400, "width": 400, "height": 60},
+        _shape(x=100, y=200, width=300, height=150),
+        _line(),
+        {"type": "group", "elements": [_shape(shape="oval", fill="#00FF00")]},
+    ]
+
+    def test_the_group_is_one_shape_carrying_its_children(self, tmp_path):
+        """A figure a reader can move as one object, which is the point of a group.
+
+        Flattening put every child on the slide's own shape tree, so a diagram
+        drawn out of 237 shapes arrived as 237 shapes: nudging it meant
+        selecting all of them, and dragging one part took it out of the drawing.
+        """
+        (group,) = _built_shapes(tmp_path, [{"type": "group", "elements": self._CHILDREN}])
+        assert group._element.tag == f"{_P}grpSp"
+        assert len(group.shapes) == 4
+        # The nested group is a group of its own, not flattened into this one.
+        assert sum(s.shape_type == MSO_SHAPE_TYPE.GROUP for s in group.shapes) == 1
+
+    def test_the_group_comes_back_as_a_group(self, tmp_path):
+        (back,) = _roundtrip(tmp_path, [{"type": "group", "elements": self._CHILDREN}])["elements"]
+        assert back["type"] == "group"
+        assert sorted(e["type"] for e in _descendants(back["elements"])) == [
+            "group", "line", "shape", "shape", "textbox"]
+
+    def test_the_group_box_is_the_children_bounding_box(self, tmp_path):
+        """``chOff`` / ``chExt`` mirror it, so a child keeps slide coordinates.
+
+        Measured against what the children themselves report rather than
+        against a px-to-EMU constant, so the deck's canvas scale is not
+        restated here.
+        """
+        (group,) = _built_shapes(tmp_path, [{"type": "group", "elements": [
+            _shape(x=100, y=200, width=300, height=150),
+            _shape(x=500, y=100, width=200, height=200),
         ]}])
-        kinds = sorted(e["type"] for e in slide["elements"])
-        assert kinds == ["line", "shape", "shape", "textbox"]
+        kids = list(group.shapes)
+        assert (group.left, group.top) == (min(k.left for k in kids), min(k.top for k in kids))
+        assert group.left + group.width == max(k.left + k.width for k in kids)
+        assert group.top + group.height == max(k.top + k.height for k in kids)
+
+        xfrm = group._element.find(f"{_P}grpSpPr/{_A}xfrm")
+        read = {child.tag.replace(_A, ""): dict(child.attrib) for child in xfrm}
+        assert read["off"] == read["chOff"] and read["ext"] == read["chExt"]
 
     def test_table_and_video_children_round_trip(self, tmp_path):
         deck = _make_deck(tmp_path, [{"type": "group", "elements": [
@@ -567,12 +613,13 @@ class TestGroup:
         out = tmp_path / "out.pptx"
         generate(deck, output_path=out)
         slide = pptx_to_json(out, tmp_path / "extracted")["slides"][0]
+        inside = _descendants(slide["elements"])
 
-        (table,) = _of_type(slide, "table")
+        (table,) = [e for e in inside if e["type"] == "table"]
         assert (table["x"], table["y"], table["width"]) == (100, 100, 600)
         assert table["colWidths"] == [200, 400]
         assert [_plain_text(h["text"]) for h in table["headers"]] == ["A", "B"]
-        (video,) = _of_type(slide, "video")
+        (video,) = [e for e in inside if e["type"] == "video"]
         assert (video["x"], video["y"], video["width"], video["height"]) == (800, 100, 320, 180)
         assert (tmp_path / "extracted" / video["src"]).read_bytes() == b"FAKE_MP4"
 
@@ -581,13 +628,22 @@ class TestGroup:
         tb = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_textbox(0, 0, 914400, 457200)
         tb.text_frame.text = "verbatim"
         xml = etree.tostring(tb._element, encoding="unicode")
-        shapes = _built_shapes(tmp_path, [{"type": "group", "elements": [
+        (group,) = _built_shapes(tmp_path, [{"type": "group", "elements": [
             {"type": "rawShape", "_shapeXml": xml}]}])
-        assert [s.text_frame.text for s in shapes] == ["verbatim"]
+        assert [s.text_frame.text for s in group.shapes] == ["verbatim"]
 
     def test_unknown_child_type_warns(self, tmp_path, capsys):
         assert _built_shapes(tmp_path, [{"type": "group", "elements": [{"type": "nope"}]}]) == []
         assert "unknown element type 'nope' inside group" in capsys.readouterr().err
+
+    def test_a_group_with_nothing_to_measure_is_not_wrapped(self, tmp_path, capsys):
+        """An empty group writes no shape at all, rather than a zero-sized one.
+
+        A ``p:grpSp`` whose box is 0x0 is a thing a reader can select and drag
+        and cannot see, so there is nothing to gain by writing it.
+        """
+        assert _built_shapes(tmp_path, [{"type": "group", "elements": []}]) == []
+        capsys.readouterr()
 
     def test_table_tracks_scale_with_the_group(self, tmp_path):
         # A group whose ext is twice its chExt: the table's columns and rows

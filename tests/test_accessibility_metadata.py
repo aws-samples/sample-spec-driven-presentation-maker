@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 from pptx import Presentation
-from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.util import Emu
 
 from sdpm.api import generate
@@ -52,7 +52,16 @@ def _build(tmp_path: Path, elements: list[dict], deck_meta: dict | None = None) 
 
 
 def _cnvprs(pptx: Path) -> list:
-    return [shape._element.xpath("./*[1]/p:cNvPr")[0] for shape in Presentation(str(pptx)).slides[0].shapes]
+    """Every shape's ``cNvPr``, a group's own first and then its children's."""
+    def walk(shapes):
+        out = []
+        for shape in shapes:
+            out.append(shape._element.xpath("./*[1]/p:cNvPr")[0])
+            if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+                out += walk(shape.shapes)
+        return out
+
+    return walk(Presentation(str(pptx)).slides[0].shapes)
 
 
 def _is_decorative(cnvpr) -> bool:
@@ -84,14 +93,19 @@ class TestElementAlt:
         assert pic.get("descr") == "AWS Lambda icon"
         assert label.get("descr") is None
 
-    def test_group_children_keep_their_own_alt(self, tmp_path):
+    def test_a_group_and_its_children_each_carry_their_own_alt(self, tmp_path):
+        """The group is one shape now, so it has a cNvPr of its own to describe.
+
+        A screen reader announces the group; its children keep what they say.
+        """
         Image.new("RGB", (60, 60), "red").save(tmp_path / "p.png")
-        out = _build(tmp_path, [{"type": "group", "alt": "ignored for a flattened group", "elements": [
+        out = _build(tmp_path, [{"type": "group", "alt": "Architecture diagram", "elements": [
             {"type": "image", "src": str(tmp_path / "p.png"), "x": 0, "y": 0, "width": 60, "alt": "Icon"},
             {"type": "shape", "shape": "rectangle", "x": 100, "y": 0, "width": 60, "height": 60,
              "decorative": True},
         ]}])
-        pic, shape = _cnvprs(out)
+        group, pic, shape = _cnvprs(out)
+        assert group.get("descr") == "Architecture diagram"
         assert pic.get("descr") == "Icon"
         assert _is_decorative(shape)
 
@@ -116,8 +130,8 @@ class TestRoundTrip:
         slide = pptx_to_json(out, tmp_path / "extracted")["slides"][0]
         assert "alt" not in slide["elements"][0]
 
-    def test_flattened_group_alt_is_not_read(self, tmp_path):
-        # The builder flattens such a group, so an alt on it would be dropped on rebuild.
+    def test_a_group_alt_is_read_back(self, tmp_path):
+        """And so survives a rebuild, because the builder writes a real group."""
         prs = Presentation(str(TEMPLATES_DIR / "blank-light.pptx"))
         slide = prs.slides.add_slide(prs.slide_layouts[6])
         group = slide.shapes.add_group_shape()
@@ -129,7 +143,7 @@ class TestRoundTrip:
         groups = [e for s in pptx_to_json(src, tmp_path / "extracted")["slides"]
                   for e in s.get("elements", []) if e.get("type") == "group"]
         assert len(groups) == 1 and "_groupXml" not in groups[0]
-        assert "alt" not in groups[0]
+        assert groups[0]["alt"] == "Architecture diagram"
 
 
 class TestDocumentProperties:

@@ -383,9 +383,9 @@ class PPTXBuilder(
                         normalize_sppr_order(sp_pr_el)
 
             # alt / decorative belong to the element's own shape (an image
-            # label is a second node). A flattened group has no shape of its
-            # own; its children are handled in _add_group.
-            if len(sp_tree) > n_before and (elem_type != "group" or elem.get("_groupXml")):
+            # label is a second node). A group has its own p:grpSp, so the
+            # group's alt lands on the group and each child keeps its own.
+            if len(sp_tree) > n_before:
                 write_element_metadata(sp_tree[n_before], elem)
 
             if elem.get("sendToBack"):
