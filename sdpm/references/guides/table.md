@@ -1,5 +1,6 @@
 ---
-description: "Table styling guide — read when slide contains a data table"
+description: "Read when a slide-JSON slide carries a native data table — its structure and sizing, the style cascade, column and cell overrides, merges and borders, and worked treatments. Which treatment a table should wear is in design-rules"
+tags: [composer-pptx, translate]
 ---
 
 Tables for structured data: comparisons, feature matrices, status dashboards, pricing plans.
@@ -28,14 +29,19 @@ Tables for structured data: comparisons, feature matrices, status dashboards, pr
 
 ## Design points
 
-- `padding` controls whitespace inside cells. Use `style.body.padding` for baseline, `cellOverrides` for edge rows that need more breathing room (e.g. first data row top, last data row bottom)
-- Fewer rows → more padding. A 4-row table with tight rows wastes the slide. Scale padding up so the table fills the available space
-- Horizontal-only borders feel cleaner than full grid — use per-side `border`
-- `columnStyles` colors entire columns — effective for plan comparison or emphasis
-- `cellOverrides` with `background: "none"` + all borders `fill: "none"` makes a cell invisible
-- Accent color on one column draws the eye to the recommended option
-- `gridSpan` on some rows + no borders hides column structure — the table looks like 3 columns but is actually 6. Merged rows show one value, non-merged rows reveal sub-columns
-- Styled text `{{bold,24pt,#FF0000:$27}}/mo` mixes sizes and colors within a cell — numbers large and colored, units small and neutral
+Which treatment a table should wear — how much padding, horizontal rules against a full grid,
+one accented column, hiding the column structure, mixing sizes inside a cell — is in
+`design-rules`. The fields that do it:
+
+- `style.body.padding` sets the baseline; `cellOverrides` gives an edge row more (a first data
+  row's top, a last data row's bottom)
+- per-side `border` for horizontal rules only
+- `columnStyles` colors a whole column
+- `cellOverrides` with `background: "none"` and every border `fill: "none"` makes a cell
+  invisible
+- `gridSpan` on some rows with no borders hides the column structure: the merged rows show one
+  value, the others reveal the sub-columns
+- styled text `{{bold,24pt,#FF0000:$27}}` mixes size and color inside one cell
 
 ## Cascade
 

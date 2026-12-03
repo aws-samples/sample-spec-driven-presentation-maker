@@ -1,7 +1,6 @@
 ---
-name: slide-json-elements
 description: "Slide JSON elements — fields of textbox, shape, line, image, include and group, alt text, text sizing, labeled shapes, and slide override (inheritance)"
-category: guide
+tags: [composer-pptx, translate]
 ---
 
 # Slide JSON Elements
@@ -17,7 +16,7 @@ slide's elements (the slide format core is `slide-json-spec`). Image treatments,
 {"override": "base", "layout": "Title Only with Left Line", "placeholders": {"0": "Agenda - Section 1"}, "elements": [...]}
 ```
 
-Note: `notes` omitted for brevity. In actual slides, write them before `elements`.
+Note: `notes` omitted for brevity.
 
 - Derived slides inherit the base's `elements`; derived `elements` are drawn on top
 - `placeholders`/`notes`/`layout` are NOT inherited
@@ -80,13 +79,17 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
 
 **Width guide**: fullwidth px = `fontSize ÷ ptPerPx × char count`, halfwidth = half that.
   `ptPerPx` is in `deck.json` `slideSize.ptPerPx` (16:9 = 0.5 → ×2, 4:3 = 0.375 → ×2.67)
-- `autoWidth`: true → word_wrap disabled (width fits text)
+- `autoWidth`, `wrap`, and `\n`: wrapping and explicit breaks are in `slide-json-spec`'s
+  **Where a line breaks**
 - `line`: border color. Omit or `"none"` for no border
 - `lineWidth`: border thickness (pt, default 1)
 - `lineOpacity`: border opacity (default 1.0)
 - `margin*`: px (same 1920-wide canvas basis as other coordinates)
 - `verticalAlign`: `top`, `middle`, `bottom` (default: top for textbox)
-- **Line breaks**: `\n` creates a line break (internally split into paragraphs)
+
+**A flipped shape flips its text.** `flipV` on a shape flips what `text` draws, so a funnel
+built from trapezoids gets upside-down labels. Omit `text` on the flipped shape and put an
+upright centred `textbox` over it, inset slightly from the shape's box.
 
 **Bullets / numbered lists**:
 ```json
@@ -144,10 +147,12 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
 
 ## alt and decorative (any element)
 
+What owes an accessible name, and what counts as decorative, is in `verify` — it is the same
+in either deck format. The fields that carry it here:
+
 - `alt`: alt text — what a screen reader says for the element and what PowerPoint's
-  Accessibility Checker looks for. Give every image, icon, chart, table and video that carries
-  meaning a short sentence stating the message it shows.
-  On an image with a `label`, it describes the picture; the label stays its own text
+  Accessibility Checker looks for. On an image with a `label`, it describes the picture; the
+  label stays its own text
 - `decorative`: `true` for an element that is purely visual; screen
   readers skip it and the checker accepts it without alt text
 - On a `group`, set them on the children (a group is expanded into its children)
@@ -193,6 +198,7 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
 - `verticalAlign`: `top`, `middle`, `bottom` (default: middle for shape)
 - `rotation`: rotation angle (degrees, clockwise). Base orientation at 0° differs per shape: `arrow_right` points right, `triangle` points up — a right-pointing triangle is `"shape": "triangle", "rotation": 90`
 - `gradient.angle`: gradient angle, clockwise from right. 0°=left→right, 90°=top→bottom, 180°=right→left, 270°=bottom→top. Same convention as block_arc/pie shapes
+- `gradient.type`: `linear` (default, the one `angle` applies to) or a path gradient that ignores it — `circle` (radial), `rect`, `shape`. `fillToRect` places the first stop; each side is an inset from that edge in 1/1000 %, an omitted side is 0, and all four at 50000 centres it. `tileRect` takes the same keys. Optional `flip` (`x|y|xy`), `rotWithShape` (default true), `scaled: false` (keep a linear angle geometric). Sphere shading: `{"type": "circle", "fillToRect": {"l": 50000, "t": 50000, "r": 50000, "b": 50000}, "stops": [...]}`
 - `sendToBack`: render this element BEHIND template placeholders (title/subtitle). Elements normally stack in array order, all in front of placeholders — use this on full-bleed decorative shapes/images that must not cover the title. Works on any element type
 - `circle`: alias for oval. Squared using min(width, height)
 - `arrow_circular` / `arrow_circular_left` / `arrow_circular_left_right`: arc arrows for cycle diagrams
@@ -212,6 +218,12 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
 When a shape needs a label, put the label in the shape's own `text` (or
 `paragraphs` / `items`) property. **Do NOT** add a separate `textbox` element
 on top of the shape with the same bounding box.
+
+**The one exception** is a shape carrying a transform that would transform its text with it —
+`flipV` on a funnel's trapezoids being the case that comes up. There the shape's own `text`
+arrives upside down, so omit it and use the inset upright `textbox` described under **A
+flipped shape flips its text** above. Inset is what makes it legal: the warning below detects
+a textbox sharing the shape's bounding box, and this one deliberately does not.
 
 **Wrong** — two elements stacked at the same coordinates:
 ```json
@@ -251,10 +263,13 @@ is found, but you should not produce it in the first place.
   "adjustments": [0.5],
   "arrowStart": "arrow|triangle|stealth|oval|diamond|none",
   "arrowEnd": "arrow|triangle|stealth|oval|diamond|none",
+  "arrowStartWidth": "sm|med|lg", "arrowStartLength": "sm|med|lg",
+  "arrowEndWidth": "sm|med|lg", "arrowEndLength": "sm|med|lg",
   "lineGradient": {"angle": 0, "stops": [...]}
 }
 ```
 
+- `arrow*Width` / `arrow*Length`: arrowhead size relative to the line width, `med` when omitted. Worth setting on a thick line, where `med` reads as a blunt tip
 - `preset`: connector preset name (e.g. `bentConnector3`, `bentConnector4`, `bentConnector5`)
 - `adjustments`: elbow/curved connector waypoints (0–1 ratio array). Auto-selects bentConnector3/4/5 by count
 - `elbowStart`: first segment direction for elbow connectors. `"horizontal"` (default, H-V-H) or `"vertical"` (V-H-V)

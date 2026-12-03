@@ -1,7 +1,6 @@
 ---
-name: slide-json-spec
 description: "Slide JSON format core — deck folder, slides/*.json, comments and regions, notes, placeholders, coordinates, styled text, and the guide holding each element's fields"
-category: guide
+tags: [composer-pptx, translate]
 ---
 
 # JSON Schema Reference
@@ -77,36 +76,30 @@ built as usual.
 
 ## notes and elements
 
-A slide has two layers:
-- `notes` = **Content** (guide for what the presenter says; also serves as a spec for what goes on the slide)
-- `elements` = **Implementation** (builds coordinates and styles based on notes)
+A slide has two layers: `notes` is what the presenter says, `elements` is what is drawn. Both
+are optional to the build, and their order in the file has no meaning to it. Which to settle
+first is a way of working rather than a format rule, so it is not this guide's: `speaker-notes`
+carries one method and says you may disagree with it.
 
-Write `notes` before `elements`. You cannot build the implementation without knowing what the slide says.
+`notes` is a plain string: `{{attr:...}}` styling is stripped for the presenter, and a
+hyperlink keeps its text and its URL. Where the build puts it — inside the .pptx or beside
+the deck — is a `deck.json` field (`deck-json-spec`). **How to write it** is the
+`speaker-notes` guide: `read_guides(["speaker-notes"])`.
 
-### How to write notes
+## Where a line breaks
 
-Notes are speaker notes (presentation script). Write as words spoken to the audience:
-- Use conversational language that can actually be spoken aloud
-- Include questions and calls to the audience
-- Write as a script addressed to the audience, not as slide composition instructions
-- When slide content has references (official docs, blog posts, papers, etc.), list URLs at the end of notes after a `---` separator
+The build sets a run's language to `ja-JP` when the line contains CJK characters, because
+PowerPoint's East-Asian line breaking — kinsoku, trailing-punctuation compression — keys off
+the run language. So a Japanese line does not wrap mid-sentence and you do not arrange that
+yourself. What you decide is how much goes in a line and where your own breaks go.
 
-```
-❌ Meta-instruction: "Introduce the 6 main components of AgentCore.
-   Runtime, Gateway, Memory, Identity, Observability, Built-in Tools.
-   Emphasize that it's framework-agnostic and model-agnostic,
-   working with existing tools and frameworks as-is."
-
-✅ Presentation script: "Let's look inside AgentCore. There are six
-   major components. I'll name them one by one, but don't worry about
-   memorizing all of them. The key point is that none of these are
-   tied to a specific framework or model. You can plug them right
-   into the tools you're already using."
-
-✅ With references: "...You can plug them right into the tools you're already using.
-   ---
-   https://docs.aws.amazon.com/bedrock/latest/userguide/agentcore.html"
-```
+- `\n` in a text value is an explicit break. The automatic wrap can fall inside a word; a
+  long Latin word is never broken, so one in a narrow box leaves the line ends ragged.
+- A break you typed is tied to the font size and the box width it was typed for. Change
+  either and it lands somewhere else, so measure a slide you have broken by hand
+  (`measure_slides`) and read where the lines actually end.
+- `autoWidth: true` turns wrapping off entirely: the box grows instead. `wrap: "none"` does
+  the same for a textbox.
 
 ## Slide Layouts
 
@@ -167,9 +160,9 @@ Call `analyze_template(template, layout="<name>")` to see available indices and 
 - Coordinates and sizes are in pixels (px)
 - Canvas width is always 1920px. Height depends on the template's aspect ratio
   (check `deck.json` `slideSize` or `analyze_template(template)` `slide_size`)
-- Recommended drawing area: x=58–1862, y = title bottom + margin to H−130
-  (H = slide height from slideSize; for 16:9 H=1080 → y=173–950)
-- Bottom-most element: aim for `y + height ≥ 80% of slide height`
+- Drawing area the template leaves: x=58–1862, y = title bottom + margin to H−130
+  (H = slide height from slideSize; for 16:9 H=1080 → y=173–950). `grid` computes regions
+  inside it; how much of it a slide should fill is `design-rules`
 
 ### Coordinate quick reference (16:9 example, H=1080)
 
@@ -184,7 +177,8 @@ Call `analyze_template(template, layout="<name>")` to see available indices and 
 
 For other aspect ratios, y values scale with H (e.g. 4:3 H=1440: 100% y=1440).
 
-**Common sizes**: card width 400–600px, 2-column 900px each, 3-column 600px each, 4-column 450px each. Icon size is relative to context — see the `visual-forms` guide.
+Block sizes that fit those columns, and how full a slide should be, are preferences —
+`design-rules`. Icon size is relative to context — `visual-forms`.
 
 ## Styled Text
 
@@ -214,7 +208,11 @@ Each element type's fields are in a guide that `read_guides` returns:
   (`code_to_slide`), `chart`, `freeform`, `video`
 - `slide-json-effects` — shadow, glow, soft edge, reflection, bevel and 3D rotation on shapes,
   textboxes and images
-- `visual-forms` — when to draw a form, icon use and sizes, and the geometry of flow, cycle,
-  hub, hierarchy, matrix, timeline, progress and the other forms
 - `table`, `chart-bar` / `chart-line` / `chart-pie` / `chart-radar` / `chart-area`, `freeform` — the full references of those
   elements
+
+What to draw out of those elements is a separate question, and not every reader of this guide
+gets to decide it: `visual-forms` holds when a form is worth drawing, icon use and sizes, and
+the geometry of flow, cycle, hub, hierarchy, matrix, timeline, progress and the rest. A
+composer is handed it. A translator is not — a translation repairs the fields above and
+changes no visual treatment.

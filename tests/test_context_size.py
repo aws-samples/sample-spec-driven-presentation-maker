@@ -11,8 +11,11 @@ cs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cs)
 
 ORCH = cs.payload_id("start_presentation", {}, "static.workflow")
-SPEC_PPTX = cs.payload_id("start_composing", {"mode": "pptx"}, "static.slide_spec")
-SPEC_TRANSLATE = cs.payload_id("start_translation", {"language": "ja"}, "static.slide_spec")
+# No role's prompt holds a guide body any more (REQ-5.4), so the fixture's two extra payload
+# ids stand in for any other measured payload: what matters here is that identical texts share
+# one id and that a role's bundle sums its own items.
+SPEC_PPTX = cs.payload_id("start_composing", {"mode": "pptx"}, "listing")
+SPEC_TRANSLATE = cs.payload_id("start_translation", {"language": "ja"}, "listing")
 
 
 def _collected() -> dict:
@@ -127,3 +130,58 @@ def test_developer_files_are_reported_apart_with_not_measured():
     text = cs.markdown(report)
     assert "### Developer-facing" in text and "| `AGENTS.md` | 5 | 5 | n/a |" in text
     assert "### Not measured" in text and "Per-call tool results" in text
+
+
+def test_read_first_guides_reads_the_declaration_line():
+    guides = {"deck-json-spec", "storytelling-vocabulary", "verify", "table"}
+    doc = ('# Orchestrator\n\n**Read first: `read_guides(["deck-json-spec", "storytelling-vocabulary"])`.**\n\n'
+           'Later the `table` guide is merely mentioned, and `verify` too.\n')
+    assert cs.read_first_guides([doc], guides) == ["deck-json-spec", "storytelling-vocabulary"]
+    # A mention is not a declaration; named_guides is what covers those, in its own bundle.
+    assert cs.read_first_guides(["The `table` guide explains it."], guides) == []
+    # A declared name that is not a guide in this checkout is left out rather than invented.
+    assert cs.read_first_guides(['**Read first: `read_guides(["gone"])`.**'], guides) == []
+
+
+def test_the_start_bundle_carries_what_the_role_declares_mandatory():
+    """The measured session, not an optimistic one.
+
+    Every session of a role makes the `Read first` call, so leaving those guides out of the
+    start bundle understated a real session by 1,800-4,000 tokens — the orchestrator by 65%
+    of what the script reported. They now sit in the start bundle itself; the
+    "+ guides it names" bundle beside it adds only the further ones the text mentions.
+    """
+    files = {
+        "sdpm/references/workflows/orchestrator.md":
+            'orchestrator doc\n\n**Read first: `read_guides(["storytelling-vocabulary"])`.**\n\nAlso the `table` guide.',
+        "sdpm/references/guides/storytelling-vocabulary.md": "backbone",
+        "sdpm/references/guides/table.md": "t",
+    }
+    doc = files["sdpm/references/workflows/orchestrator.md"]
+    collected = _collected()
+    collected["payloads"]["items"][ORCH] = collected["agent"]["items"][ORCH] = doc
+    _, bundles = cs.assemble(files, collected)
+
+    for name in ("Local MCP / orchestrator", "Remote MCP / orchestrator", "Agent (AWS) / orchestrator"):
+        assert "sdpm/references/guides/storytelling-vocabulary.md" in bundles[name], name
+        assert "sdpm/references/guides/table.md" not in bundles[name], name
+    # Mandatory once, not twice, when the mention bundle adds the rest.
+    named = bundles["Local MCP / orchestrator + guides it names"]
+    assert named.count("sdpm/references/guides/storytelling-vocabulary.md") == 1
+    assert "sdpm/references/guides/table.md" in named
+    # A role with no declaration gains nothing.
+    assert not any(i.startswith("sdpm/references/guides/") for i in bundles["Local MCP / style"])
+
+
+def test_the_real_checkout_puts_each_declaration_in_its_own_start_bundle():
+    collected = {s: cs._run_collect(ROOT, s, str(ROOT)) for s in cs.SURFACES}
+    _, bundles = cs.assemble(cs.read_files(ROOT), collected)
+    workflows = ROOT / "sdpm" / "references" / "workflows"
+    guides = {p.stem for p in (ROOT / "sdpm" / "references" / "guides").glob("*.md")}
+    for role, doc in (("orchestrator", "orchestrator"), ("composer-pptx", "composer"),
+                      ("composer-html", "composer-html"), ("translate", "translate")):
+        declared = cs.read_first_guides([(workflows / f"{doc}.md").read_text(encoding="utf-8")], guides)
+        assert declared, doc
+        bundle = bundles[f"Local MCP / {role}"]
+        assert [f"sdpm/references/guides/{n}.md" for n in declared if
+                f"sdpm/references/guides/{n}.md" not in bundle] == [], role
