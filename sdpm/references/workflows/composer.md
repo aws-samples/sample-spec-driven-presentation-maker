@@ -54,9 +54,9 @@ those are not preferences, and no guide makes an invalid slide valid.
   for it: each line of `art_direction_toc.toc` is a line range of the file (1-based,
   inclusive) with its comments, and one `run_python` prints a range with `read_text`. With an
   empty `toc`, read the file in parts.
-- Show before you tell: realise each slide's `visual` as a drawn form — the forms of the
-  `visual-forms` guide (flow, cycle, hub, hierarchy, matrix, timeline, progress, icon +
-  label…) built from the style's components, icons from `search_assets`. Where the outline's
+- Show before you tell: realise each slide's `visual` as a drawn form, built from the style's
+  components, icons from `search_assets` — the forms whose geometry is worked out, and the four
+  rules any drawn form is judged against, are in `read_guides(["visual-forms"])`. Where the outline's
   `visual` is only text but the `body` has a structure (steps, parts, a centre and satellites,
   a trade-off), draw the structure and say so in your summary. A card or node that names a
   concept carries an icon, as the style's icon rule places it. A slide that is mostly

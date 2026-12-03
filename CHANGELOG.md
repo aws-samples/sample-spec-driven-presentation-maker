@@ -190,6 +190,21 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Changed
 
+- **No document keeps a list of visual forms to choose from** (#717). Three did, and they
+  disagreed: `workflows/orchestrator.md` mapped 8 content shapes to forms, `workflows/
+  composer.md` named 7 forms in a parenthesis, and `visual-forms` had a **Use for** column
+  over 15. So six forms — timeline, stack, funnel, brace, progress, isotype — were never
+  assigned to a slide, `matrix` was called `2×2` in one place and `matrix` in another, and a
+  composer read the table as a menu to pick from. Nothing enforced any of it, and nothing
+  outside the guide read the **Use for** column. The orchestrator still names a form per
+  slide, which is what keeps parallel composers from each choosing the obvious one, but it
+  now picks from the content's shape with the instruction to vary the form across the deck
+  and never repeat it on adjacent slides — and it is told the guide holds the forms whose
+  geometry is worked out, not the forms that are allowed. `visual-forms` says the same of
+  itself and keeps the craft that any chosen form is judged against: the four rules, the
+  node-count scale, connector routing, label clearance. The two counts that are limits
+  rather than descriptions moved into the geometry they constrain (flow 3–6 steps, hub 3–8
+  satellites).
 - **Breaking: `start_*` no longer returns `static.slide_spec` or `static.deck_spec`.** A
   successful `start_presentation`, `start_composing`, `start_style` or `start_translation`
   returns `listing` — every guide that role can see — and `static` keeps only `workflow`.

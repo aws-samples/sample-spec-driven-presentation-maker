@@ -1,5 +1,5 @@
 ---
-description: "Read when choosing or drawing a visual form, in either deck format — when to draw instead of write, icon use and sizing, the geometry of flow, cycle, hub, hierarchy, matrix, timeline, progress and other forms, and the four rules any drawn form is judged against"
+description: "Read when drawing a visual form, in either deck format — when to draw instead of write, icon use and sizing, worked-out geometry for flow, cycle, hub, hierarchy, matrix, timeline, progress and other forms, and the four rules any drawn form is judged against"
 tags: [composer, style]
 ---
 
@@ -25,29 +25,34 @@ behind them. Size is relative: beside a line of text, 1.5–2 × its
 line height; at the head of a card or node, 25–35 % of its shorter side; as a hero, large enough
 to own its area. Icons in a row share one size and one baseline.
 
-**Recipes** — N items in a region (`rx`, `ry`, `rw`, `rh`); rectangular node size
-`w × h`, circle diameter `s`, gap `g`. The geometry is the form's and holds in either deck
-format; the element and preset names in it are slide JSON's (`slide-json-elements` for the
-fields, `slide-json-effects` for the rest). An HTML deck builds the same geometry in HTML and
-SVG — see `slide-html-spec`.
+**Recipes** — the forms whose geometry is already worked out, not the forms you may draw.
+Reach for one when the content's shape does not already name itself, or to get the numbers
+right on a form you had in mind. A form that is not here is not refused: work its geometry out
+the same way, against the four rules below.
 
-| Form | Use for | Geometry |
-|---|---|---|
-| flow | 3–6 ordered steps | Nodes in one `grid` row. Connector per pair: `line` from `(x_i + w, cy)` to `(x_{i+1}, cy)`, `arrowEnd`. Chevron row instead: `chevron` shapes (first may be `pentagon`), `x_{i+1} = x_i + w − notch + g`. |
-| cycle | stages that repeat | Centre `(cx, cy)`, radius `r`; node `i` at `θ = −90° + 360°·i/N`: `x = cx + r·cosθ − s/2`, `y = cy + r·sinθ − s/2`. Clockwise connector: `arc` box `(cx−r, cy−r, 2r, 2r)`, `adjustments: [start, sweep]`, `arrowEnd`; shorten each sweep to clear the nodes. Or use a `block_arc` ring with markers at `ring_center_r`. |
-| hub | a centre and 3–8 satellites | Satellites on the cycle geometry. Spoke: `line` from `c + R_c·u` to `p − R_s·u`, `u` the unit vector centre → satellite. No arrows unless the direction is the point. |
-| hierarchy | parent → children, org, breakdown | One row per level from `grid`; `line` `connectorType: "elbow"`, `elbowStart: "vertical"` from the parent's bottom centre to each child's top centre. |
-| matrix | two criteria, 2×2 | Two `line` axes crossing at the region centre, `arrowEnd`; axis names at the ends; quadrant names in the corners; items as markers at `(rx + tx·rw, ry + (1 − ty)·rh)`. |
-| spectrum | one criterion, positions on it | One `line` with `arrowStart` + `arrowEnd`, pole labels at both ends, items as markers at `x = x0 + t·len`. |
-| timeline | dated events | Baseline `line`; `oval` markers on it; date on one side, label on the other; alternate sides when labels are long. |
-| stack | layers built on each other (architecture, maturity) | Full-width bands in one column from `grid`, bottom layer first in meaning; one icon + name at each band's left, what it adds on the right; the band the slide is about in the selected treatment. |
-| funnel / pyramid | narrowing stages, layers | Stacked trapezoids. Pyramid: narrow at the top, widths growing downward. Funnel: widths shrinking downward. Either way the labels stay upright — in slide JSON that needs care, see `slide-json-elements`. |
-| brace | several items → one conclusion | `right_brace` spanning the items' height; the conclusion beside it, centred on the brace. |
-| progress | a share or completion | Ring: `donut` track `adjustments: [t]` + `block_arc` `[270, "N%", t]` on the same box, figure centred. Bar: track `rectangle` + filled rectangle of width `w·p`. |
-| isotype | a count of things | One single-colour icon repeated on a grid; the counted share in the accent colour, the rest muted. |
-| before-after | a change of state | Two panels, the after panel in the style's `selected` treatment, an `arrow_right` (or connector) between them. |
-| icon + label rows | a list of concepts | One `grid` row per concept; icon beside its 1–4 word label. Keep one source, size, baseline and token-driven colour; size the visible glyph to 1.5–2 × label line height. |
-| big number | one figure carries the claim | The style's `metric` component: figure at metric scale, unit smaller, one comparator line. |
+N items in a region (`rx`, `ry`, `rw`, `rh`); rectangular node size `w × h`, circle diameter
+`s`, gap `g`. The geometry is the form's and holds in either deck format; the element and
+preset names in it are slide JSON's (`slide-json-elements` for the fields,
+`slide-json-effects` for the rest). An HTML deck builds the same geometry in HTML and SVG —
+see `slide-html-spec`.
+
+| Form | Geometry |
+|---|---|
+| flow | 3–6 steps. Nodes in one `grid` row. Connector per pair: `line` from `(x_i + w, cy)` to `(x_{i+1}, cy)`, `arrowEnd`. Chevron row instead: `chevron` shapes (first may be `pentagon`), `x_{i+1} = x_i + w − notch + g`. |
+| cycle | Centre `(cx, cy)`, radius `r`; node `i` at `θ = −90° + 360°·i/N`: `x = cx + r·cosθ − s/2`, `y = cy + r·sinθ − s/2`. Clockwise connector: `arc` box `(cx−r, cy−r, 2r, 2r)`, `adjustments: [start, sweep]`, `arrowEnd`; shorten each sweep to clear the nodes. Or use a `block_arc` ring with markers at `ring_center_r`. |
+| hub | 3–8 satellites. Satellites on the cycle geometry. Spoke: `line` from `c + R_c·u` to `p − R_s·u`, `u` the unit vector centre → satellite. No arrows unless the direction is the point. |
+| hierarchy | One row per level from `grid`; `line` `connectorType: "elbow"`, `elbowStart: "vertical"` from the parent's bottom centre to each child's top centre. |
+| matrix | Two `line` axes crossing at the region centre, `arrowEnd`; axis names at the ends; quadrant names in the corners; items as markers at `(rx + tx·rw, ry + (1 − ty)·rh)`. |
+| spectrum | One `line` with `arrowStart` + `arrowEnd`, pole labels at both ends, items as markers at `x = x0 + t·len`. |
+| timeline | Baseline `line`; `oval` markers on it; date on one side, label on the other; alternate sides when labels are long. |
+| stack | Full-width bands in one column from `grid`, bottom layer first in meaning; one icon + name at each band's left, what it adds on the right; the band the slide is about in the selected treatment. |
+| funnel / pyramid | Stacked trapezoids. Pyramid: narrow at the top, widths growing downward. Funnel: widths shrinking downward. Either way the labels stay upright — in slide JSON that needs care, see `slide-json-elements`. |
+| brace | `right_brace` spanning the items' height; the conclusion beside it, centred on the brace. |
+| progress | Ring: `donut` track `adjustments: [t]` + `block_arc` `[270, "N%", t]` on the same box, figure centred. Bar: track `rectangle` + filled rectangle of width `w·p`. |
+| isotype | One single-colour icon repeated on a grid; the counted share in the accent colour, the rest muted. |
+| before-after | Two panels, the after panel in the style's `selected` treatment, an `arrow_right` (or connector) between them. |
+| icon + label rows | One `grid` row per concept; icon beside its 1–4 word label. Keep one source, size, baseline and token-driven colour; size the visible glyph to 1.5–2 × label line height. |
+| big number | The style's `metric` component: figure at metric scale, unit smaller, one comparator line. |
 
 Quantities with more than one series or period are a chart, and exact values to compare across
 rows are a table. Which chart, and how to keep it readable, is `chart-choice`; a table's
