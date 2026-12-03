@@ -49,6 +49,10 @@ _RAW_XML_KEYS = {
     "_groupXml",
     "_shapeXml",
 }
+# Only a run's own text. An ``a:fld`` holds what PowerPoint last rendered for
+# a date or a slide number and recomputes it on open, so its ``a:t`` is not
+# text anyone wrote — the build leaves fields alone for the same reason.
+_RUN_RE = re.compile(r"<a:r(?:\s[^>]*)?>.*?</a:r>", re.DOTALL)
 _RUN_TEXT_RE = re.compile(r"(<a:t(?:\s[^>]*)?>)(.*?)(</a:t>)", re.DOTALL)
 _PARAGRAPH_RE = re.compile(r"<a:p[>\s].*?</a:p>", re.DOTALL)
 _SKIP_KEYS = {
@@ -95,8 +99,10 @@ def _is_translatable_string(value: str, skip_short: int) -> bool:
 
 
 def _run_texts(raw_xml: str) -> list[str]:
-    """The text of every run (``a:t``) in a raw DrawingML string, unescaped."""
-    return [unescape(m.group(2)) for m in _RUN_TEXT_RE.finditer(raw_xml)]
+    """The text of every run (``a:r`` / ``a:t``) in a raw DrawingML string, unescaped."""
+    return [unescape(t.group(2))
+            for run in _RUN_RE.finditer(raw_xml)
+            for t in _RUN_TEXT_RE.finditer(run.group(0))]
 
 
 def _split_paragraphs(raw_xml: str) -> list[str]:

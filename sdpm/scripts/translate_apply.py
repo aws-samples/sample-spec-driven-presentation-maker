@@ -52,6 +52,10 @@ _RAW_XML_KEYS = {
     "_groupXml",
     "_shapeXml",
 }
+# Only a run's own text. An ``a:fld`` holds what PowerPoint last rendered for
+# a date or a slide number and recomputes it on open, so its ``a:t`` is not
+# text anyone wrote — the build leaves fields alone for the same reason.
+_RUN_RE = re.compile(r"<a:r(?:\s[^>]*)?>.*?</a:r>", re.DOTALL)
 _RUN_TEXT_RE = re.compile(r"(<a:t(?:\s[^>]*)?>)(.*?)(</a:t>)", re.DOTALL)
 _SKIP_KEYS = {
     "layout",
@@ -96,7 +100,7 @@ def _translate_string(
 def _translate_raw_xml(
     raw_xml: str, dictionary: dict[str, str], counter: dict[str, int],
 ) -> str:
-    """Replace each run's text (``a:t``) in a raw DrawingML string."""
+    """Replace each run's text (``a:r`` / ``a:t``) in a raw DrawingML string."""
 
     def _replace(match: re.Match) -> str:
         open_tag, body, close_tag = match.group(1), match.group(2), match.group(3)
@@ -109,7 +113,7 @@ def _translate_raw_xml(
             open_tag = open_tag[:-1] + ' xml:space="preserve">'
         return open_tag + escape(replacement) + close_tag
 
-    return _RUN_TEXT_RE.sub(_replace, raw_xml)
+    return _RUN_RE.sub(lambda run: _RUN_TEXT_RE.sub(_replace, run.group(0)), raw_xml)
 
 
 def _apply(

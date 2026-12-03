@@ -100,8 +100,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `_groupXml` and `_shapeXml` and substitute into the string, leaving every other byte of
   the XML alone, and the build applies the spacing and run-language steps to it. A
   paragraph split across runs reaches the dictionary in pieces, which `translate_extract`
-  now names with its slide. A run already marked `zh-CN` or `ko-KR` keeps its language, and
-  a field's cached text is left to PowerPoint.
+  now names with its slide. A run already marked `zh-CN` or `ko-KR` keeps its language. A
+  field's cached text — a date, a slide number — is left to PowerPoint on every surface: it
+  is not offered for translation, not substituted, and not touched on build, because
+  PowerPoint recomputes it when the deck opens.
 - **Image paths resolve one way everywhere.** The image element, images inside imported
   groups and shapes, and video posters now all resolve their file through
   `resolve_image_path`, so they follow the same rules (relative to the deck directory, `~`

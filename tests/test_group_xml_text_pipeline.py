@@ -317,6 +317,57 @@ def test_apply_escapes_a_translation_that_would_break_the_xml(tmp_path):
     assert etree.fromstring(raw) is not None  # still parses
 
 
+def _field(text: str, kind: str = "datetime1") -> str:
+    return f'<a:p><a:fld id="{{B4D2}}" type="{kind}"><a:rPr lang="en-US"/><a:t>{text}</a:t></a:fld></a:p>'
+
+
+def test_a_fields_cached_text_is_not_offered_for_translation(tmp_path):
+    # The build leaves a field to PowerPoint, which recomputes it on open, so
+    # the scripts have to leave it alone too or the two sides disagree about
+    # what counts as text. Its cached value is not something anyone wrote.
+    src = tmp_path / "deck"
+    _deck_with_raw_group(
+        src,
+        _para(_run("Each cycle makes the graph smarter")),
+        _field("December 3, 2026"),
+        _field("7", kind="slidenum"),
+    )
+    out = tmp_path / "deck-ja"
+    result = _run_cli(_EXTRACT_CLI, str(src), "--target-lang", "ja", "--output-dir", str(out))
+    assert result.returncode == 0, result.stderr
+    dictionary = json.loads((out / "translate" / "translation_map.json").read_text(encoding="utf-8"))
+    assert "Each cycle makes the graph smarter" in dictionary
+    assert "December 3, 2026" not in dictionary
+    assert "7" not in dictionary
+
+
+def test_a_fields_cached_text_is_not_substituted(tmp_path):
+    src = tmp_path / "deck"
+    _deck_with_raw_group(src, _para(_run("Finance glossary")), _field("December 3, 2026"))
+    out = tmp_path / "deck-ja"
+    assert _run_cli(_EXTRACT_CLI, str(src), "--target-lang", "ja",
+                    "--output-dir", str(out)).returncode == 0
+    # Even with the field's text in the dictionary by hand, apply must skip it.
+    (out / "translate" / "translation_map.json").write_text(
+        json.dumps({"Finance glossary": "財務用語集", "December 3, 2026": "2026年12月3日"},
+                   ensure_ascii=False),
+        encoding="utf-8",
+    )
+    assert _run_cli(_APPLY_CLI, str(out)).returncode == 0
+    raw = _raw_group_of(out)
+    assert "<a:t>財務用語集</a:t>" in raw
+    assert "<a:t>December 3, 2026</a:t>" in raw
+    assert "2026年12月3日" not in raw
+
+
+def test_a_paragraph_holding_only_a_field_is_not_called_split(tmp_path):
+    src = tmp_path / "deck"
+    _deck_with_raw_group(src, _field("December 3, 2026"), _field("7", kind="slidenum"))
+    out = tmp_path / "deck-ja"
+    result = _run_cli(_EXTRACT_CLI, str(src), "--target-lang", "ja", "--output-dir", str(out))
+    assert "split across runs" not in result.stderr
+
+
 def test_extract_names_a_paragraph_it_can_only_offer_in_pieces(tmp_path):
     src = tmp_path / "deck"
     _deck_with_raw_group(src, _para(_run("Skills"), _run(" are data")))
@@ -359,6 +410,8 @@ def test_the_two_scripts_agree_on_what_they_walk():
     assert extract._RAW_XML_KEYS == apply_._RAW_XML_KEYS
     assert extract._RUN_TEXT_RE.pattern == apply_._RUN_TEXT_RE.pattern
     assert extract._RUN_TEXT_RE.flags == apply_._RUN_TEXT_RE.flags
+    assert extract._RUN_RE.pattern == apply_._RUN_RE.pattern
+    assert extract._RUN_RE.flags == apply_._RUN_RE.flags
     # The keys are raw-XML strings, so they must not also be walked as text.
     assert not (extract._RAW_XML_KEYS & extract._TRANSLATABLE_KEYS)
     assert not (extract._RAW_XML_KEYS & extract._SKIP_KEYS)
