@@ -18,6 +18,7 @@ The bridge still answers nothing but ``window.parent``.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 import time
@@ -48,13 +49,14 @@ LIGHT = {
 # What this host grows the frame to in fullscreen: taller than either view's content here.
 FULLSCREEN_HEIGHT = 700
 _CONTEXT_MARK = "__HOST_CONTEXT__"
+_SCHEME_MARK = "__HOST_SCHEME__"
 _VIEW_MARK = "__VIEW_HTML__"
 _FULLSCREEN_MARK = "__FULLSCREEN_HEIGHT__"
 
 _HOST_HTML = """<!DOCTYPE html>
-<html lang="en">
+<html lang="en" style="color-scheme:__HOST_SCHEME__">
 <head><meta charset="utf-8"><title>host</title>
-<style>html,body{margin:0;font:13px system-ui}iframe{display:block;width:100%;border:0}</style>
+<style>html,body{margin:0;font:13px system-ui}iframe{display:block;width:100%;border:0;background:transparent}</style>
 </head>
 <body>
 <iframe id="frame" height="320"></iframe>
@@ -100,6 +102,25 @@ _HOST_HTML = """<!DOCTYPE html>
     log("click " + (node.textContent || selector).trim());
     node.click();
     return true;
+  };
+  // What one of the view's own colour tokens resolves to, as a colour: a probe painted with
+  // it inside the view, so light-dark() and color-mix() come back resolved.
+  window.tokenColour = function (name) {
+    var doc = frame.contentDocument;
+    var probe = doc.createElement("div");
+    probe.style.background = "var(" + name + ")";
+    doc.body.appendChild(probe);
+    var colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  };
+
+  // Paint the page behind the frame, and say where to look through the view at it.
+  window.paintSurface = function (colour) {
+    document.documentElement.style.background = colour;
+    document.body.style.background = colour;
+    var box = frame.getBoundingClientRect();
+    return JSON.stringify([Math.round(box.left + 2), Math.round(box.top + 2)]);
   };
   window.frameHeight = function () { return frame.clientHeight; };
   window.contentHeight = function () { return frame.contentDocument.body.scrollHeight; };
@@ -180,6 +201,10 @@ class Host:
     def style(self, selector: str, prop: str) -> str:
         return self.eval(f"window.viewStyle({json.dumps(selector)},{json.dumps(prop)})")
 
+    def token(self, name: str) -> str:
+        """What one of the view's colour tokens (``--bg``, ``--fg``) resolves to."""
+        return self.eval(f"window.tokenColour({json.dumps(name)})")
+
     def value(self, selector: str) -> str:
         return self.eval(f"window.viewValue({json.dumps(selector)})")
 
@@ -191,6 +216,22 @@ class Host:
 
     def context(self, **patch) -> None:
         self.eval(f"window.hostContext({json.dumps(patch)});0")
+
+    def surface_pixel(self, colour: str = "rgb(1, 2, 3)") -> tuple[tuple[int, int, int], str]:
+        """Paint the page behind the frame ``colour``, then read the screen where the frame's
+        own padding is. A view that paints no document of its own lets that colour through, so
+        the pixel is what the reader actually sees — not what a stylesheet says."""
+        from io import BytesIO
+
+        from PIL import Image
+
+        x, y = json.loads(self.eval(f"window.paintSurface({json.dumps(colour)})"))
+        time.sleep(0.2)
+        shot = self._cdp.send("Page.captureScreenshot", {"format": "png"}, session=self._session)
+        image = Image.open(BytesIO(base64.b64decode(shot["data"]))).convert("RGB")
+        scale = image.width / self.eval("window.innerWidth")
+        pixel = image.getpixel((int(x * scale), int(y * scale)))
+        return pixel, colour
 
     def frame_height(self) -> int:
         return self.eval("window.frameHeight()")
@@ -221,7 +262,11 @@ def _script_literal(html: str) -> str:
 def mounted(view_html: str, root: Path, *, theme: str = "dark",
             variables: dict | None = None) -> Iterator[Host]:
     """Write this host page around ``view_html`` and hand back the host, once the view is up."""
+    # A host declares its own colour scheme, as Kiro Crew's dashboard and Claude both do.
+    # Without that, a frame whose scheme does not match its embedder's is given an opaque
+    # backdrop by the browser, and nothing of the host's surface reaches the view.
     page = (_HOST_HTML
+            .replace(_SCHEME_MARK, theme if theme in ("light", "dark") else "light dark")
             .replace(_CONTEXT_MARK, json.dumps(host_context(theme, variables)))
             .replace(_FULLSCREEN_MARK, str(FULLSCREEN_HEIGHT))
             .replace(_VIEW_MARK, _script_literal(view_html)))
