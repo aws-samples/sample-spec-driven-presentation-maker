@@ -103,9 +103,10 @@ def _dispatch_shape(shape, theme_colors=None, color_mapping=None, theme_styles=N
                 pass
         if not elem:
             elem = extract_shape_element(shape, theme_colors, color_mapping, theme_styles, builder_text_color=builder_text_color)
-    # A group the builder flattens has no shape of its own to carry alt /
-    # decorative; only its children's (read when they are dispatched) survive.
-    if elem and (elem.get("type") != "group" or "_groupXml" in elem):
+    # Every kind of shape, a group included, carries its own alt / decorative
+    # on its own cNvPr. The builder writes a group as a real p:grpSp, so a
+    # group's alt is rebuilt from here rather than dropped.
+    if elem:
         elem.update(read_element_metadata(shape._element))
     if elem and elem.get("type") in ("shape", "freeform"):
         image_fill, img_counter = _read_image_fill(shape, output_dir, slide_idx, img_counter)
@@ -190,6 +191,15 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
     # rotated groups, groups containing freeforms (recursively — vector
     # icon art nests them deep), and groups whose child coordinate space
     # is sub-pixel (px-rounded flattening collapses everything to 0x0).
+    #
+    # The last two only lose something when the group scales its children.
+    # A group written from slide JSON, or one merely moved in PowerPoint,
+    # keeps chExt equal to ext, so a child is read on the same terms as a
+    # top-level element — and keeping that group verbatim is itself a loss,
+    # because the builder then ignores `elements` and an edit to a child
+    # never reaches the rebuilt deck. The terms are not quite identical: a
+    # freeform inside a group loses `_pathLstXml` and its path is rebuilt
+    # from px commands rounded to 0.1 px, which does not show at slide scale.
     def _has_freeforms(g):
         for child in g.shapes:
             if child.shape_type == 6 and _has_freeforms(child):
@@ -211,8 +221,36 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
         except Exception:
             return False
 
-    has_freeforms = _has_freeforms(shape)
-    if rot is not None or has_freeforms or _subpixel_children(shape):
+    def _unscaled(g):
+        xf = g._element.find(f'{{{_NS["p"]}}}grpSpPr/{{{_NS["a"]}}}xfrm')
+        if xf is None:
+            return False
+        ext = xf.find(f'{{{_NS["a"]}}}ext')
+        che = xf.find(f'{{{_NS["a"]}}}chExt')
+        if ext is None or che is None:
+            return False
+        return (ext.get('cx'), ext.get('cy')) == (che.get('cx'), che.get('cy'))
+
+    def _group_carries_its_own(g):
+        """Whether the group node itself holds something no child can carry.
+
+        A flip or an effect belongs to the group, not to any one child, and
+        nothing reads it back — so taking such a group apart drops it. These
+        join rotation as reasons to keep the whole group verbatim, whatever
+        its child space is.
+        """
+        grp_sp_pr = g._element.find(f'{{{_NS["p"]}}}grpSpPr')
+        if grp_sp_pr is None:
+            return False
+        xf = grp_sp_pr.find(f'{{{_NS["a"]}}}xfrm')
+        if xf is not None and (xf.get('flipH') or xf.get('flipV')):
+            return True
+        return any(grp_sp_pr.find(f'{{{_NS["a"]}}}{tag}') is not None
+                   for tag in ('effectLst', 'effectDag', 'scene3d'))
+
+    scaled = not _unscaled(shape)
+    if rot is not None or _group_carries_its_own(shape) \
+            or (scaled and (_has_freeforms(shape) or _subpixel_children(shape))):
         try:
             from lxml import etree as _et
             elem["_groupXml"] = _et.tostring(shape._element, encoding='unicode')
