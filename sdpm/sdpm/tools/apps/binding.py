@@ -113,11 +113,14 @@ def _register_deck_viewer(mcp: Any, access: _deck.DeckAccess) -> None:
         """
         deck_id = _deck._deck_id(deck_id)
         await asyncio.to_thread(access.open, deck_id, False)
-        # The view is named on the result as well as on the tool. SEP-1865 allows either, and a
-        # host reads the result first. A declaration reaches a host once, when it lists the
-        # tools, so a host that has reconnected to this server since then — and a stateless one,
-        # which keeps nothing — has no declaration left to render from. This tool exists only to
-        # open the view, so without it the call does nothing at all.
+        # The view is named on the result as well as on the tool's declaration. SEP-1865 puts
+        # the association on the declaration only, so this is a hint outside the spec: a host
+        # that follows the spec ignores it, and Kiro Crew's gateway reads it (it looks at
+        # ``result._meta.ui.resourceUri`` before the declaration it harvested). It is here
+        # because a declaration reaches a host once, when it lists the tools: a host that has
+        # reconnected to this server since then holds none, and this tool does nothing but
+        # open the view, so the call is lost. ``_meta`` is where MCP puts what a peer may
+        # ignore, so a host without this behaviour is unaffected.
         return _text(
             f"The deck viewer shows {deck_id} to the user; their comments and edits arrive as their next message.",
             {"deck_id": deck_id, "tab": "slides"},
