@@ -1718,7 +1718,7 @@ class TestLineCap:
         result = pptx_to_json(src, tmp_path / "out")
         el = next(e for s in result["slides"] for e in s["elements"]
                   if e.get("shape") == "arc")
-        assert el.get("_lineCap") == "rnd"
+        assert el.get("lineCap") == "round"
 
         from sdpm.engine.builder import PPTXBuilder
         b = PPTXBuilder(str(_template()), fonts={"fullwidth": "Meiryo", "halfwidth": "Arial"}, default_text_color="#000000")

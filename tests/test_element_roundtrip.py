@@ -16,6 +16,7 @@ import pytest
 from lxml import etree
 from PIL import Image
 from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from sdpm.api import generate
 from sdpm.engine.builder.elements.shape import ShapeMixin
@@ -668,6 +669,97 @@ class TestLinePropertiesOrder:
         assert tags == [t for t in self._ORDER if t in tags]
         assert {"headEnd", "tailEnd"} <= set(tags)
 
+    def test_the_join_sits_between_the_dash_and_the_arrowheads(self, tmp_path):
+        (sp,) = _built_shapes(tmp_path, [_freeform(
+            line="#FFFFFF", lineJoin="round", dashStyle="sysDash",
+            headEnd="triangle", tailEnd="oval", path=CLOSED_PATH[:2])])
+        tags = _tags(sp._element.spPr.find(f"{_A}ln"))
+        assert tags == ["solidFill", "prstDash", "round", "headEnd", "tailEnd"], tags
+
+
+class TestLineCapAndJoin:
+    """A thick stroke ended in a square corner, so a pipe or a cable read as cut off.
+
+    ``lineCap`` was reachable only as ``_lineCap``, which an import filled in;
+    an authored element had no key for it. The join was written nowhere.
+    """
+
+    @pytest.mark.parametrize("elem_for,extra", [
+        (_shape, {}),
+        (_freeform, {"path": CLOSED_PATH}),
+        (_line, {}),
+    ], ids=["shape", "freeform", "line"])
+    def test_both_keys_reach_the_file_and_come_back(self, tmp_path, elem_for, extra):
+        elem = elem_for(line="#FFFFFF", lineWidth=12, lineCap="round", lineJoin="round",
+                        **extra)
+        (sp,) = _built_shapes(tmp_path / "xml", [elem])
+        ln = sp._element.spPr.find(f"{_A}ln")
+        assert ln.get("cap") == "rnd"          # OOXML spells round "rnd"
+        assert ln.find(f"{_A}round") is not None
+
+        out = _one(tmp_path, elem)
+        assert (out["lineCap"], out["lineJoin"]) == ("round", "round")
+
+    @pytest.mark.parametrize("elem_for,extra", [
+        (_shape, {}),
+        (_freeform, {"path": CLOSED_PATH}),
+        (_line, {}),
+    ], ids=["shape", "freeform", "line"])
+    def test_a_gradient_stroke_keeps_them_too(self, tmp_path, elem_for, extra):
+        """The gradient branch builds its own element, so it has to name them.
+
+        A shape forwarded only the width and the older ``_lineCap``, so an
+        authored ``lineCap`` / ``lineJoin`` never reached the stroke and it was
+        written ``cap="flat"`` — the arc of a donut came back square-ended.
+        """
+        elem = elem_for(lineGradient=GRADIENT, lineWidth=12, lineCap="round",
+                        lineJoin="round", **extra)
+        (sp,) = _built_shapes(tmp_path, [elem])
+        ln = sp._element.find(f".//{_A}ln")
+        assert ln.get("cap") == "rnd"
+        assert ln.find(f"{_A}round") is not None
+
+    @pytest.mark.parametrize("cap,written", [("flat", "flat"), ("round", "rnd"),
+                                             ("square", "sq")])
+    def test_each_cap_writes_its_ooxml_spelling(self, tmp_path, cap, written):
+        (sp,) = _built_shapes(tmp_path, [_shape(line="#FFFFFF", lineCap=cap)])
+        assert sp._element.spPr.find(f"{_A}ln").get("cap") == written
+
+    @pytest.mark.parametrize("join", ["round", "bevel", "miter"])
+    def test_each_join_writes_its_own_child(self, tmp_path, join):
+        (sp,) = _built_shapes(tmp_path, [_shape(line="#FFFFFF", lineJoin=join)])
+        assert sp._element.spPr.find(f"{_A}ln/{_A}{join}") is not None
+
+    def test_the_defaults_do_not_move(self, tmp_path):
+        """No existing deck changes: each family keeps what it wrote before.
+
+        A freeform was hard-capped ``flat``; a preset shape and a ``line`` wrote
+        no ``cap`` at all and took the OOXML default.
+        """
+        shapes = _built_shapes(tmp_path, [
+            _freeform(line="#FFFFFF", path=CLOSED_PATH),
+            _shape(line="#FFFFFF"),
+            _line(),
+        ])
+        caps = [s._element.spPr.find(f"{_A}ln").get("cap") for s in shapes]
+        assert caps == ["flat", None, None]
+        joins = [_tags(s._element.spPr.find(f"{_A}ln")) for s in shapes]
+        assert not any({"round", "bevel", "miter"} & set(t) for t in joins)
+
+    @pytest.mark.parametrize("props", [{"lineCap": "rounded"}, {"lineJoin": "sharp"}])
+    def test_a_value_outside_the_enumeration_is_ignored(self, tmp_path, capsys, props):
+        """PowerPoint repairs a file whose @cap is outside the enumeration."""
+        (sp,) = _built_shapes(tmp_path, [_shape(line="#FFFFFF", **props)])
+        ln = sp._element.spPr.find(f"{_A}ln")
+        assert ln.get("cap") is None
+        assert not {"round", "bevel", "miter"} & set(_tags(ln))
+        assert "ignored" in capsys.readouterr().err
+
+    def test_an_imported_internal_cap_still_resolves(self, tmp_path):
+        """``_lineCap`` is what an earlier import left behind, in OOXML spelling."""
+        (sp,) = _built_shapes(tmp_path, [_shape(line="#FFFFFF", _lineCap="rnd")])
+        assert sp._element.spPr.find(f"{_A}ln").get("cap") == "rnd"
+
 
 # ── textbox ──────────────────────────────────────────────────────────────
 
@@ -783,18 +875,224 @@ class TestTextboxBox:
         assert p.find(f"{_A}endParaRPr").get("sz") == "2000"
 
 
+def _texture(tmp_path: Path, name: str = "texture.png") -> str:
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    path = tmp_path / name
+    Image.new("RGB", (48, 48), "#3F7F3F").save(path)
+    return str(path)
+
+
+class TestImageFill:
+    """A picture as the surface of a shape, which keeps its own outline and text.
+
+    An ``image`` with a ``mask`` could not do this: it replaces the picture's
+    geometry with a preset and carries no line, text or effects of its own, and
+    a ``freeform``'s ``custGeom`` it cannot reach at all.
+    """
+
+    def test_a_preset_shape_keeps_its_line_and_text(self, tmp_path):
+        elem = _shape(imageFill={"src": _texture(tmp_path / "img")},
+                      line="#FFFFFF", lineWidth=3, text="roof")
+        (sp,) = _built_shapes(tmp_path / "xml", [elem])
+        tags = _tags(sp._element.spPr)
+        assert tags.index("blipFill") < tags.index("ln"), tags
+        assert "solidFill" not in tags  # the picture replaced the colour
+        assert sp.text_frame.text == "roof"
+        assert sp._element.spPr.find(f"{_A}blipFill/{_A}stretch") is not None
+
+    def test_a_freeform_reaches_a_picture_at_all(self, tmp_path):
+        elem = _freeform(path=CLOSED_PATH, line="#FFFFFF",
+                         imageFill={"src": _texture(tmp_path / "img"), "fit": "tile"})
+        (sp,) = _built_shapes(tmp_path / "xml", [elem])
+        sp_pr = sp._element.spPr
+        assert sp_pr.find(f"{_A}custGeom") is not None
+        assert sp_pr.find(f"{_A}blipFill/{_A}tile") is not None
+
+    @pytest.mark.parametrize("elem_for", [_shape, _freeform])
+    def test_it_comes_back_as_the_same_shape(self, tmp_path, elem_for):
+        extra = {"path": CLOSED_PATH} if elem_for is _freeform else {}
+        src = _texture(tmp_path / "img")
+        out = _one(tmp_path, elem_for(imageFill={"src": src, "fit": "tile"},
+                                      line="#FFFFFF", **extra))
+        # Not flattened into an image element, which is what used to happen.
+        assert out["type"] == ("freeform" if elem_for is _freeform else "shape")
+        assert out["imageFill"]["fit"] == "tile"
+        assert (tmp_path / "extracted" / out["imageFill"]["src"]).read_bytes() \
+            == Path(src).read_bytes()
+
+    def test_an_unresolvable_src_leaves_the_colour_fill(self, tmp_path, capsys):
+        (sp,) = _built_shapes(tmp_path, [_shape(fill="#123456",
+                                                imageFill={"src": "images/nope.png"})])
+        assert _tags(sp._element.spPr).count("solidFill") == 1
+        assert "imageFill" in capsys.readouterr().err
+
+    def test_an_svg_is_refused_rather_than_written(self, tmp_path, capsys):
+        # python-pptx has no SVG image part, and a fill has no size of its own
+        # to rasterise against the way _add_image does.
+        svg = tmp_path / "icon.svg"
+        svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>')
+        (sp,) = _built_shapes(tmp_path, [_shape(imageFill={"src": str(svg)})])
+        assert "blipFill" not in _tags(sp._element.spPr)
+        assert "SVG" in capsys.readouterr().err
+
+    def test_a_cropped_fill_still_comes_back_whole(self, tmp_path):
+        """As an ``image``, because ``imageFill`` has no field for the crop.
+
+        Reading it as an ``imageFill`` would drop the crop silently, so the
+        older path that keeps the picture is left in place for it.
+        """
+        src = _texture(tmp_path / "img")
+        (sp,) = _built_shapes(tmp_path / "xml", [_shape(imageFill={"src": src})])
+        blip_fill = sp._element.spPr.find(f"{_A}blipFill")
+        etree.SubElement(blip_fill, f"{_A}srcRect").set("l", "10000")
+        # Rebuild the file with the crop in it and read that back.
+        deck = _make_deck(tmp_path / "deck2", [_shape(imageFill={"src": src})])
+        out = tmp_path / "cropped.pptx"
+        generate(deck, output_path=out)
+        prs = Presentation(str(out))
+        target = prs.slides[0].shapes[0]._element.spPr.find(f"{_A}blipFill")
+        etree.SubElement(target, f"{_A}srcRect").set("l", "10000")
+        prs.save(out)
+        back = pptx_to_json(out, tmp_path / "ex2")["slides"][0]["elements"]
+        assert [e["type"] for e in back] == ["image"]
+
+
 # ── group / arch-group / rawShape ────────────────────────────────────────
 
+def _descendants(elements: list[dict]) -> list[dict]:
+    """Every element, groups walked into — a group's children are not top level."""
+    out = []
+    for elem in elements:
+        out.append(elem)
+        out += _descendants(elem.get("elements", []))
+    return out
+
+
 class TestGroup:
-    def test_children_are_flattened_onto_the_slide(self, tmp_path):
-        slide = _roundtrip(tmp_path, [{"type": "group", "elements": [
-            _textbox(text="inside"),
-            _shape(),
-            _line(),
-            {"type": "group", "elements": [_shape(shape="oval", fill="#00FF00")]},
+    _CHILDREN = [
+        {"type": "textbox", "text": "inside", "x": 120, "y": 400, "width": 400, "height": 60},
+        _shape(x=100, y=200, width=300, height=150),
+        _line(),
+        # A figure drawn out of parts is usually drawn out of freeforms, and
+        # the extractor keeps some groups of them verbatim — so a freeform
+        # belongs in the children every group test runs over.
+        _freeform(fill="#884400", path=CLOSED_PATH),
+        {"type": "group", "elements": [_shape(shape="oval", fill="#00FF00")]},
+    ]
+
+    def test_the_group_is_one_shape_carrying_its_children(self, tmp_path):
+        """A figure a reader can move as one object, which is the point of a group.
+
+        Flattening put every child on the slide's own shape tree, so a diagram
+        drawn out of 237 shapes arrived as 237 shapes: nudging it meant
+        selecting all of them, and dragging one part took it out of the drawing.
+        """
+        (group,) = _built_shapes(tmp_path, [{"type": "group", "elements": self._CHILDREN}])
+        assert group._element.tag == f"{_P}grpSp"
+        assert len(group.shapes) == 5
+        # The nested group is a group of its own, not flattened into this one.
+        assert sum(s.shape_type == MSO_SHAPE_TYPE.GROUP for s in group.shapes) == 1
+
+    def test_the_group_comes_back_as_a_group(self, tmp_path):
+        (back,) = _roundtrip(tmp_path, [{"type": "group", "elements": self._CHILDREN}])["elements"]
+        assert back["type"] == "group"
+        assert sorted(e["type"] for e in _descendants(back["elements"])) == [
+            "freeform", "group", "line", "shape", "shape", "textbox"]
+
+    def test_a_child_edited_after_import_lands_on_the_rebuild(self, tmp_path):
+        """Which is what an importable group is for.
+
+        A group kept as verbatim XML is rebuilt from that XML and its
+        ``elements`` are ignored, so an edit to a child silently disappears.
+        Flattening used to hide this: an authored group never reached the
+        checks that keep a group verbatim, because it was taken apart on the
+        way in. Now that it arrives as a group, those checks have to let an
+        unscaled group through — a child of one is read exactly as a
+        top-level element is.
+        """
+        (back,) = _roundtrip(tmp_path / "rt", [{"type": "group", "elements": self._CHILDREN}])["elements"]
+        assert "_groupXml" not in back
+        (edited,) = [e for e in back["elements"] if e["type"] == "freeform"]
+        edited["fill"] = "#ABCDEF"
+
+        (group,) = _built_shapes(tmp_path / "again", [back])
+        painted = {el.get("val") for el in group._element.iter(f"{_A}srgbClr")}
+        assert "ABCDEF" in painted
+
+    def test_a_thin_group_comes_back_editable(self, tmp_path):
+        """Two 4px bars: a child space under 10px no longer forces verbatim XML.
+
+        The sub-pixel check guards against a miniature child coordinate
+        system that px rounding collapses. An unscaled group has no child
+        coordinate system of its own, however small its box is.
+        """
+        bars = [_shape(x=100, y=100, width=300, height=4),
+                _shape(x=100, y=105, width=300, height=4, fill="#00FF00")]
+        (back,) = _roundtrip(tmp_path, [{"type": "group", "elements": bars}])["elements"]
+        assert "_groupXml" not in back
+        assert [(e["y"], e["height"]) for e in back["elements"]] == [(100, 4), (105, 4)]
+
+    @pytest.mark.parametrize("carry", ["flipH", "flipV", "effectLst"], ids=str)
+    def test_what_only_the_group_can_carry_keeps_it_verbatim(self, tmp_path, carry):
+        """A flip or an effect belongs to the group node, and nothing reads it back.
+
+        Such a group is unscaled, so the child-space checks let it through —
+        but taking it apart drops the flip or the shadow silently. Built with
+        python-pptx, because sdpm never writes a flipped group itself.
+        """
+        (built,) = _built_shapes(tmp_path / "out", [{"type": "group", "elements": [
+            _freeform(fill="#884400", path=CLOSED_PATH),
+            _shape(x=400, y=100, width=300, height=200)]}])
+        grp_sp_pr = built._element.find(f"{_P}grpSpPr")
+        if carry == "effectLst":
+            etree.SubElement(etree.SubElement(grp_sp_pr, f"{_A}effectLst"),
+                             f"{_A}outerShdw").set("blurRad", "50800")
+        else:
+            grp_sp_pr.find(f"{_A}xfrm").set(carry, "1")
+        src = tmp_path / "carried.pptx"
+        built.part.package.save(str(src))
+
+        (back,) = pptx_to_json(src, tmp_path / "x")["slides"][0]["elements"]
+        assert "_groupXml" in back
+        rebuilt = _built_shapes(tmp_path / "again", [back])
+        blob = etree.tostring(rebuilt[0]._element, encoding="unicode")
+        assert ("outerShdw" in blob) if carry == "effectLst" else (f'{carry}="1"' in blob)
+
+    def test_a_scaled_group_of_freeforms_is_still_kept_verbatim(self, tmp_path):
+        """The case the check exists for: PowerPoint icon art that scales its children.
+
+        Built with python-pptx rather than from slide JSON, because sdpm
+        itself never writes a group whose ``ext`` differs from its ``chExt``.
+        """
+        (built,) = _built_shapes(tmp_path / "out", [{"type": "group", "elements": [
+            _freeform(fill="#884400", path=CLOSED_PATH),
+            _shape(x=400, y=100, width=300, height=200)]}])
+        ext = built._element.find(f"{_P}grpSpPr/{_A}xfrm/{_A}ext")
+        ext.set("cx", str(int(ext.get("cx")) * 2))
+        built.part.package.save(str(tmp_path / "scaled.pptx"))
+
+        (back,) = pptx_to_json(tmp_path / "scaled.pptx", tmp_path / "x")["slides"][0]["elements"]
+        assert "_groupXml" in back
+
+    def test_the_group_box_is_the_children_bounding_box(self, tmp_path):
+        """``chOff`` / ``chExt`` mirror it, so a child keeps slide coordinates.
+
+        Measured against what the children themselves report rather than
+        against a px-to-EMU constant, so the deck's canvas scale is not
+        restated here.
+        """
+        (group,) = _built_shapes(tmp_path, [{"type": "group", "elements": [
+            _shape(x=100, y=200, width=300, height=150),
+            _shape(x=500, y=100, width=200, height=200),
         ]}])
-        kinds = sorted(e["type"] for e in slide["elements"])
-        assert kinds == ["line", "shape", "shape", "textbox"]
+        kids = list(group.shapes)
+        assert (group.left, group.top) == (min(k.left for k in kids), min(k.top for k in kids))
+        assert group.left + group.width == max(k.left + k.width for k in kids)
+        assert group.top + group.height == max(k.top + k.height for k in kids)
+
+        xfrm = group._element.find(f"{_P}grpSpPr/{_A}xfrm")
+        read = {child.tag.replace(_A, ""): dict(child.attrib) for child in xfrm}
+        assert read["off"] == read["chOff"] and read["ext"] == read["chExt"]
 
     def test_table_and_video_children_round_trip(self, tmp_path):
         deck = _make_deck(tmp_path, [{"type": "group", "elements": [
@@ -809,12 +1107,13 @@ class TestGroup:
         out = tmp_path / "out.pptx"
         generate(deck, output_path=out)
         slide = pptx_to_json(out, tmp_path / "extracted")["slides"][0]
+        inside = _descendants(slide["elements"])
 
-        (table,) = _of_type(slide, "table")
+        (table,) = [e for e in inside if e["type"] == "table"]
         assert (table["x"], table["y"], table["width"]) == (100, 100, 600)
         assert table["colWidths"] == [200, 400]
         assert [_plain_text(h["text"]) for h in table["headers"]] == ["A", "B"]
-        (video,) = _of_type(slide, "video")
+        (video,) = [e for e in inside if e["type"] == "video"]
         assert (video["x"], video["y"], video["width"], video["height"]) == (800, 100, 320, 180)
         assert (tmp_path / "extracted" / video["src"]).read_bytes() == b"FAKE_MP4"
 
@@ -823,13 +1122,22 @@ class TestGroup:
         tb = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_textbox(0, 0, 914400, 457200)
         tb.text_frame.text = "verbatim"
         xml = etree.tostring(tb._element, encoding="unicode")
-        shapes = _built_shapes(tmp_path, [{"type": "group", "elements": [
+        (group,) = _built_shapes(tmp_path, [{"type": "group", "elements": [
             {"type": "rawShape", "_shapeXml": xml}]}])
-        assert [s.text_frame.text for s in shapes] == ["verbatim"]
+        assert [s.text_frame.text for s in group.shapes] == ["verbatim"]
 
     def test_unknown_child_type_warns(self, tmp_path, capsys):
         assert _built_shapes(tmp_path, [{"type": "group", "elements": [{"type": "nope"}]}]) == []
         assert "unknown element type 'nope' inside group" in capsys.readouterr().err
+
+    def test_a_group_with_nothing_to_measure_is_not_wrapped(self, tmp_path, capsys):
+        """An empty group writes no shape at all, rather than a zero-sized one.
+
+        A ``p:grpSp`` whose box is 0x0 is a thing a reader can select and drag
+        and cannot see, so there is nothing to gain by writing it.
+        """
+        assert _built_shapes(tmp_path, [{"type": "group", "elements": []}]) == []
+        capsys.readouterr()
 
     def test_table_tracks_scale_with_the_group(self, tmp_path):
         # A group whose ext is twice its chExt: the table's columns and rows
