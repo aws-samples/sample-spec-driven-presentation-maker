@@ -194,7 +194,7 @@ in either deck format. The fields that carry it here:
 - `lineWidth`: border thickness (pt, default 1)
 - `flipH`/`flipV`: horizontal/vertical flip (default false)
 - `patternFill`: pattern fill `{"pattern": "dkDnDiag|ltHorz|ltVert|dkHorz|dkVert|smGrid|lgGrid|dnDiag|upDiag|...", "fgColor": "#...", "bgColor": "#..."}`
-- `textWarp`: text along a curve, `{"preset": "textArchUp", "adjustments": [0.5]}`; also on `textbox`. `preset` is an OOXML WordArt name (`textArchUp`, `textCircle`, `textWave1`, …); `adjustments` are fractions. The frame gets no autofit, and `measure` ignores the warp, so check the preview
+- `textWarp`: text along a curve, `{"preset": "textArchUp"}`; also on `textbox`. `preset` is an OOXML WordArt name (`textArchUp`, `textCircle`, `textWave1`, …). Start without `adjustments`: the value goes into the preset's own guide, and the unit is the preset's — a 0–1 fraction on `textWave*` and `textInflate`, an angle in 60000ths of a degree on the arch and circle presets, where `0.5` is half a degree and draws the text upside down along a collapsed arc. The frame gets no autofit, and `measure` ignores the warp, so check the preview
 - `adjustments`: adjustment handle values (corner radius for rounded_rectangle, etc.)
 - `verticalAlign`: `top`, `middle`, `bottom` (default: middle for shape)
 - `rotation`: rotation angle (degrees, clockwise). Base orientation at 0° differs per shape: `arrow_right` points right, `triangle` points up — a right-pointing triangle is `"shape": "triangle", "rotation": 90`

@@ -21,13 +21,14 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   stack only the owner of a deck gets the notes; a viewer never does, because notes are often the
   presenter's private script.
   The Presenter view that reads them is not part of this change.
-- **Text that follows a curve, `textWarp`** (#695). `{"preset": "textArchUp", "adjustments":
-  [0.5]}` on a `textbox` or a `shape` writes `bodyPr/a:prstTxWarp`, so a label can sit on a
-  ring and a caption can follow a sloped surface. Before this, warped text could only be
-  imported, not authored: such a shape was kept as verbatim XML and the builder wrote no warp.
-  Import now reads it back as the key, so it stays editable after a round trip. Two caveats: a
-  warped frame is pinned to no autofit, and `measure` ignores the warp, so check the preview.
-  Local mode and the AWS stack (SdpmRuntime).
+- **Text that follows a curve, `textWarp`** (#695). `{"preset": "textArchUp"}` on a `textbox`
+  or a `shape` writes `bodyPr/a:prstTxWarp`, so a label can sit on a ring and a caption can
+  follow a sloped surface. Before this, warped text could only be imported, not authored:
+  such a shape was kept as verbatim XML and the builder wrote no warp. Import now reads it
+  back as the key, so it stays editable after a round trip. Three caveats: a warped frame is
+  pinned to no autofit, `measure` ignores the warp, and an `adjustments` value goes into the
+  preset's own guide, whose unit is the preset's own — so start without it and check the
+  preview. Local mode and the AWS stack (SdpmRuntime).
 - **Inline colours are checked against the style's colour tokens** (part of #135, by
   @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
   `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of
