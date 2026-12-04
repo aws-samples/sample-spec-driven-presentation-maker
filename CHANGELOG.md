@@ -256,6 +256,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   only, so a freeform carrying `patternFill` came out with no fill at all — the key was
   accepted and silently dropped, and hatching a cross-section meant drawing the diagonals by
   hand. Local mode and the AWS stack (SdpmRuntime).
+- **A group that has been moved keeps the place of a child group kept verbatim.** A group
+  whose `off` differs from its `chOff` — what PowerPoint writes once the group has been
+  dragged — is taken apart on import, and every child's position is rewritten into slide
+  space. A child group kept as its own XML (one carrying a flip, an effect, a rotation, or a
+  scale with freeforms in it) was not: its `off` stayed in the parent's child space, so the
+  whole child landed `chOff − off` away. Measured on a dragged group holding a flipped group
+  of two freeforms: +952,500 EMU on both axes, about 100 px. Its offset is now rewritten with
+  the others, in EMU. A *scaled* group holding such a child is kept whole instead, because
+  re-basing that offset would also have to scale the child's interior, which is why its XML
+  was kept in the first place. Local mode and the AWS stack (SdpmRuntime).
 - **The element guide names the gradient and arrowhead keys the builder honours.** Path
   gradients (`circle` for a radial, `rect`, `shape`) with `fillToRect`, `tileRect`, `flip`,
   `rotWithShape` and `scaled`, and arrowhead sizes on a line, were read by the builder and
