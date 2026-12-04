@@ -203,12 +203,36 @@ class TestBraceInsideATag:
         "{{bold:{{#FF0000:x}}}}",                 # nesting is flattened first
         "{{bold:a{{#FF0000:b}}c}}",
         "{{link:https://example.com:text}}",
+        "{{14pt,link:https://example.com:text}}",
         '{{bold:a}} {"k": 1}',                    # the brace is outside the tag
         '{{font=Consolas:a {"k": 1\\} b}}',
         'a {"k": 1} b',                           # no tag at all
+        'f({ {{bold:x}} })',
+        # A value styled inside a snippet. The trailing } is the author's own,
+        # because the payload never opened one — this renders as written.
+        '{"k": {{bold:v}}}',
+        # A trailing backslash: the payload pattern lets `[^}]` take the `\`,
+        # so `\}}` here is a literal backslash and the tag's close.
+        '{{bold:C:\\}}',
+        '{{font=Consolas:C:\\Users\\}}',
+        '{{bold:x}}}}',                           # two literal braces after a tag
     ])
     def test_these_are_not_reported(self, text):
         assert not unescaped_brace_in_styled_text(text)
+
+    @pytest.mark.parametrize("text,rendered", [
+        ('{"k": {{bold:v}}}', '{"k": v}'),
+        ('{{bold:C:\\}}', 'C:\\'),
+        ('{{font=Consolas:C:\\Users\\}}', 'C:\\Users\\'),
+    ])
+    def test_the_quiet_cases_really_do_render_as_written(self, text, rendered):
+        """Why they must not be reported: following the advice would break them.
+
+        For the first one the advice gives ``{"k": {{bold:v\\}}}``, which pulls
+        the closing brace into the bold run — a correct slide made worse.
+        """
+        assert "".join(s["text"] for s in
+                       parse_styled_text(text, auto_spacing=False)) == rendered
 
     @pytest.mark.parametrize("text", [
         '{{bold:a{"k": 1}',                       # never closed

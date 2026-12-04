@@ -197,11 +197,7 @@ Block sizes that fit those columns, and how full a slide should be, are preferen
 > are normalized to the comma form with inner attributes taking priority —
 > but the comma form is the canonical syntax. Nesting `link` is not supported.
 >
-> A tag ends at the first `}}`, so a `}` inside one must be written `\}` —
-> `\\}` in a slide JSON file, where the backslash is escaped too. Without it
-> the tag closes at that brace, which leaves the brace unstyled or, with text
-> after it, prints `{{font=Consolas:` on the slide. `lint` calls this
-> `unescaped-brace-in-styled-text`. A `{` needs no escape.
+> A tag ends at the first `}}`: write a `}` inside one as `\}` (`\\}` in slide JSON).
 
 ## Elements
 

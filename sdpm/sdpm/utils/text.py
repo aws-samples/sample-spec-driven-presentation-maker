@@ -346,14 +346,17 @@ def _parse_non_link_styles(text, auto_spacing=True):
 
 #: The opening of a styled-text tag: ``{{``, its attributes, then ``:``.
 _TAG_OPEN_RE = re.compile(r'\{\{([^:}{]+):')
+#: A whole styled-text tag. ``_parse_non_link_raw`` matches with this, and so
+#: does ``unescaped_brace_in_styled_text``, so the check cannot read a payload
+#: differently from the parser that renders it.
+_STYLED_TAG_RE = re.compile(r'\{\{([^:}]+):((?:\\}|[^}])+)\}\}')
 
 
 def unescaped_brace_in_styled_text(text):
-    """Whether a styled-text tag holds a ``}`` the author did not write ``\\}``.
+    """Whether a styled-text tag is broken by a ``}`` not written ``\\}``.
 
-    A tag ends at the first ``}}`` (see the payload pattern in
-    ``_parse_non_link_raw``), so a bare ``}`` inside one breaks it in whichever
-    of two ways, and neither says anything at build time:
+    A tag ends at the first ``}}``, so a bare ``}`` inside one breaks it in
+    whichever of two ways, and neither says anything at build time:
 
     * with text after the brace, nothing matches, and ``{{font=X:`` goes onto
       the slide exactly as written;
@@ -362,38 +365,30 @@ def unescaped_brace_in_styled_text(text):
       ``a {"k": 1`` in the font and ``}`` in the default one.
 
     Both come up for the same reason: the author wanted to style a snippet
-    that contains a brace, and JSON is the usual one. Nesting is flattened
-    first, so the tolerated ``{{bold:{{#FF0000:x}}}}`` form is not reported.
+    that contains a brace, and JSON is the usual one.
+
+    A ``}`` after a tag that closed cleanly is only the author's own brace
+    when the payload opened one, so ``{"k": {{bold:v}}}`` — a value styled
+    inside a snippet, which renders exactly as written — is not reported.
+    Nesting is flattened first, so the tolerated ``{{bold:{{#FF0000:x}}}}``
+    form is not reported either.
     """
     if '{{' not in text:
         return False
     flat = _flatten_nested_styles(text)
-    for match in _TAG_OPEN_RE.finditer(flat):
-        rest = flat[match.end():]
-        # Walk the payload the way the parser's pattern does: an escaped \}
-        # is two characters of payload, the first bare }} closes the tag, and
-        # a lone } cannot close it, so the tag does not match at all.
-        index, closed_at = 0, -1
-        while index < len(rest):
-            if rest.startswith('\\}', index):
-                index += 2
-                continue
-            if rest.startswith('}}', index):
-                closed_at = index
-                break
-            if rest[index] == '}':
-                break
-            index += 1
-        if closed_at < 0:
+    for opening in _TAG_OPEN_RE.finditer(flat):
+        tag = _STYLED_TAG_RE.match(flat, opening.start())
+        if tag is None:
             return True
-        if rest[closed_at + 2:closed_at + 3] == '}':
+        payload = tag.group(2)
+        if flat.startswith('}', tag.end()) and payload.count('{') > payload.count('\\}'):
             return True
     return False
 
 
 def _parse_non_link_raw(text):
     """Parse non-link styled text into segments (text as written) and their spacing kinds."""
-    pattern = r'\{\{([^:}]+):((?:\\}|[^}])+)\}\}'
+    pattern = _STYLED_TAG_RE
     segments = []
     kinds = []
     last_end = 0

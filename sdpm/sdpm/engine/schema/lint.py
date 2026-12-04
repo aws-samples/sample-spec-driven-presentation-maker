@@ -15,7 +15,6 @@ _ALIGN_VALUES = {"left", "center", "right"}
 _VALIGN_VALUES = {"top", "middle", "bottom"}
 
 
-
 def lint(data: list | dict) -> list[dict]:
     """Lint slide JSON and return diagnostics.
 
