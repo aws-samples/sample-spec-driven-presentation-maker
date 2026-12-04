@@ -26,6 +26,37 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   (`{"region": "body", "_comment": "…", "x", "y", "w", "h"}`), leaving `_comment` free for the
   layout pass's note on what goes there. The Web UI label is the `region` value. Slides written
   with the older `{"_comment": "region: body", …}` form still work.
+- **The deck viewer and the style gallery paint in the host's theme, and offer the reader
+  Default / Dark / Light.** Both views read the palette the host sends
+  (`hostContext.styles.variables`, the spec's style-variable keys) and the theme beside it,
+  and follow a theme change under them; before this they declared a light fallback for every
+  colour and never read the host's, so a view sat white inside a dark dashboard. A host that
+  sends no palette, or none this view trusts, now falls back to a light/dark pair resolved
+  against the scheme in force rather than to the light half — so the OS decides when the host
+  says nothing. That is a change in behaviour for such a host: with the OS in dark mode the
+  view paints dark even where the host's own page is light, which is the spec's fallback
+  guidance, and the theme control is the reader's way out of it. The theme control in each view's header overrides all of that: Dark and Light
+  drop the host's colours (they belong to the host's theme) and paint the view's own, and the
+  reader's choice stands while the host changes its own theme. The choice lasts as long as the
+  view is mounted — a view frame has no origin, so there is nowhere to remember it.
+  A host colour is only used when it is a CSS custom-property name with a value that cannot
+  end the declaration, which keeps a `color-mix()` wash and refuses an injected `;}`.
+- **The views sit on the host's own ground, not on a bordered card.** They painted the
+  document with their own fallback colour and declared `prefersBorder: true`, which reads as
+  a box bolted into the conversation. Both views now paint the host's *primary* background —
+  the colour the host's own page uses — and declare `prefersBorder: false`, so the view meets
+  the conversation on the same ground and the host adds no frame of its own. (Leaving the
+  document unpainted was the first attempt, following Claude's guidance; measured in Kiro
+  Crew it shows the card its panel draws the frame as, so the view came out lighter than the
+  chat around it and lighter than the slide inside it.) The surfaces that need a colour of
+  their own (text fields, the slide stage) keep one, and an empty stage is outlined, because its fill is the host's
+  secondary surface and a host that draws the frame as a card uses that same colour for the
+  card; a stage holding a slide is not outlined, since the slide fills it. Alongside the palette they now take the host's font families (`--font-sans`,
+  `--font-mono`), corner radii (`--border-radius-sm/md/lg`), border width
+  (`--border-width-regular`) and safe-area insets, each with the value the view drew before
+  as its fallback, because a host sends these independently of the colours and of each other.
+  No font is fetched: the views still declare no CSP and request nothing over the network, so
+  a host font served from the host's own origin is not loaded and the local stack stands in.
 - **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
   (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
   written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS

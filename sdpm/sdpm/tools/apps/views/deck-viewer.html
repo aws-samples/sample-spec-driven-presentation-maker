@@ -5,21 +5,35 @@
 <meta name="color-scheme" content="light dark">
 <title>sdpm deck</title>
 <style>
-:root{--bg:var(--color-background-primary,#fff);--fg:var(--color-text-primary,#1d1d1f);--muted:var(--color-text-secondary,#666);--line:var(--color-border-primary,#ddd);--thumb:var(--color-background-secondary,#eee);--accent:#2f6fed;--human:#e8590c;--bad:#c92a2a;--good:#2b8a3e}
+:root{color-scheme:light dark;--bg:var(--color-background-primary,#fff);--fg:var(--color-text-primary,#1d1d1f);--muted:var(--color-text-secondary,#666);--line:var(--color-border-primary,#ddd);--thumb:var(--color-background-secondary,#eee);--accent:#2f6fed;--human:#e8590c;--bad:#c92a2a;--good:#2b8a3e}
+/* The host's palette arrives as the --color-* variables and wins over these fallbacks
+   (bridge.js sets them on the root element, unless the reader chose a theme). Each fallback
+   is a light/dark pair resolved against color-scheme: the OS by default, the host's theme
+   while it says one, or the reader's choice. An engine without light-dark() (before Chrome
+   123, Safari 17.5, Firefox 120) keeps the light fallbacks of the line above. */
+@supports (color:light-dark(#000,#fff)){
+:root{--bg:var(--color-background-primary,light-dark(#fff,#161b22));--fg:var(--color-text-primary,light-dark(#1d1d1f,#e6edf3));--muted:var(--color-text-secondary,light-dark(#666,#8b949e));--line:var(--color-border-primary,light-dark(#ddd,#30363d));--thumb:var(--color-background-secondary,light-dark(#eee,#21262d));--accent:light-dark(#2f6fed,#539bf5);--human:light-dark(#e8590c,#f0883e);--bad:light-dark(#c92a2a,#f85149);--good:light-dark(#2b8a3e,#56d364)}
+}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-#app{padding:12px}
+/* Painted with the host's PRIMARY background, the one the host's own page uses, so the view
+   sits on the same ground as the conversation. Leaving it unpainted shows whatever the host
+   puts behind the frame: Kiro Crew's panel draws the frame as a card, so the view came out
+   lighter than the chat around it and lighter than the slide inside it, which reads as a
+   raised box. Where the host sends no palette this is the view's own light/dark pair. */
+html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI",sans-serif)}
+/* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
+#app{padding:calc(12px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) calc(12px + var(--safe-bottom,0px)) calc(12px + var(--safe-left,0px))}
 header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 header .spacer{flex:1}
 #deck-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40%}
-button{font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+button,select{font:inherit;font-size:12px;padding:4px 10px;border-radius:var(--border-radius-md,6px);border:var(--border-width-regular,1px) solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button:disabled{opacity:.5;cursor:default}
 button[role="tab"][aria-selected="true"]{border-color:var(--accent);color:var(--accent);font-weight:600}
 [hidden]{display:none!important}
 #status{font-size:12px;color:var(--muted);margin-top:8px;min-height:18px}
-pre{white-space:pre-wrap;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;margin:0}
-#check{border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin-bottom:10px;font-size:12px}
+pre{white-space:pre-wrap;font:13px/1.6 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);margin:0}
+#check{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);padding:6px 10px;margin-bottom:10px;font-size:12px}
 #check[data-ok="true"]{border-color:var(--good)}
 #check[data-ok="false"]{border-color:var(--bad)}
 #check strong{font-size:14px}
@@ -27,12 +41,12 @@ pre{white-space:pre-wrap;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospa
 #check li.error{color:var(--bad)}
 .entry-section{font-weight:600;margin:12px 0 4px}
 .entry-prose{font-size:12px;color:var(--muted);margin:4px 0}
-.entry-slide{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-bottom:6px;cursor:pointer}
+.entry-slide{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);padding:6px 8px;margin-bottom:6px;cursor:pointer}
 .entry-slide:hover{border-color:var(--accent)}
-.slug{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
+.slug{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--muted)}
 .sub{font-size:12px;color:var(--muted)}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-textarea{width:100%;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px}
+textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--fg);background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);padding:6px}
 #slides{display:grid;grid-template-columns:minmax(180px,1fr) 3fr;gap:12px}
 #slide-list{display:flex;flex-direction:column;gap:4px;max-height:640px;overflow:auto}
 .slide-item{text-align:left;display:block;width:100%;padding:6px 8px}
@@ -41,7 +55,11 @@ textarea{width:100%;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;co
 .slide-item .state{font-size:11px;color:var(--muted)}
 #stage-bar{display:flex;gap:6px;align-items:center;margin-bottom:6px}
 #stage-title{font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#stage{position:relative;width:100%;aspect-ratio:16/9;background:var(--thumb);border-radius:6px;overflow:hidden;user-select:none;touch-action:none;cursor:crosshair}
+#stage{position:relative;width:100%;aspect-ratio:16/9;background:var(--thumb);border-radius:var(--border-radius-md,6px);overflow:hidden;user-select:none;touch-action:none;cursor:crosshair}
+/* An outline only while there is no slide to show: the stage's fill is the host's secondary
+   surface, which a host that draws the frame as a card paints the card with, so an empty
+   stage would have no edge at all. A slide fills the stage and needs no frame around it. */
+#stage:has(.none){border:var(--border-width-regular,1px) solid var(--line)}
 #stage img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 #stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;pointer-events:none;background:transparent}
 #stage .none{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:12px;text-align:center;padding:12px}
@@ -50,7 +68,7 @@ textarea{width:100%;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;co
 #comments{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 #comments label{display:flex;gap:6px;align-items:center;font-size:12px}
 #comments label b{color:var(--human)}
-#comments input{flex:1;font:inherit;font-size:13px;padding:3px 6px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:4px}
+#comments input{flex:1;font:inherit;font-size:13px;padding:3px 6px;color:var(--fg);background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-sm,4px)}
 .hint{font-size:12px;color:var(--muted)}
 </style>
 </head>
@@ -66,6 +84,11 @@ textarea{width:100%;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;co
     <span id="deck-name"></span>
     <button id="open-file" hidden>Open file</button>
     <button id="open-folder" hidden>Open folder</button>
+    <select id="theme" aria-label="Colour theme" title="Colour theme (default follows the host)">
+      <option value="default">Default</option>
+      <option value="dark">Dark</option>
+      <option value="light">Light</option>
+    </select>
     <button id="fullscreen" hidden>Full screen</button>
     <button id="refresh" disabled>Refresh</button>
   </header>
@@ -502,6 +525,14 @@ textarea{width:100%;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;co
   }
   $("#prev").onclick = function () { step(-1); };
   $("#next").onclick = function () { step(1); };
+
+  // --- theme -------------------------------------------------------------------------
+
+  // The host's palette, or the reader's own choice of one. It lasts as long as this view is
+  // mounted: a view frame has no origin, so there is nowhere to remember it.
+  var themeSelect = $("#theme");
+  themeSelect.value = bridge.theme();
+  themeSelect.onchange = function () { bridge.setTheme(themeSelect.value); };
 
   // --- full screen -------------------------------------------------------------------
 
