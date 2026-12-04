@@ -290,6 +290,21 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **A preview is laid out with the fonts the machine has, including the user's own.** Every
+  `soffice` call kept LibreOffice's throwaway user profile out of the real home by pointing
+  `HOME` at the output directory. fontconfig reads the user's fonts from
+  `$HOME/.local/share/fonts` and its cache from `$HOME/.cache/fontconfig`, so that hid every
+  font installed for the user — a brand typeface, a Japanese face — and the deck was laid out
+  in whatever Latin fallback remained. On a Japanese deck that falls back to about 0.6 em of
+  advance where a character has 1 em, so LibreOffice fitted 29 characters on a line that holds
+  17 and still wrote `font-family="Meiryo"` into the export: every viewer that has the font
+  then drew the line 1.66 times too wide for its text box, and the overflow disappeared under
+  the next shape. The same file exported with `HOME` left alone breaks at 17, as PowerPoint
+  does. The profile now goes in `-env:UserInstallation` on every platform, which is what the
+  Windows branch already did, in the preview backend, the runtime's preview render and its
+  LibreOffice warm-up — which now also primes the font cache the real exports read, instead of
+  one it throws away. A deck whose preview was made before this needs composing again to pick
+  up the correct line breaks. Local mode and the AWS stack (SdpmRuntime).
 - **Japanese text uses the font the deck asked for.** `fonts.fullwidth` reached the run as
   `<a:latin>` only, and PowerPoint resolves CJK glyphs through `<a:ea>`, which nothing wrote,
   so Japanese fell back to the template theme's East Asian font — empty in the bundled
