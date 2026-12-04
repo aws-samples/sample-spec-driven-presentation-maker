@@ -25,9 +25,8 @@ behind them. Size is relative: beside a line of text, 1.5–2 × its
 line height; at the head of a card or node, 25–35 % of its shorter side; as a hero, large enough
 to own its area. Icons in a row share one size and one baseline.
 
-**Recipes** — the forms whose geometry is already worked out, not the forms you may draw.
-Reach for one when the content's shape does not already name itself, or to get the numbers
-right on a form you had in mind. A form that is not here is not refused: work its geometry out
+**Recipes** — worked-out geometry for common forms. Use one when the content's shape does not
+already name itself, or to get the numbers right on a form you had in mind; draw any other form
 the same way, against the four rules below.
 
 N items in a region (`rx`, `ry`, `rw`, `rh`); rectangular node size `w × h`, circle diameter
