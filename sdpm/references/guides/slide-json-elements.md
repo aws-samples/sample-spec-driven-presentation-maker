@@ -195,6 +195,8 @@ in either deck format. The fields that carry it here:
 - `flipH`/`flipV`: horizontal/vertical flip (default false)
 - `patternFill`: pattern fill `{"pattern": "dkDnDiag|ltHorz|ltVert|dkHorz|dkVert|smGrid|lgGrid|dnDiag|upDiag|...", "fgColor": "#...", "bgColor": "#..."}`
 - `imageFill`: a picture as the surface — `{"src": "images/wall.png", "fit": "stretch|tile"}`, `stretch` by default. Use it to give a surface a material (a roof, water, a wall) while the shape keeps its own `line`, `text` and effects; an `image` element cannot, and a `freeform`'s path reaches a picture only this way. `src` resolves exactly like an `image`'s (`icons:`, `assets:`, or deck-relative), PNG/JPEG only, and it replaces `fill`
+- `lineCap`: `flat` (default) / `round` / `square` — how a stroke ends. A thick stroke ends square unless you say `round`, which is what makes a pipe, a cable or a trail read as one continuous object instead of cut off. Also on `freeform` and `line`
+- `lineJoin`: `round` / `bevel` / `miter` — how a corner turns. `round` for anything drawn to look continuous. Also on `freeform` and `line`
 - `adjustments`: adjustment handle values (corner radius for rounded_rectangle, etc.)
 - `verticalAlign`: `top`, `middle`, `bottom` (default: middle for shape)
 - `rotation`: rotation angle (degrees, clockwise). Base orientation at 0° differs per shape: `arrow_right` points right, `triangle` points up — a right-pointing triangle is `"shape": "triangle", "rotation": 90`

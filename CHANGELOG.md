@@ -44,6 +44,15 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   an `image` and lose its outline and text — a fill sdpm cannot author (a crop, an alpha, a
   duotone) still takes that older path, so nothing is read back shorn of what it carried.
   Local mode and the AWS stack (SdpmRuntime).
+- **`lineCap` and `lineJoin` on `shape`, `freeform` and `line`** (#694). A thick stroke always
+  ended in a square corner, so a pipe, a cable, a trail of steam or a rounded progress arc read
+  as cut off; the round cap and round join are what make them read as one continuous object,
+  and slide JSON had no way to ask. `lineCap` takes `flat` / `round` / `square` and `lineJoin`
+  takes `round` / `bevel` / `miter`, both written in schema order and read back by import.
+  Defaults are unchanged, so no existing deck moves: a freeform stays `flat`, and a preset
+  shape and a `line` still write no cap at all. A value outside either enumeration is ignored
+  with a warning rather than written, because PowerPoint repairs a file that carries one.
+  Local mode and the AWS stack (SdpmRuntime).
 - **Inline colours are checked against the style's colour tokens** (part of #135, by
   @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
   `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of
