@@ -73,6 +73,7 @@ BUNDLED = {
     "grid": ["composer", "style"],
     "hand-edit-sync": ["orchestrator", "management"],
     "html-deck": ["orchestrator"],
+    "illustration": ["composer-pptx"],
     "import-pptx": ["orchestrator", "translate", "management"],
     "slide-html-scripts": ["composer-html"],
     "slide-html-spec": ["composer-html"],

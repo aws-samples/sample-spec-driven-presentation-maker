@@ -183,7 +183,13 @@ class ShapeMixin:
         pattern_fill = elem.get("patternFill")
         if pattern_fill:
             self._apply_pattern_fill(shape, pattern_fill)
-        
+
+        # A picture is the last word on the surface, so `fill` stays the colour
+        # behind one that fails to resolve.
+        image_fill = elem.get("imageFill")
+        if image_fill:
+            self._apply_image_fill(slide, shape, image_fill)
+
         # Apply line color or gradient
         line_gradient = elem.get("lineGradient")
         line_color = elem.get("line")
@@ -193,7 +199,10 @@ class ShapeMixin:
             fwd = {"lineGradient": line_gradient}
             if elem.get("lineWidth") is not None:
                 fwd["lineWidth"] = line_width
-            for k in ("_lineWidthEmu", "_lineCap"):
+            # The gradient branch builds its own element to forward, so every
+            # key the stroke needs has to be named here. `lineCap` / `lineJoin`
+            # are the public ones; `_lineCap` is what an older import left.
+            for k in ("_lineWidthEmu", "_lineCap", "lineCap", "lineJoin"):
                 if elem.get(k) is not None:
                     fwd[k] = elem[k]
             self._apply_shape_formatting(shape, fwd)
@@ -211,11 +220,9 @@ class ShapeMixin:
             line_opacity = elem.get("lineOpacity")
             if line_opacity is not None and 0 <= line_opacity < 1:
                 self._set_line_opacity(shape, line_opacity)
-            if elem.get("_lineCap"):
-                from pptx.oxml.ns import qn as _qn_cap
-                ln_cap = shape._element.spPr.find(_qn_cap('a:ln'))
-                if ln_cap is not None:
-                    ln_cap.set('cap', elem["_lineCap"])
+            from pptx.oxml.ns import qn as _qn_cap
+            from sdpm.engine.builder.formatting import apply_line_cap_and_join
+            apply_line_cap_and_join(shape._element.spPr.find(_qn_cap('a:ln')), elem)
 
         # Apply dash style to shape line
         self._apply_dash_style(shape, elem)
@@ -399,6 +406,10 @@ class ShapeMixin:
                 he = _et.SubElement(ln, f'{{{ns_a}}}headEnd')
                 he.set('type', arrow_start)
         
+        if shape.has_text_frame:
+            from sdpm.engine.builder.formatting import apply_text_warp
+            apply_text_warp(shape.text_frame, elem)
+
         # Apply character spacing
         spc = elem.get("_spc")
         if spc is not None and shape.has_text_frame:
@@ -630,8 +641,8 @@ class ShapeMixin:
             except Exception as e:
                 print(f"Warning: Failed to apply freeform geometry: {e}", file=sys.stderr)
         
-        # Apply formatting (fill, line, gradient)
-        self._apply_shape_formatting(shape, elem)
+        # Apply formatting (fill, line, gradient, picture fill)
+        self._apply_shape_formatting(shape, elem, slide)
         
         # Apply dash style
         self._apply_dash_style(shape, elem)
@@ -714,7 +725,11 @@ class ShapeMixin:
             align_val = {"center": 2, "right": 3, "left": 1}.get(elem.get("align", "center"), 2)
             for p in tf.paragraphs:
                 p.alignment = align_val
-        
+
+        if shape.has_text_frame:
+            from sdpm.engine.builder.formatting import apply_text_warp
+            apply_text_warp(shape.text_frame, elem)
+
         # Apply visual effects
         apply_effects(shape._element, elem, self.EMU_PER_PX)
     
