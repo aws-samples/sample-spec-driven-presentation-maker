@@ -15,6 +15,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **Illustrations drawn from shapes in PPTX decks.** The orchestrator now knows shapes can
+  draw a picture of any thing, place or scene, and gives a slide an illustration as its
+  `visual` by naming the subject, the parts to label and how it is seen, not the arrangement
+  inside it. The new `illustration` guide (slide-JSON
+  composer) covers what shapes can draw and how a script builds the picture; the layout pass
+  gives such a slide one undivided region whose `_comment` carries the way of drawing the deck
+  shares. HTML decks draw with SVG and take no guide.
+- **Layout regions name themselves with a `region` key**
+  (`{"region": "body", "_comment": "…", "x", "y", "w", "h"}`), leaving `_comment` free for the
+  layout pass's note on what goes there. The Web UI label is the `region` value. Slides written
+  with the older `{"_comment": "region: body", …}` form still work.
 - **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
   (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
   written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS
