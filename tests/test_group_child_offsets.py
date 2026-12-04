@@ -73,6 +73,31 @@ def _nested(inner: str = "freeforms") -> list[dict]:
     }]
 
 
+def _nested3() -> list[dict]:
+    """An outer group, a middle group inside it, and the group kept verbatim below that.
+
+    Both groups above the verbatim one are taken apart, so the verbatim group's offset is
+    re-based twice: once when the middle group is read, once when the outer one is.
+    """
+    return [{
+        "type": "group",
+        "elements": [
+            {"type": "group", "elements": [
+                {"type": "group", "elements": [
+                    {"type": "freeform", "x": 200, "y": 200, "width": 60, "height": 60,
+                     "path": TRIANGLE, "fill": "#2266CC"},
+                    {"type": "freeform", "x": 280, "y": 200, "width": 60, "height": 60,
+                     "path": TRIANGLE, "fill": "#CC4466"},
+                ]},
+                {"type": "shape", "shape": "rectangle", "x": 200, "y": 300, "width": 120,
+                 "height": 40, "fill": "#1A7F45"},
+            ]},
+            {"type": "shape", "shape": "rectangle", "x": 200, "y": 380, "width": 120,
+             "height": 40, "fill": "#C98A0A"},
+        ],
+    }]
+
+
 def _positions(path: Path) -> dict[str, tuple[int, int]]:
     """Every leaf shape's absolute offset in EMU, keyed by its fill colour."""
     found: dict[str, tuple[int, int]] = {}
@@ -95,37 +120,68 @@ def _positions(path: Path) -> dict[str, tuple[int, int]]:
     return found
 
 
-def _move_outer_group(path: Path, *, off: int, ch_off: int, scale: float = 1.0) -> None:
-    """Separate the outer group's ``off`` from its ``chOff``, and flip its child group so
-    that child keeps its own XML. ``scale`` grows ``ext`` against ``chExt``."""
-    prs = Presentation(str(path))
-    outer = prs.slides[0].shapes._spTree.findall(f"{_P}grpSp")[0]
-    xfrm = outer.find(f"{_P}grpSpPr/{_A}xfrm")
-    xfrm.find(f"{_A}off").set("x", str(off))
-    xfrm.find(f"{_A}off").set("y", str(off))
-    xfrm.find(f"{_A}chOff").set("x", str(ch_off))
-    xfrm.find(f"{_A}chOff").set("y", str(ch_off))
+def _separate(grp, off: int, ch_off: int, scale: float = 1.0) -> None:
+    """Separate this group's ``off`` from its ``chOff`` — what PowerPoint writes once the
+    group has been dragged. ``scale`` grows ``ext`` against ``chExt``."""
+    xfrm = grp.find(f"{_P}grpSpPr/{_A}xfrm")
+    for tag, value in (("off", off), ("chOff", ch_off)):
+        node = xfrm.find(f"{_A}{tag}")
+        node.set("x", str(value))
+        node.set("y", str(value))
     ext, ch_ext = xfrm.find(f"{_A}ext"), xfrm.find(f"{_A}chExt")
     ch_ext.set("cx", ext.get("cx"))
     ch_ext.set("cy", ext.get("cy"))
     if scale != 1.0:
         ext.set("cx", str(round(int(ext.get("cx")) * scale)))
         ext.set("cy", str(round(int(ext.get("cy")) * scale)))
-    outer.findall(f"{_P}grpSpPr")[0]  # keep the lookup explicit
+
+
+def _move_outer_group(path: Path, *, off: int, ch_off: int, scale: float = 1.0) -> None:
+    """Move the outer group, and flip its child group so that child keeps its own XML."""
+    prs = Presentation(str(path))
+    outer = prs.slides[0].shapes._spTree.findall(f"{_P}grpSp")[0]
+    _separate(outer, off, ch_off, scale)
     inner = outer.findall(f"{_P}grpSp")[0]
     inner.find(f"{_P}grpSpPr/{_A}xfrm").set("flipH", "1")
     prs.save(str(path))
+
+
+def _move_nested_groups(path: Path, *, off: int, ch_off: int,
+                        middle: tuple[int, int] | None = None) -> None:
+    """Move the outer group, optionally the middle one as well, and flip the group below both
+    so that it keeps its own XML."""
+    prs = Presentation(str(path))
+    outer = prs.slides[0].shapes._spTree.findall(f"{_P}grpSp")[0]
+    _separate(outer, off, ch_off)
+    middle_grp = outer.findall(f"{_P}grpSp")[0]
+    if middle is not None:
+        _separate(middle_grp, *middle)
+    leaf = middle_grp.findall(f"{_P}grpSp")[0]
+    leaf.find(f"{_P}grpSpPr/{_A}xfrm").set("flipH", "1")
+    prs.save(str(path))
+
+
+def _rebuilt(out: Path, tmp_path: Path) -> tuple[list[dict], dict, dict]:
+    """The JSON read back from ``out``, and the leaf positions before and after a rebuild."""
+    before = _positions(out)
+    back = pptx_to_json(out, tmp_path / "ex")["slides"][0]["elements"]
+    again = tmp_path / "again.pptx"
+    generate(_deck(tmp_path / "again", back), output_path=again)
+    return back, before, _positions(again)
 
 
 def _roundtrip(tmp_path: Path, inner: str = "freeforms", **move) -> tuple[list[dict], dict, dict]:
     out = tmp_path / "out.pptx"
     generate(_deck(tmp_path, _nested(inner)), output_path=out)
     _move_outer_group(out, **move)
-    before = _positions(out)
-    back = pptx_to_json(out, tmp_path / "ex")["slides"][0]["elements"]
-    again = tmp_path / "again.pptx"
-    generate(_deck(tmp_path / "again", back), output_path=again)
-    return back, before, _positions(again)
+    return _rebuilt(out, tmp_path)
+
+
+def _roundtrip3(tmp_path: Path, **move) -> tuple[list[dict], dict, dict]:
+    out = tmp_path / "out.pptx"
+    generate(_deck(tmp_path, _nested3()), output_path=out)
+    _move_nested_groups(out, **move)
+    return _rebuilt(out, tmp_path)
 
 
 def test_a_moved_group_keeps_its_verbatim_child_where_it_was(tmp_path: Path) -> None:
@@ -137,6 +193,31 @@ def test_a_moved_group_keeps_its_verbatim_child_where_it_was(tmp_path: Path) -> 
 
 def test_a_moved_group_with_no_offset_difference_is_unaffected(tmp_path: Path) -> None:
     _, before, after = _roundtrip(tmp_path, off=952500, ch_off=952500)
+    assert after == before
+
+
+@pytest.mark.parametrize("middle", [None, (1905000, 1428750)],
+                         ids=["middle left alone", "middle moved too"])
+def test_a_moved_group_keeps_a_verbatim_group_two_levels_down(tmp_path: Path, middle) -> None:
+    """The group kept verbatim sits two levels down, so its offset is re-based twice.
+
+    Both groups above it are taken apart: the middle one when it is read on its own, the
+    outer one when its children are mapped into slide space. The assertions below pin that,
+    because a kept-whole ancestor would make the positions match for the wrong reason.
+    """
+    back, before, after = _roundtrip3(tmp_path, off=952500, ch_off=1905000, middle=middle)
+    assert [e["type"] for e in back] == ["group"]
+    assert not back[0].get("_groupXml"), "the outer group should be taken apart"
+    middle_el = back[0]["elements"][0]
+    assert not middle_el.get("_groupXml"), "the middle group should be taken apart"
+    assert middle_el["elements"][0].get("_groupXml"), "the flipped group keeps its own XML"
+    assert after == before, "the group two levels down moved by chOff - off"
+
+
+def test_a_group_moved_below_a_plain_one_keeps_its_verbatim_child(tmp_path: Path) -> None:
+    """Only the middle group is moved, so the outer one changes nothing on the way down."""
+    _, before, after = _roundtrip3(tmp_path, off=952500, ch_off=952500,
+                                   middle=(1905000, 1428750))
     assert after == before
 
 

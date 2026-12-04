@@ -35,8 +35,13 @@ def _shape_needs_raw_passthrough(shape):
     return False
 
 
-def _rebased_group_xml(group_xml, abs_x, abs_y):
-    """``group_xml`` with its own ``grpSpPr/xfrm/off`` moved to ``(abs_x, abs_y)`` EMU.
+def _rebased_group_xml(group_xml, off_x, off_y, ch_off_x, ch_off_y, scale_x, scale_y):
+    """``group_xml`` with its own ``grpSpPr/xfrm/off`` taken out of the space it was written in.
+
+    A group kept verbatim carries its ``off`` in the child coordinate space of the group that
+    holds it. Once that group is taken apart, the offset has to become the one its siblings
+    just got — ``off + (own off - chOff) * scale`` — or the whole group lands ``chOff - off``
+    away. Read and written in EMU, where the value is still exact.
 
     Only the group's position changes: ``chOff`` and both extents stay, so the shapes inside
     keep their coordinates and the whole group moves, which is what a group's ``off`` means.
@@ -47,8 +52,9 @@ def _rebased_group_xml(group_xml, abs_x, abs_y):
         off = el.find(f'{{{_NS["p"]}}}grpSpPr/{{{_NS["a"]}}}xfrm/{{{_NS["a"]}}}off')
         if off is None:
             return group_xml
-        off.set('x', str(abs_x))
-        off.set('y', str(abs_y))
+        own_x, own_y = int(off.get('x')), int(off.get('y'))
+        off.set('x', str(round(off_x + (own_x - ch_off_x) * scale_x)))
+        off.set('y', str(round(off_y + (own_y - ch_off_y) * scale_y)))
         return _et.tostring(el, encoding='unicode')
     except Exception:
         return group_xml
@@ -404,13 +410,12 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
                         sub_elem["x"] = round(abs_x / emu_per_px)
                         sub_elem["y"] = round(abs_y / emu_per_px)
                         # A child group kept verbatim carries its own ``off``, in THIS
-                        # group's child space. The builder injects that XML as it is, so the
-                        # offset has to be the slide-space one the children above just got —
-                        # otherwise the whole child group lands ``chOff - off`` away. Written
-                        # in EMU, where the value is still exact.
+                        # group's child space, and the builder injects that XML as it is. So
+                        # the offset is re-based along with the x/y above.
                         if sub_elem.get("_groupXml"):
                             sub_elem["_groupXml"] = _rebased_group_xml(
-                                sub_elem["_groupXml"], round(abs_x), round(abs_y))
+                                sub_elem["_groupXml"], group_off_x, group_off_y,
+                                ch_off_x, ch_off_y, scale_x, scale_y)
                         sub_elem["width"] = round(sub_shape.width * scale_x / emu_per_px)
                         sub_elem["height"] = round(sub_shape.height * scale_y / emu_per_px)
                         _scale_table_tracks(sub_elem, scale_x, scale_y)
@@ -442,6 +447,12 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
                                         new_y = goy + (old_y - gcy) * sy
                                         el["x"] = round(new_x / emu_per_px)
                                         el["y"] = round(new_y / emu_per_px)
+                                        # Same re-basing as above, one or more levels down:
+                                        # a group kept verbatim is moved by its own ``off``,
+                                        # not by the x/y just written.
+                                        if el.get("_groupXml"):
+                                            el["_groupXml"] = _rebased_group_xml(
+                                                el["_groupXml"], gox, goy, gcx, gcy, sx, sy)
                                         if el.get("type") == "freeform":
                                             el["_xEmu"] = round(new_x)
                                             el["_yEmu"] = round(new_y)
