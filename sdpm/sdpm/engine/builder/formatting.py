@@ -26,6 +26,104 @@ _LN_ORDER = [
 ]
 
 
+#: The eight ``ST_TextShapeType`` presets whose geometry defines two
+#: adjustment handles, named ``adj1`` and ``adj2``.
+_TWO_HANDLE_WARPS = frozenset({
+    'textArchUpPour', 'textArchDownPour', 'textCirclePour', 'textButtonPour',
+    'textWave1', 'textWave2', 'textWave4', 'textDoubleWave1',
+})
+#: Every ``ST_TextShapeType`` value. The enumeration is closed and short, so a
+#: name outside it is caught here rather than written: PowerPoint offers to
+#: repair a file carrying one. The remaining presets define a single handle
+#: named ``adj``; ``textNoShape`` defines none.
+TEXT_WARPS = _TWO_HANDLE_WARPS | frozenset({
+    'textNoShape', 'textPlain', 'textStop', 'textTriangle', 'textTriangleInverted',
+    'textChevron', 'textChevronInverted', 'textRingInside', 'textRingOutside',
+    'textArchUp', 'textArchDown', 'textCircle', 'textButton', 'textCurveUp',
+    'textCurveDown', 'textCanUp', 'textCanDown', 'textInflate', 'textDeflate',
+    'textInflateBottom', 'textDeflateBottom', 'textInflateTop', 'textDeflateTop',
+    'textDeflateInflate', 'textDeflateInflateDeflate', 'textFadeRight',
+    'textFadeLeft', 'textFadeUp', 'textFadeDown', 'textSlantUp', 'textSlantDown',
+    'textCascadeUp', 'textCascadeDown',
+})
+
+
+def warp_guide_names(preset: str) -> tuple[str, ...]:
+    """The ``a:gd`` names *preset*'s own geometry defines, in order.
+
+    A guide the preset does not define is ignored by the renderer, so the warp
+    draws at its default and the adjustment is lost without a word. The names
+    are fixed per preset, not by how many values an author happens to give.
+    """
+    if preset == 'textNoShape':
+        return ()
+    return ('adj1', 'adj2') if preset in _TWO_HANDLE_WARPS else ('adj',)
+
+
+def apply_text_warp(text_frame, elem) -> bool:
+    """Write ``bodyPr/a:prstTxWarp`` from *elem*'s ``textWarp``. True when written.
+
+    ``preset`` is an OOXML ``ST_TextShapeType`` name, checked against the
+    enumeration. Each ``adjustments`` value is written as ``value * 100000``
+    into one of the guides the preset itself defines, in that guide's own unit
+    — a percentage for some, an angle in 60000ths of a degree for the arch and
+    circle ones, so the scale of a usable value differs per preset.
+
+    ``a:prstTxWarp`` is the FIRST child of ``CT_TextBodyProperties``, before the
+    autofit choice, so it is inserted at the front rather than appended.
+
+    A warp and autofit fight each other — PowerPoint re-flows the text and then
+    warps the result — so a warped frame is pinned to ``a:noAutofit``. The
+    extents are then the author's, which is also what keeps the file from
+    moving when PowerPoint reopens it.
+    """
+    from lxml import etree
+    from pptx.oxml.ns import qn
+
+    warp = elem.get("textWarp")
+    if not warp or text_frame is None:
+        return False
+    preset = warp.get("preset") if isinstance(warp, dict) else warp
+    if not preset:
+        print("Warning: textWarp without preset ignored", file=sys.stderr)
+        return False
+    if preset not in TEXT_WARPS:
+        print(f"Warning: textWarp preset {preset!r} is not an OOXML warp name — ignored",
+              file=sys.stderr)
+        return False
+
+    body_pr = text_frame._txBody.find(qn('a:bodyPr'))
+    if body_pr is None:
+        return False
+    for existing in body_pr.findall(qn('a:prstTxWarp')):
+        body_pr.remove(existing)
+    for tag in ('a:spAutoFit', 'a:normAutofit', 'a:noAutofit'):
+        for existing in body_pr.findall(qn(tag)):
+            body_pr.remove(existing)
+
+    prst = etree.Element(qn('a:prstTxWarp'))
+    prst.set('prst', preset)
+    av_lst = etree.SubElement(prst, qn('a:avLst'))
+    adjustments = (warp.get("adjustments") if isinstance(warp, dict) else None) or []
+    names = warp_guide_names(preset)
+    if len(adjustments) > len(names):
+        print(f"Warning: textWarp {preset!r} has {len(names)} adjustment(s), "
+              f"{len(adjustments)} given — the extra one(s) ignored", file=sys.stderr)
+    for name, value in zip(names, adjustments):
+        try:
+            scaled = int(round(float(value) * 100000))
+        except (TypeError, ValueError):
+            print(f"Warning: textWarp adjustment {value!r} is not a number — ignored",
+                  file=sys.stderr)
+            continue
+        gd = etree.SubElement(av_lst, qn('a:gd'))
+        gd.set('name', name)
+        gd.set('fmla', f'val {scaled}')
+    body_pr.insert(0, prst)
+    body_pr.append(etree.Element(qn('a:noAutofit')))
+    return True
+
+
 #: ``lineCap`` values and the ``a:ln/@cap`` each one writes. OOXML spells the
 #: square cap ``sq`` and the round one ``rnd``; ``flat`` is both names.
 LINE_CAPS = {"flat": "flat", "round": "rnd", "square": "sq"}

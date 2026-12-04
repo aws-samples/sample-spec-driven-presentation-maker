@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 
+from sdpm.engine.builder.formatting import TEXT_WARPS
 from sdpm.engine.schema.chart import chart_edit_ignored
 from sdpm.engine.schema.regions import is_comment_element
 
@@ -127,6 +128,13 @@ def _lint_common(si: int, ei: int, elem: dict) -> list[dict]:
     if va is not None and va not in _VALIGN_VALUES:
         results.append(_diag(si, ei, "invalid-verticalAlign",
                              f"verticalAlign '{va}' is not valid. Allowed: {sorted(_VALIGN_VALUES)}"))
+    # textWarp preset — a name outside the enumeration makes PowerPoint offer
+    # to repair the file, so it is worth saying before the deck is built.
+    warp = elem.get("textWarp")
+    preset = warp.get("preset") if isinstance(warp, dict) else warp
+    if isinstance(preset, str) and preset not in TEXT_WARPS:
+        results.append(_diag(si, ei, "invalid-textWarp",
+                             f"textWarp preset '{preset}' is not an OOXML warp name."))
     # out-of-bounds (bbox elements)
     # Width is a D1 constant (always 1920 px). Height is template-dependent
     # and validated at generate time with the real slide dimensions instead.

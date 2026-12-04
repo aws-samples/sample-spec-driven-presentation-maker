@@ -521,8 +521,12 @@ class TestCellVerticalAlignDefault:
 
 class TestRawShapePassthrough:
     def test_wordart_text_warp_roundtrips(self, tmp_path):
-        """prstTxWarp (WordArt arch/circle text) can't be expressed in the
-        JSON schema — the shape must roundtrip as rawShape XML."""
+        """prstTxWarp (WordArt arch/circle text) comes back as `textWarp`.
+
+        It used to be kept as rawShape XML, because the JSON schema had no way
+        to say it and the builder wrote no warp. Both are gone, so the text
+        stays editable after a round trip; what still matters is that
+        `textArchUp` survives the rebuild."""
         from lxml import etree
 
         prs = Presentation(str(_template()))
@@ -538,8 +542,11 @@ class TestRawShapePassthrough:
         prs.save(str(pptx_path))
 
         result = pptx_to_json(pptx_path, tmp_path / "out")
-        raws = [el for s in result["slides"] for el in s.get("elements", []) if el.get("type") == "rawShape"]
-        assert raws and "textArchUp" in raws[0].get("_shapeXml", ""), "WordArt not captured as rawShape"
+        raws = [el for s in result["slides"] for el in s.get("elements", [])
+                if el.get("textWarp")]
+        assert raws, "WordArt not captured"
+        assert raws[0]["textWarp"]["preset"] == "textArchUp"
+        assert raws[0]["type"] == "textbox", "kept verbatim instead of read back"
 
         # builder injects it back
         from sdpm.engine.builder import PPTXBuilder
