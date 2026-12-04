@@ -53,15 +53,16 @@ those are not preferences, and no guide makes an invalid slide valid.
   for it: each line of `art_direction_toc.toc` is a line range of the file (1-based,
   inclusive) with its comments, and one `run_python` prints a range with `read_text`. With an
   empty `toc`, read the file in parts.
-- Show before you tell: realise each slide's `visual` as a drawn form, built from the style's
-  components, icons from `search_assets` — the forms whose geometry is worked out, and the four
-  rules any drawn form is judged against, are in `read_guides(["visual-forms"])`; how far
-  shapes go and how a drawing is built, for a diagram and a picture alike, is in
-  `read_guides(["drawing"])`. Where the outline's
-  `visual` is only text but the `body` has a structure (steps, parts, a centre and satellites,
-  a trade-off), draw the structure and say so in your summary. A card or node that names a
-  concept carries an icon, as the style's icon rule places it. A slide that is mostly
-  sentences inside cards is a defect unless its claim is itself a sentence.
+- Show before you tell. The outline's `body` and `visual` say what the audience must come away
+  with and see; how each slide shows it is yours: a diagram, a picture of the thing itself, a
+  chart, a table, a large figure, or the combination the content calls for, at the quality and
+  range shapes allow (`read_guides(["drawing"])`). Choose from what the content is: a thing or a
+  place the audience should picture is drawn, a structure is drawn as that structure, a
+  quantity is plotted or stated large. Facts the audience must see are drawn, not written as
+  sentences; text carries the claim and what a drawing cannot. A slide that is mostly sentences
+  inside cards is a defect unless its claim is itself a sentence. Geometry for common forms is in
+  `read_guides(["visual-forms"])`; a card or node that names a concept carries an icon, as the
+  style's icon rule places it.
 - `grid(purpose, spec)` computes exact coordinates for row × column layouts from a CSS-Grid
   style spec — use it for rectangular arrangements instead of hand-placing; compute
   non-rectangular positions (arcs, radial, curves) yourself.
