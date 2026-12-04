@@ -6,6 +6,7 @@ import sys
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from sdpm.engine.accessibility import read_element_metadata
+from sdpm.engine.builder.formatting import TEXT_WARPS, warp_guide_names
 from ..constants import _NS, get_emu_per_px, _base_element, _hex
 from ..xml_helpers import _extract_fill_from_xml
 from .shapes import extract_line_element, extract_freeform_element, extract_shape_element
@@ -23,7 +24,14 @@ def _shape_needs_raw_passthrough(shape):
     try:
         x_el = shape._element
         warp = x_el.find(f'.//{{{_NS["a"]}}}prstTxWarp')
-        if warp is not None and warp.get('prst') not in (None, 'textNoShape'):
+        # A warp the builder can write comes back as the element's own
+        # textWarp, below. Only one it cannot — a geometry guide that is not a
+        # plain value, which `adjustments` has no field for — still needs the
+        # whole shape kept verbatim.
+        if warp is not None and warp.get('prst') not in (None, 'textNoShape') \
+                and (_read_text_warp(shape) is None
+                     or _warped_text_is_styled(
+                         x_el, shape.shape_type == MSO_SHAPE_TYPE.TEXT_BOX)):
             return True
         tx_body = x_el.find(f'.//{{{_NS["p"]}}}txBody')
         if tx_body is not None:
@@ -33,6 +41,44 @@ def _shape_needs_raw_passthrough(shape):
     except Exception:
         pass
     return False
+
+
+def _warped_text_is_styled(x_el, through_text_pipeline):
+    """Whether a warped shape carries WordArt styling no slide-JSON key holds.
+
+    A warp used to send the whole shape down the verbatim path, so everything on
+    it survived. Reading the warp back as a key routes the shape through the
+    ordinary extractor, which drops what it has no field for.
+
+    ``through_text_pipeline`` is whether this shape comes back as a ``textbox``
+    (a ``txBox="1"`` shape). That is the only path that carries a run's own
+    properties back, and the only one this condition enumerates for. Measured on
+    the other paths (a plain ``p:sp``, a ``freeform``), a run loses
+    ``gradFill``, ``pattFill``, ``effectLst``, ``effectDag``, ``uFill``,
+    ``uLn``, ``latin``, ``ea``, ``sym`` and the ``strike``, ``cap`` and ``kern``
+    attributes — twelve things, where naming them one at a time has already
+    missed some three times. So a warped shape that is not a textbox keeps its
+    own XML, exactly as it did before the warp became a key.
+
+    On the textbox path the shape still goes verbatim when it carries:
+
+    - ``rPr/a:ln``, an outline around the characters;
+    - ``bodyPr/a:scene3d`` or ``a:sp3d``, 3-D WordArt.
+
+    A run-level ``a:effectLst`` (a glow, a shadow) is not listed there: the text
+    pipeline does bring it back.
+    """
+    if not through_text_pipeline:
+        return True
+    body_pr = x_el.find(f'.//{{{_NS["a"]}}}bodyPr')
+    if body_pr is not None and any(body_pr.find(f'{{{_NS["a"]}}}{tag}') is not None
+                                   for tag in ('scene3d', 'sp3d')):
+        return True
+    tx_body = x_el.find(f'.//{{{_NS["p"]}}}txBody')
+    if tx_body is None:
+        return False
+    return any(rpr.find(f'{{{_NS["a"]}}}ln') is not None
+               for rpr in tx_body.iter(f'{{{_NS["a"]}}}rPr'))
 
 
 def _rebased_group_xml(group_xml, off_x, off_y, ch_off_x, ch_off_y, scale_x, scale_y):
@@ -140,6 +186,10 @@ def _dispatch_shape(shape, theme_colors=None, color_mapping=None, theme_styles=N
             # The picture is the surface now; a fill colour read off the same
             # spPr would be the one the picture replaced.
             elem.pop("fill", None)
+    if elem and elem.get("type") in ("textbox", "shape", "freeform"):
+        warp = _read_text_warp(shape)
+        if warp:
+            elem["textWarp"] = warp
     return elem, img_counter
 
 
@@ -185,6 +235,39 @@ def _read_image_fill(shape, output_dir, slide_idx, img_counter):
     if kind == "tile":
         fill["fit"] = "tile"
     return fill, img_counter + 1
+
+
+def _read_text_warp(shape):
+    """``{"preset", "adjustments"?}`` for a warp the builder can write back.
+
+    ``None`` when the shape has no warp, has one whose preset is outside the
+    OOXML enumeration, or has guides the builder cannot reproduce from a list
+    of numbers: a formula that refers to another guide, a name the preset does
+    not define, or a name out of the preset's own order. Reading one of those
+    back would hand the rebuild a warp it writes differently, so the shape
+    keeps its verbatim XML instead.
+    """
+    body_pr = shape._element.find(f'.//{{{_NS["a"]}}}bodyPr')
+    warp = body_pr.find(f'{{{_NS["a"]}}}prstTxWarp') if body_pr is not None else None
+    preset = warp.get('prst') if warp is not None else None
+    if not preset or preset == 'textNoShape' or preset not in TEXT_WARPS:
+        return None
+    out = {"preset": preset}
+    names = warp_guide_names(preset)
+    adjustments = []
+    for index, gd in enumerate(warp.findall(f'{{{_NS["a"]}}}avLst/{{{_NS["a"]}}}gd')):
+        if index >= len(names) or gd.get('name') != names[index]:
+            return None
+        fmla = gd.get('fmla') or ''
+        if not fmla.startswith('val '):
+            return None
+        try:
+            adjustments.append(round(int(fmla[4:]) / 100000, 5))
+        except ValueError:
+            return None
+    if adjustments:
+        out["adjustments"] = adjustments
+    return out
 
 def _scale_table_tracks(elem, sx, sy):
     """Scale a table's colWidths/rowHeights with its frame.

@@ -26,6 +26,153 @@ _LN_ORDER = [
 ]
 
 
+#: The eight ``ST_TextShapeType`` presets whose geometry defines two
+#: adjustment handles, named ``adj1`` and ``adj2``.
+_TWO_HANDLE_WARPS = frozenset({
+    'textArchUpPour', 'textArchDownPour', 'textCirclePour', 'textButtonPour',
+    'textWave1', 'textWave2', 'textWave4', 'textDoubleWave1',
+})
+#: Every ``ST_TextShapeType`` value. The enumeration is closed and short, so a
+#: name outside it is caught here rather than written: PowerPoint offers to
+#: repair a file carrying one. The remaining presets define a single handle
+#: named ``adj``; ``textNoShape`` defines none.
+TEXT_WARPS = _TWO_HANDLE_WARPS | frozenset({
+    'textNoShape', 'textPlain', 'textStop', 'textTriangle', 'textTriangleInverted',
+    'textChevron', 'textChevronInverted', 'textRingInside', 'textRingOutside',
+    'textArchUp', 'textArchDown', 'textCircle', 'textButton', 'textCurveUp',
+    'textCurveDown', 'textCanUp', 'textCanDown', 'textInflate', 'textDeflate',
+    'textInflateBottom', 'textDeflateBottom', 'textInflateTop', 'textDeflateTop',
+    'textDeflateInflate', 'textDeflateInflateDeflate', 'textFadeRight',
+    'textFadeLeft', 'textFadeUp', 'textFadeDown', 'textSlantUp', 'textSlantDown',
+    'textCascadeUp', 'textCascadeDown',
+})
+
+
+def warp_guide_names(preset: str) -> tuple[str, ...]:
+    """The ``a:gd`` names *preset*'s own geometry defines, in order.
+
+    A guide the preset does not define is ignored by the renderer, so the warp
+    draws at its default and the adjustment is lost without a word. The names
+    are fixed per preset, not by how many values an author happens to give.
+    """
+    if preset == 'textNoShape':
+        return ()
+    return ('adj1', 'adj2') if preset in _TWO_HANDLE_WARPS else ('adj',)
+
+
+def apply_text_warp(text_frame, elem) -> bool:
+    """Write ``bodyPr/a:prstTxWarp`` from *elem*'s ``textWarp``. True when written.
+
+    ``preset`` is an OOXML ``ST_TextShapeType`` name, checked against the
+    enumeration. Each ``adjustments`` value is written as ``value * 100000``
+    into one of the guides the preset itself defines, in that guide's own unit
+    — a percentage for some, an angle in 60000ths of a degree for the arch and
+    circle ones, so the scale of a usable value differs per preset.
+
+    ``a:prstTxWarp`` is the FIRST child of ``CT_TextBodyProperties``, before the
+    autofit choice, so it is inserted at the front rather than appended.
+
+    A warp and autofit fight each other — PowerPoint re-flows the text and then
+    warps the result — so a warped frame is pinned to ``a:noAutofit``. The
+    extents are then the author's, which is also what keeps the file from
+    moving when PowerPoint reopens it.
+    """
+    from lxml import etree
+    from pptx.oxml.ns import qn
+
+    warp = elem.get("textWarp")
+    if not warp or text_frame is None:
+        return False
+    preset = warp.get("preset") if isinstance(warp, dict) else warp
+    if not preset:
+        print("Warning: textWarp without preset ignored", file=sys.stderr)
+        return False
+    if preset not in TEXT_WARPS:
+        print(f"Warning: textWarp preset {preset!r} is not an OOXML warp name — ignored",
+              file=sys.stderr)
+        return False
+
+    body_pr = text_frame._txBody.find(qn('a:bodyPr'))
+    if body_pr is None:
+        return False
+    for existing in body_pr.findall(qn('a:prstTxWarp')):
+        body_pr.remove(existing)
+    for tag in ('a:spAutoFit', 'a:normAutofit', 'a:noAutofit'):
+        for existing in body_pr.findall(qn(tag)):
+            body_pr.remove(existing)
+
+    prst = etree.Element(qn('a:prstTxWarp'))
+    prst.set('prst', preset)
+    av_lst = etree.SubElement(prst, qn('a:avLst'))
+    adjustments = (warp.get("adjustments") if isinstance(warp, dict) else None) or []
+    names = warp_guide_names(preset)
+    if len(adjustments) > len(names):
+        print(f"Warning: textWarp {preset!r} has {len(names)} adjustment(s), "
+              f"{len(adjustments)} given — the extra one(s) ignored", file=sys.stderr)
+    for name, value in zip(names, adjustments):
+        try:
+            scaled = int(round(float(value) * 100000))
+        except (TypeError, ValueError):
+            print(f"Warning: textWarp adjustment {value!r} is not a number — ignored",
+                  file=sys.stderr)
+            continue
+        gd = etree.SubElement(av_lst, qn('a:gd'))
+        gd.set('name', name)
+        gd.set('fmla', f'val {scaled}')
+    body_pr.insert(0, prst)
+    body_pr.append(etree.Element(qn('a:noAutofit')))
+    return True
+
+
+#: ``lineCap`` values and the ``a:ln/@cap`` each one writes. OOXML spells the
+#: square cap ``sq`` and the round one ``rnd``; ``flat`` is both names.
+LINE_CAPS = {"flat": "flat", "round": "rnd", "square": "sq"}
+
+#: ``lineJoin`` values. Each writes an empty child of ``a:ln`` rather than an
+#: attribute, which is why ``_LN_ORDER`` has to place them.
+LINE_JOINS = ("round", "bevel", "miter")
+
+
+def apply_line_cap_and_join(ln, elem, default_cap=None) -> None:
+    """Write ``@cap`` and the join child of *ln* from *elem*'s public keys.
+
+    ``lineCap`` is the public key; ``_lineCap`` is what an import used to leave
+    behind and still resolves, so a deck extracted before this is unchanged.
+    *default_cap* is the family's own default — ``flat`` for a shape or a
+    freeform, and ``None`` for a ``line``, which wrote no ``cap`` at all and
+    keeps taking the OOXML default.
+
+    An unknown value is ignored rather than written: ``@cap`` is an enumeration,
+    and PowerPoint repairs a file that carries a value outside it.
+    """
+    from lxml import etree
+    from pptx.oxml.ns import qn
+
+    if ln is None:
+        return
+    cap = elem.get("lineCap") or elem.get("_lineCap") or default_cap
+    if cap:
+        # An import leaves the OOXML spelling in _lineCap, so accept both.
+        written = LINE_CAPS.get(cap, cap if cap in LINE_CAPS.values() else None)
+        if written:
+            ln.set("cap", written)
+        else:
+            print(f"Warning: lineCap {cap!r} is not one of "
+                  f"{'|'.join(LINE_CAPS)} — ignored", file=sys.stderr)
+
+    join = elem.get("lineJoin")
+    if join:
+        if join in LINE_JOINS:
+            for name in LINE_JOINS:
+                for existing in ln.findall(qn(f"a:{name}")):
+                    ln.remove(existing)
+            etree.SubElement(ln, qn(f"a:{join}"))
+            _sort_children(ln, _LN_ORDER)
+        else:
+            print(f"Warning: lineJoin {join!r} is not one of "
+                  f"{'|'.join(LINE_JOINS)} — ignored", file=sys.stderr)
+
+
 def _sort_children(el, order) -> None:
     """Reorder el's children into the given tag sequence (stable within a tag)."""
     rank = {tag: i for i, tag in enumerate(order)}
@@ -178,7 +325,7 @@ class FormattingMixin:
                     eff.addprevious(ln)
                 else:
                     sp_pr.append(ln)
-            ln.set('cap', elem.get("_lineCap", 'flat'))
+            apply_line_cap_and_join(ln, elem, default_cap="flat")
             if elem.get("_lineWidthEmu") is not None:
                 ln.set('w', str(elem["_lineWidthEmu"]))
             elif elem.get("lineWidth") is not None:
@@ -196,13 +343,11 @@ class FormattingMixin:
                 int(hex_color[0:2], 16), int(hex_color[2:4], 16), int(hex_color[4:6], 16)
             )
             shape.line.width = Pt(line_width)
-            # Set line cap to flat for freeform shapes
+            # A freeform's stroke is flat-capped unless it asks otherwise.
             try:
                 from pptx.oxml.ns import qn
-                sp_pr = shape._element.spPr
-                ln = sp_pr.find(qn('a:ln'))
-                if ln is not None:
-                    ln.set('cap', elem.get("_lineCap", 'flat'))
+                apply_line_cap_and_join(shape._element.spPr.find(qn('a:ln')), elem,
+                                        default_cap="flat")
             except Exception:
                 pass
             # Apply line opacity
