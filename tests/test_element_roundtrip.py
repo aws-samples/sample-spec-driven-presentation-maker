@@ -526,6 +526,40 @@ class TestTextWarp:
         back = pptx_to_json(out, tmp_path / "ex")["slides"][0]["elements"]
         assert [e["type"] for e in back] == ["rawShape"]
 
+    @pytest.mark.parametrize("decoration", ["outline", "scene3d"])
+    def test_styled_wordart_still_takes_the_verbatim_path(self, tmp_path, decoration):
+        """Reading the warp back as a key routes the shape through the ordinary
+        extractor, which has no field for an outline around the characters or
+        for 3-D WordArt. Such a shape keeps the older raw-XML path, so what the
+        author put on it survives a round trip.
+        """
+        deck = _make_deck(tmp_path, [{"type": "textbox", "x": 100, "y": 100,
+                                      "width": 600, "height": 240, "text": "WORDART",
+                                      "fontSize": 40,
+                                      "textWarp": {"preset": "textArchUp"}}])
+        out = tmp_path / "out.pptx"
+        generate(deck, output_path=out)
+        prs = Presentation(str(out))
+        shape = prs.slides[0].shapes[0]
+        if decoration == "outline":
+            rpr = shape._element.find(f".//{_A}rPr")
+            ln = etree.SubElement(rpr, f"{_A}ln")
+            ln.set("w", "19050")
+            etree.SubElement(etree.SubElement(ln, f"{_A}solidFill"),
+                             f"{_A}srgbClr").set("val", "FF0000")
+            marker = "19050"
+        else:
+            body = shape._element.find(f".//{_A}bodyPr")
+            etree.SubElement(etree.SubElement(body, f"{_A}scene3d"),
+                             f"{_A}camera").set("prst", "orthographicFront")
+            marker = "scene3d"
+        prs.save(out)
+
+        (back,) = pptx_to_json(out, tmp_path / "ex")["slides"][0]["elements"]
+        assert back["type"] == "rawShape"
+        (rebuilt,) = _built_shapes(tmp_path / "again", [back])
+        assert marker in etree.tostring(rebuilt._element, encoding="unicode")
+
     def test_a_warp_with_a_computed_guide_is_still_kept_verbatim(self, tmp_path):
         """``adjustments`` is a list of numbers, so a guide that is a formula
         referring to another guide has nowhere to go. Such a shape keeps the

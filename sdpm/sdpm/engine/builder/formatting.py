@@ -63,8 +63,10 @@ def apply_text_warp(text_frame, elem) -> bool:
     """Write ``bodyPr/a:prstTxWarp`` from *elem*'s ``textWarp``. True when written.
 
     ``preset`` is an OOXML ``ST_TextShapeType`` name, checked against the
-    enumeration. ``adjustments`` are fractions, written as ``a:gd`` values in
-    1/1000 of a percent under the guide names the preset itself defines.
+    enumeration. Each ``adjustments`` value is written as ``value * 100000``
+    into one of the guides the preset itself defines, in that guide's own unit
+    — a percentage for some, an angle in 60000ths of a degree for the arch and
+    circle ones, so the scale of a usable value differs per preset.
 
     ``a:prstTxWarp`` is the FIRST child of ``CT_TextBodyProperties``, before the
     autofit choice, so it is inserted at the front rather than appended.

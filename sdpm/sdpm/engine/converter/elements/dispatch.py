@@ -28,7 +28,8 @@ def _shape_needs_raw_passthrough(shape):
         # plain value, which `adjustments` has no field for — still needs the
         # whole shape kept verbatim.
         if warp is not None and warp.get('prst') not in (None, 'textNoShape') \
-                and _read_text_warp(shape) is None:
+                and (_read_text_warp(shape) is None
+                     or _warped_text_is_styled(x_el)):
             return True
         tx_body = x_el.find(f'.//{{{_NS["p"]}}}txBody')
         if tx_body is not None:
@@ -38,6 +39,31 @@ def _shape_needs_raw_passthrough(shape):
     except Exception:
         pass
     return False
+
+
+def _warped_text_is_styled(x_el):
+    """Whether a warped shape carries WordArt styling no slide-JSON key holds.
+
+    A warp used to send the whole shape down the verbatim path, so everything
+    on it survived. Reading the warp back as a key routes the shape through the
+    ordinary extractor, which drops what it has no field for — so the shape
+    still goes verbatim when it carries any of these:
+
+    - ``rPr/a:ln``, an outline around the characters;
+    - ``bodyPr/a:scene3d`` or ``a:sp3d``, 3-D WordArt.
+
+    A run-level ``a:effectLst`` (a glow, a shadow) is not listed: it already
+    comes back through the text pipeline.
+    """
+    body_pr = x_el.find(f'.//{{{_NS["a"]}}}bodyPr')
+    if body_pr is not None and any(body_pr.find(f'{{{_NS["a"]}}}{tag}') is not None
+                                   for tag in ('scene3d', 'sp3d')):
+        return True
+    tx_body = x_el.find(f'.//{{{_NS["p"]}}}txBody')
+    if tx_body is None:
+        return False
+    return any(rpr.find(f'{{{_NS["a"]}}}ln') is not None
+               for rpr in tx_body.iter(f'{{{_NS["a"]}}}rPr'))
 
 
 def _extract_raw_shape(shape, output_dir, slide_idx, img_counter):
