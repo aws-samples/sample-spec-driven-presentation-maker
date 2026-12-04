@@ -90,6 +90,9 @@ class LineMixin:
         ln = sp_pr.find(f'{{{ns_a}}}ln')
         if ln is None:
             ln = etree.SubElement(sp_pr, f'{{{ns_a}}}ln')
+        # A line writes no cap unless asked, so it keeps the OOXML default.
+        from sdpm.engine.builder.formatting import apply_line_cap_and_join
+        apply_line_cap_and_join(ln, elem)
         arrow_start = elem.get("arrowStart")
         arrow_end = elem.get("arrowEnd")
         if arrow_end:
@@ -290,6 +293,11 @@ class LineMixin:
                 int(hex_color[4:6], 16)
             )
             connector.line.width = Pt(line_width)
+
+        # A line writes no cap unless asked, so it keeps the OOXML default.
+        from sdpm.engine.builder.formatting import apply_line_cap_and_join
+        from pptx.oxml.ns import qn as _qn_ln
+        apply_line_cap_and_join(connector._element.spPr.find(_qn_ln('a:ln')), elem)
 
         # Apply dash style
         self._apply_dash_style(connector, elem)

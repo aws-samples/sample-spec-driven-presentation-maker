@@ -26,6 +26,55 @@ _LN_ORDER = [
 ]
 
 
+#: ``lineCap`` values and the ``a:ln/@cap`` each one writes. OOXML spells the
+#: square cap ``sq`` and the round one ``rnd``; ``flat`` is both names.
+LINE_CAPS = {"flat": "flat", "round": "rnd", "square": "sq"}
+
+#: ``lineJoin`` values. Each writes an empty child of ``a:ln`` rather than an
+#: attribute, which is why ``_LN_ORDER`` has to place them.
+LINE_JOINS = ("round", "bevel", "miter")
+
+
+def apply_line_cap_and_join(ln, elem, default_cap=None) -> None:
+    """Write ``@cap`` and the join child of *ln* from *elem*'s public keys.
+
+    ``lineCap`` is the public key; ``_lineCap`` is what an import used to leave
+    behind and still resolves, so a deck extracted before this is unchanged.
+    *default_cap* is the family's own default — ``flat`` for a shape or a
+    freeform, and ``None`` for a ``line``, which wrote no ``cap`` at all and
+    keeps taking the OOXML default.
+
+    An unknown value is ignored rather than written: ``@cap`` is an enumeration,
+    and PowerPoint repairs a file that carries a value outside it.
+    """
+    from lxml import etree
+    from pptx.oxml.ns import qn
+
+    if ln is None:
+        return
+    cap = elem.get("lineCap") or elem.get("_lineCap") or default_cap
+    if cap:
+        # An import leaves the OOXML spelling in _lineCap, so accept both.
+        written = LINE_CAPS.get(cap, cap if cap in LINE_CAPS.values() else None)
+        if written:
+            ln.set("cap", written)
+        else:
+            print(f"Warning: lineCap {cap!r} is not one of "
+                  f"{'|'.join(LINE_CAPS)} — ignored", file=sys.stderr)
+
+    join = elem.get("lineJoin")
+    if join:
+        if join in LINE_JOINS:
+            for name in LINE_JOINS:
+                for existing in ln.findall(qn(f"a:{name}")):
+                    ln.remove(existing)
+            etree.SubElement(ln, qn(f"a:{join}"))
+            _sort_children(ln, _LN_ORDER)
+        else:
+            print(f"Warning: lineJoin {join!r} is not one of "
+                  f"{'|'.join(LINE_JOINS)} — ignored", file=sys.stderr)
+
+
 def _sort_children(el, order) -> None:
     """Reorder el's children into the given tag sequence (stable within a tag)."""
     rank = {tag: i for i, tag in enumerate(order)}
@@ -178,7 +227,7 @@ class FormattingMixin:
                     eff.addprevious(ln)
                 else:
                     sp_pr.append(ln)
-            ln.set('cap', elem.get("_lineCap", 'flat'))
+            apply_line_cap_and_join(ln, elem, default_cap="flat")
             if elem.get("_lineWidthEmu") is not None:
                 ln.set('w', str(elem["_lineWidthEmu"]))
             elif elem.get("lineWidth") is not None:
@@ -196,13 +245,11 @@ class FormattingMixin:
                 int(hex_color[0:2], 16), int(hex_color[2:4], 16), int(hex_color[4:6], 16)
             )
             shape.line.width = Pt(line_width)
-            # Set line cap to flat for freeform shapes
+            # A freeform's stroke is flat-capped unless it asks otherwise.
             try:
                 from pptx.oxml.ns import qn
-                sp_pr = shape._element.spPr
-                ln = sp_pr.find(qn('a:ln'))
-                if ln is not None:
-                    ln.set('cap', elem.get("_lineCap", 'flat'))
+                apply_line_cap_and_join(shape._element.spPr.find(qn('a:ln')), elem,
+                                        default_cap="flat")
             except Exception:
                 pass
             # Apply line opacity
