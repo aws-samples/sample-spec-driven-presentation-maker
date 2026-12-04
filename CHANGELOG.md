@@ -15,6 +15,19 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **The deck viewer and the style gallery paint in the host's theme, and offer the reader
+  Default / Dark / Light.** Both views read the palette the host sends
+  (`hostContext.styles.variables`, the spec's style-variable keys) and the theme beside it,
+  and follow a theme change under them; before this they declared a light fallback for every
+  colour and never read the host's, so a view sat white inside a dark dashboard. A host that
+  sends no palette, or none this view trusts, now falls back to a light/dark pair resolved
+  against the scheme in force rather than to the light half — so the OS decides when the host
+  says nothing. The theme control in each view's header overrides all of that: Dark and Light
+  drop the host's colours (they belong to the host's theme) and paint the view's own, and the
+  reader's choice stands while the host changes its own theme. The choice lasts as long as the
+  view is mounted — a view frame has no origin, so there is nowhere to remember it.
+  A host colour is only used when it is a CSS custom-property name with a value that cannot
+  end the declaration, which keeps a `color-mix()` wash and refuses an injected `;}`.
 - **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
   (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
   written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS

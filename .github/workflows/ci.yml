@@ -66,8 +66,10 @@ jobs:
         run: uv run --package sdpm-mcp-local python scripts/smoke_local.py
 
   # The HTML browser check against a real Chrome: network block, popups, WebRTC
-  # removal, layout measurement and the speaker view under the deck CSP. The
-  # fixture fails (not skips) when no browser is found.
+  # removal, layout measurement and the speaker view under the deck CSP, plus the
+  # MCP Apps views mounted in a stand-in host (their palette and their frame size,
+  # read off the rendered document). The fixture fails (not skips) when no browser
+  # is found.
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -85,7 +87,7 @@ jobs:
         env:
           SDPM_TEST_BROWSER: "1"
           SDPM_BROWSER: google-chrome
-        run: google-chrome --version && command -v lsof && uv run pytest tests/test_html_browser_check.py -k real_browser -v -rs
+        run: google-chrome --version && command -v lsof && uv run pytest tests/test_html_browser_check.py tests/test_mcp_apps_view_*_browser.py -k real_browser -v -rs
 
   web-ui:
     runs-on: ubuntu-latest
