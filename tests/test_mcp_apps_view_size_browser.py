@@ -1,0 +1,117 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: MIT-0
+"""The size a view reports to its host, in a real browser, around full screen.
+
+Run by the browser job (``SDPM_TEST_BROWSER=1``). The host here sizes the frame from what
+the view reports, as a host panel does, so a frame left as tall as the full screen shows up
+in the frame's own height and not only in the numbers.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+from mcp_app_host import FULLSCREEN_HEIGHT, mounted
+
+from sdpm.engine.html.browser import find_browser
+from sdpm.tools import apps
+
+real_browser = pytest.mark.skipif(
+    os.environ.get("SDPM_TEST_BROWSER") != "1",
+    reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed")
+
+_ENV_BROWSER = os.environ.get("SDPM_BROWSER")
+VIEWS = [apps.DECK_VIEWER, apps.GALLERY]
+
+
+@pytest.fixture
+def use_browser(monkeypatch):
+    """Undo conftest's SDPM_BROWSER=none. Fails (not skips) without a browser, so a CI run
+    that lost its browser is red."""
+    if _ENV_BROWSER:
+        monkeypatch.setenv("SDPM_BROWSER", _ENV_BROWSER)
+    else:
+        monkeypatch.delenv("SDPM_BROWSER", raising=False)
+    if find_browser() is None:
+        pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
+
+
+@real_browser
+@pytest.mark.parametrize("view", VIEWS)
+def test_a_view_reports_the_height_of_its_content(tmp_path: Path, use_browser, view) -> None:
+    with mounted(apps.view_html(view), tmp_path) as host:
+        host.settle()
+        assert host.sizes(), "the view reported no size at all"
+        assert host.sizes()[-1] == host.content_height()
+        assert host.frame_height() == host.content_height()
+
+
+@real_browser
+@pytest.mark.parametrize("view", VIEWS)
+def test_the_frame_fits_the_content_again_when_the_host_ends_full_screen(
+        tmp_path: Path, use_browser, view) -> None:
+    """The bug this covers: the view measured the document, whose height is the larger of its
+    content and its frame, so once the host had grown the frame it could never read smaller.
+    The frame stayed as tall as the full screen, the content at the top and a band below."""
+    with mounted(apps.view_html(view), tmp_path) as host:
+        host.settle()
+        inline = host.content_height()
+        assert host.frame_height() == inline
+
+        host.context(displayMode="fullscreen")
+        host.settle()
+        assert host.frame_height() == FULLSCREEN_HEIGHT
+
+        host.context(displayMode="inline")
+        host.settle()
+        assert host.sizes()[-1] == inline, host.log()
+        assert host.frame_height() == inline, host.log()
+
+
+@real_browser
+def test_the_frame_fits_the_content_again_when_the_reader_leaves_full_screen(
+        tmp_path: Path, use_browser) -> None:
+    """The same, through the view's own control: the deck viewer asks for the mode itself."""
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path) as host:
+        host.settle()
+        inline = host.content_height()
+
+        assert host.click("#fullscreen"), host.log()
+        assert host.wait('window.hostLog.join("|").indexOf("display mode fullscreen") >= 0'), host.log()
+        host.settle()
+        assert host.frame_height() == FULLSCREEN_HEIGHT
+
+        assert host.click("#fullscreen"), host.log()
+        assert host.wait('window.hostLog.join("|").indexOf("display mode inline") >= 0'), host.log()
+        host.settle()
+        assert host.sizes()[-1] == inline, host.log()
+        assert host.frame_height() == inline, host.log()
+
+
+@real_browser
+@pytest.mark.parametrize("view", VIEWS)
+def test_a_view_reports_no_size_while_the_host_owns_the_frame(tmp_path: Path, use_browser, view) -> None:
+    """In full screen the host decides the frame; a size from the view would fight it."""
+    with mounted(apps.view_html(view), tmp_path) as host:
+        host.settle()
+        host.context(displayMode="fullscreen")
+        host.settle()
+        assert [line for line in host.log() if line.startswith("size ") and "fullscreen" in line] == []
+        assert host.frame_height() == FULLSCREEN_HEIGHT
+
+
+@real_browser
+@pytest.mark.parametrize("view", VIEWS)
+def test_a_view_reports_again_when_its_content_grows(tmp_path: Path, use_browser, view) -> None:
+    """The guard against repeating a size must not swallow a real change."""
+    with mounted(apps.view_html(view), tmp_path) as host:
+        host.settle()
+        before = host.frame_height()
+        host.eval('(function(){var d=document.getElementById("frame").contentDocument;'
+                  'var tall=d.createElement("div");tall.style.height="400px";'
+                  'd.body.appendChild(tall);})();0')
+        assert host.wait(f"window.frameHeight() > {before}", 3.0), host.log()
+        assert host.frame_height() == host.content_height()
