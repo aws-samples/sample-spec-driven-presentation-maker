@@ -18,10 +18,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 - **Illustrations drawn from shapes in PPTX decks.** The orchestrator now knows shapes can
   draw a picture of any thing, place or scene, and gives a slide an illustration as its
   `visual` by naming the subject, the parts to label and how it is seen, not the arrangement
-  inside it. The new `illustration` guide (slide-JSON
-  composer) covers what shapes can draw and how a script builds the picture; the layout pass
-  gives such a slide one undivided region whose `_comment` carries the way of drawing the deck
-  shares. HTML decks draw with SVG and take no guide.
+  inside it. The new `illustration` guide (slide-JSON composer) sets the bar, the subject
+  recognisable at a glance with each named part in its real shape and number, and leaves how
+  to draw it to the composer who draws; the layout pass gives such a slide one undivided region,
+  and only when a deck has several illustrations does its `_comment` name what they share
+  (viewing angle, light, tokens). HTML decks draw with SVG and take no guide.
 - **Layout regions name themselves with a `region` key**
   (`{"region": "body", "_comment": "…", "x", "y", "w", "h"}`), leaving `_comment` free for the
   layout pass's note on what goes there. The Web UI label is the `region` value. Slides written
