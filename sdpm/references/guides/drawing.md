@@ -19,6 +19,12 @@ has no appearance of its own (a network, a flow, a hierarchy, a set of numbers) 
 its structure; a picture and a structure can share one slide, the picture showing the thing
 and the structure drawn over or beside it.
 
+Aim high. A few rectangles standing for a machine are a pictogram, the least a picture can be;
+the target is a drawing that rewards a second look: the subject's own silhouette, its parts in
+their own shapes, surfaces with their material, depth and light, as much detail as the slide's
+point can use. Draw what the subject is generally known to look like; the facts the slide
+states (counts, sizes, figures) come from the sources and the drawing agrees with them.
+
 ## What shapes reach
 
 Every field that `slide-json-elements`, `slide-json-effects` and `freeform` document works in a
@@ -40,7 +46,9 @@ flat or unshadowed, describe those components only. Colours come from the style'
 ## Building it
 
 Draw in `run_python`: the script computes the geometry and writes the slide JSON, so a count is
-a loop and an angle or a scale is a parameter. Then build, look at the preview and redraw until
+a loop and an angle or a scale is a parameter. A part is a function of its position and size,
+called once per instance; a subject with depth is modelled in its own units and drawn through
+one projection to slide pixels, back to front, each face toned by its angle to the light. Then build, look at the preview and redraw until
 the drawing reads at a glance and every named thing is visible, at its count, and labelled clear
 of the drawing and of the other labels.
 
