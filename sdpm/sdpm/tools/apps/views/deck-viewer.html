@@ -23,15 +23,36 @@
 html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI",sans-serif)}
 /* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
 #app{padding:calc(12px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) calc(12px + var(--safe-bottom,0px)) calc(12px + var(--safe-left,0px))}
-header{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;margin-bottom:10px;min-width:0}
+/* The controls wrap as one block, so the row breaks after the tabs or not at all: a single
+   button on a second line lands under the tabs and reads as belonging to them. There is no
+   width in the rule, because the width the controls need depends on how the platform draws a
+   <select>; flex wraps them exactly when they do not fit, wherever that falls. */
+header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;min-width:0}
 header .spacer{flex:1 1 auto;min-width:0}
-header > .cluster,header > button,header > [role="tablist"]{flex:none}
+header > [role="tablist"],#controls{flex:none}
+#controls{display:flex;align-items:center;gap:6px}
 /* The path is the one thing that gives way: it shrinks, then truncates, then goes. The
    controls keep their row, because a button that drops to a second line lands under the
    tabs and reads as belonging to them. */
 #deck-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;flex:0 1 auto;min-width:0}
 @media (max-width:720px){#deck-name{display:none}}
+/* Under 480px the controls no longer fit beside the tabs' words, and the row used to run
+   off the side of the panel: 158px of it at 300px. The tabs keep their icons and drop their
+   labels, so every control stays in the one row the layout above is built on. Each tab
+   carries its own aria-label, so hiding the word does not take its name with it. */
+/* Under 480px the controls no longer fit beside the tabs' words and the row ran off the side
+   of the panel: 158px of it at 300px, with the theme and full-screen controls cut off. The tabs
+   keep their icons and drop their labels, and the theme's own icon goes, which holds one row
+   down to about 320px. Each tab carries an aria-label, so hiding the word keeps its name. */
+@media (max-width:480px){
+  header{gap:4px}
+  #controls{gap:4px}
+  [role="tablist"] button{padding:5px 7px}
+  .tab-label{display:none}
+  #theme-icon{display:none}
+  #theme{padding-left:4px}
+}
 .icon{width:16px;height:16px;flex:none;display:block}
 button{font:inherit;font-size:12.5px;line-height:1;color:var(--fg);background:transparent;border:0;
   cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:5px 9px;
@@ -168,19 +189,20 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 <div id="app">
   <header>
     <div role="tablist">
-      <button role="tab" data-tab="brief" aria-selected="false"><svg class="icon"><use href="#i-brief"/></svg>Brief</button>
-      <button role="tab" data-tab="outline" aria-selected="true"><svg class="icon"><use href="#i-outline"/></svg>Outline</button>
-      <button role="tab" data-tab="slides" aria-selected="false"><svg class="icon"><use href="#i-slides"/></svg>Slides</button>
+      <button role="tab" data-tab="brief" aria-selected="false" aria-label="Brief"><svg class="icon"><use href="#i-brief"/></svg><span class="tab-label">Brief</span></button>
+      <button role="tab" data-tab="outline" aria-selected="true" aria-label="Outline"><svg class="icon"><use href="#i-outline"/></svg><span class="tab-label">Outline</span></button>
+      <button role="tab" data-tab="slides" aria-selected="false" aria-label="Slides"><svg class="icon"><use href="#i-slides"/></svg><span class="tab-label">Slides</span></button>
     </div>
     <span class="spacer"></span>
     <span id="deck-name"></span>
+    <div id="controls">
     <span class="cluster">
       <button class="icon-only quiet" id="open-file" hidden title="Open the built file" aria-label="Open the built file"><svg class="icon"><use href="#i-file"/></svg></button>
       <button class="icon-only quiet" id="open-folder" hidden title="Open the deck folder" aria-label="Open the deck folder"><svg class="icon"><use href="#i-folder"/></svg></button>
       <button class="icon-only quiet" id="refresh" disabled title="Reload the deck" aria-label="Reload the deck"><svg class="icon"><use href="#i-refresh"/></svg></button>
     </span>
     <span class="cluster">
-      <svg class="icon" style="margin-left:5px;color:var(--muted)" aria-hidden="true"><use href="#i-theme"/></svg>
+      <svg class="icon" id="theme-icon" style="margin-left:5px;color:var(--muted)" aria-hidden="true"><use href="#i-theme"/></svg>
       <select id="theme" aria-label="Colour theme" title="Colour theme (default follows the host)">
         <option value="default">Default</option>
         <option value="dark">Dark</option>
@@ -188,6 +210,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       </select>
     </span>
     <button class="icon-only" id="fullscreen" hidden title="Full screen" aria-label="Full screen"><svg class="icon" id="fullscreen-icon"><use href="#i-expand"/></svg></button>
+    </div>
   </header>
 
   <section id="panel-brief" role="tabpanel" hidden><pre id="brief"></pre></section>
@@ -242,8 +265,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
           <svg class="icon" aria-hidden="true"><use href="#i-strip"/></svg>
           <span id="strip-count"></span>
           <span class="spacer"></span>
-          <button class="quiet" id="strip-toggle" aria-expanded="false" title="Show the slide strip">
-            <svg class="icon" id="strip-chev"><use href="#i-chev-up"/></svg><span id="strip-word">Show</span></button>
+          <button class="quiet" id="strip-toggle" aria-expanded="false" aria-controls="thumbs"
+                  aria-label="Show the slides" title="Show the slide strip">
+            <svg class="icon" id="strip-chev" aria-hidden="true"><use href="#i-chev-up"/></svg><span id="strip-word">Show</span></button>
         </div>
         <div id="thumbs"></div>
       </div>
@@ -410,7 +434,11 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       b.dataset.slug = s.slug;
       b.title = s.message;
       b.setAttribute("aria-current", s.slug === current ? "true" : "false");
+      // The picture is a sandboxed frame, which is interactive content inside a button: taken
+      // out of the accessible tree, the button's name is its own caption and a screen reader
+      // cannot walk into the slide. tabindex=-1 on the frame keeps it out of the tab order.
       var shot = el("div", "shot");
+      shot.setAttribute("aria-hidden", "true");
       b.appendChild(shot);
       var cap = el("div", "cap");
       var state = slideState(s);
@@ -746,6 +774,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     var b = $("#strip-toggle");
     b.setAttribute("aria-expanded", open ? "true" : "false");
     b.title = open ? "Hide the slide strip" : "Show the slide strip";
+    // The word alone ("Show") is the button's whole accessible name, which says nothing about
+    // what it shows; the title is not read where a button already has text.
+    b.setAttribute("aria-label", open ? "Hide the slides" : "Show the slides");
     $("#strip-word").textContent = open ? "Hide" : "Show";
     $("#strip-chev").firstElementChild.setAttribute("href", open ? "#i-chev-down" : "#i-chev-up");
     document.documentElement.style.setProperty("--stage-max",
@@ -800,6 +831,13 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     b.setAttribute("aria-label", b.title);
     $("#fullscreen-icon").firstElementChild.setAttribute("href", full ? "#i-shrink" : "#i-expand");
   }
+
+  // The host may also end full screen itself, with Esc or its own control, and says so in the
+  // host context rather than in an answer to anything this view asked. Without this the button
+  // kept offering to exit a mode the view had already left, and `data-full` kept sizing the
+  // slide against the frame's height while inline — which is the loop the rule at the top of
+  // this file warns about, and it showed on any deck that is not 16:9.
+  bridge.onHostContext(fullscreenButton);
 
   function setDisplay(mode) {
     return bridge.requestDisplayMode(mode).then(fullscreenButton, function () { fullscreenButton(); });
@@ -993,17 +1031,23 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   // Keys reach a view only once the reader has clicked inside it, and then the host sees
   // none of them. While the focus sits in a field of this view they belong to that field:
   // "f" would be typed and the arrows would move the caret.
+  // A control that reads the arrow keys itself keeps them: a <select> moves through its options
+  // with them, so the theme picker must not hand them to the slides.
   function typing(node) {
     return !!node && (node.tagName === "INPUT" || node.tagName === "TEXTAREA"
-      || node.isContentEditable);
+      || node.tagName === "SELECT" || node.isContentEditable);
   }
   document.addEventListener("keydown", function (ev) {
     if (typing(ev.target) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.key === "f" || ev.key === "F") {
+      if (bridge.canDisplay("fullscreen")) { ev.preventDefault(); $("#fullscreen").click(); }
+      return;
+    }
+    // The arrows only where the slides are: on Brief or Outline they would move a slide nobody
+    // can see, and fetch its preview — a tool call for a change with nothing on screen to show.
+    if (tab !== "slides") return;
     if (ev.key === "ArrowLeft") { ev.preventDefault(); step(-1); }
     else if (ev.key === "ArrowRight") { ev.preventDefault(); step(1); }
-    else if (ev.key === "f" || ev.key === "F") {
-      if (bridge.canDisplay("fullscreen")) { ev.preventDefault(); $("#fullscreen").click(); }
-    }
   });
   // The hint says whether the keys are this view's yet.
   function focusState() {

@@ -145,6 +145,68 @@ def test_a_deck_that_declares_no_size_is_not_drawn_as_16_9(tmp_path: Path) -> No
 
 
 @real_browser
+@pytest.mark.parametrize("width", [300, 360, 420, 480, 640])
+def test_every_control_stays_inside_the_panel(tmp_path: Path, width) -> None:
+    """The header fits the panel at any width, so no control is off the side of it.
+
+    It used to run 158 px past a 300 px panel, with the theme and full-screen controls cut off
+    where nothing could reach them. The row keeps the tabs' words while they fit, drops them
+    and the theme's icon under 480 px, and the controls wrap as one block when even that does
+    not fit. This deck offers both open buttons, so every control the header can hold is up.
+    """
+    view, previews = _payloads(WIDE_BOX, ["cover"])
+    view["open"] = {"file": True, "folder": True}
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        host.set_width(width)
+        _started(host, view)
+        host.settle(0.3)
+        assert host.overflow("header") == 0, "the header runs off the side of the panel"
+        assert host.overflow("body") == 0, "the view scrolls sideways"
+
+
+@real_browser
+def test_the_host_ending_full_screen_returns_the_slide_to_the_inline_size(tmp_path: Path) -> None:
+    """A host ends full screen by itself (Esc, its own control) and only says so in the host
+    context. The view used to keep the state it had asked for: the button went on offering to
+    exit, and the slide went on being sized against the frame's height while inline — the loop
+    the stage's rule warns about, which on a portrait deck grew the frame from 861 px to 1932.
+    """
+    view, previews = _payloads("0 0 19050 33867", ["cover"])  # a portrait deck
+    assert view["slide_shape"][1] > view["slide_shape"][0], "this deck should be taller than wide"
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _started(host, view)
+        host.settle(0.3)
+        inline = host.frame_height()
+        assert host.click("#fullscreen")
+        assert host.wait('window.viewAttr("#app","data-full") === "true"'), "the view did not go full screen"
+        host.context(displayMode="inline")
+        assert host.wait('window.viewAttr("#app","data-full") === "false"'), \
+            "the view kept the mode it had asked for"
+        assert host.wait(f"window.frameHeight() <= {inline + 40}"), \
+            f"frame {host.frame_height()} px against {inline} px inline before"
+        assert host.attr("#fullscreen", "aria-label") == "Full screen"
+
+
+@real_browser
+def test_the_arrow_keys_only_move_a_slide_on_the_slides_tab(tmp_path: Path) -> None:
+    """On Brief or Outline the arrows would move a slide nobody can see, and fetch its preview:
+    a tool call for a change with nothing on screen to show it."""
+    view, previews = _payloads(WIDE_BOX, ["cover", "points"])
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _started(host, view)
+        assert host.wait('window.viewCount(".thumb") === 2')
+        asked = len(host.calls("slide_preview"))
+        assert host.click('[role="tab"][data-tab="outline"]')
+        host.press("ArrowRight")
+        host.press("ArrowRight")
+        host.settle(0.4)
+        assert len(host.calls("slide_preview")) == asked, "an arrow key on Outline fetched a preview"
+        assert host.click('[role="tab"][data-tab="slides"]')
+        host.press("ArrowRight")
+        assert host.wait('window.viewText("#stage-n") === "2 / 2"'), host.eval('window.viewText("#stage-n")')
+
+
+@real_browser
 def test_every_thumbnail_the_strip_shows_draws_itself(tmp_path: Path) -> None:
     """Opening the strip draws every thumbnail in it, with no click on any slide.
 

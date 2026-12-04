@@ -48,14 +48,25 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   through. A preview costs a tool call, so they are fetched one at a time and a slide the strip
   has not been scrolled to is not fetched at all.
   The header lost its word buttons for icons (`Brief` / `Outline` / `Slides` keep their
-  labels), keeps one row at any panel width (the deck's path is what gives way), and the
-  slide's number, title and slug moved to their own line above the slide rather than onto it,
-  where a deck's own content lives. A button is a background on hover now rather than a
-  bordered box, the thumbnails carry each slide's state as a dot, and the note and the send
-  button arrive with the first mark instead of standing empty under every slide.
-  `←` / `→` move between slides and `F` goes full screen — which a view only receives once
-  the reader has clicked inside it, and never while the focus sits in one of its own fields.
+  labels), and the slide's number, title and slug moved to their own line above the slide
+  rather than onto it, where a deck's own content lives. A button is a background on hover now
+  rather than a bordered box, the thumbnails carry each slide's state as a dot, and the note
+  and the send button arrive with the first mark instead of standing empty under every slide.
+  The deck's path gives way first as the panel narrows; under 480 px the tabs keep their icons
+  and drop their words, and the theme's own icon goes; narrower still, the controls wrap as one
+  block, so the row breaks after the tabs or not at all and no control is ever off the side of
+  the panel. There is no width in that last rule, because the width the controls need depends
+  on how the platform draws a `<select>`.
+  `←` / `→` move between slides, on the Slides tab only, and `F` goes full screen — which a
+  view only receives once the reader has clicked inside it, and never while the focus sits in
+  one of its own fields or on a control that reads the arrows itself.
   The style gallery is not restyled in this change.
+- **A view follows the host out of full screen, not only into it.** A host ends full screen by
+  itself (Esc, its own control) and says so in the host context, which answers nothing the view
+  asked for: `bridge.onHostContext(fn)` now hands that to the view. The deck viewer kept the
+  mode it had requested, so its button went on offering to exit full screen, and the slide went
+  on being sized against the frame's height while inline — the loop the stage's own rule warns
+  about. On a portrait deck that grew the frame from 861 px to 1,932 px.
 - **The views sit on the host's own ground, not on a bordered card.** They painted the
   document with their own fallback colour and declared `prefersBorder: true`, which reads as
   a box bolted into the conversation. Both views now paint the host's *primary* background —

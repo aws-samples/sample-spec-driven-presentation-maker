@@ -7,6 +7,7 @@
   var toolResultHandlers = [];
   var lastToolResult = null;
   var toolInputHandlers = [];
+  var hostContextHandlers = [];
   var lastHeight = 0;
   var bridge = { hostContext: {}, hostCapabilities: {}, toolInput: null };
 
@@ -132,6 +133,14 @@
     if (bridge.toolInput) fn(bridge.toolInput);
   };
 
+  // Every change the host makes to the context, including the ones the view did not ask for: a
+  // host ends full screen by itself (Esc, its own control) and says so only here. A view that
+  // reads displayMode when it requests a mode would go on showing the mode it asked for, and
+  // style itself for a frame the host has already resized.
+  bridge.onHostContext = function (fn) {
+    hostContextHandlers.push(fn);
+  };
+
   bridge.reportSize = function () {
     var el = document.documentElement;
     if (el.scrollHeight === lastHeight) return;
@@ -165,6 +174,7 @@
     if (m.method === "ui/notifications/host-context-changed") {
       Object.assign(bridge.hostContext, m.params || {});
       applyHostStyles();
+      hostContextHandlers.forEach(function (fn) { fn(bridge.hostContext); });
       return;
     }
     if (m.id != null && m.method) send({ jsonrpc: "2.0", id: m.id, result: {} }); // ui/resource-teardown, ping

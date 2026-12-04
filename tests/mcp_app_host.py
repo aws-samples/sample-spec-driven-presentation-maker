@@ -140,12 +140,36 @@ _HOST_HTML = """<!DOCTYPE html>
   window.viewCount = function (selector) {
     return frame.contentDocument.querySelectorAll(selector).length;
   };
+  // The width of the panel the view sits in, as a host panel the reader drags narrower.
+  window.setWidth = function (px) {
+    frame.style.width = px === null ? "100%" : px + "px";
+    return frame.clientWidth;
+  };
+  // ``[scrollWidth, clientWidth]`` of one of the view's elements: the first above the second
+  // is content the panel cannot show without scrolling sideways.
+  window.viewOverflow = function (selector) {
+    var node = frame.contentDocument.querySelector(selector);
+    return node ? JSON.stringify([node.scrollWidth, node.clientWidth]) : null;
+  };
   // An attribute of one of the view's elements. A frame the view sandboxes has no document to
   // read from here, any more than it does in a real host, so what it was given to draw is read
   // off its srcdoc instead.
   window.viewAttr = function (selector, name) {
     var node = frame.contentDocument.querySelector(selector);
     return node ? node.getAttribute(name) : null;
+  };
+  window.viewText = function (selector) {
+    var node = frame.contentDocument.querySelector(selector);
+    return node ? node.textContent.trim() : null;
+  };
+  // A key pressed with the view in hand, which is where a host's keys reach it: the view
+  // listens on its own document, and a real reader has clicked inside the frame first.
+  window.viewKey = function (key) {
+    var doc = frame.contentDocument;
+    var target = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : doc.body;
+    target.dispatchEvent(new frame.contentWindow.KeyboardEvent(
+      "keydown", { key: key, bubbles: true, cancelable: true }));
+    return true;
   };
   // Which thumbnails the strip is actually showing, by slug: a test may only expect the view
   // to have drawn these.
@@ -274,8 +298,24 @@ class Host:
     def count(self, selector: str) -> int:
         return self.eval(f"window.viewCount({json.dumps(selector)})")
 
+    def set_width(self, px: int | None) -> int:
+        """Make the panel ``px`` wide, as a reader dragging it narrower does. Returns the width."""
+        return self.eval(f"window.setWidth({json.dumps(px)})")
+
+    def overflow(self, selector: str) -> int:
+        """How much of one of the view's elements the panel cannot show, in px (0 when it fits)."""
+        scroll, client = json.loads(self.eval(f"window.viewOverflow({json.dumps(selector)})"))
+        return max(0, scroll - client)
+
     def attr(self, selector: str, name: str) -> str | None:
         return self.eval(f"window.viewAttr({json.dumps(selector)},{json.dumps(name)})")
+
+    def text(self, selector: str) -> str | None:
+        return self.eval(f"window.viewText({json.dumps(selector)})")
+
+    def press(self, key: str) -> bool:
+        """Send a keydown to the view, as a host does once the reader has clicked inside it."""
+        return self.eval(f"window.viewKey({json.dumps(key)})")
 
     def thumbs_in_view(self) -> list[str]:
         return json.loads(self.eval("window.thumbsInView()"))
