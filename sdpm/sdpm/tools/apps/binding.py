@@ -75,8 +75,10 @@ def _install_capability(mcp: Any) -> None:
     mcp._lowlevel_server.extensions[apps.UI_EXTENSION] = {"mimeTypes": [apps.APP_MIME]}
 
 
-def _text(text: str, payload: dict) -> types.CallToolResult:
-    return types.CallToolResult(content=[types.TextContent(type="text", text=text)], structured_content=payload)
+def _text(text: str, payload: dict, meta: dict[str, Any] | None = None) -> types.CallToolResult:
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text=text)], structured_content=payload, meta=meta
+    )
 
 
 def _view(mcp: Any, name: str, doc: str) -> str:
@@ -111,9 +113,15 @@ def _register_deck_viewer(mcp: Any, access: _deck.DeckAccess) -> None:
         """
         deck_id = _deck._deck_id(deck_id)
         await asyncio.to_thread(access.open, deck_id, False)
+        # The view is named on the result as well as on the tool. SEP-1865 allows either, and a
+        # host reads the result first. A declaration reaches a host once, when it lists the
+        # tools, so a host that has reconnected to this server since then — and a stateless one,
+        # which keeps nothing — has no declaration left to render from. This tool exists only to
+        # open the view, so without it the call does nothing at all.
         return _text(
             f"The deck viewer shows {deck_id} to the user; their comments and edits arrive as their next message.",
             {"deck_id": deck_id, "tab": "slides"},
+            _ui_meta(uri),
         )
 
     mcp.tool(name=apps.DECK_TOOL, meta=_ui_meta(uri))(show_deck)
