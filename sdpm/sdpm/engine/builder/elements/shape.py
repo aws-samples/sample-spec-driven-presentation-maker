@@ -193,7 +193,10 @@ class ShapeMixin:
             fwd = {"lineGradient": line_gradient}
             if elem.get("lineWidth") is not None:
                 fwd["lineWidth"] = line_width
-            for k in ("_lineWidthEmu", "_lineCap"):
+            # The gradient branch builds its own element to forward, so every
+            # key the stroke needs has to be named here. `lineCap` / `lineJoin`
+            # are the public ones; `_lineCap` is what an older import left.
+            for k in ("_lineWidthEmu", "_lineCap", "lineCap", "lineJoin"):
                 if elem.get(k) is not None:
                     fwd[k] = elem[k]
             self._apply_shape_formatting(shape, fwd)

@@ -457,6 +457,25 @@ class TestLineCapAndJoin:
         out = _one(tmp_path, elem)
         assert (out["lineCap"], out["lineJoin"]) == ("round", "round")
 
+    @pytest.mark.parametrize("elem_for,extra", [
+        (_shape, {}),
+        (_freeform, {"path": CLOSED_PATH}),
+        (_line, {}),
+    ], ids=["shape", "freeform", "line"])
+    def test_a_gradient_stroke_keeps_them_too(self, tmp_path, elem_for, extra):
+        """The gradient branch builds its own element, so it has to name them.
+
+        A shape forwarded only the width and the older ``_lineCap``, so an
+        authored ``lineCap`` / ``lineJoin`` never reached the stroke and it was
+        written ``cap="flat"`` — the arc of a donut came back square-ended.
+        """
+        elem = elem_for(lineGradient=GRADIENT, lineWidth=12, lineCap="round",
+                        lineJoin="round", **extra)
+        (sp,) = _built_shapes(tmp_path, [elem])
+        ln = sp._element.find(f".//{_A}ln")
+        assert ln.get("cap") == "rnd"
+        assert ln.find(f"{_A}round") is not None
+
     @pytest.mark.parametrize("cap,written", [("flat", "flat"), ("round", "rnd"),
                                              ("square", "sq")])
     def test_each_cap_writes_its_ooxml_spelling(self, tmp_path, cap, written):
