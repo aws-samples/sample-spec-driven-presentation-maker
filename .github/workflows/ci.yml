@@ -87,7 +87,13 @@ jobs:
         env:
           SDPM_TEST_BROWSER: "1"
           SDPM_BROWSER: google-chrome
-        run: google-chrome --version && command -v lsof && uv run pytest tests/test_html_browser_check.py tests/test_mcp_apps_view_*_browser.py -k real_browser -v -rs
+        # Two runs: -k real_browser selects by name, which only the HTML check's tests carry.
+        # The view tests are gated by SDPM_TEST_BROWSER instead, so they need no selector —
+        # with one they are all deselected and the job proves nothing about them.
+        run: >-
+          google-chrome --version && command -v lsof &&
+          uv run pytest tests/test_html_browser_check.py -k real_browser -v -rs &&
+          uv run pytest tests/test_mcp_apps_view_*_browser.py -v -rs
 
   web-ui:
     runs-on: ubuntu-latest
