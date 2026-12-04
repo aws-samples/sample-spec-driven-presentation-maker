@@ -37,10 +37,6 @@ header > [role="tablist"],#controls{flex:none}
 #deck-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;flex:0 1 auto;min-width:0}
 @media (max-width:720px){#deck-name{display:none}}
-/* Under 480px the controls no longer fit beside the tabs' words, and the row used to run
-   off the side of the panel: 158px of it at 300px. The tabs keep their icons and drop their
-   labels, so every control stays in the one row the layout above is built on. Each tab
-   carries its own aria-label, so hiding the word does not take its name with it. */
 /* Under 480px the controls no longer fit beside the tabs' words and the row ran off the side
    of the panel: 158px of it at 300px, with the theme and full-screen controls cut off. The tabs
    keep their icons and drop their labels, and the theme's own icon goes, which holds one row
