@@ -27,8 +27,9 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   such a shape was kept as verbatim XML and the builder wrote no warp. Import now reads it
   back as the key, so it stays editable after a round trip. Three caveats: a warped frame is
   pinned to no autofit, `measure` ignores the warp, and an `adjustments` value goes into the
-  preset's own guide, whose unit is the preset's own — so start without it and check the
-  preview. Local mode and the AWS stack (SdpmRuntime).
+  preset's own geometry guide, whose unit and usable range belong to that preset — so write
+  the preset on its own first and check the preview. Local mode and the AWS stack
+  (SdpmRuntime).
 - **Inline colours are checked against the style's colour tokens** (part of #135, by
   @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
   `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of
