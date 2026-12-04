@@ -137,10 +137,12 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
     #
     # The last two only lose something when the group scales its children.
     # A group written from slide JSON, or one merely moved in PowerPoint,
-    # keeps chExt equal to ext, so a child is read exactly as a top-level
-    # element would be — and keeping that group verbatim is itself a loss,
+    # keeps chExt equal to ext, so a child is read on the same terms as a
+    # top-level element — and keeping that group verbatim is itself a loss,
     # because the builder then ignores `elements` and an edit to a child
-    # never reaches the rebuilt deck.
+    # never reaches the rebuilt deck. The terms are not quite identical: a
+    # freeform inside a group loses `_pathLstXml` and its path is rebuilt
+    # from px commands rounded to 0.1 px, which does not show at slide scale.
     def _has_freeforms(g):
         for child in g.shapes:
             if child.shape_type == 6 and _has_freeforms(child):
@@ -172,8 +174,26 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
             return False
         return (ext.get('cx'), ext.get('cy')) == (che.get('cx'), che.get('cy'))
 
+    def _group_carries_its_own(g):
+        """Whether the group node itself holds something no child can carry.
+
+        A flip or an effect belongs to the group, not to any one child, and
+        nothing reads it back — so taking such a group apart drops it. These
+        join rotation as reasons to keep the whole group verbatim, whatever
+        its child space is.
+        """
+        grp_sp_pr = g._element.find(f'{{{_NS["p"]}}}grpSpPr')
+        if grp_sp_pr is None:
+            return False
+        xf = grp_sp_pr.find(f'{{{_NS["a"]}}}xfrm')
+        if xf is not None and (xf.get('flipH') or xf.get('flipV')):
+            return True
+        return any(grp_sp_pr.find(f'{{{_NS["a"]}}}{tag}') is not None
+                   for tag in ('effectLst', 'effectDag', 'scene3d'))
+
     scaled = not _unscaled(shape)
-    if rot is not None or (scaled and (_has_freeforms(shape) or _subpixel_children(shape))):
+    if rot is not None or _group_carries_its_own(shape) \
+            or (scaled and (_has_freeforms(shape) or _subpixel_children(shape))):
         try:
             from lxml import etree as _et
             elem["_groupXml"] = _et.tostring(shape._element, encoding='unicode')

@@ -155,7 +155,7 @@ in either deck format. The fields that carry it here:
   label stays its own text
 - `decorative`: `true` for an element that is purely visual; screen
   readers skip it and the checker accepts it without alt text
-- On a `group`, set them on the children (a group is expanded into its children)
+- On a `group`, they describe the whole figure; each child keeps its own
 
 ## shape
 ```json

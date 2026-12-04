@@ -617,6 +617,32 @@ class TestGroup:
         assert "_groupXml" not in back
         assert [(e["y"], e["height"]) for e in back["elements"]] == [(100, 4), (105, 4)]
 
+    @pytest.mark.parametrize("carry", ["flipH", "flipV", "effectLst"], ids=str)
+    def test_what_only_the_group_can_carry_keeps_it_verbatim(self, tmp_path, carry):
+        """A flip or an effect belongs to the group node, and nothing reads it back.
+
+        Such a group is unscaled, so the child-space checks let it through —
+        but taking it apart drops the flip or the shadow silently. Built with
+        python-pptx, because sdpm never writes a flipped group itself.
+        """
+        (built,) = _built_shapes(tmp_path / "out", [{"type": "group", "elements": [
+            _freeform(fill="#884400", path=CLOSED_PATH),
+            _shape(x=400, y=100, width=300, height=200)]}])
+        grp_sp_pr = built._element.find(f"{_P}grpSpPr")
+        if carry == "effectLst":
+            etree.SubElement(etree.SubElement(grp_sp_pr, f"{_A}effectLst"),
+                             f"{_A}outerShdw").set("blurRad", "50800")
+        else:
+            grp_sp_pr.find(f"{_A}xfrm").set(carry, "1")
+        src = tmp_path / "carried.pptx"
+        built.part.package.save(str(src))
+
+        (back,) = pptx_to_json(src, tmp_path / "x")["slides"][0]["elements"]
+        assert "_groupXml" in back
+        rebuilt = _built_shapes(tmp_path / "again", [back])
+        blob = etree.tostring(rebuilt[0]._element, encoding="unicode")
+        assert ("outerShdw" in blob) if carry == "effectLst" else (f'{carry}="1"' in blob)
+
     def test_a_scaled_group_of_freeforms_is_still_kept_verbatim(self, tmp_path):
         """The case the check exists for: PowerPoint icon art that scales its children.
 
