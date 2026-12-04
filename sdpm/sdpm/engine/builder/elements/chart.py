@@ -66,6 +66,29 @@ def _insert_in_order(parent, tag_name: str, before_tags: tuple[str, ...]):
     return el
 
 
+# CT_BarSer and CT_LineSer order a series' dPt* before dLbls, trendline, errBars, cat and val.
+_SERIES_AFTER_DPT = (
+    'c:dLbls', 'c:trendline', 'c:errBars', 'c:cat', 'c:val', 'c:shape', 'c:extLst',
+)
+
+
+def _insert_point_in_order(series_el, dpt_el) -> None:
+    """Insert a `c:dPt` where the schema puts it, after any the series already has (#700).
+
+    `_insert_in_order` returns an existing child of the tag, which is right for a
+    singleton like `c:spPr` and wrong here: a series carries one `c:dPt` per point,
+    so appending put the gradient point after `c:cat` and `c:val`.
+    """
+    from pptx.oxml.ns import qn
+
+    before = {qn(t) for t in _SERIES_AFTER_DPT}
+    for idx, child in enumerate(series_el):
+        if child.tag in before:
+            series_el.insert(idx, dpt_el)
+            return
+    series_el.append(dpt_el)
+
+
 class ChartMixin:
     """Mixin providing chart element methods."""
 
@@ -421,11 +444,12 @@ class ChartMixin:
                     for pt_idx_str, xml_str in point_xml.items():
                         pt_idx = int(pt_idx_str)
                         try:
-                            dPt = etree.SubElement(ser_el, qn('c:dPt'))
+                            dPt = etree.Element(qn('c:dPt'))
                             idx_el = etree.SubElement(dPt, qn('c:idx'))
                             idx_el.set('val', str(pt_idx))
                             spPr = xml_safe.fromstring(xml_str)
                             dPt.append(spPr)
+                            _insert_point_in_order(ser_el, dPt)
                         except Exception:
                             pass
     

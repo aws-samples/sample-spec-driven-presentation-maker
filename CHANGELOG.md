@@ -19,6 +19,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **A bar chart's gradient point XML sits where the schema puts it** (#700). A series'
+  `_pointXml` was appended to `c:ser` last, so a bar chart wrote `c:dPt` after `c:cat` and
+  `c:val`, while `CT_BarSer` orders it before them. PowerPoint tolerates the order; strict
+  consumers and validators reject it. The gradient point is now inserted before `c:dLbls`,
+  `c:trendline`, `c:errBars`, `c:cat`, `c:val`, `c:shape` or `c:extLst`, and after any point
+  python-pptx already wrote, so a chart with both `pointColors` and `_pointXml` keeps both.
+  Local mode and the AWS stack (SdpmRuntime).
 - **An agent recovers when a reply spends its whole output budget on thinking.** A model call
   that stopped at the output token limit with only thinking used to stay in the conversation,
   and every later call of that agent failed ("The final block in an assistant message cannot
