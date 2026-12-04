@@ -24,6 +24,15 @@ from test_roundtrip import _make_deck, _roundtrip
 _C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _HEX = re.compile(r"^#[0-9A-F]{6}$")
+_GRADIENT = (f'<c:spPr xmlns:c="{_C[1:-1]}" xmlns:a="{_A[1:-1]}"><a:gradFill><a:gsLst>'
+             '<a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs>'
+             '<a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs>'
+             '</a:gsLst></a:gradFill></c:spPr>')
+
+
+def _children(element) -> list[str]:
+    """The local tag names of an element's children, in document order."""
+    return [child.tag.split("}")[1] for child in element]
 
 
 def _chart(**props) -> dict:
@@ -195,15 +204,32 @@ class TestColors:
         assert again["series"][0]["pointColors"] == {"0": "#FF0000", "1": "#00FF00"}
 
     def test_gradient_point_xml(self, tmp_path):
-        grad = (f'<c:spPr xmlns:c="{_C[1:-1]}" xmlns:a="{_A[1:-1]}"><a:gradFill><a:gsLst>'
-                '<a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs>'
-                '<a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs>'
-                '</a:gsLst></a:gradFill></c:spPr>')
         ch = _one_chart(tmp_path, chartType="bar", categories=["A", "B"],
-                        series=[{"name": "s", "values": [1, 2], "_pointXml": {"1": grad}}])
+                        series=[{"name": "s", "values": [1, 2], "_pointXml": {"1": _GRADIENT}}])
         point_xml = ch["series"][0]["_pointXml"]
         assert list(point_xml) == ["1"]
         assert "gradFill" in point_xml["1"] and "0000FF" in point_xml["1"]
+
+    def test_gradient_point_xml_sits_before_cat_and_val(self, tmp_path):
+        """CT_BarSer orders a series' dPt before cat and val (#700).
+
+        The gradient point used to be appended last, so a bar chart wrote
+        c:dPt after c:cat / c:val, which a strict consumer rejects.
+        """
+        chart = _built_chart(tmp_path, chartType="bar", categories=["A", "B"],
+                             series=[{"name": "s", "values": [1, 2], "_pointXml": {"1": _GRADIENT}}])
+        ser = chart.plots[0].series[0]._element
+
+        assert _children(ser) == ["idx", "order", "tx", "spPr", "dPt", "cat", "val"]
+
+    def test_gradient_point_xml_follows_the_point_colour(self, tmp_path):
+        """The dPt python-pptx writes for pointColors stays ahead of the gradient one (#700)."""
+        chart = _built_chart(tmp_path, chartType="bar", categories=["A", "B"],
+                             series=[{"name": "s", "values": [1, 2], "pointColors": {"0": "#FF0000"},
+                                      "_pointXml": {"1": _GRADIENT}}])
+        ser = chart.plots[0].series[0]._element
+
+        assert _children(ser) == ["idx", "order", "tx", "spPr", "dPt", "dPt", "cat", "val"]
 
 
 class TestTitleAndLabels:

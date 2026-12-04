@@ -220,6 +220,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **A bar chart's gradient point XML sits where the schema puts it** (#700). A series'
+  `_pointXml` was appended to `c:ser` last, so a bar chart wrote `c:dPt` after `c:cat` and
+  `c:val`, while `CT_BarSer` orders it before them. PowerPoint tolerates the order; strict
+  consumers and validators reject it. The gradient point is now inserted before `c:dLbls`,
+  `c:trendline`, `c:errBars`, `c:cat`, `c:val`, `c:shape` or `c:extLst`, and after any point
+  python-pptx already wrote, so a chart with both `pointColors` and `_pointXml` keeps both.
+  Local mode and the AWS stack (SdpmRuntime).
 - **Japanese text uses the font the deck asked for.** `fonts.fullwidth` reached the run as
   `<a:latin>` only, and PowerPoint resolves CJK glyphs through `<a:ea>`, which nothing wrote,
   so Japanese fell back to the template theme's East Asian font — empty in the bundled
