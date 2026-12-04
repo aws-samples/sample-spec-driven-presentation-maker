@@ -344,6 +344,53 @@ def _parse_non_link_styles(text, auto_spacing=True):
     return segments
 
 
+#: The opening of a styled-text tag: ``{{``, its attributes, then ``:``.
+_TAG_OPEN_RE = re.compile(r'\{\{([^:}{]+):')
+
+
+def unescaped_brace_in_styled_text(text):
+    """Whether a styled-text tag holds a ``}`` the author did not write ``\\}``.
+
+    A tag ends at the first ``}}`` (see the payload pattern in
+    ``_parse_non_link_raw``), so a bare ``}`` inside one breaks it in whichever
+    of two ways, and neither says anything at build time:
+
+    * with text after the brace, nothing matches, and ``{{font=X:`` goes onto
+      the slide exactly as written;
+    * with nothing after it, the tag closes at that brace and the brace itself
+      is left outside the styling — ``{{font=X:a {"k": 1}}}`` sets
+      ``a {"k": 1`` in the font and ``}`` in the default one.
+
+    Both come up for the same reason: the author wanted to style a snippet
+    that contains a brace, and JSON is the usual one. Nesting is flattened
+    first, so the tolerated ``{{bold:{{#FF0000:x}}}}`` form is not reported.
+    """
+    if '{{' not in text:
+        return False
+    flat = _flatten_nested_styles(text)
+    for match in _TAG_OPEN_RE.finditer(flat):
+        rest = flat[match.end():]
+        # Walk the payload the way the parser's pattern does: an escaped \}
+        # is two characters of payload, the first bare }} closes the tag, and
+        # a lone } cannot close it, so the tag does not match at all.
+        index, closed_at = 0, -1
+        while index < len(rest):
+            if rest.startswith('\\}', index):
+                index += 2
+                continue
+            if rest.startswith('}}', index):
+                closed_at = index
+                break
+            if rest[index] == '}':
+                break
+            index += 1
+        if closed_at < 0:
+            return True
+        if rest[closed_at + 2:closed_at + 3] == '}':
+            return True
+    return False
+
+
 def _parse_non_link_raw(text):
     """Parse non-link styled text into segments (text as written) and their spacing kinds."""
     pattern = r'\{\{([^:}]+):((?:\\}|[^}])+)\}\}'

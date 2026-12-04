@@ -8,10 +8,13 @@ see through nesting, which leaked raw tag text onto slides. A flatten
 pre-pass (_flatten_nested_styles) rewrites nesting into the canonical form.
 """
 
+import pytest
+
 from sdpm.utils.text import (
     _expand_styled_newlines,
     _flatten_nested_styles,
     parse_styled_text,
+    unescaped_brace_in_styled_text,
 )
 
 
@@ -164,3 +167,60 @@ class TestExpandStyledNewlinesNested:
             _expand_styled_newlines("{{bold:line1\nline2}}")
             == "{{bold:line1}}\n{{bold:line2}}"
         )
+
+
+class TestBraceInsideATag:
+    """A styled-text tag ends at the first ``}}``, so a bare ``}`` breaks it.
+
+    Both failure modes are silent at build time, which is why ``lint`` reports
+    them: the author wanted to style a snippet carrying a brace, and a JSON
+    snippet in a code font is the case that brought it up.
+    """
+
+    def test_a_brace_with_text_after_it_leaks_the_tag_onto_the_slide(self):
+        text = '{{font=Consolas:"fit": {"a": 1} and more}}'
+        rendered = "".join(s["text"] for s in parse_styled_text(text))
+        assert "font=Consolas" in rendered        # the tag itself would print
+        assert unescaped_brace_in_styled_text(text)
+
+    def test_a_brace_at_the_end_leaves_itself_outside_the_styling(self):
+        text = '{{font=Consolas:"fit": {"a": 1}}}'
+        segments = parse_styled_text(text)
+        assert [s.get("fontName") for s in segments] == ["Consolas", None]
+        assert segments[-1]["text"] == "}"
+        assert unescaped_brace_in_styled_text(text)
+
+    def test_the_escape_keeps_one_run_and_the_brace(self):
+        text = '{{font=Consolas:"fit": {"a": 1\\}}}'
+        segments = parse_styled_text(text)
+        assert len(segments) == 1
+        assert segments[0]["text"] == '"fit": {"a": 1}'
+        assert segments[0]["fontName"] == "Consolas"
+        assert not unescaped_brace_in_styled_text(text)
+
+    @pytest.mark.parametrize("text", [
+        "{{bold:plain}}",
+        "{{bold:{{#FF0000:x}}}}",                 # nesting is flattened first
+        "{{bold:a{{#FF0000:b}}c}}",
+        "{{link:https://example.com:text}}",
+        '{{bold:a}} {"k": 1}',                    # the brace is outside the tag
+        '{{font=Consolas:a {"k": 1\\} b}}',
+        'a {"k": 1} b',                           # no tag at all
+    ])
+    def test_these_are_not_reported(self, text):
+        assert not unescaped_brace_in_styled_text(text)
+
+    @pytest.mark.parametrize("text", [
+        '{{bold:a{"k": 1}',                       # never closed
+        '{{bold:a}} {{font=X:b {"k": 1} c}}',     # the second tag is the broken one
+    ])
+    def test_these_are_reported(self, text):
+        assert unescaped_brace_in_styled_text(text)
+
+    def test_lint_names_the_rule(self):
+        from sdpm.engine.schema.lint import lint
+
+        diagnostics = lint([{"elements": [{
+            "type": "textbox", "x": 0, "y": 0, "width": 400, "height": 100,
+            "text": '{{font=Consolas:"fit": {"a": 1} and more}}'}]}])
+        assert any(d["rule"] == "unescaped-brace-in-styled-text" for d in diagnostics)

@@ -220,6 +220,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **`lint` reports a styled-text tag broken by a brace.** A styled-text tag ends at the first
+  `}}`, so a `}` in the styled text has to be written `\}`, which the spec guide never said.
+  Without it the tag closes at that brace: with nothing after it the brace alone loses the
+  style, and with text after it the tag does not match and `{{font=Consolas:` goes onto the
+  slide exactly as written. Both are silent at build time, and both come up for the same
+  reason — a JSON snippet set in a code font, where every brace is a `}`. `lint` now reports
+  it as `unescaped-brace-in-styled-text`, and the guide documents the escape. The parser is
+  unchanged, so no existing deck renders differently. Local mode and the AWS stack
+  (SdpmRuntime).
+
 - **Japanese text uses the font the deck asked for.** `fonts.fullwidth` reached the run as
   `<a:latin>` only, and PowerPoint resolves CJK glyphs through `<a:ea>`, which nothing wrote,
   so Japanese fell back to the template theme's East Asian font — empty in the bundled
