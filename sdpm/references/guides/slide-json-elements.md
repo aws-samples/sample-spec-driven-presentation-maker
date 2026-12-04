@@ -155,7 +155,7 @@ in either deck format. The fields that carry it here:
   label stays its own text
 - `decorative`: `true` for an element that is purely visual; screen
   readers skip it and the checker accepts it without alt text
-- On a `group`, set them on the children (a group is expanded into its children)
+- On a `group`, they describe the whole figure; each child keeps its own
 
 ## shape
 ```json
@@ -296,8 +296,9 @@ is found, but you should not produce it in the first place.
   "elements": [{"type": "shape", ...}, {"type": "textbox", ...}]
 }
 ```
-- Child elements are expanded and added individually (not grouped)
+- Written as one PowerPoint group: the figure moves and resizes as one object
 - Children take any element type (`shape`, `textbox`, `image`, `line`, `freeform`, `chart`, `table`, `video`, `arch-group`, nested `group`) at slide coordinates
+- `alt` / `decorative` on the group describe the whole figure
 
 ## Placeholder (for user editing)
 

@@ -21,6 +21,18 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   stack only the owner of a deck gets the notes; a viewer never does, because notes are often the
   presenter's private script.
   The Presenter view that reads them is not part of this change.
+- **A `group` is one PowerPoint object** (#692). A `group` element used to be flattened onto
+  the slide: a figure drawn out of 237 shapes arrived as 237 separate shapes, so nudging it
+  meant selecting all of them and dragging one part took it out of the drawing. It is now
+  written as a real group whose box is the children's bounding box, with the child coordinate
+  space matched to it — so a child's `x`/`y` still means slide coordinates and no existing
+  slide JSON changes meaning. `alt` / `decorative` on the group now describe the whole figure
+  (before, only a child's survived), and the group comes back as a group on import. A group
+  that does not scale its children now comes back with editable children even when it holds
+  freeforms or sits in a few pixels — before, such a group was kept as verbatim XML, and an
+  edit to one of its children was dropped on rebuild. A group that does scale its children
+  is still kept verbatim, because flattening one loses the scaling. Local mode and the AWS
+  stack (SdpmRuntime).
 - **Inline colours are checked against the style's colour tokens** (part of #135, by
   @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
   `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of
