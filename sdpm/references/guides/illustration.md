@@ -9,10 +9,9 @@ Shapes draw pictures, not only diagrams. Every fill, line, text and effect field
 shape, freeform and textbox elements works in a drawing (`slide-json-elements`,
 `slide-json-effects`, `freeform` say what a surface, a stroke or a run of text can be), and
 together they reach any subject at any level of detail. The result stays editable in
-PowerPoint and shows exactly the parts the slide talks about; drawn from shapes alone, it
-carries no image rights. An illustration is the slide's figure, at whatever scale and with
-whatever labelling the slide needs, drawn in the style's palette and at the style's level of
-illustration.
+PowerPoint and shows exactly the parts the slide talks about. An illustration is the slide's
+figure, at whatever scale and with whatever labelling the slide needs, drawn in the style's
+palette and at the style's level of illustration.
 
 ## Layout pass
 
