@@ -22,7 +22,9 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   colour and never read the host's, so a view sat white inside a dark dashboard. A host that
   sends no palette, or none this view trusts, now falls back to a light/dark pair resolved
   against the scheme in force rather than to the light half — so the OS decides when the host
-  says nothing. The theme control in each view's header overrides all of that: Dark and Light
+  says nothing. That is a change in behaviour for such a host: with the OS in dark mode the
+  view paints dark even where the host's own page is light, which is the spec's fallback
+  guidance, and the theme control is the reader's way out of it. The theme control in each view's header overrides all of that: Dark and Light
   drop the host's colours (they belong to the host's theme) and paint the view's own, and the
   reader's choice stands while the host changes its own theme. The choice lasts as long as the
   view is mounted — a view frame has no origin, so there is nowhere to remember it.
