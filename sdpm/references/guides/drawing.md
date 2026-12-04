@@ -11,6 +11,14 @@ reads at a glance, each thing it names appears in its real shape and number, at 
 and in the manner the content calls for. The outline's `visual` says what must be shown; the
 composition, the detail and the manner are yours.
 
+A physical thing or place the audience should picture (a machine, a component, a room, a
+building, a site) is drawn as it looks: its body, its parts where they really sit, their
+shapes, their surfaces, seen from the view that shows them best. A box carrying the thing's
+name stands for the thing without showing it, so the audience still has to imagine it. What
+has no appearance of its own (a network, a flow, a hierarchy, a set of numbers) is drawn as
+its structure; a picture and a structure can share one slide, the picture showing the thing
+and the structure drawn over or beside it.
+
 ## What shapes reach
 
 Every field that `slide-json-elements`, `slide-json-effects` and `freeform` document works in a

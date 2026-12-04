@@ -57,8 +57,8 @@ those are not preferences, and no guide makes an invalid slide valid.
   with and see; how each slide shows it is yours: a diagram, a picture of the thing itself, a
   chart, a table, a large figure, or the combination the content calls for, at the quality and
   range shapes allow (`read_guides(["drawing"])`). Choose from what the content is: a thing or a
-  place the audience should picture is drawn, a structure is drawn as that structure, a
-  quantity is plotted or stated large. Facts the audience must see are drawn, not written as
+  place the audience should picture is drawn as it looks, a structure is drawn as that
+  structure, a quantity is plotted or stated large. Facts the audience must see are drawn, not written as
   sentences; text carries the claim and what a drawing cannot. A slide that is mostly sentences
   inside cards is a defect unless its claim is itself a sentence. Geometry for common forms is in
   `read_guides(["visual-forms"])`; a card or node that names a concept carries an icon, as the
