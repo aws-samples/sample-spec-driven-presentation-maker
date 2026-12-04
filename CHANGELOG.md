@@ -30,13 +30,15 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   view is mounted — a view frame has no origin, so there is nowhere to remember it.
   A host colour is only used when it is a CSS custom-property name with a value that cannot
   end the declaration, which keeps a `color-mix()` wash and refuses an injected `;}`.
-- **The views sit in any MCP Apps host, not only a bordered panel.** They painted the whole
-  document opaque and declared `prefersBorder: true`, which reads as a box bolted into the
-  conversation in a host that places a transparent frame on its own surface (Claude's
-  guidance is to leave the document unpainted). Both views now paint no document background
-  — the host's surface shows through wherever the view draws nothing of its own — and
-  declare `prefersBorder: false`; the surfaces that need a colour of their own (text fields,
-  the slide stage) keep one, and an empty stage is outlined, because its fill is the host's
+- **The views sit on the host's own ground, not on a bordered card.** They painted the
+  document with their own fallback colour and declared `prefersBorder: true`, which reads as
+  a box bolted into the conversation. Both views now paint the host's *primary* background —
+  the colour the host's own page uses — and declare `prefersBorder: false`, so the view meets
+  the conversation on the same ground and the host adds no frame of its own. (Leaving the
+  document unpainted was the first attempt, following Claude's guidance; measured in Kiro
+  Crew it shows the card its panel draws the frame as, so the view came out lighter than the
+  chat around it and lighter than the slide inside it.) The surfaces that need a colour of
+  their own (text fields, the slide stage) keep one, and an empty stage is outlined, because its fill is the host's
   secondary surface and a host that draws the frame as a card uses that same colour for the
   card; a stage holding a slide is not outlined, since the slide fills it. Alongside the palette they now take the host's font families (`--font-sans`,
   `--font-mono`), corner radii (`--border-radius-sm/md/lg`), border width

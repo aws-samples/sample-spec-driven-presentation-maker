@@ -15,11 +15,12 @@
 :root{--bg:var(--color-background-primary,light-dark(#fff,#161b22));--fg:var(--color-text-primary,light-dark(#1d1d1f,#e6edf3));--muted:var(--color-text-secondary,light-dark(#666,#8b949e));--line:var(--color-border-primary,light-dark(#ddd,#30363d));--thumb:var(--color-background-secondary,light-dark(#eee,#21262d));--accent:light-dark(#2f6fed,#539bf5);--human:light-dark(#e8590c,#f0883e);--bad:light-dark(#c92a2a,#f85149);--good:light-dark(#2b8a3e,#56d364)}
 }
 *{box-sizing:border-box}
-/* The document is deliberately unpainted: a host frame that is transparent shows the host's
-   own surface through, which is what makes a view read as part of the conversation rather
-   than a box. ``color-scheme`` above still gives the browser a sane canvas when it is not.
-   Surfaces that need a colour of their own (text fields, the preview stage) use --bg. */
-html,body{margin:0;color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI",sans-serif)}
+/* Painted with the host's PRIMARY background, the one the host's own page uses, so the view
+   sits on the same ground as the conversation. Leaving it unpainted shows whatever the host
+   puts behind the frame: Kiro Crew's panel draws the frame as a card, so the view came out
+   lighter than the chat around it and lighter than the slide inside it, which reads as a
+   raised box. Where the host sends no palette this is the view's own light/dark pair. */
+html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI",sans-serif)}
 /* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
 #app{padding:calc(12px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) calc(12px + var(--safe-bottom,0px)) calc(12px + var(--safe-left,0px))}
 header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}

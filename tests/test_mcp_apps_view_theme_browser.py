@@ -152,15 +152,19 @@ def test_a_variable_that_could_end_the_declaration_is_refused(tmp_path: Path, us
 
 @real_browser
 @pytest.mark.parametrize("view", VIEWS)
-def test_a_view_paints_no_document_of_its_own(tmp_path: Path, use_browser, view) -> None:
-    """A host whose frame is transparent shows its own surface through the view, which is
-    what makes it read as part of the conversation. So the document must stay unpainted."""
+def test_a_view_paints_the_hosts_own_ground(tmp_path: Path, use_browser, view) -> None:
+    """The view covers whatever the host puts behind the frame with the host's primary
+    background, so it sits on the same ground as the conversation instead of on the card a
+    host may draw the frame as."""
     with mounted(apps.view_html(view), tmp_path, theme="dark") as host:
-        assert host.style("body", "backgroundColor") == "rgba(0, 0, 0, 0)"
-        assert host.style(":root", "backgroundColor") == "rgba(0, 0, 0, 0)"
-        # What the reader sees through it is the host's own surface, read off the screen.
-        assert host.surface_pixel()[0] == (1, 2, 3)
-        # Text still comes from the palette, so it is legible on that surface.
+        assert host.style("body", "backgroundColor") == HOST_DARK
+        # Read off the screen: the colour the host page is painted behind the frame does not
+        # reach the reader, the host's own primary background does.
+        pixel, _ = host.surface_pixel()
+        assert pixel != (1, 2, 3)
+        assert pixel == tuple(int(DARK["--color-background-primary"].lstrip("#")[i:i + 2], 16)
+                              for i in (0, 2, 4))
+        # Text comes from the palette too, so it is legible on that ground.
         assert host.style("body", "color") == f"rgb({_rgb(DARK['--color-text-primary'])})"
 
 
