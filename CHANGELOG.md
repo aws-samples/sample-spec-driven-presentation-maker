@@ -220,6 +220,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **A shape with no transform no longer stops the build.** A `p:sp` without an `a:xfrm` is
+  legal OOXML, and PowerPoint takes its position from the placeholder or the layout. The layout
+  balance check read `shape.left` on every shape, so a deck carrying one, such as a `rawShape`
+  the importer kept verbatim, raised `TypeError` after the PPTX had already been written. The
+  check now skips a shape with no position of its own, as it already did for placeholders. Local mode and the AWS stack (SdpmRuntime).
 - **Japanese text uses the font the deck asked for.** `fonts.fullwidth` reached the run as
   `<a:latin>` only, and PowerPoint resolves CJK glyphs through `<a:ea>`, which nothing wrote,
   so Japanese fell back to the template theme's East Asian font — empty in the bundled
