@@ -121,6 +121,54 @@ def _slide_size(deck_json: Any) -> tuple[int, int]:
     return out[0], out[1]
 
 
+def _declares_slide_size(deck_json: Any) -> bool:
+    """Whether deck.json states both dimensions of ``slideSize``, so 1920 × 1080 is not a guess."""
+    size = deck_json.get("slideSize") if isinstance(deck_json, dict) else None
+    if not isinstance(size, dict):
+        return False
+    return all(
+        isinstance(value, (int, float)) and not isinstance(value, bool)
+        and math.isfinite(value) and value >= 1
+        for value in (size.get("width"), size.get("height"))
+    )
+
+
+def _drawn_ratio(deck_id: str, fmt: str, access: DeckAccess) -> float | None:
+    """Width over height of what ``slide_preview`` draws for this deck, or None if nothing does.
+
+    The compose payload's ``viewBox`` is asked first, because that is the box the SVG preview is
+    drawn in; a deck with no compose payload has only its preview images, so the pixels of one
+    are read instead. Either way this is the shape on screen, not a shape inferred from a file
+    the viewer cannot open.
+    """
+    compose = _compose_stamps(deck_id, fmt, access)
+    for slug in sorted(compose):
+        parts = _json_file(access.read_compose(deck_id, compose[slug]))
+        box = str((parts or {}).get("viewBox") or "").split()
+        if len(box) != 4:
+            continue
+        try:
+            width, height = float(box[2]), float(box[3])
+        except ValueError:
+            continue
+        if width > 0 and height > 0:
+            return width / height
+    for slug, stamp in sorted(access.previews(deck_id, fmt).items()):
+        data = access.read_preview(deck_id, fmt, slug, stamp)
+        if not data:
+            continue
+        from PIL import Image
+
+        try:
+            with Image.open(io.BytesIO(data)) as img:
+                width, height = img.size
+        except Exception:  # noqa: BLE001 - an unreadable preview measures nothing
+            continue
+        if width > 0 and height > 0:
+            return width / height
+    return None
+
+
 def _failed(error: str) -> dict:
     return {"ok": False, "errors": [error], "warnings": [], "slugs": []}
 
@@ -170,6 +218,12 @@ def deck_view(deck_id: Any, access: DeckAccess) -> dict[str, Any]:
     slide file exists, ``preview`` the stamp of what ``slide_preview`` returns (the compose
     payload when there is one, else the image; None without either). ``preview_environment``
     is set only when a built slide has no preview and the server cannot make previews.
+
+    ``slide_size`` is deck.json's, the px a review's rectangles are counted in — the same number
+    ``shared.review`` writes into the review file, so the two cannot disagree. ``slide_shape`` is
+    the shape a preview actually draws, in those same units, and is set only where deck.json
+    declares no ``slideSize`` and 1920 × 1080 is therefore a guess: a deck whose template is not
+    16:9 is drawn at its own shape instead of inside a 16:9 box. None when nothing was measured.
     ``open`` is ``{"file": bool, "folder": bool}``, which of the two the ``open`` action can open
     now, on a server that offers it; None on one that does not.
     """
@@ -193,10 +247,12 @@ def deck_view(deck_id: Any, access: DeckAccess) -> dict[str, Any]:
         slides.append({"slug": slug, "message": e["message"], "built": slug in built, "preview": stamps.get(slug)})
     lacking = any(s["built"] and s["preview"] is None for s in slides)
     width, height = _slide_size(deck_json)
+    ratio = None if _declares_slide_size(deck_json) else _drawn_ratio(deck_id, fmt, access)
     return {
         "deck_id": deck_id,
         "format": fmt,
         "slide_size": [width, height],
+        "slide_shape": [width, max(1, round(width / ratio))] if ratio else None,
         "brief": brief,
         "outline_text": outline_text,
         "outline": entries,

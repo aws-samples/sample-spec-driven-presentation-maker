@@ -387,10 +387,20 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     return s.preview ? "" : "no preview yet";
   }
 
+  // The shape the stage and the thumbnails are drawn in. slide_size is the px a review's
+  // rectangles are counted in, which is deck.json's and defaults to 16:9; slide_shape is what a
+  // preview draws, sent when deck.json declares no size. Drawing the box at slide_size for a
+  // deck whose template is not 16:9 left the view's own background above and below the slide.
+  function slideShape() {
+    return (data && (data.slide_shape || data.slide_size)) || [16, 9];
+  }
+
   function renderSlides() {
     var list = $("#thumbs");
+    if (watching) watching.disconnect(); // the buttons below replace the ones being watched
+    queue = [];
     list.textContent = "";
-    var size = data.slide_size || [16, 9];
+    var size = slideShape();
     var root = document.documentElement.style;
     root.setProperty("--slide-ar", size[0] + "/" + size[1]);
     root.setProperty("--slide-w", String(size[0]));
@@ -413,6 +423,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       b.onclick = function () { select(s.slug, true); };
       list.appendChild(b);
       thumbPreview(shot, s);
+      if (watching) watching.observe(b);
+      else queueThumb(s.slug);
     });
     $("#strip-count").textContent = data.slides.length === 1 ? "1 slide"
       : data.slides.length + " slides";
@@ -427,8 +439,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   function render() {
     $("#deck-name").textContent = data.deck_id;
     $("#deck-name").title = data.deck_id;
-    var w = data.slide_size[0], h = data.slide_size[1];
-    $("#stage").style.aspectRatio = w + " / " + h;
+    var shape = slideShape();
+    $("#stage").style.aspectRatio = shape[0] + " / " + shape[1];
     renderOpen();
     renderBrief();
     if ($("#outline-editor").hidden) renderOutline();
@@ -605,39 +617,97 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     stageMessage(["No preview yet"]);
   }
 
+  // One slide's preview into the cache the stage and the strip both read, with at most one call
+  // in flight per slide however many places ask for it at once. Resolves to the cached entry,
+  // or to the line to show in its place. Its thumbnail is redrawn as soon as it lands, whether
+  // the stage asked for it or the strip did.
+  var pending = {};
+
+  function fetchPreview(s) {
+    var cached = previews[s.slug];
+    if (cached && cached.stamp === s.preview) return Promise.resolve(cached);
+    if (pending[s.slug]) return pending[s.slug];
+    var call = bridge.callTool("app_action", { action: "slide_preview", deck_id: deckId, slug: s.slug })
+      .then(function (r) {
+        if (!r || r.isError) return "Could not load the preview: " + errorText(r);
+        var p = r.structuredContent || {};
+        if (!p.available) return "No preview yet";
+        var shown;
+        if (p.kind === "svg") {
+          shown = slideDoc(p);
+          if (!shown) return "Could not draw this slide.";
+          shown.kind = "svg";
+        } else {
+          shown = { kind: "image", src: "data:" + p.mimeType + ";base64," + p.data };
+        }
+        shown.stamp = p.stamp;
+        previews[s.slug] = shown;
+        refreshThumb(s.slug);
+        return shown;
+      }, function (e) {
+        return "The host refused the call: " + e.message;
+      }).then(function (out) {
+        delete pending[s.slug];
+        return out;
+      });
+    pending[s.slug] = call;
+    return call;
+  }
+
   function showPreview(s) {
     if (!s.preview) return noPreview(s);
     var cached = previews[s.slug];
     if (cached && cached.stamp === s.preview) return showCached(cached, s.slug);
     stageMessage(["Loading the preview…"]);
     if (!canCall()) return;
-    bridge.callTool("app_action", { action: "slide_preview", deck_id: deckId, slug: s.slug }).then(function (r) {
+    fetchPreview(s).then(function (out) {
       if (current !== s.slug) return;
-      if (!r || r.isError) { stageMessage(["Could not load the preview: " + errorText(r)]); return; }
-      var p = r.structuredContent || {};
-      if (!p.available) { stageMessage(["No preview yet"]); return; }
-      var shown;
-      if (p.kind === "svg") {
-        shown = slideDoc(p);
-        if (!shown) { stageMessage(["Could not draw this slide."]); return; }
-        shown.kind = "svg";
-      } else {
-        shown = { kind: "image", src: "data:" + p.mimeType + ";base64," + p.data };
-      }
-      shown.stamp = p.stamp;
-      previews[s.slug] = shown;
-      showCached(shown, s.slug);
-      refreshThumb(s.slug);
+      if (typeof out === "string") { stageMessage([out]); return; }
+      showCached(out, s.slug);
       bridge.reportSize();
-    }, function (e) {
-      if (current === s.slug) stageMessage(["The host refused the call: " + e.message]);
     });
   }
 
   // --- the strip ---------------------------------------------------------------------
 
-  // A thumbnail draws from the same cache the stage uses. Nothing is fetched for it: a
-  // preview costs a tools/call, and the strip holds every slide of the deck.
+  // A thumbnail needs its slide's preview, and a preview costs a tools/call, so the strip asks
+  // for the ones it is actually showing: opening it or scrolling it queues what came into view,
+  // one call at a time, and a slide nobody scrolled to costs nothing. A thumbnail used to stay
+  // empty until its slide had been selected once, which meant clicking every slide to see the
+  // strip fill up. A host without IntersectionObserver queues the whole strip instead.
+  var queue = [], walking = false;
+
+  function queueThumb(slug) {
+    var s = slideOf(slug);
+    if (!s || !s.preview) return;
+    var cached = previews[slug];
+    if (cached && cached.stamp === s.preview) return;
+    if (queue.indexOf(slug) < 0) queue.push(slug);
+    walkQueue();
+  }
+
+  function walkQueue() {
+    // Checked here rather than through canCall(): a background fetch must not put a message on
+    // screen, and a host that passes no tool calls has already said so where the stage shows.
+    if (walking || !queue.length || !bridge.hostCapabilities.serverTools) return;
+    var s = slideOf(queue.shift());
+    if (!s || !s.preview) return walkQueue();
+    walking = true;
+    fetchPreview(s).then(function () {
+      walking = false;
+      walkQueue();
+    });
+  }
+
+  var watching = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) queueThumb(entry.target.dataset.slug);
+      });
+    }, { root: $("#thumbs") })
+    : null;
+
+  // A thumbnail draws from the same cache the stage uses.
   function thumbPreview(shot, s) {
     var cached = previews[s.slug];
     if (!s.preview || !cached || cached.stamp !== s.preview) {
