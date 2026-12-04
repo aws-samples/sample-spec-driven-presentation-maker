@@ -15,14 +15,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
-- **Illustrations drawn from shapes in PPTX decks.** The orchestrator now knows shapes can
-  draw a picture of any thing, place or scene, and gives a slide an illustration as its
-  `visual` by naming the subject, the parts to label and how it is seen, not the arrangement
-  inside it. The new `illustration` guide (slide-JSON composer) sets the bar, the subject
-  recognisable at a glance with each named part in its real shape and number, and leaves how
-  to draw it to the composer who draws; the layout pass gives such a slide one undivided region,
-  and only when a deck has several illustrations does its `_comment` name what they share
-  (viewing angle, light, tokens). HTML decks draw with SVG and take no guide.
+- **Drawn visuals at full range in PPTX decks.** The orchestrator now knows shapes can draw a
+  picture of any thing, place or scene, not only a diagram. The new `drawing` guide
+  (slide-JSON composer) treats a diagram and a picture alike: it sets the bar (reads at a
+  glance, each named thing in its real shape and number), says how far shapes reach (depth,
+  curvature, texture, light, form from a rule), leaves the composition, detail and manner to the
+  composer who draws, and keeps the style's flat or unshadowed component rules on its
+  components instead of the whole drawing. HTML decks draw with SVG and take no guide.
 - **Layout regions name themselves with a `region` key**
   (`{"region": "body", "_comment": "…", "x", "y", "w", "h"}`), leaving `_comment` free for the
   layout pass's note on what goes there. The Web UI label is the `region` value. Slides written
@@ -246,6 +245,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Changed
 
+- **The layout pass is now the recurring elements pass** (`task_instruction: "Recurring elements
+  pass."`). It draws what repeats across slides (the title, the section label, the style's
+  decorations and anything else more than one slide carries) once for the whole deck, and picks
+  each slide's layout. It no longer divides a slide into regions: where everything that appears
+  on one slide sits, and how it is drawn, is the content composer's. A client that dispatches
+  composers itself sends the new string. Slides that already carry `region` elements keep them.
 - **The orchestrator, the composer and `visual-forms` keep no list of visual forms to choose
   from** (#717). Three did, and they disagreed: `workflows/orchestrator.md` mapped 8 content
   shapes to forms, `workflows/composer.md` named 7 forms in a parenthesis, and `visual-forms`

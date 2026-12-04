@@ -86,7 +86,7 @@ those are not preferences, and no guide makes an invalid slide valid.
 
 ## Modes
 
-**Layout pass** — `task_instruction` exactly `Layout pass.`
+**Recurring elements pass** — `task_instruction` exactly `Recurring elements pass.`
 You are the only composer that sees every slide; the deck's layout is decided here, once, and
 the content composers work inside it. From the outline (headline, `body`, `visual` of every
 slide) and the style, write for each slide its `<section data-layout>`, the frame — every

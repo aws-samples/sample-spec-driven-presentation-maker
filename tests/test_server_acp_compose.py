@@ -299,7 +299,7 @@ def cloud():
 
 
 _PINNED_COMPOSE = [
-    "Runs only what you pass: the layout pass and the content pass are separate calls.",
+    "Runs only what you pass: the recurring elements pass and the content pass are separate calls.",
     "Use this once outline.md is finalized.",
     "It runs in the background: the call returns at once, and its report is delivered to you "
     "automatically when the composers finish.",

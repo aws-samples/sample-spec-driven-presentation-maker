@@ -28,7 +28,7 @@ SLUGS_DESCRIPTION = (
 # Cloud's agent/modes/composer.py inputSchema text, verbatim
 INSTRUCTION_DESCRIPTION = (
     "Instruction for the composer. Keep minimal:\n"
-    "  • Layout pass (first call, one group, all slugs): 'Layout pass.'\n"
+    "  • Recurring elements pass (first call, one group, all slugs): 'Recurring elements pass.'\n"
     "  • Content: 'Compose these slides following specs/'\n"
     "  • User requests: pass through the user's words as-is\n"
     "  • Review fixes: describe the problem, not the solution "
@@ -97,8 +97,8 @@ def compose_slides(
 ) -> dict:
     """Dispatch composer agents for the groups given — one independent composer per group, writing
     each slide's file (slides/<slug>.json, or .html in an HTML deck). Runs only what you pass: the
-    layout pass and the content pass are separate calls. Up to 4 groups run concurrently. Use this
-    once outline.md is finalized.
+    recurring elements pass and the content pass are separate calls. Up to 4 groups run
+    concurrently. Use this once outline.md is finalized.
 
     It runs in the background: the call returns at once, and its report is delivered to you
     automatically when the composers finish. Until the report arrives the composers are still
@@ -113,7 +113,7 @@ def compose_slides(
     composer makes those decisions.
 
     This is this environment's way to dispatch the composers of the Delegation section: each pass
-    is one call (layout: one group, all slugs, instruction 'Layout pass.'; content: several
+    is one call (recurring elements: one group, all slugs, instruction 'Recurring elements pass.'; content: several
     groups; a change to one slide: one group with that slug). The report arrives later on its
     own, in a message as `<compose_result task=… status=…>` with a JSON report inside: `status`
     (completed / partial / failed / cancelled), `generated_slides`, `failed_groups` (each with

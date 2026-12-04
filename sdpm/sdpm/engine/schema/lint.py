@@ -72,8 +72,8 @@ def _lint_element(si: int, ei: int, elem: dict) -> list[dict]:
         if declares_region(elem) and not extract_regions({"elements": [elem]}):
             label = elem.get("region", elem.get("_comment"))
             return [_diag(si, ei, "region-missing-coords",
-                          f"region {label!r} has no name or no x/y/w/h — the layout pass "
-                          "wrote a name and coordinates; keep them (the Web UI draws them)")]
+                          f"region {label!r} has no name or no x/y/w/h — keep a region's name "
+                          "and coordinates (the Web UI draws them)")]
         return []
     # A typed element may carry ``_comment`` as an annotation; lint it as usual.
     etype = elem.get("type")

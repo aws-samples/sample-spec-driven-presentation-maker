@@ -130,8 +130,8 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
         description=(
             "Dispatch composer agents for the groups given — one independent composer "
             "per group, writing each slide's file (slides/<slug>.json, or .html in an "
-            "HTML deck). Runs only what you pass: the layout "
-            "pass and the content pass are separate calls. "
+            "HTML deck). Runs only what you pass: the recurring "
+            "elements pass and the content pass are separate calls. "
             f"Up to {max_concurrency} groups run concurrently. "
             "Use this once outline.md is finalized.\n\n"
             "It runs in the background: the call returns at once, and its report is "
@@ -177,7 +177,7 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                                     "type": "string",
                                     "description": (
                                         "Instruction for the composer. Keep minimal:\n"
-                                        "  • Layout pass (first call, one group, all slugs): 'Layout pass.'\n"
+                                        "  • Recurring elements pass (first call, one group, all slugs): 'Recurring elements pass.'\n"
                                         "  • Content: 'Compose these slides following specs/'\n"
                                         "  • User requests: pass through the user's words as-is\n"
                                         "  • Review fixes: describe the problem, not the solution "
