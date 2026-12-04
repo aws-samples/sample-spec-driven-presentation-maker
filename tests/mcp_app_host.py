@@ -75,6 +75,9 @@ _HOST_HTML = """<!DOCTYPE html>
 
   window.hostContext = function (patch) {
     Object.keys(patch).forEach(function (k) { context[k] = patch[k]; });
+    // A host that takes the view into fullscreen sizes the frame itself. Coming back it
+    // does not: the frame stays as tall as it was until the view reports a size.
+    if (patch.displayMode === "fullscreen") frame.height = __FULLSCREEN_HEIGHT__;
     changed();
   };
   window.viewStyle = function (selector, property) {
