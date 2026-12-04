@@ -29,8 +29,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
+from html import unescape
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 # Keep in sync with translate_extract.py.
 _TRANSLATABLE_KEYS = {
@@ -41,6 +44,19 @@ _TRANSLATABLE_KEYS = {
     "label",
     "notes",
 }
+# Keys whose value is a whole DrawingML element kept as a string. The text
+# inside them is the copy that gets rendered — the builder injects the string
+# and never reads the child elements extracted beside it — so the translation
+# is substituted into the string, leaving every other byte of the XML alone.
+_RAW_XML_KEYS = {
+    "_groupXml",
+    "_shapeXml",
+}
+# Only a run's own text. An ``a:fld`` holds what PowerPoint last rendered for
+# a date or a slide number and recomputes it on open, so its ``a:t`` is not
+# text anyone wrote — the build leaves fields alone for the same reason.
+_RUN_RE = re.compile(r"<a:r(?:\s[^>]*)?>.*?</a:r>", re.DOTALL)
+_RUN_TEXT_RE = re.compile(r"(<a:t(?:\s[^>]*)?>)(.*?)(</a:t>)", re.DOTALL)
 _SKIP_KEYS = {
     "layout",
     "type",
@@ -81,6 +97,25 @@ def _translate_string(
     return value
 
 
+def _translate_raw_xml(
+    raw_xml: str, dictionary: dict[str, str], counter: dict[str, int],
+) -> str:
+    """Replace each run's text (``a:r`` / ``a:t``) in a raw DrawingML string."""
+
+    def _replace(match: re.Match) -> str:
+        open_tag, body, close_tag = match.group(1), match.group(2), match.group(3)
+        replacement = dictionary.get(unescape(body))
+        if not replacement:  # empty value means "leave it"
+            return match.group(0)
+        counter["replaced"] = counter.get("replaced", 0) + 1
+        if replacement != replacement.strip() and "xml:space" not in open_tag:
+            # A reader may drop leading or trailing whitespace without this.
+            open_tag = open_tag[:-1] + ' xml:space="preserve">'
+        return open_tag + escape(replacement) + close_tag
+
+    return _RUN_RE.sub(lambda run: _RUN_TEXT_RE.sub(_replace, run.group(0)), raw_xml)
+
+
 def _apply(
     node, dictionary: dict[str, str], counter: dict[str, int],
 ):
@@ -96,7 +131,9 @@ def _apply(
             if key == "_textGradientRuns":
                 continue  # auto-synced later at paragraph level
             if isinstance(value, str):
-                if key in _TRANSLATABLE_KEYS:
+                if key in _RAW_XML_KEYS:
+                    node[key] = _translate_raw_xml(value, dictionary, counter)
+                elif key in _TRANSLATABLE_KEYS:
                     node[key] = _translate_string(value, dictionary, counter)
             elif isinstance(value, list):
                 if key == "items":
