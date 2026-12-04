@@ -335,6 +335,60 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 - **An image's border survives `pptx_to_json`** (#586). The builder draws `line` /
   `lineWidth` on an image, but the converter did not read them back, so the border was
   lost when the deck was read and built again. Local mode and the AWS stack (SdpmRuntime).
+- **Object animations and slide transitions, opt-in per deck.** A slide JSON file can now
+  carry `transition` (how that slide enters, including Morph by object / word / character)
+  and `animations` (a main sequence plus one interactive sequence per trigger shape), and
+  `deck.json` carries the two independent switches `animations.enabled` and
+  `transitions.enabled`. Both default to off, an absent switch is off, and a deck written
+  before this release builds byte-identically; `generate` / the CLI / both MCP servers also
+  take independent `animation_mode` / `transition_mode` overrides (`inherit` / `on` / `off`)
+  that never rewrite `deck.json`. Importing a PPTX derives each switch from what the file
+  actually contained, recovers transitions, sequences, triggers, timing and `morphId` as
+  editable JSON, and preserves anything it cannot decode semantically as raw XML in the
+  import bundle with a hashed dependency manifest, so a GUI-edited deck round-trips instead
+  of losing its motion. The authoring contract is three new optional guides —
+  `read_guides(["animations"])` for object animations, `read_guides(["transitions"])` for
+  slide transitions and Morph pairing, and `read_guides(["import-animations"])` for what an
+  imported deck's motion becomes — loaded only when a switch is on or a slide already
+  carries those fields, so ordinary still decks pay no context for any of them. Authoring
+  coverage is deliberately partial and the guide says exactly where — 12 entrance and 12
+  exit effects, media play, all 53 transition effects and all three Morph variants are
+  generated today, while effect directions, emphasis and motion-path galleries,
+  after-animation effects, sounds and four timing options are preserved on import but
+  refused at generation by their catalog key rather than approximated.
+  `read_guides(["effect:flyIn"])` answers what a gallery
+  animation actually does — measured from
+  PowerPoint rather than guessed: a bare `effect:` returns the routing table (which effects
+  move, resize, recolour, rotate, fade, wipe or follow a path), an effect name returns every
+  behaviour it writes with keyframes and durations, and a transition name returns the
+  `parameters` sets it accepts. A name the routing table shows qualified is asked for that
+  way (`effect:entrance.bounce`, which is a different effect from `motionPath.bounce`). It
+  rides on `read_guides` rather than being a tool of its own, and neither the tool's
+  description nor its parameter's mentions the prefixes, because both are sent on every turn
+  of every conversation including the decks that carry no animation. The guides that use them
+  name them, and the `animations` listing entry points at `effect:`, so a role meets them
+  where the work is; the MCP tool count is unchanged.
+- **`read_guides` reports a name it cannot resolve instead of failing the call.** An unknown
+  guide name comes back under `errors`, carrying the same list of what does exist that the
+  exception carried, and the guides and catalog lookups that did resolve come back as usual.
+  Before this, one typo returned nothing for the names that were right.
+- **A storyboard: one still frame per click.** `storyboard()` (CLI: `storyboard <deck>`)
+  derives the state after each click from the animation catalog and renders it, so a build
+  can be inspected. The ordinary preview draws every element where it is authored, which is
+  exactly why it cannot show build order: an element revealed too early, never revealed, or
+  hidden at the end of its own build all look correct in it. Each frame carries notes for
+  what a still cannot show — an emphasis that returns to where it started, a path that
+  leaves and comes back. `generate` also reports `animated_slides`, and a text build that
+  cannot survive the file format is now warned about at build time rather than silently
+  flattened.
+- **A craft guide for motion**, `read_guides(["animation-craft"])`: how much to move and
+  when, as recommendations rather than rules, split by who controls the pace — `presenter`
+  (one idea per click, motion as feedback) and `cinematic` (one click per scene, motion as
+  content) — with a recipe table, the translation from the usual easing vocabulary to what
+  PowerPoint records (it has no bézier: `acceleration` / `deceleration` are duration
+  fractions, and there is no overshoot or spring), and the accessibility limits, which are
+  the one hard requirement in it (WCAG 2.3.3 and the Office animation setting are external
+  facts, not taste).
 
 ## [0.19.0] - 2026-11-18
 

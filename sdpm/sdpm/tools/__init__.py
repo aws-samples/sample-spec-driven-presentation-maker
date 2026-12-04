@@ -133,9 +133,14 @@ def _is_html_deck(deck_id: str) -> bool:
     return read_deck_format(deck_id) == "html"
 
 
-def generate_pptx(deck_id: Annotated[str, Field(description='Deck directory path.')]) -> dict[str, Any]:
+def generate_pptx(
+    deck_id: Annotated[str, Field(description='Deck directory path.')],
+    animation_mode: Annotated[str, Field(description='Object animations: inherit|on|off, overriding deck.json.')] = "inherit",
+    transition_mode: Annotated[str, Field(description='Slide transitions: inherit|on|off, overriding deck.json.')] = "inherit",
+) -> dict[str, Any]:
     """Build output.pptx. run_python already rebuilds after each edit; call this only for
-    an explicit full build."""
+    an explicit full build. The two mode arguments render without animations or
+    transitions without editing the deck."""
     if _is_html_deck(deck_id):
         return {
             "output_format": "html",
@@ -148,6 +153,8 @@ def generate_pptx(deck_id: Annotated[str, Field(description='Deck directory path
     return generate(
         json_path=deck_id,
         output_path=str(Path(deck_id) / "output.pptx"),
+        animation_mode=animation_mode,
+        transition_mode=transition_mode,
     )
 
 
@@ -250,18 +257,77 @@ def list_guides(
     return guides_listing(guide_collection(), role)
 
 
+#: Prefixes `read_guides` answers from the animation catalog rather than from
+#: the guide collection. Deliberately undocumented on this tool: a tool's
+#: description and parameter descriptions ride every turn of every conversation,
+#: including the decks with no animation in them, and these prefixes are of use
+#: only to whoever is authoring one. The three callers that need them —
+#: ``animations``, ``transitions`` and ``animation-craft`` — name them in their
+#: own text, and ``animations``' listing description points at ``effect:``, so a
+#: role meets them where the work is. They share ``names`` rather than taking a
+#: parameter of their own for the same reason: a new schema property costs about
+#: 150 characters of the per-turn budget and buys no discoverability a guide
+#: cannot give. An unknown prefix is answered with the list below, so a caller
+#: who guesses one gets the vocabulary back instead of a missing-guide error.
+_CATALOG_LOOKUPS = ("effect", "transition", "category")
+
+
 def read_guides(
     names: Annotated[list[str], Field(description='Guide names, as list_guides or your role document gave them.')],
 ) -> dict[str, Any]:
-    """Read guides by name, returned as one text with a heading per guide.
+    """Read guides by name.
 
-    The names come from your role document, which names what this role must read before
-    its first step, or from list_guides.
+    The guide names come from your role document, which names what this role must read
+    before its first step, or from list_guides.
     """
     from sdpm.entry import guide_collection
     from sdpm.knowledge.reference import guides_result
 
-    return guides_result(guide_collection(), names)
+    guides: list[str] = []
+    lookups: list[tuple[str, str]] = []
+    errors: dict[str, str] = {}
+    for name in names:
+        kind, separator, value = str(name).partition(":")
+        if not separator:
+            guides.append(name)
+        elif kind in _CATALOG_LOOKUPS:
+            # An empty value is the no-argument form: `effect:` returns the
+            # routing table rather than every effect in full.
+            lookups.append((kind, value))
+        else:
+            # A name carrying a colon is asking for a lookup, so say which
+            # prefixes exist. It used to fall through to the guide reader,
+            # which reported it as a missing guide and took the call down.
+            errors[str(name)] = (
+                f"unknown lookup prefix {kind!r}; the prefixes are "
+                + ", ".join(f"{prefix}:" for prefix in _CATALOG_LOOKUPS)
+            )
+
+    collection = guide_collection()
+    # One name nobody can resolve must not take the call down with it. The reader raises on
+    # the first name it cannot find, so a single typo returned nothing for the names that
+    # were right, and a call carrying a lookup lost that answer too. Reported per name
+    # instead, with the same list of what does exist the exception carried.
+    unknown = {name for name in guides if name not in collection["valid"]}
+    for name in sorted(unknown):
+        errors[name] = (
+            f"{name!r} is not a guide. Available: " + ", ".join(sorted(collection["valid"]))
+        )
+    guides = [name for name in guides if name not in unknown]
+
+    out = guides_result(collection, guides) if guides else {"guides_text": ""}
+    if lookups:
+        from sdpm.engine.timing.describe import effects
+
+        # `effects` reports an unknown name as a hint rather than raising, so
+        # there is nothing to catch here.
+        out["described"] = {
+            f"{kind}:{value}": effects(**{kind: value}) if value else effects()
+            for kind, value in lookups
+        }
+    if errors:
+        out["errors"] = errors
+    return out
 
 
 def code_to_slide(

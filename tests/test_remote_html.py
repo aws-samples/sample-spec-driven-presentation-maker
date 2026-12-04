@@ -847,7 +847,12 @@ def test_prepare_rejects_refs_outside_the_deck(tmp_path, cache_root):
 
 
 def test_remote_tool_count_matches_the_local_surface():
-    """21 tools, the same set the local surface exposes; a knowledge base adds search_slides."""
+    """21 tools, the same set the local surface exposes; a knowledge base adds search_slides.
+
+    The animation work binds no new tool. `effects()` is reached through
+    `run_python`, and `storyboard()` is a `pptx_builder.py` subcommand calling
+    `sdpm.api`, so the count stays the one `main` set.
+    """
     import asyncio
 
     without_kb = {t.name for t in asyncio.run(remote_server.mcp.list_tools())}
