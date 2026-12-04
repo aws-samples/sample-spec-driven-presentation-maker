@@ -30,6 +30,24 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   view is mounted — a view frame has no origin, so there is nowhere to remember it.
   A host colour is only used when it is a CSS custom-property name with a value that cannot
   end the declaration, which keeps a `color-mix()` wash and refuses an injected `;}`.
+- **The deck viewer puts the slide first: a strip of slides that folds away, and the deck's
+  own shape.** The list of slides was a sidebar taking a third of the width to show what fits
+  in a row of thumbnails, so the slide had two thirds of the panel. It is now a strip under
+  the slide that starts folded to one line (`6 slides` and `Show`), and the slide takes the
+  panel's width — or, for a deck that is not 16:9, as large as it can be without being cut or
+  stretched: the shape comes from the deck's own `slideSize`, so a 4:3 or a portrait deck is
+  bound by the band's height and centres instead. The band is a function of the panel's
+  width, never of the frame's height, because the frame is as tall as the view last reported
+  and measuring against that would feed itself.
+  The header lost its word buttons for icons (`Brief` / `Outline` / `Slides` keep their
+  labels), keeps one row at any panel width (the deck's path is what gives way), and the
+  slide's number, title and slug moved to their own line above the slide rather than onto it,
+  where a deck's own content lives. A button is a background on hover now rather than a
+  bordered box, the thumbnails carry each slide's state as a dot, and the note and the send
+  button arrive with the first mark instead of standing empty under every slide.
+  `←` / `→` move between slides and `F` goes full screen — which a view only receives once
+  the reader has clicked inside it, and never while the focus sits in one of its own fields.
+  The style gallery is not restyled in this change.
 - **The views sit on the host's own ground, not on a bordered card.** They painted the
   document with their own fallback colour and declared `prefersBorder: true`, which reads as
   a box bolted into the conversation. Both views now paint the host's *primary* background —

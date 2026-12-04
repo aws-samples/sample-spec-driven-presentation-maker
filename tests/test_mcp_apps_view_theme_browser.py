@@ -176,18 +176,25 @@ def test_a_view_takes_the_hosts_fonts_radii_and_border_width(tmp_path: Path, use
     variables = dict(DARK)
     variables["--font-sans"] = "Courier New"
     variables["--font-mono"] = "Courier New"
-    variables["--border-radius-md"] = "15px"
     variables["--border-width-regular"] = "3px"
+    # The radii are a scale, and each view takes the step it needs: the deck viewer's
+    # buttons are sm, the style gallery's are md. A host sends them independently.
+    small = view == apps.DECK_VIEWER
+    variables["--border-radius-sm" if small else "--border-radius-md"] = "15px"
+    # The border width is read where each view draws a border. The deck viewer's buttons
+    # have none — they take a background on hover instead — so its own bordered thing is
+    # the group its header controls sit in.
+    bordered = ".cluster" if small else "button"
     with mounted(apps.view_html(view), tmp_path, theme="dark", variables=variables) as host:
         assert host.style("body", "fontFamily") == '"Courier New"'
         button = host.style("button", "borderRadius")
         assert button == "15px", button
-        assert host.style("button", "borderTopWidth") == "3px"
+        assert host.style(bordered, "borderTopWidth") == "3px"
 
     with mounted(apps.view_html(view), tmp_path, theme="dark") as host:
         assert "system-ui" in host.style("body", "fontFamily")
-        assert host.style("button", "borderRadius") == "6px"
-        assert host.style("button", "borderTopWidth") == "1px"
+        assert host.style("button", "borderRadius") == ("5px" if small else "6px")
+        assert host.style(bordered, "borderTopWidth") == "1px"
 
 
 @real_browser
@@ -221,6 +228,69 @@ def test_the_slide_stage_is_outlined_only_when_it_has_no_slide(tmp_path: Path, u
                   's.appendChild(d.createElement("img"));})();0')
         assert host.wait('window.viewStyle("#stage","borderTopWidth") === "0px"'), \
             host.style("#stage", "borderTopWidth")
+
+
+@real_browser
+def test_the_slide_strip_folds_to_one_line_and_back(tmp_path: Path, use_browser) -> None:
+    """The list of slides sits under the slide and starts folded, so the slide has the panel.
+    Opening it is one press, and the slide gives up exactly the room it takes."""
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, theme="dark") as host:
+        assert host.eval('document.getElementById("frame").contentDocument'
+                         '.getElementById("strip").dataset.collapsed') == "true"
+        assert host.style("#thumbs", "display") == "none"
+        assert host.eval('document.getElementById("frame").contentDocument'
+                         '.getElementById("strip-word").textContent') == "Show"
+
+        assert host.click("#strip-toggle")
+        assert host.wait('document.getElementById("frame").contentDocument'
+                         '.getElementById("strip").dataset.collapsed === "false"')
+        assert host.style("#thumbs", "display") == "flex"
+        assert host.eval('document.getElementById("frame").contentDocument'
+                         '.getElementById("strip-word").textContent') == "Hide"
+
+        assert host.click("#strip-toggle")
+        assert host.wait('window.viewStyle("#thumbs","display") === "none"')
+        assert host.eval('document.getElementById("frame").contentDocument'
+                         '.getElementById("strip-toggle").getAttribute("aria-expanded")') == "false"
+
+
+@real_browser
+@pytest.mark.parametrize(("ratio", "portrait"), [("16/9", False), ("4/3", False), ("1080/1920", True)])
+def test_the_slide_box_takes_the_decks_own_shape(tmp_path: Path, use_browser, ratio, portrait) -> None:
+    """A deck is not always 16:9. The stage's shape comes from the deck's slide size, so a
+    portrait deck is bound by the height and sits narrower than the panel instead of being
+    stretched to its width."""
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, theme="dark") as host:
+        # With no deck the view opens on Outline, and a hidden panel has no box to measure.
+        assert host.click('[data-tab="slides"]')
+        host.settle(0.2)
+        shape = [int(part) for part in ratio.split("/")]
+        host.eval('(function(){var s=document.getElementById("frame").contentDocument'
+                  ".documentElement.style;"
+                  f's.setProperty("--slide-ar",{_js(ratio)});'
+                  f's.setProperty("--slide-w",{_js(str(shape[0]))});'
+                  f's.setProperty("--slide-h",{_js(str(shape[1]))});'
+                  "})();0")
+        host.settle(0.2)
+        box = json.loads(host.eval(
+            '(function(){var r=document.getElementById("frame").contentDocument'
+            '.getElementById("stage").getBoundingClientRect();'
+            'return JSON.stringify([Math.round(r.width),Math.round(r.height)]);})()'))
+        width, height = box
+        assert width > 0 and height > 0, box
+        assert abs(width / height - shape[0] / shape[1]) < 0.02, box
+        # As large as it can be: inside the panel, inside the band, and one of the two is
+        # tight. A 16:9 deck fills the width; a 4:3 or portrait one is the band's height and
+        # centres, rather than being stretched to the width.
+        # The room available: the row's own width (the panel less the view's padding), and
+        # the band, which is 62% of the frame's width.
+        panel = round(host.eval(
+            'document.getElementById("frame").contentDocument'
+            '.getElementById("stage-box").getBoundingClientRect().width'))
+        band = round(host.eval('document.getElementById("frame").clientWidth') * 0.62)
+        assert width <= panel + 1 and height <= band + 1, (box, panel, band)
+        assert abs(width - panel) <= 1 or abs(height - band) <= 1, (box, panel, band)
+        assert (width < panel - 1) is (shape[0] / shape[1] < panel / band), (box, panel, band)
 
 
 def _js(value: str) -> str:
