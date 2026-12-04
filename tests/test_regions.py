@@ -21,6 +21,33 @@ def test_extracts_named_and_content_regions_with_size_aliases():
     ]
 
 
+def test_region_key_names_the_region_and_leaves_comment_free():
+    slide = {
+        "elements": [
+            {"region": "illustration", "_comment": "oblique view, light from the upper left",
+             "x": 96, "y": 200, "w": 1728, "h": 760},
+            {"region": " body ", "x": 0, "y": 0, "width": 10, "height": 20},
+        ]
+    }
+
+    assert extract_regions(slide) == [
+        {"name": "illustration", "x": 96, "y": 200, "w": 1728, "h": 760},
+        {"name": "body", "x": 0, "y": 0, "w": 10, "h": 20},
+    ]
+
+
+def test_region_key_decides_over_a_legacy_comment():
+    slide = {
+        "elements": [
+            {"region": "new", "_comment": "region: old", "x": 0, "y": 0, "w": 1, "h": 1},
+            {"region": "", "_comment": "region: old", "x": 0, "y": 0, "w": 1, "h": 1},
+            {"region": 3, "_comment": "region: old", "x": 0, "y": 0, "w": 1, "h": 1},
+        ]
+    }
+
+    assert extract_regions(slide) == [{"name": "new", "x": 0, "y": 0, "w": 1, "h": 1}]
+
+
 def test_skips_malformed_regions_and_unrelated_elements():
     slide = {
         "elements": [
@@ -58,6 +85,9 @@ def test_builder_skips_region_comments_silently(tmp_path, capsys) -> None:
     (deck / "slides" / "one.json").write_text(json.dumps({
         "layout": "Title Only", "placeholders": {"title": "Hello"}, "notes": "",
         "elements": [{"_comment": "region: body", "x": 96, "y": 210, "w": 1728, "h": 640},
+                     {"region": "aside", "x": 96, "y": 860, "w": 1728, "h": 100},
+                     {"region": "media", "_comment": "a photo of the device",
+                      "x": 1000, "y": 210, "w": 824, "h": 640},
                      {"_comment": "--- section ---"}],
     }))
     capsys.readouterr()

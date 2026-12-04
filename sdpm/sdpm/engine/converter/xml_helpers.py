@@ -369,10 +369,17 @@ def _extract_line_from_xml(sp_pr, theme_colors=None, color_mapping=None):
         result["lineWidth"] = round(int(w) / 12700, 1)
         result["_lineWidthEmu"] = int(w)
     # Line cap — round caps close the visual gap at arc/line endpoints
-    # (a thick donut arc with flat caps shows square ends and a gap).
+    # (a thick donut arc with flat caps shows square ends and a gap). Read as
+    # the public `lineCap` now that one exists; `_lineCap` was the internal key
+    # that carried it before, and the builder still resolves that spelling so a
+    # deck extracted earlier is unchanged.
     cap = ln.get('cap')
     if cap and cap != 'flat':
-        result["_lineCap"] = cap
+        result["lineCap"] = {"rnd": "round", "sq": "square"}.get(cap, cap)
+    for join in ("round", "bevel", "miter"):
+        if ln.find(f'a:{join}', _NS) is not None:
+            result["lineJoin"] = join
+            break
     # noFill
     if ln.find('a:noFill', _NS) is not None:
         result["line"] = "none"
