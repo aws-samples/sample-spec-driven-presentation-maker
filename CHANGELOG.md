@@ -15,10 +15,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
-- **Illustrations drawn from shapes in PPTX decks.** The orchestrator now offers an
-  illustration as a slide's `visual` when its subject is a thing or a place the audience should
-  see (a device, a building, a cutaway, a scene), naming the subject, the parts to label and the
-  kind of view but not the arrangement inside it. The new `illustration` guide (slide-JSON
+- **Illustrations drawn from shapes in PPTX decks.** The orchestrator now knows shapes can
+  draw a picture of any thing, place or scene, and gives a slide an illustration as its
+  `visual` by naming the subject, the parts to label and how it is seen, not the arrangement
+  inside it. The new `illustration` guide (slide-JSON
   composer) covers what shapes can draw and how a script builds the picture; the layout pass
   gives such a slide one undivided region whose `_comment` carries the way of drawing the deck
   shares. HTML decks draw with SVG and take no guide.
