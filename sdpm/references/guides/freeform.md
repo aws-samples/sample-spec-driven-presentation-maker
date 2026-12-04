@@ -107,6 +107,7 @@ Override with `pathFill` (single path) or per-path `fill` (multi-path) when need
 ## Styling
 
 Freeform supports the same styling as shapes:
+- `imageFill` — a picture as the surface, the only way a path gets one
 - `fill`, `gradient` (linear and the `circle` / `rect` / `shape` path types), `patternFill`,
   `opacity` — shape fill
 - `line`, `lineWidth`, `lineGradient`, `lineOpacity` — stroke

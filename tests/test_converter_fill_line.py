@@ -156,11 +156,13 @@ class TestLine:
         assert out == {"lineWidth": 2.0, "_lineWidthEmu": 25400, "line": "none"}
 
     def test_solid_srgb_line_with_round_cap_and_transform(self):
+        # The cap comes back as the public `lineCap`, in the guide's spelling
+        # rather than OOXML's "rnd", now that an author can write one.
         out = _extract_line_from_xml(_sppr(
             '<a:ln w="12700" cap="rnd"><a:solidFill><a:srgbClr val="4F81BD">'
             '<a:lumMod val="75000"/></a:srgbClr></a:solidFill></a:ln>'))
         line = out.pop("line")
-        assert out == {"lineWidth": 1.0, "_lineWidthEmu": 12700, "_lineCap": "rnd"}
+        assert out == {"lineWidth": 1.0, "_lineWidthEmu": 12700, "lineCap": "round"}
         assert _near(line, "#376092")
 
     def test_solid_scheme_and_sys_lines(self):

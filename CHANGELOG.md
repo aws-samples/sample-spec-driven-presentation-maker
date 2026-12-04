@@ -15,6 +15,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **Illustrations drawn from shapes in PPTX decks.** The orchestrator now knows shapes can
+  draw a picture of any thing, place or scene, and gives a slide an illustration as its
+  `visual` by naming the subject, the parts to label and how it is seen, not the arrangement
+  inside it. The new `illustration` guide (slide-JSON
+  composer) covers what shapes can draw and how a script builds the picture; the layout pass
+  gives such a slide one undivided region whose `_comment` carries the way of drawing the deck
+  shares. HTML decks draw with SVG and take no guide.
+- **Layout regions name themselves with a `region` key**
+  (`{"region": "body", "_comment": "…", "x", "y", "w", "h"}`), leaving `_comment` free for the
+  layout pass's note on what goes there. The Web UI label is the `region` value. Slides written
+  with the older `{"_comment": "region: body", …}` form still work.
 - **The deck viewer and the style gallery paint in the host's theme, and offer the reader
   Default / Dark / Light.** Both views read the palette the host sends
   (`hostContext.styles.variables`, the spec's style-variable keys) and the theme beside it,
@@ -89,6 +100,50 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   stack only the owner of a deck gets the notes; a viewer never does, because notes are often the
   presenter's private script.
   The Presenter view that reads them is not part of this change.
+- **A `group` is one PowerPoint object** (#692). A `group` element used to be flattened onto
+  the slide: a figure drawn out of 237 shapes arrived as 237 separate shapes, so nudging it
+  meant selecting all of them and dragging one part took it out of the drawing. It is now
+  written as a real group whose box is the children's bounding box, with the child coordinate
+  space matched to it — so a child's `x`/`y` still means slide coordinates and no existing
+  slide JSON changes meaning. `alt` / `decorative` on the group now describe the whole figure
+  (before, only a child's survived), and the group comes back as a group on import. A group
+  that does not scale its children now comes back with editable children even when it holds
+  freeforms or sits in a few pixels — before, such a group was kept as verbatim XML, and an
+  edit to one of its children was dropped on rebuild. A group that does scale its children
+  is still kept verbatim, because flattening one loses the scaling. Local mode and the AWS
+  stack (SdpmRuntime).
+- **A picture as a shape's surface, `imageFill`** (#693). `{"src": "images/wall.png", "fit":
+  "stretch|tile"}` on a `shape` or a `freeform` fills it with a picture while the shape keeps
+  its own `line`, `text` and effects — a roof, water, a wall, a textured panel. An `image`
+  element could not do this (its `mask` replaces the picture's geometry with a preset and
+  carries nothing else), and a `freeform`'s own path could not be given a picture at all.
+  `src` resolves through the same call an `image` makes, so `icons:`, `assets:` and
+  deck-relative files mean the same thing and nothing new can be addressed; PNG and JPEG
+  only. Such a shape now comes back as itself on import, where it used to be flattened into
+  an `image` and lose its outline and text — a fill sdpm cannot author (a crop, an alpha, a
+  duotone) still takes that older path, so nothing is read back shorn of what it carried.
+  Local mode and the AWS stack (SdpmRuntime).
+- **`lineCap` and `lineJoin` on `shape`, `freeform` and `line`** (#694). A thick stroke always
+  ended in a square corner, so a pipe, a cable, a trail of steam or a rounded progress arc read
+  as cut off; the round cap and round join are what make them read as one continuous object,
+  and slide JSON had no way to ask. `lineCap` takes `flat` / `round` / `square` and `lineJoin`
+  takes `round` / `bevel` / `miter`, both written in schema order and read back by import.
+  Defaults are unchanged, so no existing deck moves: a freeform stays `flat`, and a preset
+  shape and a `line` still write no cap at all. A value outside either enumeration is ignored
+  with a warning rather than written, because PowerPoint repairs a file that carries one.
+  Local mode and the AWS stack (SdpmRuntime).
+- **Text that follows a curve, `textWarp`** (#695). `{"preset": "textArchUp"}` on a `textbox`
+  or a `shape` writes `bodyPr/a:prstTxWarp`, so a label can sit on a ring and a caption can
+  follow a sloped surface. Before this, warped text could only be imported, not authored:
+  such a shape was kept as verbatim XML and the builder wrote no warp. Import now reads it
+  back as the key on a `textbox`, so it stays editable after a round trip; a warped `shape`
+  or `freeform` is still kept whole, because a run's gradient, pattern, effects, underline
+  fill and typefaces are not read back on those paths (measured: twelve such properties),
+  and keeping the XML loses none of them. Three caveats: a warped frame is
+  pinned to no autofit, `measure` ignores the warp, and an `adjustments` value goes into the
+  preset's own geometry guide, whose unit and usable range belong to that preset — so write
+  the preset on its own first and check the preview. Local mode and the AWS stack
+  (SdpmRuntime).
 - **Inline colours are checked against the style's colour tokens** (part of #135, by
   @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
   `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of
@@ -258,6 +313,21 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Changed
 
+- **The orchestrator, the composer and `visual-forms` keep no list of visual forms to choose
+  from** (#717). Three did, and they disagreed: `workflows/orchestrator.md` mapped 8 content
+  shapes to forms, `workflows/composer.md` named 7 forms in a parenthesis, and `visual-forms`
+  had a **Use for** column over 15. So six forms — timeline, stack, funnel, brace, progress,
+  isotype — were never assigned to a slide, `matrix` was called `2×2` in one place and `matrix`
+  in another, and a composer read the table as a menu to pick from. Nothing enforced any of it,
+  and nothing outside the guide read the **Use for** column. The orchestrator still names a
+  form per slide, which is what keeps parallel composers from each choosing the obvious one,
+  but it now picks from the content's shape with the instruction to vary the form across the
+  deck (adjacent slides share one when one continues the other, as a progressive build does)
+  and to draw whatever form that shape calls for. `visual-forms` calls itself worked-out
+  geometry for common forms and keeps the craft that any chosen form is judged against: the
+  four rules, the node-count scale, connector routing, label clearance. The two counts that are
+  limits rather than descriptions moved into the geometry they constrain (flow 3–6 steps, hub
+  3–8 satellites).
 - **Breaking: `start_*` no longer returns `static.slide_spec` or `static.deck_spec`.** A
   successful `start_presentation`, `start_composing`, `start_style` or `start_translation`
   returns `listing` — every guide that role can see — and `static` keeps only `workflow`.
@@ -288,6 +358,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **`web_fetch` no longer fails a composer on a large image** (AWS stack, the hosted agent).
+  An image fetched from a URL, or a PDF page it renders, is scaled down to 1568 px on its long
+  edge before it reaches the model, and the tool result gives the original size. A
+  10795 × 6298 px figure used to be sent whole, Bedrock refused it ("image dimensions exceed
+  max allowed size: 8000 pixels") and the composer working on those slides stopped. Claude
+  reads an image larger than 1568 px at that size anyway, so the model sees the same picture.
+  SdpmAgent.
 - **Japanese text uses the font the deck asked for.** `fonts.fullwidth` reached the run as
   `<a:latin>` only, and PowerPoint resolves CJK glyphs through `<a:ea>`, which nothing wrote,
   so Japanese fell back to the template theme's East Asian font — empty in the bundled
