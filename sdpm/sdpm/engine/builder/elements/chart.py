@@ -66,7 +66,7 @@ def _insert_in_order(parent, tag_name: str, before_tags: tuple[str, ...]):
     return el
 
 
-# CT_BarSer and CT_LineSer order a series' dPt* before dLbls, trendline, errBars, cat and val.
+# CT_BarSer and CT_AreaSer order a series' dPt* before dLbls, trendline, errBars, cat and val.
 _SERIES_AFTER_DPT = (
     'c:dLbls', 'c:trendline', 'c:errBars', 'c:cat', 'c:val', 'c:shape', 'c:extLst',
 )
