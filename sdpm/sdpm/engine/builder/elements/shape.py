@@ -183,7 +183,13 @@ class ShapeMixin:
         pattern_fill = elem.get("patternFill")
         if pattern_fill:
             self._apply_pattern_fill(shape, pattern_fill)
-        
+
+        # A picture is the last word on the surface, so `fill` stays the colour
+        # behind one that fails to resolve.
+        image_fill = elem.get("imageFill")
+        if image_fill:
+            self._apply_image_fill(slide, shape, image_fill)
+
         # Apply line color or gradient
         line_gradient = elem.get("lineGradient")
         line_color = elem.get("line")
@@ -631,8 +637,8 @@ class ShapeMixin:
             except Exception as e:
                 print(f"Warning: Failed to apply freeform geometry: {e}", file=sys.stderr)
         
-        # Apply formatting (fill, line, gradient)
-        self._apply_shape_formatting(shape, elem)
+        # Apply formatting (fill, line, gradient, picture fill)
+        self._apply_shape_formatting(shape, elem, slide)
         
         # Apply dash style
         self._apply_dash_style(shape, elem)

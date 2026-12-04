@@ -21,6 +21,29 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   stack only the owner of a deck gets the notes; a viewer never does, because notes are often the
   presenter's private script.
   The Presenter view that reads them is not part of this change.
+- **A `group` is one PowerPoint object** (#692). A `group` element used to be flattened onto
+  the slide: a figure drawn out of 237 shapes arrived as 237 separate shapes, so nudging it
+  meant selecting all of them and dragging one part took it out of the drawing. It is now
+  written as a real group whose box is the children's bounding box, with the child coordinate
+  space matched to it — so a child's `x`/`y` still means slide coordinates and no existing
+  slide JSON changes meaning. `alt` / `decorative` on the group now describe the whole figure
+  (before, only a child's survived), and the group comes back as a group on import. A group
+  that does not scale its children now comes back with editable children even when it holds
+  freeforms or sits in a few pixels — before, such a group was kept as verbatim XML, and an
+  edit to one of its children was dropped on rebuild. A group that does scale its children
+  is still kept verbatim, because flattening one loses the scaling. Local mode and the AWS
+  stack (SdpmRuntime).
+- **A picture as a shape's surface, `imageFill`** (#693). `{"src": "images/wall.png", "fit":
+  "stretch|tile"}` on a `shape` or a `freeform` fills it with a picture while the shape keeps
+  its own `line`, `text` and effects — a roof, water, a wall, a textured panel. An `image`
+  element could not do this (its `mask` replaces the picture's geometry with a preset and
+  carries nothing else), and a `freeform`'s own path could not be given a picture at all.
+  `src` resolves through the same call an `image` makes, so `icons:`, `assets:` and
+  deck-relative files mean the same thing and nothing new can be addressed; PNG and JPEG
+  only. Such a shape now comes back as itself on import, where it used to be flattened into
+  an `image` and lose its outline and text — a fill sdpm cannot author (a crop, an alpha, a
+  duotone) still takes that older path, so nothing is read back shorn of what it carried.
+  Local mode and the AWS stack (SdpmRuntime).
 - **`lineCap` and `lineJoin` on `shape`, `freeform` and `line`** (#694). A thick stroke always
   ended in a square corner, so a pipe, a cable, a trail of steam or a rounded progress arc read
   as cut off; the round cap and round join are what make them read as one continuous object,

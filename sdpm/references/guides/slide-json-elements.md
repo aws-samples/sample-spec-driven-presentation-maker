@@ -155,7 +155,7 @@ in either deck format. The fields that carry it here:
   label stays its own text
 - `decorative`: `true` for an element that is purely visual; screen
   readers skip it and the checker accepts it without alt text
-- On a `group`, set them on the children (a group is expanded into its children)
+- On a `group`, they describe the whole figure; each child keeps its own
 
 ## shape
 ```json
@@ -194,6 +194,7 @@ in either deck format. The fields that carry it here:
 - `lineWidth`: border thickness (pt, default 1)
 - `flipH`/`flipV`: horizontal/vertical flip (default false)
 - `patternFill`: pattern fill `{"pattern": "dkDnDiag|ltHorz|ltVert|dkHorz|dkVert|smGrid|lgGrid|dnDiag|upDiag|...", "fgColor": "#...", "bgColor": "#..."}`
+- `imageFill`: a picture as the surface — `{"src": "images/wall.png", "fit": "stretch|tile"}`, `stretch` by default. Use it to give a surface a material (a roof, water, a wall) while the shape keeps its own `line`, `text` and effects; an `image` element cannot, and a `freeform`'s path reaches a picture only this way. `src` resolves exactly like an `image`'s (`icons:`, `assets:`, or deck-relative), PNG/JPEG only, and it replaces `fill`
 - `lineCap`: `flat` (default) / `round` / `square` — how a stroke ends. A thick stroke ends square unless you say `round`, which is what makes a pipe, a cable or a trail read as one continuous object instead of cut off. Also on `freeform` and `line`
 - `lineJoin`: `round` / `bevel` / `miter` — how a corner turns. `round` for anything drawn to look continuous. Also on `freeform` and `line`
 - `adjustments`: adjustment handle values (corner radius for rounded_rectangle, etc.)
@@ -298,8 +299,9 @@ is found, but you should not produce it in the first place.
   "elements": [{"type": "shape", ...}, {"type": "textbox", ...}]
 }
 ```
-- Child elements are expanded and added individually (not grouped)
+- Written as one PowerPoint group: the figure moves and resizes as one object
 - Children take any element type (`shape`, `textbox`, `image`, `line`, `freeform`, `chart`, `table`, `video`, `arch-group`, nested `group`) at slide coordinates
+- `alt` / `decorative` on the group describe the whole figure
 
 ## Placeholder (for user editing)
 

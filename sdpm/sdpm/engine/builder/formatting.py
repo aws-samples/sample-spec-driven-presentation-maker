@@ -6,6 +6,7 @@ import sys
 from pptx.dml.color import RGBColor
 from pptx.util import Emu, Pt
 from sdpm.engine.schema.defaults import GRADIENT_DEFAULTS
+from sdpm.utils.image import resolve_image_path
 from sdpm.utils.text import is_fullwidth, needs_ja_lang, parse_styled_text
 
 # CT_ShapeProperties child order per the OOXML schema. PowerPoint silently
@@ -158,8 +159,12 @@ def _build_grad_fill_element(gradient: dict):
 class FormattingMixin:
     """Mixin providing shape formatting and text styling methods."""
 
-    def _apply_shape_formatting(self, shape, elem):
-        """Apply fill, gradient, and line formatting to a shape."""
+    def _apply_shape_formatting(self, shape, elem, slide=None):
+        """Apply fill, gradient, picture fill and line formatting to a shape.
+
+        *slide* is needed only for a picture fill, which has to add the image
+        as a part of that slide; the line-only call below passes none.
+        """
         gradient = elem.get("gradient")
         fill_color = elem.get("fill")
 
@@ -192,6 +197,13 @@ class FormattingMixin:
         pattern_fill = elem.get("patternFill")
         if pattern_fill:
             self._apply_pattern_fill(shape, pattern_fill)
+
+        # A picture is the last word on the surface, so it is applied after the
+        # others: `fill` stays usable as the colour behind a picture that fails
+        # to resolve. It needs the slide to own the image part.
+        image_fill = elem.get("imageFill")
+        if image_fill and slide is not None:
+            self._apply_image_fill(slide, shape, image_fill)
 
         line_color = elem.get("line")
         line_width = elem.get("lineWidth", 1)
@@ -257,15 +269,34 @@ class FormattingMixin:
                 if ln is not None:
                     ln.set('w', str(int(line_width * 12700)))
     
+    def _replace_fill(self, shape, fill_el):
+        """Put *fill_el* in place of whatever fill the shape carries.
+
+        ``CT_ShapeProperties`` is an ordered sequence: the fill must come
+        BEFORE ``a:ln`` / ``a:effectLst``. PowerPoint silently ignores a fill
+        that appears out of order (LibreOffice is lenient, so renders hid the
+        bug), so this anchors on the geometry element rather than appending.
+        """
+        from pptx.oxml.ns import qn
+        sp_pr = shape._element.spPr
+        for tag in ('a:noFill', 'a:solidFill', 'a:gradFill', 'a:blipFill', 'a:pattFill'):
+            for el in sp_pr.findall(qn(tag)):
+                sp_pr.remove(el)
+        anchor = None
+        for tag in ('a:prstGeom', 'a:custGeom', 'a:xfrm'):
+            el = sp_pr.find(qn(tag))
+            if el is not None:
+                anchor = el
+                break
+        if anchor is not None:
+            anchor.addnext(fill_el)
+        else:
+            sp_pr.insert(0, fill_el)
+
     def _apply_pattern_fill(self, shape, pattern_fill):
         """Replace the shape's fill with an <a:pattFill> (hatch, grid, dots)."""
         from lxml import etree
         from pptx.oxml.ns import qn
-        sp_pr = shape._element.spPr
-        # Remove existing fill
-        for tag in ('a:solidFill', 'a:gradFill', 'a:noFill', 'a:pattFill'):
-            for el in sp_pr.findall(qn(tag)):
-                sp_pr.remove(el)
         patt = etree.Element(qn('a:pattFill'))
         patt.set('prst', pattern_fill.get("pattern", "dkDnDiag"))
         fg = etree.SubElement(patt, qn('a:fgClr'))
@@ -274,20 +305,54 @@ class FormattingMixin:
         bg = etree.SubElement(patt, qn('a:bgClr'))
         bg_srgb = etree.SubElement(bg, qn('a:srgbClr'))
         bg_srgb.set('val', pattern_fill.get("bgColor", "#000000").lstrip("#"))
-        # CT_ShapeProperties is an ordered sequence: the fill must come
-        # BEFORE a:ln/a:effectLst. PowerPoint silently ignores fills that
-        # appear out of order (LibreOffice is lenient, so renders hid the
-        # bug). Insert after prstGeom/custGeom when present.
-        anchor = None
-        for tag in ('a:prstGeom', 'a:custGeom', 'a:xfrm'):
-            el = sp_pr.find(qn(tag))
-            if el is not None:
-                anchor = el
-                break
-        if anchor is not None:
-            anchor.addnext(patt)
+        self._replace_fill(shape, patt)
+
+    def _apply_image_fill(self, slide, shape, image_fill):
+        """Replace the shape's fill with an <a:blipFill> — a picture as the surface.
+
+        The shape keeps its own geometry, outline, text and effects, which is
+        what an ``image`` element with a ``mask`` cannot do: that one replaces
+        the picture's geometry with a preset and carries nothing else. A
+        ``freeform``'s ``custGeom`` reaches a picture only this way.
+
+        ``src`` is resolved by :func:`resolve_image_path`, the same call
+        ``_add_image`` makes, so ``icons:`` / ``assets:`` and a deck-relative
+        file mean exactly what they mean on an ``image`` and nothing new can be
+        addressed. An unresolvable ``src`` leaves the shape's other fill alone
+        and says so, rather than writing a relationship to nothing.
+        """
+        from lxml import etree
+        from pptx.oxml.ns import qn
+
+        src = (image_fill or {}).get("src")
+        if not src:
+            print("Warning: imageFill without src ignored", file=sys.stderr)
+            return
+        theme = "dark" if self.is_dark else "light"
+        try:
+            if src.startswith("icons:") or src.startswith("assets:"):
+                img_path = resolve_image_path(src, theme)
+            else:
+                img_path = resolve_image_path(src, theme, base_dir=self._base_dir)
+        except (ValueError, FileNotFoundError) as error:
+            print(f"Warning: imageFill {error} — fill left as it was", file=sys.stderr)
+            return
+        if img_path.suffix.lower() == ".svg":
+            # python-pptx has no SVG image part; _add_image rasterises first,
+            # and a fill has no size of its own to rasterise against.
+            print(f"Warning: imageFill cannot take an SVG ({src}) — use a PNG",
+                  file=sys.stderr)
+            return
+
+        _, rid = slide.part.get_or_add_image_part(str(img_path))
+        blip_fill = etree.Element(qn('a:blipFill'))
+        blip = etree.SubElement(blip_fill, qn('a:blip'))
+        blip.set(qn('r:embed'), rid)
+        if image_fill.get("fit") == "tile":
+            etree.SubElement(blip_fill, qn('a:tile'))
         else:
-            sp_pr.insert(0, patt)
+            etree.SubElement(etree.SubElement(blip_fill, qn('a:stretch')), qn('a:fillRect'))
+        self._replace_fill(shape, blip_fill)
 
     def _px_to_emu(self, px):
         """Convert pixels (1920x1080 basis) to EMU."""
