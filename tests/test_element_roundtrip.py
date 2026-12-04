@@ -560,6 +560,55 @@ class TestTextWarp:
         (rebuilt,) = _built_shapes(tmp_path / "again", [back])
         assert marker in etree.tostring(rebuilt._element, encoding="unicode")
 
+    @pytest.mark.parametrize("kind", ["shape", "freeform"])
+    @pytest.mark.parametrize("decoration", ["gradient", "glow"])
+    def test_a_warped_shape_that_is_not_a_textbox_keeps_its_own_xml(self, tmp_path, kind,
+                                                                    decoration):
+        """Only the textbox path carries a run's own properties back.
+
+        Measured on the shape and freeform paths, a run loses gradFill, pattFill,
+        effectLst, effectDag, uFill, uLn, latin, ea, sym and the strike, cap and kern
+        attributes. Such a shape therefore keeps the verbatim path it had before the
+        warp became a key.
+        """
+        element = {"type": "shape", "shape": "rectangle", "x": 100, "y": 100, "width": 600,
+                   "height": 240, "text": "WORDART", "fontSize": 40, "fill": "none"}
+        if kind == "freeform":
+            element = {"type": "freeform", "x": 100, "y": 100, "width": 600, "height": 240,
+                       "path": [{"cmd": "M", "x": 0, "y": 0}, {"cmd": "L", "x": 600, "y": 0},
+                                {"cmd": "L", "x": 600, "y": 240}, {"cmd": "Z"}],
+                       "text": "WORDART", "fontSize": 40, "fill": "none", "line": "#888888"}
+        out = tmp_path / "out.pptx"
+        generate(_make_deck(tmp_path, [element]), output_path=out)
+        prs = Presentation(str(out))
+        shape = prs.slides[0].shapes[0]._element
+        warp = etree.SubElement(shape.find(f".//{_A}bodyPr"), f"{_A}prstTxWarp")
+        warp.set("prst", "textArchUp")
+        etree.SubElement(warp, f"{_A}avLst")
+        rpr = shape.find(f".//{_A}rPr")
+        if decoration == "gradient":
+            for existing in rpr.findall(f"{_A}solidFill"):
+                rpr.remove(existing)
+            grad = etree.SubElement(rpr, f"{_A}gradFill")
+            stops = etree.SubElement(grad, f"{_A}gsLst")
+            for pos, colour in (("0", "FF0000"), ("100000", "0000FF")):
+                gs = etree.SubElement(stops, f"{_A}gs")
+                gs.set("pos", pos)
+                etree.SubElement(gs, f"{_A}srgbClr").set("val", colour)
+            etree.SubElement(grad, f"{_A}lin").set("ang", "0")
+            marker = "gsLst"
+        else:
+            glow = etree.SubElement(etree.SubElement(rpr, f"{_A}effectLst"), f"{_A}glow")
+            glow.set("rad", "63500")
+            etree.SubElement(glow, f"{_A}srgbClr").set("val", "FFFF00")
+            marker = "glow"
+        prs.save(out)
+
+        (back,) = pptx_to_json(out, tmp_path / "ex")["slides"][0]["elements"]
+        assert back["type"] == "rawShape"
+        (rebuilt,) = _built_shapes(tmp_path / "again", [back])
+        assert marker in etree.tostring(rebuilt._element, encoding="unicode")
+
     def test_a_warp_with_a_computed_guide_is_still_kept_verbatim(self, tmp_path):
         """``adjustments`` is a list of numbers, so a guide that is a formula
         referring to another guide has nowhere to go. Such a shape keeps the

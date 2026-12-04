@@ -25,7 +25,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   or a `shape` writes `bodyPr/a:prstTxWarp`, so a label can sit on a ring and a caption can
   follow a sloped surface. Before this, warped text could only be imported, not authored:
   such a shape was kept as verbatim XML and the builder wrote no warp. Import now reads it
-  back as the key, so it stays editable after a round trip. Three caveats: a warped frame is
+  back as the key on a `textbox`, so it stays editable after a round trip; a warped `shape`
+  or `freeform` is still kept whole, because a run's gradient, pattern, effects, underline
+  fill and typefaces are not read back on those paths (measured: twelve such properties),
+  and keeping the XML loses none of them. Three caveats: a warped frame is
   pinned to no autofit, `measure` ignores the warp, and an `adjustments` value goes into the
   preset's own geometry guide, whose unit and usable range belong to that preset — so write
   the preset on its own first and check the preview. Local mode and the AWS stack

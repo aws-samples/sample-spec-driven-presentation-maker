@@ -29,7 +29,8 @@ def _shape_needs_raw_passthrough(shape):
         # whole shape kept verbatim.
         if warp is not None and warp.get('prst') not in (None, 'textNoShape') \
                 and (_read_text_warp(shape) is None
-                     or _warped_text_is_styled(x_el)):
+                     or _warped_text_is_styled(
+                         x_el, shape.shape_type == MSO_SHAPE_TYPE.TEXT_BOX)):
             return True
         tx_body = x_el.find(f'.//{{{_NS["p"]}}}txBody')
         if tx_body is not None:
@@ -41,20 +42,33 @@ def _shape_needs_raw_passthrough(shape):
     return False
 
 
-def _warped_text_is_styled(x_el):
+def _warped_text_is_styled(x_el, through_text_pipeline):
     """Whether a warped shape carries WordArt styling no slide-JSON key holds.
 
-    A warp used to send the whole shape down the verbatim path, so everything
-    on it survived. Reading the warp back as a key routes the shape through the
-    ordinary extractor, which drops what it has no field for — so the shape
-    still goes verbatim when it carries any of these:
+    A warp used to send the whole shape down the verbatim path, so everything on
+    it survived. Reading the warp back as a key routes the shape through the
+    ordinary extractor, which drops what it has no field for.
+
+    ``through_text_pipeline`` is whether this shape comes back as a ``textbox``
+    (a ``txBox="1"`` shape). That is the only path that carries a run's own
+    properties back, and the only one this condition enumerates for. Measured on
+    the other paths (a plain ``p:sp``, a ``freeform``), a run loses
+    ``gradFill``, ``pattFill``, ``effectLst``, ``effectDag``, ``uFill``,
+    ``uLn``, ``latin``, ``ea``, ``sym`` and the ``strike``, ``cap`` and ``kern``
+    attributes — twelve things, where naming them one at a time has already
+    missed some three times. So a warped shape that is not a textbox keeps its
+    own XML, exactly as it did before the warp became a key.
+
+    On the textbox path the shape still goes verbatim when it carries:
 
     - ``rPr/a:ln``, an outline around the characters;
     - ``bodyPr/a:scene3d`` or ``a:sp3d``, 3-D WordArt.
 
-    A run-level ``a:effectLst`` (a glow, a shadow) is not listed: it already
-    comes back through the text pipeline.
+    A run-level ``a:effectLst`` (a glow, a shadow) is not listed there: the text
+    pipeline does bring it back.
     """
+    if not through_text_pipeline:
+        return True
     body_pr = x_el.find(f'.//{{{_NS["a"]}}}bodyPr')
     if body_pr is not None and any(body_pr.find(f'{{{_NS["a"]}}}{tag}') is not None
                                    for tag in ('scene3d', 'sp3d')):
