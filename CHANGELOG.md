@@ -34,9 +34,9 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   guidance is to leave the document unpainted). Both views now paint no document background
   — the host's surface shows through wherever the view draws nothing of its own — and
   declare `prefersBorder: false`; the surfaces that need a colour of their own (text fields,
-  the slide stage) keep one, and the stage gained a border, because its fill is the host's
+  the slide stage) keep one, and an empty stage is outlined, because its fill is the host's
   secondary surface and a host that draws the frame as a card uses that same colour for the
-  card. Alongside the palette they now take the host's font families (`--font-sans`,
+  card; a stage holding a slide is not outlined, since the slide fills it. Alongside the palette they now take the host's font families (`--font-sans`,
   `--font-mono`), corner radii (`--border-radius-sm/md/lg`), border width
   (`--border-width-regular`) and safe-area insets, each with the value the view drew before
   as its fallback, because a host sends these independently of the colours and of each other.

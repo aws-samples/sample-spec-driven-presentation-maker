@@ -54,9 +54,11 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 .slide-item .state{font-size:11px;color:var(--muted)}
 #stage-bar{display:flex;gap:6px;align-items:center;margin-bottom:6px}
 #stage-title{font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* The stage keeps a border: its fill is the host's secondary surface, which in a host
-   that draws the frame as a card is the same colour as the frame itself. */
-#stage{position:relative;width:100%;aspect-ratio:16/9;background:var(--thumb);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);overflow:hidden;user-select:none;touch-action:none;cursor:crosshair}
+#stage{position:relative;width:100%;aspect-ratio:16/9;background:var(--thumb);border-radius:var(--border-radius-md,6px);overflow:hidden;user-select:none;touch-action:none;cursor:crosshair}
+/* An outline only while there is no slide to show: the stage's fill is the host's secondary
+   surface, which a host that draws the frame as a card paints the card with, so an empty
+   stage would have no edge at all. A slide fills the stage and needs no frame around it. */
+#stage:has(.none){border:var(--border-width-regular,1px) solid var(--line)}
 #stage img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 #stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;pointer-events:none;background:transparent}
 #stage .none{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:12px;text-align:center;padding:12px}

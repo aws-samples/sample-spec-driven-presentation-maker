@@ -201,6 +201,24 @@ def test_a_view_keeps_the_hosts_chrome_clear(tmp_path: Path, use_browser, view) 
         assert host.wait('window.viewStyle("#app","paddingTop") === "12px"'), host.style("#app", "paddingTop")
 
 
+@real_browser
+def test_the_slide_stage_is_outlined_only_when_it_has_no_slide(tmp_path: Path, use_browser) -> None:
+    """A slide fills the stage, and an outline around it is a frame the deck did not ask for.
+    With no slide the stage's fill is the host's secondary surface, which a host that draws
+    the frame as a card paints the card with, so then it needs an edge of its own."""
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, theme="dark") as host:
+        # This host passes no deck, so the stage starts on its "Select a slide" message.
+        assert host.eval('!!document.getElementById("frame").contentDocument'
+                         '.querySelector("#stage .none")')
+        assert host.style("#stage", "borderTopWidth") == "1px"
+        # What the view puts there once a preview arrives.
+        host.eval('(function(){var d=document.getElementById("frame").contentDocument;'
+                  'var s=d.getElementById("stage");s.textContent="";'
+                  's.appendChild(d.createElement("img"));})();0')
+        assert host.wait('window.viewStyle("#stage","borderTopWidth") === "0px"'), \
+            host.style("#stage", "borderTopWidth")
+
+
 def _js(value: str) -> str:
     return json.dumps(value)
 
