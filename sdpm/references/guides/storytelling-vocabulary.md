@@ -14,9 +14,10 @@ You read this during outline design. The brief tells you *what* to say. This voc
 tells you *how to sequence it* so the audience moves from where they are to where you
 need them to be.
 
-Use it in two moments:
+Use it in three moments:
 1. **Structure selection** — match a presentation structure to the brief's intent and audience
-2. **Slide-level technique** — choose openings, pacing, rhetoric, and data framing per slide
+2. **Checking the outline** — before any slide exists, against the two checks below
+3. **Slide-level technique** — choose openings, pacing, rhetoric, and data framing per slide
 
 ## Presentation Structure
 
@@ -58,6 +59,54 @@ by-topic, chronological, highlight-top-N, nested-loops, frame-story
 
 Content is broad or multi-faceted. Group by theme, time, or impact to give the
 audience a mental map. Nested loops keep multiple threads alive without losing cohesion.
+
+## Who you are writing for
+
+The brief names the audience. Assume less of them than it implies, whether they will sit
+through this or read it on their own. Someone listening hears it once, at your pace, with
+the room competing for their attention. Someone reading sets their own pace but skims, and
+may stop at any slide. Neither arrives with your reason to be here, and neither knows what
+is coming.
+
+So design for the least attentive audience the brief admits, not the most expert one. The
+cost of that is small: a deck built for someone who is not concentrating is at worst mildly
+slow for someone who is, and that is not a failure. The reverse — a deck built for the
+expert — simply does not land.
+
+## What the opening owes
+
+The opening does two things, and both have to work. It makes the audience want the rest,
+usually by stating plainly the question the deck answers. And **it carries the deck's point
+on its own**: someone who sees only the opening should know what you are saying, even
+without the detail that supports it. That second one is what a deck circulated rather than
+presented rests on, because the first slide is the one everybody reads and some read
+nothing else.
+
+When both hold, shorter is better. One or two slides is fine, and a short opening is a sign
+the deck knows what it is about. What it must not do is shrink to the point where the
+audience cannot see why the question matters.
+
+## Check the outline against these, in this order
+
+Both are properties of the sequence, so they are cheapest to fix while the outline is still
+the only thing written. `verify` reads one slide at a time and can see neither.
+
+1. **Is what the brief asked for in here?** The brief says what the audience should believe
+   or do afterwards. An outline that does not carry that is not finished, however well it
+   reads. Check it before anything below: a sequence that answers the wrong question is not
+   improved by flowing well.
+2. **Does each slide follow from the one before it?** Each slide has to be understandable
+   from **the immediately preceding slide alone**. Someone listening has already let go of
+   anything earlier; someone reading could turn back but mostly will not. Prefer a sequence
+   that reads as "and so". A slide that contradicts what the one before it set up makes the
+   audience's expectation and the deck's content diverge, which is the hardest thing to
+   recover from. Where a reversal really is the point, signal it on the slide before, so the
+   turn is expected: "A is strong, but it has a problem → where A fails" rather than "A is
+   strong → but A has a problem".
+
+The two checks, the opening and the audience assumption above follow Akimasa Morihata,
+「良い発表をするために」("Toward a good presentation"), graco.c.u-tokyo.ac.jp — narrowed to
+what holds for a deck that is read as well as one that is presented.
 
 ## Narrative Technique
 
