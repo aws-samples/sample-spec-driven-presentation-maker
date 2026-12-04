@@ -279,6 +279,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **`web_fetch` no longer fails a composer on a large image** (AWS stack, the hosted agent).
+  An image fetched from a URL, or a PDF page it renders, is scaled down to 1568 px on its long
+  edge before it reaches the model, and the tool result gives the original size. A
+  10795 × 6298 px figure used to be sent whole, Bedrock refused it ("image dimensions exceed
+  max allowed size: 8000 pixels") and the composer working on those slides stopped. Claude
+  reads an image larger than 1568 px at that size anyway, so the model sees the same picture.
+  SdpmAgent.
 - **Japanese text uses the font the deck asked for.** `fonts.fullwidth` reached the run as
   `<a:latin>` only, and PowerPoint resolves CJK glyphs through `<a:ea>`, which nothing wrote,
   so Japanese fell back to the template theme's East Asian font — empty in the bundled
