@@ -51,6 +51,21 @@
     // A host that sends no theme leaves the scheme to the OS (the stylesheet's own default).
     if (theme === "light" || theme === "dark") root.style.colorScheme = theme;
     else root.style.removeProperty("color-scheme");
+    applySafeArea(root);
+  }
+
+  // The insets a host keeps clear of its own chrome (a phone's notch, a floating composer).
+  // The views add them to their outer padding, so nothing lands under it.
+  function applySafeArea(root) {
+    var insets = bridge.hostContext.safeAreaInsets || {};
+    ["top", "right", "bottom", "left"].forEach(function (side) {
+      var value = insets[side];
+      if (typeof value === "number" && isFinite(value) && value >= 0 && value <= 200) {
+        root.style.setProperty("--safe-" + side, value + "px");
+      } else {
+        root.style.removeProperty("--safe-" + side);
+      }
+    });
   }
 
   // The reader's choice of palette: "default" follows the host, "dark" and "light" ignore

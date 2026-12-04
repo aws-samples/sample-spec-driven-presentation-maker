@@ -15,19 +15,24 @@
 :root{--bg:var(--color-background-primary,light-dark(#fff,#161b22));--fg:var(--color-text-primary,light-dark(#1d1d1f,#e6edf3));--muted:var(--color-text-secondary,light-dark(#666,#8b949e));--line:var(--color-border-primary,light-dark(#ddd,#30363d));--thumb:var(--color-background-secondary,light-dark(#eee,#21262d));--accent:light-dark(#2f6fed,#539bf5);--human:light-dark(#e8590c,#f0883e);--bad:light-dark(#c92a2a,#f85149);--good:light-dark(#2b8a3e,#56d364)}
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-#app{padding:12px}
+/* The document is deliberately unpainted: a host frame that is transparent shows the host's
+   own surface through, which is what makes a view read as part of the conversation rather
+   than a box. ``color-scheme`` above still gives the browser a sane canvas when it is not.
+   Surfaces that need a colour of their own (text fields, the preview stage) use --bg. */
+html,body{margin:0;color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI",sans-serif)}
+/* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
+#app{padding:calc(12px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) calc(12px + var(--safe-bottom,0px)) calc(12px + var(--safe-left,0px))}
 header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 header .spacer{flex:1}
 #deck-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40%}
-button,select{font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+button,select{font:inherit;font-size:12px;padding:4px 10px;border-radius:var(--border-radius-md,6px);border:var(--border-width-regular,1px) solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button:disabled{opacity:.5;cursor:default}
 button[role="tab"][aria-selected="true"]{border-color:var(--accent);color:var(--accent);font-weight:600}
 [hidden]{display:none!important}
 #status{font-size:12px;color:var(--muted);margin-top:8px;min-height:18px}
-pre{white-space:pre-wrap;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;margin:0}
-#check{border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin-bottom:10px;font-size:12px}
+pre{white-space:pre-wrap;font:13px/1.6 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);margin:0}
+#check{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);padding:6px 10px;margin-bottom:10px;font-size:12px}
 #check[data-ok="true"]{border-color:var(--good)}
 #check[data-ok="false"]{border-color:var(--bad)}
 #check strong{font-size:14px}
@@ -35,12 +40,12 @@ pre{white-space:pre-wrap;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospa
 #check li.error{color:var(--bad)}
 .entry-section{font-weight:600;margin:12px 0 4px}
 .entry-prose{font-size:12px;color:var(--muted);margin:4px 0}
-.entry-slide{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-bottom:6px;cursor:pointer}
+.entry-slide{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);padding:6px 8px;margin-bottom:6px;cursor:pointer}
 .entry-slide:hover{border-color:var(--accent)}
-.slug{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
+.slug{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--muted)}
 .sub{font-size:12px;color:var(--muted)}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-textarea{width:100%;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px}
+textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--fg);background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);padding:6px}
 #slides{display:grid;grid-template-columns:minmax(180px,1fr) 3fr;gap:12px}
 #slide-list{display:flex;flex-direction:column;gap:4px;max-height:640px;overflow:auto}
 .slide-item{text-align:left;display:block;width:100%;padding:6px 8px}
@@ -49,7 +54,9 @@ textarea{width:100%;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;co
 .slide-item .state{font-size:11px;color:var(--muted)}
 #stage-bar{display:flex;gap:6px;align-items:center;margin-bottom:6px}
 #stage-title{font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#stage{position:relative;width:100%;aspect-ratio:16/9;background:var(--thumb);border-radius:6px;overflow:hidden;user-select:none;touch-action:none;cursor:crosshair}
+/* The stage keeps a border: its fill is the host's secondary surface, which in a host
+   that draws the frame as a card is the same colour as the frame itself. */
+#stage{position:relative;width:100%;aspect-ratio:16/9;background:var(--thumb);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);overflow:hidden;user-select:none;touch-action:none;cursor:crosshair}
 #stage img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 #stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;pointer-events:none;background:transparent}
 #stage .none{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:12px;text-align:center;padding:12px}
@@ -58,7 +65,7 @@ textarea{width:100%;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;co
 #comments{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 #comments label{display:flex;gap:6px;align-items:center;font-size:12px}
 #comments label b{color:var(--human)}
-#comments input{flex:1;font:inherit;font-size:13px;padding:3px 6px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:4px}
+#comments input{flex:1;font:inherit;font-size:13px;padding:3px 6px;color:var(--fg);background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-sm,4px)}
 .hint{font-size:12px;color:var(--muted)}
 </style>
 </head>

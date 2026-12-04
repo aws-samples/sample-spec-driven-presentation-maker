@@ -15,22 +15,27 @@
 :root{--bg:var(--color-background-primary,light-dark(#fff,#161b22));--fg:var(--color-text-primary,light-dark(#1d1d1f,#e6edf3));--muted:var(--color-text-secondary,light-dark(#666,#8b949e));--line:var(--color-border-primary,light-dark(#ddd,#30363d));--thumb:var(--color-background-secondary,light-dark(#eee,#21262d));--accent:light-dark(#2f6fed,#539bf5)}
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-#app{padding:12px}
+/* The document is deliberately unpainted: a host frame that is transparent shows the host's
+   own surface through, which is what makes a view read as part of the conversation rather
+   than a box. ``color-scheme`` above still gives the browser a sane canvas when it is not.
+   Surfaces that need a colour of their own (text fields, the preview stage) use --bg. */
+html,body{margin:0;color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI",sans-serif)}
+/* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
+#app{padding:calc(12px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) calc(12px + var(--safe-bottom,0px)) calc(12px + var(--safe-left,0px))}
 header{display:flex;align-items:baseline;gap:8px;margin-bottom:10px;flex-wrap:wrap}
 header h1{font-size:14px;margin:0}
 header span{font-size:12px;color:var(--muted)}
 header .spacer{flex:1}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-.card{border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
+.card{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-lg,8px);overflow:hidden;display:flex;flex-direction:column}
 .thumb{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--thumb)}
 .thumb iframe{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
 .meta{padding:8px 10px;display:flex;flex-direction:column;gap:4px;flex:1}
 .name{font-weight:600;font-size:14px;display:flex;gap:6px;align-items:center}
-.badge{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--muted);font-weight:400}
+.badge{font-size:11px;border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-sm,4px);padding:0 4px;color:var(--muted);font-weight:400}
 .desc{font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .actions{display:flex;gap:6px;padding:0 10px 10px}
-button,select{font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+button,select{font:inherit;font-size:12px;padding:4px 10px;border-radius:var(--border-radius-md,6px);border:var(--border-width-regular,1px) solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button:disabled{opacity:.5;cursor:default}
 #detail{display:none}

@@ -53,7 +53,8 @@ VIEWS = [apps.DECK_VIEWER, apps.GALLERY]
 @pytest.mark.parametrize("view", VIEWS)
 def test_a_view_paints_in_the_hosts_palette(tmp_path: Path, use_browser, view) -> None:
     with mounted(apps.view_html(view), tmp_path, theme="dark") as host:
-        assert host.style("body", "backgroundColor") == HOST_DARK
+        # --bg is the surface the view paints its own panels and fields with.
+        assert host.token("--bg") == HOST_DARK
         assert host.style("body", "color") == f"rgb({_rgb(DARK['--color-text-primary'])})"
         # The frame's own scheme follows the host, so native controls match the surface.
         assert host.style(":root", "colorScheme") == "dark"
@@ -63,11 +64,12 @@ def test_a_view_paints_in_the_hosts_palette(tmp_path: Path, use_browser, view) -
 @pytest.mark.parametrize("view", VIEWS)
 def test_a_view_follows_a_theme_change_under_it(tmp_path: Path, use_browser, view) -> None:
     with mounted(apps.view_html(view), tmp_path, theme="dark") as host:
-        assert host.style("body", "backgroundColor") == HOST_DARK
+        assert host.token("--bg") == HOST_DARK
         host.context(theme="light", styles={"variables": LIGHT})
-        assert host.wait(f'window.viewStyle("body","backgroundColor") === "{HOST_LIGHT}"'), \
-            host.style("body", "backgroundColor")
-        assert host.style(":root", "colorScheme") == "light"
+        assert host.wait('window.viewStyle(":root","colorScheme") === "light"'), \
+            host.style(":root", "colorScheme")
+        assert host.token("--bg") == HOST_LIGHT
+        assert host.style("body", "color") == f"rgb({_rgb(LIGHT['--color-text-primary'])})"
 
 
 @real_browser
@@ -76,7 +78,7 @@ def test_a_host_with_no_palette_leaves_the_scheme_to_its_theme(tmp_path: Path, u
     """Colours arrive all or nothing. With none, the view's own pair resolves against the
     theme the host still sent — not the light fallback."""
     with mounted(apps.view_html(view), tmp_path, theme="dark", variables={}) as host:
-        assert host.style("body", "backgroundColor") == OWN_DARK
+        assert host.token("--bg") == OWN_DARK
         assert host.style("body", "color") == OWN_DARK_TEXT
 
 
@@ -87,7 +89,7 @@ def test_a_host_that_says_nothing_leaves_the_scheme_to_the_os(tmp_path: Path, us
     test browser reports no dark preference, so the light half is what renders."""
     with mounted(apps.view_html(view), tmp_path, theme="", variables={}) as host:
         assert host.style(":root", "colorScheme") == "light dark"
-        assert host.style("body", "backgroundColor") == OWN_LIGHT
+        assert host.token("--bg") == OWN_LIGHT
         assert host.style("body", "color") == OWN_LIGHT_TEXT
 
 
@@ -96,22 +98,22 @@ def test_a_host_that_says_nothing_leaves_the_scheme_to_the_os(tmp_path: Path, us
 def test_the_reader_chooses_dark_or_light_over_the_host(tmp_path: Path, use_browser, view) -> None:
     with mounted(apps.view_html(view), tmp_path, theme="dark") as host:
         assert host.value("#theme") == "default"
-        assert host.style("body", "backgroundColor") == HOST_DARK
+        assert host.token("--bg") == HOST_DARK
 
         # Light inside a dark host: the host's dark colours must stop applying, or the
         # chosen scheme would paint light text on them.
         assert host.choose("#theme", "light") == "light"
-        assert host.style("body", "backgroundColor") == OWN_LIGHT
+        assert host.token("--bg") == OWN_LIGHT
         assert host.style("body", "color") == OWN_LIGHT_TEXT
         assert host.style(":root", "colorScheme") == "light"
 
         assert host.choose("#theme", "dark") == "dark"
-        assert host.style("body", "backgroundColor") == OWN_DARK
+        assert host.token("--bg") == OWN_DARK
         assert host.style("body", "color") == OWN_DARK_TEXT
 
         # Back to the host's own palette.
         assert host.choose("#theme", "default") == "default"
-        assert host.style("body", "backgroundColor") == HOST_DARK
+        assert host.token("--bg") == HOST_DARK
 
 
 @real_browser
@@ -122,7 +124,8 @@ def test_a_chosen_theme_survives_a_theme_change_under_it(tmp_path: Path, use_bro
         assert host.choose("#theme", "dark") == "dark"
         host.context(theme="light", styles={"variables": LIGHT})
         host.settle(0.2)
-        assert host.style("body", "backgroundColor") == OWN_DARK
+        assert host.token("--bg") == OWN_DARK
+        assert host.style("body", "color") == OWN_DARK_TEXT
         assert host.value("#theme") == "dark"
 
 
@@ -142,9 +145,60 @@ def test_a_variable_that_could_end_the_declaration_is_refused(tmp_path: Path, us
         # what this browser makes of the same expression.
         resolved = host.eval(
             "(function(){var d=document.createElement('div');"
-            f"d.style.color={_js(mix)};document.body.appendChild(d);"
-            "var c=getComputedStyle(d).color;d.remove();return c;})()")
-        assert host.style("body", "backgroundColor") == resolved
+            f"d.style.background={_js(mix)};document.body.appendChild(d);"
+            "var c=getComputedStyle(d).backgroundColor;d.remove();return c;})()")
+        assert host.token("--bg") == resolved
+
+
+@real_browser
+@pytest.mark.parametrize("view", VIEWS)
+def test_a_view_paints_no_document_of_its_own(tmp_path: Path, use_browser, view) -> None:
+    """A host whose frame is transparent shows its own surface through the view, which is
+    what makes it read as part of the conversation. So the document must stay unpainted."""
+    with mounted(apps.view_html(view), tmp_path, theme="dark") as host:
+        assert host.style("body", "backgroundColor") == "rgba(0, 0, 0, 0)"
+        assert host.style(":root", "backgroundColor") == "rgba(0, 0, 0, 0)"
+        # What the reader sees through it is the host's own surface, read off the screen.
+        assert host.surface_pixel()[0] == (1, 2, 3)
+        # Text still comes from the palette, so it is legible on that surface.
+        assert host.style("body", "color") == f"rgb({_rgb(DARK['--color-text-primary'])})"
+
+
+@real_browser
+@pytest.mark.parametrize("view", VIEWS)
+def test_a_view_takes_the_hosts_fonts_radii_and_border_width(tmp_path: Path, use_browser, view) -> None:
+    """These arrive independently of the colours, and Kiro Crew sends only some of them, so
+    each is read with the value the view drew before as its fallback."""
+    variables = dict(DARK)
+    variables["--font-sans"] = "Courier New"
+    variables["--font-mono"] = "Courier New"
+    variables["--border-radius-md"] = "15px"
+    variables["--border-width-regular"] = "3px"
+    with mounted(apps.view_html(view), tmp_path, theme="dark", variables=variables) as host:
+        assert host.style("body", "fontFamily") == '"Courier New"'
+        button = host.style("button", "borderRadius")
+        assert button == "15px", button
+        assert host.style("button", "borderTopWidth") == "3px"
+
+    with mounted(apps.view_html(view), tmp_path, theme="dark") as host:
+        assert "system-ui" in host.style("body", "fontFamily")
+        assert host.style("button", "borderRadius") == "6px"
+        assert host.style("button", "borderTopWidth") == "1px"
+
+
+@real_browser
+@pytest.mark.parametrize("view", VIEWS)
+def test_a_view_keeps_the_hosts_chrome_clear(tmp_path: Path, use_browser, view) -> None:
+    """A host that reserves edges for its own chrome sends safe-area insets."""
+    with mounted(apps.view_html(view), tmp_path, theme="dark") as host:
+        assert host.style("#app", "paddingTop") == "12px"
+        host.context(safeAreaInsets={"top": 40, "right": 8, "bottom": 0, "left": 8})
+        assert host.wait('window.viewStyle("#app","paddingTop") === "52px"'), host.style("#app", "paddingTop")
+        assert host.style("#app", "paddingLeft") == "20px"
+        assert host.style("#app", "paddingBottom") == "12px"
+        # Refused values leave the padding alone.
+        host.context(safeAreaInsets={"top": "40px", "left": -5})
+        assert host.wait('window.viewStyle("#app","paddingTop") === "12px"'), host.style("#app", "paddingTop")
 
 
 def _js(value: str) -> str:

@@ -246,7 +246,9 @@ def test_the_view_resources(server, view) -> None:
     assert entry.mime_type == apps.APP_MIME
     content = read.contents[0]
     assert content.mime_type == apps.APP_MIME
-    assert content.meta == {"ui": {"prefersBorder": True}}
+    # The views paint no document background of their own, so a host is told it need not
+    # wrap them in a bordered card.
+    assert content.meta == {"ui": {"prefersBorder": False}}
     assert content.text == apps.view_html(view)
 
 

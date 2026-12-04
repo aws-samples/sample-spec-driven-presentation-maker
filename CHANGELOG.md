@@ -28,6 +28,20 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   view is mounted — a view frame has no origin, so there is nowhere to remember it.
   A host colour is only used when it is a CSS custom-property name with a value that cannot
   end the declaration, which keeps a `color-mix()` wash and refuses an injected `;}`.
+- **The views sit in any MCP Apps host, not only a bordered panel.** They painted the whole
+  document opaque and declared `prefersBorder: true`, which reads as a box bolted into the
+  conversation in a host that places a transparent frame on its own surface (Claude's
+  guidance is to leave the document unpainted). Both views now paint no document background
+  — the host's surface shows through wherever the view draws nothing of its own — and
+  declare `prefersBorder: false`; the surfaces that need a colour of their own (text fields,
+  the slide stage) keep one, and the stage gained a border, because its fill is the host's
+  secondary surface and a host that draws the frame as a card uses that same colour for the
+  card. Alongside the palette they now take the host's font families (`--font-sans`,
+  `--font-mono`), corner radii (`--border-radius-sm/md/lg`), border width
+  (`--border-width-regular`) and safe-area insets, each with the value the view drew before
+  as its fallback, because a host sends these independently of the colours and of each other.
+  No font is fetched: the views still declare no CSP and request nothing over the network, so
+  a host font served from the host's own origin is not loaded and the local stack stands in.
 - **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
   (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
   written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS
