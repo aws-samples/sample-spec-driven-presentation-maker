@@ -147,6 +147,15 @@ class TestLintImage:
             {"type": "image", "src": "assets:aws/Lambda_48", "x": 0, "y": 0, "width": 100}
         ]}]) == []
 
+    def test_saturation_only_minus_100_applies(self):
+        def rules(sat):
+            return [d["rule"] for d in lint([{"elements": [
+                {"type": "image", "src": "a.png", "x": 0, "y": 0, "width": 100, "saturation": sat}
+            ]}])]
+        assert rules(-100) == [] and rules(0) == []
+        assert rules(50) == ["image-saturation-unsupported"]
+        assert rules(-40) == ["image-saturation-unsupported"]
+
 
 # ===================================================================
 # chart

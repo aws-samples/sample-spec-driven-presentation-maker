@@ -1285,6 +1285,18 @@ class TestImageProperties:
         assert out.get("line") == "#00FF00"
         assert out.get("lineWidth") == 2.0
 
+    def test_saturation_minus_100_writes_valid_grayscl(self, tmp_path):
+        # #723: a:satMod under a:blip is rejected by CT_Blip and renders in colour.
+        (pic,) = _built_shapes(tmp_path, [_image(_png(tmp_path / "p.png"), width=200, height=100,
+                                                 saturation=-100)])
+        blip = pic._element.find(f".//{_A}blip")
+        assert _tags(blip) == ["grayscl"]
+
+    def test_saturation_minus_100_survives(self, tmp_path):
+        out = _one(tmp_path, _image(_png(tmp_path / "p.png"), width=200, height=100,
+                                    saturation=-100))
+        assert out["_originalEffects"] == {"saturation": -100}
+
     def test_icon_color_on_raster_warns(self, tmp_path, capsys):
         _built_shapes(tmp_path, [_image(_png(tmp_path / "p.png"), width=20, iconColor="#FF0000")])
         assert "iconColor ignored (not SVG)" in capsys.readouterr().err
