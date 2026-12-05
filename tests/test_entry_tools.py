@@ -275,7 +275,7 @@ class TestStartComposing:
         assert toc["path"] == "specs/art-direction.html" and "art_direction" not in d
         assert toc["lines"] == len((deck / toc["path"]).read_text(encoding="utf-8").splitlines())
         assert toc["toc"] and all(re.match(r"\d+-\d+: \S", line) for line in toc["toc"])
-        assert any("Pattern:" in line for line in toc["toc"])
+        assert any("Frame:" in line for line in toc["toc"])
         assert d["template_analysis"] and d["template_analysis"]["layouts"]
         assert d["assigned_slugs"] == ["intro", "closing"]
         assert d["slides_present"] == ["demo-1", "demo-2", "intro"]
@@ -469,7 +469,7 @@ def test_apply_style_returns_a_line_numbered_toc(tmp_path: Path):
     deck_dir = tools.init_deck_workspace("deck")["output_dir"]
     toc = tools.apply_style(deck_dir, style="newspaper", template="blank-light")["style_toc"]
     slides = [e for e in toc if e["kind"] == "slide"]
-    assert toc[0]["kind"] == "style" and len(slides) >= 8
+    assert toc[0]["kind"] == "style" and len(slides) == 2
     assert all(e["line"] > 0 and "slide" in e["classes"].split() for e in slides)
     assert any("Rules" in (e["comment"] or "") or "Rules" in e["text"] for e in slides)
     # line numbers point at the slide openings
@@ -490,7 +490,7 @@ def test_apply_style_returns_a_line_numbered_toc(tmp_path: Path):
     # every bundled style maps; a file without .slide blocks maps to nothing
     styles_dir = Path(__file__).resolve().parents[1] / "sdpm" / "references" / "examples" / "styles"
     for path in styles_dir.glob("*.html"):
-        assert len([e for e in style_toc(path.read_text(encoding="utf-8")) if e["kind"] == "slide"]) >= 8, path.name
+        assert len([e for e in style_toc(path.read_text(encoding="utf-8")) if e["kind"] == "slide"]) == 2, path.name
     assert style_toc("<html><body><p>plain</p></body></html>") == []
 
 
