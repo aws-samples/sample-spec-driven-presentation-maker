@@ -1,10 +1,13 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
 """Common shape formatting: fill, line, opacity, unit conversion, text styling."""
+import sys
+
 from pptx.dml.color import RGBColor
 from pptx.util import Emu, Pt
 from sdpm.engine.schema.defaults import GRADIENT_DEFAULTS
-from sdpm.utils.text import is_fullwidth, parse_styled_text
+from sdpm.utils.image import resolve_image_path
+from sdpm.utils.text import is_fullwidth, needs_ja_lang, parse_styled_text
 
 # CT_ShapeProperties child order per the OOXML schema. PowerPoint silently
 # IGNORES children that appear out of sequence (LibreOffice is lenient, so
@@ -21,6 +24,153 @@ _LN_ORDER = [
     'noFill', 'solidFill', 'gradFill', 'pattFill', 'prstDash', 'custDash',
     'round', 'bevel', 'miter', 'headEnd', 'tailEnd', 'extLst',
 ]
+
+
+#: The eight ``ST_TextShapeType`` presets whose geometry defines two
+#: adjustment handles, named ``adj1`` and ``adj2``.
+_TWO_HANDLE_WARPS = frozenset({
+    'textArchUpPour', 'textArchDownPour', 'textCirclePour', 'textButtonPour',
+    'textWave1', 'textWave2', 'textWave4', 'textDoubleWave1',
+})
+#: Every ``ST_TextShapeType`` value. The enumeration is closed and short, so a
+#: name outside it is caught here rather than written: PowerPoint offers to
+#: repair a file carrying one. The remaining presets define a single handle
+#: named ``adj``; ``textNoShape`` defines none.
+TEXT_WARPS = _TWO_HANDLE_WARPS | frozenset({
+    'textNoShape', 'textPlain', 'textStop', 'textTriangle', 'textTriangleInverted',
+    'textChevron', 'textChevronInverted', 'textRingInside', 'textRingOutside',
+    'textArchUp', 'textArchDown', 'textCircle', 'textButton', 'textCurveUp',
+    'textCurveDown', 'textCanUp', 'textCanDown', 'textInflate', 'textDeflate',
+    'textInflateBottom', 'textDeflateBottom', 'textInflateTop', 'textDeflateTop',
+    'textDeflateInflate', 'textDeflateInflateDeflate', 'textFadeRight',
+    'textFadeLeft', 'textFadeUp', 'textFadeDown', 'textSlantUp', 'textSlantDown',
+    'textCascadeUp', 'textCascadeDown',
+})
+
+
+def warp_guide_names(preset: str) -> tuple[str, ...]:
+    """The ``a:gd`` names *preset*'s own geometry defines, in order.
+
+    A guide the preset does not define is ignored by the renderer, so the warp
+    draws at its default and the adjustment is lost without a word. The names
+    are fixed per preset, not by how many values an author happens to give.
+    """
+    if preset == 'textNoShape':
+        return ()
+    return ('adj1', 'adj2') if preset in _TWO_HANDLE_WARPS else ('adj',)
+
+
+def apply_text_warp(text_frame, elem) -> bool:
+    """Write ``bodyPr/a:prstTxWarp`` from *elem*'s ``textWarp``. True when written.
+
+    ``preset`` is an OOXML ``ST_TextShapeType`` name, checked against the
+    enumeration. Each ``adjustments`` value is written as ``value * 100000``
+    into one of the guides the preset itself defines, in that guide's own unit
+    — a percentage for some, an angle in 60000ths of a degree for the arch and
+    circle ones, so the scale of a usable value differs per preset.
+
+    ``a:prstTxWarp`` is the FIRST child of ``CT_TextBodyProperties``, before the
+    autofit choice, so it is inserted at the front rather than appended.
+
+    A warp and autofit fight each other — PowerPoint re-flows the text and then
+    warps the result — so a warped frame is pinned to ``a:noAutofit``. The
+    extents are then the author's, which is also what keeps the file from
+    moving when PowerPoint reopens it.
+    """
+    from lxml import etree
+    from pptx.oxml.ns import qn
+
+    warp = elem.get("textWarp")
+    if not warp or text_frame is None:
+        return False
+    preset = warp.get("preset") if isinstance(warp, dict) else warp
+    if not preset:
+        print("Warning: textWarp without preset ignored", file=sys.stderr)
+        return False
+    if preset not in TEXT_WARPS:
+        print(f"Warning: textWarp preset {preset!r} is not an OOXML warp name — ignored",
+              file=sys.stderr)
+        return False
+
+    body_pr = text_frame._txBody.find(qn('a:bodyPr'))
+    if body_pr is None:
+        return False
+    for existing in body_pr.findall(qn('a:prstTxWarp')):
+        body_pr.remove(existing)
+    for tag in ('a:spAutoFit', 'a:normAutofit', 'a:noAutofit'):
+        for existing in body_pr.findall(qn(tag)):
+            body_pr.remove(existing)
+
+    prst = etree.Element(qn('a:prstTxWarp'))
+    prst.set('prst', preset)
+    av_lst = etree.SubElement(prst, qn('a:avLst'))
+    adjustments = (warp.get("adjustments") if isinstance(warp, dict) else None) or []
+    names = warp_guide_names(preset)
+    if len(adjustments) > len(names):
+        print(f"Warning: textWarp {preset!r} has {len(names)} adjustment(s), "
+              f"{len(adjustments)} given — the extra one(s) ignored", file=sys.stderr)
+    for name, value in zip(names, adjustments):
+        try:
+            scaled = int(round(float(value) * 100000))
+        except (TypeError, ValueError):
+            print(f"Warning: textWarp adjustment {value!r} is not a number — ignored",
+                  file=sys.stderr)
+            continue
+        gd = etree.SubElement(av_lst, qn('a:gd'))
+        gd.set('name', name)
+        gd.set('fmla', f'val {scaled}')
+    body_pr.insert(0, prst)
+    body_pr.append(etree.Element(qn('a:noAutofit')))
+    return True
+
+
+#: ``lineCap`` values and the ``a:ln/@cap`` each one writes. OOXML spells the
+#: square cap ``sq`` and the round one ``rnd``; ``flat`` is both names.
+LINE_CAPS = {"flat": "flat", "round": "rnd", "square": "sq"}
+
+#: ``lineJoin`` values. Each writes an empty child of ``a:ln`` rather than an
+#: attribute, which is why ``_LN_ORDER`` has to place them.
+LINE_JOINS = ("round", "bevel", "miter")
+
+
+def apply_line_cap_and_join(ln, elem, default_cap=None) -> None:
+    """Write ``@cap`` and the join child of *ln* from *elem*'s public keys.
+
+    ``lineCap`` is the public key; ``_lineCap`` is what an import used to leave
+    behind and still resolves, so a deck extracted before this is unchanged.
+    *default_cap* is the family's own default — ``flat`` for a shape or a
+    freeform, and ``None`` for a ``line``, which wrote no ``cap`` at all and
+    keeps taking the OOXML default.
+
+    An unknown value is ignored rather than written: ``@cap`` is an enumeration,
+    and PowerPoint repairs a file that carries a value outside it.
+    """
+    from lxml import etree
+    from pptx.oxml.ns import qn
+
+    if ln is None:
+        return
+    cap = elem.get("lineCap") or elem.get("_lineCap") or default_cap
+    if cap:
+        # An import leaves the OOXML spelling in _lineCap, so accept both.
+        written = LINE_CAPS.get(cap, cap if cap in LINE_CAPS.values() else None)
+        if written:
+            ln.set("cap", written)
+        else:
+            print(f"Warning: lineCap {cap!r} is not one of "
+                  f"{'|'.join(LINE_CAPS)} — ignored", file=sys.stderr)
+
+    join = elem.get("lineJoin")
+    if join:
+        if join in LINE_JOINS:
+            for name in LINE_JOINS:
+                for existing in ln.findall(qn(f"a:{name}")):
+                    ln.remove(existing)
+            etree.SubElement(ln, qn(f"a:{join}"))
+            _sort_children(ln, _LN_ORDER)
+        else:
+            print(f"Warning: lineJoin {join!r} is not one of "
+                  f"{'|'.join(LINE_JOINS)} — ignored", file=sys.stderr)
 
 
 def _sort_children(el, order) -> None:
@@ -107,8 +257,12 @@ def _build_grad_fill_element(gradient: dict):
 class FormattingMixin:
     """Mixin providing shape formatting and text styling methods."""
 
-    def _apply_shape_formatting(self, shape, elem):
-        """Apply fill, gradient, and line formatting to a shape."""
+    def _apply_shape_formatting(self, shape, elem, slide=None):
+        """Apply fill, gradient, picture fill and line formatting to a shape.
+
+        *slide* is needed only for a picture fill, which has to add the image
+        as a part of that slide; the line-only call below passes none.
+        """
         gradient = elem.get("gradient")
         fill_color = elem.get("fill")
 
@@ -142,6 +296,13 @@ class FormattingMixin:
         if pattern_fill:
             self._apply_pattern_fill(shape, pattern_fill)
 
+        # A picture is the last word on the surface, so it is applied after the
+        # others: `fill` stays usable as the colour behind a picture that fails
+        # to resolve. It needs the slide to own the image part.
+        image_fill = elem.get("imageFill")
+        if image_fill and slide is not None:
+            self._apply_image_fill(slide, shape, image_fill)
+
         line_color = elem.get("line")
         line_width = elem.get("lineWidth", 1)
         line_gradient = elem.get("lineGradient")
@@ -164,7 +325,7 @@ class FormattingMixin:
                     eff.addprevious(ln)
                 else:
                     sp_pr.append(ln)
-            ln.set('cap', elem.get("_lineCap", 'flat'))
+            apply_line_cap_and_join(ln, elem, default_cap="flat")
             if elem.get("_lineWidthEmu") is not None:
                 ln.set('w', str(elem["_lineWidthEmu"]))
             elif elem.get("lineWidth") is not None:
@@ -182,13 +343,11 @@ class FormattingMixin:
                 int(hex_color[0:2], 16), int(hex_color[2:4], 16), int(hex_color[4:6], 16)
             )
             shape.line.width = Pt(line_width)
-            # Set line cap to flat for freeform shapes
+            # A freeform's stroke is flat-capped unless it asks otherwise.
             try:
                 from pptx.oxml.ns import qn
-                sp_pr = shape._element.spPr
-                ln = sp_pr.find(qn('a:ln'))
-                if ln is not None:
-                    ln.set('cap', elem.get("_lineCap", 'flat'))
+                apply_line_cap_and_join(shape._element.spPr.find(qn('a:ln')), elem,
+                                        default_cap="flat")
             except Exception:
                 pass
             # Apply line opacity
@@ -208,15 +367,34 @@ class FormattingMixin:
                 if ln is not None:
                     ln.set('w', str(int(line_width * 12700)))
     
+    def _replace_fill(self, shape, fill_el):
+        """Put *fill_el* in place of whatever fill the shape carries.
+
+        ``CT_ShapeProperties`` is an ordered sequence: the fill must come
+        BEFORE ``a:ln`` / ``a:effectLst``. PowerPoint silently ignores a fill
+        that appears out of order (LibreOffice is lenient, so renders hid the
+        bug), so this anchors on the geometry element rather than appending.
+        """
+        from pptx.oxml.ns import qn
+        sp_pr = shape._element.spPr
+        for tag in ('a:noFill', 'a:solidFill', 'a:gradFill', 'a:blipFill', 'a:pattFill'):
+            for el in sp_pr.findall(qn(tag)):
+                sp_pr.remove(el)
+        anchor = None
+        for tag in ('a:prstGeom', 'a:custGeom', 'a:xfrm'):
+            el = sp_pr.find(qn(tag))
+            if el is not None:
+                anchor = el
+                break
+        if anchor is not None:
+            anchor.addnext(fill_el)
+        else:
+            sp_pr.insert(0, fill_el)
+
     def _apply_pattern_fill(self, shape, pattern_fill):
         """Replace the shape's fill with an <a:pattFill> (hatch, grid, dots)."""
         from lxml import etree
         from pptx.oxml.ns import qn
-        sp_pr = shape._element.spPr
-        # Remove existing fill
-        for tag in ('a:solidFill', 'a:gradFill', 'a:noFill', 'a:pattFill'):
-            for el in sp_pr.findall(qn(tag)):
-                sp_pr.remove(el)
         patt = etree.Element(qn('a:pattFill'))
         patt.set('prst', pattern_fill.get("pattern", "dkDnDiag"))
         fg = etree.SubElement(patt, qn('a:fgClr'))
@@ -225,20 +403,54 @@ class FormattingMixin:
         bg = etree.SubElement(patt, qn('a:bgClr'))
         bg_srgb = etree.SubElement(bg, qn('a:srgbClr'))
         bg_srgb.set('val', pattern_fill.get("bgColor", "#000000").lstrip("#"))
-        # CT_ShapeProperties is an ordered sequence: the fill must come
-        # BEFORE a:ln/a:effectLst. PowerPoint silently ignores fills that
-        # appear out of order (LibreOffice is lenient, so renders hid the
-        # bug). Insert after prstGeom/custGeom when present.
-        anchor = None
-        for tag in ('a:prstGeom', 'a:custGeom', 'a:xfrm'):
-            el = sp_pr.find(qn(tag))
-            if el is not None:
-                anchor = el
-                break
-        if anchor is not None:
-            anchor.addnext(patt)
+        self._replace_fill(shape, patt)
+
+    def _apply_image_fill(self, slide, shape, image_fill):
+        """Replace the shape's fill with an <a:blipFill> — a picture as the surface.
+
+        The shape keeps its own geometry, outline, text and effects, which is
+        what an ``image`` element with a ``mask`` cannot do: that one replaces
+        the picture's geometry with a preset and carries nothing else. A
+        ``freeform``'s ``custGeom`` reaches a picture only this way.
+
+        ``src`` is resolved by :func:`resolve_image_path`, the same call
+        ``_add_image`` makes, so ``icons:`` / ``assets:`` and a deck-relative
+        file mean exactly what they mean on an ``image`` and nothing new can be
+        addressed. An unresolvable ``src`` leaves the shape's other fill alone
+        and says so, rather than writing a relationship to nothing.
+        """
+        from lxml import etree
+        from pptx.oxml.ns import qn
+
+        src = (image_fill or {}).get("src")
+        if not src:
+            print("Warning: imageFill without src ignored", file=sys.stderr)
+            return
+        theme = "dark" if self.is_dark else "light"
+        try:
+            if src.startswith("icons:") or src.startswith("assets:"):
+                img_path = resolve_image_path(src, theme)
+            else:
+                img_path = resolve_image_path(src, theme, base_dir=self._base_dir)
+        except (ValueError, FileNotFoundError) as error:
+            print(f"Warning: imageFill {error} — fill left as it was", file=sys.stderr)
+            return
+        if img_path.suffix.lower() == ".svg":
+            # python-pptx has no SVG image part; _add_image rasterises first,
+            # and a fill has no size of its own to rasterise against.
+            print(f"Warning: imageFill cannot take an SVG ({src}) — use a PNG",
+                  file=sys.stderr)
+            return
+
+        _, rid = slide.part.get_or_add_image_part(str(img_path))
+        blip_fill = etree.Element(qn('a:blipFill'))
+        blip = etree.SubElement(blip_fill, qn('a:blip'))
+        blip.set(qn('r:embed'), rid)
+        if image_fill.get("fit") == "tile":
+            etree.SubElement(blip_fill, qn('a:tile'))
         else:
-            sp_pr.insert(0, patt)
+            etree.SubElement(etree.SubElement(blip_fill, qn('a:stretch')), qn('a:fillRect'))
+        self._replace_fill(shape, blip_fill)
 
     def _px_to_emu(self, px):
         """Convert pixels (1920x1080 basis) to EMU."""
@@ -356,7 +568,7 @@ class FormattingMixin:
                     # PowerPoint's East-Asian line breaking (kinsoku, trailing
                     # punctuation compression) keys off the run language —
                     # without it borderline Japanese lines wrap mid-sentence.
-                    if any('\u3000' <= ch <= '\u9fff' or '\uff00' <= ch <= '\uffef' for ch in line):
+                    if needs_ja_lang(line):
                         run._r.get_or_add_rPr().set('lang', 'ja-JP')
                     run.font.name = seg.get("fontName") or (None if no_default_font else font_name) or None
                     # python-pptx writes only a:latin, which covers Latin
