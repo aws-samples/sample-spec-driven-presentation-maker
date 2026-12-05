@@ -34,9 +34,10 @@ The file holds these parts, in this order:
    `<!-- Frame: closing — … -->`. Each says what repeats on that kind of slide and where, in
    slide px, and reads on its own.
 3. **Rules.** One one-line comment after the frames, `<!-- Rules — … -->`: one paragraph of
-   about five sentences carrying what makes the style recognisable — surfaces, borders,
-   corners, shadow, any gradient with its token stops and angle, how colour is spent, title
-   grammar, words per slide, text contrast, and the icons when the style uses them.
+   about five sentences and at most 1,500 characters, carrying what makes the style
+   recognisable — surfaces, borders, corners, shadow, any gradient with its token stops and
+   angle, how colour is spent, title grammar, words per slide, text contrast, and the icons
+   when the style uses them.
 4. **Two slides.** The cover first, then one content slide in the content frame that shows
    the signature look. Each `.slide` opens on its own line and holds no comments; both keep
    the style's own words per slide.
@@ -171,8 +172,11 @@ those are not preferences, and no guide makes an invalid slide valid.
   off the source — `analyze_template` for what the deck declares, the rendered slides for what
   each thing is for, pixel frequency for what it actually spends its surface on — and which of
   the three a given token may come from. The parts stay this document's.
-- Token choices must survive conversion to PPTX: when the environment offers it, apply the
-  style to a sample deck, build and preview before finishing.
+- Check the two slides before the style is finished. When the environment offers a deck
+  build, apply the style to a sample deck, rebuild its two slides there, build and preview
+  them, and look at each image: every heading fits its box at the most lines its frame allows
+  and stays clear of the text below it, both slides follow the Rules, and the tokens survive
+  conversion to PPTX. Fix the style file and save again until both slides pass.
 - A change request from the style preview lists the commented slides by number and title,
   each comment with its frame in slide px and its text. Change only the slides that carry a
   comment and keep the rest of the file as it is, then save the style, and reply with what
