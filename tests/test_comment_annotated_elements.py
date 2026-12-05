@@ -28,11 +28,16 @@ TYPED_WITH_COMMENT = {
 }
 REGION = {"_comment": "region: body", "x": 192, "y": 336, "w": 1632, "h": 224}
 MARKER = {"_comment": "--- section ---"}
+KEYED_REGION = {"region": "body", "x": 192, "y": 336, "w": 1632, "h": 224}
+KEYED_REGION_WITH_NOTE = {**KEYED_REGION, "_comment": "draw the board from above"}
 
 
 def test_is_comment_element_needs_comment_and_no_type():
     assert is_comment_element(REGION)
     assert is_comment_element(MARKER)
+    assert is_comment_element(KEYED_REGION)
+    assert is_comment_element(KEYED_REGION_WITH_NOTE)
+    assert not is_comment_element({"type": "textbox", "region": "body", "text": "x"})
     assert not is_comment_element(TYPED_WITH_COMMENT)
     assert not is_comment_element({"type": "textbox", "text": "x"})
     assert not is_comment_element("not a dict")
@@ -51,21 +56,23 @@ def test_builder_emits_typed_element_that_carries_comment():
              "x": 0, "y": 0, "width": 40, "height": 1080, "fill": "#AD5CFF"},
             TYPED_WITH_COMMENT,
             REGION,
+            KEYED_REGION,
+            KEYED_REGION_WITH_NOTE,
         ],
     })
     slide = b.prs.slides[0]
     texts = [sh.text_frame.text for sh in slide.shapes if sh.has_text_frame and sh.text_frame.text]
-    # edge bar + title built; marker and region produce nothing
+    # edge bar + title built; marker and regions produce nothing
     assert len(list(slide.shapes)) == 2
     assert TYPED_WITH_COMMENT["text"] in texts
 
 
 def test_lint_checks_typed_element_that_carries_comment():
     bad = dict(TYPED_WITH_COMMENT, fontSize="huge")  # invalid on purpose
-    diags = lint([{"layout": "Blank", "elements": [MARKER, REGION, bad]}])
-    assert any(d["element"] == 2 and d["rule"] == "invalid-fontSize" for d in diags), diags
+    diags = lint([{"layout": "Blank", "elements": [MARKER, REGION, KEYED_REGION_WITH_NOTE, bad]}])
+    assert any(d["element"] == 3 and d["rule"] == "invalid-fontSize" for d in diags), diags
     # comment-only entries are still exempt
-    assert not any(d["element"] in (0, 1) for d in diags), diags
+    assert not any(d["element"] in (0, 1, 2) for d in diags), diags
 
 
 def test_diff_counts_typed_element_that_carries_comment():
@@ -73,3 +80,5 @@ def test_diff_counts_typed_element_that_carries_comment():
     without_title = {"layout": "Blank", "elements": [REGION]}
     same = {"layout": "Blank", "elements": [REGION, dict(TYPED_WITH_COMMENT)]}
     assert slide_similarity(with_title, same) > slide_similarity(with_title, without_title)
+    keyed = {"layout": "Blank", "elements": [KEYED_REGION_WITH_NOTE, TYPED_WITH_COMMENT]}
+    assert slide_similarity(with_title, keyed) == slide_similarity(with_title, same)

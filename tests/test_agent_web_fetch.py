@@ -186,3 +186,71 @@ def test_connection_is_pinned_to_the_checked_address(web_fetch):
         result = web_fetch(url="http://rebind.example.com/")
     assert "ok" in result
     assert net.connections == [(_PUBLIC_IP, 80)]
+
+
+def _png(width, height):
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (width, height), (40, 120, 200)).save(out, format="PNG")
+    return out.getvalue()
+
+
+def _image_result(web_fetch, body, content_type="image/png"):
+    routes = {("example.com", "/figure"): (200, {"Content-Type": content_type}, body)}
+    with _Network(dns={"example.com": [_PUBLIC_IP]}, routes=routes):
+        result = web_fetch(url="http://example.com/figure")
+    assert result["status"] == "success", result
+    image, text = result["content"]
+    return image["image"], text["text"]
+
+
+def test_a_large_image_reaches_the_model_scaled_to_the_long_edge_limit(web_fetch):
+    """A 10795x6298 figure was sent whole and Bedrock refused it (over 8000 px a side)."""
+    from PIL import Image
+
+    image, text = _image_result(web_fetch, _png(10795, 6298))
+    with Image.open(io.BytesIO(image["source"]["bytes"])) as img:
+        assert img.size == (1568, 915)
+    assert image["format"] == "png"
+    assert "10795x6298, shown scaled to 1568x915" in text
+
+
+def test_a_large_jpeg_stays_a_jpeg(web_fetch):
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (3000, 2000), (200, 80, 40)).save(out, format="JPEG")
+    image, _text = _image_result(web_fetch, out.getvalue(), "image/jpeg")
+    assert image["format"] == "jpeg"
+    with Image.open(io.BytesIO(image["source"]["bytes"])) as img:
+        assert img.format == "JPEG" and max(img.size) == 1568
+
+
+def test_an_image_within_the_limit_is_passed_through_unchanged(web_fetch):
+    body = _png(1200, 800)
+    image, text = _image_result(web_fetch, body)
+    assert image["source"]["bytes"] == body
+    assert "1200x800" in text and "scaled" not in text
+
+
+def test_an_unreadable_image_is_passed_through(web_fetch):
+    image, text = _image_result(web_fetch, b"not really a png")
+    assert image["source"]["bytes"] == b"not really a png"
+    assert "size unknown" in text
+
+
+def test_a_large_pdf_page_is_rendered_within_the_long_edge_limit(web_fetch):
+    import pymupdf
+    from PIL import Image
+
+    doc = pymupdf.open()
+    doc.new_page(width=2384, height=3370)  # A0 in points: 4967x7021 px at 150 dpi
+    body = doc.tobytes()
+    routes = {("example.com", "/poster.pdf"): (200, {"Content-Type": "application/pdf"}, body)}
+    with _Network(dns={"example.com": [_PUBLIC_IP]}, routes=routes):
+        result = web_fetch(url="http://example.com/poster.pdf")
+    images = [c["image"] for c in result["content"] if "image" in c]
+    assert images
+    with Image.open(io.BytesIO(images[0]["source"]["bytes"])) as img:
+        assert max(img.size) == 1568
