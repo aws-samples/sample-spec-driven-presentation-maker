@@ -15,10 +15,9 @@ Workspace layout:
 
 Usage patterns:
 - Read a reference: `run_style_python(code="html = open('ref/report.html').read(); print(html[:500])", ref_styles=["report"])`
-- First save (title, `:root`, cover): `run_style_python(code="open('style.html','w').write(html)", style_name="<name>")`
-- Add the next slide: `run_style_python(code="p='style.html'; h=open(p).read(); i=h.rindex('</body>'); open(p,'w').write(h[:i]+slide+h[i:])", style_name="<name>")`
-  — `slide` holds that one `.slide` plus the CSS and comments it introduces; put new CSS into the
-  existing `<style>` the same way.
+- First save (title, `:root`, frames, rules, cover): `run_style_python(code="open('style.html','w').write(html)", style_name="<name>")`
+- Add the content slide: `run_style_python(code="p='style.html'; h=open(p).read(); i=h.rindex('</body>'); open(p,'w').write(h[:i]+slide+h[i:])", style_name="<name>")`
+  — `slide` holds that one `.slide`; put its CSS into the existing `<style>` the same way.
 - Change a slide: read `style.html`, replace that slide's part of the string, write it back.
 - Read back: `run_style_python(code="print(open('style.html').read())", style_name="<name>")`
 
