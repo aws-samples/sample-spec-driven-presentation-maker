@@ -494,6 +494,43 @@ def test_apply_style_returns_a_line_numbered_toc(tmp_path: Path):
     assert style_toc("<html><body><p>plain</p></body></html>") == []
 
 
+def test_an_old_format_style_still_applies_and_maps(tmp_path: Path, monkeypatch):
+    """A user style written before the minimal format still goes through apply_style and
+    style_toc. The fixture is typographic.html as bundled at 087ec6f1: 27 slides,
+    `Component:` / `Pattern:` comments inside slides, `Part:` markers. This pins today's
+    behaviour; nothing in the code exists for the old format."""
+    fixture = Path(__file__).parent / "fixtures" / "old-format-style" / "typographic.html"
+    old = fixture.read_text(encoding="utf-8")
+    styles = tmp_path / "styles"
+    styles.mkdir()
+    (styles / "old-typographic.html").write_text(old, encoding="utf-8")
+    monkeypatch.setenv("SDPM_STYLES_DIR", str(styles))
+
+    deck_dir = tools.init_deck_workspace("deck")["output_dir"]
+    result = tools.apply_style(deck_dir, style="old-typographic", template="blank-light")
+    assert result["status"] == "ok"
+    assert (Path(deck_dir) / "specs" / "art-direction.html").read_text(encoding="utf-8") == old
+    text_color = re.search(r"--color-text:\s*(#[0-9A-Fa-f]{6})", old).group(1)
+    assert result["files"]["deck.json"]["content"]["defaultTextColor"] == text_color
+    assert result["sources"]["defaultTextColor"] == "style --color-text"
+
+    toc = result["style_toc"]
+    lines = old.splitlines()
+    slides = [e for e in toc if e["kind"] == "slide"]
+    assert len(slides) == len(re.findall(r'<div class="slide[\s"]', old)) == 27
+    assert all(a["end"] + 1 == b["start"] for a, b in zip(toc, toc[1:]))
+    assert toc[-1]["end"] == len(lines)
+    # every Part / Frame / Component / Pattern comment lands in the block it sits in
+    markers = 0
+    for number, line in enumerate(lines, 1):
+        m = re.match(r"\s*<!--\s*((?:Part|Frame|Component|Pattern):(?:(?!-->).){0,20})", line)
+        if m:
+            markers += 1
+            (block,) = [e for e in toc if e["start"] <= number <= e["end"]]
+            assert m.group(1) in (block.get("comment") or ""), (number, m.group(1))
+    assert markers > 30
+
+
 # ---------------------------------------------------------------------------
 # Size budget: the start_composing result reaches the composer inline
 # ---------------------------------------------------------------------------
