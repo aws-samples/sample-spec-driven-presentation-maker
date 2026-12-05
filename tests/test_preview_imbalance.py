@@ -4,10 +4,15 @@
 
 from pathlib import Path
 
+from lxml import etree
 from pptx import Presentation
 from pptx.util import Emu
 
+from sdpm.api import generate
 from sdpm.engine.preview import check_layout_imbalance_data
+from test_roundtrip import _make_deck
+
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
 
 class TestImbalanceEmuPerPx:
@@ -75,3 +80,26 @@ class TestImbalanceEmuPerPx:
         assert len(alerts) >= 1
         # The bbox should reference 1920x1440
         assert "1920x1440" in alerts[0]["bbox"]
+
+
+def test_a_shape_without_a_transform_does_not_stop_the_build(tmp_path: Path):
+    """A p:sp with no a:xfrm is legal OOXML and has no position of its own (#741).
+
+    The check read shape.left on every non-placeholder shape, so a rawShape the
+    importer kept verbatim raised TypeError after the PPTX was already written.
+    """
+    prs = Presentation()
+    textbox = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_textbox(0, 0, Emu(914400), Emu(457200))
+    xfrm = textbox._element.spPr.find(f"{_A}xfrm")
+    xfrm.getparent().remove(xfrm)
+
+    deck = _make_deck(tmp_path, [{
+        "type": "rawShape",
+        "_shapeXml": etree.tostring(textbox._element, encoding="unicode"),
+    }])
+    out = tmp_path / "out.pptx"
+
+    generate(deck, output_path=out)
+
+    assert out.exists()
+    assert check_layout_imbalance_data(str(out)) == []

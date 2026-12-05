@@ -290,6 +290,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **A shape with no transform no longer stops the build.** A `p:sp` without an `a:xfrm` is
+  legal OOXML, and PowerPoint takes its position from the placeholder or the layout. The layout
+  balance check read `shape.left` on every shape, so a deck carrying one, such as a `rawShape`
+  the importer kept verbatim, raised `TypeError` after the PPTX had already been written. The
+  check now skips a shape with no position of its own, as it already did for placeholders.
+  Local mode and the AWS stack (SdpmRuntime).
 - **`web_fetch` no longer fails a composer on a large image** (AWS stack, the hosted agent).
   An image fetched from a URL, or a PDF page it renders, is scaled down to 1568 px on its long
   edge before it reaches the model, and the tool result gives the original size. A
