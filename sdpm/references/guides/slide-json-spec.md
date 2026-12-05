@@ -48,13 +48,20 @@ deck directory in that order.
 
 ## Comments
 
-JSON has no comment syntax, so use the `_comment` key. An entry with `_comment` and no
-`type` is comment-only and produces nothing (section markers, layout `region:` entries).
-On an element that has a `type`, `_comment` is an ignored annotation — the element is
-built as usual.
+JSON has no comment syntax, so use the `_comment` key. An entry with `_comment` or
+`region` and no `type` is comment-only and produces nothing (section markers, layout
+regions). On an element that has a `type`, `_comment` is an ignored annotation — the
+element is built as usual.
 
 ```json
 {"_comment": "--- Section: Problem ---"}
+```
+
+A layout region is named by `region` and placed by `x`, `y`, `w`, `h`; its `_comment` says
+what the region is for:
+
+```json
+{"region": "body", "_comment": "the three steps, left to right", "x": 96, "y": 210, "w": 1728, "h": 640}
 ```
 
 ## Slide Background
