@@ -189,6 +189,7 @@ in either deck format. The fields that carry it here:
 }
 ```
 
+- `shape`: a name from the list above, or **any other OOXML preset name** (`heart`, `cube`, `round2SameRect`, …), which is written straight into the geometry. `adjustments` works on these too, where the preset has handles
 - `opacity`: fill opacity (default 1.0)
 - `line`: border color. Omit or `"none"` for no border
 - `lineWidth`: border thickness (pt, default 1)

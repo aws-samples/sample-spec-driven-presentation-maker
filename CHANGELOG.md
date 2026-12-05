@@ -297,6 +297,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   max allowed size: 8000 pixels") and the composer working on those slides stopped. Claude
   reads an image larger than 1568 px at that size anyway, so the model sees the same picture.
   SdpmAgent.
+- **Lint stops calling a lowercase OOXML preset an unknown shape** (#713). The builder
+  writes a `shape` name it has no mapping for straight into the geometry, so any preset
+  draws, and lint let a camelCase one through on that basis (`round2SameRect`). A preset
+  whose OOXML name is all lowercase has no uppercase letter to recognise, so lint could not
+  tell `heart` from `rectangel` and reported 20 working shapes — `heart`, `cube`, `moon`,
+  `octagon`, `teardrop`, `sun`, `plaque`, `wave`, `ribbon`, `frame`, `can`, `bevel`,
+  `corner`, `funnel`, `plus`, `decagon`, `heptagon`, `dodecagon`, `ellipse`, `rect` — as
+  typos. Those names are accepted now, a lowercase typo is still reported, and a test
+  derives the set from the same enum the builder's map is built from, so the copy lint keeps
+  (it stays free of python-pptx) cannot go stale. `slide-json-elements` now says the
+  pass-through exists at all, which it never did, so a composer can reach these shapes.
 - **Japanese text uses the font the deck asked for.** `fonts.fullwidth` reached the run as
   `<a:latin>` only, and PowerPoint resolves CJK glyphs through `<a:ea>`, which nothing wrote,
   so Japanese fell back to the template theme's East Asian font — empty in the bundled
