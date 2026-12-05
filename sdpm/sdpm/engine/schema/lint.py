@@ -9,6 +9,7 @@ import re
 from sdpm.engine.builder.formatting import TEXT_WARPS
 from sdpm.engine.schema.chart import chart_edit_ignored
 from sdpm.engine.schema.regions import declares_region, extract_regions, is_comment_element
+from sdpm.utils.text import unescaped_brace_in_styled_text
 
 _COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
 _ALIGN_VALUES = {"left", "center", "right"}
@@ -132,6 +133,13 @@ def _lint_common(si: int, ei: int, elem: dict) -> list[dict]:
     if isinstance(preset, str) and preset not in TEXT_WARPS:
         results.append(_diag(si, ei, "invalid-textWarp",
                              f"textWarp preset '{preset}' is not an OOXML warp name."))
+    # styled text whose tag holds a bare }
+    text = elem.get("text")
+    if isinstance(text, str) and unescaped_brace_in_styled_text(text):
+        results.append(_diag(si, ei, "unescaped-brace-in-styled-text",
+                             "A styled-text tag holds a '}' that is not written '\\\\}'. "
+                             "The tag ends at the first '}}', so the rest of the text "
+                             "loses the style or the tag prints on the slide as written."))
     # out-of-bounds (bbox elements)
     # Width is a D1 constant (always 1920 px). Height is template-dependent
     # and validated at generate time with the real slide dimensions instead.
