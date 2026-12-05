@@ -4,7 +4,7 @@
  * Compose production board.
  *
  * Progress is driven by composer-agent completion (per-group `status: "done"`
- * stream events), not by slide file existence — after a layout pass every
+ * stream events), not by slide file existence — after a recurring elements pass every
  * slides/<slug>.json already exists, so file presence says nothing about the
  * current pass. Tool completion remains the source of truth for overall
  * completion. Lanes keep stable order, expose the latest tool action while

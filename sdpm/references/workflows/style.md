@@ -50,10 +50,11 @@ tracker — plus the section divider and the closing slide. They appear on every
 file; comment them once, at first use: `<!-- Frame: content — … -->`, `<!-- Frame: divider — … -->`,
 `<!-- Frame: closing — … -->`.
 
-**Patterns** carry one comment each, which is what the layout pass reads:
-`<!-- Pattern: comparison — for: …; regions: left, right, takeaway; components: container ×2 + selected + takeaway; may vary: …; may not: … -->`.
-Region names are the ones the layout pass writes (`body`, `left` / `right`, `col-1`…,
-`step-1`…, `media`, `chart`, `table`, `takeaway`, `kpi-1`…).
+**Patterns** carry one comment each, which is what a composer reads once it knows how a slide
+will show its content:
+`<!-- Pattern: comparison — for: …; arrangement: left, right, takeaway; components: container ×2 + selected + takeaway; may vary: …; may not: … -->`.
+`arrangement` names the parts the slide is laid out in, in plain words (`body`, `left` /
+`right`, columns, steps, `media`, `chart`, `table`, `takeaway`).
 
 **Density.** Every visible slide obeys the style's own density rule, which the Message & Outline
 part states in words and once as a marker the contract test reads: `<!-- Density: 45 -->`
@@ -72,7 +73,7 @@ notes explaining the demo.
 
 Roles are shared by every style; how a role looks is each style's decision. Naming components
 by role lets a composer find "this style's selected card" in any style, and lets patterns and
-the layout pass name what fills a region the same way everywhere. Define each component with a
+composers name what fills a part of a slide the same way everywhere. Define each component with a
 comment directly before the slide element that first uses it:
 `<!-- Component: <role> (.<class>) — when; may vary: …; may not: … -->`. A required role the
 style does without still gets its line — `<!-- Component: container — none; group by

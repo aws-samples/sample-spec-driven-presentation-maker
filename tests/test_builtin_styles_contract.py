@@ -115,7 +115,7 @@ class TestStyleContract:
         missing = [p for p in REQUIRED_PATTERNS if p not in patterns]
         assert not missing, f"{path.stem}: required patterns missing {missing}"
         for name, body in patterns.items():
-            assert "regions:" in body and "components:" in body, f"{path.stem}: pattern {name} lacks regions/components"
+            assert "arrangement:" in body and "components:" in body, f"{path.stem}: pattern {name} lacks arrangement/components"
         roles = COMPONENT_RE.findall(html)
         unknown = sorted(set(roles) - set(ALL_ROLES))
         assert not unknown, f"{path.stem}: component roles not in the vocabulary: {unknown}"

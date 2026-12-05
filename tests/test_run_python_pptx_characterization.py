@@ -226,7 +226,7 @@ def test_remote_edit_with_measure(remote):
     assert names == ["body", "cover", "defs"]
     assert len({_epoch(k) for k in compose + previews}) == 1
     body = json.loads(storage.objects[next(k for k in compose if "/body_" in k)])
-    assert body["regions"] == [{"name": "content", "x": 60, "y": 160, "w": 900, "h": 400}]
+    assert "regions" not in body
     assert body["sourceHash"]
     assert body["components"] and all(c["changed"] is True for c in body["components"])
     assert any('fill-rule="evenodd"' in c["svg"] for c in body["components"] if c["class"] == "Graphic")
@@ -378,7 +378,7 @@ def _assert_local_compose(out: dict, deck: Path) -> None:
     files = _compose_files(deck)
     assert sorted(files) == ["body", "defs"]
     body = json.loads(files["body"][-1].read_text(encoding="utf-8"))
-    assert body["regions"] == [{"name": "content", "x": 60, "y": 160, "w": 900, "h": 400}]
+    assert "regions" not in body
     assert body["sourceHash"]
     assert body["components"] and all(c["changed"] is True for c in body["components"])
 

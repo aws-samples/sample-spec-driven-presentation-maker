@@ -47,7 +47,7 @@ from sdpm.engine.builder.elements.line import LineMixin
 from sdpm.engine.builder.elements.chart import ChartMixin
 from sdpm.engine.builder.elements.table import TableMixin
 from sdpm.engine.builder.elements.group import GroupMixin, takes_element_metadata
-from sdpm.engine.schema.regions import is_comment_element
+from sdpm.engine.schema.comments import is_comment_element
 
 # Re-export effect presets for backward compatibility
 from sdpm.utils.effects import (  # noqa: E402, F401

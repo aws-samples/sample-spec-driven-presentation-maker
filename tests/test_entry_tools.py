@@ -521,7 +521,7 @@ _STYLES_DIR = Path(__file__).resolve().parents[1] / "sdpm" / "references" / "exa
 
 
 def _layout_pass_slide(slug: str, mode: str) -> str:
-    """What a layout pass leaves for the content pass: frame elements and named regions."""
+    """What a recurring elements pass leaves for the content pass: the recurring elements (and, in an older deck, named regions)."""
     if mode == "html":
         return (
             f'<section data-layout="Title Only">\n  <h1 data-ph="title">The claim of the {slug} slide</h1>\n'
@@ -546,7 +546,7 @@ def _layout_pass_slide(slug: str, mode: str) -> str:
 
 @pytest.mark.parametrize("mode", ["pptx", "html"])
 def test_start_composing_fits_the_tool_result_budget(mode: str, tmp_path: Path):
-    """Layout pass and content pass of a 3-slide deck, for every built-in style."""
+    """Recurring elements pass and content pass of a 3-slide deck, for every built-in style."""
     deck_dir = Path(tools.init_deck_workspace("deck", output_format=mode)["output_dir"])
     specs = deck_dir / "specs"
     slides = deck_dir / "slides"

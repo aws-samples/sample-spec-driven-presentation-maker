@@ -3,7 +3,7 @@
 """``_comment`` on a typed element is an annotation, not a comment-only entry.
 
 Regression: the builder used to skip *every* element carrying ``_comment``.
-A layout pass that annotated its frame elements
+A recurring elements pass that annotated its elements
 (``{"type": "textbox", "_comment": "frame: slide title", ...}``) shipped a
 deck with no titles, edge bars or rules — silently. The spec says the key may
 be used inside elements and is ignored; only entries without a ``type``
