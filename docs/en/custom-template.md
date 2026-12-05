@@ -228,7 +228,7 @@ A style is one HTML file that serves as rulebook, reference and gallery sample a
 `:root` tokens (colours, `--fs-*` font sizes, geometry) are machine-read by `apply_style` and
 the build-time lint, and its slides are a short deck built in the style, about the style: its rules, how titles and
 chapters are shaped, and one slide per recurring pattern (comparison, process, table, chart…),
-each commented with the regions and components it is built from. What the gallery shows is
+each commented with the arrangement and components it is built from. What the gallery shows is
 what a deck in that style looks like. Composers read the whole file
 as `specs/art-direction.html`, and the orchestrator reads its Message & Outline part before
 writing the outline, so a style shapes the deck's structure, not only its look. The skeleton

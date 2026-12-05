@@ -5,7 +5,7 @@
 [![License: MIT-0](https://img.shields.io/badge/License-MIT--0-yellow.svg)](LICENSE)
 [![CI](https://github.com/aws-samples/sample-spec-driven-presentation-maker/actions/workflows/ci.yml/badge.svg)](https://github.com/aws-samples/sample-spec-driven-presentation-maker/actions/workflows/ci.yml)
 
-![Animation of the Web UI building a deck about SDPM: the layout pass draws the frame of the cover, agents fill it in their colours, then two slides at a time, and the grid shows all seven finished slides](docs/assets/hero-en.gif)
+![Animation of the Web UI building a deck about SDPM: the recurring elements are drawn first, agents fill the slides in their colours, then two slides at a time, and the grid shows all seven finished slides](docs/assets/hero-en.gif)
 
 Turn your material into slides with an AI agent. The agent first writes a short spec (who
 the talk is for, how it looks, what each slide says), then builds a PowerPoint file or a
@@ -54,7 +54,7 @@ the slides) take over: one composer fixes the layout of every slide, and several
 fill in the slides in parallel. The agent checks the previews and sends fixes back to a
 composer.
 
-![Workflow: your request goes into a spec (brief, style, outline), composers build the slides (layout pass, then content in parallel), and the agent reviews them; comments in the Web UI send changes back to the composers](./docs/assets/workflow-en.png)
+![Workflow: your request goes into a spec (brief, style, outline), composers build the slides (recurring elements, then content in parallel), and the agent reviews them; comments in the Web UI send changes back to the composers](./docs/assets/workflow-en.png)
 
 There are two ways to work:
 
