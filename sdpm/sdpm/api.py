@@ -1408,7 +1408,7 @@ class PptxCompose:
     """Live-preview compose payloads of a refresh (``PptxRefresh.compose``).
 
     ``defs`` is None when there was nothing to compose (no SVG or no slugs); ``slides``
-    maps slug → payload (``split_slide_components`` + ``regions`` + ``sourceHash``,
+    maps slug → payload (``split_slide_components`` + ``sourceHash``,
     components marked ``changed`` against the previous payload); ``shortfall`` says
     LibreOffice exported fewer slides than were rendered.
     """
@@ -1557,7 +1557,6 @@ class PptxRefresh:
                 source_hash,
                 split_slide_components,
             )
-            from sdpm.engine.schema import extract_regions
 
             tree = load_svg(self._svg)
             n = count_slides(tree)  # + the dummy slide LibreOffice puts first
@@ -1569,7 +1568,6 @@ class PptxRefresh:
                 try:
                     payload = split_slide_components(tree, pages[slug])
                     slide = self._slides.get(slug, {})
-                    payload["regions"] = extract_regions(slide)
                     payload["sourceHash"] = source_hash({**slide, "id": slide.get("id", slug)})
                     prev = (previous or {}).get(slug)
                     if prev is None:

@@ -22,10 +22,6 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   curvature, texture, light, form from a rule), leaves the composition, detail and manner to the
   composer who draws, and keeps the style's flat or unshadowed component rules on its
   components instead of the whole drawing. HTML decks draw with SVG and take no guide.
-- **Layout regions name themselves with a `region` key**
-  (`{"region": "body", "_comment": "…", "x", "y", "w", "h"}`), leaving `_comment` free for the
-  layout pass's note on what goes there. The Web UI label is the `region` value. Slides written
-  with the older `{"_comment": "region: body", …}` form still work.
 - **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
   (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
   written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS
@@ -248,9 +244,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 - **The layout pass is now the recurring elements pass** (`task_instruction: "Recurring elements
   pass."`). It draws what repeats across slides (the title, the section label, the style's
   decorations and anything else more than one slide carries) once for the whole deck, and picks
-  each slide's layout. It no longer divides a slide into regions: where everything that appears
-  on one slide sits, and how it is drawn, is the content composer's. A client that dispatches
-  composers itself sends the new string. Slides that already carry `region` elements keep them.
+  each slide's layout. Layout regions are gone: the pass no longer divides a slide, the style
+  patterns describe their `arrangement` for the composer to choose from once it knows how a
+  slide shows its content, and the Web UI no longer outlines regions while a slide fills in.
+  Where everything that appears on one slide sits, and how it is drawn, is the content
+  composer's. A client that dispatches composers itself sends the new string. Slides that
+  carry regions from an earlier version build unchanged; the regions draw nothing.
 - **The orchestrator, the composer and `visual-forms` keep no list of visual forms to choose
   from** (#717). Three did, and they disagreed: `workflows/orchestrator.md` mapped 8 content
   shapes to forms, `workflows/composer.md` named 7 forms in a parenthesis, and `visual-forms`

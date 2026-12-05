@@ -942,9 +942,7 @@ def test_remote_compose_output_includes_regions(remote_rig, monkeypatch):
     ]
     assert len(compose_keys) == 1
     payload = json.loads(storage.uploads[compose_keys[0]])
-    assert payload["regions"] == [
-        {"name": "content", "x": 80, "y": 90, "w": 1200, "h": 800},
-    ]
+    assert "regions" not in payload
 
 
 def test_remote_compose_is_deferred_until_background_task_runs(remote_rig, monkeypatch):

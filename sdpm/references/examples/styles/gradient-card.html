@@ -210,7 +210,7 @@ body{padding:40px;background:#111;font-family:var(--font-family);zoom:0.7}
 <div class="el t-body cm" style="left:120px;top:650px;width:1680px;height:48px">これまでのデッキで使った組み方。縛りではない</div>
 </div>
 
-<!-- Pattern: columns — for: parallel items; regions: col-1, col-2, col-3; components: container (band, rule, panel) + icon + tag + code. -->
+<!-- Pattern: columns — for: parallel items; arrangement: col-1, col-2, col-3; components: container (band, rule, panel) + icon + tag + code. -->
 <div class="slide">
 <div class="el t-title" style="left:120px;top:48px;width:1680px;height:96px">帯の見出しの列</div>
 <div class="el t-body" style="left:120px;top:168px;width:1680px;height:96px">並列の項目は帯の見出しの下に同じ並びで置き、列の間に縦の罫線を引く。</div>
@@ -237,7 +237,7 @@ body{padding:40px;background:#111;font-family:var(--font-family);zoom:0.7}
   "金額が上限以内"]</div>
 </div>
 
-<!-- Pattern: comparison - for: options along one range; regions: axis, opt-1, opt-2, opt-3; components: connector (axis band) + marker x3 + tag + container (rule). No discs and no icons in this pattern: a continuum must not look like the process pattern. -->
+<!-- Pattern: comparison - for: options along one range; arrangement: axis, opt-1, opt-2, opt-3; components: connector (axis band) + marker x3 + tag + container (rule). No discs and no icons in this pattern: a continuum must not look like the process pattern. -->
 <!-- Component: axis band (.conn at 16px, .ah-l, .ah-r) - ONE unbroken gradient band across the content with "arrowStart" and "arrowEnd" triangles at both ends, #8B949E 17pt labels saying what grows. Options are marked by .ah-d triangles pointing down at the band with the name above; never by nodes sitting on the line. -->
 <div class="slide">
 <div class="el t-title" style="left:120px;top:48px;width:1680px;height:96px">軸の上の比較</div>
@@ -261,7 +261,7 @@ body{padding:40px;background:#111;font-family:var(--font-family);zoom:0.7}
 <div class="el t-cap two" style="left:1300px;top:640px;width:460px;height:115px"><span class="lab">長所</span>　速い・再現性<br><span class="lab">短所</span>　例外に弱い</div>
 </div>
 
-<!-- Pattern: process — for: ordered stages; regions: step-1, step-2, step-3; components: step ×3 + connector ×2 + icon + tag. -->
+<!-- Pattern: process — for: ordered stages; arrangement: step-1, step-2, step-3; components: step ×3 + connector ×2 + icon + tag. -->
 <div class="slide">
 <div class="el t-title" style="left:120px;top:48px;width:1680px;height:96px">段の流れ</div>
 <div class="el t-body" style="left:120px;top:168px;width:1680px;height:96px">順に進む段は番号つきの丸を大きな矢印でつなぎ、名前と短い説明を下に置く。</div>
@@ -286,7 +286,7 @@ body{padding:40px;background:#111;font-family:var(--font-family);zoom:0.7}
 <div class="el t-body c2 ctr" style="left:1260px;top:664px;width:520px;height:116px">画像にして<br>重なりを見る</div>
 </div>
 
-<!-- Pattern: metric — for: figures that carry the slide; regions: kpi-1, kpi-2, kpi-3; components: metric ×3 + tag + container (rule). -->
+<!-- Pattern: metric — for: figures that carry the slide; arrangement: kpi-1, kpi-2, kpi-3; components: metric ×3 + tag + container (rule). -->
 <!-- Component: metric (.t-metric) — 72pt bold white figure as "{{bold:6.2}}{{bold,24pt: 日}}" (a Japanese unit starts with a space), a #8B949E comparator below; no box. -->
 <div class="slide">
 <div class="el t-title" style="left:120px;top:48px;width:1680px;height:96px">数値の並び</div>
@@ -304,9 +304,9 @@ body{padding:40px;background:#111;font-family:var(--font-family);zoom:0.7}
 <div class="el t-cap cm" style="left:1280px;top:680px;width:520px;height:41px">ラベルは 17pt</div>
 </div>
 
-<!-- Pattern: table — for: lookup; regions: table; components: table + tag. -->
+<!-- Pattern: table — for: lookup; arrangement: table; components: table + tag. -->
 <!-- Component: table (.trow) — native table, no box: header row a band (bold white) with the gradient line under it; body #E6EDF3; bottom border #3D4757; no vertical rules; marks are 32px gradient dots, absent a #3D4757 dash. -->
-<!-- Pattern: chart — for: one compared mark; regions: chart; components: chart. -->
+<!-- Pattern: chart — for: one compared mark; arrangement: chart; components: chart. -->
 <!-- Component: chart (.svg) — native bar chart, no box: series[0] "color" #3D4757; the one compared bar is a gradient, not a flat colour - set series[0] "_pointXml" {"&lt;index&gt;": "&lt;a:spPr xmlns:a=&quot;http://schemas.openxmlformats.org/drawingml/2006/main&quot;&gt;&lt;a:gradFill rotWithShape=&quot;1&quot;&gt;&lt;a:gsLst&gt;&lt;a:gs pos=&quot;0&quot;&gt;&lt;a:srgbClr val=&quot;E333FF&quot;/&gt;&lt;/a:gs&gt;&lt;a:gs pos=&quot;100000&quot;&gt;&lt;a:srgbClr val=&quot;952EFF&quot;/&gt;&lt;/a:gs&gt;&lt;/a:gsLst&gt;&lt;a:lin ang=&quot;5400000&quot; scaled=&quot;0&quot;/&gt;&lt;/a:gradFill&gt;&lt;a:ln&gt;&lt;a:noFill/&gt;&lt;/a:ln&gt;&lt;/a:spPr&gt;"} (top #E333FF to bottom #952EFF). Do NOT use "pointColors" for it; dataLabels on; valueAxis {"gridlines": false, "line": "none"}; no legend. -->
 <div class="slide">
 <div class="el t-title" style="left:120px;top:48px;width:1680px;height:96px">表とグラフ</div>
@@ -320,7 +320,7 @@ body{padding:40px;background:#111;font-family:var(--font-family);zoom:0.7}
 <div class="el" style="left:1060px;top:300px;width:740px;height:420px"><svg class="svg" viewBox="0 0 740 420" width="740" height="420"><defs><linearGradient id="gbar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E333FF"/><stop offset="1" stop-color="#952EFF"/></linearGradient></defs><rect class="sb" x="0" y="370" width="740" height="2"/><rect class="sb" x="60" y="202" width="110" height="168"/><text x="115" y="186">42</text><text class="x" x="115" y="408">1月</text><rect class="sb" x="230" y="150" width="110" height="220"/><text x="285" y="134">55</text><text class="x" x="285" y="408">2月</text><rect class="sb" x="400" y="126" width="110" height="244"/><text x="455" y="110">61</text><text class="x" x="455" y="408">3月</text><rect class="sb-on" x="570" y="58" width="110" height="312"/><text class="on" x="625" y="42">78</text><text class="x" x="625" y="408">4月</text></svg></div>
 </div>
 
-<!-- Pattern: diagram — for: a cycle with a labelled return; regions: ring, node-1, node-2, node-3, return; components: step ×3 + icon ×3 + tag. The ring (.ring) is an oval, fill none, "lineWidth":2.5 with the connector gradient; 28px triangles fill #41B3FF rotated along it between nodes; labels outside the ring. -->
+<!-- Pattern: diagram — for: a cycle with a labelled return; arrangement: ring, node-1, node-2, node-3, return; components: step ×3 + icon ×3 + tag. The ring (.ring) is an oval, fill none, "lineWidth":2.5 with the connector gradient; 28px triangles fill #41B3FF rotated along it between nodes; labels outside the ring. -->
 <div class="slide">
 <div class="el t-title" style="left:120px;top:48px;width:1680px;height:96px">循環</div>
 <div class="el t-body" style="left:120px;top:168px;width:1680px;height:96px">繰り返す関係は円の上にノードを置き、戻すものを円の下に一行で添える。</div>

@@ -47,7 +47,9 @@ those are not preferences, and no guide makes an invalid slide valid.
 - `specs/art-direction.html` is the style — a short deck built in the style, about the style.
   Design = style expressed in the spec's JSON: its `Frame:` comments say what repeats on every
   slide, its `Component:` comments the parts slides are built from (by role), its `Pattern:`
-  slides how this style builds each slide type. Match its density and its look. Its patterns show how it draws, not the limit of what a slide may show.
+  slides how this style builds each slide type and the arrangement it uses for it. Once you
+  know how a slide will show its content, the pattern that fits gives you its arrangement.
+  Match its density and its look. Its patterns show how it draws, not the limit of what a slide may show.
 - Read the parts of the style your slides use (the `:root` tokens, the rules, the frames, and
   the components and patterns that fit your slides' `visual`) and more whenever a slide calls
   for it: each line of `art_direction_toc.toc` is a line range of the file (1-based,
@@ -75,8 +77,7 @@ those are not preferences, and no guide makes an invalid slide valid.
   from the first via `override` (`slide-json-elements`) — use it for progressive builds.
 - If `slides/<slug>.json` already exists, the recurring elements pass wrote it: keep the
   elements it drew, which recur across slides, and compose the slide in the space they leave.
-  Where things sit and how they are drawn is yours. A slide written before this pass existed
-  may carry `region` elements; leave them in place.
+  Where things sit and how they are drawn is yours.
 - Page numbers and footers are the template's: never draw them as elements.
 - Font sizes and colors come from the `:root` tokens of `specs/art-direction.html`. The build
   warns about an off-token font size, and about an off-token colour set inline in text
