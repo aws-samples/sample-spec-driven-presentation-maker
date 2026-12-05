@@ -15,6 +15,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **Illustrations drawn from shapes in PPTX decks.** The orchestrator now knows shapes can
+  draw a picture of any thing, place or scene, and gives a slide an illustration as its
+  `visual` by naming the subject, the parts to label and how it is seen, not the arrangement
+  inside it. The new `illustration` guide (slide-JSON
+  composer) covers what shapes can draw and how a script builds the picture; the layout pass
+  gives such a slide one undivided region whose `_comment` carries the way of drawing the deck
+  shares. HTML decks draw with SVG and take no guide.
+- **Layout regions name themselves with a `region` key**
+  (`{"region": "body", "_comment": "…", "x", "y", "w", "h"}`), leaving `_comment` free for the
+  layout pass's note on what goes there. The Web UI label is the `region` value. Slides written
+  with the older `{"_comment": "region: body", …}` form still work.
 - **The translate role says what a variant may change.** `workflows/translate.md` now
   separates what a translation keeps — the claim, the order, what each drawing means — from
   the geometry it may change, because Japanese sets wider and taller and on some slides
@@ -30,12 +41,173 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   stack only the owner of a deck gets the notes; a viewer never does, because notes are often the
   presenter's private script.
   The Presenter view that reads them is not part of this change.
+- **A `group` is one PowerPoint object** (#692). A `group` element used to be flattened onto
+  the slide: a figure drawn out of 237 shapes arrived as 237 separate shapes, so nudging it
+  meant selecting all of them and dragging one part took it out of the drawing. It is now
+  written as a real group whose box is the children's bounding box, with the child coordinate
+  space matched to it — so a child's `x`/`y` still means slide coordinates and no existing
+  slide JSON changes meaning. `alt` / `decorative` on the group now describe the whole figure
+  (before, only a child's survived), and the group comes back as a group on import. A group
+  that does not scale its children now comes back with editable children even when it holds
+  freeforms or sits in a few pixels — before, such a group was kept as verbatim XML, and an
+  edit to one of its children was dropped on rebuild. A group that does scale its children
+  is still kept verbatim, because flattening one loses the scaling. Local mode and the AWS
+  stack (SdpmRuntime).
+- **A picture as a shape's surface, `imageFill`** (#693). `{"src": "images/wall.png", "fit":
+  "stretch|tile"}` on a `shape` or a `freeform` fills it with a picture while the shape keeps
+  its own `line`, `text` and effects — a roof, water, a wall, a textured panel. An `image`
+  element could not do this (its `mask` replaces the picture's geometry with a preset and
+  carries nothing else), and a `freeform`'s own path could not be given a picture at all.
+  `src` resolves through the same call an `image` makes, so `icons:`, `assets:` and
+  deck-relative files mean the same thing and nothing new can be addressed; PNG and JPEG
+  only. Such a shape now comes back as itself on import, where it used to be flattened into
+  an `image` and lose its outline and text — a fill sdpm cannot author (a crop, an alpha, a
+  duotone) still takes that older path, so nothing is read back shorn of what it carried.
+  Local mode and the AWS stack (SdpmRuntime).
+- **`lineCap` and `lineJoin` on `shape`, `freeform` and `line`** (#694). A thick stroke always
+  ended in a square corner, so a pipe, a cable, a trail of steam or a rounded progress arc read
+  as cut off; the round cap and round join are what make them read as one continuous object,
+  and slide JSON had no way to ask. `lineCap` takes `flat` / `round` / `square` and `lineJoin`
+  takes `round` / `bevel` / `miter`, both written in schema order and read back by import.
+  Defaults are unchanged, so no existing deck moves: a freeform stays `flat`, and a preset
+  shape and a `line` still write no cap at all. A value outside either enumeration is ignored
+  with a warning rather than written, because PowerPoint repairs a file that carries one.
+  Local mode and the AWS stack (SdpmRuntime).
+- **Text that follows a curve, `textWarp`** (#695). `{"preset": "textArchUp"}` on a `textbox`
+  or a `shape` writes `bodyPr/a:prstTxWarp`, so a label can sit on a ring and a caption can
+  follow a sloped surface. Before this, warped text could only be imported, not authored:
+  such a shape was kept as verbatim XML and the builder wrote no warp. Import now reads it
+  back as the key on a `textbox`, so it stays editable after a round trip; a warped `shape`
+  or `freeform` is still kept whole, because a run's gradient, pattern, effects, underline
+  fill and typefaces are not read back on those paths (measured: twelve such properties),
+  and keeping the XML loses none of them. Three caveats: a warped frame is
+  pinned to no autofit, `measure` ignores the warp, and an `adjustments` value goes into the
+  preset's own geometry guide, whose unit and usable range belong to that preset — so write
+  the preset on its own first and check the preview. Local mode and the AWS stack
+  (SdpmRuntime).
 - **Inline colours are checked against the style's colour tokens** (part of #135, by
   @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
   `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of
   `specs/art-direction.html` are reported as warnings with an `:inline` location, like the
   font-size check. Colours set as JSON keys (`fill`, `color`) are not checked yet. Local mode
   and the AWS stack (SdpmRuntime).
+- **Guides are one collection, classified by role tags, and you can add your own.** Every
+  guide — the 34 bundled ones and any you write — carries `description` and `tags` in its
+  frontmatter, and they all resolve from one merged list: your own guides first, then the
+  bundled ones, so a guide of yours named `design-rules` replaces the bundled one for you and
+  for nobody else. Locally that is `guides/` under your sdpm config directory, or
+  `$SDPM_GUIDES_DIR`; on the AWS stack it is `user-guides/{user}/` with four endpoints
+  (`GET /guides`, `POST /guides/user`, `DELETE` and `PATCH /guides/user/<name>`) and the Web
+  UI wiring, the same shape styles and templates already have, minus the pin.
+  New `list_guides(role)` tool answers which guides exist and what each decides, in two
+  blocks — `user_guides` first, then `bundled_guides` — so a role can tell yours from the
+  project's at a glance; before this, the only enumeration anywhere was an error message. The
+  tag vocabulary is closed (`orchestrator`, `composer`, `composer-pptx`, `composer-html`,
+  `style`, `translate`, `management`), and what makes a guide of yours read is its
+  `description`: what a role cannot work without is named in that role's workflow document,
+  the one layer a guide cannot replace. `composer.md`, `composer-html.md`, `orchestrator.md`
+  and `translate.md` each name their guides on one line, `**Read first: `read_guides([...])`.**`
+  — there is no `always` frontmatter key and no `must_read` payload key, and a guide carrying
+  `always` is reported as an unrecognised key rather than having the line ignored. Neither key
+  is in a release, so there is nothing to migrate. Declaring it in the
+  guide instead would have meant copying a bundled guide into your own directory to mark it,
+  which freezes its body: one frontmatter line would cost you every later change to that
+  guide, with nothing reporting it. The hosted Agent surface reads guides the same way an
+  interactive client does, so `read_guides` is available to every role including the style
+  creator. An invalid guide is reported in the listing with the
+  reason, never silently dropped; a write is refused with the reason named. Taking a bundled
+  guide's name and dropping one of its tags is reported under `warnings`, because a role
+  that reached it through that tag can no longer find it in its listing — it still reads
+  yours where its **Read first** line names it. One guide's text is capped at 24,000
+  bytes, derived from the 25,000-character tool-result budget so a guide that validates fits
+  one `read_guides` call; a read of several fills to that budget — bundled guides first, then
+  yours — and names what did not fit rather than letting the client file the result away and
+  hand the model its ends.
+  Where a guide of the user's own disagrees with a bundled one about wording, structure or
+  look, the role documents say to follow theirs — the slide format and `verify`'s checks
+  excepted, because those are not preferences. Before this nothing stated it, so a model
+  reconciled a direct conflict with nothing to go on. Those two exceptions are also the
+  four names a guide of yours cannot take (`deck-json-spec`, `slide-html-spec`,
+  `slide-json-spec`, `verify`): resolution is user-first for reading as well as for listing
+  and a faithful copy raises no shadowing warning, so otherwise the rule could be defeated
+  in the one way nothing reports, on the one read a role cannot skip. Taking one is refused
+  on write and reported as `reserved-name` in the listing — on every write path, the cloud
+  rename and both local Web UI routes included, since a rename onto a reserved name deleted
+  the working guide and reported success. Replacing taste is untouched — `storytelling-vocabulary` is
+  mandatory too and stays replaceable.
+  `init_deck_workspace`'s `format_notes` resolves through the collection as well: it is a
+  guide's body, and it was read straight from the bundled directory, so a guide of yours named
+  `html-deck` won `read_guides` and the listing while that one payload still handed out the
+  bundled text.
+  New `verify` guide (the rules a slide owes whatever its style says, read by both composer
+  modes and by translation — a translation can change a number, reword a quote or drop a hedge
+  and still build), `speaker-notes` (how to write a slide's notes — moved out of
+  `slide-json-spec`, so disagreeing with it no longer means freezing the slide format, and the
+  HTML composer gets it too) and `writing-a-guide` (how to write one, starting with reading the
+  collection). The wrapping facts moved the other way, out of `writing-ja` and into each format
+  guide's **Where a line breaks**, so taking the Japanese wording guide's name no longer takes
+  the engine's behaviour with it. `writing-ja` is now listed for translation too, which is the
+  role most likely to be writing Japanese that nothing else in the collection governs.
+  `specs/outline.md` now opens with why that structure was chosen. Documented in
+  `docs/en/custom-template.md` beside user styles and templates. Local mode and the AWS stack.
+
+- **Eleven guide descriptions say what they decide and when to read it.** A description is all
+  a caller sees before spending a whole-file read, and no code picks guides for them, so one
+  that misleads costs either a wasted read or a guide never read when it was needed.
+  `design-rules` and `design-vocabulary` said "read during art direction phase" — but only
+  composers can see `design-rules`, and a composer receives an art direction already frozen,
+  so the named phase has passed before its only reader exists. `hand-edit-sync`'s "only when
+  requested" read as opt-in where its body requires the sync before any further edit, on pain
+  of regenerating over the user's PowerPoint work. `grid`'s "read before placing elements"
+  sounded universal for a guide that subdivides rectangles. `attachments` and `aws-design`
+  named their subject without naming the situation that triggers the read, and `aws-design`'s
+  "AWS-specific design conventions" promised a topic where the body answers two questions.
+  `table` and the five `chart-*` guides now say which format they are the reference for.
+
+- **A guide reaches the roles its format applies to, and taste reaches both composer modes.**
+  `composer` means both modes, and `table`, `arch-elements`, `arch-layout-engine` carried it
+  while describing a slide-JSON element or the `arch_diagram` tool's input — so an HTML
+  composer was listed a field contract its slides do not have, under a description that
+  matched any HTML table or diagram. They are `composer-pptx` now, and their descriptions say
+  so. The five `chart-*` guides had the mirror-image problem: behind `composer-pptx` they hid
+  the limits past which a chart stops being readable (six pie slices, two unstacked area
+  series, one scale per chart), which hold wherever the chart is drawn — and an HTML deck has
+  ECharts and D3. New **`chart-choice`** (`composer`) owns which chart the data calls for and
+  those limits; the type guides stay the slide-JSON reference.
+  The nine `style` fields every chart type reads are now stated once, in `slide-json-media`
+  which owns the `chart` element: they had been copied into each type guide and drifted, so
+  `axisColor` appeared under area and bar but not line or radar, and a composer could not tell
+  an unsupported field from an uncopied one. Each type guide keeps only what the engine guards
+  by type — `gapWidth` and `overlap` for bar, `lineWidth` and `markerSize` for line and radar.
+  `design-rules` is the format-neutral design home: it gains table treatment and the block
+  sizes and fill that `slide-json-spec` was carrying (a preference inside a reserved guide is
+  unreplaceable twice over), and it no longer states that "pt is an absolute unit … No scaling
+  needed", which is the PPTX build's behaviour and contradicted `--sdpm-pt-scale` for the HTML
+  composer the same guide reaches. The four rules under any drawn diagram — along a grid,
+  symmetric where it branches, one spacing value per kind of gap, hierarchy drawn rather than
+  implied — moved from `arch-elements` to `visual-forms`, where both modes and the style
+  author see them. `slide-json-effects` no longer recommends a use for each effect beside
+  `design-rules`' own list, `slide-json-media` no longer restates `freeform`'s contract,
+  `source-material-guide` no longer restates `attachments`', and `slide-html-spec` no longer
+  restates the interaction policy its reader's workflow document already carries.
+
+- **New `style-from-pptx` guide: reading a style off an existing deck.** The three lenses on a
+  source PPTX — `analyze_template` for what its theme declares, its rendered slides for what
+  each thing is *for*, pixel frequency for what it actually spends its surface on — and which
+  of the three a given token may come from. This was reachable only by reading past
+  `import-pptx`'s opening, which tells a style author using a PPTX as reference material to
+  stop there; the style contract restated beside it had drifted to 5-6 specimen slides with
+  `Cover Title` placeholder copy, against the style skeleton and its "Nothing is a specimen
+  sheet". `import-pptx` Step 5 now defers to the `style` workflow for the parts and to this
+  guide for the token sourcing, which takes the edit workflow from 22,375 bytes (93% of the
+  per-guide cap) to 11,645 and off the style author's reading list.
+
+- **An HTML deck carries its language.** `deck.json`'s `language` becomes `<html lang>`, so
+  the browser's East-Asian line breaking has the deck's own answer to work from — the way the
+  PPTX build already sets a run's language for CJK text. The plumbing existed and no caller
+  passed it, so every HTML deck was emitted with no `lang` attribute whatever its `deck.json`
+  said. HTML decks only.
+
 - **`folded_corner` shape** (rebuilt from #150 by @mskt4440). A shape element can use
   `"shape": "folded_corner"` (a note with a turned-down corner). The builder writes the
   `foldedCorner` preset, the converter reads it back as `folded_corner`, and lint no longer
@@ -63,8 +235,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   and the deck detail carry `speakerNotes` (`"pptx"` | `"markdown"`) for the stored .pptx.
 - **`deck-json-spec` guide.** Every `deck.json` field of PPTX and HTML decks in one list:
   required or optional, default, who writes it and which format it affects.
-  `start_presentation` returns it as `static.deck_spec`, and the AWS stack's agent puts it in
-  the orchestrator's system prompt; `slide-json-spec` and `slide-html-spec` point to it.
+  The orchestrator's workflow document names it as one of the two guides that role reads
+  first; `slide-json-spec` and `slide-html-spec` point to it.
 - **Area charts** (`chartType: "area"`, #620). An area chart takes the same categories and
   series as a bar chart; `stacked: true` stacks the areas, and series `color`, `valueAxis`,
   `categoryAxis`, `style`, `legend` and `dataLabels` work as for `bar`. `pptx_to_json`
@@ -82,6 +254,40 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Changed
 
+- **The orchestrator, the composer and `visual-forms` keep no list of visual forms to choose
+  from** (#717). Three did, and they disagreed: `workflows/orchestrator.md` mapped 8 content
+  shapes to forms, `workflows/composer.md` named 7 forms in a parenthesis, and `visual-forms`
+  had a **Use for** column over 15. So six forms — timeline, stack, funnel, brace, progress,
+  isotype — were never assigned to a slide, `matrix` was called `2×2` in one place and `matrix`
+  in another, and a composer read the table as a menu to pick from. Nothing enforced any of it,
+  and nothing outside the guide read the **Use for** column. The orchestrator still names a
+  form per slide, which is what keeps parallel composers from each choosing the obvious one,
+  but it now picks from the content's shape with the instruction to vary the form across the
+  deck (adjacent slides share one when one continues the other, as a progressive build does)
+  and to draw whatever form that shape calls for. `visual-forms` calls itself worked-out
+  geometry for common forms and keeps the craft that any chosen form is judged against: the
+  four rules, the node-count scale, connector routing, label clearance. The two counts that are
+  limits rather than descriptions moved into the geometry they constrain (flow 3–6 steps, hub
+  3–8 satellites).
+- **Breaking: `start_*` no longer returns `static.slide_spec` or `static.deck_spec`.** A
+  successful `start_presentation`, `start_composing`, `start_style` or `start_translation`
+  returns `listing` — every guide that role can see — and `static` keeps only `workflow`.
+  Callers that read the two removed keys call `read_guides` with the names their role document
+  gives them. The payload is a tool result, and a client files a result past 30,000 characters
+  and shows the model only its ends; carrying the guide text made that limit depend on how
+  many guides the collection held (about 4,000 characters each), which put a composer with
+  three slides at 30,750. It is about 11,800 now. Error returns are unchanged.
+- **Breaking: `read_guides` returns `{"guides_text": str}`** instead of
+  `{"documents": [{"name", "content"}]}` — one text, each guide under a `# Guide: <name>`
+  heading, in ascending name order. One representation rather than a list that carries every
+  body a second time, and a single string is what a system prompt can hold. Its `names`
+  parameter is unchanged, and page specifiers (`name/3`) are gone with `documents`: they were
+  a .pptx affordance and every guide is markdown.
+- **Breaking: the guide `setup` is deleted.** Nothing referenced it, and it told the reader
+  to enter a `skill/` directory this repository does not contain. A caller that names it now
+  gets the unknown-guide error. Every other published guide name is unchanged, including
+  `storytelling-vocabulary`, which is the orchestrator's mandatory reading in this release
+  and keeps the text and the description it shipped with.
 - **Shorter MCP tool descriptions and server instructions.** Every tool description,
   argument description and the server `instructions` were rewritten from what the model
   needs to call the tool: when to use it, what each argument means, and what the tool does
@@ -93,9 +299,53 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **`web_fetch` no longer fails a composer on a large image** (AWS stack, the hosted agent).
+  An image fetched from a URL, or a PDF page it renders, is scaled down to 1568 px on its long
+  edge before it reaches the model, and the tool result gives the original size. A
+  10795 × 6298 px figure used to be sent whole, Bedrock refused it ("image dimensions exceed
+  max allowed size: 8000 pixels") and the composer working on those slides stopped. Claude
+  reads an image larger than 1568 px at that size anyway, so the model sees the same picture.
+  SdpmAgent.
+- **Japanese text uses the font the deck asked for.** `fonts.fullwidth` reached the run as
+  `<a:latin>` only, and PowerPoint resolves CJK glyphs through `<a:ea>`, which nothing wrote,
+  so Japanese fell back to the template theme's East Asian font — empty in the bundled
+  templates, leaving the choice to the renderer (measured: Noto Sans for a deck that asked
+  for Noto Serif JP) or rendering tofu. Every run the builder fonts now names its East Asian
+  typeface too, in textboxes, shapes, freeforms, tables, speaker notes and image labels; runs
+  that inherit their font on purpose are unchanged. Latin runs carry `<a:ea>` as well, so a
+  symbol of ambiguous width (`“ ” … → ×`) now comes from the fullwidth font instead of an
+  environment-dependent fallback. Local mode and the AWS stack (SdpmRuntime).
+- **`patternFill` works on a freeform.** The pattern was built on the preset-geometry path
+  only, so a freeform carrying `patternFill` came out with no fill at all — the key was
+  accepted and silently dropped, and hatching a cross-section meant drawing the diagonals by
+  hand. Local mode and the AWS stack (SdpmRuntime).
+- **The element guide names the gradient and arrowhead keys the builder honours.** Path
+  gradients (`circle` for a radial, `rect`, `shape`) with `fillToRect`, `tileRect`, `flip`,
+  `rotWithShape` and `scaled`, and arrowhead sizes on a line, were read by the builder and
+  named nowhere — so they did not exist for a composer, which writes slide JSON from the
+  guide and nothing else. One deck shaded a sphere with 2,800 dots and printed "PowerPoint
+  has no radial gradient" on the slide. A contract test now fails when the guide stops naming
+  a key either source reads. No build behaviour changes.
 - **Lint knows the `cylinder` and `math_not_equal` shapes.** The builder already drew them,
   but lint warned `shape-unknown-name` and the slide-json-elements guide did not list them.
   A test now fails when lint's or the guide's shape list drifts from the builder's.
+- **Text kept as raw DrawingML is translated, spaced and tagged like any other text**
+  (#720). A rotated group, a group holding freeforms or sub-pixel children, and a group
+  whose fill is a gradient are imported as the whole `p:grpSp` string, and that string is
+  the copy PowerPoint renders — the group's children are extracted into the slide JSON
+  beside it but never built. Being injected verbatim, it reached none of the text steps, so
+  three things missed it at once: `translate_extract` / `translate_apply` did not see the
+  text (editing the child copy changed the JSON and not the slide), `autoSpacing` had no
+  effect on those shapes, and a Japanese run kept the source deck's `en-US`, which stops
+  PowerPoint applying kinsoku to it — invisible in a LibreOffice PDF, which applies kinsoku
+  whatever the language. The translation scripts now walk each run's text inside
+  `_groupXml` and `_shapeXml` and substitute into the string, leaving every other byte of
+  the XML alone, and the build applies the spacing and run-language steps to it. A
+  paragraph split across runs reaches the dictionary in pieces, which `translate_extract`
+  now names with its slide. A run already marked `zh-CN` or `ko-KR` keeps its language. A
+  field's cached text — a date, a slide number — is left to PowerPoint on every surface: it
+  is not offered for translation, not substituted, and not touched on build, because
+  PowerPoint recomputes it when the deck opens.
 - **Image paths resolve one way everywhere.** The image element, images inside imported
   groups and shapes, and video posters now all resolve their file through
   `resolve_image_path`, so they follow the same rules (relative to the deck directory, `~`

@@ -13,7 +13,7 @@ Please read [AGENTS.md](AGENTS.md) first for project structure, layer architectu
 5. Commit with a [Conventional Commits](https://www.conventionalcommits.org/) message (`feat: ...`, `fix: ...`, `docs: ...`, etc.)
 6. Push and open a Pull Request
 
-CI runs ruff, pytest, and ASH (security scan) on PRs. On a PR from a fork, CI does not start by itself: a maintainer approves the run first, so "waiting for approval" is normal. Failing checks block merge.
+CI runs ruff, pytest, and ASH (security scan) on PRs. On a PR from a fork, CI does not start by itself: a maintainer approves the run first, so "waiting for approval" is normal. Failing checks block merge. A maintainer merges through the merge queue, which runs the same checks on the PR on top of `main` (and any PRs queued ahead of it), so you do not need to keep your branch up to date with `main`; resolve conflicts when there are any.
 
 ## First contribution
 

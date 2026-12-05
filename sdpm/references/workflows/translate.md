@@ -15,6 +15,19 @@ lose. The source's geometry is not binding.
 
 ## What SDPM needs you to know
 
+**Read first: `read_guides(["slide-json-spec", "verify"])`.**
+Before you apply anything to the sibling. Those are what this role cannot work without:
+`slide-json-spec`'s **Elements** part names the guide with each element's fields, which is what
+overflow fixes are written against, and `verify` holds the claims a translation can break
+without the build noticing — a number, a quoted line, a hedge, a label. `list_guides("translate")`
+shows everything else, the user's own guides in their own block first — read any whose
+description says it applies to the deck you are translating.
+
+**Where a guide of the user's own disagrees with a bundled one about wording, structure or
+look, follow theirs.** That is what a guide of their own is for. It does not override the
+slide format — a field, a structure, a limit the build enforces — or `verify`'s checks:
+those are not preferences, and no guide makes an invalid slide valid.
+
 - The source must be an sdpm deck (`deck.json` + `slides/*.json`); if the user only has a PPTX,
   import it first (`read_guides(["import-pptx"])`). `start_translation(deck_id, language)`
   returned the source's `deck`, `slides_present` and the `sibling` path the variant will use
@@ -39,8 +52,8 @@ lose. The source's geometry is not binding.
 - Apply syncs text gradients only when one gradient run covered the whole paragraph; partial
   gradients need a manual fix in the slide JSON.
 - After applying, build with `generate_pptx(...)`, measure and preview; fix overflow in the
-  sibling's slide JSON (`slide_spec` came with this document, and its **Elements** part names
-  the guide with each element's fields; `read_guides(["slide-json-spec"])` brings it back).
+  sibling's slide JSON (its **Elements** part names the guide with each element's fields;
+  `read_guides(["slide-json-spec"])` brings it back).
   Measurement does not catch unnatural line breaks in the target language — check the
   previews for those.
 - An imported deck carries `lineSpacingPt` per paragraph, and it overrides `lineSpacingPct`.

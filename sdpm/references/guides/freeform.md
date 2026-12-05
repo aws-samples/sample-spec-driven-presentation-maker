@@ -1,5 +1,6 @@
 ---
 description: "Freeform path drawing — read when building custom shapes with path commands (curves, arcs, multi-segment lines)"
+tags: [composer-pptx, translate]
 ---
 
 # Freeform Guide
@@ -106,7 +107,9 @@ Override with `pathFill` (single path) or per-path `fill` (multi-path) when need
 ## Styling
 
 Freeform supports the same styling as shapes:
-- `fill`, `gradient`, `opacity` — shape fill
+- `imageFill` — a picture as the surface, the only way a path gets one
+- `fill`, `gradient` (linear and the `circle` / `rect` / `shape` path types), `patternFill`,
+  `opacity` — shape fill
 - `line`, `lineWidth`, `lineGradient`, `lineOpacity` — stroke
 - `dashStyle` — dash pattern (`dash`, `dot`, `sysDot`, `sysDash`, etc.)
 - `shadow`, `glow`, `softEdge` — visual effects

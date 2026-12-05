@@ -28,10 +28,22 @@ labels and notes follow it.
 
 ## What SDPM needs you to know
 
-- `slide_spec` (returned with this document) is the core of the slide format. Its **Elements**
-  part names the guides with each element type's fields, the effects and the visual-form
-  recipes: read the ones your slides use. `read_guides(["slide-json-spec"])` brings the core
-  back if it has left your context.
+**Read first: `read_guides(["slide-json-spec", "verify"])`.**
+Before your first slide. Those two are what this role cannot work without. Everything else you
+can see is the `listing` this call returned, the user's own guides in their own block first —
+read any whose description says it applies to the deck you are writing. `list_guides` takes one
+tag, and this mode has two (`composer` and `composer-pptx`), so no single call reproduces that
+listing: to rebuild it, ask for both and put them together.
+
+**Where a guide of the user's own disagrees with a bundled one about wording, structure or
+look, follow theirs.** That is what a guide of their own is for. It does not override the
+slide format — a field, a structure, a limit the build enforces — or `verify`'s checks:
+those are not preferences, and no guide makes an invalid slide valid.
+
+- `slide-json-spec` is the core of the slide format. Its **Elements** part names the guides
+  with each element type's fields, the effects and the visual-form recipes: read the ones
+  your slides use. `read_guides(["slide-json-spec"])` brings the core back if it has left
+  your context; what else exists is in this call's `listing`.
 - `specs/art-direction.html` is the style — a short deck built in the style, about the style.
   Design = style expressed in the spec's JSON: its `Frame:` comments say what repeats on every
   slide, its `Component:` comments the parts slides are built from (by role), its `Pattern:`
@@ -42,9 +54,9 @@ labels and notes follow it.
   for it: each line of `art_direction_toc.toc` is a line range of the file (1-based,
   inclusive) with its comments, and one `run_python` prints a range with `read_text`. With an
   empty `toc`, read the file in parts.
-- Show before you tell: realise each slide's `visual` as a drawn form — the forms of the
-  `visual-forms` guide (flow, cycle, hub, hierarchy, matrix, timeline, progress, icon +
-  label…) built from the style's components, icons from `search_assets`. Where the outline's
+- Show before you tell: realise each slide's `visual` as a drawn form, built from the style's
+  components, icons from `search_assets` — the forms whose geometry is worked out, and the four
+  rules any drawn form is judged against, are in `read_guides(["visual-forms"])`. Where the outline's
   `visual` is only text but the `body` has a structure (steps, parts, a centre and satellites,
   a trade-off), draw the structure and say so in your summary. A card or node that names a
   concept carries an icon, as the style's icon rule places it. A slide that is mostly
@@ -53,21 +65,25 @@ labels and notes follow it.
   style spec — use it for rectangular arrangements instead of hand-placing; compute
   non-rectangular positions (arcs, radial, curves) yourself.
 - Guides exist for specific needs, load only when a slide calls for one:
-  `grid`, `table`, `chart-bar` / `chart-line` / `chart-pie` / `chart-radar` / `chart-area`, `freeform`,
-  `arch-layout-engine` + `arch-elements` (architecture diagrams via `arch_diagram`),
-  `design-rules`.
+  `grid`, `design-rules`, `table`, `freeform`, `illustration` (a slide whose `visual` is a
+  drawing of a thing or a place, and the layout pass when any slide's is),
+  `chart-choice` then that type's `chart-bar` / `chart-line` / `chart-pie` / `chart-radar` /
+  `chart-area`, `arch-layout-engine` + `arch-elements` (architecture diagrams via
+  `arch_diagram`).
 - Slugs sharing a prefix (`demo-1`, `demo-2`) are one override group: later slides inherit
   from the first via `override` (`slide-json-elements`) — use it for progressive builds.
 - If `slides/<slug>.json` already exists, the layout pass wrote it: keep its frame elements and
-  realize your content inside the regions it left (`_comment` elements with `x`, `y`, `w`, `h`).
+  realize your content inside the regions it left (`region` elements with `x`, `y`, `w`, `h`;
+  a region's `_comment` is the layout pass's note on what goes there).
   Leave those region elements in place with their coordinates — the Web UI draws them as the
-  slide fills in; a region comment without coordinates is a lint warning. If the content
+  slide fills in; a region without coordinates is a lint warning. If the content
   genuinely needs a different region, change its coordinates rather than dropping them, and say
   so in your summary.
 - Page numbers and footers are the template's: never draw them as elements.
-- Font sizes and colors come from the `:root` tokens of `specs/art-direction.html`. Off-token
-  font sizes only warn at build time and off-token colors are not checked at all, so keep to
-  the tokens yourself. No emoji in slide text — the renderer has no emoji fonts.
+- Font sizes and colors come from the `:root` tokens of `specs/art-direction.html`. The build
+  warns about an off-token font size, and about an off-token colour set inline in text
+  (`{{#RRGGBB:…}}`); a colour given as a JSON key — `fill`, `color` — is not checked, so keep
+  that one to the tokens yourself. No emoji in slide text unless the style says otherwise — the build keeps the character, but the host that renders your preview may have no emoji face, so it is a blank box in the image you check against.
 - After writing a slide, build and measure it and look at the preview; fix overflow and
   overlap before moving to the next slug. Text overflow is only visible through measurement.
 
@@ -79,10 +95,13 @@ the content composers work inside it. From the outline (headline, `body`, `visua
 slide) and `specs/art-direction.html`, write for each slide its `layout`, the frame — every
 element the style repeats across slides (decoration, title band, section label) with the
 slide's title and section taken from the outline — and the regions its content will occupy —
-one body area, two columns, three steps, media beside text — as named `_comment` elements
-(`{"_comment": "region: body", "x": 96, "y": 210, "w": 1728, "h": 640}`) at the head of
-`elements`. The name is shown as a label in the Web UI: a short identifier (`body`, `step-1`,
-`media`), nothing else. Start from the style's patterns: pick the `Pattern:` slide that fits each slide's `visual`
+one body area, two columns, three steps, media beside text — as region elements
+(`{"region": "body", "x": 96, "y": 210, "w": 1728, "h": 640}`) at the head of
+`elements`. `region` is shown as a label in the Web UI: a short identifier (`body`, `step-1`,
+`media`), nothing else. A region's `_comment` is your note to the content composer on what
+goes there, for what the outline alone leaves open. A slide whose `visual` is an
+illustration gets one region holding the drawing and its labels, shaped to the subject and
+left undivided; `illustration` says what its `_comment` carries. Start from the style's patterns: pick the `Pattern:` slide that fits each slide's `visual`
 and take its regions, adapting only what the content needs. Derive all coordinates from one grid
 (margins, gutters — the `grid` tool computes them), so the same kind of expression gets the same region set across the deck.
 The body — text, images, charts, tables — belongs to the content composers.

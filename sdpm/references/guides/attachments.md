@@ -1,7 +1,6 @@
 ---
-name: attachments
-description: "read_attachment / import_attachment — formats, paging, the import bundle layout, and retry"
-category: guide
+description: "Read when the user hands over a file or a URL — which formats read_attachment can inspect and how to page its output, when import_attachment commits an immutable bundle and how to reference it afterwards, and the retry an incomplete import needs"
+tags: [orchestrator]
 ---
 
 # Attachments

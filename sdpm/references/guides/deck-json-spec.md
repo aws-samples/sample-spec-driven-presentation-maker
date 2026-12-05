@@ -1,7 +1,6 @@
 ---
-name: deck-json-spec
 description: "deck.json fields — template, fonts, colours, slide size, output format, document properties, speaker notes, auto-spacing: required or optional, default, who writes each, which format it affects"
-category: guide
+tags: [orchestrator]
 ---
 
 # deck.json
@@ -44,14 +43,16 @@ The list covers PPTX and HTML decks; each field says which format it affects.
   with elements does not have, so `check_specs` warns when a PPTX deck has no `title`. The
   PPTX import writes the source deck's title, and translation writes the translated title.
   PPTX decks; an HTML deck takes its title from the outline heading.
-- `language` — optional. The document language as a BCP 47 tag in the PPTX properties. The
-  orchestrator writes it with the outline. The PPTX import writes the source deck's language,
-  and translation writes the target language. PPTX decks.
+- `language` — optional. The document language as a BCP 47 tag. The orchestrator writes it with
+  the outline. The PPTX import writes the source deck's language, and translation writes the
+  target language. Both formats: a PPTX deck carries it in the document properties and its
+  runs, and an HTML deck gets it as `<html lang>`, which is what the browser breaks lines by —
+  so an HTML deck in Japanese needs it as much as a PPTX one does.
 - `speakerNotes` — optional, `"pptx"` (default when absent) or `"markdown"`. Where the build
   puts each slide's `notes`. `"pptx"` writes them as speaker notes. `"markdown"` leaves them
   out of the .pptx and writes them to `<output stem>.notes.md` beside it, one section per
-  slide with styling removed; choose it for a deck handed to the audience, since imported
-  slides often carry their presenter's internal notes. Set on the user's request. Full builds
+  slide with styling removed. Set on the user's request; when to prefer one is in
+  `speaker-notes`. Full builds
   write the Markdown file, and a full `"pptx"` build removes one left by an earlier
   `"markdown"` build. The slide files keep their `notes` with either value, so composing is
   the same. PPTX decks; an HTML deck keeps its `<aside class="notes">`.

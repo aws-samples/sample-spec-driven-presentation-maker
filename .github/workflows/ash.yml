@@ -5,6 +5,8 @@ on:
     branches: [main, 'dev/**']
   pull_request:
     branches: [main, 'dev/**']
+  # The merge queue tests each PR on top of main and the PRs ahead of it.
+  merge_group:
 
 permissions:
   contents: read
