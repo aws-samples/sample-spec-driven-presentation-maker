@@ -96,6 +96,9 @@ class TestStyleContract:
         assert len(rules) == 1, f"{path.stem}: expected one Rules comment, found {len(rules)}"
         assert len(rules[0]) <= MAX_RULES_CHARS, f"{path.stem}: Rules is {len(rules[0])} chars > {MAX_RULES_CHARS}"
         assert "illustrat" not in rules[0].lower(), f"{path.stem}: icons are described as icons"
+        # style.md: text contrast is at least 4.5:1 and the Rules state it (a stricter ratio states it too)
+        ratios = [float(r) for r in re.findall(r"contrast[^.;]*?(\d+(?:\.\d+)?):1", rules[0])]
+        assert ratios and max(ratios) >= 4.5, f"{path.stem}: Rules do not state text contrast of at least 4.5:1"
         # every comment sits above the first slide, none inside the slides
         first = SLIDE_RE.search(html).start()
         assert not COMMENT_RE.search(html, first), f"{path.stem}: comments inside the slides"
