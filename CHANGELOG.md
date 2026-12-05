@@ -26,6 +26,15 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   (`{"region": "body", "_comment": "…", "x", "y", "w", "h"}`), leaving `_comment` free for the
   layout pass's note on what goes there. The Web UI label is the `region` value. Slides written
   with the older `{"_comment": "region: body", …}` form still work.
+- **The translate role says what a variant may change.** `workflows/translate.md` now
+  separates what a translation keeps — the claim, the order, what each drawing means — from
+  the geometry it may change, because Japanese sets wider and taller and on some slides
+  keeping the source's boxes and looking right are incompatible. It also names two things
+  about an imported deck: `lineSpacingPt` arrives per paragraph and overrides a percentage,
+  so headings equal in position and size still sit at different heights; and nothing adds the
+  space between Japanese and Latin, which the LibreOffice preview adds and PowerPoint does
+  not. Local mode and the AWS stack (SdpmRuntime).
+
 - **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
   (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
   written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS
