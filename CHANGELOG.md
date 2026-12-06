@@ -321,6 +321,15 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   the style draws on its own ground a layout without a `ground` decoration
   (`composer-html.md`). The engine is unchanged: a layout's picture still shows in both formats
   when a slide uses that layout.
+- **A composer's first result fits the client's limit again** (Local mode). The local servers
+  wrote a tool's JSON result indented by two spaces (the MCP SDK's rendering of a returned
+  dict), and a client files a result past 30,000 characters and shows the model only its
+  ends. `start_composing` for a 22-slide HTML deck came to 30,725 characters, about 6,500 of
+  them indentation. Every server now writes that text without indentation; the JSON value and
+  `structuredContent` are unchanged, and a tool that returns its own string is left as it is.
+  The 22-slide HTML deck is now 24,234 characters (PPTX: 27,432 → 25,043). A 48-slide deck
+  still passes the limit (HTML 30,999, PPTX 31,808). The AWS stack's tools already returned
+  compact JSON.
 - **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
   SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
   that had not arrived. It started the next pass, built a deck with no slides yet, told the
