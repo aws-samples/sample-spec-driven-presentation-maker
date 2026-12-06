@@ -385,6 +385,18 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   DynamoDB update that already went through now counts as done, and a record update that
   timed out keeps its upload instead of deleting the file the record may now name. Key names
   and readers are unchanged; no migration. Redeploy SdpmRuntime (the MCP server).
+- **An HTML deck's output, previews and thumbnail follow the newest slides** (AWS stack, MCP
+  server). When two HTML builds of one deck overlapped (parallel composers' `run_python`, or
+  `generate_pptx` beside them), the build that listed last won, even when it had read older
+  slides. It could point the deck at its stale `output.html` and delete the newer one, delete
+  the preview of a slide another composer had just created, or leave the deck's thumbnail on a
+  deleted preview (also after the storyboard removed slide 1). HTML builds now use the same
+  per-deck build number as PPTX builds: taken before the slides are read, carried by the
+  preview keys, and checked when the record moves (`htmlRev`). A build that loses deletes only
+  its own uploads, and a build that wins deletes only keys below its number. Every refresh
+  uploads slide 1's preview, so the thumbnail always names a live key. A record update that
+  timed out keeps its uploads instead of deleting the files the record may now name. Key
+  names and readers are unchanged; no migration. Redeploy SdpmRuntime (the MCP server).
 - **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
   SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
   that had not arrived. It started the next pass, built a deck with no slides yet, told the
