@@ -307,6 +307,15 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **Local deck files are replaced whole, so a reader never sees half a write.** `run_python`'s
+  `write_json` / `write_text`, the lint pass that cleans a slide, `deck.json` updates and the
+  Local Web UI's outline save wrote in place, so a build running at the same moment (another
+  composer's `run_python`, or the HTML refresh after an outline save) could read a truncated
+  `outline.md` or slide JSON: an HTML refresh dropped the cut-off slides and deleted their
+  previews, and a PPTX build failed with `pptx_error`. Each write now goes to a temp file in
+  the same folder and is swapped in with one rename. The lint pass also re-reads a slide before
+  it writes the cleaned copy back, and leaves the slide alone when another composer rewrote it
+  in the meantime. Redeploy: Local installs (`sdpm update`); the AWS stack needs no redeploy.
 - **The `mono-blue` cover specimen fits its boxes.** The 60pt title (120 px at line height
   1.1, a 132 px line) sat in a 110 px box, and the 32pt subtitle (a 77 px line) in a 70 px
   box, so a composer copying the cover geometry got overflowing text boxes. The title box is

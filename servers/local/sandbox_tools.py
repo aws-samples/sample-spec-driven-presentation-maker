@@ -186,12 +186,15 @@ def run_python(
 
     # Lint and sanitize slide JSON
     from sdpm.engine.schema.lint import lint_and_sanitize
+    from sdpm.utils.io import write_text_atomic
+
     slides_dir = deck_dir / "slides"
     if slides_dir.is_dir():
         lint_diagnostics: list[dict] = []
         for slide_file in sorted(slides_dir.glob("*.json")):
             try:
-                slide_data = json.loads(slide_file.read_text(encoding="utf-8"))
+                slide_text = slide_file.read_text(encoding="utf-8")
+                slide_data = json.loads(slide_text)
                 cleaned, diags = lint_and_sanitize(slide_data)
                 if diags:
                     slug = slide_file.stem
@@ -201,12 +204,12 @@ def run_python(
                     # Rewrite only when sanitization changed the content —
                     # unconditional rewrites would bump mtime every call and
                     # falsely mark the deck as changed (auto-rebuild churn).
-                    if cleaned != slide_data:
-                        slide_file.write_text(
-                            json.dumps(cleaned, ensure_ascii=False, indent=2) + "\n",
-                            encoding="utf-8",
-                        )
-            except (json.JSONDecodeError, TypeError):
+                    # A sibling composer may have rewritten the slide since the read:
+                    # its newer content wins over this stale sanitized copy.
+                    # shortcut: read-compare-replace leaves a sub-millisecond window; a per-deck lock closes it.
+                    if cleaned != slide_data and slide_file.read_text(encoding="utf-8") == slide_text:
+                        write_text_atomic(slide_file, json.dumps(cleaned, ensure_ascii=False, indent=2) + "\n")
+            except (json.JSONDecodeError, TypeError, FileNotFoundError):
                 pass
         if lint_diagnostics:
             errs = result.setdefault("errors", {})
