@@ -3,9 +3,10 @@
 "use client"
 
 import { useAuth as useOidcAuth } from "react-oidc-context"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useContext, useEffect, useState } from "react"
 import { WebStorageStateStore } from "oidc-client-ts"
 import { createCognitoAuthConfig } from "@/lib/auth"
+import { UserManagerContext } from "@/components/auth/UserManagerContext"
 import { IS_LOCAL } from "@/lib/mode"
 
 interface CognitoAuthConfig {
@@ -54,6 +55,7 @@ export function useAuth() {
   // In local mode OidcAuthProvider is absent; the hook may throw, so we
   // wrap it in a helper that catches and returns undefined.
   const oidcAuth = useSafeOidcAuth()
+  const userManager = useContext(UserManagerContext)
 
   const [authConfig, setAuthConfig] = useState<CognitoAuthConfig | null>(null)
 
@@ -65,23 +67,24 @@ export function useAuth() {
   }, [])
 
   const user = oidcAuth?.user
-  const signinSilent = oidcAuth?.signinSilent
   /**
    * The access token to start a run with: the current one, or, with fewer than 45 minutes
-   * left, a promise of a renewed one (signinSilent, with the refresh token). When the
-   * renewal fails the promise gives the current token.
+   * left, a promise of a renewed one (UserManager.signinSilent, with the refresh token; its
+   * UserLoaded event updates `user`). When the renewal fails the promise gives the current
+   * token. The UserManager is called directly so the auth state stays as it is
+   * (UserManagerContext).
    */
   const accessTokenForRun = useCallback((): string | undefined | Promise<string | undefined> => {
     const current = user?.access_token
     const left = user?.expires_in
-    if (!current || !signinSilent || left === undefined || left >= RUN_TOKEN_MIN_LEFT_S) return current
-    return signinSilent()
+    if (!current || !userManager || left === undefined || left >= RUN_TOKEN_MIN_LEFT_S) return current
+    return userManager.signinSilent()
       .then((renewed) => renewed?.access_token ?? current)
       .catch((e: unknown) => {
         console.warn("Could not renew the access token before the run:", e)
         return current
       })
-  }, [user, signinSilent])
+  }, [user, userManager])
 
   // Local mode: always return mock auth
   if (IS_LOCAL || !oidcAuth) {

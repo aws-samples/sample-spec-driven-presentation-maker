@@ -17,13 +17,16 @@ const { invokeAgentCore, steerAgentCore, cancelAgentCore, resumeAgentCore, notif
   invokeAgentCore: vi.fn(), steerAgentCore: vi.fn(), cancelAgentCore: vi.fn(), resumeAgentCore: vi.fn(), notifyError: vi.fn(),
 }))
 vi.mock("@/lib/mode", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/mode")>()), IS_LOCAL: false }))
-// The real useAuth over a signed-in user whose token has an hour left (oidc.user.expires_in).
-const oidc = vi.hoisted(() => ({
-  isAuthenticated: true,
-  user: { access_token: "at", expires_in: 3600, profile: { sub: "u1" } },
-  signinSilent: vi.fn(),
+// The real useAuth over a signed-in user whose token has an hour left (oidc.user.expires_in),
+// renewing through the provider's UserManager (userManager.signinSilent).
+const { oidc, userManager } = vi.hoisted(() => ({
+  oidc: { isAuthenticated: true, user: { access_token: "at", expires_in: 3600, profile: { sub: "u1" } } },
+  userManager: { signinSilent: vi.fn() },
 }))
 vi.mock("react-oidc-context", () => ({ useAuth: () => oidc }))
+vi.mock("@/components/auth/UserManagerContext", async () => ({
+  UserManagerContext: (await import("react")).createContext(userManager),
+}))
 vi.mock("@/lib/auth", () => ({ createCognitoAuthConfig: () => new Promise(() => {}) }))
 vi.mock("@/services/agentCoreService", () => ({
   invokeAgentCore, steerAgentCore, cancelAgentCore, resumeAgentCore, stopRuntimeSession: vi.fn(),
@@ -547,18 +550,18 @@ describe("useChatStream (Cloud) run token", () => {
     let sent: Promise<boolean> | undefined
     act(() => { sent = result.current.sendMessage("hello") })
     expect(invokeAgentCore.mock.calls[0][3]).toBe("at")
-    expect(oidc.signinSilent).not.toHaveBeenCalled()
+    expect(userManager.signinSilent).not.toHaveBeenCalled()
     await act(async () => { run.finish!(); await sent })
   })
 
   it("renews a token with less than 45 minutes left before the run starts", async () => {
     oidc.user = { ...oidc.user, expires_in: 11 * 60 }
-    oidc.signinSilent.mockResolvedValueOnce({ access_token: "renewed" })
+    userManager.signinSilent.mockResolvedValueOnce({ access_token: "renewed" })
     const run = captureInvoke()
     const { result } = renderStream()
     let sent: Promise<boolean> | undefined
     await act(async () => { sent = result.current.sendMessage("hello") })
-    expect(oidc.signinSilent).toHaveBeenCalledTimes(1)
+    expect(userManager.signinSilent).toHaveBeenCalledTimes(1)
     expect(invokeAgentCore).toHaveBeenCalledTimes(1)
     expect(invokeAgentCore.mock.calls[0][3]).toBe("renewed")
     await act(async () => { run.finish!(); await sent })
@@ -567,7 +570,7 @@ describe("useChatStream (Cloud) run token", () => {
   it("starts with the current token when the renewal fails", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     oidc.user = { ...oidc.user, expires_in: 60 }
-    oidc.signinSilent.mockRejectedValueOnce(new Error("login_required"))
+    userManager.signinSilent.mockRejectedValueOnce(new Error("login_required"))
     const run = captureInvoke()
     const { result } = renderStream()
     let sent: Promise<boolean> | undefined
