@@ -141,35 +141,83 @@ if KB_ID and VECTOR_BUCKET_NAME and VECTOR_INDEX_NAME:
     _bedrock_agent_client = boto3.client("bedrock-agent-runtime")
 
 
+def _kb_vector_keys(deck_id: str) -> list:
+    """The KB vector keys of a deck's current slides (``{deck}/{slide}`` and ``_design``).
+
+    KB sync names a vector after the slide id: the slug for a split-format deck
+    (``slides/{slug}.json``), the ``id`` in ``presentation.json`` for a legacy one.
+    Both are read, so either format finds its vectors. Slides removed from the deck
+    before its last sync are not listed (their vectors are not known here).
+    """
+    slide_ids: list = []
+    prefix = f"decks/{deck_id}/slides/"
+    for obj in s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=prefix).get("Contents", []):
+        name = obj["Key"][len(prefix):]
+        if name.endswith(".json") and "/" not in name:
+            slide_ids.append(name[: -len(".json")])
+    try:
+        resp = s3_client.get_object(Bucket=BUCKET_NAME, Key=f"decks/{deck_id}/presentation.json")
+        for i, slide in enumerate(json.loads(resp["Body"].read()).get("slides", [])):
+            slide_ids.append(slide.get("id", f"slide_{i + 1:02d}"))
+    except Exception:  # no presentation.json: a split-format deck
+        pass
+    keys: list = []
+    for sid in dict.fromkeys(slide_ids):
+        keys.extend((f"{deck_id}/{sid}", f"{deck_id}/{sid}_design"))
+    return keys
+
+
 def _delete_kb_vectors(deck_id: str, user_id: str) -> None:
     """Delete KB vectors for a deck (best-effort, no-op if KB not configured).
 
     Args:
         deck_id: Deck identifier.
-        user_id: User identifier (for reading presentation.json slide count).
+        user_id: User identifier (unused; kept for the call sites).
     """
     if not KB_ID or not VECTOR_BUCKET_NAME:
         return
     try:
-        resp = s3_client.get_object(
-            Bucket=BUCKET_NAME, Key=f"decks/{deck_id}/presentation.json",
-        )
-        pres = json.loads(resp["Body"].read())
-        slides = pres.get("slides", [])
-        keys: list = []
-        for i, slide in enumerate(slides):
-            sid = slide.get("id", f"slide_{i + 1:02d}")
-            keys.append(f"{deck_id}/{sid}")
-            keys.append(f"{deck_id}/{sid}_design")
-        if keys:
-            for batch_start in range(0, len(keys), 500):
-                _s3vectors_client.delete_vectors(
-                    vectorBucketName=VECTOR_BUCKET_NAME,
-                    indexName=VECTOR_INDEX_NAME,
-                    keys=keys[batch_start:batch_start + 500],
-                )
+        keys = _kb_vector_keys(deck_id)
+        for batch_start in range(0, len(keys), 500):
+            _s3vectors_client.delete_vectors(
+                vectorBucketName=VECTOR_BUCKET_NAME,
+                indexName=VECTOR_INDEX_NAME,
+                keys=keys[batch_start:batch_start + 500],
+            )
     except Exception as e:
         logger.warning(f"KB vector cleanup failed for {deck_id}: {e}")
+
+
+def _set_kb_visibility(deck_id: str, visibility: str) -> None:
+    """Rewrite the ``visibility`` metadata of a deck's KB vectors (best-effort).
+
+    Search filters on the visibility copied at sync time, so a visibility change
+    rewrites it: each vector is read back with its data and put again with the new
+    value. Keys with no vector are skipped.
+    """
+    if not KB_ID or not VECTOR_BUCKET_NAME:
+        return
+    try:
+        keys = _kb_vector_keys(deck_id)
+        for batch_start in range(0, len(keys), 100):  # GetVectors takes up to 100 keys
+            found = _s3vectors_client.get_vectors(
+                vectorBucketName=VECTOR_BUCKET_NAME,
+                indexName=VECTOR_INDEX_NAME,
+                keys=keys[batch_start:batch_start + 100],
+                returnData=True,
+                returnMetadata=True,
+            ).get("vectors", [])
+            vectors = [
+                {"key": v["key"], "data": v["data"], "metadata": {**v.get("metadata", {}), "visibility": visibility}}
+                for v in found
+                if (v.get("metadata") or {}).get("visibility") != visibility
+            ]
+            if vectors:
+                _s3vectors_client.put_vectors(
+                    vectorBucketName=VECTOR_BUCKET_NAME, indexName=VECTOR_INDEX_NAME, vectors=vectors,
+                )
+    except Exception as e:
+        logger.warning(f"KB visibility update failed for {deck_id}: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -1459,6 +1507,8 @@ def patch_deck(deck_id: str) -> Dict[str, Any]:
         ExpressionAttributeNames=expr_names,
         ExpressionAttributeValues=expr_values,
     )
+    if "visibility" in updates:
+        _set_kb_visibility(deck_id, updates["visibility"])  # best effort; search checks the record too
     return {"deckId": deck_id, "updated": list(body.keys())}
 
 

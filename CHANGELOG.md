@@ -513,6 +513,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   in other users' searches. Each result's deck is now checked with the same
   `authorize(..., "read")` used to open the deck. Stale entries stay in the index until
   removed; see the PR for optional cleanup steps.
+- **A deck's search entries follow its deletion and its visibility** (AWS stack, SdpmWebUi).
+  Deleting a deck removed its Knowledge Base entries only when it had a `presentation.json`,
+  so a split-format deck (`deck.json` + `slides/`) kept its slide text in the index. Making a
+  deck private or public did not touch its entries at all. Deleting a deck now removes the
+  entries of its slides in either format, and changing its visibility rewrites the
+  `visibility` stored with each entry. The API Lambda is granted `s3vectors:GetVectors` and
+  `s3vectors:PutVectors` for this. Redeploy SdpmWebUi.
 
 ## [0.19.0] - 2026-11-18
 
