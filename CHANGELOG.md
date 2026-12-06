@@ -360,6 +360,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   has such a slide gets this error until the slide is renamed. Update Local MCP
   (`sdpm update`) and redeploy SdpmRuntime.
 
+- **`compose_slides` refuses a slug listed twice** (AWS stack, SdpmAgent; Local). The hosted
+  agent accepted a slug in two groups, so two composers wrote the same slide and one's work was
+  lost while the report said completed. Local refused that, but let a slug repeat inside one
+  group. Both now return an error naming the slug and its groups before any composer starts;
+  one shared check (`shared/compose_groups.py`) serves both. Redeploy SdpmAgent; Local installs
+  get it with `sdpm update`.
 - **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
   SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
   that had not arrived. It started the next pass, built a deck with no slides yet, told the

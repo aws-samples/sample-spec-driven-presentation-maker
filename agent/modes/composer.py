@@ -23,6 +23,7 @@ from cost_logger import log_slides_composed, log_usage
 from message_hooks import LiftToolResultImages
 from modes import MODES  # imported lazily in compose_slides if needed
 from resilience import TURN_STOP_KEY, call_tool_with_retry, gate_tool_call
+from shared.compose_groups import repeated_slug_error
 from steer_inbox import SteerInbox
 
 logger = logging.getLogger("sdpm.agent")
@@ -230,6 +231,16 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
         # LLM sometimes passes slide_groups as a JSON string instead of a list
         if isinstance(slide_groups, str):
             slide_groups = json.loads(slide_groups)
+
+        group_error = repeated_slug_error(slide_groups)
+        if group_error:
+            yield json.dumps({
+                "status": "error",
+                "errors": [group_error],
+                "warnings": [],
+                "instruction": "Cannot compose: list each slug in one group, once, then call compose_slides again.",
+            })
+            return
 
         # Validate the deck specification once before launching composers.
         spec_warnings: list[str] = []
