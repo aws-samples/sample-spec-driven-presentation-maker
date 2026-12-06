@@ -89,10 +89,18 @@ class AwsStorage(Storage):
 
     # --- Deck META ---
 
-    def put_deck(self, deck_id: str, user_id: str, meta: dict) -> None:
-        """Store deck metadata in DDB."""
+    def put_deck(self, deck_id: str, user_id: str, meta: dict) -> bool:
+        """Create deck metadata in DDB, only if the owner has no deck with this id."""
+        from botocore.exceptions import ClientError
+
         item = {"PK": f"USER#{user_id}", "SK": f"DECK#{deck_id}", **meta}
-        self._table.put_item(Item=item)
+        try:
+            self._table.put_item(Item=item, ConditionExpression="attribute_not_exists(SK)")
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+                return False
+            raise
+        return True
 
     def get_deck(self, deck_id: str, user_id: str) -> Optional[dict]:
         """Get deck metadata from DDB. Returns None if not found."""
@@ -222,14 +230,17 @@ class AwsStorage(Storage):
         except self._s3.exceptions.NoSuchKey:
             raise ValueError(f"deck.json not found for deck {deck_id}")
 
-    def put_deck_json(self, deck_id: str, data: dict) -> None:
-        """Write deck.json to S3 pptx bucket."""
+    def put_deck_json(self, deck_id: str, data: dict, if_absent: bool = False) -> bool:
+        """Write deck.json to S3 pptx bucket (If-None-Match with ``if_absent``)."""
         key = f"decks/{deck_id}/deck.json"
         body = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+        if if_absent:
+            return self.upload_file_if_absent(key=key, data=body, content_type="application/json")
         self._s3.put_object(
             Bucket=self._pptx_bucket, Key=key, Body=body,
             ContentType="application/json",
         )
+        return True
 
     def get_slide_json(self, deck_id: str, slug: str) -> dict:
         """Read slides/{slug}.json from S3 pptx bucket."""
