@@ -80,6 +80,7 @@ class _Turns:
             gate = turns.gates.setdefault(text, threading.Event())
             while not (gate.is_set() or stop.is_set() or takeover.is_set()):
                 await asyncio.sleep(0.01)
+                yield {"keepalive": True}  # what stream_agent yields while the model works
             if takeover.is_set():
                 stop.set()  # what stream_agent does when it leaves early
             if stop.is_set() and turns.linger:
@@ -218,6 +219,56 @@ def test_healthy_busy_is_removed_when_the_turn_fails(rt):
     assert any(ev.get("status") == "error" for ev in evs)
     assert evs[-1]["work"] == {"state": "idle", "how": "error"}
     assert _wait_for(lambda: rt.busy.active == 0)
+
+
+def _refuse(session) -> None:
+    """What HolderAuth records when the MCP runtime refuses the token and none is newer."""
+    session.handle.holder.unauthorized_at = time.time()
+
+
+def _auth_errors(evs) -> list[dict]:
+    return [ev for ev in evs if ev.get("status") == "error" and ev.get("code") == "auth"]
+
+
+def test_a_refused_token_ends_the_turn_with_the_auth_error(rt):
+    session = rt.session()
+    tail = rt.tail(session)
+    session.submit("build", "ws", _jwt())
+    tail.until(lambda ev: "event" in ev)
+
+    _refuse(session)
+    evs = tail.until(_idle)
+
+    assert len(_auth_errors(evs)) == 1
+    assert [ev["turnEnd"]["how"] for ev in evs if "turnEnd" in ev] == ["error"]
+    assert evs[-1]["work"] == {"state": "idle", "how": "error"}
+    assert not rt.turns.gates["build"].is_set(), "the turn was stopped, not finished"
+
+
+def test_turns_with_the_refused_token_end_at_once_with_one_auth_error_per_period(rt):
+    session = rt.session()
+    tail = rt.tail(session)
+    session.submit("build", "ws", _jwt())
+    tail.until(lambda ev: "event" in ev)
+    session.submit("also this", "ws", _jwt())  # a steer: the next turn of this period
+
+    _refuse(session)
+    evs = tail.until(_idle)
+    assert len(_auth_errors(evs)) == 1
+    assert [ev["turnEnd"]["how"] for ev in evs if "turnEnd" in ev] == ["error", "error"]
+
+    again = rt.tail(session)
+    session.submit("again", "ws", _jwt())
+    evs = again.until(_idle)
+    assert len(_auth_errors(evs)) == 1, "a new period says it again"
+    assert rt.turns.prompts == ["build"], "no turn with the refused token reached the model"
+
+    renewed = rt.tail(session)
+    session.submit("signed in", "ws", _jwt(n=1))
+    rt.turns.release("signed in")
+    evs = renewed.until(_idle)
+    assert not _auth_errors(evs) and evs[-1]["work"]["how"] == "finished"
+    assert session.handle.holder.unauthorized_at is None
 
 
 def test_cancel_stops_the_turn_and_discards_pending_steers(rt):

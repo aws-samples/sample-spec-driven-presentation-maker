@@ -346,6 +346,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   starts a run, and before the new deck screen prepares its session, the Web UI now renews
   the token when fewer than 45 minutes remain (the longest run seen took 33 minutes). When
   the renewal fails, the run starts with the current token, as before.
+- **An expired sign-in says so** (AWS stack, SdpmAgent). When the Presentation Maker refuses
+  the agent's access token (401) and no newer token has arrived, the agent ends the turn with
+  the `auth` error, and the chat shows "Your session has expired or is not authorized. Please
+  sign in again." once per run, instead of a build that failed for no stated reason. A turn
+  that would start with the refused token ends at once the same way; a newer token (the next
+  prompt after signing in) clears it.
 - **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
   SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
   that had not arrived. It started the next pass, built a deck with no slides yet, told the
