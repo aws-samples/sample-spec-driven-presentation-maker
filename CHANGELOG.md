@@ -373,6 +373,18 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   and its files were deleted. Re-importing then reported it as reused with files missing.
   Before deleting an import, the clean-up now checks that import's own `manifest.json` and
   keeps it when it exists. Redeploy the Remote MCP server.
+- **A PPTX deck's download, previews and thumbnail follow the newest slides** (AWS stack, MCP
+  server). When two builds of one deck overlapped (parallel composers' `run_python`, or
+  `generate_pptx` beside them), the build that finished last won, even when it had read older
+  slides. It could point the deck at its stale PPTX and delete the newer one, overwrite a newer
+  slide preview or live-preview payload made in the same second, or delete a newer preview and
+  the deck's thumbnail. Each build now takes a per-deck build number from the deck record
+  before it reads the slides. Its keys carry that number, and it moves the deck record (PPTX and
+  thumbnail) only while its number is the highest yet; a build that loses deletes only its own
+  upload. Superseded files are deleted only after the record has moved past them. A retried
+  DynamoDB update that already went through now counts as done, and a record update that
+  timed out keeps its upload instead of deleting the file the record may now name. Key names
+  and readers are unchanged; no migration. Redeploy SdpmRuntime (the MCP server).
 - **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
   SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
   that had not arrived. It started the next pass, built a deck with no slides yet, told the

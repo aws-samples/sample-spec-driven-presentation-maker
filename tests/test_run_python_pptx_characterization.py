@@ -101,11 +101,15 @@ class _Storage:
     def get_deck(self, deck_id, user_id):
         return dict(self.record) if deck_id == "d1" else None
 
-    def update_deck(self, deck_id, user_id, updates):
+    def update_deck(self, deck_id, user_id, updates, *, rev_attr="", rev=0):
         self.updates.append(dict(updates))
         old = {k: self.record[k] for k in updates if k in self.record}
         self.record.update(updates)
         return old
+
+    def next_build_rev(self, deck_id, user_id):
+        self.rev = getattr(self, "rev", 1_000) + 1
+        return self.rev
 
     def get_deck_json(self, deck_id):
         return json.loads(self.objects[f"decks/{deck_id}/deck.json"])
