@@ -304,6 +304,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **The `mono-blue` cover specimen fits its boxes.** The 60pt title (120 px at line height
+  1.1, a 132 px line) sat in a 110 px box, and the 32pt subtitle (a 77 px line) in a 70 px
+  box, so a composer copying the cover geometry got overflowing text boxes. The title box is
+  now 130 px, from y 470 to the subtitle at y 600, with line height 1.07; the subtitle box is
+  77 px. Tokens, positions and the rendered cover are unchanged apart from the title sitting
+  about 2 px higher.
 - **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
   SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
   that had not arrived. It started the next pass, built a deck with no slides yet, told the
