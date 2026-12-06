@@ -366,6 +366,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   group. Both now return an error naming the slug and its groups before any composer starts;
   one shared check (`shared/compose_groups.py`) serves both. Redeploy SdpmAgent; Local installs
   get it with `sdpm update`.
+- **The attachment clean-up no longer deletes a committed import** (AWS stack, Remote MCP).
+  Before each `import_attachment`, the server removes old imports that never got a
+  `manifest.json`. It reads only the first 1000 objects of the deck's imports, so when a
+  deck held more, the last import on that page could show its files without its manifest,
+  and its files were deleted. Re-importing then reported it as reused with files missing.
+  Before deleting an import, the clean-up now checks that import's own `manifest.json` and
+  keeps it when it exists. Redeploy the Remote MCP server.
 - **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
   SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
   that had not arrived. It started the next pass, built a deck with no slides yet, told the
