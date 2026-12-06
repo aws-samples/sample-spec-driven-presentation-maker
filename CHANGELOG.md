@@ -352,6 +352,14 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   sign in again." once per run, instead of a build that failed for no stated reason. A turn
   that would start with the refused token ends at once the same way; a newer token (the next
   prompt after signing in) clears it.
+- **A slide can no longer be named `defs` or `thumbnail`** (all surfaces). These two names are
+  the deck's own files: a slide `defs` overwrote the deck's live-preview defs, so the Web UI
+  live preview broke for every slide, and a slide `thumbnail` showed the deck thumbnail as its
+  preview. The outline lint and `check_specs` now reject both with
+  `reserved slug (defs and thumbnail name deck files); rename the slide`. A deck that already
+  has such a slide gets this error until the slide is renamed. Update Local MCP
+  (`sdpm update`) and redeploy SdpmRuntime.
+
 - **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
   SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
   that had not arrived. It started the next pass, built a deck with no slides yet, told the

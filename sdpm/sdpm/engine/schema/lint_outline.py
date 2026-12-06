@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from sdpm.engine.schema.slugs import OUTLINE_LINE_RE, OUTLINE_SLUG_RE
+from sdpm.engine.schema.slugs import OUTLINE_LINE_RE, OUTLINE_SLUG_RE, RESERVED_SLUGS
 
 
 def lint_outline(text: str) -> list[dict]:
@@ -25,6 +25,8 @@ def lint_outline(text: str) -> list[dict]:
         slug = m.group(1)
         if not OUTLINE_SLUG_RE.fullmatch(slug):
             diagnostics.append({"line": i, "rule": "slug-pattern"})
+        elif slug in RESERVED_SLUGS:
+            diagnostics.append({"line": i, "rule": "slug-reserved"})
         elif slug in seen_slugs:
             diagnostics.append({"line": i, "rule": "slug-duplicate"})
         else:
