@@ -121,3 +121,34 @@ def test_remote_read_reuses_persistent_s3_stage_cache() -> None:
     ):
         resumed = read_attachment(source, user_id, storage)
     assert "hello" in resumed["body"]
+
+
+class _ListingStorage:
+    """S3-like listing: keys in sorted order, cut at max_objects like one list page."""
+
+    def __init__(self, keys: list[str], modified) -> None:
+        self.objects = {key: modified for key in keys}
+
+    def list_object_metadata(self, prefix: str, max_objects: int = 1000) -> list[dict]:
+        keys = sorted(key for key in self.objects if key.startswith(prefix))
+        return [{"Key": key, "LastModified": self.objects[key]} for key in keys[:max_objects]]
+
+    def delete_object_keys(self, keys: list[str]) -> None:
+        for key in keys:
+            self.objects.pop(key, None)
+
+
+def test_remote_gc_keeps_committed_bundle_whose_manifest_is_past_the_listing_page() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from tools.attachment import _gc_manifestless_bundles
+
+    root = "decks/deck-1/attachments/imports/"
+    orphan = [f"{root}aaaa-orphan/files/{index:04d}.bin" for index in range(999)]
+    committed = [f"{root}zzzz-committed/images/a.png", f"{root}zzzz-committed/manifest.json"]
+    storage = _ListingStorage(orphan + committed, datetime.now(timezone.utc) - timedelta(days=2))
+
+    _gc_manifestless_bundles(storage, "deck-1")
+
+    assert all(key in storage.objects for key in committed)
+    assert not any(key in storage.objects for key in orphan)
