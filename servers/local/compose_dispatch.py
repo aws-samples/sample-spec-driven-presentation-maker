@@ -18,6 +18,7 @@ from typing_extensions import TypedDict
 
 from sdpm import tools
 from sdpm.api import _get_output_base_dir
+from shared.compose_groups import repeated_slug_error
 
 DECK_DESCRIPTION = "Deck directory path."
 SLIDE_GROUPS_DESCRIPTION = "Groups of slides to compose in parallel. Each group becomes one composer agent."
@@ -64,7 +65,6 @@ def _error(errors: list[str], warnings: list[str] | None = None) -> dict:
 def _group_error(slide_groups: list[SlideGroup]) -> str | None:
     if not 1 <= len(slide_groups) <= MAX_GROUPS:
         return f"slide_groups must be a list of 1 to {MAX_GROUPS} groups"
-    owner: dict[str, int] = {}
     for n, group in enumerate(slide_groups, 1):
         slugs = group["slugs"]
         if not 1 <= len(slugs) <= MAX_SLUGS:
@@ -72,12 +72,9 @@ def _group_error(slide_groups: list[SlideGroup]) -> str | None:
         for slug in slugs:
             if not _SLUG.fullmatch(slug):
                 return f"slug {slug!r} must match ^[A-Za-z0-9_-]{{1,128}}$"
-            m = owner.setdefault(slug, n)
-            if m != n:
-                return f"slug {slug!r} is in groups {m} and {n}"
         if not 1 <= len(group["instruction"]) <= MAX_TEXT:
             return f"group {n} instruction must be 1 to {MAX_TEXT} characters"
-    return None
+    return repeated_slug_error(slide_groups)
 
 
 def _deck_dir(deck_id: str) -> Path | None:

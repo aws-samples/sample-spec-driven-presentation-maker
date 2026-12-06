@@ -25,10 +25,10 @@ def _composer_writes(recorder) -> list[dict]:
     return [r for r in recorder.read() if r["kind"] == "tool" and r["who"] == "composer"]
 
 
-def _orchestrator_policy(messages):
+def _orchestrator_policy(messages, groups=GROUPS):
     last = messages[-1]
     if last["role"] == "user" and any("Make" in b.get("text", "") for b in last["content"]):
-        return ("tool", "compose_slides", {"deck_id": "deck1", "slide_groups": GROUPS})
+        return ("tool", "compose_slides", {"deck_id": "deck1", "slide_groups": groups})
     results = tool_results(last)
     if results and "Background task dispatched" in result_text(results[0]):
         return ("text", "Composers started.")
@@ -53,13 +53,13 @@ def env(monkeypatch, tmp_path):
     composition.clear_process_cache()
     recorder = Recorder(tmp_path / "calls.jsonl")
 
-    def build(composer_model):
+    def build(composer_model, groups=GROUPS):
         background = load("background")
         compose_slides = load("modes.composer").make_compose_slides(
             [FakeMCP(recorder, "parent")], composer_model,
             composer_mcp_factory=lambda _sid: FakeMCP(recorder, "composer", tool_seconds=0.3),
         )
-        orchestrator_model = PolicyModel(_orchestrator_policy)
+        orchestrator_model = PolicyModel(lambda messages: _orchestrator_policy(messages, groups))
         agent = Agent(model=orchestrator_model, tools=[compose_slides], callback_handler=None,
                       background_tasks=background.CONFIG)
         background.hide_manage_tool(agent)
@@ -95,6 +95,36 @@ def test_the_dispatch_returns_while_composers_run_and_the_report_arrives_on_the_
     report = json.loads(background.result_text(delivered))
     assert report["status"] == "completed" and sorted(report["generated_slides"]) == ["a", "b"]
     assert any(r["name"] == "generate_pptx" for r in recorder.read() if r["kind"] == "mcp")
+
+
+@pytest.mark.parametrize(
+    "groups,error",
+    [
+        ([{"slugs": ["a", "b"], "instruction": "Compose."}, {"slugs": ["b"], "instruction": "Compose."}],
+         "slug 'b' is in groups 1 and 2"),
+        ([{"slugs": ["a", "a"], "instruction": "Compose."}], "slug 'a' is listed twice in group 1"),
+    ],
+    ids=["across-groups", "in-one-group"],
+)
+def test_a_slug_listed_twice_is_refused_before_any_composer_runs(env, groups, error):
+    recorder, build, stop_key, background = env
+    stop = threading.Event()
+
+    async def run():
+        agent, _ = build(PolicyModel(_finishing_composer), groups)
+        await agent.invoke_async("Make the deck.", invocation_state={stop_key: stop})
+        await _until(lambda: not background.pending(agent), timeout=10)
+        if background.undelivered(agent):  # else the report already reached the first invocation
+            await agent.invoke_async(None, invocation_state={stop_key: stop})
+        return agent
+
+    agent = asyncio.run(run())
+
+    (delivered,) = [task for message in agent.messages for task in background.delivered(message)]
+    report = json.loads(background.result_text(delivered))
+    assert report["status"] == "error" and report["errors"] == [error]
+    assert _composer_writes(recorder) == []
+    assert [r for r in recorder.read() if r["kind"] == "mcp"] == []
 
 
 def test_cancel_all_sets_the_stop_and_the_composers_stop_without_blocking_the_loop(env):
