@@ -61,7 +61,10 @@ those are not preferences, and no guide makes an invalid slide valid.
 - **Follow the style.** `specs/art-direction.html` is the style: its `:root` tokens are the
   colours, sizes and grid; its `Frame:` comments say what repeats on every slide and where; its
   rules say how every slide looks and how much it holds; its slides sample that look; every
-  other comment describes the part it sits beside. How a slide shows its content is yours,
+  other comment describes the part it sits beside. The style's ground is `deck.json`
+  `defaultBackground`, and a layout with a decoration of kind `ground` in `template_html` lays
+  the template's picture over it: where the style draws a slide on its own ground, give that
+  slide a layout without a `ground` decoration. How a slide shows its content is yours,
   drawn in that look. Slide text is words, without emoji unless the style says otherwise. Read
   the tokens, the frames, the rules and whatever else the file holds for your slides' `visual`,
   and more whenever a slide calls for it: each line of

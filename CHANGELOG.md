@@ -313,6 +313,14 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   now 130 px, from y 470 to the subtitle at y 600, with line height 1.07; the subtitle box is
   77 px. Tokens, positions and the rendered cover are unchanged apart from the title sitting
   about 2 px higher.
+- **An HTML deck keeps the style's ground on the cover and chapter slides.** On a template
+  whose title and section layouts lay a full-slide picture over the ground (aws-brand-dark),
+  the HTML composer could put the cover and dividers on those layouts, and the template's
+  gradient showed through where a style such as gradient-card draws on black; PPTX decks of
+  the same style use a plain layout and stay black. The HTML composer now gives a slide that
+  the style draws on its own ground a layout without a `ground` decoration
+  (`composer-html.md`). The engine is unchanged: a layout's picture still shows in both formats
+  when a slide uses that layout.
 - **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
   SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
   that had not arrived. It started the next pass, built a deck with no slides yet, told the
