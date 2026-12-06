@@ -43,6 +43,7 @@ from tools import code_block as code_block_mod  # noqa: E402
 
 from sdpm import tools as contract  # noqa: E402
 from sdpm.tools import tool_errors  # noqa: E402
+from sdpm.tools import tool_results  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logger = logging.getLogger("sdpm.mcp")
@@ -61,6 +62,7 @@ mcp = MCPServer(
     instructions=_INSTRUCTIONS,
 )
 tool_errors.install(mcp)
+tool_results.install(mcp)
 
 # Transport settings live on the app (mcp 2.x), built in __main__. ``host="0.0.0.0"`` is the
 # address uvicorn binds inside the AgentCore Runtime container (unchanged from mcp 1.x); the
