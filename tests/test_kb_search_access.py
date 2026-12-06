@@ -29,14 +29,22 @@ class _Vectors:
 
     def __init__(self):
         self.items: dict[str, dict] = {}
+        self.data: dict[str, dict] = {}
 
     def put_vectors(self, vectorBucketName, indexName, vectors):
         for v in vectors:
             self.items[v["key"]] = v["metadata"]
+            self.data[v["key"]] = v["data"]
+
+    def get_vectors(self, vectorBucketName, indexName, keys, returnData, returnMetadata):
+        assert len(keys) <= 100 and returnData and returnMetadata
+        return {"vectors": [{"key": k, "data": self.data[k], "metadata": dict(self.items[k])}
+                            for k in keys if k in self.items]}
 
     def delete_vectors(self, vectorBucketName, indexName, keys):
         for k in keys:
             self.items.pop(k, None)
+            self.data.pop(k, None)
 
     @classmethod
     def _match(cls, f, meta):
@@ -73,9 +81,18 @@ class _Table:
         return {"Items": [i for i in self.items
                           if i.get("GSI1PK") and "deletedAt" not in i and (sk is None or i["SK"] == sk)]}
 
-    def update_item(self, Key, UpdateExpression, ExpressionAttributeValues, **kwargs):
-        assert "deletedAt" in UpdateExpression, "only the soft delete is modelled"
-        self.get_item(Key)["Item"]["deletedAt"] = ExpressionAttributeValues[":now"]
+    def update_item(self, Key, UpdateExpression, ExpressionAttributeValues, ExpressionAttributeNames=None, **kwargs):
+        item = self.get_item(Key)["Item"]
+        if "deletedAt" in UpdateExpression:  # the soft delete
+            item["deletedAt"] = ExpressionAttributeValues[":now"]
+            return
+        names = ExpressionAttributeNames or {}  # PATCH /decks/{id}: "SET #a = :a, ... REMOVE #b, ..."
+        set_part, _, remove_part = UpdateExpression.removeprefix("SET ").partition(" REMOVE ")
+        for assignment in set_part.split(", "):
+            name, value = assignment.split(" = ")
+            item[names[name]] = ExpressionAttributeValues[value]
+        for name in filter(None, remove_part.split(", ")):
+            item.pop(names[name], None)
 
 
 def _kb(vectors: _Vectors) -> KBSync:
@@ -137,6 +154,39 @@ def test_api_deleted_split_format_deck_is_not_found(api):
     assert mod.delete_deck("d1") == {"deckId": "d1", "deleted": True}
     assert search(VIEWER) == []
     assert search(OWNER) == []
+
+
+def test_api_delete_removes_a_split_format_decks_vectors(api):
+    mod, _record, _search = api
+    vectors = mod._s3vectors_client
+    assert "d1/cover" in vectors.items
+    mod.app.current_event = _Event(OWNER)
+    mod.delete_deck("d1")
+    assert vectors.items == {}
+
+
+class _PatchEvent(_Event):
+    def __init__(self, user_id: str, body: dict):
+        super().__init__(user_id)
+        self.json_body = body
+
+
+def _patch_visibility(mod, visibility: str) -> None:
+    mod.app.current_event = _PatchEvent(OWNER, {"visibility": visibility})
+    assert mod.patch_deck("d1") == {"deckId": "d1", "updated": ["visibility"]}
+
+
+def test_api_visibility_change_rewrites_the_vectors(api):
+    mod, _record, search = api
+    vectors = mod._s3vectors_client
+    data = dict(vectors.data)
+    _patch_visibility(mod, "private")
+    assert {m["visibility"] for m in vectors.items.values()} == {"private"}
+    assert vectors.data == data  # the embeddings are put back unchanged
+    assert search(OWNER) == ["d1"]
+    _patch_visibility(mod, "public")
+    assert {m["visibility"] for m in vectors.items.values()} == {"public"}
+    assert search(VIEWER) == ["d1"]
 
 
 @pytest.fixture()

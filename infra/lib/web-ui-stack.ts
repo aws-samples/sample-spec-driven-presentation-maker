@@ -329,7 +329,7 @@ function handler(event) {
       }));
       if (props.vectorBucketName && props.vectorIndexName) {
         apiLambda.addToRolePolicy(new iam.PolicyStatement({
-          actions: ["s3vectors:DeleteVectors"],
+          actions: ["s3vectors:DeleteVectors", "s3vectors:GetVectors", "s3vectors:PutVectors"],
           resources: [
             `arn:aws:s3vectors:${this.region}:${this.account}:bucket/${props.vectorBucketName}/index/${props.vectorIndexName}`,
           ],
