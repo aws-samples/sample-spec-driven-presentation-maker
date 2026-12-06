@@ -386,8 +386,9 @@ def assemble_agent(handle, cfg, mode: str, model_ids: tuple[str, str | None], mc
     if cfg.use_composer:
         # Background compose: the model neither sees nor calls the management tool, the
         # results reach the history as <compose_result> text, and the handle learns each
-        # delivered result.
+        # delivered result. A dispatch returns our notice (task id, the messages to come).
         background.hide_manage_tool(agent)
+        background.replace_dispatch_notice(agent)
         background.deliver_as_text(agent, handle.note_delivered)
 
     # Cost logger

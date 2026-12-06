@@ -122,7 +122,7 @@ def compose_policy(messages):
     results = tool_results(messages[-1])
     if results:
         body = result_text(results[0])
-        if "Background task dispatched" in body:
+        if "Task ID: " in body:
             return ("tool", "lookup", {"query": "x"})
         if "found x" in body:
             return ("text", "Composers are working.")
@@ -134,6 +134,7 @@ def _agent(model, tools, on_delivered=None):
     background = load("background")
     agent = Agent(model=model, tools=tools, callback_handler=None, background_tasks=background.CONFIG)
     background.hide_manage_tool(agent)
+    background.replace_dispatch_notice(agent)
     background.deliver_as_text(agent, on_delivered)
     return agent
 
@@ -159,6 +160,11 @@ def test_the_names_are_strands_own():
     assert callable(_continuation._get_state)
     assert {f.name for f in __import__("dataclasses").fields(_continuation._ContinuationInput)} >= {"args", "on_appended"}
     assert background.CONFIG["timeout"] == load("session_runtime").WORK_LIMIT_S
+    # replace_dispatch_notice wraps the plugin's submit_tool_call: the executor returns its
+    # result as the dispatch's toolResult, with no AfterToolCallEvent.
+    from strands.tools.executors._executor import ToolExecutor
+    assert "background_tasks.submit_tool_call(" in inspect.getsource(ToolExecutor._stream)
+    assert inspect.iscoroutinefunction(bt._BackgroundTasks.submit_tool_call)
 
 
 def test_only_compose_slides_runs_in_the_background_and_the_model_never_sees_the_manage_tool():
@@ -174,12 +180,59 @@ def test_only_compose_slides_runs_in_the_background_and_the_model_never_sees_the
     agent = asyncio.run(run())
 
     ack, found = [tool_results(m)[0] for m in agent.messages if tool_results(m)]
-    assert "Background task dispatched" in result_text(ack)
+    assert "compose_slides is running in the background." in result_text(ack)
     assert "found x" in result_text(found), "lookup ran in the foreground"
     assert model.calls and all(background.MANAGE_TOOL not in call["tools"] for call in model.calls)
     for call in model.calls:
         for spec in call["specs"]:
             assert "_background_execution" not in json.dumps(spec["inputSchema"]), spec["name"]
+
+
+def test_a_compose_dispatch_returns_our_notice_and_other_results_stay_strands_own():
+    background = load("background")
+    streaming = load("streaming")
+
+    @tool
+    async def other_job(query: str) -> str:
+        """Another background job.
+
+        Args:
+            query: What to do.
+        """
+        return f"did {query}"
+
+    def policy(messages):
+        if "make" in last_user_text(messages):
+            return ("tool", "compose_slides", {"deck_id": "d1"})
+        body = result_text(tool_results(messages[-1])[0]) if tool_results(messages[-1]) else ""
+        if "compose_slides is running" in body:
+            return ("tool", "other_job", {"query": "y"})
+        if "Task ID: " in body:
+            return ("tool", "lookup", {"query": "x"})
+        return ("text", "Composers are working.")
+
+    async def run():
+        config = {**background.CONFIG, "always": [*background.BACKGROUND_TOOLS, "other_job"]}
+        agent = Agent(model=PolicyModel(policy), tools=[fake_compose(0.2), other_job, lookup],
+                      callback_handler=None, background_tasks=config)
+        background.hide_manage_tool(agent)
+        background.replace_dispatch_notice(agent)
+        await agent.invoke_async("make a deck")
+        await _until(lambda: not background.pending(agent))
+        return agent
+
+    agent = asyncio.run(run())
+
+    compose, other, found = [tool_results(m)[0] for m in agent.messages if tool_results(m)]
+    (task_id,) = [t["task_id"] for t in background.tasks(agent) if t["tool_name"] == "compose_slides"]
+    (notice,) = [c["text"] for c in compose["content"]]
+    assert compose["status"] == "success" and notice == background.dispatch_notice(task_id)
+    assert task_id in notice and '<composer_note group="N">' in notice
+    assert f'<compose_result task="{task_id}" status="…">' in notice
+    assert "Continue without waiting" not in notice and "polling" not in notice
+    assert streaming._task_id(notice) == task_id, "the Web UI's taskStart still gets the id"
+    assert "Background task dispatched." in result_text(other) and "Continue without waiting" in result_text(other)
+    assert result_text(found) == json.dumps([{"text": "found x"}])
 
 
 def test_a_call_to_the_manage_tool_by_name_is_refused_and_the_task_keeps_running():
@@ -191,7 +244,7 @@ def test_a_call_to_the_manage_tool_by_name_is_refused_and_the_task_keeps_running
             return ("tool", "compose_slides", {"deck_id": "d1"})
         results = tool_results(messages[-1])
         body = result_text(results[0]) if results else ""
-        if "Background task dispatched" in body:
+        if "Task ID: " in body:
             state["task_id"] = body.split("Task ID: ")[1].split("\\n")[0]
             return ("tool", background.MANAGE_TOOL, {"mode": "cancel", "task_id": state["task_id"]})
         return ("text", "done")
@@ -323,7 +376,7 @@ def test_a_result_ready_mid_turn_is_folded_into_the_tool_result_before_the_next_
         if background.delivered(messages[-1]):
             return ("text", "Report read.")
         results = tool_results(messages[-1])
-        if results and "Background task dispatched" in result_text(results[0]):
+        if results and "Task ID: " in result_text(results[0]):
             return ("tool", "slow_lookup", {"query": "x"})
         return ("text", "no report")
 

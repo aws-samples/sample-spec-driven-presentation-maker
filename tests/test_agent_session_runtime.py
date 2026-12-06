@@ -717,7 +717,7 @@ def _orchestrator(messages):
     if "STEER" in texts:
         return ("text", "Noted.", _orchestrator.steer_seconds)
     results = tool_results(last)
-    if results and "Background task dispatched" in result_text(results[0]):
+    if results and "Task ID: " in result_text(results[0]):
         return ("text", "Composers started.")
     return ("text", "ok")
 
