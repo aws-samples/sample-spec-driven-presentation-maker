@@ -3,7 +3,7 @@
 "use client"
 
 import { useAuth as useOidcAuth } from "react-oidc-context"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { WebStorageStateStore } from "oidc-client-ts"
 import { createCognitoAuthConfig } from "@/lib/auth"
 import { IS_LOCAL } from "@/lib/mode"
@@ -19,6 +19,13 @@ interface CognitoAuthConfig {
   userStore?: WebStorageStateStore
 }
 
+/**
+ * A run starts with a token that has at least this many seconds left. The agent uses the
+ * token a run starts with until the run ends (the longest seen took 33 minutes), while
+ * the browser renews it only a minute before it expires (60-minute tokens).
+ */
+const RUN_TOKEN_MIN_LEFT_S = 45 * 60
+
 const LOCAL_AUTH = {
   isAuthenticated: true,
   user: { id_token: "local", access_token: "local", profile: { sub: "local-user" } },
@@ -27,6 +34,7 @@ const LOCAL_AUTH = {
   isLoading: false,
   error: null,
   token: "local",
+  accessTokenForRun: (): string | undefined | Promise<string | undefined> => "local",
 }
 
 /**
@@ -56,6 +64,25 @@ export function useAuth() {
       .catch(e => console.error("Failed to load auth configuration for signOut:", e))
   }, [])
 
+  const user = oidcAuth?.user
+  const signinSilent = oidcAuth?.signinSilent
+  /**
+   * The access token to start a run with: the current one, or, with fewer than 45 minutes
+   * left, a promise of a renewed one (signinSilent, with the refresh token). When the
+   * renewal fails the promise gives the current token.
+   */
+  const accessTokenForRun = useCallback((): string | undefined | Promise<string | undefined> => {
+    const current = user?.access_token
+    const left = user?.expires_in
+    if (!current || !signinSilent || left === undefined || left >= RUN_TOKEN_MIN_LEFT_S) return current
+    return signinSilent()
+      .then((renewed) => renewed?.access_token ?? current)
+      .catch((e: unknown) => {
+        console.warn("Could not renew the access token before the run:", e)
+        return current
+      })
+  }, [user, signinSilent])
+
   // Local mode: always return mock auth
   if (IS_LOCAL || !oidcAuth) {
     return LOCAL_AUTH
@@ -82,5 +109,6 @@ export function useAuth() {
     isLoading: oidcAuth.isLoading,
     error: oidcAuth.error,
     token: oidcAuth.user?.id_token,
+    accessTokenForRun,
   }
 }

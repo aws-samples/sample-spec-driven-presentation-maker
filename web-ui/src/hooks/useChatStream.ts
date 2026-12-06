@@ -622,6 +622,7 @@ export function useChatStream({ sessionId, mode, deckId, onToolEvent, onSendComp
   const messagesRef = useRef(messages)
   messagesRef.current = messages
   const auth = useAuth()
+  const { accessTokenForRun } = auth
   const t = useTranslations("chat")
 
   const translateError = useCallback(
@@ -735,11 +736,14 @@ export function useChatStream({ sessionId, mode, deckId, onToolEvent, onSendComp
     const run = createRun({ setMessages, onToolEvent, steers: steersRef.current, queue: steerQueueOps, segmentOpen: true, setTurnActive: setTurnActiveState, onTurnEnd })
 
     try {
+      // The agent keeps the token a run starts with: renewed first when it would not last.
+      const forRun = accessTokenForRun()
+      const runToken = forRun instanceof Promise ? await forRun : forRun
       await invokeAgentCore(
         userMessage,
         runSessionId,
         run.onStreamUpdate,
-        accessToken,
+        runToken,
         userId,
         run.onToolUse,
         controller.signal,
@@ -803,7 +807,7 @@ export function useChatStream({ sessionId, mode, deckId, onToolEvent, onSendComp
       onSendComplete?.(IS_LOCAL ? runSessionId : undefined)
     }
     return ok
-  }, [sessionId, mode, deckId, isLoading, auth.user?.access_token, auth.user?.profile?.sub, onToolEvent, onSendComplete, onTurnEnd, t, translateError, steerQueueOps, dropUnreadSteers])
+  }, [sessionId, mode, deckId, isLoading, auth.user?.access_token, auth.user?.profile?.sub, accessTokenForRun, onToolEvent, onSendComplete, onTurnEnd, t, translateError, steerQueueOps, dropUnreadSteers])
 
   /** Local resume: follow the chat's work period over GET /api/agent/stream. */
   const resumeLocal = useCallback(async (cutHistory: (prompt: string) => Message[]): Promise<boolean | undefined> => {
