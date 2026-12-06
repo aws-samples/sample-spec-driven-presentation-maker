@@ -492,6 +492,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `lineWidth` on an image, but the converter did not read them back, so the border was
   lost when the deck was read and built again. Local mode and the AWS stack (SdpmRuntime).
 
+### Security
+
+- **Slide search returns only decks the caller may read now** (AWS stack). The Web UI's
+  `GET /slides/search` and the remote MCP server's `search_slides` filtered results on the
+  `author` and `visibility` stored with each Knowledge Base entry at sync time. That copy is
+  not updated when a deck is made private or deleted, so such a deck could keep showing up
+  in other users' searches. Each result's deck is now checked with the same
+  `authorize(..., "read")` used to open the deck. Stale entries stay in the index until
+  removed; see the PR for optional cleanup steps.
+
 ## [0.19.0] - 2026-11-18
 
 The Web UI is laid out anew. It has a left rail and a home screen that is the chat, with
