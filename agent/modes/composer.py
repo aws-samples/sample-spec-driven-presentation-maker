@@ -39,6 +39,10 @@ ERROR_LIMIT_PROMPT = (
 )
 
 
+class GuardStopped(RuntimeError):
+    """A composer was cancelled by its LoopGuard; compose_slides reports its group as failed."""
+
+
 def _start_composing_args(deck_id: str, assigned_slugs: list[str], mode: str | None) -> dict:
     """start_composing arguments; ``mode`` is sent only for HTML decks (PPTX calls stay as before)."""
     arguments: dict = {"deck_id": deck_id, "assigned_slugs": assigned_slugs}
@@ -457,9 +461,12 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                                     "group": gi + 1, "slugs": slugs_label,
                                     "status": "guard_stopped", "reason": guard.cancel_reason,
                                 })
-                                return {"slugs": group["slugs"], "response": f"stopped: {guard.cancel_reason}"}
+                                # A failed group: the slides it had not reached are unfinished.
+                                raise GuardStopped(f"stopped by the repeat guard: {guard.cancel_reason}")
                             progress_q.put_nowait({"group": gi + 1, "slugs": slugs_label, "status": "done"})
                             return {"slugs": group["slugs"], "response": str(response)}
+                        except GuardStopped:
+                            raise
                         except Exception as e:
                             if attempt < max_retries and not stop.is_set():
                                 progress_q.put_nowait({

@@ -171,3 +171,52 @@ def test_the_stop_alone_ends_the_task_with_a_cancelled_report(env):
     (task,) = background.undelivered(agent)
     assert task["status"] == "completed"
     assert json.loads(background.result_text(task))["status"] == "cancelled"
+
+
+def _assigned(messages) -> list[str]:
+    for m in messages:
+        for b in m["content"]:
+            if b.get("toolUse", {}).get("name") == "start_composing":
+                return b["toolUse"]["input"]["assigned_slugs"]
+    return []
+
+
+def _repeating_composer(messages):
+    """Repeats one call whose result never changes, so the repeat guard stops it."""
+    return ("tool", "write_slide", {"slug": "x"})
+
+
+def _compose_report(env, composer_policy) -> dict:
+    recorder, build, stop_key, background = env
+    stop = threading.Event()
+
+    async def run():
+        agent, _ = build(PolicyModel(composer_policy))
+        await agent.invoke_async("Make the deck.", invocation_state={stop_key: stop})
+        await _until(lambda: background.undelivered(agent), timeout=10)
+        return agent
+
+    agent = asyncio.run(run())
+    (task,) = background.undelivered(agent)
+    return json.loads(background.result_text(task))
+
+
+def test_a_group_stopped_by_the_repeat_guard_is_a_failed_group(env):
+    def policy(messages):
+        return _repeating_composer(messages) if _assigned(messages) == ["a"] else _finishing_composer(messages)
+
+    report = _compose_report(env, policy)
+
+    assert report["status"] == "partial"
+    assert report["generated_slides"] == ["b"]
+    (failed,) = report["failed_groups"]
+    assert failed["slugs"] == ["a"] and failed["instruction"] == "Compose."
+    assert failed["error"].startswith("stopped by the repeat guard: fingerprint ")
+    assert "a" in report["notice"] and report["outline_check"]["missing"] == ["a"]
+
+
+def test_a_compose_whose_every_group_the_guard_stopped_has_failed(env):
+    report = _compose_report(env, _repeating_composer)
+
+    assert report["status"] == "failed" and report["generated_slides"] == []
+    assert sorted(s for g in report["failed_groups"] for s in g["slugs"]) == ["a", "b"]
