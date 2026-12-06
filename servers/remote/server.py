@@ -31,7 +31,7 @@ from pydantic import Field  # noqa: E402
 from boto_config import LONG_CALL, SHORT_API  # noqa: E402
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 
-from shared.authz import authorize  # noqa: E402
+from shared.authz import authorize, readable_deck_ids  # noqa: E402
 from shared import user_library  # noqa: E402
 from shared.session_owner import ProcessOwner, belongs_to, is_owner_prefixed, sub_from_jwt  # noqa: E402
 from storage.aws import AwsStorage  # noqa: E402
@@ -1602,14 +1602,17 @@ if _kb_configured:
         kb = _get_kb_sync()
         if kb is None:
             return json.dumps({"error": "Knowledge base is not available"})
+        user_id = _get_user_id()
         results = kb.search(
             query=query,
-            user_id=_get_user_id(),
+            user_id=user_id,
             scope=scope,
             deck_name=deck_name,
             layout=layout,
             days=days,
         )
+        readable = readable_deck_ids(user_id, (r["deckId"] for r in results), _storage.table)
+        results = [r for r in results if r["deckId"] in readable]
         return json.dumps({"results": results}, ensure_ascii=False)
 
 

@@ -30,6 +30,7 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from boto3.dynamodb.conditions import Key
 from botocore.config import Config as BotoConfig
 from authz import authorize
+from shared.authz import readable_deck_ids
 from chat_history import (
     cap_messages_size,
     strip_tool_result_content,
@@ -1681,16 +1682,18 @@ def search_slides_api() -> Dict[str, Any]:
         },
     )
 
+    raw = response.get("retrievalResults", [])
+    readable = readable_deck_ids(user_id, (r.get("metadata", {}).get("deckId", "") for r in raw), table)
     results: List[Dict] = []
     seen: set = set()
     seen_decks: Dict[str, set] = {}
     seen_html_decks: Dict[str, Dict[str, str]] = {}
-    for r in response.get("retrievalResults", []):
+    for r in raw:
         meta = r.get("metadata", {})
         deck_id = meta.get("deckId", "")
         slide_id = meta.get("slideId", "")
         dedup_key = (deck_id, slide_id)
-        if dedup_key in seen:
+        if dedup_key in seen or deck_id not in readable:
             continue
         seen.add(dedup_key)
 
