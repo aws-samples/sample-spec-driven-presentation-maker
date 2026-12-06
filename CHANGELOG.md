@@ -21,7 +21,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   glance, each named thing in its real shape and number), says how far shapes reach (depth,
   curvature, texture, light, form from a rule), leaves the composition, detail and manner to the
   composer who draws, and keeps the style's flat or unshadowed component rules on its
-  components instead of the whole drawing. HTML decks draw with SVG and take no guide.
+  components instead of the whole drawing. A drawing of what its subject is generally known to
+  look like carries no caption qualifying it as a sketch; when it changes a count or a placement
+  from the real thing, one short note says what was changed. HTML decks draw with SVG and take
+  no guide.
 - **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
   (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
   written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS
