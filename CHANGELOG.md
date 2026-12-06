@@ -304,6 +304,14 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
+  SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
+  that had not arrived. It started the next pass, built a deck with no slides yet, told the
+  user the composers had failed, and in one case wrote the slides itself; the made-up report
+  could show up in the chat as raw `<compose_result>` text. `compose_slides` now answers with
+  its task id and the two messages that arrive later (`<composer_note>` while a composer works,
+  `<compose_result>` when the task ends), and says the task is still running until its report
+  arrives. Dispatching more composes stays allowed; they queue as before.
 - **`web_fetch` no longer fails a composer on a large image** (AWS stack, the hosted agent).
   An image fetched from a URL, or a PDF page it renders, is scaled down to 1568 px on its long
   edge before it reaches the model, and the tool result gives the original size. A
