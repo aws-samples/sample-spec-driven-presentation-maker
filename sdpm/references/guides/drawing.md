@@ -25,6 +25,11 @@ their own shapes, surfaces with their material, depth and light, as much detail 
 point can use. Draw what the subject is generally known to look like; the facts the slide
 states (counts, sizes, figures) come from the sources and the drawing agrees with them.
 
+A drawing of what its subject is generally known to look like is presented as the subject
+itself: its title and labels name the thing, with no caption qualifying the drawing. When the
+drawing changes a count or a placement from the real thing, one short note beside it says what
+was changed.
+
 ## What shapes reach
 
 Every field that `slide-json-elements`, `slide-json-effects` and `freeform` document works in a
