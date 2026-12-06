@@ -220,3 +220,23 @@ def test_a_compose_whose_every_group_the_guard_stopped_has_failed(env):
 
     assert report["status"] == "failed" and report["generated_slides"] == []
     assert sorted(s for g in report["failed_groups"] for s in g["slugs"]) == ["a", "b"]
+
+
+def test_a_composer_runs_its_tool_calls_one_at_a_time(env, monkeypatch):
+    from strands.tools.executors import SequentialToolExecutor
+
+    composer_module = load("modes.composer")
+    built: list = []
+
+    class RecordingAgent(Agent):
+        def __init__(self, **kwargs):
+            super().__init__(**kwargs)
+            built.append(self)
+
+    monkeypatch.setattr(composer_module, "Agent", RecordingAgent)
+
+    report = _compose_report(env, _finishing_composer)
+
+    assert report["status"] == "completed"
+    assert len(built) == 2
+    assert all(isinstance(agent.tool_executor, SequentialToolExecutor) for agent in built)

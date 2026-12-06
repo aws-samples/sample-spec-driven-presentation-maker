@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from strands import Agent, tool as strands_tool
 from strands.hooks.events import AfterInvocationEvent, AfterToolCallEvent, BeforeToolCallEvent
+from strands.tools.executors import SequentialToolExecutor
 from strands.types.tools import ToolContext
 
 from compose_messaging import COMPOSER_MESSAGE_PREFIX, make_report_tool
@@ -384,6 +385,9 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                     model=model,
                     callback_handler=_on_event,
                     hooks=[LiftToolResultImages()],
+                    # One tool call at a time: a get_preview in the same message as an
+                    # edit runs after the edit, so it shows the edited slide.
+                    tool_executor=SequentialToolExecutor(),
                     trace_attributes={
                         "user.id": user_id,
                         "session.id": session_id,
