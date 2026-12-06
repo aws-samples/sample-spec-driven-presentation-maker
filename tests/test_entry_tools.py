@@ -275,7 +275,7 @@ class TestStartComposing:
         assert toc["path"] == "specs/art-direction.html" and "art_direction" not in d
         assert toc["lines"] == len((deck / toc["path"]).read_text(encoding="utf-8").splitlines())
         assert toc["toc"] and all(re.match(r"\d+-\d+: \S", line) for line in toc["toc"])
-        assert any("Pattern:" in line for line in toc["toc"])
+        assert any("Frame:" in line for line in toc["toc"])
         assert d["template_analysis"] and d["template_analysis"]["layouts"]
         assert d["assigned_slugs"] == ["intro", "closing"]
         assert d["slides_present"] == ["demo-1", "demo-2", "intro"]
@@ -469,7 +469,7 @@ def test_apply_style_returns_a_line_numbered_toc(tmp_path: Path):
     deck_dir = tools.init_deck_workspace("deck")["output_dir"]
     toc = tools.apply_style(deck_dir, style="newspaper", template="blank-light")["style_toc"]
     slides = [e for e in toc if e["kind"] == "slide"]
-    assert toc[0]["kind"] == "style" and len(slides) >= 8
+    assert toc[0]["kind"] == "style" and len(slides) == 2
     assert all(e["line"] > 0 and "slide" in e["classes"].split() for e in slides)
     assert any("Rules" in (e["comment"] or "") or "Rules" in e["text"] for e in slides)
     # line numbers point at the slide openings
@@ -490,8 +490,45 @@ def test_apply_style_returns_a_line_numbered_toc(tmp_path: Path):
     # every bundled style maps; a file without .slide blocks maps to nothing
     styles_dir = Path(__file__).resolve().parents[1] / "sdpm" / "references" / "examples" / "styles"
     for path in styles_dir.glob("*.html"):
-        assert len([e for e in style_toc(path.read_text(encoding="utf-8")) if e["kind"] == "slide"]) >= 8, path.name
+        assert len([e for e in style_toc(path.read_text(encoding="utf-8")) if e["kind"] == "slide"]) == 2, path.name
     assert style_toc("<html><body><p>plain</p></body></html>") == []
+
+
+def test_an_old_format_style_still_applies_and_maps(tmp_path: Path, monkeypatch):
+    """A user style written before the minimal format still goes through apply_style and
+    style_toc. The fixture is typographic.html as bundled at 087ec6f1: 27 slides,
+    `Component:` / `Pattern:` comments inside slides, `Part:` markers. This pins today's
+    behaviour; nothing in the code exists for the old format."""
+    fixture = Path(__file__).parent / "fixtures" / "old-format-style" / "typographic.html"
+    old = fixture.read_text(encoding="utf-8")
+    styles = tmp_path / "styles"
+    styles.mkdir()
+    (styles / "old-typographic.html").write_text(old, encoding="utf-8")
+    monkeypatch.setenv("SDPM_STYLES_DIR", str(styles))
+
+    deck_dir = tools.init_deck_workspace("deck")["output_dir"]
+    result = tools.apply_style(deck_dir, style="old-typographic", template="blank-light")
+    assert result["status"] == "ok"
+    assert (Path(deck_dir) / "specs" / "art-direction.html").read_text(encoding="utf-8") == old
+    text_color = re.search(r"--color-text:\s*(#[0-9A-Fa-f]{6})", old).group(1)
+    assert result["files"]["deck.json"]["content"]["defaultTextColor"] == text_color
+    assert result["sources"]["defaultTextColor"] == "style --color-text"
+
+    toc = result["style_toc"]
+    lines = old.splitlines()
+    slides = [e for e in toc if e["kind"] == "slide"]
+    assert len(slides) == len(re.findall(r'<div class="slide[\s"]', old)) == 27
+    assert all(a["end"] + 1 == b["start"] for a, b in zip(toc, toc[1:]))
+    assert toc[-1]["end"] == len(lines)
+    # every Part / Frame / Component / Pattern comment lands in the block it sits in
+    markers = 0
+    for number, line in enumerate(lines, 1):
+        m = re.match(r"\s*<!--\s*((?:Part|Frame|Component|Pattern):(?:(?!-->).){0,20})", line)
+        if m:
+            markers += 1
+            (block,) = [e for e in toc if e["start"] <= number <= e["end"]]
+            assert m.group(1) in (block.get("comment") or ""), (number, m.group(1))
+    assert markers > 30
 
 
 # ---------------------------------------------------------------------------

@@ -34,7 +34,7 @@ _WORKFLOWS_DIR = REFERENCES_DIR / "workflows"
 # (`guide_collection` → `guides_by_name`), which is what applies the frontmatter contract, the
 # size cap, the reservation and the user's own guides. A path here invites a second reader.
 
-_DEFAULT_BASE_STYLE = "typographic"  # smallest bundled style that follows the full skeleton
+_DEFAULT_BASE_STYLE = "typographic"  # the bundled style a style author imitates when none is named
 
 # ``demo-1`` / ``demo-2`` / … form one override group; later slides inherit from
 # the first (lowest number). Slugs without a ``-<n>`` suffix belong to no group.

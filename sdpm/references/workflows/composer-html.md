@@ -49,8 +49,8 @@ those are not preferences, and no guide makes an invalid slide valid.
   `search_assets`; where the `visual` is only text but the `body` has a structure, draw the
   structure and say so in your summary — the forms, their geometry and the four rules any
   drawn form is judged against are in `read_guides(["visual-forms"])`, which you build in HTML
-  and SVG. A card or node that names a concept carries an icon, placed as the style's icon
-  rule says. Where the presenter operates the slide, build the
+  and SVG. A card or node that names a concept carries an icon, in the size, colour and place
+  the style gives icons. Where the presenter operates the slide, build the
   operation with a slide script so it works while presenting, and make the state before any
   operation the one that reads on its own (it is what prints): a field that a control fills
   starts with content. Every text the audience sees on the slide (headings, labels, captions,
@@ -58,14 +58,13 @@ those are not preferences, and no guide makes an invalid slide valid.
   its form and its label. Every sentence on how to operate the slide, what the presenter does
   and what follows, is written only in `<aside class="notes">`. A slide whose claim is itself
   a sentence may stay text.
-- **Follow the style.** `specs/art-direction.html` is a short deck built in the style, about the
-  style: its `Frame:` comments say what repeats on every slide, its `Component:` comments the
-  parts slides are built from, its `Pattern:` slides how it builds each slide type and the
-  arrangement it uses for it; once you know how a slide shows its content, the pattern that fits
-  gives you its arrangement. Match its density and its look; its patterns show how it draws,
-  and a slide may show more than they do. Slide text is words, without emoji unless the style says otherwise. Read the parts
-  your slides use (the `:root` tokens, the rules, the frames, and the components and patterns
-  that fit your slides' `visual`) and more whenever a slide calls for it: each line of
+- **Follow the style.** `specs/art-direction.html` is the style: its `:root` tokens are the
+  colours, sizes and grid; its `Frame:` comments say what repeats on every slide and where; its
+  rules say how every slide looks and how much it holds; its slides sample that look; every
+  other comment describes the part it sits beside. How a slide shows its content is yours,
+  drawn in that look. Slide text is words, without emoji unless the style says otherwise. Read
+  the tokens, the frames, the rules and whatever else the file holds for your slides' `visual`,
+  and more whenever a slide calls for it: each line of
   `art_direction_toc.toc` is a line range of the file (1-based, inclusive) with its comments,
   and one `run_python` prints a range with `read_text`. With an empty `toc`, read the file in
   parts.
@@ -93,8 +92,8 @@ whole deck, so every slide shows it the same way: from the outline (headline, `b
 of every slide) and the style, write each slide's `<section data-layout>` and every element
 that more than one slide carries — the title with the slide's headline, the section label,
 anything else the deck repeats (the template draws its own decorations). Also write
-`deck.css`: the component classes the deck repeats, from the style's `Component:` and
-`Pattern:` parts. Everything that appears on one slide only belongs to the content composers:
+`deck.css`: the classes the deck repeats (card, takeaway, table, step…), drawn as the style's
+rules and frames say and as its slides show. Everything that appears on one slide only belongs to the content composers:
 where it sits and how it is drawn. Write `deck.css` and every slide in one `run_python` call:
 a few functions and a plan list, looped. Every assigned slug gets a file.
 

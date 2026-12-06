@@ -107,9 +107,9 @@ A placeholder left out draws nothing.
 
 ## `deck.css`
 
-`<deck>/deck.css` holds what the whole deck shares: the component classes of the style's
-`Component:` and `Pattern:` parts (card, takeaway, table, step…), sized with `--fs-*` tokens
-and coloured from `:root` tokens. The recurring elements pass writes it; content composers use its classes
+`<deck>/deck.css` holds what the whole deck shares: the classes the deck repeats (card,
+takeaway, table, step…), drawn as the style's rules and frames say and as its slides show,
+sized with `--fs-*` tokens and coloured from `:root` tokens. The recurring elements pass writes it; content composers use its classes
 and put one-slide rules in the slide's `<style>`. It is embedded once, unscoped, after the
 style and template CSS and before the slide styles, so a change re-renders every slide.
 

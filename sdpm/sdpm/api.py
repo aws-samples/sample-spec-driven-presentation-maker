@@ -377,7 +377,7 @@ def apply_style(
         "sources": sources,
         "missing": missing_deck_fields(merged),
         # A map of the style file, so the orchestrator can read the parts it needs
-        # (rules, message & outline) with one run_python read_text + line slice.
+        # (frames, rules) with one run_python read_text + line slice.
         "style_toc": style_toc(src.read_text(encoding="utf-8")),
     }
 

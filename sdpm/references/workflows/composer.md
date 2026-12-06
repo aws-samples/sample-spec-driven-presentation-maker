@@ -44,15 +44,13 @@ those are not preferences, and no guide makes an invalid slide valid.
   with each element type's fields, the effects and the visual-form recipes: read the ones
   your slides use. `read_guides(["slide-json-spec"])` brings the core back if it has left
   your context; what else exists is in this call's `listing`.
-- `specs/art-direction.html` is the style — a short deck built in the style, about the style.
-  Design = style expressed in the spec's JSON: its `Frame:` comments say what repeats on every
-  slide, its `Component:` comments the parts slides are built from (by role), its `Pattern:`
-  slides how this style builds each slide type and the arrangement it uses for it. Once you
-  know how a slide will show its content, the pattern that fits gives you its arrangement.
-  Match its density and its look. Its patterns show how it draws, not the limit of what a slide may show.
-- Read the parts of the style your slides use (the `:root` tokens, the rules, the frames, and
-  the components and patterns that fit your slides' `visual`) and more whenever a slide calls
-  for it: each line of `art_direction_toc.toc` is a line range of the file (1-based,
+- `specs/art-direction.html` is the style. Design = style expressed in the spec's JSON: its
+  `:root` tokens are the colours, sizes and grid; its `Frame:` comments say what repeats on
+  every slide and where; its rules say how every slide looks and how much it holds; its slides
+  sample that look; every other comment describes the part it sits beside. How a slide shows
+  its content is yours, drawn in that look.
+- Read the tokens, the frames, the rules and whatever else the file holds for your slides'
+  `visual`, and more whenever a slide calls for it: each line of `art_direction_toc.toc` is a line range of the file (1-based,
   inclusive) with its comments, and one `run_python` prints a range with `read_text`. With an
   empty `toc`, read the file in parts.
 - Show before you tell. The outline's `body` and `visual` say what the audience must come away
@@ -63,8 +61,8 @@ those are not preferences, and no guide makes an invalid slide valid.
   structure, a quantity is plotted or stated large. Facts the audience must see are drawn, not written as
   sentences; text carries the claim and what a drawing cannot. A slide that is mostly sentences
   inside cards is a defect unless its claim is itself a sentence. Geometry for common forms is in
-  `read_guides(["visual-forms"])`; a card or node that names a concept carries an icon, as the
-  style's icon rule places it.
+  `read_guides(["visual-forms"])`; a card or node that names a concept carries an icon, in the
+  size, colour and place the style gives icons.
 - `grid(purpose, spec)` computes exact coordinates for row × column layouts from a CSS-Grid
   style spec — use it for rectangular arrangements instead of hand-placing; compute
   non-rectangular positions (arcs, radial, curves) yourself.
