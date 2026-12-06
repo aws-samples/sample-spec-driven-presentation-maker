@@ -89,14 +89,33 @@ class LoopGuard:
     cancel_reason: str = ""
 
     def _fingerprint(self, event: AfterToolCallEvent) -> str:
+        """Tool name, input, status and a digest of the result's content.
+
+        The same call with the same result is no progress; the same call with a new
+        result (a preview after an edit) is.
+        """
         name = event.tool_use.get("name", "")
         args = event.tool_use.get("input", {})
         args_str = json.dumps(args, sort_keys=True, ensure_ascii=False) if isinstance(args, dict) else str(args)
         status = ""
+        content = None
         if isinstance(event.result, dict):
             status = event.result.get("status", "")
-        raw = f"{name}|{args_str}|{status}"
+            content = event.result.get("content")
+        raw = f"{name}|{args_str}|{status}|{self._content_digest(content)}"
         return hashlib.md5(raw.encode(), usedforsecurity=False).hexdigest()[:12]
+
+    @staticmethod
+    def _content_digest(content: object) -> str:
+        """md5 of a tool result's content blocks: text as is, image and document bytes hashed."""
+
+        def _bytes(value: object) -> str:
+            if isinstance(value, (bytes, bytearray)):
+                return hashlib.md5(value, usedforsecurity=False).hexdigest()
+            return str(value)
+
+        raw = json.dumps(content, sort_keys=True, ensure_ascii=False, default=_bytes)
+        return hashlib.md5(raw.encode(), usedforsecurity=False).hexdigest()
 
     def after_tool(self, event: AfterToolCallEvent) -> None:
         self.tool_calls += 1

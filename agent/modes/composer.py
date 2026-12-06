@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from strands import Agent, tool as strands_tool
 from strands.hooks.events import AfterInvocationEvent, AfterToolCallEvent, BeforeToolCallEvent
+from strands.tools.executors import SequentialToolExecutor
 from strands.types.tools import ToolContext
 
 from compose_messaging import COMPOSER_MESSAGE_PREFIX, make_report_tool
@@ -37,6 +38,10 @@ ERROR_LIMIT_PROMPT = (
     "Respond with a plain-text summary: which slides were completed, "
     "which failed, and the last error you saw."
 )
+
+
+class GuardStopped(RuntimeError):
+    """A composer was cancelled by its LoopGuard; compose_slides reports its group as failed."""
 
 
 def _start_composing_args(deck_id: str, assigned_slugs: list[str], mode: str | None) -> dict:
@@ -380,6 +385,9 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                     model=model,
                     callback_handler=_on_event,
                     hooks=[LiftToolResultImages()],
+                    # One tool call at a time: a get_preview in the same message as an
+                    # edit runs after the edit, so it shows the edited slide.
+                    tool_executor=SequentialToolExecutor(),
                     trace_attributes={
                         "user.id": user_id,
                         "session.id": session_id,
@@ -457,9 +465,12 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                                     "group": gi + 1, "slugs": slugs_label,
                                     "status": "guard_stopped", "reason": guard.cancel_reason,
                                 })
-                                return {"slugs": group["slugs"], "response": f"stopped: {guard.cancel_reason}"}
+                                # A failed group: the slides it had not reached are unfinished.
+                                raise GuardStopped(f"stopped by the repeat guard: {guard.cancel_reason}")
                             progress_q.put_nowait({"group": gi + 1, "slugs": slugs_label, "status": "done"})
                             return {"slugs": group["slugs"], "response": str(response)}
+                        except GuardStopped:
+                            raise
                         except Exception as e:
                             if attempt < max_retries and not stop.is_set():
                                 progress_q.put_nowait({

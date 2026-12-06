@@ -330,6 +330,15 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   The 22-slide HTML deck is now 24,234 characters (PPTX: 27,432 → 25,043). A 48-slide deck
   still passes the limit (HTML 30,999, PPTX 31,808). The AWS stack's tools already returned
   compact JSON.
+- **Slides a composer never finished are no longer reported as done** (AWS stack, SdpmAgent).
+  When the repeat guard stopped a composer, its group was counted as finished: the compose
+  report said `completed`, and the slides the composer had not reached stayed blank frames
+  with nothing offered to retry. Such a group is now a failed group with the guard's reason,
+  so the report is `partial` (or `failed`), and the orchestrator tells the user which slides
+  failed and offers to retry them. The guard also stops fewer composers that were working:
+  it counted a third preview of one slide as a loop even when each preview followed an edit.
+  It now counts a call as repeated only when its result is the same too. A composer also runs
+  its tool calls one at a time, so a preview requested next to an edit shows the edited slide.
 - **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
   SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
   that had not arrived. It started the next pass, built a deck with no slides yet, told the
