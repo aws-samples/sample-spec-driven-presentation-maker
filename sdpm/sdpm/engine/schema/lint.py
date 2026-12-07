@@ -297,7 +297,9 @@ def _lint_point_keys(
                     f"series '{series_name}' {field} index '{key}' is outside the {n_categories} categories.",
                 ))
 
-            if field == "pointColors" and isinstance(value, str) and not _COLOR_RE.fullmatch(value):
+            if field == "pointColors" and (
+                not isinstance(value, str) or not _COLOR_RE.fullmatch(value)
+            ):
                 results.append(_diag(
                     si, ei, "invalid-color",
                     f"series '{series_name}' pointColors value '{value}' at index '{key}' is not valid #RRGGBB.",
