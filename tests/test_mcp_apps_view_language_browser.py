@@ -132,21 +132,3 @@ def test_the_style_gallery_takes_the_same_choice(tmp_path: Path) -> None:
         assert "ほかのスタイル" in (host.text("#more summary") or "")
         # A style's own name is the user's word, in either language.
         assert "aws-sa-bloom" in (host.text("#grid") or "")
-
-
-@real_browser
-@pytest.mark.parametrize("width", [300, 360, 480, 640])
-def test_both_language_and_theme_fit_a_narrow_panel(tmp_path: Path, width) -> None:
-    """The language control is a second <select> beside the theme's, and the two of them ran
-    47 px off the side of a 300 px panel. Under 480 px the controls may wrap among
-    themselves, each cluster staying whole."""
-    view, previews = _payloads(SIXTEEN_NINE_BOX, ["cover"], declare_size=True)
-    view["open"] = {"file": True, "folder": True}
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-        host.set_width(width)
-        host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "slides"}})
-        assert host.wait("window.viewCount('#stage iframe, #stage img') > 0")
-        host.settle(0.4)
-        assert host.overflow("header") == 0, "the header runs off the side of the panel"
-        assert host.overflow("body") == 0, "the view scrolls sideways"
-        assert host.rect("#lang")[0] > 0, "the language control has no width"

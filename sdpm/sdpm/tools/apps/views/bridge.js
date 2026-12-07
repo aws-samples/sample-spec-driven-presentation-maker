@@ -170,11 +170,22 @@
     hostContextHandlers.push(fn);
   };
 
-  bridge.reportSize = function () {
-    var el = document.documentElement;
-    if (el.scrollHeight === lastHeight) return;
-    lastHeight = el.scrollHeight;
-    bridge.notify("ui/notifications/size-changed", { width: el.scrollWidth, height: el.scrollHeight });
+  // ``force`` sends the size even when the view's own content measures the same as last
+  // time. A host that sized the frame itself — which is what going fullscreen does — is no
+  // longer showing what this view last reported, so staying silent leaves the frame as the
+  // host left it: on the way back from fullscreen that was a tall frame with a blank band
+  // under the content.
+  // What the view asks the frame to be: the height of its own content, measured on the body.
+  // The ROOT element's scrollHeight never reads below the frame's own height, so measuring
+  // there means a view in a frame the host grew keeps reporting that height straight back
+  // and the frame can never shrink again — which is what left a band of nothing under the
+  // content on the way back from fullscreen.
+  bridge.reportSize = function (force) {
+    var height = document.body.scrollHeight;
+    if (!force && height === lastHeight) return;
+    lastHeight = height;
+    bridge.notify("ui/notifications/size-changed",
+      { width: document.documentElement.scrollWidth, height: height });
   };
 
   // Only the host (the parent frame) talks to this view.
@@ -210,7 +221,8 @@
   });
 
   document.addEventListener("DOMContentLoaded", function () {
-    new ResizeObserver(bridge.reportSize).observe(document.body);
+    // Called with the observer's entries, which would read as ``force``: report normally.
+    new ResizeObserver(function () { bridge.reportSize(); }).observe(document.body);
   });
 
   bridge.ready = bridge.request("ui/initialize", {

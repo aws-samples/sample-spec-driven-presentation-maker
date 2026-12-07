@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 
 import pytest
-from mcp_app_host import mounted
+from mcp_app_host import FULLSCREEN_HEIGHT, mounted
 from test_mcp_apps_view_deck_browser import SIXTEEN_NINE_BOX, WIDE_BOX, _answers, _payloads
 
 from sdpm.engine.html.browser import find_browser
@@ -208,6 +208,74 @@ def test_each_tabs_own_bar_stays_inside_a_narrow_panel(tmp_path: Path, width) ->
         host.settle(0.3)
         assert host.overflow("#outline-editor .doc-bar") == 0, "the editor's own row runs off the side"
         assert host.overflow("body") == 0, "the view scrolls sideways"
+
+
+@real_browser
+@pytest.mark.parametrize("tab", ["brief", "outline"])
+def test_a_document_tab_leaves_no_blank_band_after_full_screen(tmp_path: Path, tab) -> None:
+    """Coming back from full screen, the view is as tall as its content again.
+
+    The host sizes the frame itself to go full screen, so on the way back it is not showing
+    what the view last reported. A document tab's own height had not changed — it is capped
+    against the panel's width, not the frame's height — so the view reported no new size and
+    the host kept the tall frame, with a band of nothing under the outline.
+    """
+    view, previews = _specs()
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _on(host, view, tab)
+        host.settle(0.4)
+        inline = host.frame_height()
+        assert host.click("#fullscreen")
+        assert host.wait('window.viewAttr("#app","data-full") === "true"'), "the view did not go full screen"
+        host.settle(0.4)
+        assert host.frame_height() == FULLSCREEN_HEIGHT, "the host did not size the frame itself"
+        assert host.click("#fullscreen")
+        assert host.wait('window.viewAttr("#app","data-full") === "false"')
+        assert host.wait(f"window.frameHeight() <= {inline + 8}"), \
+            f"frame {host.frame_height()} px against {inline} px before full screen"
+        # What the band was: a frame taller than everything in it.
+        host.settle(0.3)
+        band = host.frame_height() - host.content_height()
+        assert band <= 8, f"{band} px of nothing under the {tab}"
+
+
+@real_browser
+def test_language_and_theme_are_one_settings_button(tmp_path: Path) -> None:
+    """Both are settings, not things to reach for while reading a deck: two drop-downs in the
+    header competed with the tabs and ran off the side of a narrow panel. One button opens
+    them, and anywhere else closes it."""
+    view, previews = _specs()
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _on(host, view, "outline")
+        host.settle(0.3)
+        assert host.attr("#settings-panel", "hidden") is not None, "the settings are open to begin with"
+        assert host.rect("#lang") is None or host.rect("#lang")[1] == 0, \
+            "the language control is on screen before the settings are opened"
+        assert host.click("#settings")
+        assert host.wait('window.viewAttr("#settings-panel","hidden") === null')
+        assert host.rect("#lang")[1] > 0 and host.rect("#theme")[1] > 0
+        # The choice still works from in there.
+        assert host.choose("#lang", "ja") == "ja"
+        assert host.wait('window.viewAttr("html","lang") === "ja"')
+        assert host.eval('JSON.stringify(window.viewText("#lang-label"))') == '"言語"'
+        host.press("Escape")
+        assert host.wait('window.viewAttr("#settings-panel","hidden") !== null'), "Escape did not close it"
+
+
+@real_browser
+@pytest.mark.parametrize("width", [300, 360, 480, 640])
+def test_the_header_holds_four_icons_at_any_width(tmp_path: Path, width) -> None:
+    """With the two drop-downs behind one button the row is icons only, so it fits without
+    the controls wrapping among themselves."""
+    view, previews = _specs()
+    view["open"] = {"file": True, "folder": True}
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        host.set_width(width)
+        _on(host, view, "outline")
+        host.settle(0.4)
+        assert host.overflow("header") == 0, "the header runs off the side of the panel"
+        assert host.overflow("body") == 0, "the view scrolls sideways"
+        assert host.rect("#settings")[0] > 0, "the settings button has no width"
 
 
 @real_browser

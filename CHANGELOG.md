@@ -27,9 +27,18 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   word that counts or names something is a function of what it says, because "1 slide" and
   「1 枚」 do not count alike. The chrome's words are set from that one place rather than
   typed into the markup, which is why the views' own attributes carry none.
-  The language control is a second select beside the theme's, and the two of them ran 47 px
-  off the side of a 300 px panel; under 480 px the controls may now wrap among themselves,
-  each group staying whole.
+  Language and colour theme are settings rather than things to reach for while reading a
+  deck, so both sit behind one button at the end of the header: two drop-downs in the row
+  competed with the tabs for attention and ran 47 px off the side of a 300 px panel. The row
+  is icons only now and fits at every width.
+- **A view asks for the height of its own content, so the frame shrinks again.** The size a
+  view reported was measured on the root element, whose height never reads below the frame's
+  own — so once a host had grown the frame, the view kept reporting that height straight back
+  and the frame never shrank. Coming out of full screen on the Brief or Outline tab left a
+  band of nothing under the document. The height is measured on the body now, and a view
+  reports it again whenever the host changes the display mode, because the host sized the
+  frame itself and is no longer showing what the view last said. In full screen the document
+  tabs take the same room as the slide.
 - **The deck viewer reads and edits its Brief and Outline as documents, and no tab is taller
   than the slide.** `specs/brief.md` is markdown, and the Brief tab was the file's own
   characters in a monospace block: 102 lines of one real brief with every heading, bullet and
