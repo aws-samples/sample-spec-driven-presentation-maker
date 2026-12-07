@@ -322,6 +322,19 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   now 130 px, from y 470 to the subtitle at y 600, with line height 1.07; the subtitle box is
   77 px. Tokens, positions and the rendered cover are unchanged apart from the title sitting
   about 2 px higher.
+- **A Local PPTX deck's output, previews and live preview follow the newest slides**
+  (Local mode). When two composers rebuilt one deck at once, the slower, older build could
+  write `output.pptx`, a slide's `preview/<slug>.png` or its `compose/` payload last, so they
+  missed a slide another composer had just saved. A download during a rebuild could get a
+  half-written `output.pptx`. Each build now takes a per-deck build number before it reads the
+  deck, builds into a private folder under `_work/`, and moves its files into place only when
+  no newer build has published them. `output.pptx` is replaced whole, so a reader gets the
+  old file or the new one. The layout check measures the build's own file, a stale
+  `output.notes.md` that another build already removed is no longer an error, and a compose
+  payload's `sourceHash` describes the slide version it draws. `generate_pptx` publishes the
+  same way. On Windows, a build whose `output.pptx` is open in another app reports
+  `pptx_error`, as before. Applies to the local MCP server and the Local Web UI: update the
+  checkout (`sdpm update`).
 - **An HTML deck keeps the style's ground on the cover and chapter slides.** On a template
   whose title and section layouts lay a full-slide picture over the ground (aws-brand-dark),
   the HTML composer could put the cover and dividers on those layouts, and the template's
