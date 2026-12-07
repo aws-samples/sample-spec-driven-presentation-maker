@@ -327,6 +327,11 @@ def _lint_chart(si: int, ei: int, elem: dict) -> list[dict]:
         if cats:
             n_cats = len(cats)
             for i, s in enumerate(series):
+                if not isinstance(s, dict):
+                    results.append(_diag(
+                        si, ei, "chart-series-not-object",
+                        f"series[{i}] must be an object with 'values', got {type(s).__name__}."))
+                    continue
                 vals = s.get("values", [])
                 if len(vals) != n_cats:
                     results.append(_diag(
