@@ -30,7 +30,8 @@ class TokenHolder:
         self._lock = threading.Lock()
         self._token = ""
         self._version = 0
-        # When a request was refused (401) with no newer token to retry with.
+        # When a request was refused (401) with no newer token to retry with; a turn then
+        # ends with the auth error code (session_runtime.py). A newer token clears it.
         self.unauthorized_at: float | None = None
         self.set(token)
 

@@ -21,7 +21,7 @@ Customization:
 """
 
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Set
+from typing import Any, Dict, Iterable, Optional, Set
 
 from shared.schema import (
     deck_pk,
@@ -157,3 +157,24 @@ def authorize(
         )
 
     return AccessDecision(allowed=True, role=role, deck=deck)
+
+
+def readable_deck_ids(user_id: str, deck_ids: Iterable[str], table: Any) -> Set[str]:
+    """Return the deck ids among ``deck_ids`` the user may read now.
+
+    Slide search filters on vector metadata (author, visibility) copied at KB sync
+    time. Making a deck private or deleting it does not rewrite those vectors, so
+    search results are checked here against DynamoDB, the source of truth.
+
+    Args:
+        user_id: User identifier (JWT sub).
+        deck_ids: Deck ids found in search results (duplicates and "" allowed).
+        table: boto3 DynamoDB Table resource.
+
+    Returns:
+        The subset the user may "read".
+    """
+    return {
+        d for d in set(deck_ids)
+        if d and authorize(user_id=user_id, deck_id=d, action="read", table=table).allowed
+    }

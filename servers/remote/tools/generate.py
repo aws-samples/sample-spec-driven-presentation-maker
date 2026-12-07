@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 from shared.artifact_keys import no_notes_pptx_key
-from storage import Storage
+from storage import StaleBuildError, Storage
 
 logger = logging.getLogger("sdpm.generate")
 
@@ -360,6 +360,8 @@ def generate_pptx(
     from sdpm.api import generate as api_generate
 
     _t0 = time.monotonic()
+    # Before the snapshot: a build with a higher rev saw everything committed before it.
+    rev = storage.next_build_rev(deck_id, user_id)
     tmpdir, slides, build_kwargs = _prepare_workspace(deck_id, user_id, storage)
     _t_prepare = time.monotonic() - _t0
     try:
@@ -394,16 +396,23 @@ def generate_pptx(
         # notesS3Key follows the build: set with "markdown", cleared with "pptx", so a
         # deck rebuilt with "pptx" does not keep pointing at old notes.
         updates["notesS3Key"] = notes_key
-        old = storage.update_deck(deck_id=deck_id, user_id=user_id, updates=updates)
-        # Delete the superseded artifacts (best effort) — every refresh
-        # uploads a new UUID key and only the newest is referenced. The copy without
-        # speaker notes (made on the first such download) goes with its build.
-        old_pptx = (old or {}).get("pptxS3Key")
-        superseded = [
-            (old_pptx, pptx_key),
-            ((old or {}).get("notesS3Key"), notes_key),
-            (no_notes_pptx_key(old_pptx), no_notes_pptx_key(pptx_key)),
-        ]
+        try:
+            old = storage.update_deck(
+                deck_id=deck_id, user_id=user_id, updates=updates, rev_attr="pptxRev", rev=rev,
+            )
+            # Delete the superseded artifacts (best effort) — every refresh
+            # uploads a new UUID key and only the newest is referenced. The copy without
+            # speaker notes (made on the first such download) goes with its build.
+            old_pptx = (old or {}).get("pptxS3Key")
+            superseded = [
+                (old_pptx, pptx_key),
+                ((old or {}).get("notesS3Key"), notes_key),
+                (no_notes_pptx_key(old_pptx), no_notes_pptx_key(pptx_key)),
+            ]
+        except StaleBuildError:
+            # A build of a newer snapshot is recorded already; this one is not referenced.
+            superseded = [(pptx_key, None), (notes_key, None)]
+            notes_key = None
         for old_key, new_key in superseded:
             if old_key and old_key != new_key:
                 try:
@@ -418,7 +427,7 @@ def generate_pptx(
             deck_id, _t_prepare, time.monotonic() - _t0 - _t_prepare,
         )
         from server_utils import schedule_webp_background
-        schedule_webp_background(deck_id, out, tmpdir, storage, slugs, user_id=user_id)
+        schedule_webp_background(deck_id, out, tmpdir, storage, slugs, user_id=user_id, rev=rev)
     except Exception:
         shutil.rmtree(tmpdir, ignore_errors=True)
         raise

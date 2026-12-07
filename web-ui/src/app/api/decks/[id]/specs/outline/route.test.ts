@@ -1,12 +1,15 @@
 // @vitest-environment node
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
-/** Outline PUT: writes inside the deck, never through a symlink that leads out of it. */
+/**
+ * Outline PUT: writes inside the deck, never through a symlink that leads out of it, and
+ * replaces the file whole, so a run_python build reading it never sees half an outline.
+ */
 
 import fs from "fs"
 import os from "os"
 import path from "path"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 type Route = typeof import("./route")
 
@@ -58,5 +61,26 @@ describe("PUT outline", () => {
   it("does not follow an outline.md symlink out of the deck", async () => {
     expect((await put("linkfile")).status).toBe(400)
     expect(fs.readFileSync(path.join(outside, "keep.md"), "utf-8")).toBe("keep")
+  })
+
+  it("a reader during the save sees the old outline, never half of the new one", async () => {
+    const file = path.join(root, "ok", "specs", "outline.md")
+    fs.writeFileSync(file, "- [a] A\n- [b] B\n")
+    const realWrite = fs.writeFileSync
+    const seen: string[] = []
+    // Write half, let a reader look at outline.md, then write the whole text.
+    const spy = vi.spyOn(fs, "writeFileSync").mockImplementation(((target: fs.PathOrFileDescriptor, data: string, opts?: fs.WriteFileOptions) => {
+      realWrite(target, data.slice(0, data.length / 2), opts)
+      seen.push(fs.readFileSync(file, "utf-8"))
+      realWrite(target, data, opts)
+    }) as typeof fs.writeFileSync)
+    try {
+      expect((await put("ok")).status).toBe(200)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(seen).toEqual(["- [a] A\n- [b] B\n"])
+    expect(fs.readFileSync(file, "utf-8")).toBe("# new")
+    expect(fs.readdirSync(path.dirname(file))).toEqual(["outline.md"])
   })
 })

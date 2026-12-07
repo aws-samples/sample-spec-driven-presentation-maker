@@ -261,8 +261,8 @@ slide overview. To get a PDF, open `output.html?print-pdf` and print from the br
   and placeholders still convert. Templates without decorations, such as the bundled ones,
   need neither.
 - If Chrome or Edge is installed, each `run_python` that changes slides opens them in a
-  headless browser. Layout problems (overlap, overflow, content outside its region or over
-  template decorations) and JavaScript errors come back as warnings, and each checked slide
+  headless browser. Layout problems (overlap, overflow, content over template decorations or
+  past the slide edge) and JavaScript errors come back as warnings, and each checked slide
   gets a PNG preview (`<deck>/preview/png/<slug>.png`, returned as `preview_files`).
   Without a browser, the check is skipped with a one-line warning. `SDPM_BROWSER` picks the
   browser executable (`none` turns the check off). The local server also writes a static

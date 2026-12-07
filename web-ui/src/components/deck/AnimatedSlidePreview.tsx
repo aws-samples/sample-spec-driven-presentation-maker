@@ -15,7 +15,6 @@ import { acquire } from "./animationScheduler"
 import {
   startAgentAnimation,
   type AgentAnimationComponent as ComposeComponent,
-  type AgentAnimationRegion as ComposeRegion,
   type AgentAnimationScene as Scene,
   type AgentAnimationSession,
 } from "./agentAnimation"
@@ -41,7 +40,6 @@ interface ComposeData {
   bgFill: string
   bgSvg: string | null
   components: ComposeComponent[]
-  regions?: ComposeRegion[]
 }
 
 interface DefsData {
@@ -83,10 +81,6 @@ interface AnimatedSlidePreviewProps {
   defsMounted?: boolean
 }
 
-function regionKey(region: ComposeRegion) {
-  return `${region.name}|${region.x},${region.y},${region.w},${region.h}`
-}
-
 function hashIdentity(value: string) {
   let hash = 0x811c9dc5
   for (let index = 0; index < value.length; index++) {
@@ -106,39 +100,6 @@ function composeComponentKey(component: ComposeComponent) {
   return `hash:${hashIdentity(`${component.class}|${bbox}|${component.text}`)}`
 }
 
-/**
- * A component counts as body content when it carries text or an image (or is a
- * table / graphic object). Bare shapes and connectors are decoration — an
- * accent bar or card background must not mark a region as filled.
- */
-function isContentComponent(comp: ComposeComponent) {
-  if (comp.text) return true
-  if (/<image[\s>]/i.test(comp.svg)) return true
-  return /Table|Graphic|OLE2|Media/i.test(comp.class)
-}
-
-/**
- * A component fills a region when it sits mostly inside it (>= 50% of its own
- * area) or covers most of it (>= 50% of the region's area). Any-overlap was
- * too eager: LibreOffice bounding boxes include text-frame padding, so a title
- * frame or a bar touching the region's edge used to hide it.
- */
-function fillsRegion(
-  bbox: ComposeComponent["bbox"],
-  region: ComposeRegion,
-  scale: number,
-) {
-  if (!bbox || bbox.w <= 0 || bbox.h <= 0) return false
-  const rx = region.x * scale, ry = region.y * scale
-  const rw = region.w * scale, rh = region.h * scale
-  if (rw <= 0 || rh <= 0) return false
-  const ix = Math.max(0, Math.min(bbox.x + bbox.w, rx + rw) - Math.max(bbox.x, rx))
-  const iy = Math.max(0, Math.min(bbox.y + bbox.h, ry + rh) - Math.max(bbox.y, ry))
-  const inter = ix * iy
-  if (inter <= 0) return false
-  return inter >= 0.5 * bbox.w * bbox.h || inter >= 0.5 * rw * rh
-}
-
 export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation, knownUrl, onAnimate, onComplete, onAspectRatio, fallback, defsMounted }: AnimatedSlidePreviewProps) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -152,7 +113,6 @@ export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation,
   const animationSessionRef = useRef<AgentAnimationSession | null>(null)
   const releaseRef = useRef<(() => void) | null>(null)
   const lastComposeUrlRef = useRef("")
-  const previousRegionsRef = useRef<ComposeRegion[]>([])
   const animatingRef = useRef(false)
   const [errorKind, setErrorKind] = useState<"retryable" | "permanent" | null>(null)
   const [showError, setShowError] = useState(false)
@@ -168,7 +128,7 @@ export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation,
     releaseRef.current?.()
     releaseRef.current = null
     const parent = containerRef.current?.parentElement
-    parent?.querySelectorAll(".asp-overlay, .asp-region-overlay").forEach(el => el.remove())
+    parent?.querySelectorAll(".asp-overlay").forEach(el => el.remove())
   }, [])
 
   useEffect(() => () => cleanup(), [cleanup])
@@ -224,10 +184,9 @@ export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation,
     const animateScene = (
       scene: Scene,
       componentTargets: Set<string>,
-      regionTargets: Set<number>,
     ) => {
       let session: AgentAnimationSession | null = null
-      session = startAgentAnimation(scene, componentTargets, regionTargets, STAGGER_MS, () => {
+      session = startAgentAnimation(scene, componentTargets, STAGGER_MS, () => {
         if (animationSessionRef.current !== session) return
         animationSessionRef.current = null
         animatingRef.current = false
@@ -349,17 +308,8 @@ export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation,
             })
           }
 
-          const regions = data.regions ?? []
-          const previousRegionKeys = new Set(previousRegionsRef.current.map(regionKey))
-          const regionAnimTargets = new Set<number>()
-          if (!skipAgentAnimation) {
-            regions.forEach((region, i) => {
-              if (!previousRegionKeys.has(regionKey(region))) regionAnimTargets.add(i)
-            })
-          }
-          previousRegionsRef.current = regions.map(region => ({ ...region }))
 
-          let hasAnimationTargets = animTargets.size > 0 || regionAnimTargets.size > 0
+          let hasAnimationTargets = animTargets.size > 0
           if (hasAnimationTargets) {
             animatingRef.current = true
             const release = await acquire(lifecycleController.signal)
@@ -380,7 +330,6 @@ export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation,
               release()
               animatingRef.current = false
               animTargets.clear()
-              regionAnimTargets.clear()
               hasAnimationTargets = false
             } else {
               releaseRef.current = release
@@ -394,7 +343,6 @@ export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation,
             setAspectRatio(`${vb[2]}/${vb[3]}`)
             onAspectRatio?.(vb[2] / vb[3])
           }
-          const regionScale = vb[2] / 1920
           container.innerHTML = ""
 
           const svgEl = document.createElementNS("http://www.w3.org/2000/svg", "svg")
@@ -434,74 +382,18 @@ export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation,
             svgEl.appendChild(g)
           })
 
-          // Layout regions sit above slide components; labels stay HTML-sized.
-          const regionOverlay = document.createElement("div")
-          regionOverlay.className = "asp-region-overlay absolute inset-0 pointer-events-none"
-          const regionEntries = regions.map((region, i) => {
-            const g = document.createElementNS("http://www.w3.org/2000/svg", "g")
-            g.setAttribute("class", "asp-region")
-            g.dataset.regionName = region.name
-
-            const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect")
-            rect.setAttribute("class", "asp-region-rect")
-            rect.setAttribute("x", String(region.x * regionScale))
-            rect.setAttribute("y", String(region.y * regionScale))
-            rect.setAttribute("width", String(region.w * regionScale))
-            rect.setAttribute("height", String(region.h * regionScale))
-            rect.setAttribute("rx", String(6 * regionScale))
-            rect.setAttribute("vector-effect", "non-scaling-stroke")
-            g.appendChild(rect)
-            svgEl.appendChild(g)
-
-            const label = document.createElement("div")
-            label.className = "asp-region-label"
-            label.dataset.regionName = region.name
-            label.textContent = region.name
-            label.style.left = `${(region.x * regionScale / vb[2]) * 100}%`
-            label.style.top = `${(region.y * regionScale / vb[3]) * 100}%`
-            // Clamp to the region so long names never spill into neighbours; skip the
-            // label entirely when the region is too small to hold one line.
-            label.style.maxWidth = `calc(${(region.w * regionScale / vb[2]) * 100}% - 12px)`
-            if (region.w < 120 || region.h < 40) label.classList.add("asp-region-label-hidden")
-            regionOverlay.appendChild(label)
-
-            if (!regionAnimTargets.has(i)) {
-              g.classList.add("asp-region-on", "asp-region-drawn")
-              label.classList.add("asp-region-on")
-            }
-            return { g, label, region }
-          })
 
           container.appendChild(svgEl)
-          if (regions.length > 0) container.parentElement?.appendChild(regionOverlay)
-          const markFilledRegions = (comp: ComposeComponent) => {
-            if (!isContentComponent(comp)) return
-            regionEntries.forEach(({ g, label, region }) => {
-              if (fillsRegion(comp.bbox, region, regionScale)) {
-                g.classList.add("asp-region-filled")
-                label.classList.add("asp-region-filled")
-              }
-            })
-          }
-          // Fill state derives from the whole component set: content that was
-          // already there (unchanged) fills its region right away; changed
-          // components fill theirs as they land below, and a final pass at the
-          // end catches anything the timing missed.
-          const markFilledByAll = () => data.components.forEach(markFilledRegions)
-          componentEntries.forEach(({ component, key }) => {
-            if (!animTargets.has(key)) markFilledRegions(component)
-          })
-          const scene: Scene = { container, svgEl, vb, regionScale, componentEntries, regionEntries, markFilledRegions, markFilledByAll }
+          const scene: Scene = { container, svgEl, vb, componentEntries }
           sceneRef.current = { url: requestedUrl, scene }
 
           if (!hasAnimationTargets) {
-            markFilledByAll()
             animatingRef.current = false
             onComplete?.()
             return
           }
 
-          animateScene(scene, animTargets, regionAnimTargets)
+          animateScene(scene, animTargets)
         } catch {
           animatingRef.current = false
           releaseRef.current?.()

@@ -19,7 +19,7 @@ const { sendMessage, createReview, streamState } = vi.hoisted(() => ({
 
 vi.mock("@/lib/mode", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/mode")>()), IS_LOCAL: true }))
 vi.mock("@/hooks/useAuth", () => {
-  const auth = { isAuthenticated: true, user: { id_token: "tok", access_token: "at", profile: { sub: "u1" } } }
+  const auth = { isAuthenticated: true, user: { id_token: "tok", access_token: "at", profile: { sub: "u1" } }, accessTokenForRun: () => "at" }
   return { useAuth: () => auth }
 })
 vi.mock("@/hooks/UseMobile", () => ({ useIsMobile: () => false }))

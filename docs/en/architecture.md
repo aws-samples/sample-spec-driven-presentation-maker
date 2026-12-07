@@ -224,7 +224,7 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
   and the deck page shows a warning next to Present / Download, on public decks too.
 - After each build that changes slides, the browser check (`sdpm.engine.html.browser_check`)
   opens `output.html` in a browser over the DevTools protocol, shows each changed slide with
-  every fragment and finished animations, measures placeholders, regions and blocks (layout
+  every fragment and finished animations, measures placeholders and blocks (layout
   rules in `layout_judge.py`), collects JS errors and captures a 1280 px PNG. The browser
   comes from a seam in the core, `sdpm.engine.html.browser`: `SDPM_BROWSER=none` turns it
   off, then a source registered by an adapter, then `SDPM_BROWSER=<path>`, then an
@@ -305,7 +305,7 @@ A reference implementation of a full-stack application.
 - **API** — Lambda-backed REST API (deck CRUD, file upload, chat history)
 - **Auth** — Amazon Cognito User Pool with hosted UI
 
-The agent fetches its role documents through the entry tools (`start_presentation`, `start_composing`, `start_style`) and places them in its system prompt, so the MCP server stays the single source of truth for workflow text. The agent itself has no `start_*` tools. Its `compose_slides` tool runs `check_specs` and then dispatches one composer agent per group it is given, up to 10 at a time. The agent calls it twice: once for the layout pass over all slides, then once for the content groups, which run in parallel.
+The agent fetches its role documents through the entry tools (`start_presentation`, `start_composing`, `start_style`) and places them in its system prompt, so the MCP server stays the single source of truth for workflow text. The agent itself has no `start_*` tools. Its `compose_slides` tool runs `check_specs` and then dispatches one composer agent per group it is given, up to 10 at a time. The agent calls it twice: once for the recurring elements pass over all slides, then once for the content groups, which run in parallel.
 
 The agent runs every session on a session runtime (`agent/session_runtime.py`) behind two entries: `/ws`, the Web UI's WebSocket (`prompt`, `steer`, `cancel`, `resume`, `prepare`, `ping`), and `/invocations`, HTTP streaming for Local and external clients. A session keeps its MCP clients, Agent and Memory session manager across turns, with the JWT swapped per turn. While a turn runs the session is working: it holds HealthyBusy on `/ping`, a message sent then is a steer that reaches the running turn and is stored in Memory where it arrived, and every event is numbered so a client that reconnects gets what it missed. Only the stop button, a 60-minute watchdog and SIGTERM stop a turn; a disconnect does not. `compose_slides` runs as a background task of the orchestrator: the call returns at once, the session stays working while the composers write, and the report reaches the orchestrator in a turn the session starts for it when none runs.
 
@@ -326,7 +326,7 @@ The agent runs every session on a session runtime (`agent/session_runtime.py`) b
 4. Applies a template and a style (`apply_style`, writes `specs/art-direction.html` and `deck.json`)
 5. Writes the outline (`specs/outline.md`)
 6. Validates the specs (`check_specs`)
-7. Composes the slides (`compose_slides`): a layout pass over all slides, then content groups in parallel
+7. Composes the slides (`compose_slides`): a recurring elements pass over all slides, then content groups in parallel
 8. Reviews the previews (`get_preview`) and dispatches a composer for any slide to change
 9. Finalizes the deck (`generate_pptx`), saved to S3 with previews
 

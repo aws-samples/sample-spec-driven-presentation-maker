@@ -40,3 +40,30 @@ def test_loop_guard_stops_three_no_progress_retries() -> None:
     guard.after_tool(third)
     assert guard.cancelled
     assert third.agent.cancelled
+
+
+def _preview(image: bytes):
+    return SimpleNamespace(
+        tool_use={"name": "get_preview", "input": {"deck_id": "d", "slugs": ["cover"]}},
+        result={"status": "success", "content": [{"text": "cover"},
+                                                  {"image": {"format": "webp", "source": {"bytes": image}}}]},
+        agent=_Agent(),
+    )
+
+
+def test_loop_guard_lets_the_same_call_with_a_new_result_through() -> None:
+    guard = LoopGuard(max_tool_calls=20, fingerprint_repeat_limit=3)
+    for image in (b"before", b"after-edit", b"after-second-edit"):
+        guard.after_tool(_preview(image))
+    assert not guard.cancelled
+
+
+def test_loop_guard_stops_the_same_call_with_the_same_result_at_the_limit() -> None:
+    guard = LoopGuard(max_tool_calls=20, fingerprint_repeat_limit=3)
+    guard.after_tool(_preview(b"same"))
+    guard.after_tool(_preview(b"same"))
+    assert not guard.cancelled
+    third = _preview(b"same")
+    guard.after_tool(third)
+    assert guard.cancelled and third.agent.cancelled
+    assert guard.cancel_reason.endswith("repeated 3x")
