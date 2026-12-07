@@ -24,23 +24,11 @@ export interface AgentAnimationComponent {
   changed: boolean
 }
 
-export interface AgentAnimationRegion {
-  name: string
-  x: number
-  y: number
-  w: number
-  h: number
-}
-
 export interface AgentAnimationScene {
   container: HTMLDivElement
   svgEl: SVGSVGElement
   vb: number[]
-  regionScale: number
   componentEntries: { component: AgentAnimationComponent; index: number; key: string }[]
-  regionEntries: { g: SVGGElement; label: HTMLDivElement; region: AgentAnimationRegion }[]
-  markFilledRegions: (component: AgentAnimationComponent) => void
-  markFilledByAll: () => void
 }
 
 export interface AgentAnimationSession {
@@ -79,11 +67,10 @@ function assignAgent(component: AgentAnimationComponent, agents: ResolvedAgent[]
 export function startAgentAnimation(
   scene: AgentAnimationScene,
   componentTargets: Set<string>,
-  regionTargets: Set<number>,
   stagger: number,
   onComplete: () => void,
 ): AgentAnimationSession {
-  const { container, svgEl, vb, regionScale, componentEntries, regionEntries, markFilledRegions, markFilledByAll } = scene
+  const { container, svgEl, vb, componentEntries } = scene
   const resolvedAgents = resolveAgents()
   const timers = new Set<ReturnType<typeof setTimeout>>()
   const typewriterCancels = new Set<() => void>()
@@ -122,31 +109,6 @@ export function startAgentAnimation(
     return cursor
   }
 
-  let regionStaggerIndex = 0
-  regionEntries.forEach(({ g, label, region }, index) => {
-    if (!regionTargets.has(index)) return
-    const staggerIndex = regionStaggerIndex++
-    const startLeft = (region.x * regionScale / vb[2]) * 100
-    const startTop = (region.y * regionScale / vb[3]) * 100
-    const endLeft = ((region.x + region.w) * regionScale / vb[2]) * 100
-    const endTop = ((region.y + region.h) * regionScale / vb[3]) * 100
-    schedule(() => {
-      const cursor = createCursor(resolvedAgents[0], startLeft, startTop)
-      schedule(() => {
-        g.classList.add("asp-region-on", "asp-region-drawn")
-        label.classList.add("asp-region-on")
-        moveCursor(cursor, endLeft, endTop)
-        schedule(() => {
-          cursor.style.transition = "opacity 0.4s ease-out"
-          cursor.style.opacity = "0"
-        }, 500)
-      }, 250)
-    }, staggerIndex * stagger)
-  })
-
-  const regionPhaseMs = regionStaggerIndex > 0
-    ? regionStaggerIndex * stagger + WIREFRAME_LEAD_MS
-    : 0
   let componentStaggerIndex = 0
   componentEntries.forEach(({ component, index, key }) => {
     if (!componentTargets.has(key) || !component.bbox) return
@@ -187,7 +149,6 @@ export function startAgentAnimation(
             })
             typewriterCancels.add(typewrite(group))
           }
-          markFilledRegions(component)
           schedule(() => {
             wireframe.style.transition = "opacity 0.4s ease-out"
             wireframe.style.opacity = "0"
@@ -196,12 +157,11 @@ export function startAgentAnimation(
           }, 500)
         }, WIREFRAME_LEAD_MS - 50)
       }, 250)
-    }, regionPhaseMs + staggerIndex * stagger)
+    }, staggerIndex * stagger)
   })
 
-  const totalTime = regionPhaseMs + componentStaggerIndex * stagger + WIREFRAME_LEAD_MS + 1000
+  const totalTime = componentStaggerIndex * stagger + WIREFRAME_LEAD_MS + 1000
   schedule(() => {
-    markFilledByAll()
     overlayContainer.remove()
     onComplete()
   }, totalTime)

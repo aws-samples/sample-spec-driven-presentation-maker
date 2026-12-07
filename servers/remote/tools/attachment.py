@@ -547,11 +547,15 @@ def _gc_manifestless_bundles(storage: Storage, deck_id: str) -> None:
             groups.setdefault(import_key, []).append(item)
 
     cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
-    for entries in groups.values():
+    for import_key, entries in groups.items():
         if time.monotonic() - started >= 1.0:
             break
         if any(str(entry.get("Key", "")).endswith("/manifest.json") for entry in entries):
             continue
         modified = [entry.get("LastModified") for entry in entries if isinstance(entry.get("LastModified"), datetime)]
-        if modified and max(modified) < cutoff:
-            storage.delete_object_keys([str(entry["Key"]) for entry in entries])
+        if not modified or max(modified) >= cutoff:
+            continue
+        # The bounded page can end inside a bundle before its manifest.json; check the bundle's own key.
+        if storage.list_object_metadata(f"{root}{import_key}/manifest.json", max_objects=1):
+            continue
+        storage.delete_object_keys([str(entry["Key"]) for entry in entries])

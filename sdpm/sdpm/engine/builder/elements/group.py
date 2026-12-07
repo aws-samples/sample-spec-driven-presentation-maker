@@ -5,7 +5,7 @@ import sys
 
 from sdpm.engine.accessibility import write_element_metadata
 from sdpm.engine.builder.constants import ARCH_GROUP_DEFS
-from sdpm.engine.schema.regions import is_comment_element
+from sdpm.engine.schema.comments import is_comment_element
 from sdpm.utils import xml_safe
 from sdpm.utils.image import resolve_image_path
 

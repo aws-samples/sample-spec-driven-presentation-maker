@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""Adapter integration tests for live-preview regions in compose output."""
+"""Adapter integration tests for the live-preview compose output."""
 
 import json
 import shutil
@@ -18,7 +18,7 @@ import sandbox_tools  # noqa: E402
 import sdpm.engine.preview.compose as compose  # noqa: E402
 
 
-def test_local_compose_output_includes_regions(tmp_path: Path, monkeypatch):
+def test_local_compose_output_leaves_old_regions_out(tmp_path: Path, monkeypatch):
     (tmp_path / "slides").mkdir()
     (tmp_path / "specs").mkdir()
     (tmp_path / "includes").mkdir()
@@ -88,9 +88,7 @@ def test_local_compose_output_includes_regions(tmp_path: Path, monkeypatch):
     assert result["compose"] == "1 slides composed"
     assert len(compose_files) == 1
     payload = json.loads(compose_files[0].read_text(encoding="utf-8"))
-    assert payload["regions"] == [
-        {"name": "body", "x": 100, "y": 120, "w": 900, "h": 700},
-    ]
+    assert "regions" not in payload
 
 
 def _detected_render_rig(tmp_path: Path, monkeypatch, slides: dict[str, dict]) -> list[set]:

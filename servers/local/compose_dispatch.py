@@ -18,6 +18,7 @@ from typing_extensions import TypedDict
 
 from sdpm import tools
 from sdpm.api import _get_output_base_dir
+from shared.compose_groups import repeated_slug_error
 
 DECK_DESCRIPTION = "Deck directory path."
 SLIDE_GROUPS_DESCRIPTION = "Groups of slides to compose in parallel. Each group becomes one composer agent."
@@ -28,7 +29,7 @@ SLUGS_DESCRIPTION = (
 # Cloud's agent/modes/composer.py inputSchema text, verbatim
 INSTRUCTION_DESCRIPTION = (
     "Instruction for the composer. Keep minimal:\n"
-    "  • Layout pass (first call, one group, all slugs): 'Layout pass.'\n"
+    "  • Recurring elements pass (first call, one group, all slugs): 'Recurring elements pass.'\n"
     "  • Content: 'Compose these slides following specs/'\n"
     "  • User requests: pass through the user's words as-is\n"
     "  • Review fixes: describe the problem, not the solution "
@@ -64,7 +65,6 @@ def _error(errors: list[str], warnings: list[str] | None = None) -> dict:
 def _group_error(slide_groups: list[SlideGroup]) -> str | None:
     if not 1 <= len(slide_groups) <= MAX_GROUPS:
         return f"slide_groups must be a list of 1 to {MAX_GROUPS} groups"
-    owner: dict[str, int] = {}
     for n, group in enumerate(slide_groups, 1):
         slugs = group["slugs"]
         if not 1 <= len(slugs) <= MAX_SLUGS:
@@ -72,12 +72,9 @@ def _group_error(slide_groups: list[SlideGroup]) -> str | None:
         for slug in slugs:
             if not _SLUG.fullmatch(slug):
                 return f"slug {slug!r} must match ^[A-Za-z0-9_-]{{1,128}}$"
-            m = owner.setdefault(slug, n)
-            if m != n:
-                return f"slug {slug!r} is in groups {m} and {n}"
         if not 1 <= len(group["instruction"]) <= MAX_TEXT:
             return f"group {n} instruction must be 1 to {MAX_TEXT} characters"
-    return None
+    return repeated_slug_error(slide_groups)
 
 
 def _deck_dir(deck_id: str) -> Path | None:
@@ -97,8 +94,8 @@ def compose_slides(
 ) -> dict:
     """Dispatch composer agents for the groups given — one independent composer per group, writing
     each slide's file (slides/<slug>.json, or .html in an HTML deck). Runs only what you pass: the
-    layout pass and the content pass are separate calls. Up to 4 groups run concurrently. Use this
-    once outline.md is finalized.
+    recurring elements pass and the content pass are separate calls. Up to 4 groups run
+    concurrently. Use this once outline.md is finalized.
 
     It runs in the background: the call returns at once, and its report is delivered to you
     automatically when the composers finish. Until the report arrives the composers are still
@@ -113,7 +110,7 @@ def compose_slides(
     composer makes those decisions.
 
     This is this environment's way to dispatch the composers of the Delegation section: each pass
-    is one call (layout: one group, all slugs, instruction 'Layout pass.'; content: several
+    is one call (recurring elements: one group, all slugs, instruction 'Recurring elements pass.'; content: several
     groups; a change to one slide: one group with that slug). The report arrives later on its
     own, in a message as `<compose_result task=… status=…>` with a JSON report inside: `status`
     (completed / partial / failed / cancelled), `generated_slides`, `failed_groups` (each with
