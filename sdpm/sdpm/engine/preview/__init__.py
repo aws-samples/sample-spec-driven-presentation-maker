@@ -53,10 +53,13 @@ def check_layout_imbalance_data(pptx_path, slide_defs=None):
         for shape in slide.shapes:
             if shape.is_placeholder:
                 continue
-            x = int(shape.left / emu)
-            y = int(shape.top / emu)
+            left, top, width, height = shape.left, shape.top, shape.width, shape.height
+            if None in (left, top, width, height):
+                continue
+            x = int(left / emu)
+            y = int(top / emu)
             min_x, min_y = min(min_x, x), min(min_y, y)
-            max_x, max_y = max(max_x, x + int(shape.width / emu)), max(max_y, y + int(shape.height / emu))
+            max_x, max_y = max(max_x, x + int(width / emu)), max(max_y, y + int(height / emu))
             has_elem = True
         if not has_elem:
             continue
@@ -71,5 +74,3 @@ def check_layout_imbalance_data(pptx_path, slide_defs=None):
                 "direction": "bottom-heavy" if dy > 0 else "top-heavy",
             })
     return alerts
-
-
