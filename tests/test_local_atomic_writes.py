@@ -100,7 +100,7 @@ def _run_runner(deck: Path, code: str, monkeypatch):
     monkeypatch.chdir(deck)
     monkeypatch.setattr(sys, "argv", ["runner", str(deck)])
     monkeypatch.setattr(sys, "stdin", io.StringIO(code))
-    exec(sandbox.make_runner(str(deck)), {"__name__": "__main__"})
+    exec(sandbox.make_runner(str(deck)), {"__name__": "__main__"})  # nosec B102 - the repository's own runner template, run in-process so the probe sees its writes
 
 
 @pytest.mark.parametrize(
