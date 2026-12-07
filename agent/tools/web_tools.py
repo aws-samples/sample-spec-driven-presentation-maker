@@ -7,6 +7,7 @@ http(s) addresses only, every redirect hop checked again, and the connection pin
 the IP that passed the check (so a DNS answer cannot change between check and connect).
 """
 
+import io
 from urllib.parse import urldefrag
 
 import charset_normalizer
@@ -16,11 +17,43 @@ from sdpm.tools.attachment.fetcher import fetch_url
 from strands import tool
 
 _IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif", "image/webp": "webp"}
+#: The long edge an image reaches the model at. Claude reads a larger image at this size
+#: anyway, and Bedrock refuses one over 8000 px on a side, so a larger image is scaled
+#: down here: the model sees the same thing, and a poster-sized figure no longer fails.
+MAX_IMAGE_EDGE = 1568
 _USER_AGENT = "Mozilla/5.0 (compatible; sdpm-agent/1.0)"
 
 
 def _error(text: str) -> dict:
     return {"status": "error", "content": [{"text": text}]}
+
+
+def _fit_image(data: bytes, fmt: str) -> tuple[bytes, str, str]:
+    """Scale an image down to MAX_IMAGE_EDGE on its long edge.
+
+    Returns the bytes and format to send and a note on the size for the tool result. An
+    image within the limit, or one Pillow cannot read, is passed through unchanged.
+    """
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            width, height = img.size
+            if max(width, height) <= MAX_IMAGE_EDGE:
+                return data, fmt, f"{width}x{height}"
+            img.seek(0)  # an animated GIF or WebP: its first frame
+            scaled = img.copy()
+    except Exception:  # noqa: BLE001 — an unreadable image is the model's to judge
+        return data, fmt, "size unknown"
+    scaled.thumbnail((MAX_IMAGE_EDGE, MAX_IMAGE_EDGE), Image.LANCZOS)
+    out = io.BytesIO()
+    if fmt == "jpeg":
+        scaled.convert("RGB").save(out, format="JPEG", quality=90)
+    else:
+        fmt = "png"
+        scaled.save(out, format="PNG")
+    note = f"{width}x{height}, shown scaled to {scaled.width}x{scaled.height}"
+    return out.getvalue(), fmt, note
 
 
 def _decode_html(data: bytes, charset: str | None) -> str:
@@ -84,11 +117,12 @@ def web_fetch(
 
     # --- Image ---
     if ct in _IMAGE_FORMATS:
+        image, fmt, size = _fit_image(data, _IMAGE_FORMATS[ct])
         return {
             "status": "success",
             "content": [
-                {"image": {"format": _IMAGE_FORMATS[ct], "source": {"bytes": data}}},
-                {"text": f"Image fetched from {url} ({ct}, {len(data)} bytes)"},
+                {"image": {"format": fmt, "source": {"bytes": image}}},
+                {"text": f"Image fetched from {url} ({ct}, {len(data)} bytes, {size})"},
             ],
         }
 
@@ -155,7 +189,8 @@ def _handle_pdf(url: str, data: bytes, *, page_start: int = 0) -> dict:
         # Render page as image (limited count)
         if page_images_rendered < MAX_PAGE_IMAGES:
             pix = page.get_pixmap(dpi=150)
-            img_bytes = pix.tobytes("png")
+            # A large page (a poster, a drawing sheet) renders past the model's limit at 150 dpi.
+            img_bytes, _fmt, _size = _fit_image(pix.tobytes("png"), "png")
             if response_bytes + len(img_bytes) > MAX_RESPONSE_BYTES:
                 content.append({"text": f"[Page {i + 1} image skipped: response size limit reached]"})
                 break

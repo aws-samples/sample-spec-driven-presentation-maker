@@ -79,6 +79,11 @@ class TextboxMixin:
             # open; without it borderline text wraps where the original grew.
             from pptx.enum.text import MSO_AUTO_SIZE as _AS
             tf.auto_size = _AS.SHAPE_TO_FIT_TEXT
+
+        # A warp replaces the autofit choice it is written beside, so it comes
+        # after the block above rather than before it.
+        from sdpm.engine.builder.formatting import apply_text_warp
+        apply_text_warp(tf, elem)
         
         # Apply rotation
         rotation = elem.get("rotation", _DEFAULTS["rotation"])

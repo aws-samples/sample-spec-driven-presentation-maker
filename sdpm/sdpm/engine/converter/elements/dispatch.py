@@ -6,12 +6,14 @@ import sys
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from sdpm.engine.accessibility import read_element_metadata
+from sdpm.engine.builder.formatting import TEXT_WARPS, warp_guide_names
 from ..constants import _NS, get_emu_per_px, _base_element, _hex
 from ..xml_helpers import _extract_fill_from_xml
 from .shapes import extract_line_element, extract_freeform_element, extract_shape_element
 from .textbox import extract_textbox_element
 from .media import (extract_video_element, extract_picture_element,
-                    _extract_blipfill_image, _save_referenced_images)
+                    _extract_blipfill_image, _save_referenced_images,
+                    _image_ext, _save_image_part)
 
 def _shape_needs_raw_passthrough(shape):
     """WordArt-class decoration the JSON schema can't express.
@@ -22,7 +24,14 @@ def _shape_needs_raw_passthrough(shape):
     try:
         x_el = shape._element
         warp = x_el.find(f'.//{{{_NS["a"]}}}prstTxWarp')
-        if warp is not None and warp.get('prst') not in (None, 'textNoShape'):
+        # A warp the builder can write comes back as the element's own
+        # textWarp, below. Only one it cannot — a geometry guide that is not a
+        # plain value, which `adjustments` has no field for — still needs the
+        # whole shape kept verbatim.
+        if warp is not None and warp.get('prst') not in (None, 'textNoShape') \
+                and (_read_text_warp(shape) is None
+                     or _warped_text_is_styled(
+                         x_el, shape.shape_type == MSO_SHAPE_TYPE.TEXT_BOX)):
             return True
         tx_body = x_el.find(f'.//{{{_NS["p"]}}}txBody')
         if tx_body is not None:
@@ -32,6 +41,44 @@ def _shape_needs_raw_passthrough(shape):
     except Exception:
         pass
     return False
+
+
+def _warped_text_is_styled(x_el, through_text_pipeline):
+    """Whether a warped shape carries WordArt styling no slide-JSON key holds.
+
+    A warp used to send the whole shape down the verbatim path, so everything on
+    it survived. Reading the warp back as a key routes the shape through the
+    ordinary extractor, which drops what it has no field for.
+
+    ``through_text_pipeline`` is whether this shape comes back as a ``textbox``
+    (a ``txBox="1"`` shape). That is the only path that carries a run's own
+    properties back, and the only one this condition enumerates for. Measured on
+    the other paths (a plain ``p:sp``, a ``freeform``), a run loses
+    ``gradFill``, ``pattFill``, ``effectLst``, ``effectDag``, ``uFill``,
+    ``uLn``, ``latin``, ``ea``, ``sym`` and the ``strike``, ``cap`` and ``kern``
+    attributes — twelve things, where naming them one at a time has already
+    missed some three times. So a warped shape that is not a textbox keeps its
+    own XML, exactly as it did before the warp became a key.
+
+    On the textbox path the shape still goes verbatim when it carries:
+
+    - ``rPr/a:ln``, an outline around the characters;
+    - ``bodyPr/a:scene3d`` or ``a:sp3d``, 3-D WordArt.
+
+    A run-level ``a:effectLst`` (a glow, a shadow) is not listed there: the text
+    pipeline does bring it back.
+    """
+    if not through_text_pipeline:
+        return True
+    body_pr = x_el.find(f'.//{{{_NS["a"]}}}bodyPr')
+    if body_pr is not None and any(body_pr.find(f'{{{_NS["a"]}}}{tag}') is not None
+                                   for tag in ('scene3d', 'sp3d')):
+        return True
+    tx_body = x_el.find(f'.//{{{_NS["p"]}}}txBody')
+    if tx_body is None:
+        return False
+    return any(rpr.find(f'{{{_NS["a"]}}}ln') is not None
+               for rpr in tx_body.iter(f'{{{_NS["a"]}}}rPr'))
 
 
 def _extract_raw_shape(shape, output_dir, slide_idx, img_counter):
@@ -80,7 +127,12 @@ def _dispatch_shape(shape, theme_colors=None, color_mapping=None, theme_styles=N
         if elem:
             img_counter += 1
     elif shape.shape_type in (MSO_SHAPE_TYPE.AUTO_SHAPE, MSO_SHAPE_TYPE.FREEFORM):
-        elem = _extract_blipfill_image(shape, output_dir, slide_idx, img_counter)
+        # A picture fill the builder can write comes back as the shape's own
+        # imageFill, below. Flattening it into an image element is for the
+        # fills it cannot — a crop, an alpha, a duotone — where the shape would
+        # otherwise come back without what it carried.
+        elem = (None if _image_fill_kind(shape)
+                else _extract_blipfill_image(shape, output_dir, slide_idx, img_counter))
         if elem:
             img_counter += 1
             elem.update(read_element_metadata(shape._element))
@@ -97,11 +149,100 @@ def _dispatch_shape(shape, theme_colors=None, color_mapping=None, theme_styles=N
                 pass
         if not elem:
             elem = extract_shape_element(shape, theme_colors, color_mapping, theme_styles, builder_text_color=builder_text_color)
-    # A group the builder flattens has no shape of its own to carry alt /
-    # decorative; only its children's (read when they are dispatched) survive.
-    if elem and (elem.get("type") != "group" or "_groupXml" in elem):
+    # Every kind of shape, a group included, carries its own alt / decorative
+    # on its own cNvPr. The builder writes a group as a real p:grpSp, so a
+    # group's alt is rebuilt from here rather than dropped.
+    if elem:
         elem.update(read_element_metadata(shape._element))
+    if elem and elem.get("type") in ("shape", "freeform"):
+        image_fill, img_counter = _read_image_fill(shape, output_dir, slide_idx, img_counter)
+        if image_fill:
+            elem["imageFill"] = image_fill
+            # The picture is the surface now; a fill colour read off the same
+            # spPr would be the one the picture replaced.
+            elem.pop("fill", None)
+    if elem and elem.get("type") in ("textbox", "shape", "freeform"):
+        warp = _read_text_warp(shape)
+        if warp:
+            elem["textWarp"] = warp
     return elem, img_counter
+
+
+def _image_fill_kind(shape):
+    """``"stretch"`` / ``"tile"`` when the shape's picture fill is one the builder writes.
+
+    ``None`` for anything else, which includes having no picture fill at all.
+    A ``srcRect`` crop, an alpha or a duotone on the blip has no ``imageFill``
+    field to come back to, so a shape carrying one is left to the paths that
+    keep it whole rather than returned shorn of what it had.
+    """
+    sp_pr = getattr(shape._element, "spPr", None)
+    blip_fill = sp_pr.find(f'{{{_NS["a"]}}}blipFill') if sp_pr is not None else None
+    if blip_fill is None:
+        return None
+    kinds = [child.tag.split('}')[-1] for child in blip_fill]
+    if kinds not in (["blip", "stretch"], ["blip", "tile"]):
+        return None
+    blip = blip_fill.find(f'{{{_NS["a"]}}}blip')
+    if len(blip) or blip.get("cstate"):
+        return None
+    return kinds[1]
+
+
+def _read_image_fill(shape, output_dir, slide_idx, img_counter):
+    """``({"src", "fit"?}, counter)`` for a shape filled with a picture."""
+    kind = _image_fill_kind(shape)
+    if kind is None or output_dir is None:
+        return None, img_counter
+    r_ns = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+    blip = shape._element.spPr.find(f'{{{_NS["a"]}}}blipFill/{{{_NS["a"]}}}blip')
+    rid = blip.get(f'{{{r_ns}}}embed')
+    if not rid:
+        return None, img_counter
+    try:
+        part = shape.part.rels[rid].target_part
+        name = f"slide{slide_idx + 1}_fill{img_counter + 1}.{_image_ext(part)}"
+        src = _save_image_part(part, output_dir, name)
+    except Exception as error:
+        print(f"Warning: could not save a shape's picture fill: {error}", file=sys.stderr)
+        return None, img_counter
+    fill = {"src": src}
+    if kind == "tile":
+        fill["fit"] = "tile"
+    return fill, img_counter + 1
+
+
+def _read_text_warp(shape):
+    """``{"preset", "adjustments"?}`` for a warp the builder can write back.
+
+    ``None`` when the shape has no warp, has one whose preset is outside the
+    OOXML enumeration, or has guides the builder cannot reproduce from a list
+    of numbers: a formula that refers to another guide, a name the preset does
+    not define, or a name out of the preset's own order. Reading one of those
+    back would hand the rebuild a warp it writes differently, so the shape
+    keeps its verbatim XML instead.
+    """
+    body_pr = shape._element.find(f'.//{{{_NS["a"]}}}bodyPr')
+    warp = body_pr.find(f'{{{_NS["a"]}}}prstTxWarp') if body_pr is not None else None
+    preset = warp.get('prst') if warp is not None else None
+    if not preset or preset == 'textNoShape' or preset not in TEXT_WARPS:
+        return None
+    out = {"preset": preset}
+    names = warp_guide_names(preset)
+    adjustments = []
+    for index, gd in enumerate(warp.findall(f'{{{_NS["a"]}}}avLst/{{{_NS["a"]}}}gd')):
+        if index >= len(names) or gd.get('name') != names[index]:
+            return None
+        fmla = gd.get('fmla') or ''
+        if not fmla.startswith('val '):
+            return None
+        try:
+            adjustments.append(round(int(fmla[4:]) / 100000, 5))
+        except ValueError:
+            return None
+    if adjustments:
+        out["adjustments"] = adjustments
+    return out
 
 def _scale_table_tracks(elem, sx, sy):
     """Scale a table's colWidths/rowHeights with its frame.
@@ -133,6 +274,15 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
     # rotated groups, groups containing freeforms (recursively — vector
     # icon art nests them deep), and groups whose child coordinate space
     # is sub-pixel (px-rounded flattening collapses everything to 0x0).
+    #
+    # The last two only lose something when the group scales its children.
+    # A group written from slide JSON, or one merely moved in PowerPoint,
+    # keeps chExt equal to ext, so a child is read on the same terms as a
+    # top-level element — and keeping that group verbatim is itself a loss,
+    # because the builder then ignores `elements` and an edit to a child
+    # never reaches the rebuilt deck. The terms are not quite identical: a
+    # freeform inside a group loses `_pathLstXml` and its path is rebuilt
+    # from px commands rounded to 0.1 px, which does not show at slide scale.
     def _has_freeforms(g):
         for child in g.shapes:
             if child.shape_type == 6 and _has_freeforms(child):
@@ -154,8 +304,36 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
         except Exception:
             return False
 
-    has_freeforms = _has_freeforms(shape)
-    if rot is not None or has_freeforms or _subpixel_children(shape):
+    def _unscaled(g):
+        xf = g._element.find(f'{{{_NS["p"]}}}grpSpPr/{{{_NS["a"]}}}xfrm')
+        if xf is None:
+            return False
+        ext = xf.find(f'{{{_NS["a"]}}}ext')
+        che = xf.find(f'{{{_NS["a"]}}}chExt')
+        if ext is None or che is None:
+            return False
+        return (ext.get('cx'), ext.get('cy')) == (che.get('cx'), che.get('cy'))
+
+    def _group_carries_its_own(g):
+        """Whether the group node itself holds something no child can carry.
+
+        A flip or an effect belongs to the group, not to any one child, and
+        nothing reads it back — so taking such a group apart drops it. These
+        join rotation as reasons to keep the whole group verbatim, whatever
+        its child space is.
+        """
+        grp_sp_pr = g._element.find(f'{{{_NS["p"]}}}grpSpPr')
+        if grp_sp_pr is None:
+            return False
+        xf = grp_sp_pr.find(f'{{{_NS["a"]}}}xfrm')
+        if xf is not None and (xf.get('flipH') or xf.get('flipV')):
+            return True
+        return any(grp_sp_pr.find(f'{{{_NS["a"]}}}{tag}') is not None
+                   for tag in ('effectLst', 'effectDag', 'scene3d'))
+
+    scaled = not _unscaled(shape)
+    if rot is not None or _group_carries_its_own(shape) \
+            or (scaled and (_has_freeforms(shape) or _subpixel_children(shape))):
         try:
             from lxml import etree as _et
             elem["_groupXml"] = _et.tostring(shape._element, encoding='unicode')

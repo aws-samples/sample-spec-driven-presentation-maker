@@ -1,7 +1,6 @@
 ---
-name: slide-html-scripts
 description: "Slide scripts in HTML decks — how a slide's <script> runs, the bundled ECharts / D3, per-visit hooks, print view, sizes and colours"
-category: guide
+tags: [composer-html]
 ---
 
 # Slide HTML Scripts
@@ -20,7 +19,7 @@ the slide's element; variables stay local to the slide.
 - **Print view** — when `Reveal.isPrintView()` is true, draw the final state without
   animation; the PDF and the PNG previews capture it. The state before any click or input is
   what prints.
-- **Sizes** — size a draw target from its region's px box; a chart takes the size of the
+- **Sizes** — size a draw target from its own px box; a chart takes the size of the
   element it is drawn into. Text sizes: `parseFloat(getComputedStyle(el).fontSize)` of an
   element styled with a `--fs-*` token.
 - **Colours** — `getComputedStyle(section).getPropertyValue('--color-…').trim()` (or

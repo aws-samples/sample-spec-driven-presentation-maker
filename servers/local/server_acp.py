@@ -32,6 +32,7 @@ import sandbox_tools  # noqa: E402
 import compose_dispatch  # noqa: E402
 from sdpm import tools  # noqa: E402
 from sdpm.tools import tool_errors  # noqa: E402
+from sdpm.tools import tool_results  # noqa: E402
 from sdpm.api import _get_output_base_dir  # noqa: E402
 from sdpm.tools.attachment.contracts import (  # noqa: E402
     import_attachment as _import_attachment,
@@ -85,6 +86,7 @@ def import_attachment(
 
 mcp = MCPServer("sdpm-acp")
 tool_errors.install(mcp)
+tool_results.install(mcp)
 
 # ---------------------------------------------------------------------------
 # Common tools (1-line registration)
@@ -102,6 +104,7 @@ mcp.tool()(tools.search_assets)
 mcp.tool()(tools.list_templates)
 mcp.tool()(tools.list_styles)
 mcp.tool()(tools.apply_style)
+mcp.tool()(tools.list_guides)
 mcp.tool()(tools.read_guides)
 mcp.tool()(tools.code_to_slide)
 mcp.tool()(tools.grid)

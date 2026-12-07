@@ -29,7 +29,9 @@ from aws_lambda_powertools.event_handler import APIGatewayHttpResolver, CORSConf
 from aws_lambda_powertools.utilities.typing import LambdaContext
 from boto3.dynamodb.conditions import Key
 from botocore.config import Config as BotoConfig
+from botocore.exceptions import ClientError
 from authz import authorize
+from shared.authz import readable_deck_ids
 from chat_history import (
     cap_messages_size,
     strip_tool_result_content,
@@ -51,6 +53,7 @@ from shared.review import (
     build_review_file,
     build_review_message,
     new_review_id,
+    older_review_files,
     review_path,
     slide_size_of,
     validate_review_submission,
@@ -140,35 +143,83 @@ if KB_ID and VECTOR_BUCKET_NAME and VECTOR_INDEX_NAME:
     _bedrock_agent_client = boto3.client("bedrock-agent-runtime")
 
 
+def _kb_vector_keys(deck_id: str) -> list:
+    """The KB vector keys of a deck's current slides (``{deck}/{slide}`` and ``_design``).
+
+    KB sync names a vector after the slide id: the slug for a split-format deck
+    (``slides/{slug}.json``), the ``id`` in ``presentation.json`` for a legacy one.
+    Both are read, so either format finds its vectors. Slides removed from the deck
+    before its last sync are not listed (their vectors are not known here).
+    """
+    slide_ids: list = []
+    prefix = f"decks/{deck_id}/slides/"
+    for obj in s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=prefix).get("Contents", []):
+        name = obj["Key"][len(prefix):]
+        if name.endswith(".json") and "/" not in name:
+            slide_ids.append(name[: -len(".json")])
+    try:
+        resp = s3_client.get_object(Bucket=BUCKET_NAME, Key=f"decks/{deck_id}/presentation.json")
+        for i, slide in enumerate(json.loads(resp["Body"].read()).get("slides", [])):
+            slide_ids.append(slide.get("id", f"slide_{i + 1:02d}"))
+    except Exception:  # no presentation.json: a split-format deck
+        pass
+    keys: list = []
+    for sid in dict.fromkeys(slide_ids):
+        keys.extend((f"{deck_id}/{sid}", f"{deck_id}/{sid}_design"))
+    return keys
+
+
 def _delete_kb_vectors(deck_id: str, user_id: str) -> None:
     """Delete KB vectors for a deck (best-effort, no-op if KB not configured).
 
     Args:
         deck_id: Deck identifier.
-        user_id: User identifier (for reading presentation.json slide count).
+        user_id: User identifier (unused; kept for the call sites).
     """
     if not KB_ID or not VECTOR_BUCKET_NAME:
         return
     try:
-        resp = s3_client.get_object(
-            Bucket=BUCKET_NAME, Key=f"decks/{deck_id}/presentation.json",
-        )
-        pres = json.loads(resp["Body"].read())
-        slides = pres.get("slides", [])
-        keys: list = []
-        for i, slide in enumerate(slides):
-            sid = slide.get("id", f"slide_{i + 1:02d}")
-            keys.append(f"{deck_id}/{sid}")
-            keys.append(f"{deck_id}/{sid}_design")
-        if keys:
-            for batch_start in range(0, len(keys), 500):
-                _s3vectors_client.delete_vectors(
-                    vectorBucketName=VECTOR_BUCKET_NAME,
-                    indexName=VECTOR_INDEX_NAME,
-                    keys=keys[batch_start:batch_start + 500],
-                )
+        keys = _kb_vector_keys(deck_id)
+        for batch_start in range(0, len(keys), 500):
+            _s3vectors_client.delete_vectors(
+                vectorBucketName=VECTOR_BUCKET_NAME,
+                indexName=VECTOR_INDEX_NAME,
+                keys=keys[batch_start:batch_start + 500],
+            )
     except Exception as e:
         logger.warning(f"KB vector cleanup failed for {deck_id}: {e}")
+
+
+def _set_kb_visibility(deck_id: str, visibility: str) -> None:
+    """Rewrite the ``visibility`` metadata of a deck's KB vectors (best-effort).
+
+    Search filters on the visibility copied at sync time, so a visibility change
+    rewrites it: each vector is read back with its data and put again with the new
+    value. Keys with no vector are skipped.
+    """
+    if not KB_ID or not VECTOR_BUCKET_NAME:
+        return
+    try:
+        keys = _kb_vector_keys(deck_id)
+        for batch_start in range(0, len(keys), 100):  # GetVectors takes up to 100 keys
+            found = _s3vectors_client.get_vectors(
+                vectorBucketName=VECTOR_BUCKET_NAME,
+                indexName=VECTOR_INDEX_NAME,
+                keys=keys[batch_start:batch_start + 100],
+                returnData=True,
+                returnMetadata=True,
+            ).get("vectors", [])
+            vectors = [
+                {"key": v["key"], "data": v["data"], "metadata": {**v.get("metadata", {}), "visibility": visibility}}
+                for v in found
+                if (v.get("metadata") or {}).get("visibility") != visibility
+            ]
+            if vectors:
+                _s3vectors_client.put_vectors(
+                    vectorBucketName=VECTOR_BUCKET_NAME, indexName=VECTOR_INDEX_NAME, vectors=vectors,
+                )
+    except Exception as e:
+        logger.warning(f"KB visibility update failed for {deck_id}: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -521,6 +572,145 @@ def rename_user_style(style_name: str) -> Dict[str, Any]:
         user_library.put_style_pins(table, user_id, current_pins)
 
     return {"renamed": {"from": style_name, "to": new_name}}
+
+
+# ---------------------------------------------------------------------------
+# Guide endpoints
+# ---------------------------------------------------------------------------
+#
+# Same four shapes as the style endpoints, minus the pin: guides have no pins and no
+# default. A guide is validated at write time, not only at read time — a style that fails
+# to parse degrades one deck's look, while a guide that fails to parse is left out of every
+# hand-over, so the author has to learn about it here rather than from a listing later.
+
+
+def _guide_collection(user_id: str) -> Dict[str, Any]:
+    """The caller's own guides over the ones bundled in this deployment."""
+    from sdpm.entry import bundled_guide_entries
+    from sdpm.knowledge.reference import build_collection
+
+    return build_collection([
+        ("user", user_library.list_user_guides(s3_client, BUCKET_NAME, user_id)),
+        ("builtin", bundled_guide_entries()),
+    ])
+
+
+def _rejected_guide(name: str, text: str) -> Optional[Dict[str, Any]]:
+    """The reason a write must be refused, or None.
+
+    One call covers the name, the frontmatter and the size cap, in the order the engine
+    defines, so a guide breaking several is reported by its first cause.
+
+    A reserved name is refused here as well as in the collection: stored, it would be
+    listed as invalid on every later call, which tells the author nothing at the moment
+    they could still choose another name.
+    """
+    from sdpm.knowledge.reference import RESERVED_GUIDES, guide_meta
+
+    if not isinstance(name, str) or not isinstance(text, str):
+        return {"error": "name and text must be strings"}
+    if not text:
+        return {"error": "text is required"}
+    if name in RESERVED_GUIDES:
+        return {"error": f"{name} is the deck or slide format, or the checks — "
+                         f"a guide of your own cannot take its name. Reserved: "
+                         f"{', '.join(RESERVED_GUIDES)}"}
+    meta = guide_meta(name, text)
+    if "category" in meta:
+        return {"error": f"Invalid guide ({meta['category']}): {name}"}
+    return None
+
+
+@app.get("/guides")
+def list_guides() -> Dict[str, Any]:
+    """The caller's guides merged over the bundled ones, with any invalid entry named.
+
+    ``?role=<tag>`` narrows the list to one role; an unknown role is an error, not an
+    empty list.
+    """
+    from sdpm.knowledge.reference import guides_listing
+
+    role = app.current_event.get_query_string_value("role") or ""
+    return guides_listing(_guide_collection(get_user_id(app.current_event)), role)
+
+
+@app.post("/guides/user")
+def save_user_guide() -> Dict[str, Any]:
+    """Create or replace one of the caller's guides.
+
+    Body: {"name": str, "text": str}
+    """
+    body = app.current_event.json_body
+    if not isinstance(body, dict):
+        return {"error": 'body must be an object: {"name": str, "text": str}'}, 400
+    name = body.get("name", "")
+    text = body.get("text", "")
+
+    rejected = _rejected_guide(name, text)
+    if rejected is not None:
+        return rejected, 400
+
+    user_id = get_user_id(app.current_event)
+    key = user_library.user_guide_key(user_id, name)
+    s3_client.put_object(Bucket=BUCKET_NAME, Key=key, Body=text.encode("utf-8"), ContentType="text/markdown")
+    return {"saved": name}
+
+
+@app.delete("/guides/user/<guide_name>")
+def delete_user_guide(guide_name: str) -> Dict[str, Any]:
+    """Delete one of the caller's guides."""
+    from sdpm.knowledge.reference import is_guide_name
+
+    if not is_guide_name(guide_name):
+        return {"error": f"Invalid guide name: {guide_name}"}, 400
+
+    user_id = get_user_id(app.current_event)
+    key = user_library.user_guide_key(user_id, guide_name)
+    try:
+        s3_client.head_object(Bucket=BUCKET_NAME, Key=key)
+    except Exception:
+        return {"error": f"Guide not found: {guide_name}"}, 404
+    s3_client.delete_object(Bucket=BUCKET_NAME, Key=key)
+    return {"deleted": guide_name}
+
+
+@app.patch("/guides/user/<guide_name>")
+def rename_user_guide(guide_name: str) -> Dict[str, Any]:
+    """Rename one of the caller's guides.
+
+    Body: {"newName": str}
+    """
+    from sdpm.knowledge.reference import RESERVED_GUIDES, is_guide_name
+
+    new_name = app.current_event.json_body.get("newName", "")
+    if not is_guide_name(guide_name):
+        return {"error": f"Invalid guide name: {guide_name}"}, 400
+    if not is_guide_name(new_name):
+        return {"error": f"Invalid new name: {new_name}"}, 400
+    # Without this a rename lands a guide on a reserved name: the write reports success, the
+    # usable old key is deleted, and what is left is reported `reserved-name` for ever.
+    if new_name in RESERVED_GUIDES:
+        return {"error": f"{new_name} is the deck or slide format, or the checks — "
+                         f"a guide of your own cannot take its name. Reserved: "
+                         f"{', '.join(RESERVED_GUIDES)}"}, 400
+
+    user_id = get_user_id(app.current_event)
+    old_key = user_library.user_guide_key(user_id, guide_name)
+    new_key = user_library.user_guide_key(user_id, new_name)
+
+    try:
+        text_bytes = s3_client.get_object(Bucket=BUCKET_NAME, Key=old_key)["Body"].read()
+    except Exception:
+        return {"error": f"Guide not found: {guide_name}"}, 404
+    try:
+        s3_client.head_object(Bucket=BUCKET_NAME, Key=new_key)
+        return {"error": f"Guide already exists: {new_name}"}, 409
+    except Exception:
+        pass
+
+    s3_client.put_object(Bucket=BUCKET_NAME, Key=new_key, Body=text_bytes, ContentType="text/markdown")
+    s3_client.delete_object(Bucket=BUCKET_NAME, Key=old_key)
+    return {"renamed": {"from": guide_name, "to": new_name}}
 
 
 # ---------------------------------------------------------------------------
@@ -1319,6 +1509,8 @@ def patch_deck(deck_id: str) -> Dict[str, Any]:
         ExpressionAttributeNames=expr_names,
         ExpressionAttributeValues=expr_values,
     )
+    if "visibility" in updates:
+        _set_kb_visibility(deck_id, updates["visibility"])  # best effort; search checks the record too
     return {"deckId": deck_id, "updated": list(body.keys())}
 
 
@@ -1381,23 +1573,29 @@ def _slide_slugs(deck_id: str) -> set:
     return slugs
 
 
-def _delete_reviews(deck_id: str) -> None:
-    """Delete every object under the deck's reviews/ (a review file is used once)."""
+def _delete_older_reviews(deck_id: str, review_id: str) -> None:
+    """Delete the objects under the deck's reviews/ that review ``review_id`` replaces."""
+    prefix = f"decks/{deck_id}/reviews/"
     paginator = s3_client.get_paginator("list_objects_v2")
-    keys = [
-        obj["Key"]
-        for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix=f"decks/{deck_id}/reviews/")
+    names = [
+        obj["Key"][len(prefix):]
+        for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix=prefix)
         for obj in page.get("Contents", [])
     ]
-    for key in keys:
-        s3_client.delete_object(Bucket=BUCKET_NAME, Key=key)
+    for name in older_review_files(names, review_id):
+        s3_client.delete_object(Bucket=BUCKET_NAME, Key=prefix + name)
 
 
-def _object_exists(key: str) -> bool:
+def _put_new_object(key: str, body: bytes, content_type: str) -> bool:
+    """Create ``key`` only if nothing is there (S3 If-None-Match); False when taken."""
     try:
-        s3_client.head_object(Bucket=BUCKET_NAME, Key=key)
-    except Exception:
-        return False
+        s3_client.put_object(Bucket=BUCKET_NAME, Key=key, Body=body, ContentType=content_type, IfNoneMatch="*")
+    except ClientError as error:
+        status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+        code = error.response.get("Error", {}).get("Code")
+        if status in (409, 412) or code in ("ConditionalRequestConflict", "PreconditionFailed"):
+            return False
+        raise
     return True
 
 
@@ -1405,9 +1603,9 @@ def _object_exists(key: str) -> bool:
 def create_review(deck_id: str) -> Any:
     """Create a change request from the Web UI comment tool.
 
-    Replaces the deck's review file: deletes everything under ``reviews/`` (the file is a
-    disposable hand-off, and the Web UI only sends while the agent is idle), then writes
-    ``reviews/<id>.json`` (what was sent plus the composers' guide; nobody rewrites it) and
+    Replaces the deck's review file: writes ``reviews/<id>.json`` only where nothing is (what
+    was sent plus the composers' guide; nobody rewrites it), then deletes the older files
+    under ``reviews/`` (the file is a disposable hand-off; ``older_review_files``), and
     returns the chat message the Web UI sends to the orchestrator. The server picks the
     id and takes slide_size from deck.json; the client sends only
     ``{note, comments: [{name, slide, rect, text}]}``. Only the owner may write (same
@@ -1438,22 +1636,16 @@ def create_review(deck_id: str) -> Any:
     if error:
         return {"error": error}, 400
 
-    _delete_reviews(deck_id)
     for _ in range(3):
         review_id = new_review_id(datetime.now(timezone.utc))
-        key = _review_key(deck_id, review_id)
-        if not _object_exists(key):
+        review = build_review_file(review_id, size, normalized)
+        body_bytes = json.dumps(review, ensure_ascii=False, indent=2).encode("utf-8")
+        if _put_new_object(_review_key(deck_id, review_id), body_bytes, "application/json; charset=utf-8"):
             break
     else:
         return {"error": "Could not allocate a review id"}, 409
 
-    review = build_review_file(review_id, size, normalized)
-    s3_client.put_object(
-        Bucket=BUCKET_NAME,
-        Key=key,
-        Body=json.dumps(review, ensure_ascii=False, indent=2).encode("utf-8"),
-        ContentType="application/json; charset=utf-8",
-    )
+    _delete_older_reviews(deck_id, review_id)
     return {"id": review_id, "message": build_review_message(review_id, normalized)}
 
 
@@ -1542,16 +1734,18 @@ def search_slides_api() -> Dict[str, Any]:
         },
     )
 
+    raw = response.get("retrievalResults", [])
+    readable = readable_deck_ids(user_id, (r.get("metadata", {}).get("deckId", "") for r in raw), table)
     results: List[Dict] = []
     seen: set = set()
     seen_decks: Dict[str, set] = {}
     seen_html_decks: Dict[str, Dict[str, str]] = {}
-    for r in response.get("retrievalResults", []):
+    for r in raw:
         meta = r.get("metadata", {})
         deck_id = meta.get("deckId", "")
         slide_id = meta.get("slideId", "")
         dedup_key = (deck_id, slide_id)
-        if dedup_key in seen:
+        if dedup_key in seen or deck_id not in readable:
             continue
         seen.add(dedup_key)
 

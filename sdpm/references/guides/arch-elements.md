@@ -1,5 +1,6 @@
 ---
-description: "Architecture diagram components (groups, arrows, icons, scale) — read when slide contains system/architecture diagram"
+description: "Read when a slide-JSON slide needs a hand-placed system or architecture diagram, or the shared slide-JSON parts around arch_diagram output — group types and their colours, box nodes, icon and text placement, and the fields a connector is built from. Diagram scale and routing are in visual-forms, the AWS boundary and its icons in aws-design"
+tags: [composer-pptx]
 ---
 
 Common components for architecture diagrams (borders, groups, arrows, scale, colors).
@@ -17,28 +18,17 @@ Shared components and rules used across architecture diagram patterns (simple / 
 
 ## Core Principles
 
-1. **Grid thinking**: Place elements along a virtual grid
-2. **Symmetry**: Branching arrows are symmetric from center
-3. **Consistent spacing**: Same type of spacing uses the same value
-4. **Explicit hierarchy**: Use grouping to visualize logical structure
+The four that hold for any drawn form — along a grid, symmetric where it branches, one spacing
+value per kind of gap, hierarchy drawn rather than implied — are in `visual-forms`, which the
+HTML composer and the style author reach too. What follows is what an architecture diagram in
+slide JSON adds to them.
 
 ---
 
 ## Scale Design
 
-Choose scale based on architecture complexity:
-
-| Complexity | Icon size | Icon spacing | Arrow branch width | Use case |
-|------------|-----------|-------------|-------------------|----------|
-| Simple (3-5) | 120px | 200px | ±15px | Overview, single flow |
-| Standard (6-10) | 100px | 160px | ±12px | Typical architecture |
-| Complex (11-15) | 80px | 120px | ±10px | Detailed architecture |
-| High-density (16+) | 60px | 100px | ±8px | Full overview |
-
-**Formulas**:
-- Icon spacing ≈ icon size × 1.6–2.0
-- Arrow branch width ≈ icon size × 0.1–0.15
-- Label font ≈ icon size × 0.1 (min 10px, max 14px)
+How node size, spacing and branch offset follow the node count is in `visual-forms` — it is the
+same on an HTML slide. Read it before choosing coordinates here.
 
 ---
 
@@ -53,25 +43,10 @@ Recommended area: x=60–1860, y=200–(H−180) (title_only layout)
 
 ## AWS Cloud Boundary
 
-```json
-{
-  "type": "shape",
-  "shape": "rectangle",
-  "x": "[left margin]",
-  "y": "[top margin]",
-  "width": "[right edge - left margin]",
-  "height": "[bottom edge - top margin]",
-  "fill": "none",
-  "line": "#FFFFFF",
-  "lineWidth": 2
-}
-```
-
-### Logo placement
-```
-Logo position = boundary position + border width
-Example: boundary(420, 200) + border 2px → logo(422, 202)
-```
+What the boundary and its logo look like, and where the logo sits, is in `aws-design`. In slide
+JSON the boundary is one `shape` with `fill: "none"` and the weight and colour that guide
+names, sized to the slide's margins; the logo is an `image` offset from the boundary's corner
+by the border width.
 
 ```json
 {
@@ -96,9 +71,12 @@ Use `arch-group` type to draw official-style groups in one element.
 
 ### Predefined groupTypes
 
+The colours below are the group type's own, not yours to choose. `aws-cloud` is the one that
+follows the theme: the build draws it `#FFFFFF` on a dark slide and `#232F3E` on a light one.
+
 | groupType | Color | dash | Icon | Label position |
 |-----------|-------|------|------|----------------|
-| aws-cloud | #FFFFFF | - | top-left (AWS logo) | top-left |
+| aws-cloud | theme-aware | - | top-left (AWS logo) | top-left |
 | region | #00A4A6 | sysDash | top-left | top-left |
 | az | #00A4A6 | dash | none | center |
 | vpc | #8C4FFF | - | top-left | top-left |
@@ -133,25 +111,27 @@ Create a group with category color and service icon:
 
 ## Icons on Group Borders
 
-Icons that straddle a group border (e.g. Internet Gateway) need a background circle underneath to prevent the border from showing through.
+Why a straddling icon needs a disc behind it, and how big, is in `aws-design`. The slide-JSON
+form of it:
 
 ```json
-{"type": "shape", "shape": "oval", "x": 1063, "y": 283, "width": 66, "height": 66, "fill": "#000000", "line": "none"},
-{"type": "image", "src": "icons:Res_Amazon-VPC_Internet-Gateway_48", "x": 1060, "y": 280, "width": 72, "height": 72}
+{"type": "shape", "shape": "oval", "x": "[centred on the icon]", "y": "[centred on the icon]",
+ "width": "[disc size]", "height": "[disc size]", "fill": "[slide background]", "line": "none"},
+{"type": "image", "src": "icons:Res_Amazon-VPC_Internet-Gateway_48",
+ "x": 1060, "y": 280, "width": "[icon size]", "height": "[icon size]"}
 ```
 
-- Make the oval slightly smaller than the icon (icon 72 → oval 66), centered
-- Set fill to match the slide background (dark: `#000000`)
-- Draw order: oval → image (earlier in JSON = drawn below)
+- Draw order is this format's: the oval must come earlier in the JSON than the image, because
+  earlier is drawn below
 
 ---
 
 ## Arrows
 
 ### Basic rules
-- **Horizontal/vertical only**: no diagonal arrows
-- **Start**: right edge (or bottom edge) of the icon
-- **End**: just before the left edge (or top edge) of the next icon
+
+Routing and endpoints follow `visual-forms`. In slide JSON they are `x1`/`y1` on the source
+icon's edge and `x2`/`y2` on the target's.
 
 ### Single arrow
 ```json
@@ -167,24 +147,12 @@ Icons that straddle a group border (e.g. Internet Gateway) need a background cir
 
 ### Branching arrows (one icon to multiple directions)
 
-**Symmetric placement is key**:
-```
-Up arrow Y = icon center Y - branch width
-Down arrow Y = icon center Y + branch width
-```
+Branch offsets come from `visual-forms`' symmetry rule and its scale row; in coordinates that
+is `icon center Y ∓ branch offset`.
 
-**⚠️ Avoiding label overlap**:
-When using `labelPosition: "bottom"`, a label is placed below the icon.
-Set branching arrow start Y to avoid the label area.
-
-```
-Icon bottom = icon Y + icon size
-Label area = icon bottom to icon bottom + ~30px
-```
-
-**Recommended patterns**:
-1. **No label (labelPosition: "none")**: arrows can start freely from icon center
-2. **With label (labelPosition: "bottom")**: horizontal arrows start from icon center Y (above the label)
+The field fact this format adds, for the label clearance `visual-forms` asks you to keep:
+`labelPosition: "bottom"` renders the icon's label in a band starting at `icon Y + icon size`,
+so that band is what a downward branch has to clear. `labelPosition: "none"` leaves no band.
 
 ### Elbow arrows
 ```json
@@ -218,8 +186,9 @@ Label area = icon bottom to icon bottom + ~30px
 ## Text Placement
 
 ### Arrow labels
-- Do not place on top of the arrow (overlaps and becomes unreadable)
-- Place below the arrow (Y = arrow Y + 10–15px)
+
+Placement follows `visual-forms`. In slide JSON: a `textbox` below the connector by the
+clearance that guide gives, `align: "center"`, spanning the connector's x range.
 
 ```json
 {"type": "line", "x1": 340, "y1": 540, "x2": 500, "y2": 540, "arrowEnd": "arrow"},
@@ -238,9 +207,11 @@ Label area = icon bottom to icon bottom + ~30px
 
 ## Color Design (dark theme)
 
+The AWS Cloud boundary is `aws-design`'s, and the `arch-group` types bring their own colours.
+What is left to set by hand on a dark slide:
+
 | Usage | Color |
 |-------|-------|
-| AWS Cloud boundary | #FFFFFF |
 | Sub-group boundary | #5A6B7D |
 | Sub-group background | #1A242F |
 | Text (secondary) | #8FA7C4 |
@@ -250,13 +221,12 @@ Label area = icon bottom to icon bottom + ~30px
 
 ## Checklist
 
-- [ ] Icon size matches the complexity level
-- [ ] Icons on the same row share the same Y coordinate
-- [ ] Branching arrows are symmetric from center
-- [ ] Arrow labels do not overlap with arrows
-- [ ] Branching arrows do not overlap with icon labels (labelPosition: bottom)
-- [ ] AWS Cloud logo is flush with the boundary border
-- [ ] Group background colors make the hierarchy clear
+The four rules every drawn form is judged against are in `visual-forms`, and the boundary and
+logo conventions in `aws-design`. What this format adds to them:
+
+- [ ] Icon size matches the node count's row in `visual-forms`
+- [ ] Draw order puts a background disc before the icon it sits under
+- [ ] Group `groupType` colours match the services they contain
 
 ---
 

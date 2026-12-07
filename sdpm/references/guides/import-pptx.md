@@ -1,7 +1,6 @@
 ---
-name: import-pptx
 description: "Convert an attached PPTX into an editable deck (invoked when read_attachment returns guideInstruction for import-pptx and user intent is edit)"
-category: guide
+tags: [orchestrator, translate, management]
 ---
 
 # Import PPTX (Edit Existing Presentation)
@@ -190,297 +189,54 @@ handoff.
 
 ## Step 5 — art-direction.html (deck-specific style)
 
-Goal: produce a `specs/art-direction.html` that **describes the source
-PPTX's visual identity as a style specification** — design tokens
-plus 5-6 demonstration slides that show *how the design rules apply*,
-not what the source deck contained.
+Goal: a `specs/art-direction.html` that **describes the source PPTX's visual identity as a
+style specification**. Not a re-render of the source deck. The composer reads this file the
+next time the user asks to edit slides, and it consumes the tokens.
 
-The output follows the same conventions as every other sdpm style:
+This step owns none of how a style is written. Two guides do, and both apply unchanged:
 
-- `:root` block with all design tokens as CSS variables (the style's
-  *machine-readable specification* — composer reads `var()`
-  references, not pixel values).
-- 5-6 demonstration slides (cover, palette / type ramp / component
-  swatches / ...). Each slide demonstrates the design while
-  explaining the reasoning. This is **NOT** a re-render of the
-  source deck's content slides.
-- 1920×1080 absolute positioning, pt units, `.t-*` text classes,
-  `.el` for absolute elements. (See the `style` workflow for the
-  full rule list.)
+1. **`start_style()`** returns the `style` workflow — what a style is, the parts it must have
+   in order, the `:root` contract, the text and component class conventions, the
+   absolute-positioning rules, and how it is saved. Read it before writing anything, and
+   follow it as written — what a style's slides are and what may go on them is settled there,
+   and this guide adds nothing to it.
+2. **`read_guides(["style-from-pptx"])`** is the part this branch needs on top: the source is
+   somebody else's deck, so every token value is read off it with three lenses rather than
+   chosen. It names which lens a given token may come from. Inside an import, Lens B's
+   `analyze_template` takes the immutable bundle's template from Step 2, and Lens A and Lens C
+   read the previews Step 4's build already produced under `previews/`.
 
-The composer reads this file when the user later asks to **edit**
-slides — it consumes the tokens, not the demonstration markup.
+Then pull a bundled style in as a structural scaffold — `list_styles()`, pick whichever you
+can read most easily (the choice does not reach the output), `apply_style(deck_id, <scaffold>)`
+as an MCP tool rather than through `run_python`, and read the copied file once with
+`read_text("specs/art-direction.html")`. Its colours, fonts and decorations are examples of
+*shape*, never values to keep.
 
-> **Critical reframe:** art-direction.html is a *style guide*, not a
-> reproduction. If your demonstration slides contain the source
-> deck's headlines, bullet points, charts, or specific data, you've
-> written the wrong artifact. Demonstration slides should contain
-> placeholder text like "Cover Title" / "Section header" / "Body
-> sample with **bold** and accent" that exists purely to show how
-> the design rules render.
+One difference from the `style` workflow: the file is the deck's own, so it is written with
+`run_python` into `specs/art-direction.html` rather than saved to the style store through
+`run_style_python`. Everything else about building it up, including the order of the saves,
+follows the loaded role.
 
-### 5-1. Load the style-authoring workflow + scaffold
+Before this step is done:
 
-`style.md` is the canonical workflow for authoring sdpm
-styles. **Read it first** so you understand what tokens to define,
-the demonstration slide pattern, and the critical CSS rules. The
-authoring conventions there apply unchanged to art-direction.html;
-this guide only adds the import-pptx-specific signal extraction in
-Step 5-2.
-
-```
-start_style()
-```
-
-Key conventions you must follow (full list in the workflow):
-- All design tokens in `:root` as CSS variables.
-- All colors via `var()` references — never hardcoded in elements.
-- Text style classes (`.t-cover-title`, `.t-slide-title`, `.t-body`,
-  ...) reference CSS variables. Use class names consistently.
-- Component classes (`.card`, `.accent-bar`, `.divider`, ...) also
-  via CSS variables.
-- Inline `style="..."` only for `left / top / width / height`.
-- 5-6 demonstration slides (cover + design areas) — NOT the source
-  deck's slides.
-
-Then pull a built-in style as a structural reference:
-
-1. Call `list_styles()`.
-2. Pick any scaffold — choose whichever you can read most easily.
-   The selection has no effect on the final output.
-3. Call `apply_style(deck_id, <scaffold>)` (MCP tool — not via
-   `run_python`).
-4. Read the copied file once with `read_text("specs/art-direction.html")`
-   to confirm the demonstration-slide pattern (cover slide first,
-   palette swatches, type ramp, then a couple of component-only
-   variants). Treat its colors / fonts / decorations as
-   **structural examples**, not values to keep.
-
-### 5-2. Extract the source PPTX's actual design tokens
-
-`themeHints` from `read_attachment` is a coarse summary (a single
-background luminance, three accent colors, two font families). The
-source PPTX's master/theme XML and the **rendered slide previews
-generated in Step 4** carry far more precise data — layout positions,
-every theme color slot, true background fills, and the actual color
-frequencies on each slide.
-
-Combine three lenses on the same source — each catches what the
-others miss.
-
-**Lens A — Visual inspection of rendered previews via `get_preview`:**
-
-Pull the actual rendered slides into your context as images so you
-can see them. PIL pixel statistics (Lens C below) give you frequency
-of colors but not *meaning* — they cannot tell you that the orange
-bar is a "section divider" or that the rounded box is a "card with
-shadow". You have to look.
-
-```
-get_preview(deck_id, slugs=["slide-001", "slide-003", "slide-005",
-                            "<a section-header slug>",
-                            "<a content slug with cards / lists>"],
-            quality="high")
-```
-
-Pick 4-6 slugs that span the deck's variety: cover, a section
-header, a typical content slide, any slide with charts/tables, the
-closing slide. `quality="high"` (1280px) is worth the extra tokens
-because decoration motifs (shadows, line weights, corner radii) are
-hard to see at low quality.
-
-While inspecting each preview, write down:
-- **Background** — solid? gradient? bitmap? if solid, the rough hex
-  (Lens C will pin it down).
-- **Title vs body color** — is the title color the same as body, or
-  a separate accent? Is one of the accents used only in the title
-  band?
-- **Decoration motifs** — accent bars (length / weight / position),
-  shadows (soft? hard? colored?), corner radii (sharp? rounded?
-  pill?), divider lines (1px? thicker? colored?), card backgrounds
-  (filled? bordered? shadowed?), bullet markers (round? square?
-  arrow?).
-- **Layout grid** — left/right margin, where the title sits, where
-  body content starts, vertical rhythm. Cross-check with
-  `analyze_template().layouts[]`.
-- **Typography hierarchy** — relative size of cover title vs slide
-  title vs body, weights, italics, font pair contrast.
-
-These are the qualitative tokens (`--decoration-*`, `--shadow-*`,
-`--radius-*`, `--fs-*`) that Lens B and C cannot give you.
-
-**Lens B — Theme XML / layouts via `analyze_template`:**
-
-Call the MCP tool on the immutable bundle template returned in Step 2. It returns the full
-theme color map (lt1 / dk1 / accent1-6 / hlink / folHlink), font
-pairs (latin/eastAsian/complex), and per-layout placeholder
-positions.
-
-```
-# Cloud (deck-owned bundle path requires deck_id):
-analyze_template(template=f"{bundlePath}/deck/template.pptx", deck_id=<deck_id>)
-
-# Local (pass the absolute deck path plus bundlePath):
-analyze_template(template=f"{deck_id}/{bundlePath}/deck/template.pptx")
-```
-
-This is an MCP tool — do not wrap in `run_python`.
-
-Capture from the result:
-- `theme_colors` — the canonical 12 theme slots. Use these as the
-  primary source for `--color-*` tokens. accent1-6 names map to
-  whatever the source PPTX intends (corporate primary, secondary,
-  highlight, etc.). Read every accent — `themeHints.accentColors`
-  truncates to 3.
-- `fonts.latin / fonts.eastAsian / fonts.complex` — carry these
-  through verbatim. Don't substitute with system fonts unless the
-  source explicitly uses one.
-- `layouts[]` — placeholder positions per layout. Use these to size
-  cover title, slide title, content area in `--fs-*` and the
-  body x/y/width/height in your demonstration slides.
-
-**Lens C — Pixel-frequency sampling via PIL on `previews/`:**
-
-Theme XML tells you what colors are *defined*; the rendered slide
-previews tell you what's actually *used* and in what proportion.
-Step 4's build produced PNG previews under `previews/` — these are
-the same images you saw via Lens A. Quantify the dominant hex values
-across all of them so the visual impression is grounded in numbers:
-
-```python
-from collections import Counter
-from PIL import Image
-import os
-
-# Step 4 wrote rendered slide previews here
-preview_files = sorted(p for p in os.listdir("previews") if p.endswith(".png"))
-sample = preview_files[:6]  # cover + a few content slides
-pixel_counts = Counter()
-for f in sample:
-    img = Image.open(os.path.join("previews", f)).convert("RGB").resize((150, 150))
-    for count, rgb in img.getcolors(maxcolors=150 * 150):
-        pixel_counts[rgb] += count
-common = pixel_counts.most_common(20)
-# Convert RGB tuples to #RRGGBB hex
-swatches = ["#{:02X}{:02X}{:02X}".format(r, g, b) for (r, g, b), _ in common]
-print("Top 20 hex by pixel frequency:", swatches)
-```
-
-Cross-reference these swatches with `theme_colors` (Lens B) and
-your visual notes (Lens A):
-- Frequencies near `theme_colors.lt1 / dk1` confirm the **actual
-  background** (which may differ from `themeHints.backgroundLuminance`
-  if the deck uses a non-default master).
-- Frequencies near `theme_colors.accent1` confirm which accent is
-  the deck's hero color (the most-used one is rarely accent1 — pick
-  the most-frequent accent that isn't bg/text).
-- Outliers (high frequency but no match) are deck-specific brand
-  colors not declared in the theme — capture them as their own
-  tokens (`--color-brand-orange`, etc.).
-- If Lens A noticed a color that PIL ranks low (e.g. only on one
-  slide), still encode it — Lens A gives the meaning, Lens C only
-  the prevalence.
-
-### 5-3. Author art-direction.html following the style workflow
-
-You are now writing a style — follow the **`style` workflow**
-you loaded in 5-1. The HTML skeleton, `:root` token conventions,
-text-class naming (`.t-cover-title` / `.t-body` / ...), the skeleton
-(cover, rules, message & outline, patterns, closing), absolute-positioning rules, the 1.5× type scale, font-size
-unit, and violation examples are all defined there. Do not re-invent any of
-those conventions in this guide.
-
-This Step contributes only the **import-pptx-specific token
-sourcing**: where each token value comes from. Map each token kind
-to the lens that produced it in 5-2:
-
-| Token kind                                 | Source                               |
-|--------------------------------------------|--------------------------------------|
-| `--color-bg`                               | Lens B `theme_colors.lt1` (light deck) or `dk1` (dark deck), confirmed by Lens C frequency. **Do not** use a guessed neutral or the scaffold's bg. |
-| `--color-text` (required by `apply_style`)  | Lens B `theme_colors.dk1` (light deck) or `lt1` (dark deck) |
-| `--accent`, `--accent-2` (1 per accent in use) | Lens B `theme_colors.accent1..6`. Hero is the most-used accent per Lens C, not necessarily accent1. |
-| Brand color outside the theme              | Lens C outliers (high frequency, not in theme_colors). Encode as `--color-brand-<name>`. Lens A confirms semantic role. |
-| `--font-family` (HTML rendering only; the PPTX font comes from the template) | Lens B `fonts.latin / eastAsian / complex`, verbatim. No system-font substitution. |
-| `--fs-cover-title` / `--fs-slide-title` / `--fs-body` (`NNpt`) | Lens B `layouts[]` text-frame heights → derive pt sizes; cross-check with Lens A visual hierarchy. |
-| `--radius-*` / `--shadow-*` / `--border-*` / decoration motifs | Lens A only. If Lens A did not see it, do not declare it. |
-| Margin / grid (where title sits, body x/y) | Lens B `layouts[]` placeholder x/y/width/height. |
-
-After populating tokens, write the demonstration slides. **The
-demonstration slides are NOT a re-render of the source deck.** Read
-the style workflow's skeleton: the style is a short deck about the style,
-built in the style — rules, message grammar and one slide per pattern — with
-its own content, never the source deck's, not even placeholder text like
-"Cover Title" / "Section header" / "Body sample paragraph" /
-"Component swatches". Do not paste source-deck headlines, bullet
-lists, charts, or specific data into the demonstration slides — that
-content lives in `slides/` (placed by Step 4), not in the style
-specification.
-
-Write incrementally via `run_python` — one call for the
-skeleton + `:root` + first slide, then one or two more for the
-remaining slides (per the style workflow's incremental writing
-guidance):
-
-```python
-# Cloud: prepend purpose="Author art-direction.html — skeleton + tokens"
-header = """<!DOCTYPE html>
-<html lang="ja">
-<head>
-<meta charset="UTF-8">
-<title><source-PPTX visual system name></title>
-<style>
-  :root {
-    /* ...design tokens populated from the table above... */
-  }
-  body { margin: 0; padding: 40px; background: #E5E5E5; zoom: 0.7; }
-  .slide { position: relative; width: 1920px; height: 1080px; margin: 0 auto 40px; background: var(--color-bg); overflow: hidden; }
-  .el { position: absolute; }
-  /* .t-cover-title / .t-slide-title / .t-body / ... — each maps to
-     CSS variables defined in :root. */
-  /* Component classes (.card, .accent-bar, .divider) — only those
-     Lens A actually saw in the source. */
-</style>
-</head>
-<body>
-"""
-cover_slide = """  <div class="slide">
-    <!-- Cover demonstration: title + style name. Placeholder text only. -->
-  </div>
-"""
-write_text("specs/art-direction.html", header + cover_slide)
-```
-
-Subsequent calls append palette swatches, type ramp, and
-component-only demonstration slides — see the style workflow
-for the standard demonstration-slide set.
-
-Quality bar before considering this Step done:
-
-- `:root` declares every color, font, and size the slides reference.
-  No hardcoded hex / pt anywhere outside `:root`.
-- Demonstration slides use `.t-*` text classes and `var(--*)`
-  references exclusively (verify with a `grep` for `style="font-size`
-  or `style="color`).
-- Demonstration slide *content* is placeholder copy — not the
-  source deck's content.
-- `--color-bg` matches what Lens A and Lens C agree the source
-  background actually is (dark theme decks have `--color-bg` set
-  to dark, not white).
-- Total demonstration slides: 5-6 (cover counted).
-- **No re-build is needed after writing art-direction.html.** Step 4
-  already produced the as-is reproduction the user can review. The
-  file you write here is consumed by the composer the next time the
-  user asks to edit slides; until then the deck stays at its Step 4
-  state.
+- `:root` declares every colour, font and size the slides reference, and no hex or pt value
+  appears outside it. `grep` for `style="font-size` and `style="color` to confirm.
+- Every token traces to a lens, per `style-from-pptx`'s table. A dark source deck therefore
+  ends up with a dark `--color-bg`, not the scaffold's.
+- The file has the `style` workflow's parts, and its two slides carry their own content.
+- **No rebuild.** Step 4 already produced the as-is reproduction for the user to review. This
+  file is consumed the next time the user asks to edit slides; until then the deck stays as
+  Step 4 left it.
 
 ---
 
 ## Step 6 — Present to the user
 
-Call `get_preview` to surface visuals:
+Surface the visuals. Only the cloud has a preview tool:
 
-- Local: `get_preview(slides_json_path=deck_id, pages="")`
-- Cloud: `get_preview(deck_id, slugs=[...])`
+- Cloud: `get_preview(deck_id, slugs=[...], quality="high")`
+- Local: there is none. Step 4's build already wrote the PNGs; `run_python`'s result lists
+  their absolute paths under `preview_files`. Open those.
 
 Then use a single `hearing` (the only user-facing hearing of this
 guide) to wrap up: surface what was auto-generated and let the user

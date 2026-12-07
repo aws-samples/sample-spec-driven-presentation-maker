@@ -15,6 +15,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **Drawn visuals at full range in PPTX decks.** The orchestrator now knows shapes can draw a
+  picture of any thing, place or scene, not only a diagram. The new `drawing` guide
+  (slide-JSON composer) treats a diagram and a picture alike: it sets the bar (reads at a
+  glance, each named thing in its real shape and number), says how far shapes reach (depth,
+  curvature, texture, light, form from a rule), leaves the composition, detail and manner to the
+  composer who draws, and keeps the style's flat or unshadowed component rules on its
+  components instead of the whole drawing. A drawing of what its subject is generally known to
+  look like carries no caption qualifying it as a sketch; when it changes a count or a placement
+  from the real thing, one short note says what was changed. HTML decks draw with SVG and take
+  no guide.
 - **Two outline-level checks in `storytelling-vocabulary`.** `verify` reads one slide at a
   time, so nothing checked the deck as a sequence. The guide that owns how slides are
   sequenced now closes that: is what the brief asked for in here, and does each slide follow
@@ -34,12 +44,173 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   stack only the owner of a deck gets the notes; a viewer never does, because notes are often the
   presenter's private script.
   The Presenter view that reads them is not part of this change.
+- **A `group` is one PowerPoint object** (#692). A `group` element used to be flattened onto
+  the slide: a figure drawn out of 237 shapes arrived as 237 separate shapes, so nudging it
+  meant selecting all of them and dragging one part took it out of the drawing. It is now
+  written as a real group whose box is the children's bounding box, with the child coordinate
+  space matched to it — so a child's `x`/`y` still means slide coordinates and no existing
+  slide JSON changes meaning. `alt` / `decorative` on the group now describe the whole figure
+  (before, only a child's survived), and the group comes back as a group on import. A group
+  that does not scale its children now comes back with editable children even when it holds
+  freeforms or sits in a few pixels — before, such a group was kept as verbatim XML, and an
+  edit to one of its children was dropped on rebuild. A group that does scale its children
+  is still kept verbatim, because flattening one loses the scaling. Local mode and the AWS
+  stack (SdpmRuntime).
+- **A picture as a shape's surface, `imageFill`** (#693). `{"src": "images/wall.png", "fit":
+  "stretch|tile"}` on a `shape` or a `freeform` fills it with a picture while the shape keeps
+  its own `line`, `text` and effects — a roof, water, a wall, a textured panel. An `image`
+  element could not do this (its `mask` replaces the picture's geometry with a preset and
+  carries nothing else), and a `freeform`'s own path could not be given a picture at all.
+  `src` resolves through the same call an `image` makes, so `icons:`, `assets:` and
+  deck-relative files mean the same thing and nothing new can be addressed; PNG and JPEG
+  only. Such a shape now comes back as itself on import, where it used to be flattened into
+  an `image` and lose its outline and text — a fill sdpm cannot author (a crop, an alpha, a
+  duotone) still takes that older path, so nothing is read back shorn of what it carried.
+  Local mode and the AWS stack (SdpmRuntime).
+- **`lineCap` and `lineJoin` on `shape`, `freeform` and `line`** (#694). A thick stroke always
+  ended in a square corner, so a pipe, a cable, a trail of steam or a rounded progress arc read
+  as cut off; the round cap and round join are what make them read as one continuous object,
+  and slide JSON had no way to ask. `lineCap` takes `flat` / `round` / `square` and `lineJoin`
+  takes `round` / `bevel` / `miter`, both written in schema order and read back by import.
+  Defaults are unchanged, so no existing deck moves: a freeform stays `flat`, and a preset
+  shape and a `line` still write no cap at all. A value outside either enumeration is ignored
+  with a warning rather than written, because PowerPoint repairs a file that carries one.
+  Local mode and the AWS stack (SdpmRuntime).
+- **Text that follows a curve, `textWarp`** (#695). `{"preset": "textArchUp"}` on a `textbox`
+  or a `shape` writes `bodyPr/a:prstTxWarp`, so a label can sit on a ring and a caption can
+  follow a sloped surface. Before this, warped text could only be imported, not authored:
+  such a shape was kept as verbatim XML and the builder wrote no warp. Import now reads it
+  back as the key on a `textbox`, so it stays editable after a round trip; a warped `shape`
+  or `freeform` is still kept whole, because a run's gradient, pattern, effects, underline
+  fill and typefaces are not read back on those paths (measured: twelve such properties),
+  and keeping the XML loses none of them. Three caveats: a warped frame is
+  pinned to no autofit, `measure` ignores the warp, and an `adjustments` value goes into the
+  preset's own geometry guide, whose unit and usable range belong to that preset — so write
+  the preset on its own first and check the preview. Local mode and the AWS stack
+  (SdpmRuntime).
 - **Inline colours are checked against the style's colour tokens** (part of #135, by
   @MaxonT). When a PPTX deck is built or previewed, `{{#RRGGBB:text}}` colours (also in
   `{{bold,#RRGGBB:text}}` and nested forms) that are not a `#RRGGBB` token in the `:root` of
   `specs/art-direction.html` are reported as warnings with an `:inline` location, like the
   font-size check. Colours set as JSON keys (`fill`, `color`) are not checked yet. Local mode
   and the AWS stack (SdpmRuntime).
+- **Guides are one collection, classified by role tags, and you can add your own.** Every
+  guide — the 34 bundled ones and any you write — carries `description` and `tags` in its
+  frontmatter, and they all resolve from one merged list: your own guides first, then the
+  bundled ones, so a guide of yours named `design-rules` replaces the bundled one for you and
+  for nobody else. Locally that is `guides/` under your sdpm config directory, or
+  `$SDPM_GUIDES_DIR`; on the AWS stack it is `user-guides/{user}/` with four endpoints
+  (`GET /guides`, `POST /guides/user`, `DELETE` and `PATCH /guides/user/<name>`) and the Web
+  UI wiring, the same shape styles and templates already have, minus the pin.
+  New `list_guides(role)` tool answers which guides exist and what each decides, in two
+  blocks — `user_guides` first, then `bundled_guides` — so a role can tell yours from the
+  project's at a glance; before this, the only enumeration anywhere was an error message. The
+  tag vocabulary is closed (`orchestrator`, `composer`, `composer-pptx`, `composer-html`,
+  `style`, `translate`, `management`), and what makes a guide of yours read is its
+  `description`: what a role cannot work without is named in that role's workflow document,
+  the one layer a guide cannot replace. `composer.md`, `composer-html.md`, `orchestrator.md`
+  and `translate.md` each name their guides on one line, `**Read first: `read_guides([...])`.**`
+  — there is no `always` frontmatter key and no `must_read` payload key, and a guide carrying
+  `always` is reported as an unrecognised key rather than having the line ignored. Neither key
+  is in a release, so there is nothing to migrate. Declaring it in the
+  guide instead would have meant copying a bundled guide into your own directory to mark it,
+  which freezes its body: one frontmatter line would cost you every later change to that
+  guide, with nothing reporting it. The hosted Agent surface reads guides the same way an
+  interactive client does, so `read_guides` is available to every role including the style
+  creator. An invalid guide is reported in the listing with the
+  reason, never silently dropped; a write is refused with the reason named. Taking a bundled
+  guide's name and dropping one of its tags is reported under `warnings`, because a role
+  that reached it through that tag can no longer find it in its listing — it still reads
+  yours where its **Read first** line names it. One guide's text is capped at 24,000
+  bytes, derived from the 25,000-character tool-result budget so a guide that validates fits
+  one `read_guides` call; a read of several fills to that budget — bundled guides first, then
+  yours — and names what did not fit rather than letting the client file the result away and
+  hand the model its ends.
+  Where a guide of the user's own disagrees with a bundled one about wording, structure or
+  look, the role documents say to follow theirs — the slide format and `verify`'s checks
+  excepted, because those are not preferences. Before this nothing stated it, so a model
+  reconciled a direct conflict with nothing to go on. Those two exceptions are also the
+  four names a guide of yours cannot take (`deck-json-spec`, `slide-html-spec`,
+  `slide-json-spec`, `verify`): resolution is user-first for reading as well as for listing
+  and a faithful copy raises no shadowing warning, so otherwise the rule could be defeated
+  in the one way nothing reports, on the one read a role cannot skip. Taking one is refused
+  on write and reported as `reserved-name` in the listing — on every write path, the cloud
+  rename and both local Web UI routes included, since a rename onto a reserved name deleted
+  the working guide and reported success. Replacing taste is untouched — `storytelling-vocabulary` is
+  mandatory too and stays replaceable.
+  `init_deck_workspace`'s `format_notes` resolves through the collection as well: it is a
+  guide's body, and it was read straight from the bundled directory, so a guide of yours named
+  `html-deck` won `read_guides` and the listing while that one payload still handed out the
+  bundled text.
+  New `verify` guide (the rules a slide owes whatever its style says, read by both composer
+  modes and by translation — a translation can change a number, reword a quote or drop a hedge
+  and still build), `speaker-notes` (how to write a slide's notes — moved out of
+  `slide-json-spec`, so disagreeing with it no longer means freezing the slide format, and the
+  HTML composer gets it too) and `writing-a-guide` (how to write one, starting with reading the
+  collection). The wrapping facts moved the other way, out of `writing-ja` and into each format
+  guide's **Where a line breaks**, so taking the Japanese wording guide's name no longer takes
+  the engine's behaviour with it. `writing-ja` is now listed for translation too, which is the
+  role most likely to be writing Japanese that nothing else in the collection governs.
+  `specs/outline.md` now opens with why that structure was chosen. Documented in
+  `docs/en/custom-template.md` beside user styles and templates. Local mode and the AWS stack.
+
+- **Eleven guide descriptions say what they decide and when to read it.** A description is all
+  a caller sees before spending a whole-file read, and no code picks guides for them, so one
+  that misleads costs either a wasted read or a guide never read when it was needed.
+  `design-rules` and `design-vocabulary` said "read during art direction phase" — but only
+  composers can see `design-rules`, and a composer receives an art direction already frozen,
+  so the named phase has passed before its only reader exists. `hand-edit-sync`'s "only when
+  requested" read as opt-in where its body requires the sync before any further edit, on pain
+  of regenerating over the user's PowerPoint work. `grid`'s "read before placing elements"
+  sounded universal for a guide that subdivides rectangles. `attachments` and `aws-design`
+  named their subject without naming the situation that triggers the read, and `aws-design`'s
+  "AWS-specific design conventions" promised a topic where the body answers two questions.
+  `table` and the five `chart-*` guides now say which format they are the reference for.
+
+- **A guide reaches the roles its format applies to, and taste reaches both composer modes.**
+  `composer` means both modes, and `table`, `arch-elements`, `arch-layout-engine` carried it
+  while describing a slide-JSON element or the `arch_diagram` tool's input — so an HTML
+  composer was listed a field contract its slides do not have, under a description that
+  matched any HTML table or diagram. They are `composer-pptx` now, and their descriptions say
+  so. The five `chart-*` guides had the mirror-image problem: behind `composer-pptx` they hid
+  the limits past which a chart stops being readable (six pie slices, two unstacked area
+  series, one scale per chart), which hold wherever the chart is drawn — and an HTML deck has
+  ECharts and D3. New **`chart-choice`** (`composer`) owns which chart the data calls for and
+  those limits; the type guides stay the slide-JSON reference.
+  The nine `style` fields every chart type reads are now stated once, in `slide-json-media`
+  which owns the `chart` element: they had been copied into each type guide and drifted, so
+  `axisColor` appeared under area and bar but not line or radar, and a composer could not tell
+  an unsupported field from an uncopied one. Each type guide keeps only what the engine guards
+  by type — `gapWidth` and `overlap` for bar, `lineWidth` and `markerSize` for line and radar.
+  `design-rules` is the format-neutral design home: it gains table treatment and the block
+  sizes and fill that `slide-json-spec` was carrying (a preference inside a reserved guide is
+  unreplaceable twice over), and it no longer states that "pt is an absolute unit … No scaling
+  needed", which is the PPTX build's behaviour and contradicted `--sdpm-pt-scale` for the HTML
+  composer the same guide reaches. The four rules under any drawn diagram — along a grid,
+  symmetric where it branches, one spacing value per kind of gap, hierarchy drawn rather than
+  implied — moved from `arch-elements` to `visual-forms`, where both modes and the style
+  author see them. `slide-json-effects` no longer recommends a use for each effect beside
+  `design-rules`' own list, `slide-json-media` no longer restates `freeform`'s contract,
+  `source-material-guide` no longer restates `attachments`', and `slide-html-spec` no longer
+  restates the interaction policy its reader's workflow document already carries.
+
+- **New `style-from-pptx` guide: reading a style off an existing deck.** The three lenses on a
+  source PPTX — `analyze_template` for what its theme declares, its rendered slides for what
+  each thing is *for*, pixel frequency for what it actually spends its surface on — and which
+  of the three a given token may come from. This was reachable only by reading past
+  `import-pptx`'s opening, which tells a style author using a PPTX as reference material to
+  stop there; the style contract restated beside it had drifted to 5-6 specimen slides with
+  `Cover Title` placeholder copy, against the style skeleton and its "Nothing is a specimen
+  sheet". `import-pptx` Step 5 now defers to the `style` workflow for the parts and to this
+  guide for the token sourcing, which takes the edit workflow from 22,375 bytes (93% of the
+  per-guide cap) to 11,645 and off the style author's reading list.
+
+- **An HTML deck carries its language.** `deck.json`'s `language` becomes `<html lang>`, so
+  the browser's East-Asian line breaking has the deck's own answer to work from — the way the
+  PPTX build already sets a run's language for CJK text. The plumbing existed and no caller
+  passed it, so every HTML deck was emitted with no `lang` attribute whatever its `deck.json`
+  said. HTML decks only.
+
 - **`folded_corner` shape** (rebuilt from #150 by @mskt4440). A shape element can use
   `"shape": "folded_corner"` (a note with a turned-down corner). The builder writes the
   `foldedCorner` preset, the converter reads it back as `folded_corner`, and lint no longer
@@ -67,8 +238,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   and the deck detail carry `speakerNotes` (`"pptx"` | `"markdown"`) for the stored .pptx.
 - **`deck-json-spec` guide.** Every `deck.json` field of PPTX and HTML decks in one list:
   required or optional, default, who writes it and which format it affects.
-  `start_presentation` returns it as `static.deck_spec`, and the AWS stack's agent puts it in
-  the orchestrator's system prompt; `slide-json-spec` and `slide-html-spec` point to it.
+  The orchestrator's workflow document names it as one of the two guides that role reads
+  first; `slide-json-spec` and `slide-html-spec` point to it.
 - **Area charts** (`chartType: "area"`, #620). An area chart takes the same categories and
   series as a bar chart; `stacked: true` stacks the areas, and series `color`, `valueAxis`,
   `categoryAxis`, `style`, `legend` and `dataLabels` work as for `bar`. `pptx_to_json`
@@ -86,6 +257,58 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Changed
 
+- **Bundled styles are short, and new styles are written the same way.** Each of the 18
+  bundled styles now holds its name and purpose, its tokens, four frames (cover, content,
+  divider, closing), one paragraph of rules, and two slides: the cover and one content slide,
+  which the style gallery shows. A file went from 30–44 KB to 7–12 KB, and each still looks
+  as it did. The per-slide-type patterns, the component definitions and the density marker
+  are gone, so a style no longer fixes how each kind of slide is arranged; the composer
+  draws every slide from the tokens, frames and rules. The `style` workflow writes new
+  styles in this format. Styles you made in the earlier format keep working unchanged: the
+  composer reads whatever the file holds.
+- **The layout pass is now the recurring elements pass** (`task_instruction: "Recurring elements
+  pass."`). It draws what repeats across slides (the title, the section label, the style's
+  decorations and anything else more than one slide carries) once for the whole deck, and picks
+  each slide's layout. Layout regions are gone: the pass no longer divides a slide, the style
+  patterns describe their `arrangement` for the composer to choose from once it knows how a
+  slide shows its content, and the Web UI no longer outlines regions while a slide fills in.
+  Where everything that appears on one slide sits, and how it is drawn, is the content
+  composer's. A client that dispatches composers itself sends the new string. Slides that
+  carry regions from an earlier version build unchanged; the regions draw nothing.
+- **The orchestrator, the composer and `visual-forms` keep no list of visual forms to choose
+  from** (#717). Three did, and they disagreed: `workflows/orchestrator.md` mapped 8 content
+  shapes to forms, `workflows/composer.md` named 7 forms in a parenthesis, and `visual-forms`
+  had a **Use for** column over 15. So six forms — timeline, stack, funnel, brace, progress,
+  isotype — were never assigned to a slide, `matrix` was called `2×2` in one place and `matrix`
+  in another, and a composer read the table as a menu to pick from. Nothing enforced any of it,
+  and nothing outside the guide read the **Use for** column. The orchestrator still names a
+  form per slide, which is what keeps parallel composers from each choosing the obvious one,
+  but it now picks from the content's shape with the instruction to vary the form across the
+  deck (adjacent slides share one when one continues the other, as a progressive build does)
+  and to draw whatever form that shape calls for. `visual-forms` calls itself worked-out
+  geometry for common forms and keeps the craft that any chosen form is judged against: the
+  four rules, the node-count scale, connector routing, label clearance. The two counts that are
+  limits rather than descriptions moved into the geometry they constrain (flow 3–6 steps, hub
+  3–8 satellites).
+- **Breaking: `start_*` no longer returns `static.slide_spec` or `static.deck_spec`.** A
+  successful `start_presentation`, `start_composing`, `start_style` or `start_translation`
+  returns `listing` — every guide that role can see — and `static` keeps only `workflow`.
+  Callers that read the two removed keys call `read_guides` with the names their role document
+  gives them. The payload is a tool result, and a client files a result past 30,000 characters
+  and shows the model only its ends; carrying the guide text made that limit depend on how
+  many guides the collection held (about 4,000 characters each), which put a composer with
+  three slides at 30,750. It is about 11,800 now. Error returns are unchanged.
+- **Breaking: `read_guides` returns `{"guides_text": str}`** instead of
+  `{"documents": [{"name", "content"}]}` — one text, each guide under a `# Guide: <name>`
+  heading, in ascending name order. One representation rather than a list that carries every
+  body a second time, and a single string is what a system prompt can hold. Its `names`
+  parameter is unchanged, and page specifiers (`name/3`) are gone with `documents`: they were
+  a .pptx affordance and every guide is markdown.
+- **Breaking: the guide `setup` is deleted.** Nothing referenced it, and it told the reader
+  to enter a `skill/` directory this repository does not contain. A caller that names it now
+  gets the unknown-guide error. Every other published guide name is unchanged, including
+  `storytelling-vocabulary`, which is the orchestrator's mandatory reading in this release
+  and keeps the text and the description it shipped with.
 - **Shorter MCP tool descriptions and server instructions.** Every tool description,
   argument description and the server `instructions` were rewritten from what the model
   needs to call the tool: when to use it, what each argument means, and what the tool does
@@ -97,9 +320,173 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **Local deck files are replaced whole, so a reader never sees half a write.** `run_python`'s
+  `write_json` / `write_text`, the lint pass that cleans a slide, `deck.json` updates and the
+  Local Web UI's outline save wrote in place, so a build running at the same moment (another
+  composer's `run_python`, or the HTML refresh after an outline save) could read a truncated
+  `outline.md` or slide JSON: an HTML refresh dropped the cut-off slides and deleted their
+  previews, and a PPTX build failed with `pptx_error`. Each write now goes to a temp file in
+  the same folder and is swapped in with one rename. The lint pass also re-reads a slide before
+  it writes the cleaned copy back, and leaves the slide alone when another composer rewrote it
+  in the meantime. Redeploy: Local installs (`sdpm update`); the AWS stack needs no redeploy.
+- **The `mono-blue` cover specimen fits its boxes.** The 60pt title (120 px at line height
+  1.1, a 132 px line) sat in a 110 px box, and the 32pt subtitle (a 77 px line) in a 70 px
+  box, so a composer copying the cover geometry got overflowing text boxes. The title box is
+  now 130 px, from y 470 to the subtitle at y 600, with line height 1.07; the subtitle box is
+  77 px. Tokens, positions and the rendered cover are unchanged apart from the title sitting
+  about 2 px higher.
+- **A Local PPTX deck's output, previews and live preview follow the newest slides**
+  (Local mode). When two composers rebuilt one deck at once, the slower, older build could
+  write `output.pptx`, a slide's `preview/<slug>.png` or its `compose/` payload last, so they
+  missed a slide another composer had just saved. A download during a rebuild could get a
+  half-written `output.pptx`. Each build now takes a per-deck build number before it reads the
+  deck, builds into a private folder under `_work/`, and moves its files into place only when
+  no newer build has published them. `output.pptx` is replaced whole, so a reader gets the
+  old file or the new one. The layout check measures the build's own file, a stale
+  `output.notes.md` that another build already removed is no longer an error, and a compose
+  payload's `sourceHash` describes the slide version it draws. `generate_pptx` publishes the
+  same way. On Windows, a build whose `output.pptx` is open in another app reports
+  `pptx_error`, as before. Applies to the local MCP server and the Local Web UI: update the
+  checkout (`sdpm update`).
+- **An HTML deck keeps the style's ground on the cover and chapter slides.** On a template
+  whose title and section layouts lay a full-slide picture over the ground (aws-brand-dark),
+  the HTML composer could put the cover and dividers on those layouts, and the template's
+  gradient showed through where a style such as gradient-card draws on black; PPTX decks of
+  the same style use a plain layout and stay black. The HTML composer now gives a slide that
+  the style draws on its own ground a layout without a `ground` decoration
+  (`composer-html.md`). The engine is unchanged: a layout's picture still shows in both formats
+  when a slide uses that layout.
+- **A composer's first result fits the client's limit again** (Local mode). The local servers
+  wrote a tool's JSON result indented by two spaces (the MCP SDK's rendering of a returned
+  dict), and a client files a result past 30,000 characters and shows the model only its
+  ends. `start_composing` for a 22-slide HTML deck came to 30,725 characters, about 6,500 of
+  them indentation. Every server now writes that text without indentation; the JSON value and
+  `structuredContent` are unchanged, and a tool that returns its own string is left as it is.
+  The 22-slide HTML deck is now 24,234 characters (PPTX: 27,432 → 25,043). A 48-slide deck
+  still passes the limit (HTML 30,999, PPTX 31,808). The AWS stack's tools already returned
+  compact JSON.
+- **Slides a composer never finished are no longer reported as done** (AWS stack, SdpmAgent).
+  When the repeat guard stopped a composer, its group was counted as finished: the compose
+  report said `completed`, and the slides the composer had not reached stayed blank frames
+  with nothing offered to retry. Such a group is now a failed group with the guard's reason,
+  so the report is `partial` (or `failed`), and the orchestrator tells the user which slides
+  failed and offers to retry them. The guard also stops fewer composers that were working:
+  it counted a third preview of one slide as a loop even when each preview followed an edit.
+  It now counts a call as repeated only when its result is the same too. A composer also runs
+  its tool calls one at a time, so a preview requested next to an edit shows the edited slide.
+- **A long run no longer loses its sign-in partway** (AWS stack, Web UI). The agent uses the
+  access token a run starts with until the run ends, and the browser renews its 60-minute
+  token only a minute before it expires, so a run could start with a few minutes left; its
+  last Presentation Maker calls were then refused (401) and the build failed. Before a prompt
+  starts a run, and before the new deck screen prepares its session, the Web UI now renews
+  the token when fewer than 45 minutes remain (the longest run seen took 33 minutes). When
+  the renewal fails, the run starts with the current token, as before.
+- **An expired sign-in says so** (AWS stack, SdpmAgent). When the Presentation Maker refuses
+  the agent's access token (401) and no newer token has arrived, the agent ends the turn with
+  the `auth` error, and the chat shows "Your session has expired or is not authorized. Please
+  sign in again." once per run, instead of a build that failed for no stated reason. A turn
+  that would start with the refused token ends at once the same way; a newer token (the next
+  prompt after signing in) clears it.
+- **A slide can no longer be named `defs` or `thumbnail`** (all surfaces). These two names are
+  the deck's own files: a slide `defs` overwrote the deck's live-preview defs, so the Web UI
+  live preview broke for every slide, and a slide `thumbnail` showed the deck thumbnail as its
+  preview. The outline lint and `check_specs` now reject both with
+  `reserved slug (defs and thumbnail name deck files); rename the slide`. A deck that already
+  has such a slide gets this error until the slide is renamed. Update Local MCP
+  (`sdpm update`) and redeploy SdpmRuntime.
+
+- **`compose_slides` refuses a slug listed twice** (AWS stack, SdpmAgent; Local). The hosted
+  agent accepted a slug in two groups, so two composers wrote the same slide and one's work was
+  lost while the report said completed. Local refused that, but let a slug repeat inside one
+  group. Both now return an error naming the slug and its groups before any composer starts;
+  one shared check (`shared/compose_groups.py`) serves both. Redeploy SdpmAgent; Local installs
+  get it with `sdpm update`.
+- **The attachment clean-up no longer deletes a committed import** (AWS stack, Remote MCP).
+  Before each `import_attachment`, the server removes old imports that never got a
+  `manifest.json`. It reads only the first 1000 objects of the deck's imports, so when a
+  deck held more, the last import on that page could show its files without its manifest,
+  and its files were deleted. Re-importing then reported it as reused with files missing.
+  Before deleting an import, the clean-up now checks that import's own `manifest.json` and
+  keeps it when it exists. Redeploy the Remote MCP server.
+- **A PPTX deck's download, previews and thumbnail follow the newest slides** (AWS stack, MCP
+  server). When two builds of one deck overlapped (parallel composers' `run_python`, or
+  `generate_pptx` beside them), the build that finished last won, even when it had read older
+  slides. It could point the deck at its stale PPTX and delete the newer one, overwrite a newer
+  slide preview or live-preview payload made in the same second, or delete a newer preview and
+  the deck's thumbnail. Each build now takes a per-deck build number from the deck record
+  before it reads the slides. Its keys carry that number, and it moves the deck record (PPTX and
+  thumbnail) only while its number is the highest yet; a build that loses deletes only its own
+  upload. Superseded files are deleted only after the record has moved past them. A retried
+  DynamoDB update that already went through now counts as done, and a record update that
+  timed out keeps its upload instead of deleting the file the record may now name. Key names
+  and readers are unchanged; no migration. Redeploy SdpmRuntime (the MCP server).
+- **An HTML deck's output, previews and thumbnail follow the newest slides** (AWS stack, MCP
+  server). When two HTML builds of one deck overlapped (parallel composers' `run_python`, or
+  `generate_pptx` beside them), the build that listed last won, even when it had read older
+  slides. It could point the deck at its stale `output.html` and delete the newer one, delete
+  the preview of a slide another composer had just created, or leave the deck's thumbnail on a
+  deleted preview (also after the storyboard removed slide 1). HTML builds now use the same
+  per-deck build number as PPTX builds: taken before the slides are read, carried by the
+  preview keys, and checked when the record moves (`htmlRev`). A build that loses deletes only
+  its own uploads, and a build that wins deletes only keys below its number. Every refresh
+  uploads slide 1's preview, so the thumbnail always names a live key. A record update that
+  timed out keeps its uploads instead of deleting the files the record may now name. Key
+  names and readers are unchanged; no migration. Redeploy SdpmRuntime (the MCP server).
+- **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
+  SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
+  that had not arrived. It started the next pass, built a deck with no slides yet, told the
+  user the composers had failed, and in one case wrote the slides itself; the made-up report
+  could show up in the chat as raw `<compose_result>` text. `compose_slides` now answers with
+  its task id and the two messages that arrive later (`<composer_note>` while a composer works,
+  `<compose_result>` when the task ends), and says the task is still running until its report
+  arrives. Dispatching more composes stays allowed; they queue as before.
+- **`web_fetch` no longer fails a composer on a large image** (AWS stack, the hosted agent).
+  An image fetched from a URL, or a PDF page it renders, is scaled down to 1568 px on its long
+  edge before it reaches the model, and the tool result gives the original size. A
+  10795 × 6298 px figure used to be sent whole, Bedrock refused it ("image dimensions exceed
+  max allowed size: 8000 pixels") and the composer working on those slides stopped. Claude
+  reads an image larger than 1568 px at that size anyway, so the model sees the same picture.
+  SdpmAgent.
+- **Japanese text uses the font the deck asked for.** `fonts.fullwidth` reached the run as
+  `<a:latin>` only, and PowerPoint resolves CJK glyphs through `<a:ea>`, which nothing wrote,
+  so Japanese fell back to the template theme's East Asian font — empty in the bundled
+  templates, leaving the choice to the renderer (measured: Noto Sans for a deck that asked
+  for Noto Serif JP) or rendering tofu. Every run the builder fonts now names its East Asian
+  typeface too, in textboxes, shapes, freeforms, tables, speaker notes and image labels; runs
+  that inherit their font on purpose are unchanged. Latin runs carry `<a:ea>` as well, so a
+  symbol of ambiguous width (`“ ” … → ×`) now comes from the fullwidth font instead of an
+  environment-dependent fallback. Local mode and the AWS stack (SdpmRuntime).
+- **`patternFill` works on a freeform.** The pattern was built on the preset-geometry path
+  only, so a freeform carrying `patternFill` came out with no fill at all — the key was
+  accepted and silently dropped, and hatching a cross-section meant drawing the diagonals by
+  hand. Local mode and the AWS stack (SdpmRuntime).
+- **The element guide names the gradient and arrowhead keys the builder honours.** Path
+  gradients (`circle` for a radial, `rect`, `shape`) with `fillToRect`, `tileRect`, `flip`,
+  `rotWithShape` and `scaled`, and arrowhead sizes on a line, were read by the builder and
+  named nowhere — so they did not exist for a composer, which writes slide JSON from the
+  guide and nothing else. One deck shaded a sphere with 2,800 dots and printed "PowerPoint
+  has no radial gradient" on the slide. A contract test now fails when the guide stops naming
+  a key either source reads. No build behaviour changes.
 - **Lint knows the `cylinder` and `math_not_equal` shapes.** The builder already drew them,
   but lint warned `shape-unknown-name` and the slide-json-elements guide did not list them.
   A test now fails when lint's or the guide's shape list drifts from the builder's.
+- **Text kept as raw DrawingML is translated, spaced and tagged like any other text**
+  (#720). A rotated group, a group holding freeforms or sub-pixel children, and a group
+  whose fill is a gradient are imported as the whole `p:grpSp` string, and that string is
+  the copy PowerPoint renders — the group's children are extracted into the slide JSON
+  beside it but never built. Being injected verbatim, it reached none of the text steps, so
+  three things missed it at once: `translate_extract` / `translate_apply` did not see the
+  text (editing the child copy changed the JSON and not the slide), `autoSpacing` had no
+  effect on those shapes, and a Japanese run kept the source deck's `en-US`, which stops
+  PowerPoint applying kinsoku to it — invisible in a LibreOffice PDF, which applies kinsoku
+  whatever the language. The translation scripts now walk each run's text inside
+  `_groupXml` and `_shapeXml` and substitute into the string, leaving every other byte of
+  the XML alone, and the build applies the spacing and run-language steps to it. A
+  paragraph split across runs reaches the dictionary in pieces, which `translate_extract`
+  now names with its slide. A run already marked `zh-CN` or `ko-KR` keeps its language. A
+  field's cached text — a date, a slide number — is left to PowerPoint on every surface: it
+  is not offered for translation, not substituted, and not touched on build, because
+  PowerPoint recomputes it when the deck opens.
 - **Image paths resolve one way everywhere.** The image element, images inside imported
   groups and shapes, and video posters now all resolve their file through
   `resolve_image_path`, so they follow the same rules (relative to the deck directory, `~`
@@ -163,6 +550,34 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 - **An image's border survives `pptx_to_json`** (#586). The builder draws `line` /
   `lineWidth` on an image, but the converter did not read them back, so the border was
   lost when the deck was read and built again. Local mode and the AWS stack (SdpmRuntime).
+- **A new deck or review never takes the id of one that exists (AWS stack and Local).** Deck
+  ids are 8 random hex digits, and `init_deck_workspace` used to write the deck record and
+  `deck.json` unconditionally, so an id drawn twice replaced the owner's deck or put a second
+  owner's deck on the first one's S3 files. Now `deck.json` is created only where none exists
+  (S3 `If-None-Match`) and the record only where the owner has none (DynamoDB
+  `attribute_not_exists`); a taken id is drawn again, up to 5 times. The id format is
+  unchanged. A change request (`POST /decks/{id}/reviews`, and the deck viewer's
+  `submit_review`) now writes its file only where nothing is and then deletes only the older
+  review files, so two overlapping submissions no longer overwrite or delete each other's new
+  file. AWS stack: redeploy SdpmRuntime and SdpmWebUi (the API Lambda). Local installs get
+  it with `sdpm update`.
+
+### Security
+
+- **Slide search returns only decks the caller may read now** (AWS stack). The Web UI's
+  `GET /slides/search` and the remote MCP server's `search_slides` filtered results on the
+  `author` and `visibility` stored with each Knowledge Base entry at sync time. That copy is
+  not updated when a deck is made private or deleted, so such a deck could keep showing up
+  in other users' searches. Each result's deck is now checked with the same
+  `authorize(..., "read")` used to open the deck. Stale entries stay in the index until
+  removed; see the PR for optional cleanup steps.
+- **A deck's search entries follow its deletion and its visibility** (AWS stack, SdpmWebUi).
+  Deleting a deck removed its Knowledge Base entries only when it had a `presentation.json`,
+  so a split-format deck (`deck.json` + `slides/`) kept its slide text in the index. Making a
+  deck private or public did not touch its entries at all. Deleting a deck now removes the
+  entries of its slides in either format, and changing its visibility rewrites the
+  `visibility` stored with each entry. The API Lambda is granted `s3vectors:GetVectors` and
+  `s3vectors:PutVectors` for this. Redeploy SdpmWebUi.
 
 ## [0.19.0] - 2026-11-18
 

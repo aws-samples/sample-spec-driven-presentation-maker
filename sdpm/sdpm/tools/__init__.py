@@ -19,7 +19,6 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from sdpm.config import REFERENCES_DIR as _REFERENCES_DIR
 
 
 def start_presentation() -> dict[str, Any]:
@@ -73,8 +72,12 @@ def init_deck_workspace(
     from sdpm.api import init
     from sdpm.entry import format_notes
 
-    result = init(name=name, output_format=output_format)
+    # Resolved before anything is created. The notes are a guide body, so reading them can
+    # fail on a guide of the user's own, and a failure after `init` leaves a complete empty
+    # deck behind that a retry would duplicate. Measured: a guide whose body ends in a byte
+    # that is not UTF-8 left `decks/<stamp>-<name>/` on disk and still reported the error.
     notes = format_notes(output_format)
+    result = init(name=name, output_format=output_format)
     if notes:
         result["format_notes"] = notes
     return result
@@ -138,14 +141,28 @@ def generate_pptx(deck_id: Annotated[str, Field(description='Deck directory path
             "output_format": "html",
             "message": "This deck is an HTML deck: no PPTX is built. run_python rebuilds output.html after every change.",
         }
+    import shutil
+
     from sdpm.api import generate
+    from sdpm.engine.publish import build_dir, next_build_rev, publish
     from sdpm.knowledge.assets import invalidate_manifest_cache
 
     invalidate_manifest_cache()
-    return generate(
-        json_path=deck_id,
-        output_path=str(Path(deck_id) / "output.pptx"),
-    )
+    # Built privately and published by rev, as run_python does: a concurrent build or
+    # a download never sees a half-written output.pptx, and an older build never wins.
+    deck = Path(deck_id)
+    rev = next_build_rev(deck)
+    private = build_dir(deck)
+    try:
+        built = generate(json_path=deck_id, output_path=str(private / "output.pptx"))
+        notes = Path(built["notes_path"]) if built.get("notes_path") else None
+        publish(deck, rev, {"pptx": {"output.pptx": Path(built["output_path"]), "output.notes.md": notes}})
+    finally:
+        shutil.rmtree(private, ignore_errors=True)
+    built["output_path"] = str(deck / "output.pptx")
+    if notes is not None:
+        built["notes_path"] = str(deck / "output.notes.md")
+    return built
 
 
 def search_assets(
@@ -233,13 +250,32 @@ def list_templates() -> dict[str, Any]:
     return {"templates": list_templates_with_metadata(templates_dirs, metadata, get_builtin_template_notes())}
 
 
-def read_guides(
-    names: Annotated[list[str], Field(description='Guide names.')],
+def list_guides(
+    role: Annotated[str, Field(description='Role tag to filter by: orchestrator, composer, composer-pptx, composer-html, style, translate, management. Empty lists every guide.')] = "",
 ) -> dict[str, Any]:
-    """Read guide documents."""
-    from sdpm.knowledge.reference import read_docs
+    """Which guides exist and what each one decides: yours first, then the bundled ones.
 
-    return {"documents": read_docs(_REFERENCES_DIR / "guides", names)}
+    Call it when you need a guide you were not given, or when asked about sdpm itself.
+    Pass a name from here to read_guides.
+    """
+    from sdpm.entry import guide_collection
+    from sdpm.knowledge.reference import guides_listing
+
+    return guides_listing(guide_collection(), role)
+
+
+def read_guides(
+    names: Annotated[list[str], Field(description='Guide names, as list_guides or your role document gave them.')],
+) -> dict[str, Any]:
+    """Read guides by name, returned as one text with a heading per guide.
+
+    The names come from your role document, which names what this role must read before
+    its first step, or from list_guides.
+    """
+    from sdpm.entry import guide_collection
+    from sdpm.knowledge.reference import guides_result
+
+    return guides_result(guide_collection(), names)
 
 
 def code_to_slide(
@@ -323,12 +359,6 @@ def arch_diagram(
     )
 
 
-def _guide_names() -> list[str]:
-    from sdpm.knowledge.reference import list_category
-
-    return [item["name"] for item in list_category(_REFERENCES_DIR / "guides")]
-
-
-# The guide catalogue is small and bundled, so it rides in the tool description
-# instead of costing a list call.
-read_guides.__doc__ = "Read guides by name: " + ", ".join(_guide_names()) + "."
+# The guide catalogue used to ride in read_guides' description, because nothing listed
+# the guides. list_guides does now, and a user's own guides would have been missing from
+# a description fixed at import time anyway.

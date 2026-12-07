@@ -1,11 +1,13 @@
 ---
-description: "Japanese writing for slides (headlines, bullets, labels, speaker notes) — read when the deck is in Japanese"
+description: "Read when the deck's language is Japanese — headlines, bullet and label wording, style, punctuation, symbol use and where a line may break for Japanese slides"
+tags: [orchestrator, composer, translate]
 ---
 
 # 日本語のスライドの書き方
 
 日本語のデッキで、見出し、本文、図のラベル、スピーカーノートを書くときに読む。
-スライドの文は聞き手が一目で読み取れる長さにし、ノートは話し手がそのまま読み上げられる文にする。
+スライドの文は聞き手が一目で読み取れる長さにする。ノートが何を担うかは言語によらないので
+`speaker-notes` にある。ここはそれを日本語で書くときの文体と表記を決める。
 
 ## 見出し
 
@@ -22,8 +24,7 @@ description: "Japanese writing for slides (headlines, bullets, labels, speaker n
 
 ## 文体
 
-- スライドの文は常体か体言止め、スピーカーノートは敬体で書く。どちらもデッキの中でそろえる。
-- スピーカーノートは声に出して読む原稿として、丁寧な話し言葉で書く。
+- スライドの文は常体か体言止め、スピーカーノートは敬体の話し言葉で書く。どちらもデッキの中でそろえる。
 - 日本の書き手が日本の聞き手に説明するときの言い回しで書く。英語の構文や慣用句を訳した形は、同じ意味の日本語の言い回しに置き換える。
 
 ## 表現
@@ -38,5 +39,17 @@ description: "Japanese writing for slides (headlines, bullets, labels, speaker n
 - 句読点、括弧、中黒、かぎ括弧は全角（、。（）・「」）を使う。「ラベル: 説明」の形は、半角のコロンの後に半角スペースを置く。
 - 中黒（・）は語を並べるときに使う。番号付きの見出しは、番号の後に半角のピリオドと半角スペースを置いて書く。
 - 強調（太字、色、文字の大きさ）と絵文字は、スタイルの決まりに従う。
-- スピーカーノートは話す文だけで書き、Markdown の記号を使わない。
 - 同じものは、デッキの中で同じ表記で書く。日本語訳、カタカナ、英字のどれか 1 つに決める。製品名とサービス名は公式の表記で書く。
+
+## 改行
+
+折り返しの仕組みと、手で入れた改行を測る方法は書式の側にある（`slide-json-spec` と
+`slide-html-spec` の「Where a line breaks」）。ここは日本語をどこで切るかだけを決める。
+
+- 自分で改行を入れるときは、文節の切れ目で切る。助詞の後ろか、修飾する語と修飾される語の
+  間で切る。語の途中、カタカナ語の途中、数値と単位の間、製品名の中では切らない。
+- 最後の行に 1〜2 字だけ残さない。「ます」や助詞だけが次の行に落ちるときは、文を短くするか、
+  切る位置を 1 つ前の切れ目に戻す。
+- 見出しは 1 行に収める。2 行になるときは、主語と述語が別の行に分かれない位置で切る。
+- 枠に入りきらない文は、改行で畳む前に短く書き直す。
+- 空の行で間を空けない。間が必要なときは、要素を分けるか行間で空ける。

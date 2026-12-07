@@ -31,7 +31,7 @@ from pydantic import Field  # noqa: E402
 from boto_config import LONG_CALL, SHORT_API  # noqa: E402
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 
-from shared.authz import authorize  # noqa: E402
+from shared.authz import authorize, readable_deck_ids  # noqa: E402
 from shared import user_library  # noqa: E402
 from shared.session_owner import ProcessOwner, belongs_to, is_owner_prefixed, sub_from_jwt  # noqa: E402
 from storage.aws import AwsStorage  # noqa: E402
@@ -43,6 +43,7 @@ from tools import code_block as code_block_mod  # noqa: E402
 
 from sdpm import tools as contract  # noqa: E402
 from sdpm.tools import tool_errors  # noqa: E402
+from sdpm.tools import tool_results  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logger = logging.getLogger("sdpm.mcp")
@@ -61,6 +62,7 @@ mcp = MCPServer(
     instructions=_INSTRUCTIONS,
 )
 tool_errors.install(mcp)
+tool_results.install(mcp)
 
 # Transport settings live on the app (mcp 2.x), built in __main__. ``host="0.0.0.0"`` is the
 # address uvicorn binds inside the AgentCore Runtime container (unchanged from mcp 1.x); the
@@ -509,6 +511,22 @@ def _materialize_deck(deck_id: str, target: Path) -> None:
         dest.write_bytes(_storage.download_file_from_pptx_bucket(key=key))
 
 
+def _guide_collection(user_id: str) -> dict:
+    """The user's guides over the ones bundled in the image, merged once per call.
+
+    Third instance of the override pattern templates and styles already use: the engine
+    reads the image, this adds the S3 side. Built here and passed in, so the listing, the
+    hand-over and read_guides all resolve the same winning entry.
+    """
+    from sdpm.entry import bundled_guide_entries
+    from sdpm.knowledge.reference import build_collection
+
+    return build_collection([
+        ("user", user_library.list_user_guides(_storage._s3, _storage.pptx_bucket, user_id)),
+        ("builtin", bundled_guide_entries()),
+    ])
+
+
 @offloaded_tool
 def start_presentation() -> str:
     """Start here for any slide work: a new deck, editing or importing a PPTX, restyling.
@@ -518,7 +536,8 @@ def start_presentation() -> str:
 
     user_id = _get_user_id()
     templates = template_mod.list_templates(storage=_storage, user_id=user_id).get("templates", [])
-    return json.dumps(_start(templates=templates, output_dir=""), ensure_ascii=False)
+    payload = _start(templates=templates, output_dir="", collection=_guide_collection(user_id))
+    return json.dumps(payload, ensure_ascii=False)
 
 
 @offloaded_tool
@@ -539,8 +558,9 @@ def start_composing(
     from sdpm.entry import start_composing as _start
 
     if not deck_id or not deck_id.strip():
-        return json.dumps(_start(mode=mode), ensure_ascii=False)
+        return json.dumps(_start(mode=mode, collection=_guide_collection(_get_user_id())), ensure_ascii=False)
     _check_deck_access(deck_id, action="generate_pptx")
+    collection = _guide_collection(_get_user_id())
 
     with tempfile.TemporaryDirectory() as tmpdir:
         root = Path(tmpdir)
@@ -552,7 +572,10 @@ def start_composing(
                 is_html = False
             deck_json = json.loads((root / "deck.json").read_text(encoding="utf-8")) if is_html else {}
             template_html = _template_html(deck_id, deck_json, root) if is_html else None
-            payload = _start(root, assigned_slugs, deck_id=deck_id, template_html=template_html, mode="html")
+            payload = _start(
+                root, assigned_slugs, deck_id=deck_id, template_html=template_html, mode="html",
+                collection=collection,
+            )
             return json.dumps(payload, ensure_ascii=False)
         analysis: dict | None = None
         try:
@@ -563,7 +586,9 @@ def start_composing(
                 )
         except Exception:  # analysis is an aid, never a blocker
             analysis = None
-        payload = _start(root, assigned_slugs, deck_id=deck_id, template_analysis=analysis or {})
+        payload = _start(
+            root, assigned_slugs, deck_id=deck_id, template_analysis=analysis or {}, collection=collection,
+        )
     return json.dumps(payload, ensure_ascii=False)
 
 
@@ -585,7 +610,8 @@ def start_style(
             base_html = _storage.download_file_from_pptx_bucket(key=user_library.user_style_key(user_id, base)).decode("utf-8")
         except Exception:
             base_html = None  # fall through to the bundled lookup inside sdpm.entry
-    return json.dumps(_start(base, styles=styles, base_html=base_html), ensure_ascii=False)
+    payload = _start(base, styles=styles, base_html=base_html, collection=_guide_collection(user_id))
+    return json.dumps(payload, ensure_ascii=False)
 
 
 # --- Workflow Tools ---
@@ -604,6 +630,7 @@ def init_deck_workspace(
             storage=_storage,
             output_format=output_format,
             mcp_session_id=_request_mcp_session_id(),
+            guide_collection=lambda: _guide_collection(_get_user_id()),
         ),
         ensure_ascii=False,
     )
@@ -914,9 +941,38 @@ def apply_style(
     )
 
 
-# --- Reference tools (bound from the shared contract; bundled data baked into the image) ---
+# --- Reference tools ---
+# The guide tools take the caller's own collection (their S3 guides over the image's), so
+# they are bound here rather than from the shared contract, which reads the filesystem.
+# Same names, same parameters, same return shapes as the local surface.
 
-offloaded_tool(contract.read_guides)
+
+@offloaded_tool
+def list_guides(
+    role: Annotated[str, Field(description='Role tag to filter by: orchestrator, composer, composer-pptx, composer-html, style, translate, management. Empty lists every guide.')] = "",
+) -> str:
+    """Which guides exist and what each one decides: yours first, then the bundled ones.
+
+    Call it when you need a guide you were not given, or when asked about sdpm itself.
+    Pass a name from here to read_guides.
+    """
+    from sdpm.knowledge.reference import guides_listing
+
+    return json.dumps(guides_listing(_guide_collection(_get_user_id()), role), ensure_ascii=False)
+
+
+@offloaded_tool
+def read_guides(
+    names: Annotated[list[str], Field(description='Guide names, as list_guides or your role document gave them.')],
+) -> str:
+    """Read guides by name, returned as one text with a heading per guide.
+
+    The names come from your role document, which names what this role must read before
+    its first step, or from list_guides.
+    """
+    from sdpm.knowledge.reference import guides_result
+
+    return json.dumps(guides_result(_guide_collection(_get_user_id()), names), ensure_ascii=False)
 
 # User-invoked entry points (slash commands / prompt menu): vibe, spec, style, translate
 from sdpm.tools import prompts as _prompts  # noqa: E402
@@ -1113,13 +1169,16 @@ def _refresh_pptx_deck(
     from tools.generate import _prepare_workspace, pin_workspace_build_config
 
     user_id = _get_user_id()
-    epoch = int(time.time())  # snapshot time: the composer with the newest slides/ wins on defs
     phase: dict[str, float] = {}
     tmpdir: Path | None = None
     refresh = None
     in_background = False
     t = time.monotonic()
     try:
+        # After this call's own writes, before the snapshot: a build with a higher rev
+        # read them, so the highest epoch (previews, compose, defs) and the pptxRev
+        # compare-and-swap both pick the newest slides/.
+        epoch = _storage.next_build_rev(deck_id, user_id)
         tmpdir, slides, build_kwargs = _prepare_workspace(deck_id, user_id, _storage)
         pin_workspace_build_config(tmpdir, build_kwargs)
         prefix = compose_prefix(deck_id)
@@ -1141,7 +1200,8 @@ def _refresh_pptx_deck(
 
         t = time.monotonic()
         if plan["artifact"] and refresh.pptx_path is not None:
-            _refresh_pptx_artifact(deck_id, user_id, refresh.pptx_path, len(slides), result, refresh.notes_path)
+            _refresh_pptx_artifact(deck_id, user_id, refresh.pptx_path, len(slides), result, refresh.notes_path,
+                                   rev=epoch)
         phase["artifact_s3"] = time.monotonic() - t
 
         if refresh.render_slugs:
@@ -1189,19 +1249,23 @@ def _delete_quietly(key: str) -> None:
 
 
 def _refresh_pptx_artifact(deck_id: str, user_id: str, pptx_path: Path, slide_count: int, result: dict,
-                           notes_path: Path | None = None) -> None:
+                           notes_path: Path | None = None, *, rev: int) -> None:
     """Upload the rebuilt PPTX and point the deck record at it (same shape as
     generate_pptx): with deck.json ``speakerNotes`` ``"markdown"`` the build wrote the
     speaker notes to ``notes_path``, uploaded beside the PPTX (same build id) as
-    ``notesS3Key``; without it ``notesS3Key`` is cleared. A failure leaves the
-    download artifact STALE, so it goes into ``result["pptx_error"]``, not only the log."""
+    ``notesS3Key``; without it ``notesS3Key`` is cleared. The record moves only
+    while ``rev`` is above its ``pptxRev``: a build of an older snapshot that finishes
+    later deletes its own upload instead. A failure leaves the download artifact
+    STALE, so it goes into ``result["pptx_error"]``, not only the log."""
     import uuid
     from datetime import datetime, timezone
 
     from shared.artifact_keys import no_notes_pptx_key
+    from storage import StaleBuildError
 
     key = None
     notes_key = None
+    recording = False
     try:
         build_id = uuid.uuid4()
         key = f"pptx/{deck_id}/{build_id}.pptx"
@@ -1217,6 +1281,7 @@ def _refresh_pptx_artifact(deck_id: str, user_id: str, pptx_path: Path, slide_co
                 data=notes_path.read_bytes(),
                 content_type="text/markdown; charset=utf-8",
             )
+        recording = True
         old = _storage.update_deck(
             deck_id=deck_id,
             user_id=user_id,
@@ -1226,6 +1291,8 @@ def _refresh_pptx_artifact(deck_id: str, user_id: str, pptx_path: Path, slide_co
                 "updatedAt": datetime.now(timezone.utc).isoformat(),
                 "slideCount": slide_count,
             },
+            rev_attr="pptxRev",
+            rev=rev,
         )
         # The record points at the new artifacts: delete the superseded ones so the
         # auto-refresh does not pile up orphans (best effort; lifecycle rules are the backstop).
@@ -1237,15 +1304,22 @@ def _refresh_pptx_artifact(deck_id: str, user_id: str, pptx_path: Path, slide_co
         ):
             if old_key and old_key != new_key:
                 _delete_quietly(old_key)
-    except Exception as e:
-        logger.warning("PPTX artifact refresh failed: %s", e)
-        result["pptx_error"] = (
-            f"PPTX artifact refresh failed — the downloadable PPTX is stale. Run generate_pptx to refresh it. ({e})"
-        )
-        # The record update may have failed after the uploads: delete the orphans
+    except StaleBuildError:
+        # A build of a newer snapshot is already recorded: this one is not referenced.
         for orphan in (key, notes_key):
             if orphan:
                 _delete_quietly(orphan)
+    except Exception as e:
+        logger.warning("PPTX artifact refresh failed: %s", e)
+        result["pptx_error"] = (
+            f"PPTX artifact refresh failed — the downloadable PPTX may be stale. Run generate_pptx to refresh it. ({e})"
+        )
+        # An upload failed: delete the orphans. A failed update_deck may still have been
+        # applied (the response lost), so its uploads stay; lifecycle rules are the backstop.
+        if not recording:
+            for orphan in (key, notes_key):
+                if orphan:
+                    _delete_quietly(orphan)
 
 
 def _finish_compose_and_previews(deck_id, refresh, tmpdir: Path, epoch: int, old_keys: list[str],
@@ -1546,14 +1620,17 @@ if _kb_configured:
         kb = _get_kb_sync()
         if kb is None:
             return json.dumps({"error": "Knowledge base is not available"})
+        user_id = _get_user_id()
         results = kb.search(
             query=query,
-            user_id=_get_user_id(),
+            user_id=user_id,
             scope=scope,
             deck_name=deck_name,
             layout=layout,
             days=days,
         )
+        readable = readable_deck_ids(user_id, (r["deckId"] for r in results), _storage.table)
+        results = [r for r in results if r["deckId"] in readable]
         return json.dumps({"results": results}, ensure_ascii=False)
 
 

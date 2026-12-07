@@ -427,8 +427,13 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
     const token = auth.user?.access_token
     if (!token) return
     preparedRef.current = true
+    // A prompt sent while the prepare connection is open runs with its token: renewed
+    // first when it would not last the run (useAuth.accessTokenForRun).
+    const prepare = (runToken: string | undefined) => prepareAgentCore(sessionIdRef.current, runToken, mode)
+    const forRun = auth.accessTokenForRun()
+    const prepared = forRun instanceof Promise ? forRun.then(prepare) : prepare(forRun)
     // intentional: best-effort — without it the first prompt builds the session itself
-    prepareAgentCore(sessionIdRef.current, token, mode).catch((err: unknown) => console.warn("Prepare failed:", err))
+    prepared.catch((err: unknown) => console.warn("Prepare failed:", err))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deckId, shownForPrepare, configLoaded, auth.user?.access_token])
 

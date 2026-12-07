@@ -1,41 +1,29 @@
 ---
-description: "Bar chart JSON structure and style overrides — read when slide contains bar/column chart"
+description: "Read when a slide-JSON slide carries a bar, column, horizontal or stacked bar chart — gapWidth and overlap, axis control and worked examples. Which chart the data calls for is in chart-choice; the style fields every type shares are in slide-json-media"
+tags: [composer-pptx, translate]
 ---
 
-Bar charts (vertical, horizontal, stacked) for comparison data.
-
-## Use cases
-- Latency/cost comparison across services
-- Before/after improvement effects
-- Component-level breakdown (stacked)
-
-## Design points
-- Single series: legend is auto-hidden (category axis is sufficient)
-- `numberFormat` controls data label format (`"$#,##0"`, `"#,##0"`, etc.)
-
-**Constraints:**
-- You SHOULD set `dataLabels: false` for stacked bars with small segments (<10% of total) because labels overlap and become unreadable
+Fields for `chartType: "bar"` — vertical, horizontal and stacked. Whether a bar chart is what
+the data calls for, and how to treat it so it stays readable, are in `chart-choice`.
 
 ## Variations
 - `stacked: true` → stacked bar
 - `horizontal: true` → horizontal bar
 - Both → horizontal stacked bar
 
-## Style-adjustable properties
-- `gapWidth`: gap between bars (default: clustered=80, stacked=60)
-- `overlap`: overlap between clustered bars (default: -10, negative=gap, positive=overlap)
-- `gridlineColor`, `gridlineWidth`, `gridlineDash`: gridlines
-- `axisColor`, `axisWidth`: axis lines
-- `fontColor`, `fontSize`: text
-- `legendPosition`: legend position (bottom/right/left/top)
+## Bar's own properties
 
-These can be set either as top-level `style` object or individually:
+Read for no other type. The nine every chart shares are in `slide-json-media`. The two are
+read from different places, so where you write them matters:
+
+- `gapWidth` — space between bars (default: 80 clustered, 60 stacked; lower is tighter).
+  Taken from the element first, then from `style`, so a style may set the deck's gap and one
+  slide may override it.
+- `overlap` — clustered-series overlap (default: -10). **Element only**, and only when
+  `stacked` is false. In `style` it is read by nothing and silently does nothing.
+
 ```json
-"style": {
-  "gapWidth": 80, "gridlineColor": "#E0E0E0", "gridlineWidth": 0.25,
-  "gridlineDash": "dash", "axisColor": "#CCC", "axisWidth": 0.5,
-  "fontColor": "#333", "fontSize": 10, "legendPosition": "bottom"
-}
+{"type": "chart", "chartType": "bar", "overlap": -10, "style": {"gapWidth": 60}}
 ```
 
 ## Axis control
@@ -51,10 +39,23 @@ These can be set either as top-level `style` object or individually:
 
 ## Additional properties
 
-- `title`: chart title text
-- `titleFontSize`: title font size (default: 14)
-- `titleFontColor`: title color
+Its own; `title`, `titleFontSize`, `titleFontColor` and `numberFormat` are read for every
+type and are in `slide-json-media`.
+
 - `pointColors`: per-bar colors `{"0": "#FF0000", "2": "#00FF00"}` (index → color)
+- `_pointXml`: per-bar gradient fills (index → XML string), below
+
+## A gradient on one bar
+
+`pointColors` fills a bar with one flat colour; a gradient goes in the series' `_pointXml`.
+Each entry maps a bar index to one `c:spPr` element written as a string. The element declares
+the chart (`c:`) and DrawingML (`a:`) namespaces and holds an `a:gradFill`: its `a:gsLst`
+stops, each an `a:gs` with `pos` 0–100000 and an `a:srgbClr` hex value without `#`, then an
+`a:lin` whose `ang` is in 60,000ths of a degree (`5400000` runs top to bottom). An `a:ln`
+holding `a:noFill` after the fill drops the bar's outline. The other bars keep the series
+`color`, and each bar takes one of the two keys. The build skips a string that fails to parse
+and says nothing, so check the bar in the preview. A chart imported from a PPTX carries its
+gradient bars in the same key.
 
 ## JSON: Vertical bar (comparison)
 

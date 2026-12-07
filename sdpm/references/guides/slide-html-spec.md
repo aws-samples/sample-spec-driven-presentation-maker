@@ -1,7 +1,6 @@
 ---
-name: slide-html-spec
-description: "Slide HTML format — slides/<slug>.html sections, data-ph / data-region, tokens, deck.css, notes, images, chrome; slide scripts are in slide-html-scripts"
-category: guide
+description: "Slide HTML format — slides/<slug>.html sections, data-ph, tokens, deck.css, notes, images, chrome; slide scripts are in slide-html-scripts"
+tags: [composer-html]
 ---
 
 # Slide HTML Reference
@@ -14,7 +13,7 @@ the findings as warnings, each naming its fix.
 ```
 <deck>/
 ├─ deck.json            template, defaultBackground, outputFormat "html"
-├─ deck.css             shared component classes (written by the layout pass)
+├─ deck.css             shared component classes (written by the recurring elements pass)
 ├─ specs/               brief.md, art-direction.html, outline.md
 ├─ slides/<slug>.html   one <section> per file
 └─ output.html          generated — open it in a browser
@@ -45,10 +44,8 @@ the template. Slide order comes from `specs/outline.md`; the assembler sets `dat
 ```html
 <section data-layout="Title Only" data-libs="d3">
   <h1 data-ph="title">Claim headline</h1>
-  <div data-region="body" style="left:96px;top:210px;width:1728px;height:640px">
-    <p class="lead" style="font-size:calc(var(--fs-body) * var(--sdpm-pt-scale))">…</p>
-    <svg class="figure" width="1728" height="520"></svg>
-  </div>
+  <p class="lead" style="position:absolute;left:96px;top:210px;width:1728px;font-size:calc(var(--fs-body) * var(--sdpm-pt-scale))">…</p>
+  <svg class="figure" style="position:absolute;left:96px;top:330px" width="1728" height="520"></svg>
   <style>.lead { color: var(--color-text); }</style>
   <script>
     var accent = getComputedStyle(section).getPropertyValue('--sdpm-theme-accent1').trim();
@@ -63,10 +60,9 @@ the template. Slide order comes from `specs/outline.md`; the assembler sets `dat
 ## Canvas
 
 The section is the template's slide size in px (`template_html.slideSize.width` × `height`,
-1920 × 1080 for a 16:9 template). `data-ph` elements are positioned by the template and
-`data-region` boxes are absolute; give any other positioned element `position:absolute`
-yourself. Flex and grid work inside. The template ground and decorations are the section
-background.
+1920 × 1080 for a 16:9 template). `data-ph` elements are positioned by the template; give any
+other positioned element `position:absolute` yourself. Flex and grid work inside. The template
+ground and decorations are the section background.
 
 ## `template_html`
 
@@ -95,12 +91,6 @@ rule or a `deck.css` class. For its paragraphs and list items, use a slide `<sty
 names the placeholder, `[data-ph="body"] li { … }`, which outranks the template's own rules.
 A placeholder left out draws nothing.
 
-## Regions — `data-region`
-
-`data-region="<name>"` marks a content area the layout pass decided: a box with absolute px
-(`left`, `top`, `width`, `height` in its `style`) and a short identifier as its name. Content
-composers fill it and keep its coordinates.
-
 ## Styles
 
 - **Slide `<style>`** — any number inside the section, nested under that slide automatically
@@ -117,18 +107,18 @@ composers fill it and keep its coordinates.
 
 ## `deck.css`
 
-`<deck>/deck.css` holds what the whole deck shares: the component classes of the style's
-`Component:` and `Pattern:` parts (card, takeaway, table, step…), sized with `--fs-*` tokens
-and coloured from `:root` tokens. The layout pass writes it; content composers use its classes
+`<deck>/deck.css` holds what the whole deck shares: the classes the deck repeats (card,
+takeaway, table, step…), drawn as the style's rules and frames say and as its slides show,
+sized with `--fs-*` tokens and coloured from `:root` tokens. The recurring elements pass writes it; content composers use its classes
 and put one-slide rules in the slide's `<style>`. It is embedded once, unscoped, after the
 style and template CSS and before the slide styles, so a change re-renders every slide.
 
 ## Icons and images
 
 - Icons: `search_assets` → `<img src="assets:<source>/<name>">`. SVG icons are inlined; `alt`
-  becomes the accessible label. Each icon contrasts with the background it sits on: choose the
-  variant with `search_assets` `theme_filter`, or set the inlined SVG's colour with CSS `fill`
-  (icon packs without light and dark variants draw in black by default).
+  becomes the accessible label. Two ways to set the colour an icon draws in: pick the variant
+  with `search_assets` `theme_filter`, or set the inlined SVG's `fill` in CSS — a pack with no
+  light and dark variants draws black until you do. Which colour it should be is `visual-forms`.
 - Images: paths relative to the deck root (`images/photo.png`) or `attachments/…`, in `src`,
   `srcset`, `poster`, SVG `<image href>` and CSS `url(…)` / `image-set(…)`; each is embedded
   as a data URI. A deck SVG file stays an image; to style or animate an SVG, write the `<svg>`
@@ -139,12 +129,25 @@ style and template CSS and before the slide styles, so a change re-renders every
 On every slide whose layout has `chrome` boxes, the deck draws the slide number (and a footer
 when the template has literal footer text), marked `data-sdpm-chrome`.
 
+## Where a line breaks
+
+The browser decides, from the text and from `<html lang>`. The build writes that attribute
+from `deck.json`'s `language`, so a deck that declares `ja` gets the browser's East-Asian
+line breaking and a deck that declares nothing gets its defaults.
+
+- Nothing in the deck turns wrapping off. A box is sized by `deck.css` and the style's
+  tokens; text that does not fit wraps, and if it still does not fit the slide overflows.
+- A `<br>` you write is tied to the font size and the box width it was written for. Change
+  either and it lands somewhere else, so measure a slide you have broken by hand
+  (`measure_slides`) and read where the lines actually end. The browser check reads the
+  rendered page, so it sees the break you got rather than the one you meant.
+
 ## Notes and viewing
 
-Speaker notes go in `<aside class="notes">` inside the section. The slide itself carries only
-what the audience reads: every visible text, captions, labels and the starting text of a field
-that a control fills included, names the content. How the presenter operates the slide is
-written only in the notes. Open
+Speaker notes go in `<aside class="notes">` inside the section: the audience never sees it, the
+speaker view does, and it prints nowhere. **How to write them** is the `speaker-notes` guide:
+`read_guides(["speaker-notes"])`, and what belongs in them rather than on the slide is in your
+own workflow document. Open
 `<deck>/output.html` in a
 browser: arrow keys step through slides and fragments, `S` opens the speaker view with the
 notes, and `output.html?print-pdf` prints to PDF.
