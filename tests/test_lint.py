@@ -186,6 +186,10 @@ class TestLintChart:
         diags = lint(self._base(series=[]))
         assert any(d["rule"] == "chart-missing-series" for d in diags)
 
+    def test_non_dict_series_entry(self):
+        diags = lint(self._base(series=["oops"]))
+        assert any(d["rule"] == "chart-series-not-object" for d in diags)
+
     def test_series_values_mismatch(self):
         diags = lint(self._base(
             categories=["A", "B", "C"],
