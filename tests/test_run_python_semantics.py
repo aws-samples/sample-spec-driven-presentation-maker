@@ -712,7 +712,10 @@ class _ArtifactStorage(_FakeStorage):
         self.fail_update = False
         self.previous_pptx_key: str | None = None
 
-    def update_deck(self, deck_id, user_id, updates):
+    def next_build_rev(self, deck_id, user_id):
+        return 1_000
+
+    def update_deck(self, deck_id, user_id, updates, *, rev_attr="", rev=0):
         if self.fail_update:
             raise RuntimeError("DynamoDB down")
         self.deck_updates.append(updates)
@@ -887,14 +890,15 @@ class TestRemoteRunPythonBranching:
         assert "Missing assets" in out["pptx_error"] and "Missing assets" in out["measure"]
         assert "previewHint" not in out
 
-    def test_artifact_failure_surfaces_and_compensates(self, remote_rig):
+    def test_artifact_failure_surfaces_and_keeps_the_upload(self, remote_rig):
         fake_execute, storage, calls = remote_rig
         fake_execute.changed_paths = ["slides/a.json"]
         storage.fail_update = True
         out = self._run()
         assert "pptx_error" in out
-        # The orphaned upload is deleted (best effort)
-        assert storage._s3.delete_object.called
+        # A failed update_deck may still have been applied (its response lost): the
+        # upload the record may name stays (lifecycle rules are the backstop).
+        assert not storage._s3.delete_object.called
 
     def test_superseded_artifact_deleted_after_refresh(self, remote_rig):
         fake_execute, storage, calls = remote_rig
@@ -942,9 +946,7 @@ def test_remote_compose_output_includes_regions(remote_rig, monkeypatch):
     ]
     assert len(compose_keys) == 1
     payload = json.loads(storage.uploads[compose_keys[0]])
-    assert payload["regions"] == [
-        {"name": "content", "x": 80, "y": 90, "w": 1200, "h": 800},
-    ]
+    assert "regions" not in payload
 
 
 def test_remote_compose_is_deferred_until_background_task_runs(remote_rig, monkeypatch):

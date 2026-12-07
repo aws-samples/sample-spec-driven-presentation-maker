@@ -15,6 +15,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **Drawn visuals at full range in PPTX decks.** The orchestrator now knows shapes can draw a
+  picture of any thing, place or scene, not only a diagram. The new `drawing` guide
+  (slide-JSON composer) treats a diagram and a picture alike: it sets the bar (reads at a
+  glance, each named thing in its real shape and number), says how far shapes reach (depth,
+  curvature, texture, light, form from a rule), leaves the composition, detail and manner to the
+  composer who draws, and keeps the style's flat or unshadowed component rules on its
+  components instead of the whole drawing. A drawing of what its subject is generally known to
+  look like carries no caption qualifying it as a sketch; when it changes a count or a placement
+  from the real thing, one short note says what was changed. HTML decks draw with SVG and take
+  no guide.
 - **Illustrations drawn from shapes in PPTX decks.** The orchestrator now knows shapes can
   draw a picture of any thing, place or scene, and gives a slide an illustration as its
   `visual` by naming the subject, the parts to label and how it is seen, not the arrangement
@@ -276,6 +286,24 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Changed
 
+- **Bundled styles are short, and new styles are written the same way.** Each of the 18
+  bundled styles now holds its name and purpose, its tokens, four frames (cover, content,
+  divider, closing), one paragraph of rules, and two slides: the cover and one content slide,
+  which the style gallery shows. A file went from 30–44 KB to 7–12 KB, and each still looks
+  as it did. The per-slide-type patterns, the component definitions and the density marker
+  are gone, so a style no longer fixes how each kind of slide is arranged; the composer
+  draws every slide from the tokens, frames and rules. The `style` workflow writes new
+  styles in this format. Styles you made in the earlier format keep working unchanged: the
+  composer reads whatever the file holds.
+- **The layout pass is now the recurring elements pass** (`task_instruction: "Recurring elements
+  pass."`). It draws what repeats across slides (the title, the section label, the style's
+  decorations and anything else more than one slide carries) once for the whole deck, and picks
+  each slide's layout. Layout regions are gone: the pass no longer divides a slide, the style
+  patterns describe their `arrangement` for the composer to choose from once it knows how a
+  slide shows its content, and the Web UI no longer outlines regions while a slide fills in.
+  Where everything that appears on one slide sits, and how it is drawn, is the content
+  composer's. A client that dispatches composers itself sends the new string. Slides that
+  carry regions from an earlier version build unchanged; the regions draw nothing.
 - **The orchestrator, the composer and `visual-forms` keep no list of visual forms to choose
   from** (#717). Three did, and they disagreed: `workflows/orchestrator.md` mapped 8 content
   shapes to forms, `workflows/composer.md` named 7 forms in a parenthesis, and `visual-forms`
@@ -321,6 +349,126 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **Local deck files are replaced whole, so a reader never sees half a write.** `run_python`'s
+  `write_json` / `write_text`, the lint pass that cleans a slide, `deck.json` updates and the
+  Local Web UI's outline save wrote in place, so a build running at the same moment (another
+  composer's `run_python`, or the HTML refresh after an outline save) could read a truncated
+  `outline.md` or slide JSON: an HTML refresh dropped the cut-off slides and deleted their
+  previews, and a PPTX build failed with `pptx_error`. Each write now goes to a temp file in
+  the same folder and is swapped in with one rename. The lint pass also re-reads a slide before
+  it writes the cleaned copy back, and leaves the slide alone when another composer rewrote it
+  in the meantime. Redeploy: Local installs (`sdpm update`); the AWS stack needs no redeploy.
+- **The `mono-blue` cover specimen fits its boxes.** The 60pt title (120 px at line height
+  1.1, a 132 px line) sat in a 110 px box, and the 32pt subtitle (a 77 px line) in a 70 px
+  box, so a composer copying the cover geometry got overflowing text boxes. The title box is
+  now 130 px, from y 470 to the subtitle at y 600, with line height 1.07; the subtitle box is
+  77 px. Tokens, positions and the rendered cover are unchanged apart from the title sitting
+  about 2 px higher.
+- **A Local PPTX deck's output, previews and live preview follow the newest slides**
+  (Local mode). When two composers rebuilt one deck at once, the slower, older build could
+  write `output.pptx`, a slide's `preview/<slug>.png` or its `compose/` payload last, so they
+  missed a slide another composer had just saved. A download during a rebuild could get a
+  half-written `output.pptx`. Each build now takes a per-deck build number before it reads the
+  deck, builds into a private folder under `_work/`, and moves its files into place only when
+  no newer build has published them. `output.pptx` is replaced whole, so a reader gets the
+  old file or the new one. The layout check measures the build's own file, a stale
+  `output.notes.md` that another build already removed is no longer an error, and a compose
+  payload's `sourceHash` describes the slide version it draws. `generate_pptx` publishes the
+  same way. On Windows, a build whose `output.pptx` is open in another app reports
+  `pptx_error`, as before. Applies to the local MCP server and the Local Web UI: update the
+  checkout (`sdpm update`).
+- **An HTML deck keeps the style's ground on the cover and chapter slides.** On a template
+  whose title and section layouts lay a full-slide picture over the ground (aws-brand-dark),
+  the HTML composer could put the cover and dividers on those layouts, and the template's
+  gradient showed through where a style such as gradient-card draws on black; PPTX decks of
+  the same style use a plain layout and stay black. The HTML composer now gives a slide that
+  the style draws on its own ground a layout without a `ground` decoration
+  (`composer-html.md`). The engine is unchanged: a layout's picture still shows in both formats
+  when a slide uses that layout.
+- **A composer's first result fits the client's limit again** (Local mode). The local servers
+  wrote a tool's JSON result indented by two spaces (the MCP SDK's rendering of a returned
+  dict), and a client files a result past 30,000 characters and shows the model only its
+  ends. `start_composing` for a 22-slide HTML deck came to 30,725 characters, about 6,500 of
+  them indentation. Every server now writes that text without indentation; the JSON value and
+  `structuredContent` are unchanged, and a tool that returns its own string is left as it is.
+  The 22-slide HTML deck is now 24,234 characters (PPTX: 27,432 → 25,043). A 48-slide deck
+  still passes the limit (HTML 30,999, PPTX 31,808). The AWS stack's tools already returned
+  compact JSON.
+- **Slides a composer never finished are no longer reported as done** (AWS stack, SdpmAgent).
+  When the repeat guard stopped a composer, its group was counted as finished: the compose
+  report said `completed`, and the slides the composer had not reached stayed blank frames
+  with nothing offered to retry. Such a group is now a failed group with the guard's reason,
+  so the report is `partial` (or `failed`), and the orchestrator tells the user which slides
+  failed and offers to retry them. The guard also stops fewer composers that were working:
+  it counted a third preview of one slide as a loop even when each preview followed an edit.
+  It now counts a call as repeated only when its result is the same too. A composer also runs
+  its tool calls one at a time, so a preview requested next to an edit shows the edited slide.
+- **A long run no longer loses its sign-in partway** (AWS stack, Web UI). The agent uses the
+  access token a run starts with until the run ends, and the browser renews its 60-minute
+  token only a minute before it expires, so a run could start with a few minutes left; its
+  last Presentation Maker calls were then refused (401) and the build failed. Before a prompt
+  starts a run, and before the new deck screen prepares its session, the Web UI now renews
+  the token when fewer than 45 minutes remain (the longest run seen took 33 minutes). When
+  the renewal fails, the run starts with the current token, as before.
+- **An expired sign-in says so** (AWS stack, SdpmAgent). When the Presentation Maker refuses
+  the agent's access token (401) and no newer token has arrived, the agent ends the turn with
+  the `auth` error, and the chat shows "Your session has expired or is not authorized. Please
+  sign in again." once per run, instead of a build that failed for no stated reason. A turn
+  that would start with the refused token ends at once the same way; a newer token (the next
+  prompt after signing in) clears it.
+- **A slide can no longer be named `defs` or `thumbnail`** (all surfaces). These two names are
+  the deck's own files: a slide `defs` overwrote the deck's live-preview defs, so the Web UI
+  live preview broke for every slide, and a slide `thumbnail` showed the deck thumbnail as its
+  preview. The outline lint and `check_specs` now reject both with
+  `reserved slug (defs and thumbnail name deck files); rename the slide`. A deck that already
+  has such a slide gets this error until the slide is renamed. Update Local MCP
+  (`sdpm update`) and redeploy SdpmRuntime.
+
+- **`compose_slides` refuses a slug listed twice** (AWS stack, SdpmAgent; Local). The hosted
+  agent accepted a slug in two groups, so two composers wrote the same slide and one's work was
+  lost while the report said completed. Local refused that, but let a slug repeat inside one
+  group. Both now return an error naming the slug and its groups before any composer starts;
+  one shared check (`shared/compose_groups.py`) serves both. Redeploy SdpmAgent; Local installs
+  get it with `sdpm update`.
+- **The attachment clean-up no longer deletes a committed import** (AWS stack, Remote MCP).
+  Before each `import_attachment`, the server removes old imports that never got a
+  `manifest.json`. It reads only the first 1000 objects of the deck's imports, so when a
+  deck held more, the last import on that page could show its files without its manifest,
+  and its files were deleted. Re-importing then reported it as reused with files missing.
+  Before deleting an import, the clean-up now checks that import's own `manifest.json` and
+  keeps it when it exists. Redeploy the Remote MCP server.
+- **A PPTX deck's download, previews and thumbnail follow the newest slides** (AWS stack, MCP
+  server). When two builds of one deck overlapped (parallel composers' `run_python`, or
+  `generate_pptx` beside them), the build that finished last won, even when it had read older
+  slides. It could point the deck at its stale PPTX and delete the newer one, overwrite a newer
+  slide preview or live-preview payload made in the same second, or delete a newer preview and
+  the deck's thumbnail. Each build now takes a per-deck build number from the deck record
+  before it reads the slides. Its keys carry that number, and it moves the deck record (PPTX and
+  thumbnail) only while its number is the highest yet; a build that loses deletes only its own
+  upload. Superseded files are deleted only after the record has moved past them. A retried
+  DynamoDB update that already went through now counts as done, and a record update that
+  timed out keeps its upload instead of deleting the file the record may now name. Key names
+  and readers are unchanged; no migration. Redeploy SdpmRuntime (the MCP server).
+- **An HTML deck's output, previews and thumbnail follow the newest slides** (AWS stack, MCP
+  server). When two HTML builds of one deck overlapped (parallel composers' `run_python`, or
+  `generate_pptx` beside them), the build that listed last won, even when it had read older
+  slides. It could point the deck at its stale `output.html` and delete the newer one, delete
+  the preview of a slide another composer had just created, or leave the deck's thumbnail on a
+  deleted preview (also after the storyboard removed slide 1). HTML builds now use the same
+  per-deck build number as PPTX builds: taken before the slides are read, carried by the
+  preview keys, and checked when the record moves (`htmlRev`). A build that loses deletes only
+  its own uploads, and a build that wins deletes only keys below its number. Every refresh
+  uploads slide 1's preview, so the thumbnail always names a live key. A record update that
+  timed out keeps its uploads instead of deleting the files the record may now name. Key
+  names and readers are unchanged; no migration. Redeploy SdpmRuntime (the MCP server).
+- **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
+  SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
+  that had not arrived. It started the next pass, built a deck with no slides yet, told the
+  user the composers had failed, and in one case wrote the slides itself; the made-up report
+  could show up in the chat as raw `<compose_result>` text. `compose_slides` now answers with
+  its task id and the two messages that arrive later (`<composer_note>` while a composer works,
+  `<compose_result>` when the task ends), and says the task is still running until its report
+  arrives. Dispatching more composes stays allowed; they queue as before.
 - **`web_fetch` no longer fails a composer on a large image** (AWS stack, the hosted agent).
   An image fetched from a URL, or a PDF page it renders, is scaled down to 1568 px on its long
   edge before it reaches the model, and the tool result gives the original size. A
@@ -431,6 +579,34 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 - **An image's border survives `pptx_to_json`** (#586). The builder draws `line` /
   `lineWidth` on an image, but the converter did not read them back, so the border was
   lost when the deck was read and built again. Local mode and the AWS stack (SdpmRuntime).
+- **A new deck or review never takes the id of one that exists (AWS stack and Local).** Deck
+  ids are 8 random hex digits, and `init_deck_workspace` used to write the deck record and
+  `deck.json` unconditionally, so an id drawn twice replaced the owner's deck or put a second
+  owner's deck on the first one's S3 files. Now `deck.json` is created only where none exists
+  (S3 `If-None-Match`) and the record only where the owner has none (DynamoDB
+  `attribute_not_exists`); a taken id is drawn again, up to 5 times. The id format is
+  unchanged. A change request (`POST /decks/{id}/reviews`, and the deck viewer's
+  `submit_review`) now writes its file only where nothing is and then deletes only the older
+  review files, so two overlapping submissions no longer overwrite or delete each other's new
+  file. AWS stack: redeploy SdpmRuntime and SdpmWebUi (the API Lambda). Local installs get
+  it with `sdpm update`.
+
+### Security
+
+- **Slide search returns only decks the caller may read now** (AWS stack). The Web UI's
+  `GET /slides/search` and the remote MCP server's `search_slides` filtered results on the
+  `author` and `visibility` stored with each Knowledge Base entry at sync time. That copy is
+  not updated when a deck is made private or deleted, so such a deck could keep showing up
+  in other users' searches. Each result's deck is now checked with the same
+  `authorize(..., "read")` used to open the deck. Stale entries stay in the index until
+  removed; see the PR for optional cleanup steps.
+- **A deck's search entries follow its deletion and its visibility** (AWS stack, SdpmWebUi).
+  Deleting a deck removed its Knowledge Base entries only when it had a `presentation.json`,
+  so a split-format deck (`deck.json` + `slides/`) kept its slide text in the index. Making a
+  deck private or public did not touch its entries at all. Deleting a deck now removes the
+  entries of its slides in either format, and changing its visibility rewrites the
+  `visibility` stored with each entry. The API Lambda is granted `s3vectors:GetVectors` and
+  `s3vectors:PutVectors` for this. Redeploy SdpmWebUi.
 
 ## [0.19.0] - 2026-11-18
 

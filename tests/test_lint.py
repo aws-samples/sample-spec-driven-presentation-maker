@@ -463,28 +463,3 @@ class TestLintCommon:
     def test_empty(self):
         assert lint([]) == []
         assert lint({"slides": []}) == []
-
-
-def test_region_comment_without_coordinates_warns() -> None:
-    from sdpm.engine.schema.lint import lint
-
-    slides = [{"elements": [
-        {"_comment": "region: body"},
-        {"_comment": "region: aside", "x": 1500, "y": 940, "w": 324, "h": 90},
-        {"_comment": "--- section ---"},
-    ]}]
-    rules = [d["rule"] for d in lint(slides)]
-    assert rules.count("region-missing-coords") == 1
-
-
-def test_region_key_without_coordinates_or_name_warns() -> None:
-    from sdpm.engine.schema.lint import lint
-
-    slides = [{"elements": [
-        {"region": "body", "_comment": "what goes here"},
-        {"region": "", "x": 0, "y": 0, "w": 1, "h": 1},
-        {"region": "aside", "_comment": "a quote", "x": 1500, "y": 940, "w": 324, "h": 90},
-        {"region": "media", "x": 96, "y": 210, "w": 800, "h": 600},
-    ]}]
-    rules = [d["rule"] for d in lint(slides)]
-    assert rules.count("region-missing-coords") == 2
