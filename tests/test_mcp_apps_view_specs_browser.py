@@ -349,6 +349,23 @@ def test_the_outline_shows_the_slides_the_tool_reported(tmp_path: Path) -> None:
 
 
 @real_browser
+def test_going_to_a_slide_from_the_outline_does_not_take_the_screen(tmp_path: Path) -> None:
+    """A row of the outline goes to that slide. It does not take the chat to full screen:
+    the reader asked to see one slide, and the display mode is theirs to change."""
+    view, previews = _specs()
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _on(host, view, "outline")
+        assert host.wait(f'window.viewCount(".ol-slide") === {len(SLUGS)}')
+        assert host.attr("#app", "data-full") == "false"
+        assert host.click('.ol-slide[data-slug="points"]')
+        assert host.wait('window.viewAttr("#panel-slides","hidden") === null'), "it did not go to the slide"
+        host.settle(0.5)
+        assert host.text("#stage-slug") == "points", host.text("#stage-slug")
+        assert host.attr("#app", "data-full") == "false", "choosing a slide took the chat to full screen"
+        assert "fullscreen" not in " ".join(host.log()), host.log()
+
+
+@real_browser
 def test_a_slides_sub_items_open_one_at_a_time(tmp_path: Path) -> None:
     """A sub-item runs to a few hundred characters, and four slides of them were the whole
     panel. Each is a chip that opens where it was asked for, and opening one closes the last."""

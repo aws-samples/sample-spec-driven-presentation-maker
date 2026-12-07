@@ -1385,7 +1385,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     row.onclick = function () {
       if (!slideOf(entry.slug)) return;
       showTab("slides");
-      select(entry.slug, true);
+      // Going to the slide is not a request for the whole screen: the reader asked to see
+      // one slide, and taking the chat to full screen for it is a change they did not make.
+      select(entry.slug);
     };
     return row;
   }
