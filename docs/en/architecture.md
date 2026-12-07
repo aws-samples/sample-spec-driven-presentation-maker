@@ -420,6 +420,13 @@ read view is drawn from that tool's own `outline` entries.
 `show_deck` is listed with `app_action`: only to clients that declare MCP Apps. The `check_specs`
 result is unchanged.
 
+Both views are read in Japanese or English, and both offer the reader Default / English / 日本語
+(`bridge.setLanguage`; Default is `hostContext.locale`, else `navigator.language`). Each view holds
+its own words as one pair per key in its `TEXT` object, with the chrome's words set from there
+rather than typed into the markup; `tests/test_mcp_apps_view_text.py` holds the pairs to two filled
+languages and checks that no key is asked for without existing and none sits unused. What the deck
+holds is never translated.
+
 The remote server runs stateless HTTP and keeps no initialize params, so it lists `app_action` and
 `show_deck` only to a client that declares MCP Apps in each request's `_meta`
 (`io.modelcontextprotocol/clientCapabilities`), which no host in use today sends.

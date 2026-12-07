@@ -15,6 +15,21 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **The deck viewer and the style gallery are read in Japanese or English, and offer the
+  reader Default / English / 日本語.** Default is the reader's own language: the locale the
+  host sends if it sends one, and otherwise the browser's. Every word each view says of its
+  own — tabs, buttons, counts, the hints and every status line — is in the language chosen,
+  and `<html lang>` says which. What the deck holds is left as its author wrote it: a brief,
+  an outline, a slug, a style's name and what `check_specs` found are the user's and the
+  tool's words, so an English deck does not half-turn into Japanese around its own text.
+  Each view carries its words as one pair per key (`edit: ["Edit", "編集"]`), so a key with
+  a language missing cannot be written down and there is no second file to keep in step; a
+  word that counts or names something is a function of what it says, because "1 slide" and
+  「1 枚」 do not count alike. The chrome's words are set from that one place rather than
+  typed into the markup, which is why the views' own attributes carry none.
+  The language control is a second select beside the theme's, and the two of them ran 47 px
+  off the side of a 300 px panel; under 480 px the controls may now wrap among themselves,
+  each group staying whole.
 - **The deck viewer reads and edits its Brief and Outline as documents, and no tab is taller
   than the slide.** `specs/brief.md` is markdown, and the Brief tab was the file's own
   characters in a monospace block: 102 lines of one real brief with every heading, bullet and
