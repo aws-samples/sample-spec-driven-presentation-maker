@@ -288,11 +288,19 @@ def _lint_chart(si: int, ei: int, elem: dict) -> list[dict]:
     if not series:
         results.append(_diag(si, ei, "chart-missing-series",
                              "chart element has no 'series' data."))
+    elif not isinstance(series, list):
+        results.append(_diag(si, ei, "chart-series-not-object",
+                             f"chart 'series' must be a list of objects, got {type(series).__name__}."))
     else:
         cats = elem.get("categories", [])
         if cats:
             n_cats = len(cats)
             for i, s in enumerate(series):
+                if not isinstance(s, dict):
+                    results.append(_diag(
+                        si, ei, "chart-series-not-object",
+                        f"series[{i}] must be an object with 'values', got {type(s).__name__}."))
+                    continue
                 vals = s.get("values", [])
                 if len(vals) != n_cats:
                     results.append(_diag(
@@ -369,10 +377,16 @@ def _lint_freeform(si: int, ei: int, elem: dict) -> list[dict]:
                              "freeform element has no 'path', 'paths', or 'customGeometry'."))
 
     if path and isinstance(path, list):
-        if path and path[0].get("cmd") != "M":
+        first = path[0] if path else None
+        if isinstance(first, dict) and first.get("cmd") != "M":
             results.append(_diag(si, ei, "freeform-no-moveTo",
                                  "freeform path must start with 'M' (moveTo) command."))
         for pi, cmd in enumerate(path):
+            if not isinstance(cmd, dict):
+                results.append(_diag(
+                    si, ei, "freeform-invalid-cmd",
+                    f"freeform path[{pi}] must be an object like {{\"cmd\": \"M\", ...}}, got {type(cmd).__name__}."))
+                continue
             c = cmd.get("cmd")
             if c and c not in _FREEFORM_CMDS:
                 results.append(_diag(

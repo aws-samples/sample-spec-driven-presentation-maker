@@ -13,6 +13,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Fixed
+
+- **Lint no longer crashes on non-object entries.** A `freeform` `path` entry or a
+  `chart` `series` entry that is not an object now produces a diagnostic
+  (`freeform-invalid-cmd` / `chart-series-not-object`) instead of raising
+  `AttributeError`.
+
 ### Added
 
 - **Drawn visuals at full range in PPTX decks.** The orchestrator now knows shapes can draw a

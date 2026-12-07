@@ -186,6 +186,10 @@ class TestLintChart:
         diags = lint(self._base(series=[]))
         assert any(d["rule"] == "chart-missing-series" for d in diags)
 
+    def test_non_dict_series_entry(self):
+        diags = lint(self._base(series=["oops"]))
+        assert any(d["rule"] == "chart-series-not-object" for d in diags)
+
     def test_series_values_mismatch(self):
         diags = lint(self._base(
             categories=["A", "B", "C"],
@@ -271,6 +275,13 @@ class TestLintFreeform:
              "path": [{"cmd": "L", "x": 100, "y": 100}]}
         ]}])
         assert any(d["rule"] == "freeform-no-moveTo" for d in diags)
+
+    def test_non_dict_path_entry(self):
+        diags = lint([{"elements": [
+            {"type": "freeform", "x": 0, "y": 0, "width": 100, "height": 100,
+             "path": ["M 0 0"]}
+        ]}])
+        assert any(d["rule"] == "freeform-invalid-cmd" for d in diags)
 
     def test_invalid_cmd(self):
         diags = lint([{"elements": [
