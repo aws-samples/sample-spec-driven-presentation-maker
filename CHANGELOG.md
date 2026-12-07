@@ -13,6 +13,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Fixed
+
+- **Chart point metadata validation (#784).** The linter now warns about invalid or out-of-range `pointColors` and `_pointXml` indexes, and invalid `pointColors` values that are not `#RRGGBB`.
+
 ### Added
 
 - **Drawn visuals at full range in PPTX decks.** The orchestrator now knows shapes can draw a
