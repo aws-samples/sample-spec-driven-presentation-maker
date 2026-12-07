@@ -153,8 +153,8 @@ def _kb_vector_keys(deck_id: str) -> list:
     """
     slide_ids: list = []
     prefix = f"decks/{deck_id}/slides/"
-    for obj in s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=prefix).get("Contents", []):
-        name = obj["Key"][len(prefix):]
+    for key in _list_keys(prefix):
+        name = key[len(prefix):]
         if name.endswith(".json") and "/" not in name:
             slide_ids.append(name[: -len(".json")])
     try:
@@ -227,15 +227,16 @@ def _set_kb_visibility(deck_id: str, visibility: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _list_preview_keys(deck_id: str) -> set:
-    """List all preview keys for a deck in one S3 call.
+def _list_keys(prefix: str) -> List[str]:
+    """Every key under ``prefix`` in the bucket (all ListObjectsV2 pages)."""
+    paginator = s3_client.get_paginator("list_objects_v2")
+    return [obj["Key"] for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix=prefix)
+            for obj in page.get("Contents", [])]
 
-    Returns:
-        Set of S3 keys under previews/{deck_id}/.
-    """
-    prefix = f"previews/{deck_id}/"
-    resp = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=prefix)
-    return {obj["Key"] for obj in resp.get("Contents", [])}
+
+def _list_preview_keys(deck_id: str) -> set:
+    """All preview keys for a deck: the S3 keys under previews/{deck_id}/."""
+    return set(_list_keys(f"previews/{deck_id}/"))
 
 
 def _html_presigned(key: str, purpose: str = "view", deck_name: str = "") -> Optional[str]:
@@ -277,9 +278,8 @@ def _pptx_download_url(key: str, deck_name: str = "") -> Optional[str]:
 
 
 def _list_html_preview_map(deck_id: str) -> Dict[str, str]:
-    """slug → latest HTML preview key under html/{deck_id}/preview/ (one S3 call)."""
-    resp = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=html_preview_prefix(deck_id))
-    return build_html_preview_key_map(obj["Key"] for obj in resp.get("Contents", []))
+    """slug → latest HTML preview key under html/{deck_id}/preview/."""
+    return build_html_preview_key_map(_list_keys(html_preview_prefix(deck_id)))
 
 
 def _resolve_preview_url(deck_id: str, slug: str, preview_keys: set) -> Optional[str]:
@@ -1202,8 +1202,7 @@ def _get_html_deck(deck_id: str, decision: Any, deck_json: Dict[str, Any]) -> Di
     scriptWarnings lists the slides whose script can reach outside the deck.
     """
     deck = decision.deck
-    resp = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=f"decks/{deck_id}/slides/")
-    slide_keys = [obj["Key"] for obj in resp.get("Contents", [])]
+    slide_keys = _list_keys(f"decks/{deck_id}/slides/")
     slugs = html_slide_slugs(_read_outline_slugs(deck_id), slide_keys, deck_id)
 
     preview_map = _list_html_preview_map(deck_id)
@@ -1300,7 +1299,17 @@ def get_deck_pptx(deck_id: str) -> Any:
     if not _is_pptx_key(pptx_key) or is_html_deck(_read_deck_json(deck_id)):
         return {"error": "PPTX not built yet"}, 404
     if app.current_event.get_query_string_value("notes") == "without":
-        pptx_key = _no_notes_copy(pptx_key)
+        try:
+            pptx_key = _no_notes_copy(pptx_key)
+        except ClientError as error:
+            # A rebuild recorded a new build and deleted this one after the record was read.
+            if error.response.get("Error", {}).get("Code") not in ("NoSuchKey", "404"):
+                raise
+            fresh = authorize(user_id, deck_id, "read", table)
+            newer = fresh.deck.get("pptxS3Key") if fresh.allowed else None
+            if not _is_pptx_key(newer) or newer == pptx_key:
+                raise
+            deck, pptx_key = fresh.deck, _no_notes_copy(newer)
     url = _pptx_download_url(pptx_key, deck.get("name", ""))
     return {"url": url, "expiresIn": PRESIGNED_URL_EXPIRY}
 
@@ -1355,8 +1364,7 @@ def get_deck(deck_id: str) -> Dict[str, Any]:
 
     compose_keys: List[str] = []
     try:
-        listed = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=compose_prefix(deck_id))
-        compose_keys = [obj["Key"] for obj in listed.get("Contents", [])]
+        compose_keys = _list_keys(compose_prefix(deck_id))
     except Exception:
         pass
     latest_compose = latest_compose_keys(compose_keys, compose_prefix(deck_id))
@@ -1370,9 +1378,8 @@ def get_deck(deck_id: str) -> Dict[str, Any]:
     # If no outline slugs, list slides/ directory
     if not slugs:
         prefix = f"decks/{deck_id}/slides/"
-        resp = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=prefix)
-        for obj in resp.get("Contents", []):
-            name = obj["Key"].rsplit("/", 1)[-1]
+        for key in _list_keys(prefix):
+            name = key.rsplit("/", 1)[-1]
             if name.endswith(".json"):
                 slugs.append(name[:-5])
 
@@ -1563,10 +1570,9 @@ def _review_key(deck_id: str, review_id: str) -> str:
 def _slide_slugs(deck_id: str) -> set:
     """Slugs that have a slides/<slug>.json or slides/<slug>.html object."""
     prefix = f"decks/{deck_id}/slides/"
-    resp = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=prefix)
     slugs = set()
-    for obj in resp.get("Contents", []):
-        name = obj["Key"][len(prefix):]
+    for key in _list_keys(prefix):
+        name = key[len(prefix):]
         for ext in (".json", ".html"):
             if name.endswith(ext) and "/" not in name:
                 slugs.add(name[: -len(ext)])

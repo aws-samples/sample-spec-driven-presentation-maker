@@ -84,6 +84,16 @@ def _run_in_background(target, *, name: str) -> None:
 # missing image. Entries are removed when the task finishes.
 _pending_previews: dict[str, set[threading.Event]] = {}
 _pending_lock = threading.Lock()
+# deck → slug → highest build rev whose background preview of that slug failed. get_preview
+# says so when the preview it serves is older than that build.
+_unrefreshed_previews: dict[str, dict[str, int]] = {}
+
+
+def _record_unrefreshed_previews(deck_id: str, slugs, rev: int) -> None:
+    with _pending_lock:
+        failed = _unrefreshed_previews.setdefault(deck_id, {})
+        for slug in slugs:
+            failed[slug] = max(rev, failed.get(slug, rev))
 
 
 def _register_pending_preview(deck_id: str) -> threading.Event:
@@ -805,12 +815,15 @@ def get_preview(
     if deck_format == "html":
         return preview.get_html_preview(deck_id=deck_id, slugs=slugs, storage=_storage, quality=quality)
     _wait_for_pending_previews(deck_id)
+    with _pending_lock:
+        not_refreshed = dict(_unrefreshed_previews.get(deck_id, {}))
     try:
         return preview.get_preview(
             deck_id=deck_id,
             slugs=slugs,
             storage=_storage,
             quality=quality,
+            not_refreshed=not_refreshed,
         )
     except _storage._s3.exceptions.NoSuchKey:
         return [{"type": "text", "text": f'Preview not available yet. Run generate_pptx(deck_id="{deck_id}") first.'}]
@@ -1216,8 +1229,12 @@ def _refresh_pptx_deck(
                 )
             pending = _register_pending_preview(deck_id)
             job = (deck_id, refresh, tmpdir, epoch, old_keys, latest, pending)
+            try:
+                _run_in_background(lambda: _finish_compose_and_previews(*job), name=f"compose-{deck_id}")
+            except BaseException:
+                _clear_pending_preview(deck_id, pending)  # the job never started: nothing to wait for
+                raise
             in_background = True
-            _run_in_background(lambda: _finish_compose_and_previews(*job), name=f"compose-{deck_id}")
     except Exception as e:
         msg = str(e)
         # "No slides found" is expected during early phases (outline/brief
@@ -1334,23 +1351,28 @@ def _finish_compose_and_previews(deck_id, refresh, tmpdir: Path, epoch: int, old
 
     t0 = time.monotonic()
     try:
+        uploaded: list[str] = []
         try:
             from PIL import Image
 
             shots = refresh.previews(scale_to=None, dpi=200)
             if shots.error:
                 logger.warning("preview generation failed: %s", shots.error)
-            uploaded = []
             for slug, png in shots.files.items():
-                webp = png.with_suffix(".webp")
-                Image.open(png).save(webp, "WEBP", quality=85)
-                _storage.upload_file(
-                    key=f"previews/{deck_id}/{slug}_{epoch}.webp", data=webp.read_bytes(), content_type="image/webp",
-                )
-                uploaded.append(slug)
+                try:
+                    webp = png.with_suffix(".webp")
+                    Image.open(png).save(webp, "WEBP", quality=85)
+                    _storage.upload_file(
+                        key=f"previews/{deck_id}/{slug}_{epoch}.webp", data=webp.read_bytes(),
+                        content_type="image/webp",
+                    )
+                    uploaded.append(slug)
+                except Exception:
+                    logger.warning("preview of %s failed for deck %s", slug, deck_id, exc_info=True)
             logger.info("previews uploaded for %s: %s", deck_id, ", ".join(uploaded))
         except Exception:
             logger.warning("preview generation failed", exc_info=True)
+        _record_unrefreshed_previews(deck_id, set(refresh.render_slugs) - set(uploaded), epoch)
         _clear_pending_preview(deck_id, pending)
 
         try:
