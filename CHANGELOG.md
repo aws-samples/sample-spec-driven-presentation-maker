@@ -335,6 +335,15 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   same way. On Windows, a build whose `output.pptx` is open in another app reports
   `pptx_error`, as before. Applies to the local MCP server and the Local Web UI: update the
   checkout (`sdpm update`).
+- **A Local HTML deck's `output.html` and previews follow the newest slides** (Local mode).
+  When two composers rebuilt one HTML deck at once, the older build could write
+  `output.html` or a slide's `preview/<slug>.html` and `preview/png/<slug>.png` last, or
+  delete the previews of a slide another composer had just added. Its browser check could
+  also load the other build's `output.html` and report that build's errors. HTML builds now
+  work like PPTX builds: a per-deck build number, a private folder under `_work/`, and files
+  moved into place only when no newer build has published them. The browser check reads the
+  build's own file. Applies to the local MCP server and the Local Web UI: update the checkout
+  (`sdpm update`).
 - **An HTML deck keeps the style's ground on the cover and chapter slides.** On a template
   whose title and section layouts lay a full-slide picture over the ground (aws-brand-dark),
   the HTML composer could put the cover and dividers on those layouts, and the template's
