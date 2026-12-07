@@ -5,6 +5,7 @@
 from pathlib import Path
 
 from pptx import Presentation
+from pptx.oxml.ns import qn
 from pptx.util import Emu
 
 from sdpm.engine.preview import check_layout_imbalance_data
@@ -75,3 +76,19 @@ class TestImbalanceEmuPerPx:
         assert len(alerts) >= 1
         # The bbox should reference 1920x1440
         assert "1920x1440" in alerts[0]["bbox"]
+
+
+class TestShapeWithoutTransform:
+    """Shapes without their own transform should not break the advisory check."""
+
+    def test_shape_without_transform_is_skipped(self, tmp_path: Path):
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        shape = slide.shapes.add_textbox(0, 0, Emu(914400), Emu(457200))
+        xfrm = shape._element.spPr.find(qn("a:xfrm"))
+        assert xfrm is not None
+        xfrm.getparent().remove(xfrm)
+        out = tmp_path / "shape_without_transform.pptx"
+        prs.save(str(out))
+
+        assert check_layout_imbalance_data(out) == []
