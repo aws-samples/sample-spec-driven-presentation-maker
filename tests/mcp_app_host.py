@@ -69,6 +69,9 @@ _HOST_HTML = """<!DOCTYPE html>
   window.hostLog = [];
   window.hostReady = false;
   window.hostSizes = [];
+  // The arguments of every app_action, so a test can read what the view would send and not
+  // only that it asked.
+  window.hostArgs = [];
 
   function log(text) { window.hostLog.push(text); }
   function post(msg) { frame.contentWindow.postMessage(msg, "*"); }
@@ -96,6 +99,15 @@ _HOST_HTML = """<!DOCTYPE html>
     var node = frame.contentDocument.querySelector(selector);
     node.value = value;
     node.dispatchEvent(new Event("change", { bubbles: true }));
+    return String(node.value);
+  };
+  // Typing into a field, which is what a reader does: an "input" event, not the "change" a
+  // <select> fires. A field the view redraws as it is typed in only hears this one.
+  window.viewType = function (selector, value) {
+    var node = frame.contentDocument.querySelector(selector);
+    if (!node) return null;
+    node.value = value;
+    node.dispatchEvent(new Event("input", { bubbles: true }));
     return String(node.value);
   };
   window.viewClick = function (selector) {
@@ -150,6 +162,11 @@ _HOST_HTML = """<!DOCTYPE html>
   window.viewOverflow = function (selector) {
     var node = frame.contentDocument.querySelector(selector);
     return node ? JSON.stringify([node.scrollWidth, node.clientWidth]) : null;
+  };
+  // Whether one of the view's elements is holding more than it shows, down its own scroll.
+  window.viewScrolls = function (selector) {
+    var node = frame.contentDocument.querySelector(selector);
+    return !!node && node.scrollHeight > node.clientHeight + 1;
   };
   // An attribute of one of the view's elements. A frame the view sandboxes has no document to
   // read from here, any more than it does in a real host, so what it was given to draw is read
@@ -221,6 +238,7 @@ _HOST_HTML = """<!DOCTYPE html>
       // call is logged, so a test can count what the view asked for.
       var args = m.params && m.params.arguments || {};
       log("tools/call " + (args.action || m.params.name) + (args.slug ? " " + args.slug : ""));
+      window.hostArgs.push(args);
       var answer = answers[args.action + ":" + args.slug];
       if (answer === undefined) answer = answers[args.action];
       if (answer === undefined) {
@@ -324,6 +342,19 @@ class Host:
         """The slugs this host was asked for, in order, for one ``app_action`` action."""
         head = f"tools/call {action}"
         return [line[len(head):].strip() for line in self.log() if line.startswith(head)]
+
+    def scrolls(self, selector: str) -> bool:
+        """True where one of the view's elements holds more than it shows."""
+        return self.eval(f"window.viewScrolls({json.dumps(selector)})")
+
+    def call_args(self, action: str) -> list[dict]:
+        """The arguments of every call of one ``app_action`` action, in order."""
+        return [a for a in json.loads(self.eval("JSON.stringify(window.hostArgs)"))
+                if a.get("action") == action]
+
+    def type(self, selector: str, value: str) -> str:
+        """Type ``value`` into one of the view's fields, as a reader does."""
+        return self.eval(f"window.viewType({json.dumps(selector)},{json.dumps(value)})")
 
     def context(self, **patch) -> None:
         self.eval(f"window.hostContext({json.dumps(patch)});0")
