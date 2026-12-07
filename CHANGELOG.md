@@ -13,6 +13,41 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-07
+
+Composers draw with more of PowerPoint in PPTX decks: a group stays one object, a shape can
+take a picture as its surface, strokes get caps and joins, and text can follow a curve. The
+18 bundled styles now carry only their look (colours, type, surfaces, icons, and how their
+slides are read) and the composer arranges each slide, so decks vary more in layout and draw
+more. Each style shows one style tile in the gallery, and styles you made earlier keep
+working. When parallel composers build one deck, its download, previews and thumbnail now
+follow the newest slides, on the AWS stack and in Local mode, for PPTX and HTML decks. Slide
+search returns only decks the caller may read, and a deck's search entries follow its
+deletion and its visibility. Speaker notes can go to a Markdown file beside the deck, charts
+gain an area type, and guides are one collection you can add your own to. Three changes to
+the MCP entry tools break scripts that read their results directly.
+
+### Upgrading from 0.19
+
+**Cloud deployments.**
+
+- Deploy all stacks (`scripts/deploy.sh`), in any order, and the Web UI
+  (`scripts/deploy_webui.sh`). Nothing in `infra/config.yaml` changes. SdpmWebUi now grants
+  the API Lambda `s3vectors:GetVectors` and `s3vectors:PutVectors` on the slide index.
+- Search entries that earlier versions left behind (decks deleted, or made private) are no
+  longer returned, but they stay in the index until removed. The cleanup steps are in
+  [#765](https://github.com/aws-samples/sample-spec-driven-presentation-maker/pull/765).
+
+**Local installs (`sdpm update`).**
+
+- **A script that calls `start_*` or `read_guides` itself needs a change.**
+  `start_*` no longer returns `static.slide_spec` or `static.deck_spec`: call `read_guides`
+  with the names the role document gives. `read_guides` returns `{"guides_text": str}`
+  instead of `{"documents": [...]}`. The guide `setup` is gone. The bundled agents and
+  prompts need nothing.
+- **Your own styles keep working.** Bundled styles moved to a shorter format that carries
+  the look only, with one style tile; a style made in the earlier format is read as it is.
+
 ### Added
 
 - **Drawn visuals at full range in PPTX decks.** The orchestrator now knows shapes can draw a
@@ -3164,7 +3199,8 @@ decks and cloud data keep working. See the
 - Initial release: spec-driven slide generation (Engine json ↔ pptx, CLI,
   local/remote MCP servers, Strands Agent, React Web UI, CDK stacks)
 
-[Unreleased]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.16.0...v0.17.0
