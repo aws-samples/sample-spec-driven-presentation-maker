@@ -244,15 +244,19 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Changed
 
-- **Bundled styles are short, and new styles are written the same way.** Each of the 18
+- **Bundled styles carry the look, and the composer arranges each slide.** Each of the 18
   bundled styles now holds its name and purpose, its tokens, four frames (cover, content,
-  divider, closing), one paragraph of rules, and two slides: the cover and one content slide,
-  which the style gallery shows. A file went from 30–44 KB to 7–12 KB, and each still looks
-  as it did. The per-slide-type patterns, the component definitions and the density marker
-  are gone, so a style no longer fixes how each kind of slide is arranged; the composer
-  draws every slide from the tokens, frames and rules. The `style` workflow writes new
-  styles in this format. Styles you made in the earlier format keep working unchanged: the
-  composer reads whatever the file holds.
+  divider, closing), one paragraph of rules, and one style tile: a sheet of the look's parts —
+  colours with their roles, type at each size, a plain and a selected part, chart marks and
+  icons — which the style gallery shows. A file went from 30–44 KB to 7–12 KB. The
+  per-slide-type patterns, the component definitions, the content specimen, and the counts,
+  word budgets, columns and coordinates in the frames and rules are gone; one sentence in the
+  rules says how the slides are read (at a glance, while explained, or alone), and the
+  composer decides how much each slide holds and how it is arranged. In tests across four
+  styles and two topics, the slides varied more in layout and drew more, while off-token
+  colours and title placement stayed as before. The `style` workflow writes new styles in
+  this format. Styles you made in the earlier format keep working unchanged: the composer
+  reads whatever the file holds.
 - **The layout pass is now the recurring elements pass** (`task_instruction: "Recurring elements
   pass."`). It draws what repeats across slides (the title, the section label, the style's
   decorations and anything else more than one slide carries) once for the whole deck, and picks
