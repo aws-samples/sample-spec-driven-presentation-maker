@@ -503,6 +503,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 - **An image's border survives `pptx_to_json`** (#586). The builder draws `line` /
   `lineWidth` on an image, but the converter did not read them back, so the border was
   lost when the deck was read and built again. Local mode and the AWS stack (SdpmRuntime).
+- **A new deck or review never takes the id of one that exists (AWS stack and Local).** Deck
+  ids are 8 random hex digits, and `init_deck_workspace` used to write the deck record and
+  `deck.json` unconditionally, so an id drawn twice replaced the owner's deck or put a second
+  owner's deck on the first one's S3 files. Now `deck.json` is created only where none exists
+  (S3 `If-None-Match`) and the record only where the owner has none (DynamoDB
+  `attribute_not_exists`); a taken id is drawn again, up to 5 times. The id format is
+  unchanged. A change request (`POST /decks/{id}/reviews`, and the deck viewer's
+  `submit_review`) now writes its file only where nothing is and then deletes only the older
+  review files, so two overlapping submissions no longer overwrite or delete each other's new
+  file. AWS stack: redeploy SdpmRuntime and SdpmWebUi (the API Lambda). Local installs get
+  it with `sdpm update`.
 
 ### Security
 
