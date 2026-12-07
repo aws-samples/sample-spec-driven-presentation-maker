@@ -193,6 +193,41 @@ class TestLintChart:
         ))
         assert any(d["rule"] == "chart-series-values-mismatch" for d in diags)
 
+    def test_invalid_point_colors_and_xml_indexes_and_color(self):
+        diags = lint(self._base(
+            categories=["A", "B", "C"],
+            series=[{
+                "name": "s",
+                "values": [1, 2, 3],
+                "pointColors": {"5": "#FF0000", "x": "#00FF00", "0": "red"},
+            }],
+        ))
+        assert len(diags) == 3
+        assert sum(d["rule"] == "chart-invalid-point-index" for d in diags) == 2
+        assert sum(d["rule"] == "invalid-color" for d in diags) == 1
+
+    def test_invalid_point_xml_indexes(self):
+        diags = lint(self._base(
+            categories=["A", "B", "C"],
+            series=[{
+                "name": "S1",
+                "values": [1, 2, 3],
+                "_pointXml": {"x": "<xml/>", "3": "<xml/>"},
+            }],
+        ))
+        assert sum(d["rule"] == "chart-invalid-point-index" for d in diags) == 2
+
+    def test_valid_point_metadata(self):
+        assert lint(self._base(
+            categories=["A", "B", "C"],
+            series=[{
+                "name": "S1",
+                "values": [1, 2, 3],
+                "pointColors": {"2": "#123456"},
+                "_pointXml": {"0": "<xml/>"},
+            }],
+        )) == []
+
     def test_holeSize_wrong_type(self):
         diags = lint(self._base(chartType="bar", holeSize=50))
         assert any(d["rule"] == "chart-holeSize-wrong-type" for d in diags)
