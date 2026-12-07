@@ -321,6 +321,9 @@ def _lint_chart(si: int, ei: int, elem: dict) -> list[dict]:
     if not series:
         results.append(_diag(si, ei, "chart-missing-series",
                              "chart element has no 'series' data."))
+    elif not isinstance(series, list):
+        results.append(_diag(si, ei, "chart-series-not-object",
+                             f"chart 'series' must be a list of objects, got {type(series).__name__}."))
     else:
         cats = elem.get("categories", [])
         n_categories = len(cats) if "categories" in elem and isinstance(cats, list) else None
