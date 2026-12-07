@@ -8,9 +8,39 @@ that mutates a returned list cannot change the stored item behind the table's ba
 """
 
 import copy
+import hashlib
 import io
 import re
 from pathlib import Path
+
+from botocore.exceptions import ClientError
+
+
+def _s3_error(code: str, status: int, op: str) -> ClientError:
+    return ClientError({"Error": {"Code": code}, "ResponseMetadata": {"HTTPStatusCode": status}}, op)
+
+
+def _condition_failed(op: str) -> ClientError:
+    return ClientError({"Error": {"Code": "ConditionalCheckFailedException"}}, op)
+
+
+def _holds(item: dict | None, expression: str | None, names: dict | None, values: dict | None) -> bool:
+    """The few DynamoDB condition shapes the code under test writes, joined by OR."""
+    if not expression:
+        return True
+    for term in expression.split(" OR "):
+        term = term.strip()
+        if m := re.fullmatch(r"attribute_(not_)?exists\((#?\w+)\)", term):
+            attr = (names or {}).get(m[2], m[2])
+            if (item is not None and attr in item) != bool(m[1]):
+                return True
+        elif m := re.fullmatch(r"(#?\w+) = (:\w+)", term):
+            attr = (names or {}).get(m[1], m[1])
+            if item is not None and item.get(attr) == values[m[2]]:
+                return True
+        else:
+            raise AssertionError(f"condition not modelled: {term}")
+    return False
 
 
 class FakeS3:
@@ -41,23 +71,37 @@ class FakeS3:
     def paginate(self, Bucket, Prefix):
         yield {"Contents": self._contents(Bucket, Prefix)}
 
+    def _etag(self, bucket: str, key: str) -> str:
+        return self.etags.get((bucket, key)) or f'"{hashlib.md5(self._bucket(bucket)[key]).hexdigest()}"'
+
     def get_object(self, Bucket, Key):
         if Key not in self._bucket(Bucket):
             raise KeyError(Key)
-        return {"Body": io.BytesIO(self._bucket(Bucket)[Key])}
+        return {"Body": io.BytesIO(self._bucket(Bucket)[Key]), "ETag": self._etag(Bucket, Key)}
 
     def head_object(self, Bucket, Key, **kwargs):
         if Key not in self._bucket(Bucket):
             raise KeyError(Key)
         return {}
 
-    def put_object(self, Bucket, Key, Body, **kwargs):
+    def put_object(self, Bucket, Key, Body, IfNoneMatch=None, **kwargs):
+        if IfNoneMatch == "*" and Key in self._bucket(Bucket):
+            raise _s3_error("PreconditionFailed", 412, "PutObject")
         self._bucket(Bucket)[Key] = Body if isinstance(Body, bytes) else Body.encode("utf-8")
+        self.etags.pop((Bucket, Key), None)
+        return {"ETag": self._etag(Bucket, Key)}
 
-    def delete_object(self, Bucket, Key):
+    def delete_object(self, Bucket, Key, IfMatch=None):
+        if IfMatch is not None:
+            if Key not in self._bucket(Bucket):
+                raise _s3_error("NoSuchKey", 404, "DeleteObject")
+            if self._etag(Bucket, Key) != IfMatch:
+                raise _s3_error("PreconditionFailed", 412, "DeleteObject")
         self._bucket(Bucket).pop(Key, None)
 
     def copy_object(self, Bucket, CopySource, Key):
+        if CopySource["Key"] not in self._bucket(CopySource["Bucket"]):
+            raise _s3_error("NoSuchKey", 404, "CopyObject")
         self._bucket(Bucket)[Key] = self._bucket(CopySource["Bucket"])[CopySource["Key"]]
 
     def download_file(self, Bucket, Key, Filename):
@@ -93,18 +137,29 @@ class FakeTable:
         for item in items or []:
             self.put_item(Item=item)
 
-    def get_item(self, Key):
+    def get_item(self, Key, **kwargs):
         item = self.items.get((Key["PK"], Key["SK"]))
         return {"Item": copy.deepcopy(item)} if item is not None else {}
 
-    def put_item(self, Item):
-        self.items[(Item["PK"], Item["SK"])] = copy.deepcopy(Item)
+    def put_item(self, Item, ConditionExpression=None, ExpressionAttributeNames=None, ExpressionAttributeValues=None):
+        key = (Item["PK"], Item["SK"])
+        if not _holds(self.items.get(key), ConditionExpression, ExpressionAttributeNames, ExpressionAttributeValues):
+            raise _condition_failed("PutItem")
+        self.items[key] = copy.deepcopy(Item)
 
-    def delete_item(self, Key):
-        self.items.pop((Key["PK"], Key["SK"]), None)
+    def delete_item(self, Key, ConditionExpression=None, ReturnValues=None):
+        key = (Key["PK"], Key["SK"])
+        if not _holds(self.items.get(key), ConditionExpression, None, None):
+            raise _condition_failed("DeleteItem")
+        old = self.items.pop(key, None)
+        return {"Attributes": copy.deepcopy(old)} if ReturnValues == "ALL_OLD" and old is not None else {}
 
-    def update_item(self, Key, UpdateExpression, ExpressionAttributeValues, ExpressionAttributeNames=None):
-        item = self.items[(Key["PK"], Key["SK"])]
+    def update_item(self, Key, UpdateExpression, ExpressionAttributeValues, ExpressionAttributeNames=None,
+                    ConditionExpression=None):
+        key = (Key["PK"], Key["SK"])
+        if not _holds(self.items.get(key), ConditionExpression, ExpressionAttributeNames, ExpressionAttributeValues):
+            raise _condition_failed("UpdateItem")
+        item = self.items.setdefault(key, dict(Key))  # UpdateItem upserts, as DynamoDB does
         for name, value in re.findall(r"(#?\w+) = (:\w+)", UpdateExpression):
             attr = (ExpressionAttributeNames or {}).get(name, name)
             item[attr] = ExpressionAttributeValues[value]

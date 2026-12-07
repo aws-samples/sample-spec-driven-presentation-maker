@@ -395,6 +395,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   and its files were deleted. Re-importing then reported it as reused with files missing.
   Before deleting an import, the clean-up now checks that import's own `manifest.json` and
   keeps it when it exists. Redeploy the Remote MCP server.
+- **Overlapping style, pin, guide and template changes no longer lose each other** (AWS stack,
+  Web UI API). A style saved while it was being renamed was lost, and two renames onto one
+  name both reported success while one style disappeared (guides the same). Two quick pin
+  clicks, or a pin beside a style delete, could drop a pin. Two renames of one template could
+  leave two templates, and a description saved during a rename could vanish or bring the old
+  name back as an empty entry. A rename now creates the new name only if it is free and
+  removes the old one only if nobody changed it meanwhile; pins carry a version number and
+  retry; a template's record goes before its file, so a build never finds a record without
+  its file. The request that loses answers 409 with a message the Web UI shows. Request and
+  response shapes are unchanged; no migration. Redeploy the API (SdpmWebUi stack).
 - **A PPTX deck's download, previews and thumbnail follow the newest slides** (AWS stack, MCP
   server). When two builds of one deck overlapped (parallel composers' `run_python`, or
   `generate_pptx` beside them), the build that finished last won, even when it had read older
