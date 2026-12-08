@@ -13,17 +13,40 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Added
+
+- **The translate role says what a variant may change.** `workflows/translate.md` now
+  separates what a translation keeps — the claim, the order, what each drawing means — from
+  the geometry it may change, because Japanese sets wider and taller and on some slides
+  keeping the source's boxes and looking right are incompatible. It also names two things
+  about an imported deck: `lineSpacingPt` arrives per paragraph and overrides a percentage,
+  so headings equal in position and size still sit at different heights; and nothing adds the
+  space between Japanese and Latin, which the LibreOffice preview adds and PowerPoint does
+  not. Local mode and the AWS stack (SdpmRuntime).
+
 ### Removed
 
 - **Pull requests no longer get the "Blog label" check**, which failed until a maintainer added a `blog:*` label and blocked nothing.
 
 ### Fixed
 
+- **Choosing a slide in the deck viewer no longer takes the chat to full screen.** The first
+  click on a slide in the list asked the host for full screen, and a flag then suppressed it
+  for the rest of the session once the reader had left full screen by hand — so the same
+  click sometimes changed the layout and sometimes did not. Selecting a slide now only
+  selects it; the full-screen control is the one place the view asks for a display mode.
 - **A shape with no transform no longer stops the build.** A `p:sp` without an `a:xfrm` is
   legal OOXML, and PowerPoint takes its position from the placeholder or the layout. The layout
   balance check read `shape.left` on every shape, so a deck carrying one, such as a `rawShape`
   the importer kept verbatim, raised `TypeError` after the PPTX had already been written. The
   check now skips a shape with no position of its own, as it already did for placeholders.
+  Local mode and the AWS stack (SdpmRuntime).
+- **A bar chart's gradient point XML sits where the schema puts it** (#700). A series'
+  `_pointXml` was appended to `c:ser` last, so a bar chart wrote `c:dPt` after `c:cat` and
+  `c:val`, while `CT_BarSer` orders it before them. PowerPoint tolerates the order; strict
+  consumers and validators reject it. The gradient point is now inserted before `c:dLbls`,
+  `c:trendline`, `c:errBars`, `c:cat`, `c:val`, `c:shape` or `c:extLst`, and after any point
+  python-pptx already wrote, so a chart with both `pointColors` and `_pointXml` keeps both.
   Local mode and the AWS stack (SdpmRuntime).
 - **Lint stops calling a lowercase OOXML preset an unknown shape** (#713). The builder
   writes a `shape` name it has no mapping for straight into the geometry, so any preset
@@ -36,6 +59,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   derives the set from the same enum the builder's map is built from, so the copy lint keeps
   (it stays free of python-pptx) cannot go stale. `slide-json-elements` now says the
   pass-through exists at all, which it never did, so a composer can reach these shapes.
+- **Lint no longer crashes on non-object entries.** A `freeform` `path` entry or a
+  `chart` `series` entry that is not an object now produces a diagnostic
+  (`freeform-invalid-cmd` / `chart-series-not-object`) instead of raising
+  `AttributeError`.
 - **An agent recovers when a reply spends its whole output budget on thinking.** A model call
   that stopped at the output token limit with only thinking used to stay in the conversation,
   and every later call of that agent failed ("The final block in an assistant message cannot
@@ -43,6 +70,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   discarded and the model is called again, up to twice (`THINKING_ONLY_MAX_RETRIES`); past
   that the call fails with the conversation unchanged. Each discarded reply is logged as
   `thinking_only_max_tokens`.
+- **An agent goes on when a reply is cut off at the output token limit mid-tool-call or
+  mid-text.** Strands kept such a reply with its tool calls replaced by an error note and
+  ended the call, so the conversation ended with that assistant message; calling the agent
+  again sent it as a prefill, which Claude Sonnet 5.5 rejects, and a composer's retries all
+  failed and left its slides with only a title. The reply now stays, followed by a message
+  telling the model it was cut off and, when it had tool calls, that none of them ran and to
+  write them again in smaller steps, and the model is called again, up to twice
+  (`MAX_TOKENS_NUDGE_MAX_RETRIES`); past that the call fails with the conversation ending in
+  that message, so the agent can be called again. Each nudge is logged as
+  `max_tokens_nudge`. AWS stack (SdpmAgent).
+- **Chart point metadata validation (#784).** The linter now warns about invalid or out-of-range `pointColors` and `_pointXml` indexes, and invalid `pointColors` values that are not `#RRGGBB`.
 - **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
   OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
   home plate, so a regular pentagon came back as an arrow-like home plate. It now reads as

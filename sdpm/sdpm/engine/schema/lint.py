@@ -293,6 +293,39 @@ def _lint_image(si: int, ei: int, elem: dict) -> list[dict]:
 _CHART_TYPES = {"bar", "line", "pie", "donut", "radar", "area"}
 
 
+def _lint_point_keys(
+    si: int, ei: int, series_index: int, series_entry: dict, n_categories: int | None,
+) -> list[dict]:
+    """Validate per-point chart metadata keys and colours."""
+    results: list[dict] = []
+    series_name = series_entry.get("name", f"series[{series_index}]")
+
+    for field in ("pointColors", "_pointXml"):
+        entries = series_entry.get(field)
+        if not isinstance(entries, dict):
+            continue
+        for key, value in entries.items():
+            if not isinstance(key, str) or not key.isascii() or not key.isdigit():
+                results.append(_diag(
+                    si, ei, "chart-invalid-point-index",
+                    f"series '{series_name}' {field} key '{key}' is not a non-negative integer index.",
+                ))
+            elif n_categories is not None and int(key) >= n_categories:
+                results.append(_diag(
+                    si, ei, "chart-invalid-point-index",
+                    f"series '{series_name}' {field} index '{key}' is outside the {n_categories} categories.",
+                ))
+
+            if field == "pointColors" and (
+                not isinstance(value, str) or not _COLOR_RE.fullmatch(value)
+            ):
+                results.append(_diag(
+                    si, ei, "invalid-color",
+                    f"series '{series_name}' pointColors value '{value}' at index '{key}' is not valid #RRGGBB.",
+                ))
+    return results
+
+
 def _lint_chart(si: int, ei: int, elem: dict) -> list[dict]:
     results: list[dict] = []
     ct = elem.get("chartType")
@@ -307,16 +340,28 @@ def _lint_chart(si: int, ei: int, elem: dict) -> list[dict]:
     if not series:
         results.append(_diag(si, ei, "chart-missing-series",
                              "chart element has no 'series' data."))
+    elif not isinstance(series, list):
+        results.append(_diag(si, ei, "chart-series-not-object",
+                             f"chart 'series' must be a list of objects, got {type(series).__name__}."))
     else:
         cats = elem.get("categories", [])
+        n_categories = len(cats) if "categories" in elem and isinstance(cats, list) else None
         if cats:
             n_cats = len(cats)
             for i, s in enumerate(series):
+                if not isinstance(s, dict):
+                    results.append(_diag(
+                        si, ei, "chart-series-not-object",
+                        f"series[{i}] must be an object with 'values', got {type(s).__name__}."))
+                    continue
                 vals = s.get("values", [])
                 if len(vals) != n_cats:
                     results.append(_diag(
                         si, ei, "chart-series-values-mismatch",
                         f"series[{i}] has {len(vals)} values but categories has {n_cats}."))
+        for i, s in enumerate(series):
+            if isinstance(s, dict):
+                results.extend(_lint_point_keys(si, ei, i, s, n_categories))
 
     if elem.get("holeSize") is not None and ct != "donut":
         results.append(_diag(si, ei, "chart-holeSize-wrong-type",
@@ -388,10 +433,16 @@ def _lint_freeform(si: int, ei: int, elem: dict) -> list[dict]:
                              "freeform element has no 'path', 'paths', or 'customGeometry'."))
 
     if path and isinstance(path, list):
-        if path and path[0].get("cmd") != "M":
+        first = path[0] if path else None
+        if isinstance(first, dict) and first.get("cmd") != "M":
             results.append(_diag(si, ei, "freeform-no-moveTo",
                                  "freeform path must start with 'M' (moveTo) command."))
         for pi, cmd in enumerate(path):
+            if not isinstance(cmd, dict):
+                results.append(_diag(
+                    si, ei, "freeform-invalid-cmd",
+                    f"freeform path[{pi}] must be an object like {{\"cmd\": \"M\", ...}}, got {type(cmd).__name__}."))
+                continue
             c = cmd.get("cmd")
             if c and c not in _FREEFORM_CMDS:
                 results.append(_diag(
