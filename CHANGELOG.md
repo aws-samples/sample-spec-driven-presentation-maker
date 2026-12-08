@@ -26,6 +26,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `c:trendline`, `c:errBars`, `c:cat`, `c:val`, `c:shape` or `c:extLst`, and after any point
   python-pptx already wrote, so a chart with both `pointColors` and `_pointXml` keeps both.
   Local mode and the AWS stack (SdpmRuntime).
+- **Lint stops calling a lowercase OOXML preset an unknown shape** (#713). The builder
+  writes a `shape` name it has no mapping for straight into the geometry, so any preset
+  draws, and lint let a camelCase one through on that basis (`round2SameRect`). A preset
+  whose OOXML name is all lowercase has no uppercase letter to recognise, so lint could not
+  tell `heart` from `rectangel` and reported 20 working shapes — `heart`, `cube`, `moon`,
+  `octagon`, `teardrop`, `sun`, `plaque`, `wave`, `ribbon`, `frame`, `can`, `bevel`,
+  `corner`, `funnel`, `plus`, `decagon`, `heptagon`, `dodecagon`, `ellipse`, `rect` — as
+  typos. Those names are accepted now, a lowercase typo is still reported, and a test
+  derives the set from the same enum the builder's map is built from, so the copy lint keeps
+  (it stays free of python-pptx) cannot go stale. `slide-json-elements` now says the
+  pass-through exists at all, which it never did, so a composer can reach these shapes.
 - **An agent recovers when a reply spends its whole output budget on thinking.** A model call
   that stopped at the output token limit with only thinking used to stay in the conversation,
   and every later call of that agent failed ("The final block in an assistant message cannot
@@ -33,6 +44,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   discarded and the model is called again, up to twice (`THINKING_ONLY_MAX_RETRIES`); past
   that the call fails with the conversation unchanged. Each discarded reply is logged as
   `thinking_only_max_tokens`.
+- **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
+  OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
+  home plate, so a regular pentagon came back as an arrow-like home plate. It now reads as
+  the new name `regular_pentagon`. `pentagon` still draws a home plate, so existing decks
+  are unchanged. Local mode and the AWS stack (SdpmRuntime).
 
 ## [0.20.0] - 2026-12-07
 

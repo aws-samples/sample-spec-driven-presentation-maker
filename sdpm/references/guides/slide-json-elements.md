@@ -161,7 +161,7 @@ in either deck format. The fields that carry it here:
 ```json
 {
   "type": "shape",
-  "shape": "rectangle|rounded_rectangle|oval|circle|arrow_right|arrow_left|arrow_up|arrow_down|arrow_circular|arrow_left_right|arrow_up_down|arrow_curved_right|arrow_curved_left|arrow_curved_up|arrow_curved_down|arrow_circular_left|arrow_circular_left_right|triangle|diamond|pentagon|hexagon|cross|trapezoid|parallelogram|chevron|donut|arc|block_arc|chord|pie|pie_wedge|cloud|lightning_bolt|star_5_point|no_symbol|callout_rectangle|callout_rounded_rectangle|callout_oval|flowchart_process|flowchart_decision|flowchart_terminator|left_brace|right_brace|left_bracket|right_bracket|cylinder|math_not_equal|folded_corner",
+  "shape": "rectangle|rounded_rectangle|oval|circle|arrow_right|arrow_left|arrow_up|arrow_down|arrow_circular|arrow_left_right|arrow_up_down|arrow_curved_right|arrow_curved_left|arrow_curved_up|arrow_curved_down|arrow_circular_left|arrow_circular_left_right|triangle|diamond|pentagon|regular_pentagon|hexagon|cross|trapezoid|parallelogram|chevron|donut|arc|block_arc|chord|pie|pie_wedge|cloud|lightning_bolt|star_5_point|no_symbol|callout_rectangle|callout_rounded_rectangle|callout_oval|flowchart_process|flowchart_decision|flowchart_terminator|left_brace|right_brace|left_bracket|right_bracket|cylinder|math_not_equal|folded_corner",
   "x": 192, "y": 216, "width": 576, "height": 162,
   "fill": "#FF9900",
   "opacity": 0.0-1.0,
@@ -189,6 +189,7 @@ in either deck format. The fields that carry it here:
 }
 ```
 
+- `shape`: a name from the list above, or **any other OOXML preset name** (`heart`, `cube`, `round2SameRect`, …), which is written straight into the geometry. `adjustments` works on these too, where the preset has handles
 - `opacity`: fill opacity (default 1.0)
 - `line`: border color. Omit or `"none"` for no border
 - `lineWidth`: border thickness (pt, default 1)
