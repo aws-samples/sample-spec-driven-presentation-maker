@@ -13,6 +13,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Fixed
+
+- **An agent recovers when a reply spends its whole output budget on thinking.** A model call
+  that stopped at the output token limit with only thinking used to stay in the conversation,
+  and every later call of that agent failed ("The final block in an assistant message cannot
+  be `thinking`"), so a composer left its slides with only a title. The reply is now
+  discarded and the model is called again, up to twice (`THINKING_ONLY_MAX_RETRIES`); past
+  that the call fails with the conversation unchanged. Each discarded reply is logged as
+  `thinking_only_max_tokens`.
+
 ## [0.20.0] - 2026-12-07
 
 Composers draw with more of PowerPoint in PPTX decks: a group stays one object, a shape can
