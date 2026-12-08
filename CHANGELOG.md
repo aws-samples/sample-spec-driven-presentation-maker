@@ -88,6 +88,42 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   one of its own fields or on a control that reads the arrows itself.
   The style gallery is not restyled in this change.
   Local mode (`sdpm update`) and the AWS stack (redeploy SdpmRuntime).
+- **The deck viewer reads and edits its Brief and Outline as documents, and no tab is taller
+  than the slide.** `specs/brief.md` is markdown, and the Brief tab was the file's own
+  characters in a monospace block: 102 lines of one real brief with every heading, bullet and
+  table still spelled out in the marks they are written with. It is now the document it is
+  written as — headings, lists, tables, quotes, code, and a bullet opened with a warning sign
+  as the warning it is — with a list of its headings beside it to move around in. A link is
+  its words with its address beside them, because a view fetches nothing and the bridge offers
+  no way to open one.
+  Both tabs are now as tall as a slide of this deck and scroll inside that, so opening one
+  never makes the view taller than the Slides tab; that brief had grown the view to 2300 px,
+  and the reader scrolled the whole conversation to get past it. A control in each tab's bar
+  lifts the cap and gives the whole document, as a choice rather than as what a tab does on
+  its own. In full screen the host owns the frame's height, so both tabs are bound by it as
+  the slide is, where the cap against the panel's width ran past the bottom of a wide screen.
+  The Outline tab leads with the slides. The writing that opens an outline says how the deck
+  was planned, and spelled out in full it filled the panel — on a real deck not one slide was
+  on screen until the reader scrolled; its first line is the deck's title and the rest folds
+  away. A slide is a row with its number, slug, what it says and whether it has been composed,
+  and its `body` / `visual` / `evidence` are chips that open one at a time, where four slides
+  of them in full were the whole panel. Writing between the slides is kept, where the read
+  view used to drop it.
+  `check_specs` is reported by kind, not by line: eight warnings of the same sentence, one
+  line each, was a box taller than the outline it was about. Each kind is said once with the
+  slides it names as chips that go to the slide's own row, the row is marked, and the banner
+  starts closed while the outline passes and open on an error, which is what holds up
+  `Outline looks good`.
+  Editing the outline is now field by field, the way the Web UI does it: the slug, the
+  message and each sub-item, with move, duplicate, delete, add slide, add section, undo and
+  redo, a count of the lines not yet sent, and the change itself in a drawer. Before, it was
+  the whole file in one textarea, where the reader counted indents to find the slide a warning
+  named. A field is one line of the file: Enter adds nothing and a pasted line break becomes
+  a space, so a slide never loses the lines written under it. A line nobody edited is written
+  back exactly as it came, so the agent is never handed
+  a diff of the whole file reformatted, and what this edit runs into is told apart from what
+  `check_specs` said about the file on disk.
+  Local mode (`sdpm update`) and the AWS stack (redeploy SdpmRuntime).
 
 ### Removed
 

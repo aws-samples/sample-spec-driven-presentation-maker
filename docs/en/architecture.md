@@ -412,6 +412,11 @@ comments go through `submit_review`, which writes `reviews/<id>.json` with `shar
 Web UI's review contract, `edit_slide` permission on the remote) and returns the Web UI's review
 message; the view sends it with `ui/message`. Outline edits go through `outline_edit`, which writes
 nothing and returns the edit as a unified diff for the agent to apply, also sent with `ui/message`.
+The Outline tab is edited field by field, and the view puts the file back together itself: it reads
+`outline_text` into a node per line, keeps the line a node came from until that node is edited, and
+sends the lot as the `text` of `outline_edit`, so the diff holds only what the reader changed. The
+grammar it parses is the one `parse_outline_entries` defines (`sdpm/engine/schema/slugs.py`), and the
+read view is drawn from that tool's own `outline` entries.
 `show_deck` is listed with `app_action`: only to clients that declare MCP Apps. The `check_specs`
 result is unchanged.
 
