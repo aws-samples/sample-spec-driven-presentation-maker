@@ -235,6 +235,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   home plate, so a regular pentagon came back as an arrow-like home plate. It now reads as
   the new name `regular_pentagon`. `pentagon` still draws a home plate, so existing decks
   are unchanged. Local mode and the AWS stack (SdpmRuntime).
+- **A group that has been moved keeps the place of a child group kept verbatim.** A group
+  whose `off` differs from its `chOff` — what PowerPoint writes once the group has been
+  dragged — is taken apart on import, and every child's position is rewritten into slide
+  space. A child group kept as its own XML (one carrying a flip, an effect, a rotation, or a
+  scale with freeforms in it) was not: its `off` stayed in the parent's child space, so the
+  whole child landed `chOff − off` away. Measured on a dragged group holding a flipped group
+  of two freeforms: +952,500 EMU on both axes, about 100 px. Its offset is now rewritten with
+  the others, in EMU, however deep it sits — a group two levels down moved by the same amount.
+  A *scaled* group holding such a child is kept whole instead, because
+  re-basing that offset would also have to scale the child's interior, which is why its XML
+  was kept in the first place. Local mode and the AWS stack (SdpmRuntime).
 - **A view follows the host out of full screen, not only into it.** A host ends full screen by
   itself (Esc, its own control) and says so in the host context, which answers nothing the view
   asked for: `bridge.onHostContext(fn)` now hands that to the view. The deck viewer kept the
