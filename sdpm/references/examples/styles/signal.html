@@ -20,7 +20,7 @@
 --fs-body:18pt; /* minimum readable explanatory copy */
 --fs-caption:14pt; /* short qualifiers beside direct evidence */
 --fs-label:11pt; /* uppercase monospaced metadata only */
---fs-metric:96pt; /* one hero numeral, largest on its slide */
+--fs-metric:96pt; /* hero numeral, largest on its slide */
 --fs-metric-sm:56pt; /* supporting numeral or sequence index */
 --margin-x:120px; /* safe inset beyond five percent */
 --content-w:1680px; /* common width between horizontal margins */
@@ -38,61 +38,69 @@
 body { margin:0;padding:40px;background:#030303;font-family:var(--font-family);zoom:0.7 }
 .slide { position:relative;width:1920px;height:1080px;margin:0 auto 40px;overflow:hidden;background:var(--color-bg);color:var(--color-text) }
 .el { position:absolute }
-.icon { display:block;width:96px;height:96px;fill:var(--color-text);flex:0 0 auto }
-.icon-frame { position:relative;z-index:1;display:flex;align-items:center;justify-content:center;width:118px;height:118px;border:var(--border-strong) solid var(--accent);background:var(--color-surface);flex:0 0 auto }
-.icon-frame>.icon { width:68px;height:68px }
-.step .icon-frame { width:112px;height:112px;margin:0 auto 14px }
-.step.on .icon-frame { background:var(--color-bg);border-color:var(--color-bg) }
-.step.on .icon-frame>.icon { fill:var(--accent) }
-.el.icon-frame { position:absolute }
 .hazard { background:repeating-linear-gradient(135deg,var(--accent) 0 10px,var(--color-bg) 10px 20px) }
-.hero-frame { width:170px;height:170px;background:var(--accent);border-color:var(--accent) }
-.hero-frame>.icon { width:102px;height:102px;fill:var(--color-on-accent) }
-.t-cover-title, .t-slide-title, .t-heading { font-weight:900;text-transform:uppercase }
-.t-cover-title { font-size:calc(var(--fs-cover-title)*1.5);line-height:.95;letter-spacing:-1.5pt }
-.t-slide-title { font-size:calc(var(--fs-slide-title)*1.5);line-height:1.02;letter-spacing:-1pt }
-.t-heading { font-size:calc(var(--fs-heading)*1.5);line-height:1.12 }
-.t-body { font-family:"Helvetica Neue",Arial,"Hiragino Sans","Yu Gothic",Meiryo,sans-serif }
-.t-body { font-size:calc(var(--fs-body)*1.5);font-weight:500;line-height:1.38 }
-.t-label, .meta, .tag { font-family:var(--font-mono);font-size:calc(var(--fs-label)*1.5);font-weight:700;line-height:1.2;letter-spacing:1.1pt;text-transform:uppercase }
-.c-accent { color:var(--accent) }
-.c-muted, .meta { color:var(--color-muted) }
-.connector { background:var(--accent) }
-.frame-title { border-left:var(--border-strong) solid var(--accent);padding-left:24px }
-.takeaway { padding:22px 28px;background:var(--accent);color:var(--color-on-accent) }
-.tag { display:flex;align-items:center;justify-content:center;border:var(--border-thin) solid var(--accent);color:var(--accent) }
-.step { display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;border:var(--border-strong) solid var(--accent) }
-.step.on { background:var(--accent);color:var(--color-on-accent) }
+.tl-lab{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted)}
+.tl-desc{font-size:calc(var(--fs-caption) * 1.5);line-height:1.35;color:var(--color-muted)}
+.tl-name{font-size:calc(var(--fs-cover-title) * 1.5);line-height:1.05;font-weight:700;text-transform:uppercase;font-weight:900}
+.tl-stack{display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.tl-sw0{background:var(--color-bg)}
+.tl-sw1{background:var(--color-surface)}
+.tl-sw2{background:var(--color-border)}
+.tl-sw3{background:var(--color-text)}
+.tl-sw4{background:var(--color-muted)}
+.tl-sw5{background:var(--accent)}
+.tl-sw{box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
+.tl-swl{white-space:nowrap;overflow:hidden;font-size:calc(var(--fs-label) * .85) !important}
+.tl-t0{font-size:calc(var(--fs-slide-title) * 1.5);line-height:1.2;font-weight:900;text-transform:uppercase}
+.tl-t1{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:900;text-transform:uppercase}
+.tl-t2{font-size:calc(var(--fs-body) * 1.5);line-height:1.2;}
+.tl-t3{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;font-family:var(--font-mono);color:var(--color-muted)}
+.tl-b{background:var(--color-muted);}
+.tl-ba{background:var(--accent);}
+.tl-base{background:var(--color-border)}
+.tl-p{background:var(--color-surface);border:3px solid var(--accent);padding:24px 28px;display:flex;flex-direction:column;gap:8px}
+.tl-s{background:var(--accent);border:3px solid var(--accent);padding:24px 28px;display:flex;flex-direction:column;gap:8px;color:var(--color-on-accent)}
+.tl-s .tl-lab{color:var(--color-on-accent)}
+.tl-ph{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-pb{font-size:calc(var(--fs-body) * 1.5);line-height:1.3}
+.tl-i{width:96px;height:96px;fill:var(--color-text)}
+.tl-ia{width:96px;height:96px;fill:var(--accent)}
 </style>
 </head>
 <body>
-<!-- Frame: cover — the hazard rail, a tag at (120,238), the heavy cover title at (120,330) 1500×220, one yellow heading line at y 570, one muted sentence at y 690, one 170px yellow-framed hero icon at (1475,415), and monospaced metadata at y 980. -->
+<!-- Frame: cover — the hazard rail, a tag, the heavy cover title, one yellow heading line, one muted sentence, a large yellow-framed hero icon and monospaced metadata near the foot. -->
 <!-- Frame: content — the 10px hazard rail at y 0 across the full width (in PPTX a strip of alternating yellow and black parallelograms; it never moves or repeats on another edge); a yellow uppercase kicker at y 40; the title at y 90 within a 192px two-line reserve with a 3px yellow rule at its left edge; x 120–1800; content at y 330 or below; optional monospaced metadata at y 980; no page-number element. -->
-<!-- Frame: divider — the hazard rail, chapter progress near y 300, the section name near y 470, a neutral rule near y 720 and one preview below; no evidence or second signal. -->
-<!-- Frame: closing — the hazard rail, one ask near y 340, one yellow rule near y 610 and at most two conditions below; nothing follows. -->
-<!-- Rules — Signage on a near-black ground: square, upright construction with zero rotation, no italics, no shadows, and no colours beyond black, white, neutrals and safety yellow (--accent). Evidence panels and steps have a 3px yellow outline on --color-surface; the one decisive peer, step or state fills yellow with black text, the takeaway is a yellow band with black text, and everywhere else yellow is only text, outlines or rules; tables keep units in headers and one continuous yellow header row, and charts show neutral context with one yellow decision mark, direct values and a zero baseline. Titles are uppercase imperative or noun phrases of one to five words in heavy display type, body stays upright sentence case at 18pt or more, metadata is monospaced, and a slide holds 25–60 words, with one 96pt hero numeral at most; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are white Material glyphs, 68px in square 118px yellow-outlined frames (112px in steps, 48px in nodes and scan rows, one 170px hero), at card heads, steps and nodes, never beside paragraphs; on the selected yellow member the frame turns black and the glyph yellow. -->
+<!-- Frame: divider — the hazard rail, chapter progress, the section name, a neutral rule and one preview below; no evidence or second signal. -->
+<!-- Frame: closing — the hazard rail, the ask, a yellow rule and the conditions below; nothing follows. -->
+<!-- Rules — Slides are read at a glance from across a room: few words and one point that cannot be missed. Signage on a near-black ground: square, upright construction with zero rotation, no italics, no shadows, and no colours beyond black, white, neutrals and safety yellow (--accent). Evidence panels and steps have a 3px yellow outline on --color-surface; the one decisive peer, step or state fills yellow with black text, the takeaway is a yellow band with black text, and everywhere else yellow is only text, outlines or rules; tables keep units in headers and one continuous yellow header row, and charts show neutral context with one yellow decision mark, direct values and a zero baseline. Titles are uppercase imperative or noun phrases of one to five words in heavy display type, body stays upright sentence case at 18pt or more, and metadata is monospaced; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are white Material glyphs in square yellow-outlined frames, 48–170px, never beside paragraphs; on the selected yellow member the frame turns black and the glyph yellow. -->
 <div class="slide">
-<div class="el hazard" style="left:0px;top:0px;width:1920px;height:10px"></div>
-<div class="el tag" style="left:120px;top:238px;width:340px;height:48px">Bundled style / 01</div>
-<div class="el t-cover-title" style="left:120px;top:330px;width:1500px;height:220px">Signal</div>
-<div class="el t-heading c-accent" style="left:120px;top:570px;width:1300px;height:70px">Make the warning visible</div>
-<div class="el t-body c-muted" style="left:120px;top:690px;width:1120px;height:150px">Near-black ground. One safety-yellow signal. Upright heavy headlines. Huge numerals. Decisive focus.</div>
-<div class="el icon-frame hero-frame" style="left:1475px;top:415px;width:170px;height:170px"><svg class="icon"><use href="#material/warning"/></svg></div>
-<div class="el meta" style="left:120px;top:980px;width:1500px;height:48px">Style-signal / rev A / 16:9 / top stripe</div>
-</div>
-<div class="slide">
-<div class="el hazard" style="left:0px;top:0px;width:1920px;height:10px"></div>
-<div class="el t-label c-accent" style="left:120px;top:40px;width:600px;height:48px">Release / process</div>
-<div class="el t-slide-title frame-title" style="left:120px;top:90px;width:1680px;height:192px">Dependence earns sequence</div>
-<div class="el step" style="left:120px;top:400px;width:360px;height:280px"><div><div class="icon-frame"><svg class="icon"><use href="#material/visibility"/></svg></div><div class="t-heading">Define</div></div></div>
-<div class="el connector" style="left:480px;top:538px;width:80px;height:4px"></div>
-<div class="el step" style="left:560px;top:400px;width:360px;height:280px"><div><div class="icon-frame"><svg class="icon"><use href="#material/bolt"/></svg></div><div class="t-heading">Build</div></div></div>
-<div class="el connector" style="left:920px;top:538px;width:80px;height:4px"></div>
-<div class="el step" style="left:1000px;top:400px;width:360px;height:280px"><div><div class="icon-frame"><svg class="icon"><use href="#material/fact_check"/></svg></div><div class="t-heading">Check</div></div></div>
-<div class="el connector" style="left:1360px;top:538px;width:80px;height:4px"></div>
-<div class="el step on" style="left:1440px;top:400px;width:360px;height:280px"><div><div class="icon-frame"><svg class="icon"><use href="#material/campaign"/></svg></div><div class="t-heading">Release</div></div></div>
-<div class="el takeaway t-heading" style="left:120px;top:790px;width:1680px;height:110px">Fill the current handoff once.</div>
-<div class="el meta" style="left:120px;top:980px;width:1680px;height:48px">Three to five steps / equal boxes</div>
+<div class="el tl-stack" style="left:120px;top:96px;width:980px;height:300px;"><div class="tl-name">Signal</div><div class="tl-desc">Signage on near-black: safety yellow, ultra-bold upright type.</div></div>
+<div class="el tl-sw tl-sw0" style="left:1180px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:192px;width:100px;height:28px;">bg</div>
+<div class="el tl-sw tl-sw1" style="left:1284px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:192px;width:100px;height:28px;">surface</div>
+<div class="el tl-sw tl-sw2" style="left:1388px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:192px;width:100px;height:28px;">border</div>
+<div class="el tl-sw tl-sw3" style="left:1492px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1492px;top:192px;width:100px;height:28px;">text</div>
+<div class="el tl-sw tl-sw4" style="left:1596px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1596px;top:192px;width:100px;height:28px;">muted</div>
+<div class="el tl-sw tl-sw5" style="left:1700px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1700px;top:192px;width:100px;height:28px;">accent</div>
+<div class="el tl-stack" style="left:120px;top:420px;width:980px;height:350px;"><div class="tl-t0">ONE TO FIVE WORDS</div><div class="tl-t1">PANEL HEADING</div><div class="tl-t2">Body stays upright at 18pt or more.</div><div class="tl-t3">MONOSPACED METADATA</div></div>
+<div class="el tl-b" style="left:1180px;top:600px;width:96px;height:120px;"></div>
+<div class="el tl-b" style="left:1308px;top:550px;width:96px;height:170px;"></div>
+<div class="el tl-ba" style="left:1436px;top:470px;width:96px;height:250px;"></div>
+<div class="el tl-b" style="left:1564px;top:580px;width:96px;height:140px;"></div>
+<div class="el tl-b" style="left:1692px;top:620px;width:96px;height:100px;"></div>
+<div class="el tl-base" style="left:1180px;top:720px;width:608px;height:2px;"></div>
+<div class="el tl-lab" style="left:1180px;top:440px;width:620px;height:30px;">Neutral context, one marked value</div>
+<div class="el tl-p" style="left:120px;top:790px;width:520px;height:220px;"><div class="tl-lab">Part</div><div class="tl-ph">Plain part</div><div class="tl-pb">Surface, edge, corner.</div></div>
+<div class="el tl-s" style="left:670px;top:790px;width:520px;height:220px;"><div class="tl-lab">Selected</div><div class="tl-ph">Selected part</div><div class="tl-pb">How it is marked.</div></div>
+<div class="el " style="left:1240px;top:820px;width:96px;height:96px;"><svg class="tl-i"><use href="#material/warning"/></svg></div>
+<div class="el " style="left:1370px;top:820px;width:96px;height:96px;"><svg class="tl-ia"><use href="#material/warning"/></svg></div>
+<div class="el tl-lab" style="left:1240px;top:936px;width:560px;height:30px;">Icons: ink, and the marked one</div>
+<div class="el hazard" style="left:0px;top:0px;width:1920px;height:10px;"></div>
 </div>
 </body>
 </html>

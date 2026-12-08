@@ -85,7 +85,7 @@ curl -fsSL https://raw.githubusercontent.com/aws-samples/sample-spec-driven-pres
 
 終わったら結果を確認します。`sdpm` が状態を表示し、
 `python3 ~/.sdpm/checkout/scripts/install/mcp_smoke.py ~/.local/bin/sdpm mcp` は MCP サーバーが
-応答すれば `OK: … 20 tools` と表示します。
+応答すれば `OK:` で始まる行を表示します。
 
 ## `sdpm` ランチャー
 

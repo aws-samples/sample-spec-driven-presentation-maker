@@ -13,6 +13,75 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Removed
+
+- **Pull requests no longer get the "Blog label" check**, which failed until a maintainer added a `blog:*` label and blocked nothing.
+
+### Fixed
+
+- **Lint stops calling a lowercase OOXML preset an unknown shape** (#713). The builder
+  writes a `shape` name it has no mapping for straight into the geometry, so any preset
+  draws, and lint let a camelCase one through on that basis (`round2SameRect`). A preset
+  whose OOXML name is all lowercase has no uppercase letter to recognise, so lint could not
+  tell `heart` from `rectangel` and reported 20 working shapes — `heart`, `cube`, `moon`,
+  `octagon`, `teardrop`, `sun`, `plaque`, `wave`, `ribbon`, `frame`, `can`, `bevel`,
+  `corner`, `funnel`, `plus`, `decagon`, `heptagon`, `dodecagon`, `ellipse`, `rect` — as
+  typos. Those names are accepted now, a lowercase typo is still reported, and a test
+  derives the set from the same enum the builder's map is built from, so the copy lint keeps
+  (it stays free of python-pptx) cannot go stale. `slide-json-elements` now says the
+  pass-through exists at all, which it never did, so a composer can reach these shapes.
+- **Lint no longer crashes on non-object entries.** A `freeform` `path` entry or a
+  `chart` `series` entry that is not an object now produces a diagnostic
+  (`freeform-invalid-cmd` / `chart-series-not-object`) instead of raising
+  `AttributeError`.
+- **An agent recovers when a reply spends its whole output budget on thinking.** A model call
+  that stopped at the output token limit with only thinking used to stay in the conversation,
+  and every later call of that agent failed ("The final block in an assistant message cannot
+  be `thinking`"), so a composer left its slides with only a title. The reply is now
+  discarded and the model is called again, up to twice (`THINKING_ONLY_MAX_RETRIES`); past
+  that the call fails with the conversation unchanged. Each discarded reply is logged as
+  `thinking_only_max_tokens`.
+- **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
+  OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
+  home plate, so a regular pentagon came back as an arrow-like home plate. It now reads as
+  the new name `regular_pentagon`. `pentagon` still draws a home plate, so existing decks
+  are unchanged. Local mode and the AWS stack (SdpmRuntime).
+
+## [0.20.0] - 2026-12-07
+
+Composers draw with more of PowerPoint in PPTX decks: a group stays one object, a shape can
+take a picture as its surface, strokes get caps and joins, and text can follow a curve. The
+18 bundled styles now carry only their look (colours, type, surfaces, icons, and how their
+slides are read) and the composer arranges each slide, so decks vary more in layout and draw
+more. Each style shows one style tile in the gallery, and styles you made earlier keep
+working. When parallel composers build one deck, its download, previews and thumbnail now
+follow the newest slides, on the AWS stack and in Local mode, for PPTX and HTML decks. Slide
+search returns only decks the caller may read, and a deck's search entries follow its
+deletion and its visibility. Speaker notes can go to a Markdown file beside the deck, charts
+gain an area type, and guides are one collection you can add your own to. Three changes to
+the MCP entry tools break scripts that read their results directly.
+
+### Upgrading from 0.19
+
+**Cloud deployments.**
+
+- Deploy all stacks (`scripts/deploy.sh`), in any order, and the Web UI
+  (`scripts/deploy_webui.sh`). Nothing in `infra/config.yaml` changes. SdpmWebUi now grants
+  the API Lambda `s3vectors:GetVectors` and `s3vectors:PutVectors` on the slide index.
+- Search entries that earlier versions left behind (decks deleted, or made private) are no
+  longer returned, but they stay in the index until removed. The cleanup steps are in
+  [#765](https://github.com/aws-samples/sample-spec-driven-presentation-maker/pull/765).
+
+**Local installs (`sdpm update`).**
+
+- **A script that calls `start_*` or `read_guides` itself needs a change.**
+  `start_*` no longer returns `static.slide_spec` or `static.deck_spec`: call `read_guides`
+  with the names the role document gives. `read_guides` returns `{"guides_text": str}`
+  instead of `{"documents": [...]}`. The guide `setup` is gone. The bundled agents and
+  prompts need nothing.
+- **Your own styles keep working.** Bundled styles moved to a shorter format that carries
+  the look only, with one style tile; a style made in the earlier format is read as it is.
+
 ### Added
 
 - **Drawn visuals at full range in PPTX decks.** The orchestrator now knows shapes can draw a
@@ -244,15 +313,19 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Changed
 
-- **Bundled styles are short, and new styles are written the same way.** Each of the 18
+- **Bundled styles carry the look, and the composer arranges each slide.** Each of the 18
   bundled styles now holds its name and purpose, its tokens, four frames (cover, content,
-  divider, closing), one paragraph of rules, and two slides: the cover and one content slide,
-  which the style gallery shows. A file went from 30–44 KB to 7–12 KB, and each still looks
-  as it did. The per-slide-type patterns, the component definitions and the density marker
-  are gone, so a style no longer fixes how each kind of slide is arranged; the composer
-  draws every slide from the tokens, frames and rules. The `style` workflow writes new
-  styles in this format. Styles you made in the earlier format keep working unchanged: the
-  composer reads whatever the file holds.
+  divider, closing), one paragraph of rules, and one style tile: a sheet of the look's parts —
+  colours with their roles, type at each size, a plain and a selected part, chart marks and
+  icons — which the style gallery shows. A file went from 30–44 KB to 7–12 KB. The
+  per-slide-type patterns, the component definitions, the content specimen, and the counts,
+  word budgets, columns and coordinates in the frames and rules are gone; one sentence in the
+  rules says how the slides are read (at a glance, while explained, or alone), and the
+  composer decides how much each slide holds and how it is arranged. In tests across four
+  styles and two topics, the slides varied more in layout and drew more, while off-token
+  colours and title placement stayed as before. The `style` workflow writes new styles in
+  this format. Styles you made in the earlier format keep working unchanged: the composer
+  reads whatever the file holds.
 - **The layout pass is now the recurring elements pass** (`task_instruction: "Recurring elements
   pass."`). It draws what repeats across slides (the title, the section label, the style's
   decorations and anything else more than one slide carries) once for the whole deck, and picks
@@ -307,16 +380,34 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
-- **Lint no longer crashes on non-object entries.** A `freeform` `path` entry or a
-  `chart` `series` entry that is not an object now produces a diagnostic
-  (`freeform-invalid-cmd` / `chart-series-not-object`) instead of raising
-  `AttributeError`.
+- **Local deck files are replaced whole, so a reader never sees half a write.** `run_python`'s
+  `write_json` / `write_text`, the lint pass that cleans a slide, `deck.json` updates and the
+  Local Web UI's outline save wrote in place, so a build running at the same moment (another
+  composer's `run_python`, or the HTML refresh after an outline save) could read a truncated
+  `outline.md` or slide JSON: an HTML refresh dropped the cut-off slides and deleted their
+  previews, and a PPTX build failed with `pptx_error`. Each write now goes to a temp file in
+  the same folder and is swapped in with one rename. The lint pass also re-reads a slide before
+  it writes the cleaned copy back, and leaves the slide alone when another composer rewrote it
+  in the meantime. Redeploy: Local installs (`sdpm update`); the AWS stack needs no redeploy.
 - **The `mono-blue` cover specimen fits its boxes.** The 60pt title (120 px at line height
   1.1, a 132 px line) sat in a 110 px box, and the 32pt subtitle (a 77 px line) in a 70 px
   box, so a composer copying the cover geometry got overflowing text boxes. The title box is
   now 130 px, from y 470 to the subtitle at y 600, with line height 1.07; the subtitle box is
   77 px. Tokens, positions and the rendered cover are unchanged apart from the title sitting
   about 2 px higher.
+- **A Local PPTX deck's output, previews and live preview follow the newest slides**
+  (Local mode). When two composers rebuilt one deck at once, the slower, older build could
+  write `output.pptx`, a slide's `preview/<slug>.png` or its `compose/` payload last, so they
+  missed a slide another composer had just saved. A download during a rebuild could get a
+  half-written `output.pptx`. Each build now takes a per-deck build number before it reads the
+  deck, builds into a private folder under `_work/`, and moves its files into place only when
+  no newer build has published them. `output.pptx` is replaced whole, so a reader gets the
+  old file or the new one. The layout check measures the build's own file, a stale
+  `output.notes.md` that another build already removed is no longer an error, and a compose
+  payload's `sourceHash` describes the slide version it draws. `generate_pptx` publishes the
+  same way. On Windows, a build whose `output.pptx` is open in another app reports
+  `pptx_error`, as before. Applies to the local MCP server and the Local Web UI: update the
+  checkout (`sdpm update`).
 - **An HTML deck keeps the style's ground on the cover and chapter slides.** On a template
   whose title and section layouts lay a full-slide picture over the ground (aws-brand-dark),
   the HTML composer could put the cover and dividers on those layouts, and the template's
@@ -389,6 +480,18 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   DynamoDB update that already went through now counts as done, and a record update that
   timed out keeps its upload instead of deleting the file the record may now name. Key names
   and readers are unchanged; no migration. Redeploy SdpmRuntime (the MCP server).
+- **An HTML deck's output, previews and thumbnail follow the newest slides** (AWS stack, MCP
+  server). When two HTML builds of one deck overlapped (parallel composers' `run_python`, or
+  `generate_pptx` beside them), the build that listed last won, even when it had read older
+  slides. It could point the deck at its stale `output.html` and delete the newer one, delete
+  the preview of a slide another composer had just created, or leave the deck's thumbnail on a
+  deleted preview (also after the storyboard removed slide 1). HTML builds now use the same
+  per-deck build number as PPTX builds: taken before the slides are read, carried by the
+  preview keys, and checked when the record moves (`htmlRev`). A build that loses deletes only
+  its own uploads, and a build that wins deletes only keys below its number. Every refresh
+  uploads slide 1's preview, so the thumbnail always names a live key. A record update that
+  timed out keeps its uploads instead of deleting the files the record may now name. Key
+  names and readers are unchanged; no migration. Redeploy SdpmRuntime (the MCP server).
 - **The hosted agent waits for a compose's report before it looks at the slides** (AWS stack,
   SdpmAgent). Right after dispatching composers, the orchestrator sometimes acted on a report
   that had not arrived. It started the next pass, built a deck with no slides yet, told the
@@ -507,6 +610,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 - **An image's border survives `pptx_to_json`** (#586). The builder draws `line` /
   `lineWidth` on an image, but the converter did not read them back, so the border was
   lost when the deck was read and built again. Local mode and the AWS stack (SdpmRuntime).
+- **A new deck or review never takes the id of one that exists (AWS stack and Local).** Deck
+  ids are 8 random hex digits, and `init_deck_workspace` used to write the deck record and
+  `deck.json` unconditionally, so an id drawn twice replaced the owner's deck or put a second
+  owner's deck on the first one's S3 files. Now `deck.json` is created only where none exists
+  (S3 `If-None-Match`) and the record only where the owner has none (DynamoDB
+  `attribute_not_exists`); a taken id is drawn again, up to 5 times. The id format is
+  unchanged. A change request (`POST /decks/{id}/reviews`, and the deck viewer's
+  `submit_review`) now writes its file only where nothing is and then deletes only the older
+  review files, so two overlapping submissions no longer overwrite or delete each other's new
+  file. AWS stack: redeploy SdpmRuntime and SdpmWebUi (the API Lambda). Local installs get
+  it with `sdpm update`.
 
 ### Security
 
@@ -3119,7 +3233,8 @@ decks and cloud data keep working. See the
 - Initial release: spec-driven slide generation (Engine json ↔ pptx, CLI,
   local/remote MCP servers, Strands Agent, React Web UI, CDK stacks)
 
-[Unreleased]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.16.0...v0.17.0

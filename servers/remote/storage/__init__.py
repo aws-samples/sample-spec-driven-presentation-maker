@@ -24,8 +24,8 @@ class Storage(ABC):
     # --- Deck META ---
 
     @abstractmethod
-    def put_deck(self, deck_id: str, user_id: str, meta: dict) -> None:
-        """Store deck metadata."""
+    def put_deck(self, deck_id: str, user_id: str, meta: dict) -> bool:
+        """Create the deck's metadata record; False (nothing written) when it already exists."""
 
     @abstractmethod
     def get_deck(self, deck_id: str, user_id: str) -> Optional[dict]:
@@ -169,12 +169,16 @@ class Storage(ABC):
         """
 
     @abstractmethod
-    def put_deck_json(self, deck_id: str, data: dict) -> None:
+    def put_deck_json(self, deck_id: str, data: dict, if_absent: bool = False) -> bool:
         """Write deck.json to S3.
 
         Args:
             deck_id: Deck identifier.
             data: Deck metadata dict.
+            if_absent: Write only when the deck has no deck.json yet.
+
+        Returns:
+            False when ``if_absent`` is set and deck.json already exists (nothing written).
         """
 
     @abstractmethod

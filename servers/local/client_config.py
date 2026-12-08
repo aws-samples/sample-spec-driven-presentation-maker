@@ -130,7 +130,7 @@ class Client:
 
 
 # Kiro's unit of configuration is the agent (tools, allowed tools, MCP servers), so SDPM is a
-# dedicated agent rather than an entry in the global mcp.json that would put 20 tools and an
+# dedicated agent rather than an entry in the global mcp.json that would put every SDPM tool and an
 # approval prompt per run_python into every session. The agent is wiring only: no prompt, no
 # file:// pointer — the role documents come from the server (start_* tools).
 KIRO_AGENT_MARKER = "(managed by `sdpm register`)"

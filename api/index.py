@@ -29,6 +29,7 @@ from aws_lambda_powertools.event_handler import APIGatewayHttpResolver, CORSConf
 from aws_lambda_powertools.utilities.typing import LambdaContext
 from boto3.dynamodb.conditions import Key
 from botocore.config import Config as BotoConfig
+from botocore.exceptions import ClientError
 from authz import authorize
 from shared.authz import readable_deck_ids
 from chat_history import (
@@ -52,6 +53,7 @@ from shared.review import (
     build_review_file,
     build_review_message,
     new_review_id,
+    older_review_files,
     review_path,
     slide_size_of,
     validate_review_submission,
@@ -1571,23 +1573,29 @@ def _slide_slugs(deck_id: str) -> set:
     return slugs
 
 
-def _delete_reviews(deck_id: str) -> None:
-    """Delete every object under the deck's reviews/ (a review file is used once)."""
+def _delete_older_reviews(deck_id: str, review_id: str) -> None:
+    """Delete the objects under the deck's reviews/ that review ``review_id`` replaces."""
+    prefix = f"decks/{deck_id}/reviews/"
     paginator = s3_client.get_paginator("list_objects_v2")
-    keys = [
-        obj["Key"]
-        for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix=f"decks/{deck_id}/reviews/")
+    names = [
+        obj["Key"][len(prefix):]
+        for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix=prefix)
         for obj in page.get("Contents", [])
     ]
-    for key in keys:
-        s3_client.delete_object(Bucket=BUCKET_NAME, Key=key)
+    for name in older_review_files(names, review_id):
+        s3_client.delete_object(Bucket=BUCKET_NAME, Key=prefix + name)
 
 
-def _object_exists(key: str) -> bool:
+def _put_new_object(key: str, body: bytes, content_type: str) -> bool:
+    """Create ``key`` only if nothing is there (S3 If-None-Match); False when taken."""
     try:
-        s3_client.head_object(Bucket=BUCKET_NAME, Key=key)
-    except Exception:
-        return False
+        s3_client.put_object(Bucket=BUCKET_NAME, Key=key, Body=body, ContentType=content_type, IfNoneMatch="*")
+    except ClientError as error:
+        status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+        code = error.response.get("Error", {}).get("Code")
+        if status in (409, 412) or code in ("ConditionalRequestConflict", "PreconditionFailed"):
+            return False
+        raise
     return True
 
 
@@ -1595,9 +1603,9 @@ def _object_exists(key: str) -> bool:
 def create_review(deck_id: str) -> Any:
     """Create a change request from the Web UI comment tool.
 
-    Replaces the deck's review file: deletes everything under ``reviews/`` (the file is a
-    disposable hand-off, and the Web UI only sends while the agent is idle), then writes
-    ``reviews/<id>.json`` (what was sent plus the composers' guide; nobody rewrites it) and
+    Replaces the deck's review file: writes ``reviews/<id>.json`` only where nothing is (what
+    was sent plus the composers' guide; nobody rewrites it), then deletes the older files
+    under ``reviews/`` (the file is a disposable hand-off; ``older_review_files``), and
     returns the chat message the Web UI sends to the orchestrator. The server picks the
     id and takes slide_size from deck.json; the client sends only
     ``{note, comments: [{name, slide, rect, text}]}``. Only the owner may write (same
@@ -1628,22 +1636,16 @@ def create_review(deck_id: str) -> Any:
     if error:
         return {"error": error}, 400
 
-    _delete_reviews(deck_id)
     for _ in range(3):
         review_id = new_review_id(datetime.now(timezone.utc))
-        key = _review_key(deck_id, review_id)
-        if not _object_exists(key):
+        review = build_review_file(review_id, size, normalized)
+        body_bytes = json.dumps(review, ensure_ascii=False, indent=2).encode("utf-8")
+        if _put_new_object(_review_key(deck_id, review_id), body_bytes, "application/json; charset=utf-8"):
             break
     else:
         return {"error": "Could not allocate a review id"}, 409
 
-    review = build_review_file(review_id, size, normalized)
-    s3_client.put_object(
-        Bucket=BUCKET_NAME,
-        Key=key,
-        Body=json.dumps(review, ensure_ascii=False, indent=2).encode("utf-8"),
-        ContentType="application/json; charset=utf-8",
-    )
+    _delete_older_reviews(deck_id, review_id)
     return {"id": review_id, "message": build_review_message(review_id, normalized)}
 
 

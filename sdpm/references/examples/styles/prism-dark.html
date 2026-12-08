@@ -26,7 +26,7 @@
 --fs-caption: 15pt; /* qualifiers and supporting detail */
 --fs-table: 15pt; /* native table body and headers */
 --fs-label: 11pt; /* uppercase metadata, never body copy */
---fs-metric: 124pt; /* one hero figure with sign and unit in one box */
+--fs-metric: 124pt; /* hero figure with sign and unit in one box */
 --fs-metric-sm: 60pt; /* supporting figure or paired state */
 --bar-w: 128px; /* standard vertical chart mark */
 --margin-x: 144px; /* minimum horizontal inset */
@@ -42,51 +42,76 @@
 body { margin:0; padding:40px; background:#000; font-family:var(--font-family); zoom:0.7; }
 .slide { position:relative; width:1920px; height:1080px; margin:0 auto 40px; overflow:hidden; background:var(--color-bg); color:var(--color-text); }
 .el { position:absolute; }
-.t-cover-title { font-size:calc(var(--fs-cover-title) * 1.5); font-weight:700; line-height:1.1; letter-spacing:-1pt; }
-.t-slide-title { font-size:calc(var(--fs-slide-title) * 1.5); font-weight:700; line-height:1.2; letter-spacing:-.4pt; }
-.t-heading { font-size:calc(var(--fs-heading) * 1.5); font-weight:700; line-height:1.35; }
-.t-caption { font-size:calc(var(--fs-caption) * 1.5); line-height:1.45; }
-.t-label { font-size:calc(var(--fs-label) * 1.5); font-weight:700; line-height:1.3; letter-spacing:1.6pt; text-transform:uppercase; }
-.c-muted { color:var(--color-muted); }
-.gtext { background:linear-gradient(90deg,var(--g1),var(--g3)); -webkit-background-clip:text; background-clip:text; color:transparent; }
-.node-g { border-radius:var(--radius); border:var(--border-point) solid transparent; background:linear-gradient(var(--color-bg),var(--color-bg)) padding-box,linear-gradient(135deg,var(--g1),var(--g2),var(--g3)) border-box; }
-.pill-g { display:flex; align-items:center; justify-content:center; border-radius:999px; font-size:calc(var(--fs-label) * 1.5); font-weight:700; letter-spacing:1.6pt; text-transform:uppercase; }
-.pill-g { background:linear-gradient(90deg,var(--g1),var(--g3)); color:var(--color-on-accent); }
-.takeaway { border-top:var(--border-thin) solid var(--color-border); padding-top:24px; }
-.node, .node-g { display:flex; align-items:center; justify-content:center; text-align:center; font-size:calc(var(--fs-body) * 1.5); line-height:1.35; }
-.node { border-radius:var(--radius); background:var(--color-surface); border:var(--border-thin) solid var(--color-border); }
-.connector { background:var(--color-flat-bar); }
-.icon { display:block; width:64px; height:64px; flex:none; fill:var(--color-muted); }
-.icon-frame { display:flex; align-items:center; justify-content:center; width:112px; height:112px; border-radius:50%; background:var(--color-surface); border:2px solid var(--color-border); }
-.icon-frame-target { background:linear-gradient(135deg,var(--g1),var(--g2) 52%,var(--g3)); border:0; }
-.icon-frame-target .icon { fill:var(--color-on-accent); }
-.node-icon { flex-direction:column; gap:16px; }
+.tl-lab{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted)}
+.tl-desc{font-size:calc(var(--fs-caption) * 1.5);line-height:1.35;color:var(--color-muted)}
+.tl-name{font-size:calc(var(--fs-cover-title) * 1.5);line-height:1.05;font-weight:700;background:linear-gradient(90deg, var(--g1), var(--g3));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tl-stack{display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.tl-sw0{background:var(--color-bg)}
+.tl-sw1{background:var(--color-surface)}
+.tl-sw2{background:var(--color-border)}
+.tl-sw3{background:var(--color-text)}
+.tl-sw4{background:var(--color-muted)}
+.tl-sw5{background:var(--color-flat-bar)}
+.tl-sw6{background:var(--g1)}
+.tl-sw7{background:var(--g2)}
+.tl-sw8{background:var(--g3)}
+.tl-sw{box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
+.tl-swl{white-space:nowrap;overflow:hidden;font-size:calc(var(--fs-label) * .85) !important}
+.tl-t0{font-size:calc(var(--fs-slide-title) * 1.5);line-height:1.2;font-weight:700}
+.tl-t1{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-t2{font-size:calc(var(--fs-body) * 1.5);line-height:1.2;}
+.tl-t3{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted);letter-spacing:1.5px}
+.tl-b{background:var(--color-flat-bar);border-radius:6px}
+.tl-ba{background:linear-gradient(var(--g1), var(--g3));border-radius:6px}
+.tl-base{background:var(--color-border)}
+.tl-p{background:var(--color-surface);border:1px solid var(--color-border);border-radius:24px;padding:24px 28px;display:flex;flex-direction:column;gap:8px}
+.tl-s{border:4px solid transparent;border-radius:24px;background:linear-gradient(var(--color-surface), var(--color-surface)) padding-box, linear-gradient(135deg, var(--g1), var(--g2), var(--g3)) border-box;padding:24px 28px;display:flex;flex-direction:column;gap:8px;color:inherit}
+.tl-s .tl-lab{color:var(--color-muted)}
+.tl-ph{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-pb{font-size:calc(var(--fs-body) * 1.5);line-height:1.3}
+.tl-i{width:96px;height:96px;fill:var(--color-text)}
+.tl-ia{width:96px;height:96px;fill:var(--g2)}
 </style>
 </head>
 <body>
-<!-- Frame: cover — no frame: a muted label at (144,272), the cover title at (144,356) as gradient text, one muted heading-size sentence at y 584 and a muted caption at y 944, all flat except the title. -->
-<!-- Frame: content — the near-black ground without a decorative frame; x 144–1824; the title at y 72–232 (two lines reserved), a lead-in at y 248, content at y 336–940 and an optional takeaway after y 964; two columns are 804px with a 72px gap, three 528px with 48px gaps, four 384px with 48px gaps; the selected outline needs at least 376px of width. -->
-<!-- Frame: divider — open near-black space around the chapter name: the index at y 300, the section name at y 464, a full-width rule at y 708 and a preview below; no card, pill or footer. -->
-<!-- Frame: closing — the gradient ask alone at y 404, a neutral rule below it and at most two flat conditions; nothing follows. -->
-<!-- Rules — The gradient is a pointer, not a surface: on the near-black ground everything is flat (cards and nodes on --color-surface with a 1px --color-border outline and 24px corners, hairlines, neutral --color-flat-bar connectors and chart marks) except the one element the title names. That one target is gradient text (90°, --g1 → --g3) for a figure, a 4px outline at 135° (--g1 → --g2 → --g3, never reversed) plus one filled gradient pill for the chosen card or step, one vertical --g1 → --g3 chart mark, or one prose conclusion; a figure and its chart mark may share it because they are one fact. Metadata uses outline pills with a 2px 90° gradient line, never a filled gradient; no gradient panels, full-bleed fields, repeated gradient tags or another colour family. Titles are assertions about a concrete object in at most two lines, the takeaway one consequence under a hairline, and a slide holds at most 45 words (90 when read alone), in one sans at regular and bold without italics; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are 64px Material glyphs in a 112px flat disc at card and node heads, each with a one-to-four-word label; only the selected member's disc takes the 135° gradient fill. -->
+<!-- Frame: cover — no frame: a muted label, the cover title as gradient text, one muted heading-size sentence and a muted caption near the foot, all flat except the title. -->
+<!-- Frame: content — the near-black ground without a decorative frame; x 144–1824; the title at y 72–232 (two lines reserved), a lead-in at y 248, content at y 336–940 and an optional takeaway after y 964; the selected outline needs at least 376px of width. -->
+<!-- Frame: divider — open near-black space around the chapter name: the index, the section name, a full-width rule and a preview below; no card, pill or footer. -->
+<!-- Frame: closing — the gradient ask alone, a neutral rule below it and the flat conditions; nothing follows. -->
+<!-- Rules — Slides serve a decision in a dim room and are read again afterwards: each one reads at a glance when shown and stands alone when read. The gradient is a pointer, not a surface: on the near-black ground everything is flat (cards and nodes on --color-surface with a 1px --color-border outline and 24px corners, hairlines, neutral --color-flat-bar connectors and chart marks) except the one element the title names. That one target is gradient text (90°, --g1 → --g3) for a figure, a 4px outline at 135° (--g1 → --g2 → --g3, never reversed) plus one filled gradient pill for the chosen card or step, one vertical --g1 → --g3 chart mark, or one prose conclusion; a figure and its chart mark may share it because they are one fact. Metadata uses outline pills with a 2px 90° gradient line, never a filled gradient; no gradient panels, full-bleed fields, repeated gradient tags or another colour family. Titles are assertions about a concrete object in at most two lines, the takeaway one consequence under a hairline, in one sans at regular and bold without italics; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are 64px Material glyphs in a 112px flat disc, each with a short label; only the selected member's disc takes the 135° gradient fill. -->
 <div class="slide">
-<div class="el t-label c-muted" style="left:144px;top:272px;width:1200px;height:32px">Bundled style</div>
-<div class="el t-cover-title gtext" style="left:144px;top:356px;width:1500px;height:180px">Prism</div>
-<div class="el t-heading c-muted" style="left:144px;top:584px;width:1500px;height:120px">The gradient is a pointer, not a surface. It marks the one thing the title names.</div>
-<div class="el t-caption c-muted" style="left:144px;top:944px;width:1500px;height:48px">Near-black ground · one semantic pointer · flat supporting forms</div>
-</div>
-<div class="slide">
-<div class="el t-slide-title" style="left:144px;top:72px;width:1440px;height:160px">One gate controls the process</div>
-<div class="el t-heading" style="left:144px;top:248px;width:1560px;height:60px">Equal steps show sequence; the outlined step shows risk.</div>
-<div class="el node node-icon" style="left:144px;top:432px;width:384px;height:220px"><span class="icon-frame"><svg class="icon"><use href="#material/visibility"/></svg></span><span>Frame</span></div>
-<div class="el connector" style="left:528px;top:541px;width:48px;height:2px"></div>
-<div class="el node node-icon" style="left:576px;top:432px;width:384px;height:220px"><span class="icon-frame"><svg class="icon"><use href="#material/edit"/></svg></span><span>Build</span></div>
-<div class="el connector" style="left:960px;top:541px;width:48px;height:2px"></div>
-<div class="el node-g node-icon" style="left:1008px;top:432px;width:384px;height:220px"><span class="icon-frame icon-frame-target"><svg class="icon"><use href="#material/search_insights"/></svg></span><span>Measure</span></div>
-<div class="el pill-g" style="left:1056px;top:384px;width:240px;height:48px">Step 3 · gate</div>
-<div class="el connector" style="left:1392px;top:541px;width:48px;height:2px"></div>
-<div class="el node node-icon" style="left:1440px;top:432px;width:384px;height:220px"><span class="icon-frame"><svg class="icon"><use href="#material/task_alt"/></svg></span><span>Release</span></div>
-<div class="el takeaway t-heading" style="left:144px;top:816px;width:1680px;height:120px">Neutral connectors preserve order without stealing the pointer.</div>
+<div class="el tl-stack" style="left:120px;top:96px;width:980px;height:300px;"><div class="tl-name">Prism Dark</div><div class="tl-desc">Near-black and flat; a violet-to-pink gradient marks only what the title names.</div></div>
+<div class="el tl-sw tl-sw0" style="left:1180px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:192px;width:100px;height:28px;">bg</div>
+<div class="el tl-sw tl-sw1" style="left:1284px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:192px;width:100px;height:28px;">surface</div>
+<div class="el tl-sw tl-sw2" style="left:1388px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:192px;width:100px;height:28px;">border</div>
+<div class="el tl-sw tl-sw3" style="left:1492px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1492px;top:192px;width:100px;height:28px;">text</div>
+<div class="el tl-sw tl-sw4" style="left:1596px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1596px;top:192px;width:100px;height:28px;">muted</div>
+<div class="el tl-sw tl-sw5" style="left:1700px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1700px;top:192px;width:100px;height:28px;">flat-bar</div>
+<div class="el tl-sw tl-sw6" style="left:1180px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:320px;width:100px;height:28px;">g1</div>
+<div class="el tl-sw tl-sw7" style="left:1284px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:320px;width:100px;height:28px;">g2</div>
+<div class="el tl-sw tl-sw8" style="left:1388px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:320px;width:100px;height:28px;">g3</div>
+<div class="el tl-stack" style="left:120px;top:420px;width:980px;height:350px;"><div class="tl-t0">Assertions about one object</div><div class="tl-t1">Card heading</div><div class="tl-t2">Everything else stays flat.</div><div class="tl-t3">UPPERCASE METADATA</div></div>
+<div class="el tl-b" style="left:1180px;top:600px;width:96px;height:120px;"></div>
+<div class="el tl-b" style="left:1308px;top:550px;width:96px;height:170px;"></div>
+<div class="el tl-ba" style="left:1436px;top:470px;width:96px;height:250px;"></div>
+<div class="el tl-b" style="left:1564px;top:580px;width:96px;height:140px;"></div>
+<div class="el tl-b" style="left:1692px;top:620px;width:96px;height:100px;"></div>
+<div class="el tl-base" style="left:1180px;top:720px;width:608px;height:2px;"></div>
+<div class="el tl-lab" style="left:1180px;top:440px;width:620px;height:30px;">Neutral context, one marked value</div>
+<div class="el tl-p" style="left:120px;top:790px;width:520px;height:220px;"><div class="tl-lab">Part</div><div class="tl-ph">Plain part</div><div class="tl-pb">Surface, edge, corner.</div></div>
+<div class="el tl-s" style="left:670px;top:790px;width:520px;height:220px;"><div class="tl-lab">Selected</div><div class="tl-ph">Selected part</div><div class="tl-pb">How it is marked.</div></div>
+<div class="el " style="left:1240px;top:820px;width:96px;height:96px;"><svg class="tl-i"><use href="#material/visibility"/></svg></div>
+<div class="el " style="left:1370px;top:820px;width:96px;height:96px;"><svg class="tl-ia"><use href="#material/visibility"/></svg></div>
+<div class="el tl-lab" style="left:1240px;top:936px;width:560px;height:30px;">Icons: ink, and the marked one</div>
 </div>
 </body>
 </html>
