@@ -10,7 +10,7 @@
   --color-surface: #FFFFFF; /* unfilled grouping remains white */
   --color-border: #111111; /* visible grid rules and table baselines */
   --color-muted: #6B6B6B; /* secondary labels, captions, and prior states */
-  --accent: #E30613; /* exactly one filled geometric anchor per slide */
+  --accent: #E30613; /* the filled geometric anchor */
   --color-on-accent: #FFFFFF; /* words on a red bar or square only */
   --font-family: "Helvetica Neue", Helvetica, Arial, "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; /* one sans family at regular, bold, or extra-bold */
   --fs-cover-title: 68pt; /* cover, divider, and closing titles, three lines maximum */
@@ -19,7 +19,7 @@
   --grid-w: 1704px; /* twelve columns plus eleven gutters, with right slack */
   --fs-number: 48pt; /* process station or chapter numeral */
   --fs-heading: 24pt; /* column and step heading */
-  --fs-body: 16pt; /* supporting copy, five lines per block maximum */
+  --fs-body: 16pt; /* supporting copy */
   --fs-table: 13pt; /* aligned exact values */
   --fs-caption: 12pt; /* comparator and evidence qualifier */
   --fs-vertical: 11pt; /* right-margin context, two to five words */
@@ -49,51 +49,53 @@
 body { margin: 0; padding: 40px; background: var(--color-bg); font-family: var(--font-family); zoom: 0.7; color: var(--color-text); }
 .slide { position: relative; width: 1920px; height: 1080px; margin: 0 auto 40px; overflow: hidden; background: var(--color-bg); color: var(--color-text); }
 .el { position: absolute; }
-.cover-title { font-size: calc(var(--fs-cover-title) * 1.5); line-height: 1; font-weight: 800; letter-spacing: -2pt; }
-.slide-title { font-size: calc(var(--fs-slide-title) * 1.5); line-height: 1.2; font-weight: 800; letter-spacing: -1pt; }
-.heading { font-size: calc(var(--fs-heading) * 1.5); line-height: 1.2; font-weight: 700; }
-.body-text { font-size: calc(var(--fs-body) * 1.5); line-height: 1.4; }
-.label { font-size: calc(var(--fs-label) * 1.5); line-height: 1.2; font-weight: 700; letter-spacing: 1.2pt; text-transform: uppercase; }
-.vert { font-size: calc(var(--fs-vertical) * 1.5); line-height: 1.2; font-weight: 700; letter-spacing: 2pt; text-transform: uppercase; writing-mode: vertical-rl; transform: rotate(180deg); }
-.muted { color: var(--color-muted); }
-.shape { background: var(--accent); }
-.shape-oval { background: var(--accent); border-radius: 50%; }
-.rule { background: var(--color-border); }
-.icon { width: 100%; height: 100%; fill: var(--color-text); }
-.icon-stage { border: 8px solid var(--color-border); background: var(--color-bg); display: flex; align-items: center; justify-content: center; padding: 20px; }
-.icon-stage .icon { width: 100%; height: 100%; }
+.tl-lab{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted)}
+.tl-desc{font-size:calc(var(--fs-caption) * 1.5);line-height:1.35;color:var(--color-muted)}
+.tl-name{font-size:calc(var(--fs-cover-title) * 1.5);line-height:1.05;font-weight:700;text-transform:uppercase;font-weight:800}
+.tl-stack{display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.tl-sw0{background:var(--color-bg)}
+.tl-sw1{background:var(--color-text)}
+.tl-sw2{background:var(--color-muted)}
+.tl-sw3{background:var(--accent)}
+.tl-sw{box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
+.tl-swl{white-space:nowrap;overflow:hidden;font-size:calc(var(--fs-label) * .85) !important}
+.tl-t0{font-size:calc(var(--fs-slide-title) * 1.5);line-height:1.2;font-weight:800;text-transform:uppercase}
+.tl-t1{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-t2{font-size:calc(var(--fs-body) * 1.5);line-height:1.2;}
+.tl-t3{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted)}
+.tl-p{border-top:1px solid var(--color-text);padding:24px 28px;display:flex;flex-direction:column;gap:8px}
+.tl-s{border-top:8px solid var(--accent);padding:24px 28px;display:flex;flex-direction:column;gap:8px;color:inherit}
+.tl-s .tl-lab{color:var(--color-muted)}
+.tl-ph{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-pb{font-size:calc(var(--fs-body) * 1.5);line-height:1.3}
+.tl-i{width:96px;height:96px;fill:var(--color-text)}
+.tl-circle{background:var(--accent);border-radius:50%}
+.tl-hair{background:var(--color-text)}
 </style>
 </head>
 <body>
-<!-- Frame: cover — one red circle of 560px bleeding off the top edge at (1264,−180), one full-height 1px hairline at x 1104, a small label at (96,56), the cover title in up to three uppercase lines at (96,200) 1008×330, a two-line body block at y 700, the page number in the bottom-left module at y 984, and one vertical muted tag at x 1784. -->
+<!-- Frame: cover — one red circle bleeding off the top edge, one full-height 1px hairline, a small label, the cover title in up to three uppercase lines, a two-line body block, the page number in the bottom-left module and one vertical muted tag at x 1784. -->
 <!-- Frame: content — a label at y 56, the title at y 120 in a fixed 192px reserve over a 1px hairline, content from y 376, the continuous page number in the bottom-left module at y 984, and an optional vertical tag at x 1784 (two to five words, 320–480px tall); columns start at 96 + 144(n − 1)px and n modules span 144n − 24px; body, heading, caption and title lines measure 45px, 58px, 33px and 96px. -->
 <!-- Frame: divider — one square bleeding off the left edge, one hairline near the base and the chapter number at cover size; no body, vertical tag or second shape. -->
 <!-- Frame: closing — the cover mirrored: one circle crossing the bottom edge, one full-height hairline, one implication block and the continuous page number. -->
-<!-- Rules — Every slide is a poster on white: exactly one filled red geometry (--accent) anchors an exposed asymmetric grid, either a circle of 280–720px, a square of 280–560px, a bar 96–240px thick, or a diagonal band 96–200px thick and 1200–1400px long at −18° or +18° that runs top to bottom and owns a 300–600px corridor free of type; only the shape may cross one or two edges, silhouettes alternate between consecutive slides, and the red shape never takes soft edges, glow, gradients or shadows. Grid lines are one full-span 1px black hairline or the 8px left bar, never three; there are no cards, fills, boxes or rounded corners, equal evidence is grouped by whitespace and one hairline, a process is one red track crossing both side edges, and charts show black context with one red claimed mark; red is never used for type. Titles are uppercase noun phrases of two to six words in 1–2 lines, a slide holds one claim, 1–2 body blocks of at most five lines, at most six items and 45 words, every word stays 96px clear of the edges, and numbering runs continuously through the deck; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are black Material glyphs, 96px inside a hard 144px square stage with a 4px black line (80px in a 112px node stage), at column heads, process stations and diagram nodes; on the one red hub they are white at 144px. -->
+<!-- Rules — Each slide reads as one image from the back of the room: few words, the shape carrying the slide. Every slide is a poster on white: one oversized filled red geometry (--accent) anchors an exposed asymmetric grid — a circle of 280–720px, a square of 280–560px, a bar 96–240px thick, or a diagonal band 96–200px thick and 1200–1400px long at −18° or +18° that runs top to bottom and keeps a corridor free of type; only the shape may cross one or two edges, and the red shape never takes soft edges, glow, gradients or shadows. Grid lines are one full-span 1px black hairline or the 8px left bar; there are no cards, fills, boxes or rounded corners, equal evidence is grouped by whitespace and a hairline, a process is a red track crossing both side edges, and charts show black context with one red claimed mark; red is never used for type. Titles are uppercase noun phrases of two to six words in 1–2 lines, every word stays 96px clear of the edges, and numbering runs continuously through the deck; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are black Material glyphs inside a hard square stage with a 4px black line (96px in a 144px stage, 80px in a 112px node stage); on the red hub they are white at 144px. -->
 <div class="slide">
-<div class="el shape-oval" style="left:1264px; top:-180px; width:560px; height:560px"></div>
-<div class="el rule" style="left:1104px; top:0px; width:1px; height:1080px"></div>
-<div class="el label muted" style="left:96px; top:56px; width:552px; height:32px">Bundled style</div>
-<div class="el cover-title" style="left:96px; top:200px; width:1008px; height:330px">SWISS<br>POSTER</div>
-<div class="el body-text" style="left:96px; top:700px; width:696px; height:90px">One red silhouette, a visible grid,<br>one claim from the back row.</div>
-<div class="el label" style="left:96px; top:984px; width:264px; height:32px">01 / 02</div>
-<div class="el vert muted" style="left:1784px; top:600px; width:40px; height:400px">Composition over decoration</div>
-</div>
-<div class="slide">
-<div class="el shape" style="left:1500px; top:-160px; width:400px; height:400px"></div>
-<div class="el rule" style="left:96px; top:312px; width:1128px; height:1px"></div>
-<div class="el label muted" style="left:96px; top:56px; width:552px; height:32px">Argument / columns</div>
-<div class="el slide-title" style="left:96px; top:120px; width:1128px; height:192px">THREE PARTS,<br>ONE ARGUMENT</div>
-<div class="el icon-stage" style="left:96px; top:392px; width:144px; height:144px"><svg class="icon"><use href="#material/frame_source"/></svg></div>
-<div class="el heading" style="left:96px; top:560px; width:360px; height:76px">Frame</div>
-<div class="el body-text" style="left:96px; top:660px; width:360px; height:90px">Set one question.</div>
-<div class="el icon-stage" style="left:528px; top:392px; width:144px; height:144px"><svg class="icon"><use href="#material/compare_arrows"/></svg></div>
-<div class="el heading" style="left:528px; top:560px; width:360px; height:76px">Compare</div>
-<div class="el body-text" style="left:528px; top:660px; width:360px; height:90px">Use equal evidence.</div>
-<div class="el icon-stage" style="left:960px; top:392px; width:144px; height:144px"><svg class="icon"><use href="#material/task_alt"/></svg></div>
-<div class="el heading" style="left:960px; top:560px; width:360px; height:76px">Conclude</div>
-<div class="el body-text" style="left:960px; top:660px; width:360px; height:90px">State one result.</div>
-<div class="el label" style="left:96px; top:984px; width:264px; height:32px">02 / 02</div>
+<div class="el tl-stack" style="left:120px;top:96px;width:980px;height:300px;"><div class="tl-name">Swiss Poster</div><div class="tl-desc">A poster on white: one oversized red shape, an exposed grid in black hairlines.</div></div>
+<div class="el tl-sw tl-sw0" style="left:1180px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:192px;width:100px;height:28px;">bg</div>
+<div class="el tl-sw tl-sw1" style="left:1284px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:192px;width:100px;height:28px;">text</div>
+<div class="el tl-sw tl-sw2" style="left:1388px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:192px;width:100px;height:28px;">muted</div>
+<div class="el tl-sw tl-sw3" style="left:1492px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1492px;top:192px;width:100px;height:28px;">accent</div>
+<div class="el tl-stack" style="left:120px;top:420px;width:980px;height:350px;"><div class="tl-t0">UPPERCASE NOUN PHRASE</div><div class="tl-t1">Column heading</div><div class="tl-t2">Body blocks grouped by whitespace and one hairline.</div><div class="tl-t3">SMALL LABEL</div></div>
+<div class="el tl-p" style="left:120px;top:790px;width:520px;height:220px;"><div class="tl-lab">Part</div><div class="tl-ph">Plain part</div><div class="tl-pb">Surface, edge, corner.</div></div>
+<div class="el tl-s" style="left:670px;top:790px;width:520px;height:220px;"><div class="tl-lab">Selected</div><div class="tl-ph">Selected part</div><div class="tl-pb">How it is marked.</div></div>
+<div class="el " style="left:1240px;top:820px;width:96px;height:96px;"><svg class="tl-i"><use href="#material/grid_view"/></svg></div>
+<div class="el tl-lab" style="left:1240px;top:936px;width:560px;height:30px;">Icons in their own colours</div>
+<div class="el tl-circle" style="left:1300px;top:400px;width:360px;height:360px;"></div>
+<div class="el tl-hair" style="left:1100px;top:0px;width:1px;height:780px;"></div>
 </div>
 </body>
 </html>

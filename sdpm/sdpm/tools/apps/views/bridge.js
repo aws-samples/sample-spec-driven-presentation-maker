@@ -8,6 +8,7 @@
   var lastToolResult = null;
   var toolInputHandlers = [];
   var lastHeight = 0;
+  var lastWidth = 0;
   var bridge = { hostContext: {}, hostCapabilities: {}, toolInput: null };
 
   // A host style variable: the spec's McpUiStyleVariableKey set, which are CSS custom
@@ -117,6 +118,7 @@
     return bridge.request("ui/request-display-mode", { mode: mode }).then(function (r) {
       var now = (r && r.mode) || mode;
       bridge.hostContext.displayMode = now;
+      if (now !== "fullscreen") remeasure();
       return now;
     });
   };
@@ -132,12 +134,40 @@
     if (bridge.toolInput) fn(bridge.toolInput);
   };
 
+  // The CONTENT's size, not the document's. ``documentElement.scrollHeight`` is the larger of
+  // the content and the frame, so once the host has grown the frame for fullscreen it can
+  // never read smaller: the height ratchets up, the equal-to-last guard then skips the shrink,
+  // and the view stays as tall as the full screen after returning to inline. ``body`` has no
+  // height of its own in either view, so its box is the content.
   bridge.reportSize = function () {
-    var el = document.documentElement;
-    if (el.scrollHeight === lastHeight) return;
-    lastHeight = el.scrollHeight;
-    bridge.notify("ui/notifications/size-changed", { width: el.scrollWidth, height: el.scrollHeight });
+    // In fullscreen the host owns the frame. A size from here would fight it, and it is also
+    // the size we must not remember for when we come back.
+    if (bridge.hostContext.displayMode === "fullscreen") return;
+    var box = document.body.getBoundingClientRect();
+    var width = Math.ceil(Math.max(box.width, document.body.scrollWidth));
+    var height = Math.ceil(Math.max(box.height, document.body.scrollHeight));
+    if (width === lastWidth && height === lastHeight) return;
+    lastWidth = width;
+    lastHeight = height;
+    bridge.notify("ui/notifications/size-changed", { width: width, height: height });
   };
+
+  // Measure again having forgotten what fullscreen measured, so the size the host already has
+  // is reported to it again even when the content never changed: that report is the only thing
+  // that brings the frame back down.
+  // Measured now, and again once the layout has settled. The settled pass cannot be an
+  // animation frame alone: a frame the host keeps mounted but out of view is served no
+  // animation frames, and the view would stay as tall as the full screen until something else
+  // resized it. Both follow-ups return at once when nothing moved.
+  function remeasure() {
+    lastWidth = 0;
+    lastHeight = 0;
+    bridge.reportSize();
+    requestAnimationFrame(function () {
+      requestAnimationFrame(bridge.reportSize);
+    });
+    setTimeout(bridge.reportSize, 150);
+  }
 
   // Only the host (the parent frame) talks to this view.
   window.addEventListener("message", function (ev) {
@@ -163,8 +193,11 @@
       return;
     }
     if (m.method === "ui/notifications/host-context-changed") {
+      var wasFullscreen = bridge.hostContext.displayMode === "fullscreen";
       Object.assign(bridge.hostContext, m.params || {});
       applyHostStyles();
+      // A host may put the view back inline without the view asking.
+      if (wasFullscreen && bridge.hostContext.displayMode !== "fullscreen") remeasure();
       return;
     }
     if (m.id != null && m.method) send({ jsonrpc: "2.0", id: m.id, result: {} }); // ui/resource-teardown, ping

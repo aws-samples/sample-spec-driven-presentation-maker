@@ -28,7 +28,7 @@ from mcp_clients import (
     resident_client,
 )
 from composition import prefetch_sources, resolve_parts
-from message_hooks import LiftToolResultImages
+from message_hooks import DiscardThinkingOnlyMaxTokens, LiftToolResultImages, NudgeAfterMaxTokens
 from model_profiles import build_model_kwargs, MODEL_PROFILES
 from modes import MODES
 from modes.composer import make_compose_slides
@@ -355,7 +355,7 @@ def assemble_agent(handle, cfg, mode: str, model_ids: tuple[str, str | None], mc
             name=agent_name, system_prompt="", tools=tools_for(servers), model=model,
             session_manager=session_manager,
             trace_attributes=agent_trace_attributes,
-            hooks=[LiftToolResultImages()],
+            hooks=[LiftToolResultImages(), DiscardThinkingOnlyMaxTokens(), NudgeAfterMaxTokens()],
             plugins=[handle.steer_plugin()],
             **background_kwargs,
         )

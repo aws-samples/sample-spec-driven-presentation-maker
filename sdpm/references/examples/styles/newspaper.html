@@ -2,22 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>newspaper — A broadsheet reading system for decks that are circulated and read rather than watched, and for audiences who want the argument in prose; the design decision is print composition, so an aged-paper ground carries near-black serif ink, one heavy masthead rule over hairline structure, a small-caps kicker above a heavy serif headline, justified two- or three-column body, a single drop cap, and at most one job-bearing red selection per page.</title>
+<title>newspaper — A broadsheet reading system for decks that are circulated and read rather than watched, and for audiences who want the argument in prose; the design decision is print composition, so an aged-paper ground carries near-black serif ink, one heavy masthead rule over hairline structure, a small-caps kicker above a heavy serif headline, justified prose in columns, a drop cap, and red only on the fact the page is about.</title>
 <style>
 :root {
   --color-text: #151515; /* primary prose, headlines, figures, and both rule weights */
   --color-bg: #F5F1E8; /* aged-paper ground and the only prose surface */
-  --color-surface: #ECE6D8; /* one native-table header band only */
+  --color-surface: #ECE6D8; /* native-table header band */
   --color-border: #151515; /* every structural rule; never grey */
   --color-muted: #5C574C; /* captions, folios, and the weaker state */
-  --accent: #B3261E; /* at most one job-bearing red selection per page: figure, chart mark, cap, or label */
+  --accent: #B3261E; /* red: the selected figure, chart mark, cap, or label */
   --color-on-accent: #F5F1E8; /* paper text if a red fill is essential */
   --font-family: Georgia, "Times New Roman", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; /* headlines, prose, figures, tables, and caps */
   --font-sans: "Helvetica Neue", Arial, "Hiragino Sans", "Yu Gothic", sans-serif; /* kickers and folios only */
   --fs-cover-title: 58pt; /* cover, divider, and closing display; two lines */
   --fs-slide-title: 32pt; /* sentence headline; two lines maximum */
-  --fs-dropcap: 48pt; /* one opening letter in the first column */
-  --fs-metric: 76pt; /* one dominant figure */
+  --fs-dropcap: 48pt; /* opening letter of a reading page */
+  --fs-metric: 76pt; /* the largest figure */
   --fs-metric-sm: 34pt; /* supporting figure or numbered step */
   --fs-deck: 20pt; /* italic sentence beneath the headline */
   --fs-subhead: 17pt; /* column heading or takeaway */
@@ -31,11 +31,7 @@
   --content-top: 350px; /* content begins after the fixed headline reserve */
   --masthead-rule: 3px; /* sole heavy structural weight */
   --hairline: 1px; /* every other structural rule */
-  --column-gap: 48px; /* fixed gap for every legal split */
-  --col-3: 528px; /* each measure in a three-column spread */
-  --col-2: 816px; /* each measure in an equal two-column spread */
-  --col-lead: 1104px; /* wide argument in a lead-sidebar split */
-  --col-side: 528px; /* related facts beside a wide lead */
+  --column-gap: 48px; /* gap between columns */
   --radius: 0px; /* square print geometry */
   --border-thin: 1px; /* native-table rows and quiet structure */
   --shadow: none; /* flat paper has no elevation */
@@ -51,47 +47,60 @@ body { margin: 0; padding: 40px; background: #DCD6C8; font-family: var(--font-fa
 .col { font-size: calc(var(--fs-body) * 1.5); line-height: 1.58; text-align: justify; }
 .kicker { font-family: var(--font-sans); font-size: calc(var(--fs-kicker) * 1.5); line-height: 1.2; font-weight: 700; letter-spacing: 1.8pt; text-transform: uppercase; }
 .byline { font-family: var(--font-sans); font-size: calc(var(--fs-byline) * 1.5); line-height: 1.3; letter-spacing: .9pt; text-transform: uppercase; color: var(--color-muted); }
-.red { color: var(--accent); }
 .right { text-align: right; }
 .rule { background: var(--color-border); }
+.icon { width: 76px; height: 76px; fill: var(--color-text); }
+.icon.red-i { fill: var(--accent); }
+.sw-paper { background: var(--color-bg); box-shadow: inset 0 0 0 1px var(--color-border); }
+.sw-ink { background: var(--color-text); }
+.sw-muted { background: var(--color-muted); }
+.sw-surface { background: var(--color-surface); }
+.sw-red { background: var(--accent); }
+.mark { background: var(--color-text); }
+.mark-red { background: var(--accent); }
+.subhead { font-size: calc(var(--fs-subhead) * 1.5); line-height: 1.3; font-weight: 700; }
 </style>
 </head>
 <body>
 <!-- Frame: cover — a 3px masthead rule at y 120, a small sans kicker above it, the serif title in two lines below, an italic deck line, and a hairline-ruled byline row near the foot. -->
 <!-- Frame: content — a 3px masthead rule at y 70 with a sans kicker and a right-aligned folio, a hairline at y 126, a two-line serif headline at y 150, a hairline at y 322, content at y 350–946, and a clear foot from y 966. -->
-<!-- Frame: divider — the masthead, one large question, one italic preview, and whitespace. -->
+<!-- Frame: divider — the masthead and the chapter question in display type, on open paper. -->
 <!-- Frame: closing — the masthead, the claim restated in display type, then what holds and what follows. -->
-<!-- Rules — Print composition: near-black serif ink on paper, one 3px masthead rule per page and 1px hairlines for every other rule; no boxes, fills, rounded corners or shadows around prose. A sans kicker sits above a serif sentence headline; body copy is justified at 14–16pt in two or three equal columns, and one drop cap may open a reading page. Red selects at most one fact or member per page; colour never carries sign or category. A reading page holds 60–120 words. Icons are 76px monochrome Material glyphs without a backing shape at column and node heads, ink by default and red only on the selected member, kept out of reading columns. Text contrast is at least 4.5:1 (3:1 at 18pt and above). -->
+<!-- Rules — Slides are circulated and read rather than watched: a reading page carries its argument in prose. Print composition: near-black serif ink on paper, one 3px masthead rule per page and 1px hairlines for every other rule; no boxes, fills, rounded corners or shadows around prose. A sans kicker sits above a serif sentence headline; reading copy is justified at 14–16pt in columns, and a drop cap may open a reading page. Red selects the fact or member the page is about; colour never carries sign or category. Icons are 76px monochrome Material glyphs without a backing shape, ink by default and red only on the selected member, kept out of reading columns. Text contrast is at least 4.5:1 (3:1 at 18pt and above). -->
 <div class="slide">
-<div class="el rule" style="left:120px;top:120px;width:1680px;height:3px"></div>
-<div class="el kicker" style="left:120px;top:142px;width:1080px;height:28px">Style guide edition</div>
-<div class="el byline right" style="left:1300px;top:144px;width:500px;height:26px">Broadsheet / reading copy</div>
-<div class="el rule" style="left:120px;top:188px;width:1680px;height:1px"></div>
-<div class="el cover-title" style="left:120px;top:226px;width:1560px;height:250px">The deck is written<br>to be read</div>
-<div class="el deck-line" style="left:120px;top:516px;width:1440px;height:120px">Fixed measures turn prose into a composed page; order and weight carry emphasis.</div>
-<div class="el rule" style="left:120px;top:676px;width:1680px;height:1px"></div>
-<div class="el col" style="left:120px;top:700px;width:528px;height:246px">The headline makes one claim. A short italic line tells the reader how the columns support it.</div>
-<div class="el col" style="left:696px;top:700px;width:528px;height:246px">Each column is a separate text box. Read down, then across, without cards or decorative panels.</div>
-<div class="el col" style="left:1272px;top:700px;width:528px;height:246px">Paper is the surface. Ink, hairlines, and measured space hold the composition together.</div>
-<div class="el rule" style="left:120px;top:966px;width:1680px;height:1px"></div>
-<div class="el byline" style="left:120px;top:984px;width:1680px;height:28px">Paper / ink / hairlines</div>
-</div>
-<div class="slide">
-<div class="el rule" style="left:120px;top:70px;width:1680px;height:3px"></div>
-<div class="el kicker" style="left:120px;top:88px;width:900px;height:28px">Feature / reading spread</div>
-<div class="el byline right" style="left:1400px;top:90px;width:400px;height:26px">Signature page</div>
-<div class="el rule" style="left:120px;top:126px;width:1680px;height:1px"></div>
-<div class="el headline" style="left:120px;top:150px;width:1500px;height:156px">One drop cap opens prose<br>that must stand alone</div>
-<div class="el rule" style="left:120px;top:322px;width:1680px;height:1px"></div>
-<div class="el deck-line" style="left:120px;top:350px;width:1560px;height:100px">Build the opening from three boxes: letter, three inset lines, then full measure below.</div>
-<div class="el dropcap red" style="left:120px;top:452px;width:84px;height:130px">P</div>
-<div class="el col" style="left:212px;top:458px;width:436px;height:146px">rose begins beside one cap for exactly three lines.</div>
-<div class="el col" style="left:120px;top:608px;width:528px;height:310px">The first column then resumes at full measure. Its job is to establish the terms and evidence the next columns develop.</div>
-<div class="el rule" style="left:672px;top:452px;width:1px;height:466px"></div>
-<div class="el col" style="left:696px;top:452px;width:528px;height:466px">The second column advances the same argument at matched density. It gets no second cap and no visual detour.</div>
-<div class="el rule" style="left:1248px;top:452px;width:1px;height:466px"></div>
-<div class="el col" style="left:1272px;top:452px;width:528px;height:466px">The last column closes the reasoning and names the consequence. A second claim begins on another page.</div>
-<div class="el rule" style="left:120px;top:966px;width:1680px;height:1px"></div>
+<div class="el kicker" style="left:120px;top:36px;width:700px;height:28px;">Style tile</div>
+<div class="el byline right" style="left:1100px;top:38px;width:700px;height:26px;">Print composition</div>
+<div class="el rule" style="left:120px;top:70px;width:1680px;height:3px;"></div>
+<div class="el cover-title" style="left:120px;top:110px;width:820px;height:180px;">Newspaper</div>
+<div class="el deck-line" style="left:120px;top:300px;width:820px;height:90px;">Serif ink on aged paper, read rather than watched.</div>
+<div class="el rule" style="left:120px;top:420px;width:820px;height:1px;"></div>
+<div class="el headline" style="left:120px;top:440px;width:820px;height:110px;">A sentence headline carries the claim</div>
+<div class="el dropcap" style="left:120px;top:590px;width:80px;height:80px;">R</div>
+<div class="el col" style="left:210px;top:586px;width:730px;height:310px;">eading copy is justified serif at fourteen to sixteen points, set in columns of prose. Hairlines separate; nothing boxes the text. A sans kicker names the page above the headline, and the folio sits on the right of the masthead rule.</div>
+<div class="el subhead" style="left:120px;top:920px;width:820px;height:34px;">Column heading or takeaway</div>
+<div class="el byline" style="left:120px;top:966px;width:820px;height:26px;">Caption, source or period</div>
+<div class="el sw-paper" style="left:1000px;top:120px;width:140px;height:140px;"></div>
+<div class="el sw-ink" style="left:1172px;top:120px;width:140px;height:140px;"></div>
+<div class="el sw-muted" style="left:1344px;top:120px;width:140px;height:140px;"></div>
+<div class="el sw-surface" style="left:1516px;top:120px;width:140px;height:140px;"></div>
+<div class="el sw-red" style="left:1688px;top:120px;width:112px;height:140px;"></div>
+<div class="el byline" style="left:1000px;top:272px;width:140px;height:26px;">Paper</div>
+<div class="el byline" style="left:1172px;top:272px;width:140px;height:26px;">Ink</div>
+<div class="el byline" style="left:1344px;top:272px;width:140px;height:26px;">Muted</div>
+<div class="el byline" style="left:1516px;top:272px;width:140px;height:26px;">Table head</div>
+<div class="el byline" style="left:1688px;top:272px;width:112px;height:26px;">Red</div>
+<div class="el rule" style="left:1000px;top:420px;width:800px;height:1px;"></div>
+<div class="el kicker" style="left:1000px;top:440px;width:800px;height:28px;">Ink context, one red mark</div>
+<div class="el mark" style="left:1000px;top:620px;width:110px;height:100px;"></div>
+<div class="el mark" style="left:1150px;top:580px;width:110px;height:140px;"></div>
+<div class="el mark-red" style="left:1300px;top:510px;width:110px;height:210px;"></div>
+<div class="el mark" style="left:1450px;top:600px;width:110px;height:120px;"></div>
+<div class="el mark" style="left:1600px;top:640px;width:110px;height:80px;"></div>
+<div class="el rule" style="left:1000px;top:720px;width:800px;height:1px;"></div>
+<div class="el rule" style="left:1000px;top:800px;width:800px;height:1px;"></div>
+<div class="el" style="left:1000px;top:830px;width:76px;height:76px;"><svg class="icon"><use href="#material/article"/></svg></div>
+<div class="el" style="left:1120px;top:830px;width:76px;height:76px;"><svg class="icon red-i"><use href="#material/article"/></svg></div>
+<div class="el byline" style="left:1240px;top:856px;width:560px;height:26px;">Monochrome glyphs, red only on the selected member</div>
 </div>
 </body>
 </html>

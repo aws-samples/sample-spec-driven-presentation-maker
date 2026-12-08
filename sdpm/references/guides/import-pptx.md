@@ -223,7 +223,7 @@ Before this step is done:
   appears outside it. `grep` for `style="font-size` and `style="color` to confirm.
 - Every token traces to a lens, per `style-from-pptx`'s table. A dark source deck therefore
   ends up with a dark `--color-bg`, not the scaffold's.
-- The file has the `style` workflow's parts, and its two slides carry their own content.
+- The file has the `style` workflow's parts, and its style tile shows the source deck's own parts.
 - **No rebuild.** Step 4 already produced the as-is reproduction for the user to review. This
   file is consumed the next time the user asks to edit slides; until then the deck stays as
   Step 4 left it.

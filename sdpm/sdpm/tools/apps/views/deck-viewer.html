@@ -160,7 +160,6 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   var drag = null;
   var editBase = null;
   var loading = false;
-  var leftFullscreen = false;
   var $ = function (s) { return document.querySelector(s); };
 
   function status(text) { $("#status").textContent = text || ""; }
@@ -197,7 +196,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       b.setAttribute("aria-selected", b.dataset.tab === name ? "true" : "false");
     });
     ["brief", "outline", "slides"].forEach(function (n) { $("#panel-" + n).hidden = n !== name; });
-    if (name === "slides" && data && !current && data.slides.length) select(firstShown(), false);
+    if (name === "slides" && data && !current && data.slides.length) select(firstShown());
     bridge.reportSize();
   }
   document.querySelectorAll('button[role="tab"]').forEach(function (b) {
@@ -245,7 +244,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       c.onclick = function () {
         if (!slideOf(e.slug)) return;
         showTab("slides");
-        select(e.slug, true);
+        select(e.slug);
       };
       box.appendChild(c);
     });
@@ -280,14 +279,14 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       b.appendChild(el("div", "msg", s.message));
       var state = slideState(s);
       if (state) b.appendChild(el("div", "state", state));
-      b.onclick = function () { select(s.slug, true); };
+      b.onclick = function () { select(s.slug); };
       list.appendChild(b);
     });
     if (!data.slides.length) list.appendChild(el("div", "hint", "The outline has no slides yet."));
     if (current && !slideOf(current)) current = null;
     frames = frames.filter(function (f) { return slideOf(f.slide); });
-    if (current) select(current, false);
-    else if (tab === "slides" && data.slides.length) select(firstShown(), false);
+    if (current) select(current);
+    else if (tab === "slides" && data.slides.length) select(firstShown());
     else drawComments();
   }
 
@@ -500,7 +499,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     });
   }
 
-  function select(slug, byUser) {
+  function select(slug) {
     var s = slideOf(slug);
     if (!s) return;
     current = slug;
@@ -513,15 +512,12 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     $("#next").disabled = index >= data.slides.length - 1;
     showPreview(s);
     drawComments();
-    if (byUser && !leftFullscreen && bridge.hostContext.displayMode !== "fullscreen" && bridge.canDisplay("fullscreen")) {
-      setDisplay("fullscreen");
-    }
   }
 
   function step(delta) {
     if (!data || !current) return;
     var i = data.slides.indexOf(slideOf(current)) + delta;
-    if (i >= 0 && i < data.slides.length) select(data.slides[i].slug, false);
+    if (i >= 0 && i < data.slides.length) select(data.slides[i].slug);
   }
   $("#prev").onclick = function () { step(-1); };
   $("#next").onclick = function () { step(1); };
@@ -547,9 +543,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   }
 
   $("#fullscreen").onclick = function () {
-    var leaving = bridge.hostContext.displayMode === "fullscreen";
-    leftFullscreen = leaving;
-    setDisplay(leaving ? "inline" : "fullscreen");
+    setDisplay(bridge.hostContext.displayMode === "fullscreen" ? "inline" : "fullscreen");
   };
 
   // --- frames and comments -----------------------------------------------------------

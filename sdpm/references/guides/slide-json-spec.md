@@ -195,6 +195,8 @@ Block sizes that fit those columns, and how full a slide should be, are preferen
 > Nested tags (`{{bold:{{#FF0000:x}}}}`) are tolerated by the engine — they
 > are normalized to the comma form with inner attributes taking priority —
 > but the comma form is the canonical syntax. Nesting `link` is not supported.
+>
+> A tag ends at the first `}}`: write a `}` inside one as `\}` (`\\}` in slide JSON).
 
 ## Elements
 

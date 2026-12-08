@@ -469,7 +469,7 @@ def test_apply_style_returns_a_line_numbered_toc(tmp_path: Path):
     deck_dir = tools.init_deck_workspace("deck")["output_dir"]
     toc = tools.apply_style(deck_dir, style="newspaper", template="blank-light")["style_toc"]
     slides = [e for e in toc if e["kind"] == "slide"]
-    assert toc[0]["kind"] == "style" and len(slides) == 2
+    assert toc[0]["kind"] == "style" and len(slides) == 1
     assert all(e["line"] > 0 and "slide" in e["classes"].split() for e in slides)
     assert any("Rules" in (e["comment"] or "") or "Rules" in e["text"] for e in slides)
     # line numbers point at the slide openings
@@ -490,7 +490,7 @@ def test_apply_style_returns_a_line_numbered_toc(tmp_path: Path):
     # every bundled style maps; a file without .slide blocks maps to nothing
     styles_dir = Path(__file__).resolve().parents[1] / "sdpm" / "references" / "examples" / "styles"
     for path in styles_dir.glob("*.html"):
-        assert len([e for e in style_toc(path.read_text(encoding="utf-8")) if e["kind"] == "slide"]) == 2, path.name
+        assert len([e for e in style_toc(path.read_text(encoding="utf-8")) if e["kind"] == "slide"]) == 1, path.name
     assert style_toc("<html><body><p>plain</p></body></html>") == []
 
 
