@@ -512,6 +512,15 @@ def test_local_submit_review_writes_the_review_file(local, local_deck) -> None:
     assert saved["comments"] == review["comments"] and saved["note"] == "tighter"
 
 
+def test_local_submit_review_keeps_a_newer_review(local, local_deck) -> None:
+    newer = local_deck / "reviews" / "29991231-235959-ffff.json"
+    newer.write_text("{}", encoding="utf-8")
+    review = {"note": "x", "comments": [{"name": "A", "slide": _slugs()[1], "rect": [0, 0, 10, 10], "text": "y"}]}
+    got = _ok(_act(local, {"action": "submit_review", "deck_id": str(local_deck), "review": review}))
+    files = sorted(p.name for p in (local_deck / "reviews").iterdir())
+    assert files == sorted([f"{got['id']}.json", newer.name])
+
+
 def test_local_submit_review_refuses_an_unbuilt_slide(local, local_deck) -> None:
     review = {"note": None, "comments": [{"name": "A", "slide": _slugs()[-1], "rect": [0, 0, 10, 10], "text": "x"}]}
     assert _act(local, {"action": "submit_review", "deck_id": str(local_deck), "review": review}).is_error
@@ -725,6 +734,11 @@ def remote_deck(remote, monkeypatch: pytest.MonkeyPatch):
                 del self.objects[k]
             return len(gone)
 
+        def delete_object_keys(self, keys: list[str]) -> None:
+            self.deleted.extend(keys)
+            for k in keys:
+                del self.objects[k]
+
         def upload_file_if_absent(self, key: str, data: bytes, content_type: str = "", **_: Any) -> bool:
             if key in self.objects:
                 return False
@@ -803,7 +817,7 @@ def test_remote_submit_review(remote, remote_deck) -> None:
     review = {"note": None, "comments": [{"name": "A", "slide": slug, "rect": [0, 0, 100, 100], "text": "red"}]}
     got = _ok(_act(remote, {"action": "submit_review", "deck_id": "d1", "review": review}))
     assert checks == [("d1", "edit_slide")]
-    assert storage.deleted == ["decks/d1/reviews/"]
+    assert storage.deleted == ["decks/d1/reviews/x.json"]
     assert storage.written == [f"decks/d1/reviews/{got['id']}.json"]
     assert "decks/d1/reviews/x.json" not in storage.objects
     normalized, _ = validate_review_submission(review, (1920, 1080), lambda s: True)

@@ -56,3 +56,19 @@ def test_lint_and_validate_use_the_outline_grammar():
     text = "- [intro] a\n- [my_slide] b\n- [-dash] c\n"
     assert lint_outline(text) == [{"line": 2, "rule": "slug-pattern"}]
     assert validate_specs({}, text)["slugs"] == ["intro", "-dash"]
+
+
+@pytest.mark.parametrize("slug", ["defs", "thumbnail"])
+def test_lint_rejects_slugs_that_name_deck_files(slug):
+    # A slide with these slugs writes the deck's compose defs / thumbnail key.
+    text = f"- [intro] a\n- [{slug}] b\n"
+    assert lint_outline(text) == [{"line": 2, "rule": "slug-reserved"}]
+    assert not validate_specs({}, text)["ok"]
+
+
+def test_reserved_slugs_cover_the_deck_file_names():
+    from sdpm.engine.schema.slugs import RESERVED_SLUGS
+    from sdpm.tools.apps.deck import COMPOSE_DEFS as DECK_COMPOSE_DEFS
+    from shared.artifact_keys import COMPOSE_DEFS
+
+    assert {COMPOSE_DEFS, DECK_COMPOSE_DEFS, "thumbnail"} <= RESERVED_SLUGS

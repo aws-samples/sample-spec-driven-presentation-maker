@@ -27,7 +27,7 @@
 --fs-caption: 15pt; /* qualifiers and supporting detail */
 --fs-table: 15pt; /* native table body and headers */
 --fs-label: 11pt; /* uppercase metadata, never body copy */
---fs-metric: 124pt; /* one hero figure with sign and unit */
+--fs-metric: 124pt; /* hero figure with sign and unit */
 --fs-metric-sm: 60pt; /* supporting figure or paired state */
 --margin-x: 160px; /* horizontal inset beyond five percent */
 --content-w: 1600px; /* usable width between margins */
@@ -48,286 +48,76 @@
 body { margin:0; padding:40px; background:var(--color-canvas); font-family:var(--font-family); zoom:0.7; color:var(--color-text); }
 .slide { position:relative; width:1920px; height:1080px; margin:0 auto 40px; overflow:hidden; background:var(--color-bg); color:var(--color-text); }
 .el { position:absolute; }
-.cover-title { font-size:calc(var(--fs-cover-title) * 1.5); font-weight:700; line-height:1.1; letter-spacing:-1.5px; }
-.slide-title { font-size:calc(var(--fs-slide-title) * 1.5); font-weight:700; line-height:1.2; letter-spacing:-.6px; }
-.heading { font-size:calc(var(--fs-heading) * 1.5); font-weight:700; line-height:1.25; }
-.body-text { font-size:calc(var(--fs-body) * 1.5); line-height:1.5; }
-.caption { font-size:calc(var(--fs-caption) * 1.5); line-height:1.4; color:var(--color-muted); }
-.table-text { font-size:calc(var(--fs-table) * 1.5); line-height:1.4; }
-.label { font-size:calc(var(--fs-label) * 1.5); font-weight:700; line-height:1.25; letter-spacing:1.4pt; text-transform:uppercase; color:var(--color-muted); }
-.metric { font-size:calc(var(--fs-metric) * 1.5); font-weight:700; line-height:1; letter-spacing:-6px; }
-.metric-sm { font-size:calc(var(--fs-metric-sm) * 1.5); font-weight:700; line-height:1; letter-spacing:-3px; }
-.muted { color:var(--color-muted); }
-.bold { font-weight:700; }
-.gtext { background:linear-gradient(90deg,var(--g1),var(--g3)); -webkit-background-clip:text; background-clip:text; color:transparent; }
-.rule { background:var(--color-border); }
-.card,.node { border-radius:var(--radius); background:var(--color-surface); border:var(--border-thin) solid var(--color-border); box-shadow:var(--shadow); }
-.card-point,.node-point { border-radius:var(--radius); border:var(--pointer-border) solid transparent; background:linear-gradient(var(--color-surface),var(--color-surface)) padding-box,linear-gradient(135deg,var(--g1),var(--g2),var(--g3)) border-box; }
-.pill,.opill,.pill-flat { display:flex; align-items:center; justify-content:center; border-radius:999px; font-size:calc(var(--fs-caption) * 1.5); font-weight:700; letter-spacing:1.2pt; text-transform:uppercase; }
-.pill { background:linear-gradient(90deg,var(--g1),var(--g3)); color:var(--color-on-gradient); }
-.opill { border:var(--border-thin) solid transparent; background:linear-gradient(var(--color-bg),var(--color-bg)) padding-box,linear-gradient(90deg,var(--g1),var(--g3)) border-box; color:var(--color-outline-text); }
-.pill-flat { border:var(--border-thin) solid var(--color-border); color:var(--color-muted); }
-.marker { display:flex; align-items:center; justify-content:center; border-radius:999px; border:var(--border-thin) solid var(--color-border); color:var(--color-muted); font-size:calc(var(--fs-label) * 1.5); font-weight:700; letter-spacing:1pt; }
-.takeaway { border-top:var(--border-thin) solid var(--color-border); padding-top:24px; }
-.node,.node-point { display:flex; align-items:center; justify-content:center; text-align:center; font-size:calc(var(--fs-body) * 1.5); line-height:1.35; }
-.connector { background:var(--color-muted); }
-.table-row { display:flex; align-items:center; border-bottom:var(--border-thin) solid var(--color-border); }
-.table-row > span:last-child { text-align:right; }
-.chart-specimen { border-left:var(--border-thin) solid var(--color-border); border-bottom:var(--border-thin) solid var(--color-border); }
-.state { border-top:var(--border-thin) solid var(--color-border); }
-.prose { border-left:var(--border-thin) solid var(--color-border); padding-left:46px; }
-.icon { width:80px; height:80px; fill:var(--color-text); flex:0 0 auto; }
-.icon-frame { width:88px; height:88px; flex:0 0 auto; display:flex; align-items:center; justify-content:center; border-radius:50%; background:var(--color-bar); border:var(--border-thin) solid var(--color-border); }
-.icon-frame-lg { width:112px; height:112px; }
-.icon-frame .icon { width:48px; height:48px; }
-.icon-frame-point { border:0; background:linear-gradient(135deg,var(--g1),var(--g2),var(--g3)); }
-.icon-frame-point .icon { fill:var(--color-on-gradient); }
-.process-node { flex-direction:column; gap:14px; }
-.diagram-node { display:flex; align-items:center; justify-content:flex-start; gap:26px; padding:28px 34px; text-align:left; }
-.diagram-hub { display:flex; align-items:center; justify-content:center; gap:34px; text-align:left; }
+.tl-lab{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted)}
+.tl-desc{font-size:calc(var(--fs-caption) * 1.5);line-height:1.35;color:var(--color-muted)}
+.tl-name{font-size:calc(var(--fs-cover-title) * 1.5);line-height:1.05;font-weight:700;background:linear-gradient(90deg, var(--g1), var(--g3));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tl-stack{display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.tl-sw0{background:var(--color-bg)}
+.tl-sw1{background:var(--color-surface)}
+.tl-sw2{background:var(--color-border)}
+.tl-sw3{background:var(--color-text)}
+.tl-sw4{background:var(--color-muted)}
+.tl-sw5{background:var(--color-bar)}
+.tl-sw6{background:var(--g1)}
+.tl-sw7{background:var(--g2)}
+.tl-sw8{background:var(--g3)}
+.tl-sw{box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
+.tl-swl{white-space:nowrap;overflow:hidden;font-size:calc(var(--fs-label) * .85) !important}
+.tl-t0{font-size:calc(var(--fs-slide-title) * 1.5);line-height:1.2;font-weight:700}
+.tl-t1{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-t2{font-size:calc(var(--fs-body) * 1.5);line-height:1.2;}
+.tl-t3{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted);letter-spacing:1.5px}
+.tl-b{background:var(--color-bar);border-radius:6px}
+.tl-ba{background:linear-gradient(var(--g1), var(--g3));border-radius:6px}
+.tl-base{background:var(--color-border)}
+.tl-p{background:var(--color-surface);border:2px solid var(--color-border);border-radius:32px;padding:24px 28px;display:flex;flex-direction:column;gap:8px}
+.tl-s{border:4px solid transparent;border-radius:32px;background:linear-gradient(var(--color-surface), var(--color-surface)) padding-box, linear-gradient(135deg, var(--g1), var(--g2), var(--g3)) border-box;padding:24px 28px;display:flex;flex-direction:column;gap:8px;color:inherit}
+.tl-s .tl-lab{color:var(--color-muted)}
+.tl-ph{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-pb{font-size:calc(var(--fs-body) * 1.5);line-height:1.3}
+.tl-i{width:96px;height:96px;fill:var(--color-text)}
+.tl-ia{width:96px;height:96px;fill:var(--g2)}
 </style>
 </head>
 <body>
-
-<!-- Part: Cover -->
-<!-- The cover spends the semantic pointer on the style name; nothing else carries the gradient, so the one mark is unambiguous. -->
+<!-- Frame: cover — no frame: a label, the cover title as gradient text, one muted heading-size sentence and a caption near the foot, all flat except the title. -->
+<!-- Frame: content — the white ground with no redrawn edge; x 160–1760; a label at y 60, the title at y 108–268 (two lines reserved), a lead-in at y 276, content at y 340–940 and an optional source or consequence at y 980; 32px gaps; page numbers belong to the template. -->
+<!-- Frame: divider — the chapter index, the question, a rule and a one-line preview below; no evidence, cards, pills or footers. -->
+<!-- Frame: closing — the gradient ask, a neutral rule below it and the flat conditions naming owner, boundary, evidence and review date; nothing follows. -->
+<!-- Rules — Slides serve a decision in a lit room and are read again afterwards: each one reads at a glance when shown and stands alone when read. The gradient is a pointer, not a surface: on white everything is flat (white cards and nodes with a 2px --color-border outline, 32px corners and 42px inset, no shadow; muted connectors; every unselected chart mark --color-bar on one baseline) except the one element the title names. That target is gradient text (horizontal --g1 → --g3) for a figure, a 4px diagonal outline (--g1 → --g2 → --g3 in that order, corner adjustment 32 / shorter side) plus one filled 56px gradient pill for the chosen option or step, one vertical three-stop chart mark 128px wide, or one prose conclusion; a figure and its chart mark may share it as one fact, and no claim means no gradient. Supporting metadata uses outline pills with no fill, a 2px horizontal gradient line and --color-outline-text type; individual stops are never solid fills. Titles are sentences with a concrete subject in at most two lines, the takeaway one consequence under a hairline, in one sans at regular and bold; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are filled Material glyphs, 48px in an 88px neutral --color-bar disc with a short label, ink on neutral and white on the gradient disc that only the selected step or pivot takes. -->
 <div class="slide">
-<div class="el label" style="left:160px;top:300px;width:800px;height:32px">Bundled style</div>
-<div class="el cover-title gtext" style="left:160px;top:372px;width:1400px;height:180px">Prism</div>
-<div class="el heading muted" style="left:160px;top:620px;width:1400px;height:120px">The gradient is a pointer. It marks the one thing the title names.</div>
-<div class="el caption" style="left:160px;top:944px;width:1500px;height:48px">White ground · near-black type · one semantic pointer · flat support</div>
+<div class="el tl-stack" style="left:120px;top:96px;width:980px;height:300px;"><div class="tl-name">Prism Light</div><div class="tl-desc">White and flat; a violet-to-pink gradient marks only what the title names.</div></div>
+<div class="el tl-sw tl-sw0" style="left:1180px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:192px;width:100px;height:28px;">bg</div>
+<div class="el tl-sw tl-sw1" style="left:1284px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:192px;width:100px;height:28px;">surface</div>
+<div class="el tl-sw tl-sw2" style="left:1388px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:192px;width:100px;height:28px;">border</div>
+<div class="el tl-sw tl-sw3" style="left:1492px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1492px;top:192px;width:100px;height:28px;">text</div>
+<div class="el tl-sw tl-sw4" style="left:1596px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1596px;top:192px;width:100px;height:28px;">muted</div>
+<div class="el tl-sw tl-sw5" style="left:1700px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1700px;top:192px;width:100px;height:28px;">bar</div>
+<div class="el tl-sw tl-sw6" style="left:1180px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:320px;width:100px;height:28px;">g1</div>
+<div class="el tl-sw tl-sw7" style="left:1284px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:320px;width:100px;height:28px;">g2</div>
+<div class="el tl-sw tl-sw8" style="left:1388px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:320px;width:100px;height:28px;">g3</div>
+<div class="el tl-stack" style="left:120px;top:420px;width:980px;height:350px;"><div class="tl-t0">Sentences with a concrete subject</div><div class="tl-t1">Card heading</div><div class="tl-t2">Everything else stays flat.</div><div class="tl-t3">UPPERCASE METADATA</div></div>
+<div class="el tl-b" style="left:1180px;top:600px;width:96px;height:120px;"></div>
+<div class="el tl-b" style="left:1308px;top:550px;width:96px;height:170px;"></div>
+<div class="el tl-ba" style="left:1436px;top:470px;width:96px;height:250px;"></div>
+<div class="el tl-b" style="left:1564px;top:580px;width:96px;height:140px;"></div>
+<div class="el tl-b" style="left:1692px;top:620px;width:96px;height:100px;"></div>
+<div class="el tl-base" style="left:1180px;top:720px;width:608px;height:2px;"></div>
+<div class="el tl-lab" style="left:1180px;top:440px;width:620px;height:30px;">Neutral context, one marked value</div>
+<div class="el tl-p" style="left:120px;top:790px;width:520px;height:220px;"><div class="tl-lab">Part</div><div class="tl-ph">Plain part</div><div class="tl-pb">Surface, edge, corner.</div></div>
+<div class="el tl-s" style="left:670px;top:790px;width:520px;height:220px;"><div class="tl-lab">Selected</div><div class="tl-ph">Selected part</div><div class="tl-pb">How it is marked.</div></div>
+<div class="el " style="left:1240px;top:820px;width:96px;height:96px;"><svg class="tl-i"><use href="#material/visibility"/></svg></div>
+<div class="el " style="left:1370px;top:820px;width:96px;height:96px;"><svg class="tl-ia"><use href="#material/visibility"/></svg></div>
+<div class="el tl-lab" style="left:1240px;top:936px;width:560px;height:30px;">Icons: ink, and the marked one</div>
 </div>
-
-<!-- Part: Rules -->
-<!-- Frame: content — reserve x 160–1760, label y 60, title y 108–268, lead-in y 276, content y 340–940, and optional supplied source or consequence at y 980; two columns are 784px, three are 512px, four are 376px, all with 32px gaps; page numbers belong to the template. -->
-<!-- The diagonal selected outline uses g1, g2, g3 in that order; individual stops are never solid semantic fills. Text and filled pills use horizontal g1-to-g3 ramps; a marked bar uses three stops vertically. A selected rounded rectangle has a 4px line and corner adjustment 32 divided by its shorter side; neutral borders are 2px. Filled and outline pills use adjustment 0.5 at 56px high; the outline pill has no fill, a 2px horizontal gradient line, and outline-text type. Cards inset 42px; marked bars are 128px. In a built deck the white ground and edge arrive with the style: do not redraw either or set a competing background. Preview flattening of gradient text and outlines to violet is expected; never compensate, while gradient shape fills retain the ramp. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">The gradient points at one thing</div>
-<div class="el heading" style="left:160px;top:276px;width:1500px;height:60px">Bright rooms need an unmistakable decision target.</div>
-<div class="el label" style="left:160px;top:376px;width:700px;height:32px">Design decision</div>
-<div class="el body-text" style="left:160px;top:432px;width:720px;height:250px">White carries the reading. One gradient marks the element named by the title; flat support keeps it legible.</div>
-<div class="el rule" style="left:976px;top:376px;width:2px;height:500px"></div>
-<div class="el label" style="left:1020px;top:376px;width:700px;height:32px">Legal targets</div>
-<div class="el heading" style="left:1020px;top:432px;width:700px;height:280px">Figure<br>Chosen option or step<br>Named chart mark<br>Prose conclusion</div>
-<div class="el caption" style="left:1020px;top:756px;width:700px;height:96px">No claim means no gradient.</div>
-</div>
-
-<!-- Pointer semantics prohibit gradient panels, card fills, body-text backgrounds, status/category colour, repeated gradient tags, and a second hue family because each would create a rival target. Keep one family in regular or bold without italics. Contrast is at least 4.5:1, or 3:1 for type at least 18pt or 15pt bold. Never use emoji. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">Four rules keep the pointer meaningful</div>
-<div class="el heading" style="left:160px;top:276px;width:1500px;height:60px">A second claim or colour weakens the decision.</div>
-<!-- Component: numbered (.marker) — ordered rule or finding; may vary: index and terse statement; may not: become a gradient badge or exceed one line. -->
-<div class="el marker" style="left:160px;top:400px;width:72px;height:48px">01</div>
-<div class="el body-text" style="left:264px;top:392px;width:620px;height:70px">Name one assertion.</div>
-<div class="el marker" style="left:160px;top:528px;width:72px;height:48px">02</div>
-<div class="el body-text" style="left:264px;top:520px;width:620px;height:70px">Mark its named element.</div>
-<div class="el marker" style="left:1020px;top:400px;width:72px;height:48px">03</div>
-<div class="el body-text" style="left:1124px;top:392px;width:620px;height:70px">Keep siblings flat and equal.</div>
-<div class="el marker" style="left:1020px;top:528px;width:72px;height:48px">04</div>
-<div class="el body-text" style="left:1124px;top:520px;width:620px;height:70px">Split a second claim.</div>
-<div class="el rule" style="left:160px;top:700px;width:1600px;height:2px"></div>
-<div class="el heading gtext" style="left:160px;top:756px;width:1200px;height:100px">One gradient means “look here.”</div>
-<div class="el caption" style="left:160px;top:884px;width:1500px;height:72px">Use 80px step icons, 88–104px hub icons, and at most five nodes.</div>
-</div>
-
-<!-- Part: Message & Outline -->
-<!-- Density: 55 -->
-<!-- Standalone reading adds slides rather than words. Aim for 25–55 visible words across 3–6 reading units. Titles are declarative sentences with a concrete subject, usually 8–14 words and at most two lines; Japanese titles hold at most 24 characters per line and break rather than shrink. Reserve the second title line. The optional lead-in states scope or window, remains flat, and leaves its slot empty when unused. Slide count follows the brief and source material. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">Claims decide the form and the pointer</div>
-<div class="el heading" style="left:160px;top:276px;width:1200px;height:60px">Write the assertion before choosing a layout.</div>
-<!-- Component: tag (.opill) — supporting index, unit, or period; may vary: concise metadata; may not: become a filled emphasis or claim pointer. -->
-<div class="el opill" style="left:1380px;top:276px;width:380px;height:56px">Outline contract</div>
-<!-- Component: metric (.metric-sm) — one key figure with sign and unit in one box; may vary: value and hero size; may not: be boxed, split, or share emphasis with an unrelated figure. -->
-<div class="el metric-sm gtext" style="left:160px;top:392px;width:520px;height:144px">55</div>
-<div class="el heading" style="left:160px;top:616px;width:520px;height:70px">visible words maximum</div>
-<div class="el body-text" style="left:760px;top:400px;width:900px;height:220px"><span class="bold">Title grammar.</span> Name a concrete subject in a sentence. Topic labels give the pointer nothing to mark.</div>
-<!-- Component: takeaway (.takeaway) — one consequence or owned action; may vary: one sentence; may not: restate the title, exceed two lines, or sit in a card. -->
-<div class="el takeaway heading" style="left:760px;top:704px;width:1000px;height:130px">One claim per slide. Add slides before adding words.</div>
-</div>
-
-<!-- An optional long-review agenda may use three to five entries, a noun-phrase title, hairline rows, and no pointer or highlighted entry. Open on the strongest claim unless navigation is necessary. When chapters help, use two to four; section dividers ask a chapter question and preview a common measure. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">The deck moves from claim to decision</div>
-<div class="el heading" style="left:160px;top:276px;width:1500px;height:60px">Use chapters only when they help navigation.</div>
-<div class="el marker" style="left:160px;top:400px;width:72px;height:48px">01</div>
-<div class="el heading" style="left:264px;top:388px;width:620px;height:72px">Strongest claim</div>
-<div class="el rule" style="left:264px;top:484px;width:1200px;height:2px"></div>
-<div class="el marker" style="left:160px;top:544px;width:72px;height:48px">02</div>
-<div class="el heading" style="left:264px;top:532px;width:620px;height:72px">Two to four questions</div>
-<div class="el rule" style="left:264px;top:628px;width:1200px;height:2px"></div>
-<div class="el marker" style="left:160px;top:688px;width:72px;height:48px">03</div>
-<div class="el heading" style="left:264px;top:676px;width:620px;height:72px">One recommendation</div>
-<div class="el rule" style="left:264px;top:772px;width:1200px;height:2px"></div>
-<div class="el marker" style="left:160px;top:832px;width:72px;height:48px">04</div>
-<div class="el heading" style="left:264px;top:820px;width:620px;height:72px">Owned closing ask</div>
-<div class="el caption" style="left:1020px;top:820px;width:700px;height:110px">Prefer big figures, icon-led steps, sparse hubs or hierarchies, direct-labelled charts, and spare tables.</div>
-</div>
-
-<!-- Part: Patterns -->
-<!-- Frame: divider — place the chapter index at y 336, question at y 500, rule at y 744, and one-line preview below; evidence, cards, pills, and footers stay out because this is navigation. -->
-<div class="slide">
-<div class="el metric-sm gtext" style="left:160px;top:336px;width:600px;height:144px">04 / 05</div>
-<div class="el cover-title" style="left:160px;top:500px;width:1400px;height:180px">Patterns</div>
-<div class="el rule" style="left:160px;top:744px;width:784px;height:2px"></div>
-<div class="el heading muted" style="left:160px;top:788px;width:1400px;height:120px">Each layout spends the pointer on the element its title names.</div>
-</div>
-
-<!-- The figure and its matching chart mark may both carry the pointer because they express one fact; every other mark remains color-bar on a common baseline. -->
-<!-- Pattern: metric — for: one decisive figure and its qualification; regions: body, chart, takeaway; components: metric + chart + takeaway; may vary: two to five prior bars and the figure; may not: box the figure, split its unit, or mark an unrelated bar. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">A key figure owns the pointer</div>
-<div class="el heading" style="left:160px;top:276px;width:1500px;height:60px">Keep its qualifier separate and flat.</div>
-<div class="el metric gtext" style="left:160px;top:384px;width:760px;height:300px">−42%</div>
-<div class="el caption" style="left:160px;top:700px;width:760px;height:96px">One measure, one baseline, one period.</div>
-<!-- Component: chart (.chart-specimen) — native chart in the deck with one vertical highlighted mark, flat siblings, direct labels, and a common baseline; may vary: chart type and optional reference; may not: draw production charts with shapes. -->
-<div class="el chart-specimen" style="left:1060px;top:408px;width:620px;height:360px"><svg viewBox="0 0 620 360" width="620" height="360"><defs><linearGradient id="metricBarLight" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8B7CFF"/><stop offset=".5" stop-color="#6D28D9"/><stop offset="1" stop-color="#EC4899"/></linearGradient></defs><rect x="78" y="92" width="96" height="266" fill="#E9E6F5"/><rect x="262" y="150" width="96" height="208" fill="#E9E6F5"/><rect x="446" y="204" width="96" height="154" fill="url(#metricBarLight)"/><g fill="#666666" font-family="Arial" font-size="22"><text x="104" y="80">100</text><text x="292" y="138">78</text><text x="476" y="192" fill="#111111">58</text></g></svg></div>
-<div class="el takeaway heading" style="left:160px;top:836px;width:1600px;height:120px">Mark twice only when both marks mean the same thing.</div>
-</div>
-
-<!-- Pattern: comparison — for: choosing among matched options; regions: option-1, option-2, takeaway; components: container ×2–4 + selected + takeaway; may vary: two to four options, winner, and concise evidence; may not: change geometry, row order, measure, or unit, or add an arrow. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">Equal geometry makes one verdict credible</div>
-<div class="el heading" style="left:160px;top:276px;width:1500px;height:60px">Compare the same measures in the same order.</div>
-<!-- Component: container (.card) — equal supporting option; may vary: label, heading, and brief evidence; may not: change sibling geometry or receive gradient decoration. -->
-<div class="el card" style="left:160px;top:384px;width:784px;height:472px"></div>
-<div class="el label" style="left:202px;top:426px;width:700px;height:32px">Alternative</div>
-<div class="el heading" style="left:202px;top:498px;width:700px;height:72px">Flat option</div>
-<div class="el body-text muted" style="left:202px;top:606px;width:660px;height:150px">Same width, depth, measures, and reading order.</div>
-<!-- Component: selected (.card-point) — the one recommended option; may vary: selected member and copy; may not: lose its 4px outline, filled pill, or equal geometry. -->
-<div class="el card-point" style="left:976px;top:384px;width:784px;height:472px"></div>
-<div class="el pill" style="left:1018px;top:426px;width:280px;height:56px">Recommended</div>
-<div class="el heading" style="left:1018px;top:510px;width:700px;height:72px">Chosen option</div>
-<div class="el body-text" style="left:1018px;top:618px;width:660px;height:150px">One outline and pill carry the decision.</div>
-<div class="el takeaway heading" style="left:160px;top:904px;width:1600px;height:80px">Selection is the only asymmetry.</div>
-</div>
-
-<!-- Pattern: columns — for: two to four parallel evidence groups; regions: col-1, col-2, col-3, takeaway; components: container ×3 + selected + takeaway; may vary: column count and selected column; may not: vary widths, internal rhythm, or measures, or exceed one fact and twelve words in a four-column card. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">Parallel evidence belongs in equal columns</div>
-<div class="el heading" style="left:160px;top:276px;width:1500px;height:60px">Keep one rhythm across the row.</div>
-<div class="el card" style="left:160px;top:384px;width:512px;height:420px"></div>
-<div class="el label" style="left:202px;top:426px;width:428px;height:32px">Context</div>
-<div class="el heading" style="left:202px;top:490px;width:428px;height:72px">What changed</div>
-<div class="el caption" style="left:202px;top:602px;width:400px;height:120px">One fact set, aligned to peers.</div>
-<div class="el card-point" style="left:704px;top:384px;width:512px;height:420px"></div>
-<div class="el pill" style="left:746px;top:426px;width:230px;height:56px">Target</div>
-<div class="el heading" style="left:746px;top:502px;width:428px;height:72px">What matters</div>
-<div class="el caption" style="left:746px;top:614px;width:400px;height:120px">Only this column is outlined.</div>
-<div class="el card" style="left:1248px;top:384px;width:512px;height:420px"></div>
-<div class="el label" style="left:1290px;top:426px;width:428px;height:32px">Consequence</div>
-<div class="el heading" style="left:1290px;top:490px;width:428px;height:72px">What follows</div>
-<div class="el caption" style="left:1290px;top:602px;width:400px;height:120px">Matched depth keeps comparison honest.</div>
-<div class="el takeaway heading" style="left:160px;top:864px;width:1600px;height:100px">Use columns for parallel logic, never decorative splitting.</div>
-</div>
-
-<!-- Pattern: process — for: a left-to-right sequence with one gate; regions: step-1, step-2, step-3, step-4, takeaway; components: step ×4 + connector ×3 + selected + milestone; may vary: three to five steps and gate position; may not: omit each step’s index and owner, vary node size, colour connectors, or release work past the gate. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">One gate controls the process</div>
-<div class="el heading" style="left:160px;top:276px;width:1500px;height:60px">Equal steps show sequence; the outlined step shows risk.</div>
-<!-- Component: step (.node) — equal sequence stage; may vary: short verb phrase; may not: vary size within a set or carry decorative colour. -->
-<!-- Component: icon (.icon) — inside a labelled step or diagram node; size: 48px glyph in an 88px disc, 112px in the hub; the neutral disc groups glyph and label while setting the frame tone, and its gradient version identifies the selected step or pivot named by the title; colour: ink on neutral support and white on the pointer; family: filled Material; may vary: concept and 88–112px disc by role; may not: mix families, sit beside a paragraph, lose its label, or give an unselected member a gradient disc. -->
-<div class="el node process-node" style="left:160px;top:460px;width:376px;height:220px"><span class="icon-frame"><svg class="icon"><use href="#material/visibility"/></svg></span><span>01 · Frame<br>Owner A</span></div>
-<!-- Component: connector (.connector) — neutral link between steps or nodes; may vary: length and orientation; may not: use gradient or imply meaning absent from the title. -->
-<div class="el connector" style="left:536px;top:568px;width:32px;height:4px"></div>
-<div class="el node process-node" style="left:568px;top:460px;width:376px;height:220px"><span class="icon-frame"><svg class="icon"><use href="#material/build"/></svg></span><span>02 · Build<br>Owner B</span></div>
-<div class="el connector" style="left:944px;top:568px;width:32px;height:4px"></div>
-<div class="el node-point process-node" style="left:976px;top:460px;width:376px;height:220px"><span class="icon-frame icon-frame-point"><svg class="icon"><use href="#material/monitoring"/></svg></span><span>03 · Measure<br>Owner C</span></div>
-<!-- Component: milestone (.pill) — sequence gate label; may vary: stage and status; may not: appear on a cycle or without an outlined step. -->
-<div class="el pill" style="left:1018px;top:396px;width:260px;height:56px">Step 3 · gate</div>
-<div class="el connector" style="left:1352px;top:568px;width:32px;height:4px"></div>
-<div class="el node process-node" style="left:1384px;top:460px;width:376px;height:220px"><span class="icon-frame"><svg class="icon"><use href="#material/task_alt"/></svg></span><span>04 · Release<br>Owner D</span></div>
-<div class="el takeaway heading" style="left:160px;top:816px;width:1600px;height:120px">Neutral connectors preserve order without stealing the pointer.</div>
-</div>
-
-<!-- Pattern: table — for: exact values and categorical comparison; regions: body, table, takeaway; components: metric + table + takeaway; may vary: three to six rows, three to five columns, and lifted figure; may not: use zebra fill, vertical rules, gradient cells, or leave the claimed figure inside the grid. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">Lift the claimed figure out of the table</div>
-<div class="el heading" style="left:160px;top:276px;width:1500px;height:60px">The grid stays exact, quiet, and flat.</div>
-<div class="el metric-sm gtext" style="left:160px;top:368px;width:520px;height:144px">180k</div>
-<div class="el caption" style="left:700px;top:400px;width:500px;height:80px">total across three rows</div>
-<!-- Component: table (.table-row) — exact values in a native table; may vary: row and column count within the pattern limit; may not: lose right-aligned figures and horizontal hairlines. -->
-<div class="el table-row label" style="left:160px;top:548px;width:1600px;height:56px"><span style="width:55%">Item</span><span style="width:25%">Type</span><span style="width:20%">Value</span></div>
-<div class="el table-row table-text" style="left:160px;top:604px;width:1600px;height:76px"><span style="width:55%">Recurring</span><span class="muted" style="width:25%">Annual</span><span style="width:20%">96k</span></div>
-<div class="el table-row table-text" style="left:160px;top:680px;width:1600px;height:76px"><span style="width:55%">Migration</span><span class="muted" style="width:25%">Once</span><span style="width:20%">54k</span></div>
-<div class="el table-row table-text" style="left:160px;top:756px;width:1600px;height:76px"><span style="width:55%">Training</span><span class="muted" style="width:25%">Once</span><span style="width:20%">30k</span></div>
-<div class="el takeaway heading" style="left:160px;top:888px;width:1600px;height:84px">Use the table for lookup; use the figure for the claim.</div>
-</div>
-
-<!-- Pattern: chart — for: trend, ranking, or proportion; regions: chart, takeaway; components: chart + tag + takeaway; may vary: three to six native marks, chart type, and one useful reference; may not: add a second series, lose one scale, direct labels, or flat context, or add avoidable legends, rings, and empty grids. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">One chart mark carries the claim</div>
-<div class="el heading" style="left:160px;top:276px;width:1200px;height:60px">Direct labels remove the need for a legend.</div>
-<div class="el opill" style="left:1440px;top:276px;width:320px;height:56px">Index · base 100</div>
-<div class="el chart-specimen" style="left:240px;top:396px;width:1440px;height:436px"><svg viewBox="0 0 1440 436" width="1440" height="436"><defs><linearGradient id="chartBarLight" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8B7CFF"/><stop offset=".5" stop-color="#6D28D9"/><stop offset="1" stop-color="#EC4899"/></linearGradient></defs><rect x="120" y="242" width="128" height="192" fill="#E9E6F5"/><rect x="470" y="182" width="128" height="252" fill="#E9E6F5"/><rect x="820" y="122" width="128" height="312" fill="#E9E6F5"/><rect x="1170" y="34" width="128" height="400" fill="url(#chartBarLight)"/><g fill="#666666" font-family="Arial" font-size="24"><text x="160" y="226">62</text><text x="510" y="166">88</text><text x="854" y="106">112</text><text x="1204" y="26" fill="#111111">148</text></g></svg></div>
-<div class="el takeaway heading" style="left:160px;top:888px;width:1600px;height:84px">Highlight the named period; keep every sibling flat.</div>
-</div>
-
-<!-- Pattern: before-after — for: matched state change; regions: left, right, takeaway; components: before-after ×2 + metric + takeaway; may vary: three to five matched measures; may not: change row order or units, mark the before state, or place an arrow between halves. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">Matched states expose the change</div>
-<div class="el heading" style="left:160px;top:276px;width:1500px;height:60px">Hold geometry, order, measure, scope, and unit constant.</div>
-<!-- Component: before-after (.state) — one of two matched states; may vary: values and three to five rows; may not: change geometry, units, scope, or row order between states. -->
-<div class="el state" style="left:160px;top:400px;width:784px;height:392px"></div>
-<div class="el label" style="left:160px;top:432px;width:700px;height:32px">Before</div>
-<div class="el metric-sm muted" style="left:160px;top:500px;width:700px;height:144px">6.2 days</div>
-<div class="el body-text muted" style="left:160px;top:684px;width:700px;height:80px">31% over ten days</div>
-<div class="el state" style="left:976px;top:400px;width:784px;height:392px"></div>
-<div class="el label" style="left:976px;top:432px;width:700px;height:32px">After</div>
-<div class="el metric-sm gtext" style="left:976px;top:500px;width:700px;height:144px">2.1 days</div>
-<div class="el body-text" style="left:976px;top:684px;width:700px;height:80px">4% over ten days</div>
-<div class="el takeaway heading" style="left:160px;top:856px;width:1600px;height:112px">State the delta as a number and in words.</div>
-</div>
-
-<!-- Pattern: text — for: a bounded argument that needs prose; regions: body, takeaway; components: lead ×2 + takeaway; may vary: two or three paragraphs carrying two to four supporting points, with one lifted figure when useful; may not: exceed the density ceiling, box the conclusion, or apply gradient to words inside a paragraph. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">Prose stays flat until the conclusion</div>
-<div class="el heading" style="left:160px;top:276px;width:1500px;height:60px">Neutral rules organize the argument without becoming pointers.</div>
-<!-- Component: lead (.prose) — short unboxed explanatory paragraph; may vary: two or three blocks; may not: use a gradient rule, card, or inline gradient phrase. -->
-<div class="el prose body-text" style="left:160px;top:404px;width:1600px;height:150px">Use short paragraphs with distinct jobs and room to breathe.</div>
-<div class="el prose body-text" style="left:160px;top:612px;width:1600px;height:150px">Lift one named figure out, or mark the whole closing sentence.</div>
-<div class="el takeaway heading gtext" style="left:160px;top:840px;width:1600px;height:120px">End prose with one bounded action.</div>
-</div>
-
-<!-- Pattern: diagram — for: a decision shaped by four independent inputs and outcomes; regions: node-top, node-left, hub, node-right, node-bottom; components: hub + container ×4 + icon ×5 + connector ×4; may vary: three to four satellites, labels, and named pivot; may not: exceed five nodes, bend or hide spokes, add arrowheads without direction, miss node edges, overlap, or nest nodes. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">A sparse hub makes one decision legible</div>
-<div class="el heading" style="left:160px;top:276px;width:1500px;height:60px">Four labelled relations surround the outlined pivot.</div>
-<div class="el connector" style="left:958px;top:500px;width:4px;height:30px"></div>
-<div class="el connector" style="left:600px;top:643px;width:40px;height:4px"></div>
-<div class="el connector" style="left:1280px;top:643px;width:40px;height:4px"></div>
-<div class="el connector" style="left:958px;top:760px;width:4px;height:30px"></div>
-<div class="el node diagram-node" style="left:720px;top:350px;width:480px;height:150px"><span class="icon-frame"><svg class="icon"><use href="#material/account_tree"/></svg></span><div><div class="label">Defines</div><div class="heading">Frame</div></div></div>
-<div class="el node diagram-node" style="left:160px;top:570px;width:440px;height:150px"><span class="icon-frame"><svg class="icon"><use href="#material/visibility"/></svg></span><div><div class="label">Informs</div><div class="heading">Observe</div></div></div>
-<!-- Component: hub (.node-point) — the one outlined pivot where three or four straight edge-to-edge spokes meet; may vary: concept and labelled relations; may not: carry a pill, exceed four satellites, imply unsupported direction, or shrink below the satellite icon role. -->
-<div class="el node-point diagram-hub" style="left:640px;top:530px;width:640px;height:230px"><span class="icon-frame icon-frame-lg icon-frame-point"><svg class="icon"><use href="#material/hub"/></svg></span><div><div class="label">Named pivot</div><div class="heading">Decide</div></div></div>
-<div class="el node diagram-node" style="left:1320px;top:570px;width:440px;height:150px"><span class="icon-frame"><svg class="icon"><use href="#material/monitoring"/></svg></span><div><div class="label">Tests</div><div class="heading">Measure</div></div></div>
-<div class="el node diagram-node" style="left:720px;top:790px;width:480px;height:150px"><span class="icon-frame"><svg class="icon"><use href="#material/task_alt"/></svg></span><div><div class="label">Commits</div><div class="heading">Act</div></div></div>
-</div>
-
-<!-- Pattern: relationship — for: a cycle or hub without a first step; regions: hub, col-1, col-2, col-3, takeaway; components: hub + step ×3 + connector + takeaway; may vary: three to five equal nodes and marked pivot; may not: add arrowheads, a milestone pill, unequal nodes, or a gradient connector. -->
-<div class="slide">
-<div class="el slide-title" style="left:160px;top:108px;width:1500px;height:160px">A relationship has a pivot, not a start</div>
-<div class="el heading" style="left:160px;top:276px;width:1500px;height:60px">Equal nodes and neutral links keep direction open.</div>
-<div class="el node-point" style="left:772px;top:400px;width:376px;height:150px">Review</div>
-<div class="el connector" style="left:959px;top:550px;width:2px;height:90px"></div>
-<div class="el node" style="left:160px;top:692px;width:376px;height:150px">Observe</div>
-<div class="el connector" style="left:536px;top:766px;width:236px;height:2px"></div>
-<div class="el node" style="left:772px;top:692px;width:376px;height:150px">Decide</div>
-<div class="el connector" style="left:1148px;top:766px;width:236px;height:2px"></div>
-<div class="el node" style="left:1384px;top:692px;width:376px;height:150px">Adjust</div>
-<div class="el takeaway heading" style="left:160px;top:900px;width:1600px;height:68px">Outline the named pivot without adding sequence.</div>
-</div>
-
-<!-- Part: Closing -->
-<!-- Frame: closing — place one gradient ask at y 404, a neutral rule below it, and at most two flat conditions naming owner, boundary, evidence, and review date; nothing follows, and the close never becomes a summary grid. -->
-<div class="slide">
-<div class="el label" style="left:160px;top:336px;width:800px;height:32px">The ask</div>
-<div class="el cover-title gtext" style="left:160px;top:404px;width:1560px;height:180px">Point once. Decide clearly.</div>
-<div class="el rule" style="left:160px;top:676px;width:1600px;height:2px"></div>
-<div class="el body-text" style="left:160px;top:724px;width:784px;height:160px"><span class="bold">Owner and boundary.</span> Name who acts and the safe condition.</div>
-<div class="el body-text" style="left:976px;top:724px;width:784px;height:160px"><span class="bold">Measure and review.</span> State the evidence and date.</div>
-</div>
-
 </body>
 </html>

@@ -67,6 +67,21 @@ def review_path(review_id: str) -> str:
     return f"reviews/{review_id}.json"
 
 
+def older_review_files(names: list[str], review_id: str) -> list[str]:
+    """The names under ``reviews/`` that the review ``review_id`` replaces.
+
+    Every file but those named for an id that sorts at or after ``review_id``: ids start
+    with their UTC second, so a newer submission's file is kept and an older one goes.
+    shortcut: two submissions in the same second are ordered by their random suffix, so a
+    later one may keep an earlier one's file; use a sequence number if that starts to matter.
+    """
+    def newer(name: str) -> bool:
+        stem = name.removesuffix(".json")
+        return name != stem and bool(REVIEW_ID_RE.fullmatch(stem)) and stem >= review_id
+
+    return [name for name in names if not newer(name)]
+
+
 def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -236,19 +251,21 @@ def create_review(
     deck_json: object,
     slug_exists: Callable[[str], bool],
     *,
-    clear: Callable[[], None],
+    clear_older: Callable[[str], None],
     write_new: Callable[[str, bytes], bool],
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
 ) -> dict[str, str]:
     """Validate a change request, replace the deck's review file and return ``{"id", "message"}``.
 
-    The steps of the Web UI's review routes, with the storage passed in: ``clear()`` removes
-    the old files under ``reviews/``, ``write_new(path, data)`` writes ``data`` at the workspace
-    path only if nothing is there yet (False when taken). The Local and remote MCP servers use
-    it for the deck viewer; the cloud API route keeps its own copy of the same steps.
+    The steps of the Web UI's review routes, with the storage passed in: ``write_new(path,
+    data)`` writes ``data`` at the workspace path only if nothing is there yet (False when
+    taken), then ``clear_older(review_id)`` removes the files under ``reviews/`` that
+    ``older_review_files`` names. Removing only older files after the write means two
+    overlapping submissions never remove each other's new file. The Local and remote MCP
+    servers use it for the deck viewer; the cloud API route keeps its own copy of the same steps.
 
-    Raises ValueError for an oversize or invalid body (nothing is cleared) and RuntimeError
-    when three ids in a row are taken.
+    Raises ValueError for an oversize or invalid body (nothing is written or removed) and
+    RuntimeError when three ids in a row are taken.
     """
     if len(json.dumps(body, ensure_ascii=False).encode("utf-8")) > MAX_BODY_BYTES:
         raise ValueError(f"body exceeds {MAX_BODY_BYTES} bytes")
@@ -256,11 +273,11 @@ def create_review(
     normalized, error = validate_review_submission(body, size, slug_exists)
     if error:
         raise ValueError(error)
-    clear()
     for _ in range(3):
         review_id = new_review_id(now())
         review = build_review_file(review_id, size, normalized)
         data = (json.dumps(review, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
         if write_new(review_path(review_id), data):
+            clear_older(review_id)
             return {"id": review_id, "message": build_review_message(review_id, normalized)}
     raise RuntimeError("Could not allocate a review id")

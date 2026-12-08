@@ -420,12 +420,6 @@ global_settings:
         Official GitHub Actions (checkout) with version tag. Sample project.
       expiration: "2027-03-29"
 
-    - rule_id: "yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag"
-      path: ".github/workflows/require-blog-label.yml"
-      reason: >
-        Official GitHub Actions (github-script) with version tag. Sample project.
-      expiration: "2027-03-29"
-
     - rule_id: "yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell"
       path: ".github/workflows/blog-draft.yml"
       reason: >

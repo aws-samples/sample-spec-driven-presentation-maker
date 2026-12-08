@@ -26,7 +26,7 @@ class _Storage:
     def upload_file(self, key, data, content_type=""):
         self.uploads[key] = data
 
-    def update_deck(self, deck_id, user_id, updates):
+    def update_deck(self, deck_id, user_id, updates, *, rev_attr="", rev=0):
         self.updates.append(updates)
 
 
@@ -51,7 +51,7 @@ def test_webp_background_runs_without_event_loop(tmp_path, monkeypatch):
 
     def from_worker():
         # Tools run via asyncio.to_thread → no running loop in this thread.
-        server_utils.schedule_webp_background("d1", pptx, workdir, storage, ["a", "b"], user_id="u1")
+        server_utils.schedule_webp_background("d1", pptx, workdir, storage, ["a", "b"], user_id="u1", rev=7)
 
     t = threading.Thread(target=from_worker)
     t.start()

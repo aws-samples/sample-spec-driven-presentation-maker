@@ -27,7 +27,7 @@ from sdpm.api import _get_output_base_dir
 from sdpm.engine.schema import SLUG_RE, read_deck_format
 from sdpm.tools.apps.deck import DECK_FILES, DeckAccess
 from shared.artifact_keys import COMPOSE_NAME_RE, latest_compose_keys
-from shared.review import create_review
+from shared.review import create_review, older_review_files
 
 
 def _deck(deck_id: str) -> Path:
@@ -109,11 +109,10 @@ def _submit_review(deck_id: str, body: dict) -> dict:
     def slug_exists(slug: str) -> bool:
         return any((deck / "slides" / f"{slug}{ext}").is_file() for ext in (".json", ".html"))
 
-    def clear() -> None:
-        if reviews.is_dir():
-            for p in reviews.iterdir():
-                if not p.is_dir():
-                    p.unlink(missing_ok=True)
+    def clear_older(review_id: str) -> None:
+        names = [p.name for p in reviews.iterdir() if not p.is_dir()]
+        for name in older_review_files(names, review_id):
+            (reviews / name).unlink(missing_ok=True)
 
     def write_new(path: str, data: bytes) -> bool:
         reviews.mkdir(exist_ok=True)
@@ -124,7 +123,7 @@ def _submit_review(deck_id: str, body: dict) -> dict:
             return False
         return True
 
-    return create_review(body, deck_json, slug_exists, clear=clear, write_new=write_new)
+    return create_review(body, deck_json, slug_exists, clear_older=clear_older, write_new=write_new)
 
 
 def _preview_environment(fmt: str) -> dict | None:

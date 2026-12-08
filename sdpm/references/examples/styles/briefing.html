@@ -15,7 +15,7 @@
   --color-muted:#8B949E; /* units, qualifiers, and supporting detail */
   --color-text:#E6EDF3; /* titles, claims, and primary evidence */
   --wash:#161B22; /* lightly differentiated open field */
-  --wash-accent:#1C222B; /* quiet field behind one focused result */
+  --wash-accent:#1C222B; /* quiet field behind a focused result */
   --font-family:"Segoe UI","Helvetica Neue",Arial,"Hiragino Sans","Yu Gothic",Meiryo,"Noto Sans JP",sans-serif; /* one practical sans family, regular or bold */
   --fs-cover-title:56pt; /* cover and divider title, two lines maximum */
   --fs-slide-title:40pt; /* formal noun-phrase title, two lines maximum */
@@ -23,13 +23,13 @@
   --fs-body:20pt; /* short presenter-led explanation */
   --fs-caption:17pt; /* units and supporting evidence */
   --fs-metric:40pt; /* standard contextual figure */
-  --fs-metric-lg:56pt; /* one claimed outcome */
+  --fs-metric-lg:56pt; /* claimed outcome */
   --fs-label:12pt; /* uppercase section or status label */
   --fs-num:32pt; /* section and ordered-point number */
   --fs-mid:14pt; /* compact stage and table text */
   --radius:2px; /* nearly square geometry */
   --border-thin:1px; /* neutral structure */
-  --border-accent:3px; /* one focused rule or edge */
+  --border-accent:3px; /* focused rule or edge */
   --shadow:none; /* evidence surfaces stay planar */
   --margin-x:120px; /* safe inset beyond five percent */
   --content-w:1680px; /* common content span */
@@ -40,311 +40,73 @@
 body { margin:0; padding:40px; background:#070A0E; font-family:var(--font-family); zoom:0.7; }
 .slide { position:relative; width:1920px; height:1080px; margin:0 auto 40px; overflow:hidden; background:var(--color-bg); color:var(--color-text); }
 .el { position:absolute; }
-.t-cover { font-size:calc(var(--fs-cover-title) * 1.5); font-weight:700; line-height:1.15; }
-.t-title { font-size:calc(var(--fs-slide-title) * 1.5); font-weight:600; line-height:1.2; }
-.t-head { font-size:calc(var(--fs-heading) * 1.5); font-weight:600; line-height:1.4; }
-.t-body { font-size:calc(var(--fs-body) * 1.5); line-height:1.5; }
-.t-cap { font-size:calc(var(--fs-caption) * 1.5); line-height:1.45; color:var(--color-muted); }
-.t-label { font-size:calc(var(--fs-label) * 1.5); font-weight:600; line-height:1.3; letter-spacing:1.2pt; text-transform:uppercase; }
-.t-mid { font-size:calc(var(--fs-mid) * 1.5); line-height:1.35; }
-.t-num { font-size:calc(var(--fs-num) * 1.5); font-weight:700; line-height:1; }
-.t-metric { font-size:calc(var(--fs-metric) * 1.5); font-weight:700; line-height:1; }
-.t-metric-lg { font-size:calc(var(--fs-metric-lg) * 1.5); font-weight:700; line-height:1; }
-.accent { color:var(--accent); }
-.muted { color:var(--color-muted); }
-.bold { font-weight:700; }
-.rule { background:var(--color-border); }
-.topbar { display:flex; align-items:center; border-bottom:var(--border-thin) solid var(--color-border); background:linear-gradient(90deg,rgba(17,164,151,.10),rgba(17,164,151,0) 46%); }
-.topbar::before { content:""; position:absolute; inset:0 auto 0 0; width:3px; background:var(--accent); }
-.tb-num { width:210px; padding-left:120px; color:var(--accent); font-size:calc(var(--fs-num) * 1.5); font-weight:700; }
-.tb-rule { width:1px; height:92px; background:var(--color-border); }
-.tb-copy { width:1450px; padding-left:32px; }
-.tb-sub { color:var(--color-muted); font-size:calc(var(--fs-label) * 1.5); font-weight:600; letter-spacing:1.2pt; text-transform:uppercase; }
-.tb-title { font-size:calc(var(--fs-slide-title) * 1.5); font-weight:600; line-height:1.2; }
-.lead { font-size:calc(var(--fs-heading) * 1.5); line-height:1.4; }
-.tag { display:flex; align-items:center; justify-content:center; border:var(--border-thin) solid var(--color-border); color:var(--color-muted); font-size:calc(var(--fs-label) * 1.5); font-weight:600; letter-spacing:1.2pt; text-transform:uppercase; }
-.marker { display:flex; align-items:center; justify-content:center; border:var(--border-thin) solid var(--color-border); color:var(--accent); font-size:calc(var(--fs-label) * 1.5); font-weight:700; }
-.open-field { border-top:var(--border-thin) solid var(--color-border); padding-top:24px; }
-.open-field.selected { border-top:var(--border-accent) solid var(--accent); background:var(--wash-accent); padding:22px 28px 0; }
-.takeaway { border-top:var(--border-thin) solid var(--color-border); padding-top:20px; font-size:calc(var(--fs-heading) * 1.5); font-weight:600; line-height:1.4; }
-.metric-band { display:flex; background:var(--wash-accent); border-top:var(--border-thin) solid var(--accent); }
-.metric-item { flex:1; padding:30px 28px; border-right:var(--border-thin) solid var(--color-border); }
-.metric-item:last-child { border-right:0; }
-.metric-value { font-size:calc(var(--fs-metric-lg) * 1.5); font-weight:700; line-height:1; color:var(--accent); }
-.metric-label { margin-top:16px; font-size:calc(var(--fs-caption) * 1.5); line-height:1.4; color:var(--color-muted); }
-.columns { display:flex; gap:60px; }
-.column { flex:1; border-top:var(--border-thin) solid var(--color-border); padding-top:22px; }
-.column.current { border-top:var(--border-accent) solid var(--accent); background:var(--wash-accent); padding:20px 24px 0; }
-.step-band { display:flex; }
-.shape-chevron { --notch:20px; flex:1; display:flex; align-items:center; justify-content:center; padding-left:20px; background:var(--color-surface); clip-path:polygon(0 0,calc(100% - var(--notch)) 0,100% 50%,calc(100% - var(--notch)) 100%,0 100%,var(--notch) 50%); font-size:calc(var(--fs-mid) * 1.5); font-weight:700; }
-.shape-chevron.first { clip-path:polygon(0 0,calc(100% - var(--notch)) 0,100% 50%,calc(100% - var(--notch)) 100%,0 100%); }
-.shape-chevron.current { background:var(--accent); color:var(--color-on-accent); }
-.connector { background:var(--color-border); }
-.split-head { display:flex; align-items:center; justify-content:center; font-size:calc(var(--fs-heading) * 1.5); font-weight:700; }
-.split-head.before { background:var(--color-surface); color:var(--color-muted); border:var(--border-thin) solid var(--color-border); }
-.split-head.after { background:var(--accent); color:var(--color-on-accent); }
-.data-table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:calc(var(--fs-caption) * 1.5); }
-.data-table th,.data-table td { padding:16px 20px; border-bottom:var(--border-thin) solid var(--color-border); text-align:left; }
-.data-table th { background:var(--accent); color:var(--color-on-accent); font-size:calc(var(--fs-label) * 1.5); text-transform:uppercase; }
-.data-table td:not(:first-child),.data-table th:not(:first-child) { text-align:right; }
-.data-table .current { color:var(--accent); font-weight:700; }
-.chart { border-left:2px solid var(--color-border); border-bottom:2px solid var(--color-border); }
-.chart text { font-family:var(--font-family); font-size:calc(var(--fs-mid) * 1.5); fill:var(--color-muted); }
-.chart .value { fill:var(--color-text); font-weight:700; }
-.chart .current { fill:var(--accent); }
-.phase-head { display:flex; align-items:center; justify-content:center; background:var(--color-surface); font-size:calc(var(--fs-mid) * 1.5); font-weight:700; }
-.phase-head.current { background:var(--accent); color:var(--color-on-accent); }
-.phase-wash { background:var(--wash-accent); }
-.lane-label { display:flex; align-items:center; justify-content:center; background:var(--wash); font-size:calc(var(--fs-mid) * 1.5); font-weight:600; }
-.node { display:flex; align-items:center; justify-content:center; background:var(--color-surface); border:var(--border-thin) solid var(--color-border); font-size:calc(var(--fs-mid) * 1.5); text-align:center; }
-.node.current { border:2px solid var(--accent); color:var(--accent); }
-.prose { border-left:var(--border-accent) solid var(--color-border); padding-left:24px; font-size:calc(var(--fs-body) * 1.5); line-height:1.5; }
-.prose.current { border-left-color:var(--accent); }
-.icon { width:88px; height:88px; display:block; flex:0 0 88px; fill:var(--color-muted); }
-.icon-frame { width:112px; height:112px; display:flex; align-items:center; justify-content:center; background:var(--color-surface); border:1px solid var(--color-border); clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px)); }
-.icon-frame .icon { width:62px; height:62px; flex-basis:62px; }
-.icon-frame.selected { border-color:var(--accent); box-shadow:0 0 28px rgba(17,164,151,.48); background:linear-gradient(135deg,rgba(17,164,151,.38),rgba(22,27,34,.96)); }
-.icon-frame.compact { width:74px; height:74px; flex-basis:74px; clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px)); }
-.icon-frame.compact .icon { width:42px; height:42px; flex-basis:42px; }
-.icon.text-icon { fill:var(--color-text); }
-.icon.accent-icon { fill:var(--accent); }
-.shape-chevron .icon-frame { margin-right:16px; }
-.shape-chevron .icon { fill:var(--color-muted); }
-.shape-chevron.current .icon { fill:var(--color-on-accent); }
-.column .icon-frame { margin-bottom:26px; }
-.hub-node { display:flex; align-items:center; gap:24px; padding:24px 28px; background:var(--color-surface); border-top:var(--border-accent) solid var(--color-border); }
-.hub-node .node-copy { display:flex; flex-direction:column; gap:5px; }
-.hub-center { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:18px; background:var(--wash-accent); border-top:6px solid var(--accent); border-bottom:var(--border-thin) solid var(--color-border); }
-.hub-center .icon { fill:var(--accent); }
-.hub-node .icon-frame { width:88px; height:88px; flex-basis:88px; }
-.hub-node .icon-frame .icon { width:48px; height:48px; flex-basis:48px; }
-.hub-link { background:var(--color-border); }
+.tl-lab{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted)}
+.tl-desc{font-size:calc(var(--fs-caption) * 1.5);line-height:1.35;color:var(--color-muted)}
+.tl-name{font-size:calc(var(--fs-cover-title) * 1.5);line-height:1.05;font-weight:700;}
+.tl-stack{display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.tl-sw0{background:var(--color-bg)}
+.tl-sw1{background:var(--color-surface)}
+.tl-sw2{background:var(--color-border)}
+.tl-sw3{background:var(--color-text)}
+.tl-sw4{background:var(--color-muted)}
+.tl-sw5{background:var(--accent)}
+.tl-sw6{background:var(--success)}
+.tl-sw7{background:var(--danger)}
+.tl-sw{box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
+.tl-swl{white-space:nowrap;overflow:hidden;font-size:calc(var(--fs-label) * .85) !important}
+.tl-t0{font-size:calc(var(--fs-slide-title) * 1.5);line-height:1.2;font-weight:700}
+.tl-t1{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-t2{font-size:calc(var(--fs-body) * 1.5);line-height:1.2;}
+.tl-t3{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted);letter-spacing:1.5px}
+.tl-b{background:var(--color-surface);}
+.tl-ba{background:var(--accent);}
+.tl-base{background:var(--color-border)}
+.tl-p{border-top:1px solid var(--color-border);padding:24px 28px;display:flex;flex-direction:column;gap:8px}
+.tl-s{border-top:3px solid var(--accent);padding:24px 28px;display:flex;flex-direction:column;gap:8px;color:inherit}
+.tl-s .tl-lab{color:var(--color-muted)}
+.tl-ph{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-pb{font-size:calc(var(--fs-body) * 1.5);line-height:1.3}
+.tl-i{width:96px;height:96px;fill:var(--color-text)}
+.tl-ia{width:96px;height:96px;fill:var(--accent)}
 </style>
 </head>
 <body>
-
-<!-- Part: Cover -->
+<!-- Frame: cover — no title band: a teal uppercase label, the cover title, one muted lead and a caption line, all left-aligned on the open dark ground. -->
+<!-- Frame: content — a 240px full-width title band with a 1px bottom hairline, a 3px teal left edge and a teal wash fading from 10% to nothing at 46% of the width; in it a teal section number at x 120, a 1px vertical rule, then a small uppercase muted label above the noun-phrase title; the claim (lead) at y 262; evidence from y 350 inside 120px margins; source at y 985. -->
+<!-- Frame: divider — an oversized number, a noun-phrase chapter name, a one-line claim preview and a full-width baseline; no title band, evidence, card or footer. -->
+<!-- Frame: closing — the implication and the action conditions in the open field, grouped by a full-width rule. -->
+<!-- Rules — Slides are talked through to a decision: a slide carries the claim and only the evidence the listener needs while hearing it. Evidence sits in an open field on the dark ground, grouped by top hairlines (--color-border), alignment and whitespace with 2px corners and no outer boxes, rounded cards, shadows or false 3D. Teal (--accent) marks the focus (the section number, the current step, the claimed value or the selected member), success and danger colours only label stated outcomes, and type stays at regular or bold. A noun-phrase title sits in the band, one claim sentence sits below it, and a plain takeaway under a hairline follows the evidence; type never shrinks to fit. Processes are one unbroken band of equal chevrons with 20px notches on --color-surface and only the gate filled teal; tables have sparse rules, a teal header and no vertical rules; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are monochrome Material glyphs on a chamfered (snip2_diag_rect) --color-surface backing with a 1px border, 74–112px, each with a short label; only the selected member's backing gains a teal border and glow. -->
 <div class="slide">
-<div class="el t-label accent" style="left:120px;top:300px;width:1680px;height:36px">Bundled style</div>
-<div class="el t-cover" style="left:120px;top:390px;width:1680px;height:150px">Briefing</div>
-<div class="el lead muted" style="left:120px;top:590px;width:1680px;height:130px">A dark style for a room that scans the evidence while the presenter carries the detail.</div>
-<div class="el t-cap" style="left:120px;top:850px;width:1680px;height:50px">Open structure · one teal focus · formal title and stated claim</div>
+<div class="el tl-stack" style="left:120px;top:96px;width:980px;height:300px;"><div class="tl-name">Briefing</div><div class="tl-desc">A dark ground, open evidence under hairlines, one teal focus.</div></div>
+<div class="el tl-sw tl-sw0" style="left:1180px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:192px;width:100px;height:28px;">bg</div>
+<div class="el tl-sw tl-sw1" style="left:1284px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:192px;width:100px;height:28px;">surface</div>
+<div class="el tl-sw tl-sw2" style="left:1388px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:192px;width:100px;height:28px;">border</div>
+<div class="el tl-sw tl-sw3" style="left:1492px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1492px;top:192px;width:100px;height:28px;">text</div>
+<div class="el tl-sw tl-sw4" style="left:1596px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1596px;top:192px;width:100px;height:28px;">muted</div>
+<div class="el tl-sw tl-sw5" style="left:1700px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1700px;top:192px;width:100px;height:28px;">accent</div>
+<div class="el tl-sw tl-sw6" style="left:1180px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:320px;width:100px;height:28px;">success</div>
+<div class="el tl-sw tl-sw7" style="left:1284px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:320px;width:100px;height:28px;">danger</div>
+<div class="el tl-stack" style="left:120px;top:420px;width:980px;height:350px;"><div class="tl-t0">Formal noun-phrase title</div><div class="tl-t1">One claim sentence below it</div><div class="tl-t2">Evidence in the open field.</div><div class="tl-t3">SECTION LABEL</div></div>
+<div class="el tl-b" style="left:1180px;top:600px;width:96px;height:120px;"></div>
+<div class="el tl-b" style="left:1308px;top:550px;width:96px;height:170px;"></div>
+<div class="el tl-ba" style="left:1436px;top:470px;width:96px;height:250px;"></div>
+<div class="el tl-b" style="left:1564px;top:580px;width:96px;height:140px;"></div>
+<div class="el tl-b" style="left:1692px;top:620px;width:96px;height:100px;"></div>
+<div class="el tl-base" style="left:1180px;top:720px;width:608px;height:2px;"></div>
+<div class="el tl-lab" style="left:1180px;top:440px;width:620px;height:30px;">Neutral context, one marked value</div>
+<div class="el tl-p" style="left:120px;top:790px;width:520px;height:220px;"><div class="tl-lab">Part</div><div class="tl-ph">Plain part</div><div class="tl-pb">Surface, edge, corner.</div></div>
+<div class="el tl-s" style="left:670px;top:790px;width:520px;height:220px;"><div class="tl-lab">Selected</div><div class="tl-ph">Selected part</div><div class="tl-pb">How it is marked.</div></div>
+<div class="el " style="left:1240px;top:820px;width:96px;height:96px;"><svg class="tl-i"><use href="#material/visibility"/></svg></div>
+<div class="el " style="left:1370px;top:820px;width:96px;height:96px;"><svg class="tl-ia"><use href="#material/visibility"/></svg></div>
+<div class="el tl-lab" style="left:1240px;top:936px;width:560px;height:30px;">Icons: ink, and the marked one</div>
 </div>
-
-<!-- Part: Rules -->
-<!-- Frame: content — 240px title band, claim at y 262, evidence from y 350, 120px margins, source at y 985; labels and copy may vary, geometry may not. -->
-<!-- Presenter-led decision: the room finds claim and evidence before hearing detail; read-alone slides add support without changing the frame. -->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">01</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Rules / design decision</div><div class="tb-title">Structure directs attention</div></div></div>
-<!-- Component: lead (.lead) — one claim below the title; wording may expand for read-alone use; it may not disappear or become a second claim. -->
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">The slide states one claim; the presenter explains.</div>
-<!-- Component: container (.open-field) — open top rule, alignment, and whitespace; width may vary; no outer box or rounded evidence card because the room scans an open field. -->
-<div class="el open-field" style="left:120px;top:390px;width:790px;height:400px"><div class="t-label accent">Do</div><div class="t-head">Separate and align</div><div class="t-cap">Use rules, whitespace, and margins beyond five percent.</div></div>
-<div class="el open-field" style="left:1010px;top:390px;width:790px;height:400px"><div class="t-label muted">Avoid</div><div class="t-head">Enclose or pack</div><div class="t-cap">Open evidence needs room; avoid cards and false 3D.</div></div>
-<div class="el rule" style="left:960px;top:390px;width:1px;height:400px"></div>
-</div>
-
-<!-- Contrast: 4.5:1, or 3:1 at 18pt+. Teal marks one section, header, metric, or current item; success and danger label stated outcomes only. Use regular or bold. One Material family sits in labelled signal frames at column heads, steps, and nodes; selected members alone gain teal glow. Favour processes, hubs, and swimlanes with at most five nodes. Emoji remain excluded because the renderer lacks emoji fonts. -->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">02</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Rules / signal discipline</div><div class="tb-title">One focus per slide</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">Teal marks one focus; semantic colours label outcomes.</div>
-<!-- Component: numbered (.marker) — short ordered rule or finding; vary index and sentence; do not replace the section number. -->
-<div class="el marker" style="left:120px;top:390px;width:72px;height:48px">01</div>
-<div class="el t-body" style="left:225px;top:382px;width:610px;height:72px">Name one claim.</div>
-<div class="el marker" style="left:120px;top:520px;width:72px;height:48px">02</div>
-<div class="el t-body" style="left:225px;top:512px;width:610px;height:72px">Accent one proof.</div>
-<div class="el marker" style="left:990px;top:390px;width:72px;height:48px">03</div>
-<div class="el t-body" style="left:1095px;top:382px;width:620px;height:72px">Label values directly.</div>
-<div class="el marker" style="left:990px;top:520px;width:72px;height:48px">04</div>
-<div class="el t-body" style="left:1095px;top:512px;width:620px;height:72px">Draw shaped content.</div>
-<!-- Component: takeaway (.takeaway) — one plain implication after evidence; no box, title repeat, or third line. -->
-<div class="el takeaway" style="left:120px;top:760px;width:1680px;height:130px">Remove signals that do not clarify the claim.</div>
-</div>
-
-<!-- Part: Message & Outline -->
-<!-- Density: 40 -->
-<!-- Density: spoken briefings show at most 40 words; read-alone exceptions may show 90. Never shrink type: edit, split, or change form. Put implications after evidence; deck length follows the brief. -->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">03</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Message / grammar</div><div class="tb-title">Title and claim</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">Use a noun-phrase title; state one claim below.</div>
-<!-- Component: tag (.tag) — compact category, period, or status; vary wording; do not carry body copy or a second accent. -->
-<div class="el tag" style="left:120px;top:370px;width:290px;height:48px">Title grammar</div>
-<!-- Component: selected (.selected) — the one state named by the claim; vary member and evidence; keep matched geometry and one selection. -->
-<div class="el open-field selected" style="left:120px;top:470px;width:760px;height:300px"><div class="t-label accent">Use</div><div class="t-head">Migration timing</div><div class="t-cap">First phase fits the approved boundary.</div></div>
-<div class="el open-field" style="left:1040px;top:470px;width:760px;height:300px"><div class="t-label muted">Avoid</div><div class="t-head">Should the first phase begin?</div><div class="t-cap">Questions weaken positions.</div></div>
-<div class="el takeaway" style="left:120px;top:850px;width:1680px;height:100px">Claims must form one continuous argument.</div>
-</div>
-
-<!-- Open with the strongest claim. Dividers mark true chapter pauses. Keep outline claims in `- [slug] claim`; the composer supplies noun-phrase titles. -->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">04</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Outline / argument</div><div class="tb-title">Claim-to-decision sequence</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">Read downward: claim, facts, interpretation, implication.</div>
-<div class="el marker" style="left:120px;top:390px;width:72px;height:48px">01</div>
-<div class="el t-head" style="left:225px;top:382px;width:650px;height:72px">Strongest claim</div>
-<div class="el rule" style="left:225px;top:475px;width:1220px;height:1px"></div>
-<div class="el marker" style="left:120px;top:535px;width:72px;height:48px">02</div>
-<div class="el t-head" style="left:225px;top:527px;width:650px;height:72px">Visible evidence</div>
-<div class="el rule" style="left:225px;top:620px;width:1220px;height:1px"></div>
-<div class="el marker" style="left:120px;top:680px;width:72px;height:48px">03</div>
-<div class="el t-head" style="left:225px;top:672px;width:650px;height:72px">Bounded recommendation</div>
-<div class="el rule" style="left:225px;top:765px;width:1220px;height:1px"></div>
-<div class="el marker" style="left:120px;top:825px;width:72px;height:48px">04</div>
-<div class="el t-head" style="left:225px;top:817px;width:650px;height:72px">Plain-text implication</div>
-<div class="el t-cap" style="left:1090px;top:817px;width:710px;height:120px">Favour contextual figures, aligned comparisons, icon-led processes, decision hubs, native charts, spare tables, and simple swimlanes.</div>
-</div>
-
-<!-- Part: Patterns -->
-<!-- Frame: divider — use an oversized number, noun-phrase chapter name, one-line claim preview, and a full-width baseline to create a deliberate chapter pause; no topbar, evidence, card, or footer. -->
-<div class="slide">
-<div class="el t-metric-lg accent" style="left:120px;top:270px;width:1680px;height:130px">05</div>
-<div class="el t-cover" style="left:120px;top:440px;width:1680px;height:160px">Patterns</div>
-<div class="el t-head muted" style="left:120px;top:650px;width:1680px;height:100px">Each layout explains itself through a real briefing slide.</div>
-<div class="el rule" style="left:120px;top:830px;width:1680px;height:1px"></div>
-</div>
-
-<!-- Pattern: comparison — two matched states; regions: left, right, takeaway; components: container ×2, selected, takeaway; vary labels and 3–5 criteria; keep order, units, scope, and one selected side. -->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">06</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Pattern / comparison</div><div class="tb-title">Matched operating choices</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">Matched rows isolate the decision.</div>
-<div class="el split-head before" style="left:120px;top:370px;width:800px;height:80px">Baseline</div>
-<div class="el split-head after" style="left:1000px;top:370px;width:800px;height:80px">Selected</div>
-<div class="el t-cap" style="left:120px;top:510px;width:760px;height:45px">Start time</div>
-<div class="el t-head" style="left:120px;top:565px;width:760px;height:60px">Four to six weeks</div>
-<div class="el t-head accent" style="left:1000px;top:565px;width:760px;height:60px">Two to three weeks</div>
-<div class="el t-cap" style="left:120px;top:675px;width:760px;height:45px">Primary trade-off</div>
-<div class="el t-head" style="left:120px;top:730px;width:760px;height:60px">Queue concentration</div>
-<div class="el t-head" style="left:1000px;top:730px;width:760px;height:60px">Coordination load</div>
-<div class="el rule" style="left:960px;top:370px;width:1px;height:450px"></div>
-<div class="el takeaway" style="left:120px;top:885px;width:1680px;height:90px">Use the same scope and unit on both sides.</div>
-</div>
-
-<!-- Pattern: columns — 3–5 parallel parts; regions: equal columns, takeaway; components: container ×3, icon ×3, selected, takeaway; vary labels and count; keep widths, rhythm, scope, and one focus. -->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">07</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Pattern / columns</div><div class="tb-title">Parallel evidence groups</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">Equal columns keep one rhythm and one focus.</div>
-<!-- Component: icon (.icon, .icon-frame) — one monochrome Material glyph on a chamfered dark backing at a column head, process step, or diagram node; the backing groups concept with label and gains a teal border and glow only to identify the selected member; JSON backing: {"type":"shape","shape":"snip2_diag_rect","fill":"#161B22","line":"#44D6C7","lineWidth":1}; may vary: concept, colour, and 74px step / 88px node / 112px column size; may not: appear without a 1–4 word label, mix families, or highlight a neutral member. -->
-<div class="el columns" style="left:120px;top:390px;width:1680px;height:410px"><div class="column"><div class="icon-frame"><svg class="icon"><use href="#material/analytics-fill"/></svg></div><div class="t-label muted">Context</div><div class="t-head">Visible evidence</div><div class="t-cap">One shared-scope fact.</div></div><div class="column current"><div class="icon-frame selected"><svg class="icon accent-icon"><use href="#material/target-fill"/></svg></div><div class="t-label accent">Focus</div><div class="t-head">Decision point</div><div class="t-cap">One highlighted contribution.</div></div><div class="column"><div class="icon-frame"><svg class="icon"><use href="#material/flag-fill"/></svg></div><div class="t-label muted">Consequence</div><div class="t-head">Bounded action</div><div class="t-cap">One stated implication.</div></div></div>
-<div class="el takeaway" style="left:120px;top:860px;width:1680px;height:110px">Use columns only for parallel logic.</div>
-</div>
-
-<!-- Pattern: process — 3–5 irreversible stages and a gate; regions: steps, connectors, takeaway; components: step ×4, connector ×3, icon ×4, selected, takeaway; keep one band, equal widths, and the final gate selected. -->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">08</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Pattern / process</div><div class="tb-title">Four-stage decision path</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">An unbroken band shows order; teal marks the gate.</div>
-<!-- Component: step (.shape-chevron) — verb-led stage in one 3–5-step band; vary count and label; keep equal widths and select only the gate. -->
-<div class="el step-band" style="left:120px;top:420px;width:1680px;height:120px"><div class="shape-chevron first"><div class="icon-frame compact"><svg class="icon"><use href="#material/filter_alt-fill"/></svg></div>1 · Frame</div><div class="shape-chevron"><div class="icon-frame compact"><svg class="icon"><use href="#material/task-fill"/></svg></div>2 · Build</div><div class="shape-chevron"><div class="icon-frame compact"><svg class="icon"><use href="#material/analytics-fill"/></svg></div>3 · Measure</div><div class="shape-chevron current"><div class="icon-frame compact selected"><svg class="icon"><use href="#material/flag-fill"/></svg></div>4 · Release</div></div>
-<!-- Component: connector (.shape-chevron) — nested 20px chevron edge with no gap; vary with step count; do not detach or branch. -->
-<div class="el t-cap" style="left:120px;top:585px;width:390px;height:140px">Define scope.</div>
-<div class="el t-cap" style="left:550px;top:585px;width:390px;height:140px">Build the change.</div>
-<div class="el t-cap" style="left:980px;top:585px;width:390px;height:140px">Test threshold.</div>
-<div class="el t-cap" style="left:1410px;top:585px;width:390px;height:140px">Release when it holds.</div>
-<div class="el takeaway" style="left:120px;top:830px;width:1680px;height:120px">Sequence must carry analytical meaning.</div>
-</div>
-
-<!-- Pattern: metric — 2–4 related outcomes; regions: metrics, takeaway; components: metric ×3, selected, takeaway; vary values; keep one period and scope, attached units, and no card grid. -->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">09</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Pattern / metric</div><div class="tb-title">Contextual outcome measures</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">Large values scan first; labels retain context.</div>
-<!-- Component: metric (.metric-band) — 2–4 contextual figures; vary count and units; keep one window, attached units, and one shared field. -->
-<div class="el metric-band" style="left:120px;top:390px;width:1680px;height:300px"><div class="metric-item"><div class="metric-value">−67%</div><div class="metric-label">Primary measure<br>versus baseline</div></div><div class="metric-item"><div class="metric-value">0</div><div class="metric-label">Related outcome<br>same period</div></div><div class="metric-item"><div class="metric-value">2.1d</div><div class="metric-label">Time measure<br>same scope</div></div></div>
-<div class="el takeaway" style="left:120px;top:800px;width:1680px;height:130px">Teal marks current evidence, not favourable direction.</div>
-</div>
-
-<!-- Pattern: table — exact values; regions: table, takeaway; components: table, selected, takeaway; vary 3–7 rows and 3–5 columns; keep sparse rules and one accent column. -->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">10</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Pattern / table</div><div class="tb-title">Exact period comparison</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">Rules align exact values without a box.</div>
-<!-- Component: table (.data-table) — native exact values with teal header and optional current column; vary bounded rows/columns; no vertical rules or outer border. -->
-<div class="el" style="left:120px;top:390px;width:1680px;height:420px"><table class="data-table"><thead><tr><th>Measure</th><th>Baseline</th><th>Current</th><th>Change</th></tr></thead><tbody><tr><td>Primary</td><td>120</td><td class="current">40</td><td>−80</td></tr><tr><td>Reliability</td><td>91%</td><td class="current">100%</td><td>+9 pts</td></tr><tr><td>Time</td><td>6.2 days</td><td class="current">2.1 days</td><td>−4.1 days</td></tr></tbody></table></div>
-<div class="el takeaway" style="left:120px;top:870px;width:1680px;height:90px">Right-align figures; show signs.</div>
-</div>
-
-<!-- Pattern: chart — one trend or ranking; regions: chart, tag, takeaway; components: chart, tag, takeaway; vary 4–8 periods; use a native chart, direct labels, one series, and no empty grid. -->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">11</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Pattern / chart</div><div class="tb-title">Directly labelled trend</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">One baseline, direct values, and a teal current mark remove decorative chart furniture.</div>
-<div class="el tag" style="left:1430px;top:370px;width:370px;height:42px">Index · base 100</div>
-<!-- Component: chart (.chart) — native form, neutral history, teal current mark, direct labels, shared baseline; vary form; no div bars or empty gridlines. -->
-<div class="el chart" style="left:220px;top:430px;width:1480px;height:410px"><svg viewBox="0 0 1480 450" width="1480" height="450" aria-label="Illustrative four-period column chart"><rect x="150" y="240" width="150" height="208" fill="#30363D"/><rect x="490" y="185" width="150" height="263" fill="#30363D"/><rect x="830" y="125" width="150" height="323" fill="#30363D"/><rect x="1170" y="55" width="150" height="393" fill="#11A497"/><text class="value" x="198" y="220">62</text><text class="value" x="538" y="165">88</text><text class="value" x="870" y="105">112</text><text class="value current" x="1210" y="38">148</text><text x="178" y="435">P1</text><text x="518" y="435">P2</text><text x="858" y="435">P3</text><text class="current" x="1190" y="435">Current</text></svg></div>
-<div class="el takeaway" style="left:120px;top:900px;width:1680px;height:75px">Label the claimed period; keep history neutral.</div>
-</div>
-
-<!-- Pattern: before-after — one matched transition; regions: prior, current, connector, takeaway; components: before-after ×2, selected, connector, takeaway; keep row order, units, scope, and only current accented. -->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">12</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Pattern / before and after</div><div class="tb-title">Matched state transition</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">Matched rows make the change credible.</div>
-<!-- Component: before-after (.split-head) — matched state headers over identically ordered measures; vary labels/values; preserve geometry, units, scope, and order. -->
-<div class="el split-head before" style="left:120px;top:380px;width:800px;height:80px">Before</div>
-<div class="el split-head after" style="left:1000px;top:380px;width:800px;height:80px">After</div>
-<div class="el t-metric muted" style="left:120px;top:525px;width:760px;height:100px">6.2 days</div>
-<div class="el t-metric accent" style="left:1000px;top:525px;width:760px;height:100px">2.1 days</div>
-<div class="el t-cap" style="left:120px;top:650px;width:760px;height:70px">Median turnaround</div>
-<div class="el t-cap" style="left:1000px;top:650px;width:760px;height:70px">Median turnaround</div>
-<div class="el t-head muted" style="left:120px;top:760px;width:760px;height:70px">31% over ten days</div>
-<div class="el t-head" style="left:1000px;top:760px;width:760px;height:70px">4% over ten days</div>
-<div class="el rule" style="left:960px;top:380px;width:1px;height:450px"></div>
-<div class="el takeaway" style="left:120px;top:895px;width:1680px;height:80px">Accent selects; comparison explains.</div>
-</div>
-
-<!-- Pattern: diagram — 3–5 proof conditions around one decision; regions: centre and peers; components: hub, icon ×5, connector, selected; keep equal peers, clear spokes, no arrows, and only the centre accented. -->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">13</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Pattern / diagram</div><div class="tb-title">Decision evidence map</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">Four proof conditions converge on one bounded decision.</div>
-<div class="el hub-link" style="left:500px;top:468px;width:170px;height:4px"></div>
-<div class="el hub-link" style="left:668px;top:468px;width:4px;height:124px"></div>
-<div class="el hub-link" style="left:670px;top:588px;width:80px;height:4px"></div>
-<div class="el hub-link" style="left:1170px;top:588px;width:80px;height:4px"></div>
-<div class="el hub-link" style="left:1248px;top:468px;width:4px;height:124px"></div>
-<div class="el hub-link" style="left:1250px;top:468px;width:170px;height:4px"></div>
-<div class="el hub-link" style="left:500px;top:838px;width:170px;height:4px"></div>
-<div class="el hub-link" style="left:668px;top:728px;width:4px;height:114px"></div>
-<div class="el hub-link" style="left:670px;top:728px;width:80px;height:4px"></div>
-<div class="el hub-link" style="left:1170px;top:728px;width:80px;height:4px"></div>
-<div class="el hub-link" style="left:1248px;top:728px;width:4px;height:114px"></div>
-<div class="el hub-link" style="left:1250px;top:838px;width:170px;height:4px"></div>
-<div class="el hub-node" style="left:120px;top:390px;width:380px;height:160px"><div class="icon-frame"><svg class="icon"><use href="#material/analytics-fill"/></svg></div><div class="node-copy"><div class="t-label muted">Evidence</div><div class="t-head">Measured proof</div></div></div>
-<div class="el hub-node" style="left:1420px;top:390px;width:380px;height:160px"><div class="icon-frame"><svg class="icon"><use href="#material/filter_alt-fill"/></svg></div><div class="node-copy"><div class="t-label muted">Scope</div><div class="t-head">Clear boundary</div></div></div>
-<div class="el hub-node" style="left:120px;top:760px;width:380px;height:160px"><div class="icon-frame"><svg class="icon"><use href="#material/person-fill"/></svg></div><div class="node-copy"><div class="t-label muted">Owner</div><div class="t-head">Named lead</div></div></div>
-<div class="el hub-node" style="left:1420px;top:760px;width:380px;height:160px"><div class="icon-frame"><svg class="icon"><use href="#material/flag-fill"/></svg></div><div class="node-copy"><div class="t-label muted">Gate</div><div class="t-head">Release threshold</div></div></div>
-<!-- Component: hub (.hub-center) — selected centre with 3–5 equal satellites; vary labels/count; keep centre fixed, peers neutral, and direction meaningful. -->
-<div class="el hub-center" style="left:750px;top:520px;width:420px;height:280px"><div class="icon-frame selected"><svg class="icon"><use href="#material/target-fill"/></svg></div><div class="t-label accent">Decision</div><div class="t-head">Release at the gate</div></div>
-</div>
-
-<!-- Pattern: swimlane — ownership across 3–5 phases and 2–4 lanes; keep the grid fixed and fill only the active phase.  regions: lanes, phases, takeaway; components: phase ×3, step, connector, selected, takeaway;-->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">14</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Pattern / swimlane</div><div class="tb-title">Ownership across phases</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">Rows hold roles, columns hold phases, and one filled phase exposes the hand-off.</div>
-<!-- Component: phase (.phase-head) — equal header over a role grid; vary 3–5 labels; keep widths equal and fill one active phase. -->
-<div class="el phase-head" style="left:400px;top:370px;width:440px;height:70px">Configure</div>
-<div class="el phase-head current" style="left:860px;top:370px;width:440px;height:70px">Migrate</div>
-<div class="el phase-head" style="left:1320px;top:370px;width:480px;height:70px">Switch</div>
-<div class="el phase-wash" style="left:860px;top:460px;width:440px;height:360px"></div>
-<div class="el lane-label" style="left:120px;top:480px;width:240px;height:120px">Project team</div>
-<div class="el lane-label" style="left:120px;top:650px;width:240px;height:120px">Process owner</div>
-<div class="el node current" style="left:900px;top:505px;width:360px;height:70px">Move records</div>
-<div class="el node" style="left:1380px;top:675px;width:360px;height:70px">Own queue</div>
-<div class="el rule" style="left:400px;top:625px;width:1400px;height:1px"></div>
-<div class="el takeaway" style="left:120px;top:885px;width:1680px;height:90px">Use the swimlane only when ownership crosses the phase grid.</div>
-</div>
-
-<!-- Pattern: text — 2–3 bounded paragraphs and takeaway; keep within density, no nested bullets or boxed close, and accent only the turning paragraph.  regions: body, takeaway; components: lead ×2, takeaway;-->
-<div class="slide">
-<div class="el topbar" style="left:0px;top:0px;width:1920px;height:240px"><div class="tb-num">15</div><div class="tb-rule"></div><div class="tb-copy"><div class="tb-sub">Pattern / paragraph bars</div><div class="tb-title">Bounded written argument</div></div></div>
-<div class="el lead" style="left:120px;top:262px;width:1680px;height:96px">Paragraph bars structure read-alone context.</div>
-<div class="el prose" style="left:120px;top:390px;width:1680px;height:170px">Establish evidence and its boundary.</div>
-<div class="el prose current" style="left:120px;top:620px;width:1680px;height:170px">Give the turning paragraph one accent rule: connect evidence to the decision.</div>
-<div class="el takeaway" style="left:120px;top:870px;width:1680px;height:100px">End with one plain, bounded implication.</div>
-</div>
-
-<!-- Part: Closing -->
-<!-- Frame: closing — one implication and at most two action conditions stay in the open field; the full-width rule groups the conditions and closes the argument without competing copy. -->
-<div class="slide">
-<div class="el t-label accent" style="left:120px;top:300px;width:700px;height:36px">The implication</div>
-<div class="el t-cover" style="left:120px;top:390px;width:1560px;height:300px">Structure the argument.<br>Let the presenter explain.</div>
-<div class="el rule" style="left:120px;top:690px;width:1680px;height:1px"></div>
-<div class="el t-body" style="left:120px;top:750px;width:780px;height:160px"><span class="bold">One claim.</span> State it below the title.</div>
-<div class="el t-body" style="left:1020px;top:750px;width:780px;height:160px"><span class="bold">One focus.</span> Mark it once in teal.</div>
-</div>
-
 </body>
 </html>
