@@ -13,6 +13,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Added
+
+- **The translate role says what a variant may change.** `workflows/translate.md` now
+  separates what a translation keeps — the claim, the order, what each drawing means — from
+  the geometry it may change, because Japanese sets wider and taller and on some slides
+  keeping the source's boxes and looking right are incompatible. It also names two things
+  about an imported deck: `lineSpacingPt` arrives per paragraph and overrides a percentage,
+  so headings equal in position and size still sit at different heights; and nothing adds the
+  space between Japanese and Latin, which the LibreOffice preview adds and PowerPoint does
+  not. Local mode and the AWS stack (SdpmRuntime).
+
 ### Removed
 
 - **Pull requests no longer get the "Blog label" check**, which failed until a maintainer added a `blog:*` label and blocked nothing.
