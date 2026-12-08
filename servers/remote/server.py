@@ -31,7 +31,7 @@ from pydantic import Field  # noqa: E402
 from boto_config import LONG_CALL, SHORT_API  # noqa: E402
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 
-from shared.authz import authorize  # noqa: E402
+from shared.authz import authorize, readable_deck_ids  # noqa: E402
 from shared import user_library  # noqa: E402
 from shared.session_owner import ProcessOwner, belongs_to, is_owner_prefixed, sub_from_jwt  # noqa: E402
 from storage.aws import AwsStorage  # noqa: E402
@@ -43,6 +43,7 @@ from tools import code_block as code_block_mod  # noqa: E402
 
 from sdpm import tools as contract  # noqa: E402
 from sdpm.tools import tool_errors  # noqa: E402
+from sdpm.tools import tool_results  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logger = logging.getLogger("sdpm.mcp")
@@ -61,6 +62,7 @@ mcp = MCPServer(
     instructions=_INSTRUCTIONS,
 )
 tool_errors.install(mcp)
+tool_results.install(mcp)
 
 # Transport settings live on the app (mcp 2.x), built in __main__. ``host="0.0.0.0"`` is the
 # address uvicorn binds inside the AgentCore Runtime container (unchanged from mcp 1.x); the
@@ -1167,13 +1169,16 @@ def _refresh_pptx_deck(
     from tools.generate import _prepare_workspace, pin_workspace_build_config
 
     user_id = _get_user_id()
-    epoch = int(time.time())  # snapshot time: the composer with the newest slides/ wins on defs
     phase: dict[str, float] = {}
     tmpdir: Path | None = None
     refresh = None
     in_background = False
     t = time.monotonic()
     try:
+        # After this call's own writes, before the snapshot: a build with a higher rev
+        # read them, so the highest epoch (previews, compose, defs) and the pptxRev
+        # compare-and-swap both pick the newest slides/.
+        epoch = _storage.next_build_rev(deck_id, user_id)
         tmpdir, slides, build_kwargs = _prepare_workspace(deck_id, user_id, _storage)
         pin_workspace_build_config(tmpdir, build_kwargs)
         prefix = compose_prefix(deck_id)
@@ -1195,7 +1200,8 @@ def _refresh_pptx_deck(
 
         t = time.monotonic()
         if plan["artifact"] and refresh.pptx_path is not None:
-            _refresh_pptx_artifact(deck_id, user_id, refresh.pptx_path, len(slides), result, refresh.notes_path)
+            _refresh_pptx_artifact(deck_id, user_id, refresh.pptx_path, len(slides), result, refresh.notes_path,
+                                   rev=epoch)
         phase["artifact_s3"] = time.monotonic() - t
 
         if refresh.render_slugs:
@@ -1243,19 +1249,23 @@ def _delete_quietly(key: str) -> None:
 
 
 def _refresh_pptx_artifact(deck_id: str, user_id: str, pptx_path: Path, slide_count: int, result: dict,
-                           notes_path: Path | None = None) -> None:
+                           notes_path: Path | None = None, *, rev: int) -> None:
     """Upload the rebuilt PPTX and point the deck record at it (same shape as
     generate_pptx): with deck.json ``speakerNotes`` ``"markdown"`` the build wrote the
     speaker notes to ``notes_path``, uploaded beside the PPTX (same build id) as
-    ``notesS3Key``; without it ``notesS3Key`` is cleared. A failure leaves the
-    download artifact STALE, so it goes into ``result["pptx_error"]``, not only the log."""
+    ``notesS3Key``; without it ``notesS3Key`` is cleared. The record moves only
+    while ``rev`` is above its ``pptxRev``: a build of an older snapshot that finishes
+    later deletes its own upload instead. A failure leaves the download artifact
+    STALE, so it goes into ``result["pptx_error"]``, not only the log."""
     import uuid
     from datetime import datetime, timezone
 
     from shared.artifact_keys import no_notes_pptx_key
+    from storage import StaleBuildError
 
     key = None
     notes_key = None
+    recording = False
     try:
         build_id = uuid.uuid4()
         key = f"pptx/{deck_id}/{build_id}.pptx"
@@ -1271,6 +1281,7 @@ def _refresh_pptx_artifact(deck_id: str, user_id: str, pptx_path: Path, slide_co
                 data=notes_path.read_bytes(),
                 content_type="text/markdown; charset=utf-8",
             )
+        recording = True
         old = _storage.update_deck(
             deck_id=deck_id,
             user_id=user_id,
@@ -1280,6 +1291,8 @@ def _refresh_pptx_artifact(deck_id: str, user_id: str, pptx_path: Path, slide_co
                 "updatedAt": datetime.now(timezone.utc).isoformat(),
                 "slideCount": slide_count,
             },
+            rev_attr="pptxRev",
+            rev=rev,
         )
         # The record points at the new artifacts: delete the superseded ones so the
         # auto-refresh does not pile up orphans (best effort; lifecycle rules are the backstop).
@@ -1291,15 +1304,22 @@ def _refresh_pptx_artifact(deck_id: str, user_id: str, pptx_path: Path, slide_co
         ):
             if old_key and old_key != new_key:
                 _delete_quietly(old_key)
-    except Exception as e:
-        logger.warning("PPTX artifact refresh failed: %s", e)
-        result["pptx_error"] = (
-            f"PPTX artifact refresh failed — the downloadable PPTX is stale. Run generate_pptx to refresh it. ({e})"
-        )
-        # The record update may have failed after the uploads: delete the orphans
+    except StaleBuildError:
+        # A build of a newer snapshot is already recorded: this one is not referenced.
         for orphan in (key, notes_key):
             if orphan:
                 _delete_quietly(orphan)
+    except Exception as e:
+        logger.warning("PPTX artifact refresh failed: %s", e)
+        result["pptx_error"] = (
+            f"PPTX artifact refresh failed — the downloadable PPTX may be stale. Run generate_pptx to refresh it. ({e})"
+        )
+        # An upload failed: delete the orphans. A failed update_deck may still have been
+        # applied (the response lost), so its uploads stay; lifecycle rules are the backstop.
+        if not recording:
+            for orphan in (key, notes_key):
+                if orphan:
+                    _delete_quietly(orphan)
 
 
 def _finish_compose_and_previews(deck_id, refresh, tmpdir: Path, epoch: int, old_keys: list[str],
@@ -1600,14 +1620,17 @@ if _kb_configured:
         kb = _get_kb_sync()
         if kb is None:
             return json.dumps({"error": "Knowledge base is not available"})
+        user_id = _get_user_id()
         results = kb.search(
             query=query,
-            user_id=_get_user_id(),
+            user_id=user_id,
             scope=scope,
             deck_name=deck_name,
             layout=layout,
             days=days,
         )
+        readable = readable_deck_ids(user_id, (r["deckId"] for r in results), _storage.table)
+        results = [r for r in results if r["deckId"] in readable]
         return json.dumps({"results": results}, ensure_ascii=False)
 
 

@@ -13,26 +13,47 @@ from abc import ABC, abstractmethod
 from typing import Any, Optional  # noqa: F401 — Any used by subclasses
 
 
+class StaleBuildError(Exception):
+    """``update_deck(rev=…)`` lost: the record already names a build with a higher
+    rev (or the deck is gone). The caller's artifacts are not referenced."""
+
+
 class Storage(ABC):
     """Abstract storage backend for spec-driven-presentation-maker."""
 
     # --- Deck META ---
 
     @abstractmethod
-    def put_deck(self, deck_id: str, user_id: str, meta: dict) -> None:
-        """Store deck metadata."""
+    def put_deck(self, deck_id: str, user_id: str, meta: dict) -> bool:
+        """Create the deck's metadata record; False (nothing written) when it already exists."""
 
     @abstractmethod
     def get_deck(self, deck_id: str, user_id: str) -> Optional[dict]:
         """Get deck metadata. Returns None if not found."""
 
     @abstractmethod
-    def update_deck(self, deck_id: str, user_id: str, updates: dict) -> dict:
+    def update_deck(
+        self, deck_id: str, user_id: str, updates: dict, *, rev_attr: str = "", rev: int = 0,
+    ) -> dict:
         """Partial update of deck metadata.
+
+        With ``rev_attr``, the update is a compare-and-swap on that attribute: it
+        applies (and sets ``rev_attr`` to ``rev``) only while the recorded value is
+        below ``rev``. A recorded value equal to ``rev`` means this same update already
+        went through (a retried request) and counts as success. Anything else raises
+        StaleBuildError.
 
         Returns:
             Previous values of the updated attributes (may be empty).
         """
+
+    @abstractmethod
+    def next_build_rev(self, deck_id: str, user_id: str) -> int:
+        """A new build revision of the deck, higher than every earlier one.
+
+        Take it after the call's own writes and before reading the workspace: a
+        build with a higher rev then always sees them. Artifact epochs and the
+        ``rev`` of ``update_deck`` use it."""
 
     # --- Presentation JSON (S3) ---
 
@@ -148,12 +169,16 @@ class Storage(ABC):
         """
 
     @abstractmethod
-    def put_deck_json(self, deck_id: str, data: dict) -> None:
+    def put_deck_json(self, deck_id: str, data: dict, if_absent: bool = False) -> bool:
         """Write deck.json to S3.
 
         Args:
             deck_id: Deck identifier.
             data: Deck metadata dict.
+            if_absent: Write only when the deck has no deck.json yet.
+
+        Returns:
+            False when ``if_absent`` is set and deck.json already exists (nothing written).
         """
 
     @abstractmethod

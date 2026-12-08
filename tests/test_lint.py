@@ -399,6 +399,23 @@ class TestLintCommon:
         ]}])
         assert any(d["rule"] == "invalid-verticalAlign" for d in diags)
 
+    # textWarp
+    def test_invalid_textWarp_preset(self):
+        """A name outside ``ST_TextShapeType`` makes PowerPoint offer to repair
+        the file, so it is worth catching before the deck is built."""
+        diags = lint([{"elements": [
+            {"type": "textbox", "x": 0, "y": 0, "width": 400, "height": 200,
+             "textWarp": {"preset": "arch"}}
+        ]}])
+        assert any(d["rule"] == "invalid-textWarp" for d in diags)
+
+    def test_a_real_warp_preset_is_not_flagged(self):
+        diags = lint([{"elements": [
+            {"type": "textbox", "x": 0, "y": 0, "width": 400, "height": 200,
+             "textWarp": {"preset": "textArchUp", "adjustments": [0.5]}}
+        ]}])
+        assert not any(d["rule"] == "invalid-textWarp" for d in diags)
+
     # out-of-bounds
     def test_out_of_bounds_x(self):
         diags = lint([{"elements": [
@@ -446,15 +463,3 @@ class TestLintCommon:
     def test_empty(self):
         assert lint([]) == []
         assert lint({"slides": []}) == []
-
-
-def test_region_comment_without_coordinates_warns() -> None:
-    from sdpm.engine.schema.lint import lint
-
-    slides = [{"elements": [
-        {"_comment": "region: body"},
-        {"_comment": "region: aside", "x": 1500, "y": 940, "w": 324, "h": 90},
-        {"_comment": "--- section ---"},
-    ]}]
-    rules = [d["rule"] for d in lint(slides)]
-    assert rules.count("region-missing-coords") == 1

@@ -23,6 +23,12 @@ SLUG = r"[a-z0-9][a-z0-9_-]*"
 OUTLINE_SLUG_RE = re.compile(OUTLINE_SLUG)
 SLUG_RE = re.compile(SLUG)
 
+# Names the deck's own files take in the slide key namespace: the live-preview defs
+# (``decks/{deck}/compose/defs_{epoch}.json``) and the deck thumbnail
+# (``previews/{deck}/thumbnail_{epoch}.webp``). A slide with one of these slugs would
+# write the same key, so the outline lint rejects them.
+RESERVED_SLUGS = frozenset({"defs", "thumbnail"})
+
 # A slide line as the build reads it (raw line, ``match``): a valid slug, message optional.
 OUTLINE_ENTRY_RE = re.compile(rf"^-\s*\[({OUTLINE_SLUG})\]")
 # A slide line as the lint and check_specs read it (stripped line): any bracketed

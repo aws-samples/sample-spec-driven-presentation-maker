@@ -1,5 +1,5 @@
 ---
-description: "Slide HTML format — slides/<slug>.html sections, data-ph / data-region, tokens, deck.css, notes, images, chrome; slide scripts are in slide-html-scripts"
+description: "Slide HTML format — slides/<slug>.html sections, data-ph, tokens, deck.css, notes, images, chrome; slide scripts are in slide-html-scripts"
 tags: [composer-html]
 ---
 
@@ -13,7 +13,7 @@ the findings as warnings, each naming its fix.
 ```
 <deck>/
 ├─ deck.json            template, defaultBackground, outputFormat "html"
-├─ deck.css             shared component classes (written by the layout pass)
+├─ deck.css             shared component classes (written by the recurring elements pass)
 ├─ specs/               brief.md, art-direction.html, outline.md
 ├─ slides/<slug>.html   one <section> per file
 └─ output.html          generated — open it in a browser
@@ -44,10 +44,8 @@ the template. Slide order comes from `specs/outline.md`; the assembler sets `dat
 ```html
 <section data-layout="Title Only" data-libs="d3">
   <h1 data-ph="title">Claim headline</h1>
-  <div data-region="body" style="left:96px;top:210px;width:1728px;height:640px">
-    <p class="lead" style="font-size:calc(var(--fs-body) * var(--sdpm-pt-scale))">…</p>
-    <svg class="figure" width="1728" height="520"></svg>
-  </div>
+  <p class="lead" style="position:absolute;left:96px;top:210px;width:1728px;font-size:calc(var(--fs-body) * var(--sdpm-pt-scale))">…</p>
+  <svg class="figure" style="position:absolute;left:96px;top:330px" width="1728" height="520"></svg>
   <style>.lead { color: var(--color-text); }</style>
   <script>
     var accent = getComputedStyle(section).getPropertyValue('--sdpm-theme-accent1').trim();
@@ -62,10 +60,9 @@ the template. Slide order comes from `specs/outline.md`; the assembler sets `dat
 ## Canvas
 
 The section is the template's slide size in px (`template_html.slideSize.width` × `height`,
-1920 × 1080 for a 16:9 template). `data-ph` elements are positioned by the template and
-`data-region` boxes are absolute; give any other positioned element `position:absolute`
-yourself. Flex and grid work inside. The template ground and decorations are the section
-background.
+1920 × 1080 for a 16:9 template). `data-ph` elements are positioned by the template; give any
+other positioned element `position:absolute` yourself. Flex and grid work inside. The template
+ground and decorations are the section background.
 
 ## `template_html`
 
@@ -94,12 +91,6 @@ rule or a `deck.css` class. For its paragraphs and list items, use a slide `<sty
 names the placeholder, `[data-ph="body"] li { … }`, which outranks the template's own rules.
 A placeholder left out draws nothing.
 
-## Regions — `data-region`
-
-`data-region="<name>"` marks a content area the layout pass decided: a box with absolute px
-(`left`, `top`, `width`, `height` in its `style`) and a short identifier as its name. Content
-composers fill it and keep its coordinates.
-
 ## Styles
 
 - **Slide `<style>`** — any number inside the section, nested under that slide automatically
@@ -116,9 +107,9 @@ composers fill it and keep its coordinates.
 
 ## `deck.css`
 
-`<deck>/deck.css` holds what the whole deck shares: the component classes of the style's
-`Component:` and `Pattern:` parts (card, takeaway, table, step…), sized with `--fs-*` tokens
-and coloured from `:root` tokens. The layout pass writes it; content composers use its classes
+`<deck>/deck.css` holds what the whole deck shares: the classes the deck repeats (card,
+takeaway, table, step…), drawn as the style's rules and frames say and as its slides show,
+sized with `--fs-*` tokens and coloured from `:root` tokens. The recurring elements pass writes it; content composers use its classes
 and put one-slide rules in the slide's `<style>`. It is embedded once, unscoped, after the
 style and template CSS and before the slide styles, so a change re-renders every slide.
 

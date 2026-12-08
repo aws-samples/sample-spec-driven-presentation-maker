@@ -135,6 +135,5 @@ def compose_files(epoch: int = 100) -> dict[str, bytes]:
     for number, slug in enumerate(SLUGS, start=1):
         payload = split_slide_components(tree, number)
         mark_changed(payload["components"], None)
-        payload["regions"] = []
         files[f"{slug}_{epoch}.json"] = json.dumps(payload, ensure_ascii=False).encode()
     return files
