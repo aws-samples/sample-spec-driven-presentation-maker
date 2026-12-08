@@ -13,6 +13,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Added
+
+- **The translate role says what a variant may change.** `workflows/translate.md` now
+  separates what a translation keeps — the claim, the order, what each drawing means — from
+  the geometry it may change, because Japanese sets wider and taller and on some slides
+  keeping the source's boxes and looking right are incompatible. It also names two things
+  about an imported deck: `lineSpacingPt` arrives per paragraph and overrides a percentage,
+  so headings equal in position and size still sit at different heights; and nothing adds the
+  space between Japanese and Latin, which the LibreOffice preview adds and PowerPoint does
+  not. Local mode and the AWS stack (SdpmRuntime).
+
 ### Removed
 
 - **Pull requests no longer get the "Blog label" check**, which failed until a maintainer added a `blog:*` label and blocked nothing.
@@ -102,26 +113,6 @@ the MCP entry tools break scripts that read their results directly.
   look like carries no caption qualifying it as a sketch; when it changes a count or a placement
   from the real thing, one short note says what was changed. HTML decks draw with SVG and take
   no guide.
-- **Illustrations drawn from shapes in PPTX decks.** The orchestrator now knows shapes can
-  draw a picture of any thing, place or scene, and gives a slide an illustration as its
-  `visual` by naming the subject, the parts to label and how it is seen, not the arrangement
-  inside it. The new `illustration` guide (slide-JSON
-  composer) covers what shapes can draw and how a script builds the picture; the layout pass
-  gives such a slide one undivided region whose `_comment` carries the way of drawing the deck
-  shares. HTML decks draw with SVG and take no guide.
-- **Layout regions name themselves with a `region` key**
-  (`{"region": "body", "_comment": "…", "x", "y", "w", "h"}`), leaving `_comment` free for the
-  layout pass's note on what goes there. The Web UI label is the `region` value. Slides written
-  with the older `{"_comment": "region: body", …}` form still work.
-- **The translate role says what a variant may change.** `workflows/translate.md` now
-  separates what a translation keeps — the claim, the order, what each drawing means — from
-  the geometry it may change, because Japanese sets wider and taller and on some slides
-  keeping the source's boxes and looking right are incompatible. It also names two things
-  about an imported deck: `lineSpacingPt` arrives per paragraph and overrides a percentage,
-  so headings equal in position and size still sit at different heights; and nothing adds the
-  space between Japanese and Latin, which the LibreOffice preview adds and PowerPoint does
-  not. Local mode and the AWS stack (SdpmRuntime).
-
 - **Speaker notes in the deck detail** (#20, first step). Each slide entry of `GET /decks/{id}`
   (AWS stack) and `GET /api/decks/{id}` (Local Web UI) of a PPTX deck carries the slide's `notes` text as
   written in `slides/<slug>.json`; the key is left out for a slide without notes. On the AWS
