@@ -42,6 +42,15 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `c:trendline`, `c:errBars`, `c:cat`, `c:val`, `c:shape` or `c:extLst`, and after any point
   python-pptx already wrote, so a chart with both `pointColors` and `_pointXml` keeps both.
   Local mode and the AWS stack (SdpmRuntime).
+- **`lint` reports a styled-text tag broken by a brace.** A styled-text tag ends at the first
+  `}}`, so a `}` in the styled text has to be written `\}`, which the spec guide never said.
+  Without it the tag closes at that brace: with nothing after it the brace alone loses the
+  style, and with text after it the tag does not match and `{{font=Consolas:` goes onto the
+  slide exactly as written. Both are silent at build time, and both come up for the same
+  reason — a JSON snippet set in a code font, where every brace is a `}`. `lint` now reports
+  it as `unescaped-brace-in-styled-text`, and the guide documents the escape. The parser is
+  unchanged, so no existing deck renders differently. Local mode and the AWS stack
+  (SdpmRuntime).
 - **Lint stops calling a lowercase OOXML preset an unknown shape** (#713). The builder
   writes a `shape` name it has no mapping for straight into the geometry, so any preset
   draws, and lint let a camelCase one through on that basis (`round2SameRect`). A preset
