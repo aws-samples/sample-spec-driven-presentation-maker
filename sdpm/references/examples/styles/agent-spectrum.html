@@ -21,7 +21,7 @@
   --font-mono: Menlo, Consolas, "Courier New", monospace; /* section labels, step numbers, tags, code */
   --fs-cover-title: 60pt; /* cover and closing title, two lines maximum */
   --fs-slide-title: 40pt; /* content claim, two lines maximum */
-  --fs-metric: 72pt; /* one decisive figure */
+  --fs-metric: 72pt; /* decisive figure */
   --fs-heading: 24pt; /* card, step and column heading, one line */
   --fs-lead: 22pt; /* cover line and takeaway */
   --fs-body: 18pt; /* supporting copy, two lines per block */
@@ -46,96 +46,92 @@
 body { margin: 0; padding: 40px; background: #05060A; font-family: var(--font-family); zoom: 0.7; color: var(--color-text); }
 .slide { position: relative; width: 1920px; height: 1080px; margin: 0 auto 40px; overflow: hidden; background: var(--color-bg); }
 .el { position: absolute; }
-.cover-title { font-size: calc(var(--fs-cover-title) * 1.5); line-height: 1.2; font-weight: 700; letter-spacing: -1pt; }
-.slide-title { font-size: calc(var(--fs-slide-title) * 1.5); line-height: 1.2; font-weight: 700; }
-.heading { font-size: calc(var(--fs-heading) * 1.5); line-height: 1.2; font-weight: 700; }
-.lead { font-size: calc(var(--fs-lead) * 1.5); line-height: 1.3; }
-.label { font-family: var(--font-mono); font-size: calc(var(--fs-label) * 1.5); line-height: 1.2; letter-spacing: 1pt; text-transform: uppercase; color: var(--color-muted); }
-.muted { color: var(--color-muted); }
-.c1 { color: var(--accent); }
-.c2 { color: var(--accent-2); }
-.c3 { color: var(--accent-3); }
-.f1 { background: var(--accent); }
-.f2 { background: var(--accent-2); }
-.f3 { background: var(--accent-3); }
-.f4 { background: var(--accent-4); }
-.f5 { background: var(--accent-5); }
-.d1 { border-color: var(--accent) !important; }
-.d2 { border-color: var(--accent-2) !important; }
-.d3 { border-color: var(--accent-3) !important; }
-.d4 { border-color: var(--accent-4) !important; }
-.d5 { border-color: var(--accent-5) !important; }
-.panel { background: var(--color-surface); border: var(--border-thin) solid var(--color-border); border-radius: var(--radius); }
-.card { background: var(--color-surface); border: var(--border-thin) solid var(--color-border); border-radius: var(--radius); }
-.edge { border-radius: 3px; }
-.region { border: 3px dashed var(--accent); border-radius: 6px; }
-.tag { font-family: var(--font-mono); font-size: calc(var(--fs-label) * 1.5); line-height: 1; padding: 7px 12px; border-radius: 6px; color: var(--color-on-accent); font-weight: 700; }
-.ghost { background: var(--color-border); border-radius: 4px; }
-.arrow { border-top: 3px solid var(--color-muted); }
-.arrow::after { content: ""; position: absolute; right: -2px; top: -10px; border-left: 16px solid var(--color-muted); border-top: 8px solid transparent; border-bottom: 8px solid transparent; }
-.icon { width: 100%; height: 100%; fill: var(--color-text); }
-.icon.i1 { fill: var(--accent); }
-.icon.i2 { fill: var(--accent-2); }
-.icon.i3 { fill: var(--accent-3); }
+.tl-lab{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted)}
+.tl-desc{font-size:calc(var(--fs-caption) * 1.5);line-height:1.35;color:var(--color-muted)}
+.tl-name{font-size:calc(var(--fs-cover-title) * 1.5);line-height:1.05;font-weight:700;}
+.tl-stack{display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.tl-sw0{background:var(--color-bg)}
+.tl-sw1{background:var(--color-surface)}
+.tl-sw2{background:var(--color-border)}
+.tl-sw3{background:var(--color-text)}
+.tl-sw4{background:var(--color-muted)}
+.tl-sw5{background:var(--color-mark)}
+.tl-sw6{background:var(--accent)}
+.tl-sw7{background:var(--accent-2)}
+.tl-sw8{background:var(--accent-3)}
+.tl-sw9{background:var(--accent-4)}
+.tl-sw10{background:var(--accent-5)}
+.tl-sw{box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
+.tl-swl{white-space:nowrap;overflow:hidden;font-size:calc(var(--fs-label) * .85) !important}
+.tl-t0{font-size:calc(var(--fs-slide-title) * 1.5);line-height:1.2;font-weight:700}
+.tl-t1{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-t2{font-size:calc(var(--fs-body) * 1.5);line-height:1.2;}
+.tl-t3{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;font-family:var(--font-mono);color:var(--color-muted)}
+.tl-b{background:var(--color-mark);border-radius:4px}
+.tl-ba{background:var(--accent-4);border-radius:4px}
+.tl-base{background:var(--color-border)}
+.tl-p{background:var(--color-surface);border:2px solid var(--color-border);border-top:6px solid var(--accent-2);border-radius:12px;padding:24px 28px;display:flex;flex-direction:column;gap:8px}
+.tl-s{background:var(--color-surface);border:3px solid var(--accent-3);border-top:6px solid var(--accent-3);border-radius:12px;padding:24px 28px;display:flex;flex-direction:column;gap:8px;color:inherit}
+.tl-s .tl-lab{color:var(--color-muted)}
+.tl-ph{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-pb{font-size:calc(var(--fs-body) * 1.5);line-height:1.3}
+.tl-i{width:96px;height:96px;fill:var(--color-text)}
+.tl-ia{width:96px;height:96px;fill:var(--accent)}
+.tl-s1{background:var(--accent)}
+.tl-s2{background:var(--accent-2)}
+.tl-s3{background:var(--accent-3)}
+.tl-s4{background:var(--accent-4)}
+.tl-s5{background:var(--accent-5)}
 </style>
 </head>
 <body>
-<!-- Frame: cover — the five-segment stripe and the mono label of the content frame, a two-line cover title at (96,300) 860×300 with one lead line at y 640, and at the right a 824×464 surface panel at (1000,260) whose regions are outlined in the five builder colours in order, each with its mono tag straddling its top edge. -->
+<!-- Frame: cover — the five-segment stripe and the mono label of the content frame, the two-line cover title with one lead line, and a surface panel whose regions are outlined in the five builder colours in order, each with its mono tag straddling its top edge. -->
 <!-- Frame: content — a stripe of five 40×6 segments at x 96, y 64 (8px gaps) in builder order; a mono section label at x 352, y 46 (42px box, centred on the stripe); a title box at x 96, y 104, 1500×192 (two 40pt lines reserved); content from y 340 to 980. The stripe is the only decoration repeated on every slide. -->
-<!-- Frame: divider — the stripe enlarged to five 120×12 segments and a cover-size title, no body; only in decks of ten slides or more. -->
-<!-- Frame: closing — the stripe at full width (five equal segments across 96–1824), a cover-size line, and one action below in the code panel or as a lead line. -->
-<!-- Rules — A flat near-black ground with light type at contrast ≥ 7:1, made to be watched small in a recording; no gradient, glow or shadow anywhere. Panels and cards are flat surfaces with a 2px border, 12px radius and a 6px top edge in the builder colour of their position; the emphasised member gains a full 3px border in its builder colour, never a fill or a larger size. The five builder colours --accent to --accent-5 only tell parts apart and are spent in that fixed order, never a sixth colour and never on body text; figures and the one highlighted chart bar take amber (--accent-4), neutral bars --color-mark, connectors are 3px muted lines with a triangle head from edge to edge, and a before state is muted while after takes blue. Titles are 3–9-word assertions in sentence case, at most two lines, no full stop; section labels, step numbers, tags and code are mono; a slide holds at most 40 words and one drawn figure, and the takeaway is one lead line beside a 6px blue bar. Icons are Material outline glyphs, 72px at card heads and 96px in diagram nodes, filled in the builder colour of the part they head (text colour when the slide has a single part), never on a filled disc. -->
+<!-- Frame: divider — the stripe enlarged to five 120×12 segments and a cover-size title, no body. -->
+<!-- Frame: closing — the stripe at full width (five equal segments across 96–1824), a cover-size line, and the action that follows. -->
+<!-- Rules — Slides are watched small, in recordings and stills: each one reads at thumbnail size, in few words and large type. A flat near-black ground with light type at contrast ≥ 7:1, made to be watched small in a recording; no gradient, glow or shadow anywhere. Panels and cards are flat surfaces with a 2px border, 12px radius and a 6px top edge in the builder colour of their position; the emphasised member gains a full 3px border in its builder colour, never a fill or a larger size. The five builder colours --accent to --accent-5 only tell parts apart and are spent in that fixed order, never a sixth colour and never on body text; figures and the highlighted chart bar take amber (--accent-4), neutral bars --color-mark, connectors are 3px muted lines with a triangle head from edge to edge, and a before state is muted while after takes blue. Titles are 3–9-word assertions in sentence case, at most two lines, no full stop; section labels, step numbers, tags and code are mono, and a takeaway is a lead line beside a 6px blue bar. Icons are Material outline glyphs, 72–96px, filled in the builder colour of the part they head (text colour when the slide has a single part), never on a filled disc. -->
 <div class="slide">
-<div class="el edge f1" style="left:96px; top:64px; width:40px; height:6px"></div>
-<div class="el edge f2" style="left:144px; top:64px; width:40px; height:6px"></div>
-<div class="el edge f3" style="left:192px; top:64px; width:40px; height:6px"></div>
-<div class="el edge f4" style="left:240px; top:64px; width:40px; height:6px"></div>
-<div class="el edge f5" style="left:288px; top:64px; width:40px; height:6px"></div>
-<div class="el label" style="left:352px; top:46px; width:1200px; height:42px">Style · dark studio</div>
-<div class="el cover-title" style="left:96px; top:300px; width:860px; height:300px">Agent<br>spectrum</div>
-<div class="el lead muted" style="left:96px; top:640px; width:820px; height:120px">Five builder colours on one flat dark ground.</div>
-<div class="el panel" style="left:1000px; top:260px; width:824px; height:464px"></div>
-<div class="el region d1" style="left:1040px; top:300px; width:744px; height:76px"></div>
-<div class="el tag f1" style="left:1040px; top:277px; width:128px; height:46px">title</div>
-<div class="el ghost" style="left:1064px; top:334px; width:420px; height:26px"></div>
-<div class="el region d2" style="left:1040px; top:404px; width:232px; height:200px"></div>
-<div class="el tag f2" style="left:1040px; top:381px; width:148px; height:46px">step-1</div>
-<div class="el region d3" style="left:1296px; top:404px; width:232px; height:200px"></div>
-<div class="el tag f3" style="left:1296px; top:381px; width:148px; height:46px">step-2</div>
-<div class="el region d4" style="left:1552px; top:404px; width:232px; height:200px"></div>
-<div class="el tag f4" style="left:1552px; top:381px; width:148px; height:46px">step-3</div>
-<div class="el ghost" style="left:1064px; top:446px; width:72px; height:72px"></div>
-<div class="el ghost" style="left:1064px; top:540px; width:180px; height:20px"></div>
-<div class="el region d5" style="left:1040px; top:628px; width:744px; height:64px"></div>
-<div class="el tag f5" style="left:1040px; top:605px; width:184px; height:46px">takeaway</div>
-</div>
-<div class="slide">
-<div class="el edge f1" style="left:96px; top:64px; width:40px; height:6px"></div>
-<div class="el edge f2" style="left:144px; top:64px; width:40px; height:6px"></div>
-<div class="el edge f3" style="left:192px; top:64px; width:40px; height:6px"></div>
-<div class="el edge f4" style="left:240px; top:64px; width:40px; height:6px"></div>
-<div class="el edge f5" style="left:288px; top:64px; width:40px; height:6px"></div>
-<div class="el label" style="left:352px; top:46px; width:1200px; height:42px">Build · process</div>
-<div class="el slide-title" style="left:96px; top:104px; width:1500px; height:192px">Steps run left to right</div>
-<div class="el card" style="left:96px; top:360px; width:504px; height:400px"></div>
-<div class="el edge f1" style="left:96px; top:360px; width:504px; height:6px"></div>
-<div class="el label c1" style="left:136px; top:400px; width:200px; height:40px">01</div>
-<div class="el" style="left:136px; top:456px; width:72px; height:72px"><svg class="icon i1"><use href="#material/description"/></svg></div>
-<div class="el heading" style="left:136px; top:560px; width:424px; height:58px">Frame</div>
-<div class="el arrow" style="left:616px; top:560px; width:96px; height:4px"></div>
-<div class="el card" style="left:728px; top:360px; width:504px; height:400px"></div>
-<div class="el edge f2" style="left:728px; top:360px; width:504px; height:6px"></div>
-<div class="el label c2" style="left:768px; top:400px; width:200px; height:40px">02</div>
-<div class="el" style="left:768px; top:456px; width:72px; height:72px"><svg class="icon i2"><use href="#material/palette"/></svg></div>
-<div class="el heading" style="left:768px; top:560px; width:424px; height:58px">Shape</div>
-<div class="el arrow" style="left:1248px; top:560px; width:96px; height:4px"></div>
-<div class="el card" style="left:1360px; top:360px; width:464px; height:400px"></div>
-<div class="el edge f3" style="left:1360px; top:360px; width:464px; height:6px"></div>
-<div class="el label c3" style="left:1400px; top:400px; width:200px; height:40px">03</div>
-<div class="el" style="left:1400px; top:456px; width:72px; height:72px"><svg class="icon i3"><use href="#material/format_list_numbered"/></svg></div>
-<div class="el heading" style="left:1400px; top:560px; width:384px; height:58px">Order</div>
-<div class="el edge f1" style="left:96px; top:840px; width:6px; height:56px"></div>
-<div class="el lead" style="left:128px; top:832px; width:1600px; height:72px">The takeaway closes the flow.</div>
+<div class="el tl-stack" style="left:120px;top:96px;width:980px;height:300px;"><div class="tl-name">Agent Spectrum</div><div class="tl-desc">Light type on near-black, five builder colours in order.</div></div>
+<div class="el tl-sw tl-sw0" style="left:1180px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:192px;width:100px;height:28px;">bg</div>
+<div class="el tl-sw tl-sw1" style="left:1284px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:192px;width:100px;height:28px;">surface</div>
+<div class="el tl-sw tl-sw2" style="left:1388px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:192px;width:100px;height:28px;">border</div>
+<div class="el tl-sw tl-sw3" style="left:1492px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1492px;top:192px;width:100px;height:28px;">text</div>
+<div class="el tl-sw tl-sw4" style="left:1596px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1596px;top:192px;width:100px;height:28px;">muted</div>
+<div class="el tl-sw tl-sw5" style="left:1700px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1700px;top:192px;width:100px;height:28px;">mark</div>
+<div class="el tl-sw tl-sw6" style="left:1180px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:320px;width:100px;height:28px;">accent</div>
+<div class="el tl-sw tl-sw7" style="left:1284px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:320px;width:100px;height:28px;">accent-2</div>
+<div class="el tl-sw tl-sw8" style="left:1388px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:320px;width:100px;height:28px;">accent-3</div>
+<div class="el tl-sw tl-sw9" style="left:1492px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1492px;top:320px;width:100px;height:28px;">accent-4</div>
+<div class="el tl-sw tl-sw10" style="left:1596px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1596px;top:320px;width:100px;height:28px;">accent-5</div>
+<div class="el tl-stack" style="left:120px;top:420px;width:980px;height:350px;"><div class="tl-t0">Titles assert a claim</div><div class="tl-t1">Card heading</div><div class="tl-t2">Body copy on the dark ground.</div><div class="tl-t3">MONO SECTION LABEL</div></div>
+<div class="el tl-b" style="left:1180px;top:600px;width:96px;height:120px;"></div>
+<div class="el tl-b" style="left:1308px;top:550px;width:96px;height:170px;"></div>
+<div class="el tl-ba" style="left:1436px;top:470px;width:96px;height:250px;"></div>
+<div class="el tl-b" style="left:1564px;top:580px;width:96px;height:140px;"></div>
+<div class="el tl-b" style="left:1692px;top:620px;width:96px;height:100px;"></div>
+<div class="el tl-base" style="left:1180px;top:720px;width:608px;height:2px;"></div>
+<div class="el tl-lab" style="left:1180px;top:440px;width:620px;height:30px;">Neutral context, one marked value</div>
+<div class="el tl-p" style="left:120px;top:790px;width:520px;height:220px;"><div class="tl-lab">Part</div><div class="tl-ph">Plain part</div><div class="tl-pb">Surface, edge, corner.</div></div>
+<div class="el tl-s" style="left:670px;top:790px;width:520px;height:220px;"><div class="tl-lab">Selected</div><div class="tl-ph">Selected part</div><div class="tl-pb">How it is marked.</div></div>
+<div class="el " style="left:1240px;top:820px;width:96px;height:96px;"><svg class="tl-i"><use href="#material/polyline"/></svg></div>
+<div class="el " style="left:1370px;top:820px;width:96px;height:96px;"><svg class="tl-ia"><use href="#material/polyline"/></svg></div>
+<div class="el tl-lab" style="left:1240px;top:936px;width:560px;height:30px;">Icons: ink, and the marked one</div>
+<div class="el tl-s1" style="left:120px;top:60px;width:40px;height:6px;"></div>
+<div class="el tl-s2" style="left:168px;top:60px;width:40px;height:6px;"></div>
+<div class="el tl-s3" style="left:216px;top:60px;width:40px;height:6px;"></div>
+<div class="el tl-s4" style="left:264px;top:60px;width:40px;height:6px;"></div>
+<div class="el tl-s5" style="left:312px;top:60px;width:40px;height:6px;"></div>
 </div>
 </body>
 </html>
