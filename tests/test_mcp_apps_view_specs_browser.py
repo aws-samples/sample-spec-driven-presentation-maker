@@ -203,6 +203,7 @@ def test_each_tabs_own_bar_stays_inside_a_narrow_panel(tmp_path: Path, width) ->
         assert host.wait('window.viewCount(".ol-slide") > 0')
         host.settle(0.3)
         assert host.overflow("#outline-view .doc-bar") == 0, "the outline's own row runs off the side"
+        assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
         assert host.click("#outline-edit")
         assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}')
         host.settle(0.3)
@@ -296,7 +297,6 @@ def test_going_to_a_slide_from_the_outline_does_not_take_the_screen(tmp_path: Pa
         assert host.attr("#app", "data-full") == "false", "choosing a slide took the chat to full screen"
         assert "fullscreen" not in " ".join(host.log()), host.log()
 
-
 @real_browser
 def test_a_slides_sub_items_open_one_at_a_time(tmp_path: Path) -> None:
     """A sub-item runs to a few hundred characters, and four slides of them were the whole
@@ -358,6 +358,7 @@ def test_a_slide_the_check_names_is_marked_where_it_is_read_and_written(tmp_path
         assert host.click("#check-pill")
         assert host.click('.ck-slugs button')
         assert host.wait('window.viewCount(\'.ol-slide[data-found="true"]\') === 1')
+        assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
         assert host.click("#outline-edit")
         assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}')
         asked = host.eval(
@@ -405,6 +406,40 @@ def test_an_untouched_outline_goes_back_byte_for_byte(tmp_path: Path) -> None:
 
 
 @real_browser
+@pytest.mark.parametrize("field,typed", [
+    (".card:has(.subrow) .f.msg", "Three things\nare new now"),
+    (".card:has(.subrow) .f.sub-f", "One graph.\r\nOpen standards."),
+], ids=["what-the-slide-says", "a-sub-item"])
+def test_a_field_is_one_line_of_the_outline_whatever_is_typed_into_it(tmp_path: Path, field, typed) -> None:
+    """A field holds one line of the file, so a line break typed or pasted into it must not
+    reach the file: the second line read as writing between the slides, which ends the slide
+    it sits in, and the `body` / `visual` / `evidence` under it then belonged to no slide. The
+    agent was handed a diff that changed the deck's structure without anyone asking for that.
+    """
+    view, previews = _specs()
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _on(host, view, "outline")
+        assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
+        assert host.click("#outline-edit")
+        assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}'), "the slides are not fields"
+        # The first slide that has sub-items is the one whose lines can be orphaned.
+        assert host.type(field, typed) is not None, f"no field at {field}"
+        assert host.wait('window.viewAttr("#ed-dirty","hidden") === null'), "the edit is not counted"
+        assert host.click("#outline-send")
+        assert host.wait('window.hostArgs.filter(function (a) '
+                         '{ return a.action === "outline_edit"; }).length === 1')
+        sent = host.call_args("outline_edit")[0]
+        base, text = sent["base"].split("\n"), sent["text"].split("\n")
+        assert len(text) == len(base), f"{len(text)} lines sent against {len(base)}: a field added a line"
+        differ = [i for i, (a, b) in enumerate(zip(base, text)) if a != b]
+        assert len(differ) == 1, f"lines {differ} differ; one field was edited"
+        assert " ".join(typed.split()) in text[differ[0]], text[differ[0]]
+        # The slide still owns what was written under it.
+        at = text.index(next(ln for ln in text if ln.startswith("- [points] ")))
+        assert [ln.split(":")[0].strip("- ") for ln in text[at + 1 : at + 4]] == ["body", "visual", "evidence"]
+
+
+@real_browser
 def test_every_field_in_the_editor_shows_what_is_in_it(tmp_path: Path) -> None:
     """A field is as tall as the line it holds, and a sub-item runs to a few hundred
     characters. A field cannot be measured in a panel that is not on screen: measured there,
@@ -440,6 +475,7 @@ def test_the_editor_moves_adds_and_takes_back(tmp_path: Path) -> None:
     view, previews = _specs()
     with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "outline")
+        assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
         assert host.click("#outline-edit")
         assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}')
 
@@ -481,6 +517,7 @@ def test_a_bad_slug_is_said_where_it_is_typed(tmp_path: Path) -> None:
     view, previews = _specs()
     with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "outline")
+        assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
         assert host.click("#outline-edit")
         assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}')
         assert "nothing to pick up" in (host.text("#ed-notes") or "")

@@ -1679,13 +1679,30 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     field.style.height = (field.scrollHeight + 2) + "px";
   }
 
+  // A field is one line of the outline, whatever is typed or pasted into it. A line break
+  // would be written to the file as a second line, and the outline reads a line that is not a
+  // slide as writing between the slides: the slide ends there, and the `body` / `visual` /
+  // `evidence` under it belong to no slide. So Enter adds nothing (while an input method is
+  // composing, the key is the input method's) and a pasted break becomes a space.
   function textField(cls, value, label, onInput) {
     var field = el("textarea", "f " + cls);
     field.rows = 1;
     field.value = value;
     field.spellcheck = false;
     field.setAttribute("aria-label", label);
-    field.addEventListener("input", function () { grow(field); onInput(field.value); });
+    field.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && !ev.isComposing) ev.preventDefault();
+    });
+    field.addEventListener("input", function () {
+      var oneLine = field.value.replace(/^[\r\n]+|[\r\n]+$/g, "").replace(/\s*[\r\n]+\s*/g, " ");
+      if (oneLine !== field.value) {
+        var caret = Math.min(field.selectionStart, oneLine.length);
+        field.value = oneLine;
+        field.setSelectionRange(caret, caret);
+      }
+      grow(field);
+      onInput(field.value);
+    });
     return field;
   }
 

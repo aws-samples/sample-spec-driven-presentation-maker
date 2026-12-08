@@ -117,7 +117,9 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   message and each sub-item, with move, duplicate, delete, add slide, add section, undo and
   redo, a count of the lines not yet sent, and the change itself in a drawer. Before, it was
   the whole file in one textarea, where the reader counted indents to find the slide a warning
-  named. A line nobody edited is written back exactly as it came, so the agent is never handed
+  named. A field is one line of the file: Enter adds nothing and a pasted line break becomes
+  a space, so a slide never loses the lines written under it. A line nobody edited is written
+  back exactly as it came, so the agent is never handed
   a diff of the whole file reformatted, and what this edit runs into is told apart from what
   `check_specs` said about the file on disk.
   Local mode (`sdpm update`) and the AWS stack (redeploy SdpmRuntime).
