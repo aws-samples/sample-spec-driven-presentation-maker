@@ -98,6 +98,9 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   (`MAX_TOKENS_NUDGE_MAX_RETRIES`); past that the call fails with the conversation ending in
   that message, so the agent can be called again. Each nudge is logged as
   `max_tokens_nudge`. AWS stack (SdpmAgent).
+- **The orchestrator workflow points Local mode at the PNGs under `<deck>/preview/`.** It
+  named `get_preview` first, which the Local server does not serve. Local mode and the AWS
+  stack (SdpmRuntime).
 - **Chart point metadata validation (#784).** The linter now warns about invalid or out-of-range `pointColors` and `_pointXml` indexes, and invalid `pointColors` values that are not `#RRGGBB`.
 - **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
   OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
