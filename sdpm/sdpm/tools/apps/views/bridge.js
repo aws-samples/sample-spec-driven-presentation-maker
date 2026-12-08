@@ -7,6 +7,7 @@
   var toolResultHandlers = [];
   var lastToolResult = null;
   var toolInputHandlers = [];
+  var hostContextHandlers = [];
   var lastHeight = 0;
   var lastWidth = 0;
   var bridge = { hostContext: {}, hostCapabilities: {}, toolInput: null };
@@ -134,6 +135,14 @@
     if (bridge.toolInput) fn(bridge.toolInput);
   };
 
+  // Every change the host makes to the context, including the ones the view did not ask for: a
+  // host ends full screen by itself (Esc, its own control) and says so only here. A view that
+  // reads displayMode when it requests a mode would go on showing the mode it asked for, and
+  // style itself for a frame the host has already resized.
+  bridge.onHostContext = function (fn) {
+    hostContextHandlers.push(fn);
+  };
+
   // The CONTENT's size, not the document's. ``documentElement.scrollHeight`` is the larger of
   // the content and the frame, so once the host has grown the frame for fullscreen it can
   // never read smaller: the height ratchets up, the equal-to-last guard then skips the shrink,
@@ -196,6 +205,9 @@
       var wasFullscreen = bridge.hostContext.displayMode === "fullscreen";
       Object.assign(bridge.hostContext, m.params || {});
       applyHostStyles();
+      // The view restyles itself for the mode first, so what is measured next is the layout
+      // it will keep.
+      hostContextHandlers.forEach(function (fn) { fn(bridge.hostContext); });
       // A host may put the view back inline without the view asking.
       if (wasFullscreen && bridge.hostContext.displayMode !== "fullscreen") remeasure();
       return;

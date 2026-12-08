@@ -56,14 +56,44 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   No font is fetched: the views still declare no CSP and request nothing over the network, so
   a host font served from the host's own origin is not loaded and the local stack stands in.
   Local mode (`sdpm update`) and the AWS stack (redeploy SdpmRuntime).
-- **`storytelling-vocabulary` checks the outline as a sequence.** Nothing asked whether one
-  slide follows from the one before it, and that is cheapest to fix while the outline is the
-  only thing written. After choosing a backbone the orchestrator now reads the outline in
-  order against two checks: each slide is understandable from the slide immediately before
-  it alone, and a slide that reverses the one before is signalled on that earlier slide,
-  unless the surprise is the backbone's point. Both follow Akimasa Morihata,
-  「良い発表をするために」 (graco.c.u-tokyo.ac.jp). Guide text only; the guide the
-  orchestrator reads first grows by 121 tokens. Local mode and the AWS stack (SdpmRuntime).
+- **The deck viewer puts the slide first: a strip of slides that folds away, and the deck's
+  own shape.** The list of slides was a sidebar taking a third of the width to show what fits
+  in a row of thumbnails, so the slide had two thirds of the panel. It is now a strip under
+  the slide that starts folded to one line (`6 slides` and `Show`), and the slide takes the
+  panel's width — or, for a deck that is not 16:9, as large as it can be without being cut or
+  stretched: a 4:3 or a portrait deck is bound by the band's height and centres instead. The
+  band is a function of the panel's width, never of the frame's height, because the frame is
+  as tall as the view last reported and measuring against that would feed itself.
+  The shape is the deck's `slideSize` where deck.json declares one, and otherwise the shape a
+  preview draws, which the deck view now carries as well: a deck written from the schema
+  default carries `slideSize: {}` while its template may be any shape, and taking 16:9 for one
+  of those left a band of the view's own background above and below the slide. The px a
+  review's rectangles are counted in do not change, so nothing a review records moves.
+  Each thumbnail in the strip draws itself as it comes into view. Before, it stayed empty
+  until its slide had been selected, so the strip only filled in as the slides were clicked
+  through. A preview costs a tool call, so they are fetched one at a time and a slide the strip
+  has not been scrolled to is not fetched at all.
+  The header lost its word buttons for icons (`Brief` / `Outline` / `Slides` keep their
+  labels), and the slide's number, title and slug moved to their own line above the slide
+  rather than onto it, where a deck's own content lives. A button is a background on hover now
+  rather than a bordered box, the thumbnails carry each slide's state as a dot, and the note
+  and the send button arrive with the first mark instead of standing empty under every slide.
+  The deck's path gives way first as the panel narrows; under 480 px the tabs keep their icons
+  and drop their words, and the theme's own icon goes; narrower still, the controls wrap as one
+  block, so the row breaks after the tabs or not at all and no control is ever off the side of
+  the panel. There is no width in that last rule, because the width the controls need depends
+  on how the platform draws a `<select>`.
+  `←` / `→` move between slides, on the Slides tab only, and `F` goes full screen — which a
+  view only receives once the reader has clicked inside it, and never while the focus sits in
+  one of its own fields or on a control that reads the arrows itself.
+  The style gallery is not restyled in this change.
+  Local mode (`sdpm update`) and the AWS stack (redeploy SdpmRuntime).
+- **`storytelling-vocabulary` checks the outline as a sequence.** After choosing a backbone
+  the orchestrator reads the outline in order: each slide is understandable from the slide
+  immediately before it alone, and a slide that reverses the one before is signalled on that
+  earlier slide, unless the surprise is the backbone's point. After Akimasa Morihata,
+  「良い発表をするために」. Guide text only, +121 tokens on the orchestrator's first read.
+  Local mode and the AWS stack (SdpmRuntime).
 
 ### Removed
 
@@ -156,6 +186,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   LibreOffice warm-up — which now also primes the font cache the real exports read, instead of
   one it throws away. A deck whose preview was made before this needs composing again to pick
   up the correct line breaks. Local mode and the AWS stack (SdpmRuntime).
+- **Overlapping style, pin, guide and template changes no longer lose each other** (AWS stack,
+  Web UI API). A style saved while it was being renamed was lost, and two renames onto one
+  name both reported success while one style disappeared (guides the same). Two quick pin
+  clicks, or a pin beside a style delete, could drop a pin. Two renames of one template could
+  leave two templates, and a description saved during a rename could vanish or bring the old
+  name back as an empty entry. A rename now creates the new name only if it is free and
+  removes the old one only if nobody changed it meanwhile; pins carry a version number and
+  retry; a template's record goes before its file, so a build never finds a record without
+  its file. The request that loses answers 409 with a message the Web UI shows. Request and
+  response shapes are unchanged; no migration. Redeploy the API (SdpmWebUi stack).
 - **An agent goes on when a reply is cut off at the output token limit mid-tool-call or
   mid-text.** Strands kept such a reply with its tool calls replaced by an error note and
   ended the call, so the conversation ended with that assistant message; calling the agent
@@ -179,6 +219,19 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   build's own file. Applies to the local MCP server and the Local Web UI: update the checkout
   (`sdpm update`).
 - **Chart point metadata validation (#784).** The linter now warns about invalid or out-of-range `pointColors` and `_pointXml` indexes, and invalid `pointColors` values that are not `#RRGGBB`.
+- **Preview and download readers keep up with a rebuild** (AWS stack). `get_preview` lists a
+  deck's previews and then downloads them; when a newer build deleted a listed preview in
+  between, it answered "Preview not available yet". It now reads the listing once more and
+  serves the newer preview. When `run_python`'s background preview of a slide fails,
+  `get_preview` no longer serves the older image as current: it adds a line saying the image
+  is from an earlier build, until a later build refreshes that slide. The other slides of the
+  build are still uploaded. If `run_python` cannot start its background thread, `get_preview`
+  no longer waits 90 s for a job that never ran, and the build folder is removed. In the Web UI,
+  a "without notes" download that raced a rebuild now uses the new build instead of failing
+  with a 500. `get_deck`, search and the KB clean-up on a delete or visibility change read every
+  page of a deck's S3 listing, so a deck with more than 1000 previews or slides no longer
+  shows stale or missing previews.
+  Redeploy SdpmRuntime (the MCP server) and SdpmWebUi (the API Lambda).
 - **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
   OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
   home plate, so a regular pentagon came back as an arrow-like home plate. It now reads as
@@ -195,6 +248,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   A *scaled* group holding such a child is kept whole instead, because
   re-basing that offset would also have to scale the child's interior, which is why its XML
   was kept in the first place. Local mode and the AWS stack (SdpmRuntime).
+- **A view follows the host out of full screen, not only into it.** A host ends full screen by
+  itself (Esc, its own control) and says so in the host context, which answers nothing the view
+  asked for: `bridge.onHostContext(fn)` now hands that to the view. The deck viewer kept the
+  mode it had requested, so its button went on offering to exit full screen, and the slide went
+  on being sized against the frame's height while inline — the loop the stage's own rule warns
+  about. On a portrait deck that grew the frame from 861 px to 1,932 px.
+  Local mode (`sdpm update`) and the AWS stack (redeploy SdpmRuntime).
 
 ## [0.20.0] - 2026-12-07
 

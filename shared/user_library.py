@@ -25,7 +25,7 @@ S3 layout:
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Callable
 
 from shared.schema import (
     BUILTIN_NOTE_SK_PREFIX,
@@ -247,6 +247,56 @@ def get_style_pins(table: Any, user_id: str) -> list[str]:
 def put_style_pins(table: Any, user_id: str, pins: list[str]) -> None:
     """Replace the user's pinned style names."""
     table.put_item(Item={**style_pins_key(user_id), "pinned_styles": pins})
+
+
+class PinsConflict(Exception):
+    """The pins kept changing under :func:`update_style_pins`; nothing was written."""
+
+
+_PIN_ATTEMPTS = 5
+
+
+def update_style_pins(table: Any, user_id: str, change: Callable[[list[str]], list[str]]) -> list[str]:
+    """Apply ``change`` to the user's pins and write the result, unless another write came first.
+
+    The item carries a ``version`` number; the write is conditioned on the one read, so two
+    overlapping requests cannot drop each other's pin. A lost race reads again and retries.
+
+    Returns:
+        The pins as written.
+
+    Raises:
+        PinsConflict: every attempt lost a race.
+    """
+    from botocore.exceptions import ClientError
+
+    key = style_pins_key(user_id)
+    for _ in range(_PIN_ATTEMPTS):
+        item = table.get_item(Key=key, ConsistentRead=True).get("Item")
+        pins = list((item or {}).get("pinned_styles", []))
+        new_pins = change(list(pins))
+        if new_pins == pins:
+            return pins
+        version = (item or {}).get("version")
+        if item is None:
+            condition, values = "attribute_not_exists(PK)", None
+        elif version is None:
+            condition, values = "attribute_not_exists(#v)", None
+        else:
+            condition, values = "#v = :v", {":v": version}
+        kwargs: dict[str, Any] = {"ConditionExpression": condition}
+        if item is not None:
+            kwargs["ExpressionAttributeNames"] = {"#v": "version"}
+        if values:
+            kwargs["ExpressionAttributeValues"] = values
+        try:
+            table.put_item(Item={**key, "pinned_styles": new_pins, "version": (version or 0) + 1}, **kwargs)
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                raise
+            continue
+        return new_pins
+    raise PinsConflict(user_id)
 
 
 # ---------------------------------------------------------------------------
