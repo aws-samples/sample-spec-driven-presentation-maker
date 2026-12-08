@@ -83,10 +83,10 @@ class TestStyleContract:
         assert name.strip().lower() == path.stem
         assert len(desc) >= 100, f"{path.stem}: description must state audience, purpose, decision, look"
 
-    def test_two_slides_cover_first(self, path: Path) -> None:
-        # the cover is the gallery thumbnail, the content slide completes the detail screen
+    def test_one_slide_the_style_tile(self, path: Path) -> None:
+        # the style tile is the gallery thumbnail and detail screen; slides are the composer's to arrange
         html = path.read_text(encoding="utf-8")
-        assert len(SLIDE_RE.findall(html)) == 2, f"{path.stem}: a style holds the cover and one content slide"
+        assert len(SLIDE_RE.findall(html)) == 1, f"{path.stem}: a style holds one slide, its style tile"
 
     def test_frames_and_rules(self, path: Path) -> None:
         html = path.read_text(encoding="utf-8")

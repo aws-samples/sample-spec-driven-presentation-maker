@@ -21,14 +21,13 @@
   --fs-heading: 24pt; /* uppercase block heading */
   --fs-body: 18pt; /* bold supporting sentence */
   --fs-caption: 13pt; /* source, unit, comparator, or qualifier */
-  --fs-label: 11pt; /* uppercase label; three words maximum */
+  --fs-label: 11pt; /* short uppercase label */
   --fs-metric: 64pt; /* standard headline figure */
-  --fs-metric-xl: 88pt; /* one dominant figure */
+  --fs-metric-xl: 88pt; /* the largest figure */
   --fs-table: 14pt; /* compact native table values */
   --margin-x: 120px; /* side inset beyond five percent */
   --content-w: 1680px; /* usable width inside margins */
   --content-top: 300px; /* content below two-line title reserve */
-  --bar-h: 220px; /* fixed label and claim band */
   --radius: 0px; /* square corners without exception */
   --border-thin: 6px; /* black structural rule */
   --shadow: 12px 12px 0 #111111; /* hard native shadow direction */
@@ -43,35 +42,43 @@ body { margin: 0; padding: 40px; background: #D8CDBA; font-family: var(--font-fa
 .lb { font-size: calc(var(--fs-label) * 1.5); line-height: 1.1; font-weight: 900; letter-spacing: 1.5px; text-transform: uppercase; }
 .mt { font-size: calc(var(--fs-metric) * 1.5); line-height: .9; font-weight: 900; letter-spacing: -3px; }
 .box { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 28px; }
-.center { display: flex; align-items: center; justify-content: center; text-align: center; }
 .red { background: var(--accent); color: var(--color-on-accent); }
 .yellow { background: var(--accent-2); color: var(--color-on-accent); }
 .green { background: var(--accent-3); color: var(--color-on-accent); }
 .surface { background: var(--color-surface); color: var(--color-text); }
-.frame-title { border-bottom: var(--border-thin) solid var(--color-border); }
 .selected { background: var(--accent); color: var(--color-on-accent); }
-.takeaway { border: var(--border-thin) solid var(--color-border); box-shadow: var(--shadow); padding: 24px 28px; background: var(--accent-2); }
+.icon { width: 96px; height: 96px; fill: var(--color-text); }
+.cream { background: var(--color-bg); color: var(--color-text); }
+.blue { background: var(--accent-4); color: var(--color-on-accent); }
+.black { background: var(--color-text); color: var(--color-bg); }
 </style>
 </head>
 <body>
-<!-- Frame: cover — a large --accent block holding the uppercase title at (120,150) 1190×470, a square --accent-3 block with an index at (1390,235) 290×290, a short --accent-2 label block at (120,730), one sentence at y 865. -->
+<!-- Frame: cover — the uppercase title in a large --accent block, with smaller flat blocks for an index or label and one sentence on the cream ground. -->
 <!-- Frame: content — 120px margins, an uppercase label at y 65, a two-line title reserve of 160px at y 112, content after y 300, an optional source above the template footer; an optional filled page tag (index plus at most three words) at the top right. -->
 <!-- Frame: divider — one short section question, one flat section block and one offset number block. -->
 <!-- Frame: closing — one short claim, one implication and one terminal tag. -->
-<!-- Rules — Every filled box has a 6px black border, square corners, no rotation and one hard shadow (blur 0, distance 12, direction 45, #111111, opacity 1); no blur, glow or gradient. Fills are flat primaries, a colour repeats only by its role, and one block per slide carries the primary claim. Titles and labels are uppercase and short; a slide holds 15–45 words. Icons are black Material glyphs, 96px at card and step heads and 120px only for the one hub, each with a short label. Text contrast is at least 4.5:1 (3:1 at 18pt and above). -->
+<!-- Rules — Slides must land at first sight: each one reads at a glance, in few words and large type. Every filled box has a 6px black border, square corners, no rotation and one hard shadow (blur 0, distance 12, direction 45, #111111, opacity 1); no blur, glow or gradient. Fills are flat primaries, a colour repeats only by its role, and the block that carries the primary claim is the loudest. Titles and labels are uppercase and short. Icons are black Material glyphs, 96–120px, each with a short label. Text contrast is at least 4.5:1 (3:1 at 18pt and above). -->
 <div class="slide">
-<div class="el box red ct" style="left:120px;top:150px;width:1190px;height:470px">Neo-<br>brutalist</div>
-<div class="el box green center mt" style="left:1390px;top:235px;width:290px;height:290px">01</div>
-<div class="el box yellow lb center" style="left:120px;top:730px;width:430px;height:92px">Zero apology</div>
-<div class="el bt" style="left:120px;top:865px;width:1180px;height:100px">Cream ground. Black structure. Flat primary impact.</div>
-<div class="el lb" style="left:1390px;top:895px;width:410px;height:42px">Style / any deck</div>
-</div>
-<div class="slide">
-<div class="el lb" style="left:120px;top:65px;width:500px;height:32px">Choice / comparison</div>
-<div class="el st frame-title" style="left:120px;top:112px;width:1680px;height:160px">Matched blocks make choice credible</div>
-<div class="el box surface" style="left:120px;top:350px;width:760px;height:430px"><div class="lb">Baseline</div><div class="mt" style="margin-top:60px">64</div><div class="bt" style="margin-top:40px">Same measure and scope.</div></div>
-<div class="el box selected" style="left:1040px;top:350px;width:760px;height:430px"><div class="lb">Selected</div><div class="mt" style="margin-top:60px">42</div><div class="bt" style="margin-top:40px">Same measure and scope.</div></div>
-<div class="el takeaway bt" style="left:120px;top:850px;width:1680px;height:110px">State the −22 delta directly; colour does not carry direction.</div>
+<div class="el box red ct" style="left:120px;top:120px;width:820px;height:300px;">Neo-<br>brutalist</div>
+<div class="el box cream lb" style="left:1020px;top:120px;width:220px;height:120px;">Ground</div>
+<div class="el box surface lb" style="left:1300px;top:120px;width:220px;height:120px;">Surface</div>
+<div class="el box black lb" style="left:1580px;top:120px;width:220px;height:120px;">Ink</div>
+<div class="el box red lb" style="left:1020px;top:290px;width:220px;height:120px;">Claim</div>
+<div class="el box yellow lb" style="left:1300px;top:290px;width:220px;height:120px;">Note</div>
+<div class="el box green lb" style="left:1580px;top:290px;width:220px;height:120px;">Result</div>
+<div class="el st" style="left:120px;top:480px;width:820px;height:150px;">Titles shout,<br>short</div>
+<div class="el bt" style="left:120px;top:660px;width:820px;height:90px;">Bold supporting sentence on the cream ground.</div>
+<div class="el lb" style="left:120px;top:780px;width:820px;height:40px;">Uppercase label</div>
+<div class="el mt" style="left:120px;top:850px;width:400px;height:130px;">88</div>
+<div class="el box blue lb" style="left:560px;top:880px;width:380px;height:92px;">Evidence focus</div>
+<div class="el box surface" style="left:1020px;top:480px;width:360px;height:260px;"><svg class="icon"><use href="#material/bolt"/></svg><div class="lb">Card head</div><div class="bt">Black border, hard shadow.</div></div>
+<div class="el box selected" style="left:1440px;top:480px;width:360px;height:260px;"><svg class="icon"><use href="#material/bolt"/></svg><div class="lb">Selected</div><div class="bt">The loudest block.</div></div>
+<div class="el box surface" style="left:1020px;top:880px;width:120px;height:100px;"></div>
+<div class="el box surface" style="left:1180px;top:840px;width:120px;height:140px;"></div>
+<div class="el box red" style="left:1340px;top:800px;width:120px;height:180px;"></div>
+<div class="el box surface" style="left:1500px;top:860px;width:120px;height:120px;"></div>
+<div class="el box surface" style="left:1660px;top:900px;width:120px;height:80px;"></div>
 </div>
 </body>
 </html>

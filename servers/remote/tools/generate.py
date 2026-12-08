@@ -43,13 +43,18 @@ def generate_previews(pptx_path: Path, output_dir: Path) -> list[Path]:
     """
     from PIL import Image
 
+    # The throwaway profile goes in -env:UserInstallation, not in HOME: fontconfig reads the
+    # user's own fonts under $HOME and an empty HOME hides every one of them, which lays the
+    # deck out in a fallback face and breaks its lines in the wrong places. See
+    # sdpm.engine.preview.backend._make_cmd.
     env = os.environ.copy()
-    env["HOME"] = str(output_dir)
+    profile = output_dir.resolve().as_uri()
 
     # PPTX → PDF
     t0 = time.monotonic()
     subprocess.run(  # nosec B603 # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-        ["soffice", "--headless", "--convert-to", "pdf", "--outdir", str(output_dir), str(pptx_path)],
+        ["soffice", "--headless", f"-env:UserInstallation={profile}",
+         "--convert-to", "pdf", "--outdir", str(output_dir), str(pptx_path)],
         env=env, capture_output=True, text=True, timeout=120, check=True,
     )
     logger.info("soffice pdf export took %.1fs (%s)", time.monotonic() - t0, pptx_path.name)

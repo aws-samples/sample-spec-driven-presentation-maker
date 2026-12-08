@@ -146,6 +146,13 @@ def test_the_deck_viewer_carries_the_bridge_and_fetches_nothing() -> None:
                  "This host did not pass the deck to the view.", "sendMessage", "requestDisplayMode",
                  'id="theme"', 'value="default"', "bridge.setTheme", "light-dark("):
         assert hook in html, hook
+    # Choosing a slide does not change the host's layout: the full-screen control is the one
+    # place this view asks for a display mode. Both names below carried the other path.
+    for gone in ("leftFullscreen", "byUser"):
+        assert gone not in html, gone
+    # Two occurrences: the function, and the one call the control makes (three on the
+    # version that also changed the mode when a slide was chosen).
+    assert html.count("setDisplay(") == 2
 
 
 def test_only_the_bridge_posts_messages() -> None:
