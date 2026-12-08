@@ -1,17 +1,17 @@
 """Contract tests for the bundled styles in ``sdpm/references/examples/styles``.
 
-A style is a rulebook + reference + gallery sample in one HTML file
-(see ``sdpm/references/workflows/style.md``). These tests pin the parts of that
-document other code depends on — ``apply_style`` reads ``--color-text``, the
-build-time font-size lint reads ``--fs-*``, the Web UI splits on
-``<div class="slide`` and shows the first slide as the thumbnail — plus the
-skeleton (cover, rules, message & outline, patterns, closing), the component and pattern
-vocabulary, the style's own density on every slide, a size budget and writing principles the style workflow promises to every reader.
+A bundled style is one HTML file in the minimal format the ``style`` workflow writes
+(``sdpm/references/workflows/style.md``): a ``<title>`` naming the style and its purpose,
+the ``:root`` tokens, four one-line ``Frame:`` comments (cover, content, divider, closing),
+one ``Rules`` paragraph, and two slides, the cover and one content slide. These tests pin
+the parts other code depends on (``apply_style`` reads ``--color-text`` and
+``--color-bg``, the build-time font-size lint reads ``--fs-*``, the Web UI splits on
+``<div class="slide`` and shows the first slide as the thumbnail), that shape, a size
+budget, and writing principles the style workflow promises to every reader.
 """
 
 from __future__ import annotations
 
-import html as _html
 import json
 import re
 from pathlib import Path
@@ -39,21 +39,13 @@ EXPECTED_NAMES = {
 }
 
 REQUIRED_TOKENS = ("--color-text", "--color-bg", "--fs-cover-title", "--fs-slide-title", "--fs-body")
-PARTS = ("Cover", "Rules", "Message & Outline", "Patterns", "Closing")
-REQUIRED_FRAMES = ("content", "divider", "closing")
-REQUIRED_PATTERNS = ("comparison", "columns", "process", "metric", "table", "chart", "diagram")
-# Every composer receives the whole file; the skeleton fits under this.
-MAX_STYLE_CHARS = 44_000
-# Component vocabulary (workflows/style.md): roles every style must state, and all roles
-REQUIRED_ROLES = ("container", "selected", "takeaway", "numbered", "metric", "step", "connector", "tag", "table", "chart", "icon")
-ALL_ROLES = REQUIRED_ROLES + (
-    "list", "lead", "quote", "delta", "before-after", "progress", "phase", "milestone",
-    "hub", "hierarchy", "axis", "brace", "marker", "legend", "media", "code",
-)
-COMPONENT_RE = re.compile(r"<!--\s*Component:\s*([a-z-]+)")
-PATTERN_RE = re.compile(r"<!--\s*Pattern:\s*([a-z-]+)(.*?)-->", re.DOTALL)
-FRAME_RE = re.compile(r"<!--\s*Frame:\s*([a-z-]+)")
-DENSITY_RE = re.compile(r"<!--\s*Density:\s*(\d+)\s*-->")
+FRAMES = ("cover", "content", "divider", "closing")
+# Every composer receives the whole file; title and tokens are kept verbatim, the rest is short.
+MAX_STYLE_CHARS = 13_000
+MAX_RULES_CHARS = 1_500
+REMOVED_MARKERS = ("<!-- Part:", "Component:", "Pattern:", "Density:")
+FRAME_RE = re.compile(r"<!--\s*Frame:\s*([a-z-]+)\s*—")
+RULES_RE = re.compile(r"<!--\s*Rules\s*—.*?-->", re.DOTALL)
 COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 BRAND_WORDS = ("McKinsey", "BCG", "Bain", "Accenture", "Deloitte", "Apple", "TED", "Amazon", "AWS", "Google")
 EMOJI_RE = re.compile("[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F000-\U0001F2FF]")
@@ -91,14 +83,27 @@ class TestStyleContract:
         assert name.strip().lower() == path.stem
         assert len(desc) >= 100, f"{path.stem}: description must state audience, purpose, decision, look"
 
-    def test_skeleton(self, path: Path) -> None:
+    def test_one_slide_the_style_tile(self, path: Path) -> None:
+        # the style tile is the gallery thumbnail and detail screen; slides are the composer's to arrange
         html = path.read_text(encoding="utf-8")
-        positions = [html.find(f"<!-- Part: {name} -->") for name in PARTS]
-        assert all(pos >= 0 for pos in positions), f"{path.stem}: missing part markers {PARTS}"
-        assert positions == sorted(positions), f"{path.stem}: parts out of order"
-        # first slide is the cover — the gallery shows it as the thumbnail
-        first = SLIDE_RE.search(html)
-        assert first and positions[0] < first.start() < positions[1]
+        assert len(SLIDE_RE.findall(html)) == 1, f"{path.stem}: a style holds one slide, its style tile"
+
+    def test_frames_and_rules(self, path: Path) -> None:
+        html = path.read_text(encoding="utf-8")
+        frames = FRAME_RE.findall(html)
+        assert sorted(frames) == sorted(FRAMES), f"{path.stem}: Frame comments {frames}, expected each of {FRAMES} once"
+        rules = RULES_RE.findall(html)
+        assert len(rules) == 1, f"{path.stem}: expected one Rules comment, found {len(rules)}"
+        assert len(rules[0]) <= MAX_RULES_CHARS, f"{path.stem}: Rules is {len(rules[0])} chars > {MAX_RULES_CHARS}"
+        assert "illustrat" not in rules[0].lower(), f"{path.stem}: icons are described as icons"
+        # style.md: text contrast is at least 4.5:1 and the Rules state it (a stricter ratio states it too)
+        ratios = [float(r) for r in re.findall(r"contrast[^.;]*?(\d+(?:\.\d+)?):1", rules[0])]
+        assert ratios and max(ratios) >= 4.5, f"{path.stem}: Rules do not state text contrast of at least 4.5:1"
+        # every comment sits above the first slide, none inside the slides
+        first = SLIDE_RE.search(html).start()
+        assert not COMMENT_RE.search(html, first), f"{path.stem}: comments inside the slides"
+        for marker in REMOVED_MARKERS:
+            assert marker not in html, f"{path.stem}: {marker!r} is not part of the format"
 
     def test_style_toc_sees_every_slide(self, path: Path) -> None:
         # apply_style returns style_toc and agents read the file by line range, so every
@@ -106,35 +111,6 @@ class TestStyleContract:
         html = path.read_text(encoding="utf-8")
         toc = [e for e in api.style_toc(html) if e["kind"] == "slide"]
         assert len(toc) == len(SLIDE_RE.findall(html)), f"{path.stem}: slides share a line"
-
-    def test_frames_patterns_components(self, path: Path) -> None:
-        html = path.read_text(encoding="utf-8")
-        frames = set(FRAME_RE.findall(html))
-        assert set(REQUIRED_FRAMES) <= frames, f"{path.stem}: frames missing {set(REQUIRED_FRAMES) - frames}"
-        patterns = {name: body for name, body in PATTERN_RE.findall(html)}
-        missing = [p for p in REQUIRED_PATTERNS if p not in patterns]
-        assert not missing, f"{path.stem}: required patterns missing {missing}"
-        for name, body in patterns.items():
-            assert "regions:" in body and "components:" in body, f"{path.stem}: pattern {name} lacks regions/components"
-        roles = COMPONENT_RE.findall(html)
-        unknown = sorted(set(roles) - set(ALL_ROLES))
-        assert not unknown, f"{path.stem}: component roles not in the vocabulary: {unknown}"
-        missing_roles = [r for r in REQUIRED_ROLES if r not in roles]
-        assert not missing_roles, f"{path.stem}: required roles without a Component line: {missing_roles}"
-
-    def test_slides_obey_the_style_density(self, path: Path) -> None:
-        # the file is the gallery sample and the composer's model: no slide may be denser
-        # than the style allows its decks to be
-        html = path.read_text(encoding="utf-8")
-        m = DENSITY_RE.search(html)
-        assert m, f"{path.stem}: no <!-- Density: N --> marker"
-        limit = int(m.group(1))
-        body = COMMENT_RE.sub("", html.split("<body", 1)[-1])
-        slides = re.split(r'<div class="slide[\s"]', body)[1:]
-        for i, slide in enumerate(slides, 1):
-            text = _html.unescape(re.sub(r"<[^>]+>", " ", slide))
-            words = len(re.findall(r"[\w%$€£¥+−-]+", text))
-            assert words <= limit, f"{path.stem}: slide {i} shows {words} words > density {limit}"
 
     def test_icons_are_catalog_references(self, path: Path) -> None:
         # the file holds icon references only: the id is the search_assets name, so the slide
@@ -146,9 +122,6 @@ class TestStyleContract:
             source = sid.split("/", 1)[0]
             assert ICON_ID_RE.fullmatch(sid) and source in {"aws", "material"}, f"{path.stem}: {sid} is not a catalog id"
         assert not re.search(r'src="\.\./', html), f"{path.stem}: relative asset paths do not resolve in the gallery"
-        diagram = html.split("<!-- Pattern: diagram", 1)[1].split('<div class="slide', 2)[1]
-        declares_none = re.search(r"<!--\s*Component:\s*icon[^>]*—\s*none", html)
-        assert declares_none or USE_RE.search(diagram) or "<svg" in diagram, f"{path.stem}: diagram pattern draws no icon"
         installed = {sid for sid in used if (ASSETS_DIR / sid.split("/", 1)[0]).is_dir()}
         for sid in installed:  # catalog not downloaded (CI): names are checked where it exists
             source, name = sid.split("/", 1)
@@ -159,7 +132,7 @@ class TestStyleContract:
 
     def test_size_budget(self, path: Path) -> None:
         size = len(path.read_text(encoding="utf-8"))
-        assert size <= MAX_STYLE_CHARS, f"{path.stem}: {size} chars > {MAX_STYLE_CHARS}; cut duplication, not rules"
+        assert size <= MAX_STYLE_CHARS, f"{path.stem}: {size} chars > {MAX_STYLE_CHARS}"
 
     def test_html_mechanics(self, path: Path) -> None:
         html = path.read_text(encoding="utf-8")

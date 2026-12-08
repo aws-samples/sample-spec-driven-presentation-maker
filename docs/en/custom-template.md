@@ -224,15 +224,16 @@ The local Web UI offers the same notes. Builtin-template notes are stored in
 
 ## Custom Styles
 
-A style is one HTML file that serves as rulebook, reference and gallery sample at once: its
-`:root` tokens (colours, `--fs-*` font sizes, geometry) are machine-read by `apply_style` and
-the build-time lint, and its slides are a short deck built in the style, about the style: its rules, how titles and
-chapters are shaped, and one slide per recurring pattern (comparison, process, table, chart…),
-each commented with the regions and components it is built from. What the gallery shows is
-what a deck in that style looks like. Composers read the whole file
-as `specs/art-direction.html`, and the orchestrator reads its Message & Outline part before
-writing the outline, so a style shapes the deck's structure, not only its look. The skeleton
-and token contract are defined in the `style` workflow (returned by `start_style()`).
+A style is one short HTML file. Its `:root` tokens (colours, `--fs-*` font sizes, geometry)
+are machine-read by `apply_style` and the build-time lint. Four frame comments (cover,
+content, divider, closing) say what every slide of that kind repeats, and one paragraph of
+rules says what makes the style recognisable: surfaces, borders, how colour is spent, title
+grammar. A style carries the look; how many things a slide holds and how they are arranged is
+left to the composer. Composers read the file as `specs/art-direction.html` and build every
+slide type from those parts. The file's one slide is a style tile — the colours, type, parts,
+chart marks and icons on one sheet — and is what the gallery shows. The orchestrator reads the
+frames and rules before writing the outline. The format and token contract are
+defined in the `style` workflow (returned by `start_style()`).
 
 ### Bundled styles
 

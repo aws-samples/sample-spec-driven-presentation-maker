@@ -11,7 +11,7 @@ import pytest
 from sdpm.tools import prompts
 
 _ROOT = Path(__file__).resolve().parents[1]
-_WORKFLOW_PROSE = ("# Role", "Layout pass.", "specs/brief.md", "## Skeleton")
+_WORKFLOW_PROSE = ("# Role", "Recurring elements pass.", "specs/brief.md", "## Skeleton")
 
 
 @pytest.mark.parametrize("fn", prompts.PROMPTS, ids=lambda f: f.__name__)
