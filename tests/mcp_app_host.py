@@ -52,6 +52,7 @@ _CONTEXT_MARK = "__HOST_CONTEXT__"
 _SCHEME_MARK = "__HOST_SCHEME__"
 _VIEW_MARK = "__VIEW_HTML__"
 _FULLSCREEN_MARK = "__FULLSCREEN_HEIGHT__"
+_ANSWERS_MARK = "__TOOL_ANSWERS__"
 
 _HOST_HTML = """<!DOCTYPE html>
 <html lang="en" style="color-scheme:__HOST_SCHEME__">
@@ -64,6 +65,7 @@ _HOST_HTML = """<!DOCTYPE html>
 (function () {
   var frame = document.getElementById("frame");
   var context = __HOST_CONTEXT__;
+  var answers = __TOOL_ANSWERS__;
   window.hostLog = [];
   window.hostReady = false;
   window.hostSizes = [];
@@ -125,6 +127,64 @@ _HOST_HTML = """<!DOCTYPE html>
   window.frameHeight = function () { return frame.clientHeight; };
   window.contentHeight = function () { return frame.contentDocument.body.scrollHeight; };
 
+  // The result of the tool call this view was mounted for, which is what hands it the deck.
+  window.toolResult = function (params) {
+    post({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: params });
+  };
+  window.viewRect = function (selector) {
+    var node = frame.contentDocument.querySelector(selector);
+    if (!node) return null;
+    var box = node.getBoundingClientRect();
+    return JSON.stringify([box.width, box.height]);
+  };
+  window.viewCount = function (selector) {
+    return frame.contentDocument.querySelectorAll(selector).length;
+  };
+  // The width of the panel the view sits in, as a host panel the reader drags narrower.
+  window.setWidth = function (px) {
+    frame.style.width = px === null ? "100%" : px + "px";
+    return frame.clientWidth;
+  };
+  // ``[scrollWidth, clientWidth]`` of one of the view's elements: the first above the second
+  // is content the panel cannot show without scrolling sideways.
+  window.viewOverflow = function (selector) {
+    var node = frame.contentDocument.querySelector(selector);
+    return node ? JSON.stringify([node.scrollWidth, node.clientWidth]) : null;
+  };
+  // An attribute of one of the view's elements. A frame the view sandboxes has no document to
+  // read from here, any more than it does in a real host, so what it was given to draw is read
+  // off its srcdoc instead.
+  window.viewAttr = function (selector, name) {
+    var node = frame.contentDocument.querySelector(selector);
+    return node ? node.getAttribute(name) : null;
+  };
+  window.viewText = function (selector) {
+    var node = frame.contentDocument.querySelector(selector);
+    return node ? node.textContent.trim() : null;
+  };
+  // A key pressed with the view in hand, which is where a host's keys reach it: the view
+  // listens on its own document, and a real reader has clicked inside the frame first.
+  window.viewKey = function (key) {
+    var doc = frame.contentDocument;
+    var target = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : doc.body;
+    target.dispatchEvent(new frame.contentWindow.KeyboardEvent(
+      "keydown", { key: key, bubbles: true, cancelable: true }));
+    return true;
+  };
+  // Which thumbnails the strip is actually showing, by slug: a test may only expect the view
+  // to have drawn these.
+  window.thumbsInView = function () {
+    var strip = frame.contentDocument.querySelector("#thumbs");
+    if (!strip || !strip.offsetParent) return "[]";
+    var band = strip.getBoundingClientRect();
+    var seen = [];
+    frame.contentDocument.querySelectorAll(".thumb").forEach(function (b) {
+      var box = b.getBoundingClientRect();
+      if (box.right > band.left && box.left < band.right) seen.push(b.dataset.slug);
+    });
+    return JSON.stringify(seen);
+  };
+
   window.addEventListener("message", function (ev) {
     if (ev.source !== frame.contentWindow) return;
     var m = ev.data;
@@ -155,7 +215,19 @@ _HOST_HTML = """<!DOCTYPE html>
     }
     if (m.method === "ui/message") { log("message"); reply(m.id, {}); return; }
     if (m.method === "tools/call") {
-      reply(m.id, { isError: true, content: [{ type: "text", text: "no data in this host" }] });
+      // A host with no canned answers errors, so a view draws its chrome and says it has no
+      // data. Given answers, it serves them: keyed by the action, and a slide_preview by
+      // "slide_preview:<slug>" where one slide is answered differently from another. Every
+      // call is logged, so a test can count what the view asked for.
+      var args = m.params && m.params.arguments || {};
+      log("tools/call " + (args.action || m.params.name) + (args.slug ? " " + args.slug : ""));
+      var answer = answers[args.action + ":" + args.slug];
+      if (answer === undefined) answer = answers[args.action];
+      if (answer === undefined) {
+        reply(m.id, { isError: true, content: [{ type: "text", text: "no data in this host" }] });
+      } else {
+        reply(m.id, { structuredContent: answer, content: [{ type: "text", text: "ok" }] });
+      }
       return;
     }
     if (m.id != null) reply(m.id, {});
@@ -214,6 +286,45 @@ class Host:
     def click(self, selector: str) -> bool:
         return self.eval(f"window.viewClick({json.dumps(selector)})")
 
+    def tool_result(self, params: dict) -> None:
+        """Hand the view the result of the tool it was mounted for, which starts it."""
+        self.eval(f"window.toolResult({json.dumps(params)})")
+
+    def rect(self, selector: str) -> tuple[float, float] | None:
+        """``(width, height)`` of one of the view's elements as laid out, in CSS px."""
+        out = self.eval(f"window.viewRect({json.dumps(selector)})")
+        return tuple(json.loads(out)) if out else None
+
+    def count(self, selector: str) -> int:
+        return self.eval(f"window.viewCount({json.dumps(selector)})")
+
+    def set_width(self, px: int | None) -> int:
+        """Make the panel ``px`` wide, as a reader dragging it narrower does. Returns the width."""
+        return self.eval(f"window.setWidth({json.dumps(px)})")
+
+    def overflow(self, selector: str) -> int:
+        """How much of one of the view's elements the panel cannot show, in px (0 when it fits)."""
+        scroll, client = json.loads(self.eval(f"window.viewOverflow({json.dumps(selector)})"))
+        return max(0, scroll - client)
+
+    def attr(self, selector: str, name: str) -> str | None:
+        return self.eval(f"window.viewAttr({json.dumps(selector)},{json.dumps(name)})")
+
+    def text(self, selector: str) -> str | None:
+        return self.eval(f"window.viewText({json.dumps(selector)})")
+
+    def press(self, key: str) -> bool:
+        """Send a keydown to the view, as a host does once the reader has clicked inside it."""
+        return self.eval(f"window.viewKey({json.dumps(key)})")
+
+    def thumbs_in_view(self) -> list[str]:
+        return json.loads(self.eval("window.thumbsInView()"))
+
+    def calls(self, action: str) -> list[str]:
+        """The slugs this host was asked for, in order, for one ``app_action`` action."""
+        head = f"tools/call {action}"
+        return [line[len(head):].strip() for line in self.log() if line.startswith(head)]
+
     def context(self, **patch) -> None:
         self.eval(f"window.hostContext({json.dumps(patch)});0")
 
@@ -260,8 +371,14 @@ def _script_literal(html: str) -> str:
 
 @contextlib.contextmanager
 def mounted(view_html: str, root: Path, *, theme: str = "dark",
-            variables: dict | None = None) -> Iterator[Host]:
-    """Write this host page around ``view_html`` and hand back the host, once the view is up."""
+            variables: dict | None = None, answers: dict | None = None) -> Iterator[Host]:
+    """Write this host page around ``view_html`` and hand back the host, once the view is up.
+
+    ``answers`` is what this host returns for ``tools/call``, keyed by the ``action`` argument
+    (``"deck"``, ``"slide_preview"``), or by ``"slide_preview:<slug>"`` to answer one slide
+    differently. Each value is the call's ``structuredContent``. Without it every call is an
+    error, which is what the tests about the frame itself want.
+    """
     # A host declares its own colour scheme, as Kiro Crew's dashboard and Claude both do.
     # Without that, a frame whose scheme does not match its embedder's is given an opaque
     # backdrop by the browser, and nothing of the host's surface reaches the view.
@@ -269,6 +386,7 @@ def mounted(view_html: str, root: Path, *, theme: str = "dark",
             .replace(_SCHEME_MARK, theme if theme in ("light", "dark") else "light dark")
             .replace(_CONTEXT_MARK, json.dumps(host_context(theme, variables)))
             .replace(_FULLSCREEN_MARK, str(FULLSCREEN_HEIGHT))
+            .replace(_ANSWERS_MARK, json.dumps(answers or {}).replace("</", "<\\/"))
             .replace(_VIEW_MARK, _script_literal(view_html)))
     path = root / "host.html"
     path.write_text(page, encoding="utf-8")

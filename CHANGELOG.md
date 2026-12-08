@@ -56,6 +56,38 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   No font is fetched: the views still declare no CSP and request nothing over the network, so
   a host font served from the host's own origin is not loaded and the local stack stands in.
   Local mode (`sdpm update`) and the AWS stack (redeploy SdpmRuntime).
+- **The deck viewer puts the slide first: a strip of slides that folds away, and the deck's
+  own shape.** The list of slides was a sidebar taking a third of the width to show what fits
+  in a row of thumbnails, so the slide had two thirds of the panel. It is now a strip under
+  the slide that starts folded to one line (`6 slides` and `Show`), and the slide takes the
+  panel's width — or, for a deck that is not 16:9, as large as it can be without being cut or
+  stretched: a 4:3 or a portrait deck is bound by the band's height and centres instead. The
+  band is a function of the panel's width, never of the frame's height, because the frame is
+  as tall as the view last reported and measuring against that would feed itself.
+  The shape is the deck's `slideSize` where deck.json declares one, and otherwise the shape a
+  preview draws, which the deck view now carries as well: a deck written from the schema
+  default carries `slideSize: {}` while its template may be any shape, and taking 16:9 for one
+  of those left a band of the view's own background above and below the slide. The px a
+  review's rectangles are counted in do not change, so nothing a review records moves.
+  Each thumbnail in the strip draws itself as it comes into view. Before, it stayed empty
+  until its slide had been selected, so the strip only filled in as the slides were clicked
+  through. A preview costs a tool call, so they are fetched one at a time and a slide the strip
+  has not been scrolled to is not fetched at all.
+  The header lost its word buttons for icons (`Brief` / `Outline` / `Slides` keep their
+  labels), and the slide's number, title and slug moved to their own line above the slide
+  rather than onto it, where a deck's own content lives. A button is a background on hover now
+  rather than a bordered box, the thumbnails carry each slide's state as a dot, and the note
+  and the send button arrive with the first mark instead of standing empty under every slide.
+  The deck's path gives way first as the panel narrows; under 480 px the tabs keep their icons
+  and drop their words, and the theme's own icon goes; narrower still, the controls wrap as one
+  block, so the row breaks after the tabs or not at all and no control is ever off the side of
+  the panel. There is no width in that last rule, because the width the controls need depends
+  on how the platform draws a `<select>`.
+  `←` / `→` move between slides, on the Slides tab only, and `F` goes full screen — which a
+  view only receives once the reader has clicked inside it, and never while the focus sits in
+  one of its own fields or on a control that reads the arrows itself.
+  The style gallery is not restyled in this change.
+  Local mode (`sdpm update`) and the AWS stack (redeploy SdpmRuntime).
 
 ### Removed
 
@@ -210,6 +242,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   A *scaled* group holding such a child is kept whole instead, because
   re-basing that offset would also have to scale the child's interior, which is why its XML
   was kept in the first place. Local mode and the AWS stack (SdpmRuntime).
+- **A view follows the host out of full screen, not only into it.** A host ends full screen by
+  itself (Esc, its own control) and says so in the host context, which answers nothing the view
+  asked for: `bridge.onHostContext(fn)` now hands that to the view. The deck viewer kept the
+  mode it had requested, so its button went on offering to exit full screen, and the slide went
+  on being sized against the frame's height while inline — the loop the stage's own rule warns
+  about. On a portrait deck that grew the frame from 861 px to 1,932 px.
+  Local mode (`sdpm update`) and the AWS stack (redeploy SdpmRuntime).
 
 ## [0.20.0] - 2026-12-07
 

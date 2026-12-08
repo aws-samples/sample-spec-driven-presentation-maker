@@ -15,21 +15,65 @@
 :root{--bg:var(--color-background-primary,light-dark(#fff,#161b22));--fg:var(--color-text-primary,light-dark(#1d1d1f,#e6edf3));--muted:var(--color-text-secondary,light-dark(#666,#8b949e));--line:var(--color-border-primary,light-dark(#ddd,#30363d));--thumb:var(--color-background-secondary,light-dark(#eee,#21262d));--accent:light-dark(#2f6fed,#539bf5);--human:light-dark(#e8590c,#f0883e);--bad:light-dark(#c92a2a,#f85149);--good:light-dark(#2b8a3e,#56d364)}
 }
 *{box-sizing:border-box}
-/* Painted with the host's PRIMARY background, the one the host's own page uses, so the view
-   sits on the same ground as the conversation. Leaving it unpainted shows whatever the host
-   puts behind the frame: Kiro Crew's panel draws the frame as a card, so the view came out
-   lighter than the chat around it and lighter than the slide inside it, which reads as a
-   raised box. Where the host sends no palette this is the view's own light/dark pair. */
+/* Painted with the host's PRIMARY background, the one its own page uses. A host that draws
+   the frame as a card (Kiro Crew's panel is ``bg-card``) would otherwise show that card
+   through, and the view reads as a raised box in the conversation — lighter than the chat
+   around it and lighter than the slide inside it. Where the host sends no palette this is
+   the view's own light/dark pair, so the frame is never left to the browser's default. */
 html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI",sans-serif)}
 /* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
 #app{padding:calc(12px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) calc(12px + var(--safe-bottom,0px)) calc(12px + var(--safe-left,0px))}
-header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-header .spacer{flex:1}
-#deck-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40%}
-button,select{font:inherit;font-size:12px;padding:4px 10px;border-radius:var(--border-radius-md,6px);border:var(--border-width-regular,1px) solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-button:disabled{opacity:.5;cursor:default}
-button[role="tab"][aria-selected="true"]{border-color:var(--accent);color:var(--accent);font-weight:600}
+/* The controls wrap as one block, so the row breaks after the tabs or not at all: a single
+   button on a second line lands under the tabs and reads as belonging to them. There is no
+   width in the rule, because the width the controls need depends on how the platform draws a
+   <select>; flex wraps them exactly when they do not fit, wherever that falls. */
+header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;min-width:0}
+header .spacer{flex:1 1 auto;min-width:0}
+header > [role="tablist"],#controls{flex:none}
+#controls{display:flex;align-items:center;gap:6px}
+/* The path is the one thing that gives way: it shrinks, then truncates, then goes. The
+   controls keep their row, because a button that drops to a second line lands under the
+   tabs and reads as belonging to them. */
+#deck-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;flex:0 1 auto;min-width:0}
+@media (max-width:720px){#deck-name{display:none}}
+/* Under 480px the controls no longer fit beside the tabs' words and the row ran off the side
+   of the panel: 158px of it at 300px, with the theme and full-screen controls cut off. The tabs
+   keep their icons and drop their labels, and the theme's own icon goes, which holds one row
+   down to about 320px. Each tab carries an aria-label, so hiding the word keeps its name. */
+@media (max-width:480px){
+  header{gap:4px}
+  #controls{gap:4px}
+  [role="tablist"] button{padding:5px 7px}
+  .tab-label{display:none}
+  #theme-icon{display:none}
+  #theme{padding-left:4px}
+}
+.icon{width:16px;height:16px;flex:none;display:block}
+button{font:inherit;font-size:12.5px;line-height:1;color:var(--fg);background:transparent;border:0;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:5px 9px;
+  border-radius:var(--border-radius-sm,5px);
+  transition:background-color .12s ease,color .12s ease}
+button:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+button:active{background:color-mix(in srgb,var(--fg) 14%,transparent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button:disabled{opacity:.38;cursor:default;background:transparent}
+button.icon-only{padding:6px}
+button.primary{background:var(--accent);color:#fff;font-weight:600;padding:6px 12px}
+button.primary:hover{background:color-mix(in srgb,var(--accent) 86%,#000)}
+button.primary:disabled{background:var(--accent)}
+button.quiet{color:var(--muted)}
+button.quiet:hover{color:var(--fg)}
+select{font:inherit;font-size:12.5px;color:var(--fg);background:transparent;border:0;
+  border-radius:var(--border-radius-sm,5px);padding:5px 4px;cursor:pointer}
+select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[role="tablist"]{display:flex;gap:2px;padding:2px;background:var(--thumb);
+  border-radius:var(--border-radius-md,8px)}
+[role="tablist"] button{padding:5px 11px;color:var(--muted);font-weight:500}
+button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);font-weight:600;
+  box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.cluster{display:flex;align-items:center;gap:1px;padding:2px;
+  border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px)}
 [hidden]{display:none!important}
 #status{font-size:12px;color:var(--muted);margin-top:8px;min-height:18px}
 pre{white-space:pre-wrap;font:13px/1.6 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);margin:0}
@@ -47,15 +91,59 @@ pre{white-space:pre-wrap;font:13px/1.6 var(--font-mono, ui-monospace,SFMono-Regu
 .sub{font-size:12px;color:var(--muted)}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--fg);background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);padding:6px}
-#slides{display:grid;grid-template-columns:minmax(180px,1fr) 3fr;gap:12px}
-#slide-list{display:flex;flex-direction:column;gap:4px;max-height:640px;overflow:auto}
-.slide-item{text-align:left;display:block;width:100%;padding:6px 8px}
-.slide-item[aria-current="true"]{border-color:var(--accent)}
-.slide-item .msg{font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.slide-item .state{font-size:11px;color:var(--muted)}
-#stage-bar{display:flex;gap:6px;align-items:center;margin-bottom:6px}
-#stage-title{font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#stage{position:relative;width:100%;aspect-ratio:16/9;background:var(--thumb);border-radius:var(--border-radius-md,6px);overflow:hidden;user-select:none;touch-action:none;cursor:crosshair}
+/* One column: the slide, then what belongs to it. The list is a strip at the bottom that
+   folds to one line, because a slide is the thing being looked at and a sidebar takes a
+   third of the width to show what fits in a row of thumbnails. */
+#slides{display:flex;flex-direction:column;gap:8px;min-height:0}
+#stage-bar{display:flex;gap:8px;align-items:baseline;min-height:19px}
+#stage-n{font-size:12px;color:var(--faint,var(--muted));font-variant-numeric:tabular-nums;flex:none}
+#stage-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stage-slug{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
+  color:var(--muted);flex:none}
+#stage-bar .spacer{flex:1}
+/* The deck's own slide size, not 16:9: a portrait deck is then bound by the height and
+   centred, and the ratio is set from slide_size when the deck arrives. */
+#stage-box{display:flex;justify-content:center}
+/* The slide is the deck's own shape, as large as fits: the width is the panel's, or what a
+   slide of this shape may be before it is taller than the band, whichever is smaller. The
+   height then follows from the shape, so nothing is cut or stretched at any ratio.
+   The band is a function of the panel's WIDTH, never of the frame's height: the frame is as
+   tall as this view reported, so measuring against 100vh while inline would feed itself — a
+   taller frame would allow a taller slide, which reports taller again. 62vw is about a 16:9
+   slide of the panel's own width. */
+#stage{position:relative;aspect-ratio:var(--slide-ar,16/9);flex:none;
+  width:min(100%,calc(var(--band,62vw) * var(--slide-w,16) / var(--slide-h,9)));
+  min-height:120px;background:var(--thumb);
+  border-radius:var(--border-radius-lg,10px);overflow:hidden;user-select:none;
+  touch-action:none;cursor:crosshair;
+  box-shadow:0 1px 2px rgba(0,0,0,.10),0 8px 24px -14px rgba(0,0,0,.35)}
+/* In fullscreen the host owns the frame's height, so the band can measure against it. */
+#app[data-full="true"] #stage{--band:var(--stage-max,calc(100vh - 150px))}
+#strip{display:flex;flex-direction:column;gap:6px;padding-top:6px;margin-top:2px;
+  border-top:var(--border-width-regular,1px) solid var(--line)}
+.strip-head{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+#thumbs{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 4px;scrollbar-width:thin}
+.thumb{flex:none;width:112px;padding:0;border-radius:var(--border-radius-md,8px);overflow:hidden;
+  border:var(--border-width-regular,1px) solid var(--line);background:var(--thumb);
+  display:block;text-align:left}
+.thumb:hover{background:var(--thumb);border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+.thumb[aria-current="true"]{border-color:var(--accent);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
+.thumb .shot{position:relative;width:100%;aspect-ratio:var(--slide-ar,16/9);background:var(--bg)}
+.thumb .shot iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
+.thumb .cap{display:flex;align-items:center;gap:4px;padding:3px 5px;font-size:10px;
+  color:var(--muted);background:var(--bg)}
+.thumb .cap .i{font-variant-numeric:tabular-nums;color:var(--faint,var(--muted))}
+.thumb .cap .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thumb .dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--good)}
+.thumb .dot.todo{background:var(--muted);opacity:.6}
+.thumb .dot.note{background:var(--human)}
+#strip[data-collapsed="true"] #thumbs{display:none}
+.keys{display:flex;align-items:center;gap:4px;opacity:.5}
+#app[data-focused="true"] .keys{opacity:1}
+.kbd{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
+  border:var(--border-width-regular,1px) solid var(--line);border-bottom-width:2px;
+  border-radius:4px;padding:0 4px;color:var(--muted)}
 /* An outline only while there is no slide to show: the stage's fill is the host's secondary
    surface, which a host that draws the frame as a card paints the card with, so an empty
    stage would have no edge at all. A slide fills the stage and needs no frame around it. */
@@ -73,24 +161,52 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-brief" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12l4 4v12H4z"/><path d="M16 4v4h4"/><path d="M8 13h8M8 17h5"/></symbol>
+<symbol id="i-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h3M4 12h3M4 18h3"/><path d="M11 6h9M11 12h9M11 18h6"/></symbol>
+<symbol id="i-slides" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5"/></symbol>
+<symbol id="i-shrink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h5V4M20 9h-5V4M20 15h-5v5M4 15h5v5"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-theme" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-3-6z"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h7v7H4z"/><path d="M13 13h7v7h-7z"/></symbol>
+<symbol id="i-strip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="6" height="8" rx="1.4"/><rect x="11" y="8" width="6" height="8" rx="1.4"/><path d="M20 8v8"/></symbol>
+<symbol id="i-chev-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></symbol>
+<symbol id="i-chev-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 15l-7-7-7 7"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14 6l4 4"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></symbol>
+</defs></svg>
 <div id="app">
   <header>
     <div role="tablist">
-      <button role="tab" data-tab="brief" aria-selected="false">Brief</button>
-      <button role="tab" data-tab="outline" aria-selected="true">Outline</button>
-      <button role="tab" data-tab="slides" aria-selected="false">Slides</button>
+      <button role="tab" data-tab="brief" aria-selected="false" aria-label="Brief"><svg class="icon"><use href="#i-brief"/></svg><span class="tab-label">Brief</span></button>
+      <button role="tab" data-tab="outline" aria-selected="true" aria-label="Outline"><svg class="icon"><use href="#i-outline"/></svg><span class="tab-label">Outline</span></button>
+      <button role="tab" data-tab="slides" aria-selected="false" aria-label="Slides"><svg class="icon"><use href="#i-slides"/></svg><span class="tab-label">Slides</span></button>
     </div>
     <span class="spacer"></span>
     <span id="deck-name"></span>
-    <button id="open-file" hidden>Open file</button>
-    <button id="open-folder" hidden>Open folder</button>
-    <select id="theme" aria-label="Colour theme" title="Colour theme (default follows the host)">
-      <option value="default">Default</option>
-      <option value="dark">Dark</option>
-      <option value="light">Light</option>
-    </select>
-    <button id="fullscreen" hidden>Full screen</button>
-    <button id="refresh" disabled>Refresh</button>
+    <div id="controls">
+    <span class="cluster">
+      <button class="icon-only quiet" id="open-file" hidden title="Open the built file" aria-label="Open the built file"><svg class="icon"><use href="#i-file"/></svg></button>
+      <button class="icon-only quiet" id="open-folder" hidden title="Open the deck folder" aria-label="Open the deck folder"><svg class="icon"><use href="#i-folder"/></svg></button>
+      <button class="icon-only quiet" id="refresh" disabled title="Reload the deck" aria-label="Reload the deck"><svg class="icon"><use href="#i-refresh"/></svg></button>
+    </span>
+    <span class="cluster">
+      <svg class="icon" id="theme-icon" style="margin-left:5px;color:var(--muted)" aria-hidden="true"><use href="#i-theme"/></svg>
+      <select id="theme" aria-label="Colour theme" title="Colour theme (default follows the host)">
+        <option value="default">Default</option>
+        <option value="dark">Dark</option>
+        <option value="light">Light</option>
+      </select>
+    </span>
+    <button class="icon-only" id="fullscreen" hidden title="Full screen" aria-label="Full screen"><svg class="icon" id="fullscreen-icon"><use href="#i-expand"/></svg></button>
+    </div>
   </header>
 
   <section id="panel-brief" role="tabpanel" hidden><pre id="brief"></pre></section>
@@ -115,19 +231,41 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   <section id="panel-slides" role="tabpanel" hidden>
     <div id="slides">
-      <div id="slide-list"></div>
-      <div>
-        <div id="stage-bar">
-          <span id="stage-title"></span>
-          <button id="prev" aria-label="Previous slide">‹</button>
-          <button id="next" aria-label="Next slide">›</button>
-        </div>
+      <div id="stage-bar">
+        <span id="stage-n"></span>
+        <span id="stage-title"></span>
+        <span id="stage-slug"></span>
+        <span class="spacer"></span>
+        <button class="icon-only quiet" id="prev" aria-label="Previous slide" title="Previous slide"><svg class="icon"><use href="#i-prev"/></svg></button>
+        <button class="icon-only quiet" id="next" aria-label="Next slide" title="Next slide"><svg class="icon"><use href="#i-next"/></svg></button>
+      </div>
+      <div id="stage-box">
         <div id="stage"><div class="none">Select a slide</div></div>
-        <div class="hint" id="image-note" hidden></div>
-        <div class="hint">Drag on the preview to mark a part of the slide, then write what to change.</div>
-        <div id="comments"></div>
+      </div>
+      <div class="hint" id="image-note" hidden></div>
+      <div class="hint">
+        <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg>
+        <span>Drag on the preview to mark a part of the slide, then write what to change.</span>
+        <span class="spacer"></span>
+        <span class="keys" title="The keys are this view's own once you have clicked inside it">
+          <span class="kbd">&#8592;</span><span class="kbd">&#8594;</span> slide
+          <span class="kbd">F</span> full screen</span>
+      </div>
+      <div id="comments"></div>
+      <div id="review" hidden>
         <textarea id="note" rows="2" aria-label="Note for the whole request" placeholder="Note for the whole request (optional)"></textarea>
-        <div class="row"><button class="primary" id="send-comments">Send comments</button></div>
+        <div class="row"><button class="primary" id="send-comments"><svg class="icon"><use href="#i-send"/></svg>Send comments</button></div>
+      </div>
+      <div id="strip" data-collapsed="true">
+        <div class="strip-head">
+          <svg class="icon" aria-hidden="true"><use href="#i-strip"/></svg>
+          <span id="strip-count"></span>
+          <span class="spacer"></span>
+          <button class="quiet" id="strip-toggle" aria-expanded="false" aria-controls="thumbs"
+                  aria-label="Show the slides" title="Show the slide strip">
+            <svg class="icon" id="strip-chev" aria-hidden="true"><use href="#i-chev-up"/></svg><span id="strip-word">Show</span></button>
+        </div>
+        <div id="thumbs"></div>
       </div>
     </div>
   </section>
@@ -268,20 +406,51 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     return s.preview ? "" : "no preview yet";
   }
 
+  // The shape the stage and the thumbnails are drawn in. slide_size is the px a review's
+  // rectangles are counted in, which is deck.json's and defaults to 16:9; slide_shape is what a
+  // preview draws, sent when deck.json declares no size. Drawing the box at slide_size for a
+  // deck whose template is not 16:9 left the view's own background above and below the slide.
+  function slideShape() {
+    return (data && (data.slide_shape || data.slide_size)) || [16, 9];
+  }
+
   function renderSlides() {
-    var list = $("#slide-list");
+    var list = $("#thumbs");
+    if (watching) watching.disconnect(); // the buttons below replace the ones being watched
+    queue = [];
     list.textContent = "";
+    var size = slideShape();
+    var root = document.documentElement.style;
+    root.setProperty("--slide-ar", size[0] + "/" + size[1]);
+    root.setProperty("--slide-w", String(size[0]));
+    root.setProperty("--slide-h", String(size[1]));
     data.slides.forEach(function (s, i) {
-      var b = el("button", "slide-item");
+      var b = el("button", "thumb");
       b.dataset.slug = s.slug;
+      b.title = s.message;
       b.setAttribute("aria-current", s.slug === current ? "true" : "false");
-      b.appendChild(el("div", "slug", (i + 1) + ". " + s.slug));
-      b.appendChild(el("div", "msg", s.message));
+      // The picture is a sandboxed frame, which is interactive content inside a button: taken
+      // out of the accessible tree, the button's name is its own caption and a screen reader
+      // cannot walk into the slide. tabindex=-1 on the frame keeps it out of the tab order.
+      var shot = el("div", "shot");
+      shot.setAttribute("aria-hidden", "true");
+      b.appendChild(shot);
+      var cap = el("div", "cap");
       var state = slideState(s);
-      if (state) b.appendChild(el("div", "state", state));
+      var dot = el("span", "dot" + (/comment/.test(state || "") ? " note"
+        : (s.built ? "" : " todo")));
+      cap.appendChild(dot);
+      cap.appendChild(el("span", "i", String(i + 1)));
+      cap.appendChild(el("span", "t", s.slug));
+      b.appendChild(cap);
       b.onclick = function () { select(s.slug); };
       list.appendChild(b);
+      thumbPreview(shot, s);
+      if (watching) watching.observe(b);
+      else queueThumb(s.slug);
     });
+    $("#strip-count").textContent = data.slides.length === 1 ? "1 slide"
+      : data.slides.length + " slides";
     if (!data.slides.length) list.appendChild(el("div", "hint", "The outline has no slides yet."));
     if (current && !slideOf(current)) current = null;
     frames = frames.filter(function (f) { return slideOf(f.slide); });
@@ -293,8 +462,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   function render() {
     $("#deck-name").textContent = data.deck_id;
     $("#deck-name").title = data.deck_id;
-    var w = data.slide_size[0], h = data.slide_size[1];
-    $("#stage").style.aspectRatio = w + " / " + h;
+    var shape = slideShape();
+    $("#stage").style.aspectRatio = shape[0] + " / " + shape[1];
     renderOpen();
     renderBrief();
     if ($("#outline-editor").hidden) renderOutline();
@@ -471,43 +640,156 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     stageMessage(["No preview yet"]);
   }
 
+  // One slide's preview into the cache the stage and the strip both read, with at most one call
+  // in flight per slide however many places ask for it at once. Resolves to the cached entry,
+  // or to the line to show in its place. Its thumbnail is redrawn as soon as it lands, whether
+  // the stage asked for it or the strip did.
+  var pending = {};
+
+  function fetchPreview(s) {
+    var cached = previews[s.slug];
+    if (cached && cached.stamp === s.preview) return Promise.resolve(cached);
+    if (pending[s.slug]) return pending[s.slug];
+    var call = bridge.callTool("app_action", { action: "slide_preview", deck_id: deckId, slug: s.slug })
+      .then(function (r) {
+        if (!r || r.isError) return "Could not load the preview: " + errorText(r);
+        var p = r.structuredContent || {};
+        if (!p.available) return "No preview yet";
+        var shown;
+        if (p.kind === "svg") {
+          shown = slideDoc(p);
+          if (!shown) return "Could not draw this slide.";
+          shown.kind = "svg";
+        } else {
+          shown = { kind: "image", src: "data:" + p.mimeType + ";base64," + p.data };
+        }
+        shown.stamp = p.stamp;
+        previews[s.slug] = shown;
+        refreshThumb(s.slug);
+        return shown;
+      }, function (e) {
+        return "The host refused the call: " + e.message;
+      }).then(function (out) {
+        delete pending[s.slug];
+        return out;
+      });
+    pending[s.slug] = call;
+    return call;
+  }
+
   function showPreview(s) {
     if (!s.preview) return noPreview(s);
     var cached = previews[s.slug];
     if (cached && cached.stamp === s.preview) return showCached(cached, s.slug);
     stageMessage(["Loading the preview…"]);
     if (!canCall()) return;
-    bridge.callTool("app_action", { action: "slide_preview", deck_id: deckId, slug: s.slug }).then(function (r) {
+    fetchPreview(s).then(function (out) {
       if (current !== s.slug) return;
-      if (!r || r.isError) { stageMessage(["Could not load the preview: " + errorText(r)]); return; }
-      var p = r.structuredContent || {};
-      if (!p.available) { stageMessage(["No preview yet"]); return; }
-      var shown;
-      if (p.kind === "svg") {
-        shown = slideDoc(p);
-        if (!shown) { stageMessage(["Could not draw this slide."]); return; }
-        shown.kind = "svg";
-      } else {
-        shown = { kind: "image", src: "data:" + p.mimeType + ";base64," + p.data };
-      }
-      shown.stamp = p.stamp;
-      previews[s.slug] = shown;
-      showCached(shown, s.slug);
+      if (typeof out === "string") { stageMessage([out]); return; }
+      showCached(out, s.slug);
       bridge.reportSize();
-    }, function (e) {
-      if (current === s.slug) stageMessage(["The host refused the call: " + e.message]);
     });
+  }
+
+  // --- the strip ---------------------------------------------------------------------
+
+  // A thumbnail needs its slide's preview, and a preview costs a tools/call, so the strip asks
+  // for the ones it is actually showing: opening it or scrolling it queues what came into view,
+  // one call at a time, and a slide nobody scrolled to costs nothing. A thumbnail used to stay
+  // empty until its slide had been selected once, which meant clicking every slide to see the
+  // strip fill up. A host without IntersectionObserver queues the whole strip instead.
+  var queue = [], walking = false;
+
+  function queueThumb(slug) {
+    var s = slideOf(slug);
+    if (!s || !s.preview) return;
+    var cached = previews[slug];
+    if (cached && cached.stamp === s.preview) return;
+    if (queue.indexOf(slug) < 0) queue.push(slug);
+    walkQueue();
+  }
+
+  function walkQueue() {
+    // Checked here rather than through canCall(): a background fetch must not put a message on
+    // screen, and a host that passes no tool calls has already said so where the stage shows.
+    if (walking || !queue.length || !bridge.hostCapabilities.serverTools) return;
+    var s = slideOf(queue.shift());
+    if (!s || !s.preview) return walkQueue();
+    walking = true;
+    fetchPreview(s).then(function () {
+      walking = false;
+      walkQueue();
+    });
+  }
+
+  var watching = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) queueThumb(entry.target.dataset.slug);
+      });
+    }, { root: $("#thumbs") })
+    : null;
+
+  // A thumbnail draws from the same cache the stage uses.
+  function thumbPreview(shot, s) {
+    var cached = previews[s.slug];
+    if (!s.preview || !cached || cached.stamp !== s.preview) {
+      shot.appendChild(el("div", "hint", ""));
+      return;
+    }
+    if (cached.kind === "svg") {
+      var f = document.createElement("iframe");
+      f.setAttribute("sandbox", "");
+      f.setAttribute("tabindex", "-1");
+      f.setAttribute("title", s.slug);
+      f.srcdoc = cached.doc;
+      shot.appendChild(f);
+      return;
+    }
+    var img = document.createElement("img");
+    img.src = cached.src;
+    img.alt = "";
+    img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
+    shot.appendChild(img);
+  }
+
+  // Redraw one slide's thumbnail once its preview has arrived for the stage.
+  function refreshThumb(slug) {
+    var b = document.querySelector('.thumb[data-slug="' + slug + '"]');
+    var s = slideOf(slug);
+    if (!b || !s) return;
+    var shot = b.firstChild;
+    shot.textContent = "";
+    thumbPreview(shot, s);
+  }
+
+  function stripOpen(open) {
+    var strip = $("#strip");
+    strip.dataset.collapsed = open ? "false" : "true";
+    var b = $("#strip-toggle");
+    b.setAttribute("aria-expanded", open ? "true" : "false");
+    b.title = open ? "Hide the slide strip" : "Show the slide strip";
+    // The word alone ("Show") is the button's whole accessible name, which says nothing about
+    // what it shows; the title is not read where a button already has text.
+    b.setAttribute("aria-label", open ? "Hide the slides" : "Show the slides");
+    $("#strip-word").textContent = open ? "Hide" : "Show";
+    $("#strip-chev").firstElementChild.setAttribute("href", open ? "#i-chev-down" : "#i-chev-up");
+    document.documentElement.style.setProperty("--stage-max",
+      open ? "calc(100vh - 260px)" : "calc(100vh - 150px)");
+    bridge.reportSize();
   }
 
   function select(slug) {
     var s = slideOf(slug);
     if (!s) return;
     current = slug;
-    document.querySelectorAll(".slide-item").forEach(function (b) {
+    document.querySelectorAll(".thumb").forEach(function (b) {
       b.setAttribute("aria-current", b.dataset.slug === slug ? "true" : "false");
     });
     var index = data.slides.indexOf(s);
-    $("#stage-title").textContent = (index + 1) + ". " + s.message;
+    $("#stage-n").textContent = (index + 1) + " / " + data.slides.length;
+    $("#stage-title").textContent = s.message;
+    $("#stage-slug").textContent = s.slug;
     $("#prev").disabled = index <= 0;
     $("#next").disabled = index >= data.slides.length - 1;
     showPreview(s);
@@ -534,9 +816,20 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   function fullscreenButton() {
     var b = $("#fullscreen");
+    var full = bridge.hostContext.displayMode === "fullscreen";
     b.hidden = !bridge.canDisplay("fullscreen");
-    b.textContent = bridge.hostContext.displayMode === "fullscreen" ? "Exit full screen" : "Full screen";
+    $("#app").dataset.full = full ? "true" : "false";
+    b.title = full ? "Exit full screen" : "Full screen";
+    b.setAttribute("aria-label", b.title);
+    $("#fullscreen-icon").firstElementChild.setAttribute("href", full ? "#i-shrink" : "#i-expand");
   }
+
+  // The host may also end full screen itself, with Esc or its own control, and says so in the
+  // host context rather than in an answer to anything this view asked. Without this the button
+  // kept offering to exit a mode the view had already left, and `data-full` kept sizing the
+  // slide against the frame's height while inline — which is the loop the rule at the top of
+  // this file warns about, and it showed on any deck that is not 16:9.
+  bridge.onHostContext(fullscreenButton);
 
   function setDisplay(mode) {
     return bridge.requestDisplayMode(mode).then(fullscreenButton, function () { fullscreenButton(); });
@@ -641,6 +934,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       list.appendChild(label);
     });
     $("#send-comments").disabled = !frames.length;
+    // The note and the send button arrive with the first mark, so an untouched slide has
+    // nothing under it but the hint.
+    $("#review").hidden = !frames.length;
     bridge.reportSize();
   }
 
@@ -717,6 +1013,39 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     if (data || loading) return;
     bridge.ready.then(function () { fullscreenButton(); load(false); });
   }
+
+  $("#strip-toggle").onclick = function () {
+    stripOpen($("#strip").dataset.collapsed === "true");
+  };
+
+  // Keys reach a view only once the reader has clicked inside it, and then the host sees
+  // none of them. While the focus sits in a field of this view they belong to that field:
+  // "f" would be typed and the arrows would move the caret.
+  // A control that reads the arrow keys itself keeps them: a <select> moves through its options
+  // with them, so the theme picker must not hand them to the slides.
+  function typing(node) {
+    return !!node && (node.tagName === "INPUT" || node.tagName === "TEXTAREA"
+      || node.tagName === "SELECT" || node.isContentEditable);
+  }
+  document.addEventListener("keydown", function (ev) {
+    if (typing(ev.target) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.key === "f" || ev.key === "F") {
+      if (bridge.canDisplay("fullscreen")) { ev.preventDefault(); $("#fullscreen").click(); }
+      return;
+    }
+    // The arrows only where the slides are: on Brief or Outline they would move a slide nobody
+    // can see, and fetch its preview — a tool call for a change with nothing on screen to show.
+    if (tab !== "slides") return;
+    if (ev.key === "ArrowLeft") { ev.preventDefault(); step(-1); }
+    else if (ev.key === "ArrowRight") { ev.preventDefault(); step(1); }
+  });
+  // The hint says whether the keys are this view's yet.
+  function focusState() {
+    $("#app").dataset.focused = document.hasFocus() ? "true" : "false";
+  }
+  window.addEventListener("focus", focusState);
+  window.addEventListener("blur", focusState);
+  focusState();
 
   bridge.onToolInput(function (input) {
     var id = input && input.arguments && input.arguments.deck_id;
