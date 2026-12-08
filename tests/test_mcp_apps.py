@@ -115,7 +115,8 @@ def test_the_gallery_view_carries_the_bridge_and_fetches_nothing() -> None:
     assert "<link" not in html and "@import" not in html
     assert not re.search(r"\ssrc\s*=", html)
     assert ".innerHTML" not in html
-    for hook in ('data-action="use"', '"all"', 'id="back"', 'id="status"', 'id="count"', "dataset.style"):
+    for hook in ('data-action="use"', '"all"', 'id="back"', 'id="status"', 'id="count"', "dataset.style",
+                 'id="theme"', 'value="default"', "bridge.setTheme", "light-dark("):
         assert hook in html
 
 
@@ -141,7 +142,8 @@ def test_the_deck_viewer_carries_the_bridge_and_fetches_nothing() -> None:
                  'id="send-comments"', 'id="prev"', 'id="next"', "No preview yet",
                  'setAttribute("sandbox", "")', "frame.srcdoc", '"text/html"', 'id="image-note"',
                  "This host does not show embedded images",
-                 "This host did not pass the deck to the view.", "sendMessage", "requestDisplayMode"):
+                 "This host did not pass the deck to the view.", "sendMessage", "requestDisplayMode",
+                 'id="theme"', 'value="default"', "bridge.setTheme", "light-dark("):
         assert hook in html, hook
     # Choosing a slide does not change the host's layout: the full-screen control is the one
     # place this view asks for a display mode. Both names below carried the other path.

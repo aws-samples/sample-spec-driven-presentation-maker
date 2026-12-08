@@ -5,23 +5,38 @@
 <meta name="color-scheme" content="light dark">
 <title>sdpm styles</title>
 <style>
-:root{--bg:var(--color-background-primary,#fff);--fg:var(--color-text-primary,#1d1d1f);--muted:var(--color-text-secondary,#666);--line:var(--color-border-primary,#ddd);--thumb:var(--color-background-secondary,#eee);--accent:#2f6fed}
+:root{color-scheme:light dark;--bg:var(--color-background-primary,#fff);--fg:var(--color-text-primary,#1d1d1f);--muted:var(--color-text-secondary,#666);--line:var(--color-border-primary,#ddd);--thumb:var(--color-background-secondary,#eee);--accent:#2f6fed}
+/* The host's palette arrives as the --color-* variables and wins over these fallbacks
+   (bridge.js sets them on the root element, unless the reader chose a theme). Each fallback
+   is a light/dark pair resolved against color-scheme: the OS by default, the host's theme
+   while it says one, or the reader's choice. An engine without light-dark() (before Chrome
+   123, Safari 17.5, Firefox 120) keeps the light fallbacks of the line above. */
+@supports (color:light-dark(#000,#fff)){
+:root{--bg:var(--color-background-primary,light-dark(#fff,#161b22));--fg:var(--color-text-primary,light-dark(#1d1d1f,#e6edf3));--muted:var(--color-text-secondary,light-dark(#666,#8b949e));--line:var(--color-border-primary,light-dark(#ddd,#30363d));--thumb:var(--color-background-secondary,light-dark(#eee,#21262d));--accent:light-dark(#2f6fed,#539bf5)}
+}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-#app{padding:12px}
+/* Painted with the host's PRIMARY background, the one the host's own page uses, so the view
+   sits on the same ground as the conversation. Leaving it unpainted shows whatever the host
+   puts behind the frame: Kiro Crew's panel draws the frame as a card, so the view came out
+   lighter than the chat around it and lighter than the slide inside it, which reads as a
+   raised box. Where the host sends no palette this is the view's own light/dark pair. */
+html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI",sans-serif)}
+/* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
+#app{padding:calc(12px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) calc(12px + var(--safe-bottom,0px)) calc(12px + var(--safe-left,0px))}
 header{display:flex;align-items:baseline;gap:8px;margin-bottom:10px;flex-wrap:wrap}
 header h1{font-size:14px;margin:0}
 header span{font-size:12px;color:var(--muted)}
+header .spacer{flex:1}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-.card{border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
+.card{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-lg,8px);overflow:hidden;display:flex;flex-direction:column}
 .thumb{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--thumb)}
 .thumb iframe{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
 .meta{padding:8px 10px;display:flex;flex-direction:column;gap:4px;flex:1}
 .name{font-weight:600;font-size:14px;display:flex;gap:6px;align-items:center}
-.badge{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--muted);font-weight:400}
+.badge{font-size:11px;border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-sm,4px);padding:0 4px;color:var(--muted);font-weight:400}
 .desc{font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .actions{display:flex;gap:6px;padding:0 10px 10px}
-button{font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+button,select{font:inherit;font-size:12px;padding:4px 10px;border-radius:var(--border-radius-md,6px);border:var(--border-width-regular,1px) solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button:disabled{opacity:.5;cursor:default}
 #detail{display:none}
@@ -37,7 +52,13 @@ button:disabled{opacity:.5;cursor:default}
 </head>
 <body>
 <div id="app">
-  <header><h1>Styles</h1><span id="count"></span></header>
+  <header><h1>Styles</h1><span id="count"></span><span class="spacer"></span>
+    <select id="theme" aria-label="Colour theme" title="Colour theme (default follows the host)">
+      <option value="default">Default</option>
+      <option value="dark">Dark</option>
+      <option value="light">Light</option>
+    </select>
+  </header>
   <div id="grid"></div>
   <details id="more" hidden><summary></summary><div id="more-grid"></div></details>
   <div id="detail">
@@ -259,6 +280,14 @@ button:disabled{opacity:.5;cursor:default}
     bridge.reportSize();
     bridge.ready.then(function () { if (missing.length) loadPreviews(missing); });
   }
+
+  // --- theme -------------------------------------------------------------------------
+
+  // The host's palette, or the reader's own choice of one. It lasts as long as this view is
+  // mounted: a view frame has no origin, so there is nowhere to remember it.
+  var themeSelect = $("#theme");
+  themeSelect.value = bridge.theme();
+  themeSelect.onchange = function () { bridge.setTheme(themeSelect.value); };
 
   bridge.onToolResult(render);
   bridge.ready.catch(function (e) { status("The host did not start this view: " + e.message); });

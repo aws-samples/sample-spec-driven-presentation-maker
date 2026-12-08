@@ -89,7 +89,10 @@ def _view(mcp: Any, name: str, doc: str) -> str:
         return apps.view_html(name)
 
     view.__doc__ = doc
-    mcp.resource(uri, name=name, mime_type=apps.APP_MIME, meta={"ui": {"prefersBorder": True}})(view)
+    # prefersBorder False: the view paints no document background of its own, so a host that
+    # would otherwise wrap it in a bordered card can let its own surface show through
+    # instead. A host that draws a frame regardless is unaffected.
+    mcp.resource(uri, name=name, mime_type=apps.APP_MIME, meta={"ui": {"prefersBorder": False}})(view)
     return uri
 
 
