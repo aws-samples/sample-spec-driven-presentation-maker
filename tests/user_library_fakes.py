@@ -72,7 +72,7 @@ class FakeS3:
         yield {"Contents": self._contents(Bucket, Prefix)}
 
     def _etag(self, bucket: str, key: str) -> str:
-        return self.etags.get((bucket, key)) or f'"{hashlib.md5(self._bucket(bucket)[key]).hexdigest()}"'
+        return self.etags.get((bucket, key)) or f'"{hashlib.md5(self._bucket(bucket)[key], usedforsecurity=False).hexdigest()}"'
 
     def get_object(self, Bucket, Key):
         if Key not in self._bucket(Bucket):
