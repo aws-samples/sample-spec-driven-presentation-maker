@@ -307,6 +307,9 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
             _cache_enabled = (_profile.cache_strategy == "auto") if _profile else True
 
             progress_q: queue.Queue = queue.Queue()
+            # Group number -> orchestrator messages its composer never read (set before
+            # the group's future is done).
+            undelivered: dict[int, list[str]] = {}
 
             def run_group(gi: int, group: dict, inbox=None) -> dict:
                 """Run a single composer group in a thread (``inbox``: its messages from
@@ -380,9 +383,19 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                 if _group_mcp is not None:
                     _group_tools[0] = _group_mcp  # replace Presentation Maker MCP
                 _group_tools.extend(_extra_tools)
+                # Hard-stop guard: cancels the composer agent if tool loop/cap
+                # is detected (complements the soft ERROR_LIMIT_PROMPT nudge).
+                from resilience import LoopGuard
+                guard = LoopGuard(
+                    max_tool_calls=int(os.environ.get("COMPOSER_MAX_TOOL_CALLS", "150")),
+                )
                 if inbox is not None:
-                    _group_tools.append(make_report_tool(messaging, tool_use_id, gi + 1, group["slugs"]))
-                    inbox_kwargs = {"plugins": [SteerInbox(inbox, stopped=stop.is_set, prefix=COMPOSER_MESSAGE_PREFIX)]}
+                    _group_tools.append(make_report_tool(messaging, tool_use_id, gi + 1, group["slugs"],
+                                                         stopped=stop.is_set))
+                    # Nothing is delivered once the guard stopped it: the cancelled call's
+                    # result is never read, so a message stays unread (and reported).
+                    inbox_kwargs = {"plugins": [SteerInbox(inbox, stopped=lambda: stop.is_set() or guard.cancelled,
+                                                           prefix=COMPOSER_MESSAGE_PREFIX)]}
                 else:
                     inbox_kwargs = {}
 
@@ -448,13 +461,6 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                 composer.hooks.add_callback(BeforeToolCallEvent, gate_tool_call)
                 composer.hooks.add_callback(BeforeToolCallEvent, _before_tool)
                 composer.hooks.add_callback(AfterToolCallEvent, _after_tool)
-
-                # Hard-stop guard: cancels the composer agent if tool loop/cap
-                # is detected (complements the soft ERROR_LIMIT_PROMPT nudge).
-                from resilience import LoopGuard
-                guard = LoopGuard(
-                    max_tool_calls=int(os.environ.get("COMPOSER_MAX_TOOL_CALLS", "150")),
-                )
                 composer.hooks.add_callback(AfterToolCallEvent, guard.after_tool)
 
                 max_retries = 2
@@ -464,8 +470,10 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                             # continue from the opening history; the turn's stop event cancels it
                             response = composer(None, cancel_signal=stop)
                             # Nothing is sent to the composer from here on; a message that
-                            # came after its last step still reaches it.
-                            late = messaging.close(tool_use_id, gi + 1) if inbox is not None else []
+                            # came after its last step still reaches it, unless the guard
+                            # stopped it (no run past the guard; the message is reported).
+                            closing = inbox is not None and not guard.cancelled
+                            late = messaging.close(tool_use_id, gi + 1) if closing else []
                             if late and not stop.is_set():
                                 response = composer([{"text": COMPOSER_MESSAGE_PREFIX + text} for _, text in late],
                                                     cancel_signal=stop)
@@ -484,6 +492,8 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                             raise
                         except Exception as e:
                             if attempt < max_retries and not stop.is_set():
+                                if inbox is not None:
+                                    messaging.reopen(tool_use_id, gi + 1)  # closed before a late re-run
                                 progress_q.put_nowait({
                                     "group": gi + 1, "slugs": slugs_label,
                                     "status": "retrying", "attempt": attempt + 1, "error": str(e),
@@ -506,7 +516,9 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                 try:
                     return run_group(gi, group, inbox)
                 finally:
-                    messaging.unregister(tool_use_id, gi + 1)
+                    unread = messaging.unregister(tool_use_id, gi + 1)
+                    if unread:
+                        undelivered[gi + 1] = [text for _, text in unread]
 
             # Launch all groups in thread pool
             pool = ThreadPoolExecutor(max_workers=max_concurrency)
@@ -532,12 +544,15 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                             summaries[slugs_label] = result["response"]
                             yield {"group": gi + 1, "slugs": slugs_label, "status": "done", "done": done_count, "total": total}
                         except Exception as e:
-                            errors.append({
+                            failed = {
                                 "group_index": gi + 1,
                                 "slugs": group["slugs"],
                                 "instruction": group.get("instruction", ""),
                                 "error": str(e),
-                            })
+                            }
+                            if undelivered.get(gi + 1):
+                                failed["undelivered_messages"] = undelivered[gi + 1]
+                            errors.append(failed)
                             yield {"group": gi + 1, "slugs": slugs_label, "status": "error", "error": str(e)}
 
                     if futures:
@@ -608,6 +623,11 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                 "to retry — on retry, call compose_slides again with ONLY the failed "
                 "groups (reuse each group's slugs and instruction from failed_groups)."
             )
+            if any("undelivered_messages" in e for e in errors):
+                report["notice"] += (
+                    " A failed group's undelivered_messages were sent to its composer but "
+                    "never read: carry them into that group's instruction on retry."
+                )
 
         if generated and mcp_client and not cancelled:
             # Finalize the deck (generate_pptx: PPTX, or output.html for an HTML deck)

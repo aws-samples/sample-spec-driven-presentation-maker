@@ -194,6 +194,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   page of a deck's S3 listing, so a deck with more than 1000 previews or slides no longer
   shows stale or missing previews.
   Redeploy SdpmRuntime (the MCP server) and SdpmWebUi (the API Lambda).
+- **A message to a composer is no longer lost without a word** (AWS stack). When the repeat
+  guard stopped a composer, a `message_composer` text that came at that moment was folded into
+  the cancelled call, which no model call read; one that came just after re-ran the composer
+  with no tool-call cap. A stopped composer now runs no more, and a text it never read, or one
+  sent to a group whose start or retries failed, is listed in that group's
+  `failed_groups[].undelivered_messages` in the compose report. A group retried after a failed
+  late run takes messages again instead of answering that no composer is running. A composer
+  note from a compose the user stopped no longer arrives in the next piece of work, and a note
+  a Stop drops is marked "Not delivered" on its card. Redeploy SdpmAgent (the agent runtime)
+  and SdpmWebUi (the Web UI).
 - **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
   OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
   home plate, so a regular pentagon came back as an arrow-like home plate. It now reads as
