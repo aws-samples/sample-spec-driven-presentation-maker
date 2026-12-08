@@ -81,6 +81,31 @@ def _warped_text_is_styled(x_el, through_text_pipeline):
                for rpr in tx_body.iter(f'{{{_NS["a"]}}}rPr'))
 
 
+def _rebased_group_xml(group_xml, off_x, off_y, ch_off_x, ch_off_y, scale_x, scale_y):
+    """``group_xml`` with its own ``grpSpPr/xfrm/off`` taken out of the space it was written in.
+
+    A group kept verbatim carries its ``off`` in the child coordinate space of the group that
+    holds it. Once that group is taken apart, the offset has to become the one its siblings
+    just got — ``off + (own off - chOff) * scale`` — or the whole group lands ``chOff - off``
+    away. Read and written in EMU, where the value is still exact.
+
+    Only the group's position changes: ``chOff`` and both extents stay, so the shapes inside
+    keep their coordinates and the whole group moves, which is what a group's ``off`` means.
+    """
+    from lxml import etree as _et
+    try:
+        el = _et.fromstring(group_xml.encode('utf-8'))
+        off = el.find(f'{{{_NS["p"]}}}grpSpPr/{{{_NS["a"]}}}xfrm/{{{_NS["a"]}}}off')
+        if off is None:
+            return group_xml
+        own_x, own_y = int(off.get('x')), int(off.get('y'))
+        off.set('x', str(round(off_x + (own_x - ch_off_x) * scale_x)))
+        off.set('y', str(round(off_y + (own_y - ch_off_y) * scale_y)))
+        return _et.tostring(el, encoding='unicode')
+    except Exception:
+        return group_xml
+
+
 def _extract_raw_shape(shape, output_dir, slide_idx, img_counter):
     """Save shape XML verbatim (plus referenced images) for lossless rebuild."""
     from lxml import etree as _et
@@ -331,9 +356,33 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
         return any(grp_sp_pr.find(f'{{{_NS["a"]}}}{tag}') is not None
                    for tag in ('effectLst', 'effectDag', 'scene3d'))
 
+    def _keeps_own_xml(g):
+        """Whether this group would be kept verbatim if it were extracted on its own."""
+        own_rot = g._element.find(f'{{{_NS["p"]}}}grpSpPr/{{{_NS["a"]}}}xfrm')
+        own_rot = own_rot.get('rot') if own_rot is not None else None
+        own_scaled = not _unscaled(g)
+        return (own_rot is not None or _group_carries_its_own(g)
+                or (own_scaled and (_has_freeforms(g) or _subpixel_children(g))))
+
+    def _child_group_keeps_own_xml(g):
+        """Whether any group below this one keeps its own XML.
+
+        Such a child's XML holds its ``off`` in its parent's child space. Under a scale that
+        offset cannot simply be re-based, because the child's interior would have to be
+        scaled with it — and the XML is kept precisely because this code cannot rebuild it.
+        So a scaled group with such a child is kept whole.
+        """
+        for sub in g.shapes:
+            if sub.shape_type != MSO_SHAPE_TYPE.GROUP:
+                continue
+            if _keeps_own_xml(sub) or _child_group_keeps_own_xml(sub):
+                return True
+        return False
+
     scaled = not _unscaled(shape)
     if rot is not None or _group_carries_its_own(shape) \
-            or (scaled and (_has_freeforms(shape) or _subpixel_children(shape))):
+            or (scaled and (_has_freeforms(shape) or _subpixel_children(shape)
+                            or _child_group_keeps_own_xml(shape))):
         try:
             from lxml import etree as _et
             elem["_groupXml"] = _et.tostring(shape._element, encoding='unicode')
@@ -443,6 +492,13 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
 
                         sub_elem["x"] = round(abs_x / emu_per_px)
                         sub_elem["y"] = round(abs_y / emu_per_px)
+                        # A child group kept verbatim carries its own ``off``, in THIS
+                        # group's child space, and the builder injects that XML as it is. So
+                        # the offset is re-based along with the x/y above.
+                        if sub_elem.get("_groupXml"):
+                            sub_elem["_groupXml"] = _rebased_group_xml(
+                                sub_elem["_groupXml"], group_off_x, group_off_y,
+                                ch_off_x, ch_off_y, scale_x, scale_y)
                         sub_elem["width"] = round(sub_shape.width * scale_x / emu_per_px)
                         sub_elem["height"] = round(sub_shape.height * scale_y / emu_per_px)
                         _scale_table_tracks(sub_elem, scale_x, scale_y)
@@ -474,6 +530,12 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
                                         new_y = goy + (old_y - gcy) * sy
                                         el["x"] = round(new_x / emu_per_px)
                                         el["y"] = round(new_y / emu_per_px)
+                                        # Same re-basing as above, one or more levels down:
+                                        # a group kept verbatim is moved by its own ``off``,
+                                        # not by the x/y just written.
+                                        if el.get("_groupXml"):
+                                            el["_groupXml"] = _rebased_group_xml(
+                                                el["_groupXml"], gox, goy, gcx, gcy, sx, sy)
                                         if el.get("type") == "freeform":
                                             el["_xEmu"] = round(new_x)
                                             el["_yEmu"] = round(new_y)
