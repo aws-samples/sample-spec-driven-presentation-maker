@@ -11,7 +11,7 @@ shell access to it (CLI, or an agent whose tools include a shell).
 Keep each slide's claim, the order of its parts and what each drawing means. Font sizes, box
 sizes and positions may change to fit the target language: Japanese sets wider and taller, so
 on some slides keeping the source's boxes and looking right are incompatible, and the boxes
-lose. The source's geometry is not binding.
+lose.
 
 ## What SDPM needs you to know
 
