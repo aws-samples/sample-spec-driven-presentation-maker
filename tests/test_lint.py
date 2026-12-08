@@ -104,6 +104,74 @@ class TestLintShape:
         names = re.search(r'"shape": "(rectangle\|[^"]+)"', guide.read_text()).group(1)
         assert set(names.split("|")) == set(SHAPE_MAP)
 
+    def test_a_lowercase_ooxml_preset_is_not_called_unknown(self):
+        # #713. These draw — the builder writes an unmapped name straight into
+        # prstGeom — but they carry no uppercase letter, so the camelCase test
+        # could not tell them from a typo and lint called every one unknown.
+        from sdpm.engine.schema.lint import _OOXML_LOWERCASE_PRESETS
+        diags = lint([{"elements": [
+            {"type": "shape", "shape": name, "x": 0, "y": 0, "width": 100, "height": 50}
+            for name in sorted(_OOXML_LOWERCASE_PRESETS)
+        ]}])
+        assert [d for d in diags if d["rule"] == "shape-unknown-name"] == []
+
+    def test_the_preset_copy_is_every_lowercase_preset_the_builder_can_write(self):
+        # Lint stays free of python-pptx, so it keeps its own copy. This
+        # derives the expected set from the enum the builder's own map is
+        # built from, so the copy cannot go stale — and it subtracts the
+        # names _SHAPE_NAMES already spells, which need no second entry.
+        from pptx.enum.shapes import MSO_SHAPE
+
+        from sdpm.engine.schema.lint import _OOXML_LOWERCASE_PRESETS, _SHAPE_NAMES
+        lowercase = {m.xml_value for m in MSO_SHAPE
+                     if m.xml_value.isalpha() and m.xml_value.islower()}
+        assert _OOXML_LOWERCASE_PRESETS == lowercase - _SHAPE_NAMES
+        assert not (_OOXML_LOWERCASE_PRESETS & _SHAPE_NAMES)
+
+    def test_every_preset_passes_one_rule_or_the_other(self):
+        # The two rules together have to cover the whole enumeration, or a
+        # valid shape is still reported as a typo somewhere.
+        import re as _re
+
+        from pptx.enum.shapes import MSO_SHAPE
+
+        from sdpm.engine.schema.lint import _OOXML_LOWERCASE_PRESETS, _SHAPE_NAMES
+        unreached = [
+            v for v in {m.xml_value for m in MSO_SHAPE}
+            if v not in _OOXML_LOWERCASE_PRESETS and v not in _SHAPE_NAMES
+            and not (_re.fullmatch(r"[a-z][a-zA-Z0-9]*", v) and _re.search(r"[A-Z0-9]", v))
+        ]
+        assert unreached == []
+
+    def test_a_lowercase_typo_is_still_reported(self):
+        # The point of the rule is typos, and widening it must not lose them.
+        for typo in ("rectangel", "hart", "octogon", "cirle"):
+            diags = lint([{"elements": [
+                {"type": "shape", "shape": typo, "x": 0, "y": 0, "width": 100, "height": 50}
+            ]}])
+            assert any(d["rule"] == "shape-unknown-name" for d in diags), typo
+
+    def test_the_builder_really_writes_these_presets(self, tmp_path):
+        # Lint now accepts them, so the claim that they draw has to be pinned
+        # against the build rather than read off the enum.
+        import re as _re
+        from pathlib import Path
+
+        from sdpm.engine.builder import PPTXBuilder
+        from sdpm.engine.schema.lint import _OOXML_LOWERCASE_PRESETS
+
+        template = Path(__file__).parents[1] / "sdpm" / "templates" / "blank-light.pptx"
+        names = sorted(_OOXML_LOWERCASE_PRESETS)
+        builder = PPTXBuilder(str(template),
+                              fonts={"fullwidth": "Meiryo", "halfwidth": "Arial"},
+                              default_text_color="#000000")
+        builder.add_slide({"layout": "Blank", "elements": [
+            {"type": "shape", "shape": n, "x": 10, "y": 10, "width": 100, "height": 100}
+            for n in names
+        ]})
+        written = set(_re.findall(r'prst="(\w+)"', builder.prs.slides[-1]._element.xml))
+        assert set(names) <= written
+
     def test_missing_position(self):
         diags = lint([{"elements": [{"type": "shape", "shape": "rectangle", "width": 100}]}])
         assert any("missing 'x'" in d["message"] for d in diags)
