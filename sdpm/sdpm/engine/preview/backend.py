@@ -5,7 +5,6 @@
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -42,14 +41,23 @@ class LibreOfficeBackend:
         self._soffice = soffice_path
 
     def _make_cmd(self, fmt: str, outdir: str, pptx_path: Path) -> tuple[list[str], dict[str, str]]:
-        """Build command and env for LibreOffice conversion."""
+        """Build command and env for LibreOffice conversion.
+
+        The throwaway profile goes in ``-env:UserInstallation``, on every platform, and never
+        in ``HOME``. fontconfig reads the user's own fonts from ``$HOME/.local/share/fonts``
+        and its cache from ``$HOME/.cache/fontconfig``, so pointing ``HOME`` at an empty
+        directory hid every font the user had installed: a deck asking for Meiryo was laid out
+        in whatever Latin face fontconfig fell back to, which has no Japanese glyphs and about
+        0.6 em of advance where a Japanese character has 1 em. LibreOffice then fitted 29
+        characters on a line that holds 17, and still wrote ``font-family="Meiryo"`` into the
+        export — so every viewer with the font drew the line 1.66x too wide, overflowing its
+        text box. Measured on a translated deck of ours, against the same file exported with
+        ``HOME`` left alone: 17 characters a line, matching PowerPoint.
+        """
         env = os.environ.copy()
-        cmd = [self._soffice, "--headless", "--convert-to", fmt, "--outdir", outdir]
-        if sys.platform == "win32":
-            cmd.append(f"-env:UserInstallation=file:///{outdir.replace(os.sep, '/')}")
-        else:
-            env["HOME"] = outdir
-        cmd.append(str(pptx_path))
+        profile = Path(outdir).resolve().as_uri()
+        cmd = [self._soffice, "--headless", f"-env:UserInstallation={profile}",
+               "--convert-to", fmt, "--outdir", outdir, str(pptx_path)]
         return cmd, env
 
     def export_pdf(self, pptx_path: Path, pdf_path: Path, work_dir: Path | None = None) -> bool:

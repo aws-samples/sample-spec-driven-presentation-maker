@@ -131,8 +131,8 @@ SDPM 自身のコードで、`sdpm update` が管理しています。依頼に�
 | バージニア北部 (us-east-1) | [![Launch Stack](https://s3.amazonaws.com/cloudformation-examples/cloudformation-launch-stack.png)](https://us-east-1.console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=SdpmDeploymentStack&templateURL=https://aws-ml-jp.s3.ap-northeast-1.amazonaws.com/asset-deployments/SdpmDeploymentStack.yaml) |
 | オレゴン (us-west-2) | [![Launch Stack](https://s3.amazonaws.com/cloudformation-examples/cloudformation-launch-stack.png)](https://us-west-2.console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=SdpmDeploymentStack&templateURL=https://aws-ml-jp.s3.ap-northeast-1.amazonaws.com/asset-deployments/SdpmDeploymentStack.yaml) |
 
-パラメータとほかのデプロイ方法は[デプロイガイド](docs/en/deploy-cloudshell.md)（英語）、月額の目安は
-[コスト見積もり](docs/en/cost.md)（英語）を参照してください。
+パラメータとほかのデプロイ方法は[デプロイガイド](docs/ja/deploy-cloudshell.md)、月額の目安は
+[コスト見積もり](docs/ja/cost.md)を参照してください。
 
 ---
 
@@ -201,8 +201,8 @@ IT などの業界別シナリオを収録しています。
 
 | ドキュメント | 内容 |
 |---|---|
-| [Deploy guide](docs/en/deploy-cloudshell.md) | ワンクリックデプロイと AWS CloudShell からのデプロイ（ローカルの CDK / Docker 不要） |
-| [Cost Estimates](docs/en/cost.md) | 月額コストの内訳と、固定費を止める方法 |
+| [デプロイガイド](docs/ja/deploy-cloudshell.md) | ワンクリックデプロイと AWS CloudShell からのデプロイ（ローカルの CDK / Docker 不要） |
+| [コスト見積もり](docs/ja/cost.md) | 月額コストの内訳と、固定費を止める方法 |
 | [Security](docs/en/security.md) | スタックが設定するものと、本番前に確認すること |
 | [使用量の計測](docs/ja/usage-measurement.md) | ユーザー別のトークン数とスライド作成数 |
 | [アンインストール](docs/ja/uninstall.md) | デプロイした AWS リソースの削除 |

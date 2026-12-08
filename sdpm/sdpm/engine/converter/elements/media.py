@@ -261,11 +261,8 @@ def extract_picture_element(shape, output_dir=None, slide_idx=0, img_idx=0, them
                         effects["brightness"] = round(int(b) / 1000)
                     if c:
                         effects["contrast"] = round(int(c) / 1000)
-                sat = blip.find(f'{{{_NS["a"]}}}hsl')
-                if sat is not None:
-                    v = sat.get('sat')
-                    if v:
-                        effects["saturation"] = round(int(v) / 1000)
+                if blip.find(f'{{{_NS["a"]}}}grayscl') is not None:
+                    effects["saturation"] = -100
                 duo = blip.find(f'{{{_NS["a"]}}}duotone')
                 if duo is not None:
                     colors = []
@@ -278,7 +275,7 @@ def extract_picture_element(shape, output_dir=None, slide_idx=0, img_idx=0, them
                 blip_effects = []
                 for child in blip:
                     tag = child.tag.split('}')[-1]
-                    if tag in ('biLevel', 'grayscl', 'clrChange', 'clrRepl'):
+                    if tag in ('biLevel', 'clrChange', 'clrRepl', 'hsl'):
                         blip_effects.append(_et.tostring(child, encoding='unicode'))
                 if blip_effects:
                     effects["_blipEffects"] = blip_effects

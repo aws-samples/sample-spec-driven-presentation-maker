@@ -53,6 +53,10 @@ def check_layout_imbalance_data(pptx_path, slide_defs=None):
         for shape in slide.shapes:
             if shape.is_placeholder:
                 continue
+            # A shape with no a:xfrm has no position of its own: legal OOXML, and what a
+            # rawShape the importer kept verbatim can carry. There is nothing to measure (#741).
+            if shape.left is None or shape.top is None or shape.width is None or shape.height is None:
+                continue
             x = int(shape.left / emu)
             y = int(shape.top / emu)
             min_x, min_y = min(min_x, x), min(min_y, y)

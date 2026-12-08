@@ -11,10 +11,13 @@ otherwise — composers read it as instructions.
 
 A style is one short HTML file. The composer reads its title, tokens, frames and rules and
 builds every slide type of a deck from them; how a slide shows its content stays the
-composer's, drawn in the style's look. The file's two slides are the gallery's sample: the
-cover is the thumbnail in the style list, and both slides make up the detail screen. They obey
-the style's own rules, so a person choosing the style sees the look their deck will have. A
-value a rule needs goes in a token; geometry goes in a frame.
+composer's, drawn in the style's look. A style carries the look: colour and its roles, type,
+surfaces, lines, corners, shadow, spacing units, icons. How many things a slide holds and how
+they are arranged is the composer's, per slide. The file's one slide is a style tile: the
+look's parts laid out on one sheet, not a slide of a deck. It is the gallery's sample, the
+thumbnail in the style list and the detail screen, and it shows a person choosing the style
+and a composer reading it what the parts look like. A value a rule needs goes in a token; the
+position of what every slide repeats goes in a frame.
 
 `start_style(base)` — the call that gave you this document — also returned the style
 catalogue (`styles`) and one bundled style's HTML (`base`) to imitate; `run_style_python` with
@@ -28,19 +31,30 @@ The file holds these parts, in this order:
    signature look; it becomes the description in `list_styles()`, which decks choose a style
    by. One `<style>` follows, holding the `:root` tokens (contract below), each with a short
    comment saying its job (which colour means what, when a size is used, max lines), and then
-   only the CSS the two slides use.
+   only the CSS the style tile uses.
 2. **Frames.** Four one-line comments open `<body>`: `<!-- Frame: cover — … -->`,
    `<!-- Frame: content — … -->`, `<!-- Frame: divider — … -->` and
-   `<!-- Frame: closing — … -->`. Each says what repeats on that kind of slide and where, in
-   slide px, and reads on its own.
+   `<!-- Frame: closing — … -->`. Each names what every slide of that kind repeats — the
+   title, labels, rules and marks — and reads on its own. The content frame gives their place
+   in slide px and where the content area begins; the cover, divider and closing frames say
+   what those slides carry in the style's look. The rest of each slide is the composer's to
+   arrange.
 3. **Rules.** One one-line comment after the frames, `<!-- Rules — … -->`: one paragraph of
    about five sentences and at most 1,500 characters, carrying what makes the style
    recognisable — surfaces, borders, corners, shadow, any gradient with its token stops and
-   angle, how colour is spent, title grammar, words per slide, text contrast, and the icons
-   when the style uses them.
-4. **Two slides.** The cover first, then one content slide in the content frame that shows
-   the signature look. Each `.slide` opens on its own line and holds no comments; both keep
-   the style's own words per slide.
+   angle, how colour is spent, title grammar, text contrast, and the icons when the style
+   uses them. One sentence says how the slides are read — at a glance from the back of a room,
+   followed while a speaker explains, read alone as a document — so the composer can judge how
+   much a slide holds. The rules describe how things look and how they are read; counts, word
+   budgets, columns and placement stay with the composer, who decides them for each slide.
+4. **One slide: the style tile.** One `.slide` that lays out the look's parts side by side:
+   the style's name with one line on it in its display type; swatches of the colour tokens,
+   each labelled with its role; the type at each size a slide uses; a plain part (card,
+   panel, lane or rule, as the style builds evidence) beside the selected one; a chart's
+   neutral marks with the one marked value; the icons in their colours; and any signature
+   element (a stripe, a rail, a field, a shape). It is a sheet of samples, not a slide's
+   composition, and shows only what the tokens and rules allow. The `.slide` opens on its own
+   line and holds no comments.
 
 ## Token contract
 
@@ -67,7 +81,7 @@ The `:root` block is machine-read; the rest is read by agents and people.
 
 ## HTML constraints
 
-The two slides are read as coordinates, so the format is constrained:
+The style tile is read as coordinates, so the format is constrained:
 
 - Slides are `<div class="slide …">` at the top level of `<body>`, never nested, 1920×1080 with
   `body { zoom: 0.7 }`.
@@ -101,7 +115,7 @@ The two slides are read as coordinates, so the format is constrained:
 **Shape classes.** When an element uses a shape other than a rectangle, give it a class named
 after the slide JSON `shape` value — `.shape-<name>`, with `_` written as `-` — so class → JSON
 is mechanical. Draw it with `clip-path` or borders on the `.el` box; the inline style still
-carries only the box. Copy just the ones the two slides use:
+carries only the box. Copy just the ones the style tile uses:
 
 ```css
 /* JSON "pentagon" is the arrow-tipped phase header (home plate), not a regular pentagon */
@@ -133,8 +147,8 @@ misleads. Consecutive chevrons nest by overlapping the notch minus the gap you w
   assertions, ≤ 2 lines, the largest text on the slide" and "no topic-label titles". A DON'T
   without a reason is a rule the composer will bend.
 - **Text contrast** is at least 4.5:1 (3:1 at 18pt and above); the Rules state it.
-- **Icons.** When the style uses icons, the Rules say where they sit, their size, their colour
-  and their family.
+- **Icons.** When the style uses icons, the Rules say their size, their colour and their
+  family.
 - **Describe by design, not by brand.** Do not name companies, firms or presenters whose
   decks the style resembles, and do not describe the style as "what AI decks look like" or
   its opposite. Say what the style does and for whom.
@@ -163,20 +177,20 @@ those are not preferences, and no guide makes an invalid slide valid.
 - Save through `run_style_python`; its description says how the style file is read and written
   in this environment. Every save goes to the user's style store (locally
   `~/.config/sdpm/styles/`), where `list_styles()` and the gallery pick it up at once.
-- Build the style in two saves. The first holds the final `<title>`, `:root`, the four frames,
-  the rules and the cover with its CSS; the second adds the content slide and its CSS. A change
-  rewrites only what it touches and keeps the rest of the file as it is. Each save stays small
-  enough to finish in one call, and the user sees the style appear in the gallery.
+- The first save holds the final `<title>`, `:root`, the four frames, the rules and the style
+  tile with its CSS, so the user sees the style appear in the gallery. A change rewrites only what
+  it touches and keeps the rest of the file as it is.
 - Deriving the style from a reference PPTX rather than designing it:
   `read_guides(["style-from-pptx"])`. Its three lenses say where each token value may be read
   off the source — `analyze_template` for what the deck declares, the rendered slides for what
   each thing is for, pixel frequency for what it actually spends its surface on — and which of
   the three a given token may come from. The parts stay this document's.
-- Check the two slides before the style is finished. When the environment offers a deck
-  build, apply the style to a sample deck, rebuild its two slides there, build and preview
-  them, and look at each image: every heading fits its box at the most lines its frame allows
-  and stays clear of the text below it, both slides follow the Rules, and the tokens survive
-  conversion to PPTX. Fix the style file and save again until both slides pass.
+- Check the style before it is finished. When the environment offers a deck build, apply the
+  style to a sample deck, build its cover and three content slides of different kinds there,
+  preview them, and look at each image: every heading fits
+  its box at the most lines its frame allows and stays clear of the text below it, each slide
+  follows the Rules and is recognisably this style, and the tokens survive conversion to PPTX.
+  Fix the style file and save again until they pass.
 - A change request from the style preview lists the commented slides by number and title,
   each comment with its frame in slide px and its text. Change only the slides that carry a
   comment and keep the rest of the file as it is, then save the style, and reply with what

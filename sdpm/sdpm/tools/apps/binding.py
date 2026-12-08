@@ -75,8 +75,10 @@ def _install_capability(mcp: Any) -> None:
     mcp._lowlevel_server.extensions[apps.UI_EXTENSION] = {"mimeTypes": [apps.APP_MIME]}
 
 
-def _text(text: str, payload: dict) -> types.CallToolResult:
-    return types.CallToolResult(content=[types.TextContent(type="text", text=text)], structured_content=payload)
+def _text(text: str, payload: dict, meta: dict[str, Any] | None = None) -> types.CallToolResult:
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text=text)], structured_content=payload, meta=meta
+    )
 
 
 def _view(mcp: Any, name: str, doc: str) -> str:
@@ -87,7 +89,10 @@ def _view(mcp: Any, name: str, doc: str) -> str:
         return apps.view_html(name)
 
     view.__doc__ = doc
-    mcp.resource(uri, name=name, mime_type=apps.APP_MIME, meta={"ui": {"prefersBorder": True}})(view)
+    # prefersBorder False: the view paints no document background of its own, so a host that
+    # would otherwise wrap it in a bordered card can let its own surface show through
+    # instead. A host that draws a frame regardless is unaffected.
+    mcp.resource(uri, name=name, mime_type=apps.APP_MIME, meta={"ui": {"prefersBorder": False}})(view)
     return uri
 
 
@@ -111,9 +116,18 @@ def _register_deck_viewer(mcp: Any, access: _deck.DeckAccess) -> None:
         """
         deck_id = _deck._deck_id(deck_id)
         await asyncio.to_thread(access.open, deck_id, False)
+        # The view is named on the result as well as on the tool's declaration. SEP-1865 puts
+        # the association on the declaration only, so this is a hint outside the spec: a host
+        # that follows the spec ignores it, and Kiro Crew's gateway reads it (it looks at
+        # ``result._meta.ui.resourceUri`` before the declaration it harvested). It is here
+        # because a declaration reaches a host once, when it lists the tools: a host that has
+        # reconnected to this server since then holds none, and this tool does nothing but
+        # open the view, so the call is lost. ``_meta`` is where MCP puts what a peer may
+        # ignore, so a host without this behaviour is unaffected.
         return _text(
             f"The deck viewer shows {deck_id} to the user; their comments and edits arrive as their next message.",
             {"deck_id": deck_id, "tab": "slides"},
+            _ui_meta(uri),
         )
 
     mcp.tool(name=apps.DECK_TOOL, meta=_ui_meta(uri))(show_deck)

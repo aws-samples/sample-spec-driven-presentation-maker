@@ -92,7 +92,7 @@ curl -fsSL https://raw.githubusercontent.com/aws-samples/sample-spec-driven-pres
 
 Then check the result. `sdpm` prints the status, and
 `python3 ~/.sdpm/checkout/scripts/install/mcp_smoke.py ~/.local/bin/sdpm mcp` prints
-`OK: … 20 tools` when the MCP server answers.
+a line that starts with `OK:` when the MCP server answers.
 
 ## The `sdpm` launcher
 
