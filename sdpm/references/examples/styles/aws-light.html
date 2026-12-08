@@ -10,7 +10,7 @@
   --color-text:#000000; /* claims and labels */
   --color-muted:#767676; /* notes and routes */
   --color-lead:#C45500; /* lead text only (dark orange, 4.6:1 on white); not an emphasis mark */
-  --accent:#FF9900; /* one emphasis */
+  --accent:#FF9900; /* the selected step, node or figure */
   --color-on-accent:#16191F; /* copy on orange */
   --cat-analytics:#8C4FFF; /* analytics identity */
   --cat-integration:#E7157B; /* integration identity */
@@ -46,61 +46,83 @@
 body { margin:0; padding:40px; background:var(--gallery-bg); font-family:var(--font-family); zoom:0.7 }
 .slide { position:relative; width:1920px; height:1080px; margin:0 auto 40px; overflow:hidden; background:var(--color-bg); color:var(--color-text) }
 .el { position:absolute }
-.t-cover { font-size:calc(var(--fs-cover-title) * 1.5); font-weight:700; line-height:1.05 }
-.t-title { font-size:calc(var(--fs-slide-title) * 1.5); font-weight:700; line-height:1.2 }
-.t-lead { font-size:calc(var(--fs-lead) * 1.5); font-weight:700; line-height:1.2; color:var(--color-lead) }
-.t-heading { font-size:calc(var(--fs-heading) * 1.5); font-weight:700; line-height:1.25 }
-.t-body { font-size:calc(var(--fs-body) * 1.5); line-height:1.35 }
-.t-caption { font-size:calc(var(--fs-caption) * 1.5); line-height:1.35 }
-.t-label { font-size:calc(var(--fs-label) * 1.5); font-weight:700; line-height:1.2; text-transform:uppercase }
-.muted { color:var(--color-muted) }
-.center { text-align:center }
-.takeaway { padding-top:24px; border-top:var(--border-thin) solid var(--color-border) }
-.accent-outline { border:var(--border-group) solid var(--accent); border-radius:var(--radius) }
-.step { display:flex; flex-direction:column; gap:8px; align-items:center; justify-content:center; text-align:center; background:var(--color-surface); border:var(--border-thin) solid var(--color-border); border-radius:var(--radius) }
-.step.accent-outline { border-color:var(--accent) }
-.connector { background:var(--color-muted) }
-.c-integration { color:var(--cat-integration) }
-.c-compute { color:var(--cat-compute) }
-.c-database { color:var(--cat-database) }
-.icon { display:block; width:100%; height:100% }
-.step .icon { width:78px; height:78px }
-.icon-frame { display:flex; align-items:center; justify-content:center; width:144px; height:144px }
-.icon-frame .icon { width:108px; height:108px }
-.icon-frame.sm { width:104px; height:104px }
-.icon-frame.sm .icon { width:72px; height:72px }
-.icon-frame.lg { width:180px; height:180px }
-.icon-frame.lg .icon { width:138px; height:138px }
+.tl-lab{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted)}
+.tl-desc{font-size:calc(var(--fs-caption) * 1.5);line-height:1.35;color:var(--color-muted)}
+.tl-name{font-size:calc(var(--fs-cover-title) * 1.5);line-height:1.05;font-weight:700;}
+.tl-stack{display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.tl-sw0{background:var(--color-bg)}
+.tl-sw1{background:var(--color-surface)}
+.tl-sw2{background:var(--color-border)}
+.tl-sw3{background:var(--color-text)}
+.tl-sw4{background:var(--color-muted)}
+.tl-sw5{background:var(--color-lead)}
+.tl-sw6{background:var(--accent)}
+.tl-sw7{background:var(--cat-compute)}
+.tl-sw8{background:var(--cat-storage)}
+.tl-sw9{background:var(--cat-database)}
+.tl-sw10{background:var(--cat-analytics)}
+.tl-sw11{background:var(--cat-security)}
+.tl-sw{box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
+.tl-swl{white-space:nowrap;overflow:hidden;font-size:calc(var(--fs-label) * .85) !important}
+.tl-t0{font-size:calc(var(--fs-slide-title) * 1.5);line-height:1.2;font-weight:700}
+.tl-t1{font-size:calc(var(--fs-lead) * 1.5);line-height:1.2;color:var(--color-lead)}
+.tl-t2{font-size:calc(var(--fs-body) * 1.5);line-height:1.2;}
+.tl-t3{font-size:calc(var(--fs-caption) * 1.5);line-height:1.2;color:var(--color-muted)}
+.tl-b{background:var(--color-border);border-radius:4px}
+.tl-ba{background:var(--accent);border-radius:4px}
+.tl-base{background:var(--color-border)}
+.tl-p{background:var(--color-surface);border:1px solid var(--color-border);border-radius:4px;padding:24px 28px;display:flex;flex-direction:column;gap:8px}
+.tl-s{background:var(--color-bg);border:2px solid var(--accent);border-radius:4px;padding:24px 28px;display:flex;flex-direction:column;gap:8px;color:inherit}
+.tl-s .tl-lab{color:var(--color-muted)}
+.tl-ph{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-pb{font-size:calc(var(--fs-body) * 1.5);line-height:1.3}
+.tl-i{width:96px;height:96px;fill:var(--color-text)}
 </style>
 </head>
 <body>
-<!-- Frame: cover — a small muted label at (112,300), a two-line cover title at (112,360) 1050×240, one muted sentence at y 650, a muted caption at y 930, and one 180px official service icon standing alone at (1450,380). -->
+<!-- Frame: cover — a small muted label, a two-line cover title, one muted sentence, a muted caption near the foot, and one official service icon standing alone. -->
 <!-- Frame: content — x 112–1808; the topic title at y 64–150, one line, a noun phrase; the lead at y 158–302 in --color-lead, the finding in at most two lines (text colour only, not the slide's orange mark); content y 350–1000, the first element exactly at y 350; an optional source at y 970; no section label above the title. -->
 <!-- Frame: divider — a section label, a two-line question and an optional preview; no evidence, tracker or page number. -->
-<!-- Frame: closing — one decision plus one orange owner–verb–date action; no recap or second recommendation. -->
-<!-- Rules — A white ground with black claims, grey notes and routes, 1px --color-border hairlines, 4px corners and quiet --color-surface grouping, no shadow. Exactly one element per slide takes orange (--accent): a 2px outline on the one selected step, node or option, or the one claim-carrying figure; the dark-orange lead is text colour, not that mark. Category colours (--cat-*) only identify a service family, as 1–2px boundaries, small headers, labels and swatches, with the matching --cat-*-tint as a group fill; they never encode status or ownership, and connectors stay neutral, orthogonal and labelled. Titles name the topic in one line, the lead states the finding in at most two lines, the takeaway one consequence, and a slide holds 25–45 words; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are official AWS symbols drawn in their category colour with a 1–4 word label, 72px in steps, 108px in columns and 138px in a hub, standing alone on the ground, a step surface or a group tint, with nothing behind them. -->
+<!-- Frame: closing — the decision plus the orange owner–verb–date action. -->
+<!-- Rules — Slides are read in documents and print as well as shown: a slide may carry the full explanation, kept scannable. A white ground with black claims, grey notes and routes, 1px --color-border hairlines, 4px corners and quiet --color-surface grouping, no shadow. Orange (--accent) marks the selected step, node or option with a 2px outline, or the claim-carrying figure; the dark-orange lead is text colour, not that mark. Category colours (--cat-*) only identify a service family, as 1–2px boundaries, small headers, labels and swatches, with the matching --cat-*-tint as a group fill; they never encode status or ownership, and connectors stay neutral, orthogonal and labelled. Titles name the topic in one line, the lead states the finding in at most two lines, and a takeaway states one consequence; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are official AWS symbols drawn in their category colour with a short label, 72–138px, standing alone on the ground, a step surface or a group tint, with nothing behind them. -->
 <div class="slide">
-<div class="el icon-frame lg" style="left:1450px;top:380px;width:180px;height:180px"><svg class="icon"><use href="#aws/Res_Amazon-EventBridge_Default-Event-Bus_48"/></svg></div>
-<div class="el t-label muted" style="left:112px;top:300px;width:900px;height:34px">Bundled presentation style</div>
-<div class="el t-cover" style="left:112px;top:360px;width:1050px;height:240px">AWS architecture,<br>made legible</div>
-<div class="el t-body muted" style="left:112px;top:650px;width:980px;height:120px">A light-ground system for services, connections, decisions, and cost.</div>
-<div class="el t-caption muted" style="left:112px;top:930px;width:1100px;height:44px">Category colour identifies. Orange emphasizes once.</div>
-</div>
-<div class="slide">
-<div class="el t-title" style="left:112px;top:64px;width:1696px;height:86px">Process</div>
-<div class="el t-lead" style="left:112px;top:158px;width:1696px;height:144px">One orange step locates the current handoff</div>
-<div class="el step" style="left:112px;top:350px;width:360px;height:240px"><div class="t-label muted">01</div><div class="icon-frame sm"><svg class="icon"><use href="#aws/Res_Amazon-EventBridge_Default-Event-Bus_48"/></svg></div><div class="t-heading">Receive</div></div>
-<div class="el connector" style="left:472px;top:469px;width:64px;height:3px"></div>
-<div class="el step" style="left:536px;top:350px;width:360px;height:240px"><div class="t-label muted">02</div><div class="icon-frame sm"><svg class="icon"><use href="#aws/Res_Amazon-DynamoDB_Table_48"/></svg></div><div class="t-heading">Validate</div></div>
-<div class="el connector" style="left:896px;top:469px;width:64px;height:3px"></div>
-<div class="el step accent-outline" style="left:960px;top:350px;width:360px;height:240px"><div class="t-label muted">03</div><div class="icon-frame sm"><svg class="icon"><use href="#aws/Res_AWS-Lambda_Lambda-Function_48"/></svg></div><div class="t-heading">Route</div></div>
-<div class="el connector" style="left:1320px;top:469px;width:64px;height:3px"></div>
-<div class="el step" style="left:1384px;top:350px;width:424px;height:240px"><div class="t-label muted">04</div><div class="icon-frame sm"><svg class="icon"><use href="#aws/Res_Amazon-CloudWatch_Rule_48"/></svg></div><div class="t-heading">Observe</div></div>
-<div class="el t-label c-integration center" style="left:112px;top:630px;width:360px;height:34px">Integration</div>
-<div class="el t-label c-database center" style="left:536px;top:630px;width:360px;height:34px">Database</div>
-<div class="el t-label c-compute center" style="left:960px;top:630px;width:360px;height:34px">Compute</div>
-<div class="el t-label muted center" style="left:1384px;top:630px;width:424px;height:34px">Operations</div>
-<div class="el takeaway t-heading" style="left:112px;top:830px;width:1696px;height:110px">Write stages as verbs and outcomes as evidence.</div>
+<div class="el tl-stack" style="left:120px;top:96px;width:980px;height:300px;"><div class="tl-name">aws-light</div><div class="tl-desc">A light technical ground, category-coded services, one Smile Orange mark.</div></div>
+<div class="el tl-sw tl-sw0" style="left:1180px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:192px;width:100px;height:28px;">bg</div>
+<div class="el tl-sw tl-sw1" style="left:1284px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:192px;width:100px;height:28px;">surface</div>
+<div class="el tl-sw tl-sw2" style="left:1388px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:192px;width:100px;height:28px;">border</div>
+<div class="el tl-sw tl-sw3" style="left:1492px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1492px;top:192px;width:100px;height:28px;">text</div>
+<div class="el tl-sw tl-sw4" style="left:1596px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1596px;top:192px;width:100px;height:28px;">muted</div>
+<div class="el tl-sw tl-sw5" style="left:1700px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1700px;top:192px;width:100px;height:28px;">lead</div>
+<div class="el tl-sw tl-sw6" style="left:1180px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:320px;width:100px;height:28px;">accent</div>
+<div class="el tl-sw tl-sw7" style="left:1284px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:320px;width:100px;height:28px;">cat-compute</div>
+<div class="el tl-sw tl-sw8" style="left:1388px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:320px;width:100px;height:28px;">cat-storage</div>
+<div class="el tl-sw tl-sw9" style="left:1492px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1492px;top:320px;width:100px;height:28px;">cat-database</div>
+<div class="el tl-sw tl-sw10" style="left:1596px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1596px;top:320px;width:100px;height:28px;">cat-analytics</div>
+<div class="el tl-sw tl-sw11" style="left:1700px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1700px;top:320px;width:100px;height:28px;">cat-security</div>
+<div class="el tl-stack" style="left:120px;top:420px;width:980px;height:350px;"><div class="tl-t0">Topic title as a noun phrase</div><div class="tl-t1">The lead states the finding</div><div class="tl-t2">Grey notes and black claims.</div><div class="tl-t3">Source and scope</div></div>
+<div class="el tl-b" style="left:1180px;top:600px;width:96px;height:120px;"></div>
+<div class="el tl-b" style="left:1308px;top:550px;width:96px;height:170px;"></div>
+<div class="el tl-ba" style="left:1436px;top:470px;width:96px;height:250px;"></div>
+<div class="el tl-b" style="left:1564px;top:580px;width:96px;height:140px;"></div>
+<div class="el tl-b" style="left:1692px;top:620px;width:96px;height:100px;"></div>
+<div class="el tl-base" style="left:1180px;top:720px;width:608px;height:2px;"></div>
+<div class="el tl-lab" style="left:1180px;top:440px;width:620px;height:30px;">Neutral context, one marked value</div>
+<div class="el tl-p" style="left:120px;top:790px;width:520px;height:220px;"><div class="tl-lab">Part</div><div class="tl-ph">Plain part</div><div class="tl-pb">Surface, edge, corner.</div></div>
+<div class="el tl-s" style="left:670px;top:790px;width:520px;height:220px;"><div class="tl-lab">Selected</div><div class="tl-ph">Selected part</div><div class="tl-pb">How it is marked.</div></div>
+<div class="el " style="left:1240px;top:820px;width:96px;height:96px;"><svg class="tl-i"><use href="#aws/Res_Amazon-EventBridge_Default-Event-Bus_48"/></svg></div>
+<div class="el tl-lab" style="left:1240px;top:936px;width:560px;height:30px;">Icons in their own colours</div>
 </div>
 </body>
 </html>

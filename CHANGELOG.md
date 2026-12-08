@@ -13,6 +13,83 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Removed
+
+- **Pull requests no longer get the "Blog label" check**, which failed until a maintainer added a `blog:*` label and blocked nothing.
+
+### Fixed
+
+- **A bar chart's gradient point XML sits where the schema puts it** (#700). A series'
+  `_pointXml` was appended to `c:ser` last, so a bar chart wrote `c:dPt` after `c:cat` and
+  `c:val`, while `CT_BarSer` orders it before them. PowerPoint tolerates the order; strict
+  consumers and validators reject it. The gradient point is now inserted before `c:dLbls`,
+  `c:trendline`, `c:errBars`, `c:cat`, `c:val`, `c:shape` or `c:extLst`, and after any point
+  python-pptx already wrote, so a chart with both `pointColors` and `_pointXml` keeps both.
+  Local mode and the AWS stack (SdpmRuntime).
+- **Lint stops calling a lowercase OOXML preset an unknown shape** (#713). The builder
+  writes a `shape` name it has no mapping for straight into the geometry, so any preset
+  draws, and lint let a camelCase one through on that basis (`round2SameRect`). A preset
+  whose OOXML name is all lowercase has no uppercase letter to recognise, so lint could not
+  tell `heart` from `rectangel` and reported 20 working shapes — `heart`, `cube`, `moon`,
+  `octagon`, `teardrop`, `sun`, `plaque`, `wave`, `ribbon`, `frame`, `can`, `bevel`,
+  `corner`, `funnel`, `plus`, `decagon`, `heptagon`, `dodecagon`, `ellipse`, `rect` — as
+  typos. Those names are accepted now, a lowercase typo is still reported, and a test
+  derives the set from the same enum the builder's map is built from, so the copy lint keeps
+  (it stays free of python-pptx) cannot go stale. `slide-json-elements` now says the
+  pass-through exists at all, which it never did, so a composer can reach these shapes.
+- **Lint no longer crashes on non-object entries.** A `freeform` `path` entry or a
+  `chart` `series` entry that is not an object now produces a diagnostic
+  (`freeform-invalid-cmd` / `chart-series-not-object`) instead of raising
+  `AttributeError`.
+- **An agent recovers when a reply spends its whole output budget on thinking.** A model call
+  that stopped at the output token limit with only thinking used to stay in the conversation,
+  and every later call of that agent failed ("The final block in an assistant message cannot
+  be `thinking`"), so a composer left its slides with only a title. The reply is now
+  discarded and the model is called again, up to twice (`THINKING_ONLY_MAX_RETRIES`); past
+  that the call fails with the conversation unchanged. Each discarded reply is logged as
+  `thinking_only_max_tokens`.
+- **Chart point metadata validation (#784).** The linter now warns about invalid or out-of-range `pointColors` and `_pointXml` indexes, and invalid `pointColors` values that are not `#RRGGBB`.
+- **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
+  OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
+  home plate, so a regular pentagon came back as an arrow-like home plate. It now reads as
+  the new name `regular_pentagon`. `pentagon` still draws a home plate, so existing decks
+  are unchanged. Local mode and the AWS stack (SdpmRuntime).
+
+## [0.20.0] - 2026-12-07
+
+Composers draw with more of PowerPoint in PPTX decks: a group stays one object, a shape can
+take a picture as its surface, strokes get caps and joins, and text can follow a curve. The
+18 bundled styles now carry only their look (colours, type, surfaces, icons, and how their
+slides are read) and the composer arranges each slide, so decks vary more in layout and draw
+more. Each style shows one style tile in the gallery, and styles you made earlier keep
+working. When parallel composers build one deck, its download, previews and thumbnail now
+follow the newest slides, on the AWS stack and in Local mode, for PPTX and HTML decks. Slide
+search returns only decks the caller may read, and a deck's search entries follow its
+deletion and its visibility. Speaker notes can go to a Markdown file beside the deck, charts
+gain an area type, and guides are one collection you can add your own to. Three changes to
+the MCP entry tools break scripts that read their results directly.
+
+### Upgrading from 0.19
+
+**Cloud deployments.**
+
+- Deploy all stacks (`scripts/deploy.sh`), in any order, and the Web UI
+  (`scripts/deploy_webui.sh`). Nothing in `infra/config.yaml` changes. SdpmWebUi now grants
+  the API Lambda `s3vectors:GetVectors` and `s3vectors:PutVectors` on the slide index.
+- Search entries that earlier versions left behind (decks deleted, or made private) are no
+  longer returned, but they stay in the index until removed. The cleanup steps are in
+  [#765](https://github.com/aws-samples/sample-spec-driven-presentation-maker/pull/765).
+
+**Local installs (`sdpm update`).**
+
+- **A script that calls `start_*` or `read_guides` itself needs a change.**
+  `start_*` no longer returns `static.slide_spec` or `static.deck_spec`: call `read_guides`
+  with the names the role document gives. `read_guides` returns `{"guides_text": str}`
+  instead of `{"documents": [...]}`. The guide `setup` is gone. The bundled agents and
+  prompts need nothing.
+- **Your own styles keep working.** Bundled styles moved to a shorter format that carries
+  the look only, with one style tile; a style made in the earlier format is read as it is.
+
 ### Added
 
 - **Drawn visuals at full range in PPTX decks.** The orchestrator now knows shapes can draw a
@@ -264,15 +341,19 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Changed
 
-- **Bundled styles are short, and new styles are written the same way.** Each of the 18
+- **Bundled styles carry the look, and the composer arranges each slide.** Each of the 18
   bundled styles now holds its name and purpose, its tokens, four frames (cover, content,
-  divider, closing), one paragraph of rules, and two slides: the cover and one content slide,
-  which the style gallery shows. A file went from 30–44 KB to 7–12 KB, and each still looks
-  as it did. The per-slide-type patterns, the component definitions and the density marker
-  are gone, so a style no longer fixes how each kind of slide is arranged; the composer
-  draws every slide from the tokens, frames and rules. The `style` workflow writes new
-  styles in this format. Styles you made in the earlier format keep working unchanged: the
-  composer reads whatever the file holds.
+  divider, closing), one paragraph of rules, and one style tile: a sheet of the look's parts —
+  colours with their roles, type at each size, a plain and a selected part, chart marks and
+  icons — which the style gallery shows. A file went from 30–44 KB to 7–12 KB. The
+  per-slide-type patterns, the component definitions, the content specimen, and the counts,
+  word budgets, columns and coordinates in the frames and rules are gone; one sentence in the
+  rules says how the slides are read (at a glance, while explained, or alone), and the
+  composer decides how much each slide holds and how it is arranged. In tests across four
+  styles and two topics, the slides varied more in layout and drew more, while off-token
+  colours and title placement stayed as before. The `style` workflow writes new styles in
+  this format. Styles you made in the earlier format keep working unchanged: the composer
+  reads whatever the file holds.
 - **The layout pass is now the recurring elements pass** (`task_instruction: "Recurring elements
   pass."`). It draws what repeats across slides (the title, the section label, the style's
   decorations and anything else more than one slide carries) once for the whole deck, and picks
@@ -3180,7 +3261,8 @@ decks and cloud data keep working. See the
 - Initial release: spec-driven slide generation (Engine json ↔ pptx, CLI,
   local/remote MCP servers, Strands Agent, React Web UI, CDK stacks)
 
-[Unreleased]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.16.0...v0.17.0
