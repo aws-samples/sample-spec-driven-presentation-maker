@@ -13,6 +13,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Removed
+
+- **Pull requests no longer get the "Blog label" check**, which failed until a maintainer added a `blog:*` label and blocked nothing.
+
 ### Fixed
 
 - **An agent recovers when a reply spends its whole output budget on thinking.** A model call
