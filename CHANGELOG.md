@@ -48,6 +48,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   discarded and the model is called again, up to twice (`THINKING_ONLY_MAX_RETRIES`); past
   that the call fails with the conversation unchanged. Each discarded reply is logged as
   `thinking_only_max_tokens`.
+- **An agent goes on when a reply is cut off at the output token limit mid-tool-call or
+  mid-text.** Strands kept such a reply with its tool calls replaced by an error note and
+  ended the call, so the conversation ended with that assistant message; calling the agent
+  again sent it as a prefill, which Claude Sonnet 5.5 rejects, and a composer's retries all
+  failed and left its slides with only a title. The reply now stays, followed by a message
+  telling the model it was cut off and, when it had tool calls, that none of them ran and to
+  write them again in smaller steps, and the model is called again, up to twice
+  (`MAX_TOKENS_NUDGE_MAX_RETRIES`); past that the call fails with the conversation ending in
+  that message, so the agent can be called again. Each nudge is logged as
+  `max_tokens_nudge`. AWS stack (SdpmAgent).
 - **Chart point metadata validation (#784).** The linter now warns about invalid or out-of-range `pointColors` and `_pointXml` indexes, and invalid `pointColors` values that are not `#RRGGBB`.
 - **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
   OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
