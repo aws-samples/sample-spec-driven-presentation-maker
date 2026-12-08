@@ -34,6 +34,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   // A `specs` directory or `outline.md` that is a symlink leading out of the deck is refused.
   const outlinePath = mkdirWithin(dp, ["specs"]) && resolveWithin(dp, "specs", "outline.md")
   if (!outlinePath) return Response.json({ error: "Invalid outline path" }, { status: 400 })
-  fs.writeFileSync(outlinePath, content, "utf-8")
+  // Temp file + rename: a run_python build reading the outline sees the old or the new one, never half.
+  const tmp = `${outlinePath}.${process.pid}.${Date.now()}.tmp`
+  try {
+    fs.writeFileSync(tmp, content, "utf-8")
+    fs.renameSync(tmp, outlinePath)
+  } catch (e) {
+    fs.rmSync(tmp, { force: true })
+    throw e
+  }
   return Response.json({ bytes })
 }

@@ -5,16 +5,101 @@ import sys
 
 from sdpm.engine.accessibility import write_element_metadata
 from sdpm.engine.builder.constants import ARCH_GROUP_DEFS
-from sdpm.engine.schema.regions import is_comment_element
+from sdpm.engine.schema.comments import is_comment_element
 from sdpm.utils import xml_safe
 from sdpm.utils.image import resolve_image_path
+
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+_P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+
+#: Where each kind of shape node keeps its own transform. A ``p:graphicFrame``
+#: (chart, table) carries ``p:xfrm`` directly; everything else nests one
+#: ``a:xfrm`` under its properties element.
+_XFRM_PATHS = (f"{_P}spPr/{_A}xfrm", f"{_P}xfrm", f"{_P}grpSpPr/{_A}xfrm")
+
+
+def takes_element_metadata(node, elem):
+    """Whether *node* is the shape that carries *elem*'s own ``alt`` / ``decorative``.
+
+    A group's description is of the whole figure, so it belongs on the
+    group's own ``p:grpSp``. When no child carried a transform there is no
+    box to measure and no group is written (see ``_wrap_in_group_shape``);
+    the first child then sits at the group's index, and describing the
+    figure there would replace that child's own description.
+    """
+    if elem.get("type") != "group":
+        return True
+    return node.tag == f"{_P}grpSp"
+
+
+def _node_rect(node):
+    """``(x, y, cx, cy)`` in EMU for one shape node, or ``None`` without a transform.
+
+    Read from the node's own ``a:off`` / ``a:ext``, which is slide space for
+    everything the builder writes. A rotated child's painted area reaches
+    outside this rectangle; the group box is not a clip, so the difference
+    only shows when someone resizes the group in PowerPoint.
+    """
+    for path in _XFRM_PATHS:
+        xfrm = node.find(path)
+        if xfrm is None:
+            continue
+        off, ext = xfrm.find(f"{_A}off"), xfrm.find(f"{_A}ext")
+        if off is None or ext is None:
+            continue
+        try:
+            return (int(off.get("x", 0)), int(off.get("y", 0)),
+                    int(ext.get("cx", 0)), int(ext.get("cy", 0)))
+        except (TypeError, ValueError):
+            return None
+    return None
 
 
 class GroupMixin:
     """Mixin providing group element methods."""
 
+    def _wrap_in_group_shape(self, slide, nodes):
+        """Move *nodes* into a real ``p:grpSp`` and return it, or ``None``.
+
+        ``chOff`` / ``chExt`` are set equal to ``off`` / ``ext`` so a child's
+        coordinates stay slide coordinates: the children are written by the
+        ordinary element paths before they are moved in here, and a child
+        coordinate space of its own would shift every one of them.
+
+        Returns ``None`` when no node carries a transform to measure, in which
+        case the nodes are left where they are rather than wrapped in a group
+        whose box says nothing.
+        """
+        rects = [rect for rect in (_node_rect(node) for node in nodes) if rect]
+        if not rects:
+            return None
+        left = min(x for x, _, _, _ in rects)
+        top = min(y for _, y, _, _ in rects)
+        right = max(x + cx for x, _, cx, _ in rects)
+        bottom = max(y + cy for _, y, _, cy in rects)
+
+        sp_tree = slide.shapes._spTree
+        # Appended at the end of the tree; removing the nodes below slides it
+        # back to the index they occupied, so the group keeps their z-order.
+        group = slide.shapes.add_group_shape()
+        group_el = group._element
+        for node in nodes:
+            sp_tree.remove(node)
+            group_el.append(node)
+
+        xfrm = group_el.find(f"{_P}grpSpPr/{_A}xfrm")
+        for tag, first, second in (("off", "x", "y"), ("chOff", "x", "y")):
+            node = xfrm.find(f"{_A}{tag}")
+            node.set(first, str(left))
+            node.set(second, str(top))
+        for tag in ("ext", "chExt"):
+            node = xfrm.find(f"{_A}{tag}")
+            node.set("cx", str(right - left))
+            node.set("cy", str(bottom - top))
+        return group_el
+
     def _add_group(self, slide, elem):
-        """Add group element to slide (flatten sub-elements, or inject raw XML)."""
+        """Add group element to slide as a real ``p:grpSp``, or inject raw XML."""
         # If raw group XML is available, inject directly for lossless roundtrip
         group_xml = elem.get("_groupXml")
         if group_xml:
@@ -29,6 +114,7 @@ class GroupMixin:
             spTree.append(grp_el)
             return
         sp_tree = slide.shapes._spTree
+        group_start = len(sp_tree)
         for sub_elem in elem.get("elements", []):
             if is_comment_element(sub_elem):
                 continue
@@ -60,9 +146,13 @@ class GroupMixin:
                 import sys
                 print(f"Warning: unknown element type {sub_type!r} inside group skipped",
                       file=sys.stderr)
-            # alt / decorative go on the child's own shape (see add_slide).
-            if len(sp_tree) > n_before and (sub_type != "group" or sub_elem.get("_groupXml")):
+            # alt / decorative go on the child's own shape (see add_slide). A
+            # nested group has one of its own now, so it is no exception.
+            if len(sp_tree) > n_before and takes_element_metadata(sp_tree[n_before], sub_elem):
                 write_element_metadata(sp_tree[n_before], sub_elem)
+
+        self._wrap_in_group_shape(slide, list(sp_tree)[group_start:])
+
     
     def _sanitize_injected_xml(self, xml_el):
         """Replace OLE graphicFrames in injected raw XML with their fallback picture.

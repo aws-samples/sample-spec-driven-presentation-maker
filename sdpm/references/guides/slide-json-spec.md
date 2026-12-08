@@ -1,5 +1,5 @@
 ---
-description: "Slide JSON format core — deck folder, slides/*.json, comments and regions, notes, placeholders, coordinates, styled text, and the guide holding each element's fields"
+description: "Slide JSON format core — deck folder, slides/*.json, comments, notes, placeholders, coordinates, styled text, and the guide holding each element's fields"
 tags: [composer-pptx, translate]
 ---
 
@@ -48,10 +48,9 @@ deck directory in that order.
 
 ## Comments
 
-JSON has no comment syntax, so use the `_comment` key. An entry with `_comment` and no
-`type` is comment-only and produces nothing (section markers, layout `region:` entries).
-On an element that has a `type`, `_comment` is an ignored annotation — the element is
-built as usual.
+JSON has no comment syntax, so use the `_comment` key. An entry with no `type` is
+comment-only and produces nothing (a section marker). On an element that has a `type`,
+`_comment` is an ignored annotation — the element is built as usual.
 
 ```json
 {"_comment": "--- Section: Problem ---"}

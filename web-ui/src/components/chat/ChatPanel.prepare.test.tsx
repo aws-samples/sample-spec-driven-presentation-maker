@@ -4,7 +4,7 @@
  * ChatPanel prepare (Cloud, first-response-latency R4): the new deck screen sends one
  * `prepare` when it is first shown (not when a page loads with it hidden) — not again on re-renders, mode changes or later — and none for
  * an existing deck or in Local mode. A send before `ready` goes over the prepare socket;
- * after `ready` that socket closes.
+ * after `ready` that socket closes. The prepare socket carries the token the run will use.
  */
 
 import { createRef } from "react"
@@ -12,16 +12,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, fireEvent, screen, waitFor } from "@testing-library/react"
 import { renderWithIntl } from "@/test/renderWithIntl"
 import { FakeWebSocket } from "@/test/fakeWebSocket"
+import { SUBPROTOCOL, base64Url } from "@/services/sessionSocket"
 
 const mode = vi.hoisted(() => ({ local: false }))
-const { getChatHistory } = vi.hoisted(() => ({ getChatHistory: vi.fn() }))
+const { getChatHistory, accessTokenForRun } = vi.hoisted(() => ({
+  getChatHistory: vi.fn(),
+  accessTokenForRun: vi.fn((): string | Promise<string> => "at"),
+}))
 
 vi.mock("@/lib/mode", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/mode")>()),
   get IS_LOCAL() { return mode.local },
 }))
 vi.mock("@/hooks/useAuth", () => {
-  const auth = { isAuthenticated: true, user: { id_token: "tok", access_token: "at", profile: { sub: "u1" } } }
+  const auth = { isAuthenticated: true, user: { id_token: "tok", access_token: "at", profile: { sub: "u1" } }, accessTokenForRun }
   return { useAuth: () => auth }
 })
 vi.mock("@/hooks/UseMobile", () => ({ useIsMobile: () => false }))
@@ -89,6 +93,13 @@ describe("ChatPanel prepare (Cloud)", () => {
     await act(async () => { vi.advanceTimersByTime(20 * 60 * 1000) })
     expect(prepares()).toHaveLength(1)
     expect(FakeWebSocket.instances).toHaveLength(1)
+  })
+
+  it("opens the prepare socket with the token renewed for the run", async () => {
+    accessTokenForRun.mockReturnValueOnce(Promise.resolve("renewed"))
+    await renderNewDeck()
+    expect(FakeWebSocket.last().protocols[0]).toBe(`${SUBPROTOCOL}.${base64Url("renewed")}`)
+    expect(prepares()).toEqual([{ type: "prepare", mode: "spec" }])
   })
 
   it("carries a send before ready over the prepare socket and keeps it open for the work", async () => {

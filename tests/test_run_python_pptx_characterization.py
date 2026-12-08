@@ -101,11 +101,15 @@ class _Storage:
     def get_deck(self, deck_id, user_id):
         return dict(self.record) if deck_id == "d1" else None
 
-    def update_deck(self, deck_id, user_id, updates):
+    def update_deck(self, deck_id, user_id, updates, *, rev_attr="", rev=0):
         self.updates.append(dict(updates))
         old = {k: self.record[k] for k in updates if k in self.record}
         self.record.update(updates)
         return old
+
+    def next_build_rev(self, deck_id, user_id):
+        self.rev = getattr(self, "rev", 1_000) + 1
+        return self.rev
 
     def get_deck_json(self, deck_id):
         return json.loads(self.objects[f"decks/{deck_id}/deck.json"])
@@ -226,7 +230,7 @@ def test_remote_edit_with_measure(remote):
     assert names == ["body", "cover", "defs"]
     assert len({_epoch(k) for k in compose + previews}) == 1
     body = json.loads(storage.objects[next(k for k in compose if "/body_" in k)])
-    assert body["regions"] == [{"name": "content", "x": 60, "y": 160, "w": 900, "h": 400}]
+    assert "regions" not in body
     assert body["sourceHash"]
     assert body["components"] and all(c["changed"] is True for c in body["components"])
     assert any('fill-rule="evenodd"' in c["svg"] for c in body["components"] if c["class"] == "Graphic")
@@ -378,7 +382,7 @@ def _assert_local_compose(out: dict, deck: Path) -> None:
     files = _compose_files(deck)
     assert sorted(files) == ["body", "defs"]
     body = json.loads(files["body"][-1].read_text(encoding="utf-8"))
-    assert body["regions"] == [{"name": "content", "x": 60, "y": 160, "w": 900, "h": 400}]
+    assert "regions" not in body
     assert body["sourceHash"]
     assert body["components"] and all(c["changed"] is True for c in body["components"])
 

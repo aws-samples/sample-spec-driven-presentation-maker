@@ -3,9 +3,10 @@
 "use client"
 
 import { useAuth as useOidcAuth } from "react-oidc-context"
-import { useEffect, useState } from "react"
+import { useCallback, useContext, useEffect, useState } from "react"
 import { WebStorageStateStore } from "oidc-client-ts"
 import { createCognitoAuthConfig } from "@/lib/auth"
+import { UserManagerContext } from "@/components/auth/UserManagerContext"
 import { IS_LOCAL } from "@/lib/mode"
 
 interface CognitoAuthConfig {
@@ -19,6 +20,13 @@ interface CognitoAuthConfig {
   userStore?: WebStorageStateStore
 }
 
+/**
+ * A run starts with a token that has at least this many seconds left. The agent uses the
+ * token a run starts with until the run ends (the longest seen took 33 minutes), while
+ * the browser renews it only a minute before it expires (60-minute tokens).
+ */
+const RUN_TOKEN_MIN_LEFT_S = 45 * 60
+
 const LOCAL_AUTH = {
   isAuthenticated: true,
   user: { id_token: "local", access_token: "local", profile: { sub: "local-user" } },
@@ -27,6 +35,7 @@ const LOCAL_AUTH = {
   isLoading: false,
   error: null,
   token: "local",
+  accessTokenForRun: (): string | undefined | Promise<string | undefined> => "local",
 }
 
 /**
@@ -46,6 +55,7 @@ export function useAuth() {
   // In local mode OidcAuthProvider is absent; the hook may throw, so we
   // wrap it in a helper that catches and returns undefined.
   const oidcAuth = useSafeOidcAuth()
+  const userManager = useContext(UserManagerContext)
 
   const [authConfig, setAuthConfig] = useState<CognitoAuthConfig | null>(null)
 
@@ -55,6 +65,26 @@ export function useAuth() {
       .then(setAuthConfig)
       .catch(e => console.error("Failed to load auth configuration for signOut:", e))
   }, [])
+
+  const user = oidcAuth?.user
+  /**
+   * The access token to start a run with: the current one, or, with fewer than 45 minutes
+   * left, a promise of a renewed one (UserManager.signinSilent, with the refresh token; its
+   * UserLoaded event updates `user`). When the renewal fails the promise gives the current
+   * token. The UserManager is called directly so the auth state stays as it is
+   * (UserManagerContext).
+   */
+  const accessTokenForRun = useCallback((): string | undefined | Promise<string | undefined> => {
+    const current = user?.access_token
+    const left = user?.expires_in
+    if (!current || !userManager || left === undefined || left >= RUN_TOKEN_MIN_LEFT_S) return current
+    return userManager.signinSilent()
+      .then((renewed) => renewed?.access_token ?? current)
+      .catch((e: unknown) => {
+        console.warn("Could not renew the access token before the run:", e)
+        return current
+      })
+  }, [user, userManager])
 
   // Local mode: always return mock auth
   if (IS_LOCAL || !oidcAuth) {
@@ -82,5 +112,6 @@ export function useAuth() {
     isLoading: oidcAuth.isLoading,
     error: oidcAuth.error,
     token: oidcAuth.user?.id_token,
+    accessTokenForRun,
   }
 }

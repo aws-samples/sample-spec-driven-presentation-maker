@@ -27,8 +27,8 @@ export { renderColorSwatches } from "./colorSwatches"
 export type SpecTab = "brief" | "outline" | "artDirection" | "slides"
 
 // Order follows the orchestrator workflow: the style (art direction) is chosen
-// before the outline because its Message & Outline part fixes deck length,
-// density, title grammar and chapter shape. Display text resolves via specNav.<key>.
+// before the outline because its frames and rules fix per-slide density, title
+// grammar and how chapters open. Display text resolves via specNav.<key>.
 const STEPS: SpecTab[] = ["brief", "artDirection", "outline", "slides"]
 
 type StepState = "done" | "next" | "later"
