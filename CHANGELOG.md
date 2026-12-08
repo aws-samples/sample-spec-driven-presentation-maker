@@ -19,6 +19,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
+- **Choosing a slide in the deck viewer no longer takes the chat to full screen.** The first
+  click on a slide in the list asked the host for full screen, and a flag then suppressed it
+  for the rest of the session once the reader had left full screen by hand — so the same
+  click sometimes changed the layout and sometimes did not. Selecting a slide now only
+  selects it; the full-screen control is the one place the view asks for a display mode.
 - **A bar chart's gradient point XML sits where the schema puts it** (#700). A series'
   `_pointXml` was appended to `c:ser` last, so a bar chart wrote `c:dPt` after `c:cat` and
   `c:val`, while `CT_BarSer` orders it before them. PowerPoint tolerates the order; strict
@@ -528,11 +533,6 @@ the MCP entry tools break scripts that read their results directly.
   only, so a freeform carrying `patternFill` came out with no fill at all — the key was
   accepted and silently dropped, and hatching a cross-section meant drawing the diagonals by
   hand. Local mode and the AWS stack (SdpmRuntime).
-- **Choosing a slide in the deck viewer no longer takes the chat to full screen.** The first
-  click on a slide in the list asked the host for full screen, and a flag then suppressed it
-  for the rest of the session once the reader had left full screen by hand — so the same
-  click sometimes changed the layout and sometimes did not. Selecting a slide now only
-  selects it; the full-screen control is the one place the view asks for a display mode.
 - **The element guide names the gradient and arrowhead keys the builder honours.** Path
   gradients (`circle` for a radial, `rect`, `shape`) with `fillToRect`, `tileRect`, `flip`,
   `rotWithShape` and `scaled`, and arrowhead sizes on a line, were read by the builder and
