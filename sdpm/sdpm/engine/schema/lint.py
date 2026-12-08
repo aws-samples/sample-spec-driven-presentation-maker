@@ -9,6 +9,7 @@ import re
 from sdpm.engine.builder.formatting import TEXT_WARPS
 from sdpm.engine.schema.chart import chart_edit_ignored
 from sdpm.engine.schema.comments import is_comment_element
+from sdpm.utils.text import unescaped_brace_in_styled_text
 
 _COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
 _ALIGN_VALUES = {"left", "center", "right"}
@@ -127,6 +128,13 @@ def _lint_common(si: int, ei: int, elem: dict) -> list[dict]:
     if isinstance(preset, str) and preset not in TEXT_WARPS:
         results.append(_diag(si, ei, "invalid-textWarp",
                              f"textWarp preset '{preset}' is not an OOXML warp name."))
+    # styled text whose tag holds a bare }
+    text = elem.get("text")
+    if isinstance(text, str) and unescaped_brace_in_styled_text(text):
+        results.append(_diag(si, ei, "unescaped-brace-in-styled-text",
+                             "A styled-text tag holds a '}' that is not written '\\\\}'. "
+                             "The tag ends at the first '}}', so the rest of the text "
+                             "loses the style or the tag prints on the slide as written."))
     # out-of-bounds (bbox elements)
     # Width is a D1 constant (always 1920 px). Height is template-dependent
     # and validated at generate time with the real slide dimensions instead.
@@ -208,7 +216,7 @@ _SHAPE_NAMES = {
     "arrow_circular", "arrow_left_right", "arrow_up_down",
     "arrow_curved_right", "arrow_curved_left", "arrow_curved_up", "arrow_curved_down",
     "arrow_circular_left", "arrow_circular_left_right",
-    "triangle", "diamond", "pentagon", "hexagon", "cross",
+    "triangle", "diamond", "pentagon", "regular_pentagon", "hexagon", "cross",
     "trapezoid", "parallelogram", "chevron", "donut", "arc", "block_arc",
     "chord", "pie", "pie_wedge", "cloud", "lightning_bolt", "star_5_point",
     "no_symbol",
@@ -216,6 +224,19 @@ _SHAPE_NAMES = {
     "flowchart_process", "flowchart_decision", "flowchart_terminator",
     "left_brace", "right_brace", "left_bracket", "right_bracket",
     "cylinder", "math_not_equal", "folded_corner",
+}
+
+# OOXML preset names that are all lowercase, minus the ones _SHAPE_NAMES
+# already spells the same way. The builder writes any unmapped name straight
+# into prstGeom, so these draw; the camelCase test below lets a mixed-case
+# preset through on its shape alone, and these have no uppercase letter to
+# recognise, so they need naming. Lint keeps its own copy to stay free of
+# python-pptx (as _SHAPE_NAMES does); a test derives the expected set from
+# MSO_SHAPE, so the copy cannot go stale.
+_OOXML_LOWERCASE_PRESETS = {
+    "bevel", "can", "corner", "cube", "decagon", "dodecagon", "ellipse",
+    "frame", "funnel", "heart", "heptagon", "moon", "octagon", "plaque",
+    "plus", "rect", "ribbon", "sun", "teardrop", "wave",
 }
 
 
@@ -228,6 +249,12 @@ def _lint_shape(si: int, ei: int, elem: dict) -> list[dict]:
         results.append(_diag(si, ei, "shape-missing-name",
                              "shape element requires 'shape' (e.g. 'rectangle'). "
                              "Without it the element is silently dropped from the PPTX."))
+    elif shape in _OOXML_LOWERCASE_PRESETS:
+        # A preset whose OOXML name is all lowercase, so the camelCase test
+        # below cannot tell it from a typo. The builder draws it (verified:
+        # 'heart' comes out as <a:prstGeom prst="heart">), so warning here
+        # told the composer a working shape did not exist.
+        pass
     elif shape not in _SHAPE_NAMES:
         if re.fullmatch(r"[a-z][a-zA-Z0-9]*", shape) and re.search(r"[A-Z0-9]", shape):
             # camelCase = raw OOXML preset (round2SameRect, snip1Rect, …).
@@ -264,6 +291,11 @@ def _lint_image(si: int, ei: int, elem: dict) -> list[dict]:
         results.append(_diag(si, ei, "image-missing-src",
                              "image element requires 'src'."))
     results.extend(_lint_bbox_required(si, ei, elem, "image"))
+    sat = elem.get("saturation")
+    if sat is not None and sat not in (0, -100):
+        results.append(_diag(si, ei, "image-saturation-unsupported",
+                             f"saturation {sat!r} is not applied; only -100 (grayscale) "
+                             "is supported. Use duotone for a tinted look."))
     return results
 
 
@@ -272,6 +304,39 @@ def _lint_image(si: int, ei: int, elem: dict) -> list[dict]:
 # ===================================================================
 
 _CHART_TYPES = {"bar", "line", "pie", "donut", "radar", "area"}
+
+
+def _lint_point_keys(
+    si: int, ei: int, series_index: int, series_entry: dict, n_categories: int | None,
+) -> list[dict]:
+    """Validate per-point chart metadata keys and colours."""
+    results: list[dict] = []
+    series_name = series_entry.get("name", f"series[{series_index}]")
+
+    for field in ("pointColors", "_pointXml"):
+        entries = series_entry.get(field)
+        if not isinstance(entries, dict):
+            continue
+        for key, value in entries.items():
+            if not isinstance(key, str) or not key.isascii() or not key.isdigit():
+                results.append(_diag(
+                    si, ei, "chart-invalid-point-index",
+                    f"series '{series_name}' {field} key '{key}' is not a non-negative integer index.",
+                ))
+            elif n_categories is not None and int(key) >= n_categories:
+                results.append(_diag(
+                    si, ei, "chart-invalid-point-index",
+                    f"series '{series_name}' {field} index '{key}' is outside the {n_categories} categories.",
+                ))
+
+            if field == "pointColors" and (
+                not isinstance(value, str) or not _COLOR_RE.fullmatch(value)
+            ):
+                results.append(_diag(
+                    si, ei, "invalid-color",
+                    f"series '{series_name}' pointColors value '{value}' at index '{key}' is not valid #RRGGBB.",
+                ))
+    return results
 
 
 def _lint_chart(si: int, ei: int, elem: dict) -> list[dict]:
@@ -288,16 +353,28 @@ def _lint_chart(si: int, ei: int, elem: dict) -> list[dict]:
     if not series:
         results.append(_diag(si, ei, "chart-missing-series",
                              "chart element has no 'series' data."))
+    elif not isinstance(series, list):
+        results.append(_diag(si, ei, "chart-series-not-object",
+                             f"chart 'series' must be a list of objects, got {type(series).__name__}."))
     else:
         cats = elem.get("categories", [])
+        n_categories = len(cats) if "categories" in elem and isinstance(cats, list) else None
         if cats:
             n_cats = len(cats)
             for i, s in enumerate(series):
+                if not isinstance(s, dict):
+                    results.append(_diag(
+                        si, ei, "chart-series-not-object",
+                        f"series[{i}] must be an object with 'values', got {type(s).__name__}."))
+                    continue
                 vals = s.get("values", [])
                 if len(vals) != n_cats:
                     results.append(_diag(
                         si, ei, "chart-series-values-mismatch",
                         f"series[{i}] has {len(vals)} values but categories has {n_cats}."))
+        for i, s in enumerate(series):
+            if isinstance(s, dict):
+                results.extend(_lint_point_keys(si, ei, i, s, n_categories))
 
     if elem.get("holeSize") is not None and ct != "donut":
         results.append(_diag(si, ei, "chart-holeSize-wrong-type",
@@ -369,10 +446,16 @@ def _lint_freeform(si: int, ei: int, elem: dict) -> list[dict]:
                              "freeform element has no 'path', 'paths', or 'customGeometry'."))
 
     if path and isinstance(path, list):
-        if path and path[0].get("cmd") != "M":
+        first = path[0] if path else None
+        if isinstance(first, dict) and first.get("cmd") != "M":
             results.append(_diag(si, ei, "freeform-no-moveTo",
                                  "freeform path must start with 'M' (moveTo) command."))
         for pi, cmd in enumerate(path):
+            if not isinstance(cmd, dict):
+                results.append(_diag(
+                    si, ei, "freeform-invalid-cmd",
+                    f"freeform path[{pi}] must be an object like {{\"cmd\": \"M\", ...}}, got {type(cmd).__name__}."))
+                continue
             c = cmd.get("cmd")
             if c and c not in _FREEFORM_CMDS:
                 results.append(_diag(

@@ -11,9 +11,9 @@
   --color-border: #DFDFE4; /* table hairlines and subtle boundaries */
   --color-muted: #66666B; /* labels, qualifiers, and sources */
   --color-muted-dark: #A1A1A6; /* secondary copy on the dark anchor */
-  --color-dark-tile: #1D1D1F; /* one claim, synopsis, or conclusion anchor */
+  --color-dark-tile: #1D1D1F; /* the claim, synopsis, or conclusion anchor */
   --color-on-dark: #FFFFFF; /* primary copy on the dark anchor */
-  --accent: #3B5BFF; /* one changed, chosen, or memorable fact */
+  --accent: #3B5BFF; /* the changed, chosen, or memorable fact */
   --color-on-accent: #FFFFFF; /* all copy on the accent tile */
   --color-bar: #C9C9D1; /* neutral chart marks and step numerals */
   --font-family: "Helvetica Neue", "Segoe UI", Arial, "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; /* one installed sans family, regular and bold */
@@ -25,14 +25,14 @@
   --fs-caption: 12pt; /* unit, period, qualifier, or source */
   --fs-label: 10pt; /* compact uppercase tile metadata */
   --fs-metric: 44pt; /* supporting figure or delta */
-  --fs-metric-lg: 72pt; /* one hero figure per slide */
+  --fs-metric-lg: 72pt; /* the largest figure */
   --fs-table: 13pt; /* exact values in native tables */
   --margin-x: 120px; /* horizontal edge inset above five percent */
   --content-w: 1680px; /* twelve-column usable width */
   --content-top: 300px; /* grid begins below the fixed title reserve */
   --col: 118px; /* one grid column */
-  --row: 220px; /* standard short row */
-  --row-lg: 280px; /* alternate three-row module */
+  --row: 220px; /* grid row unit */
+  --row-lg: 280px; /* taller grid row unit */
   --gap: 24px; /* every horizontal and vertical tile gap */
   --radius: 20px; /* every tile corner */
   --tile-pad: 40px; /* standard tile inset */
@@ -58,33 +58,43 @@ body { margin: 0; padding: 40px; background: #DDDDE2; color: var(--color-text); 
 .metric { font-size: calc(var(--fs-metric) * 1.5); line-height: 1; font-weight: 700; letter-spacing: -2px; }
 .dark .label, .dark .caption { color: var(--color-muted-dark); }
 .acc .label, .acc .caption { color: var(--color-on-accent); }
-.step-index { font-size: calc(var(--fs-metric) * 1.5); line-height: 1; font-weight: 700; color: var(--color-bar); }
-.acc .step-index, .dark .step-index { color: var(--color-on-accent); }
 .icon { width: 104px; height: 104px; flex: none; fill: var(--color-text); }
 .dark .icon { fill: var(--color-on-dark); }
 .acc .icon { fill: var(--color-on-accent); }
+.body { font-size: calc(var(--fs-body) * 1.5); line-height: 1.35; }
+.sw-bg { background: var(--color-bg); box-shadow: inset 0 0 0 1px var(--color-border); }
+.sw-surface { background: var(--color-surface); }
+.sw-text { background: var(--color-text); color: var(--color-on-dark); }
+.sw-muted { background: var(--color-muted); color: var(--color-on-dark); }
+.sw-text .label, .sw-muted .label { color: var(--color-on-dark); }
+.bar { background: var(--color-bar); border-radius: 6px; }
+.bar-acc { background: var(--accent); border-radius: 6px; }
 </style>
 </head>
 <body>
-<!-- Frame: cover — four unequal tiles on the grid, no title above them: a tall dark tile at (120,120) 970×584 holding the label, the cover title and one caption; an accent tile with one figure at (1114,120) 686×280; a white tile at (1114,424) 686×280; one full-width white tile at (120,728) 1680×280. -->
-<!-- Frame: content — a section label at y 62, an assertion title at y 118 with two lines (160px) reserved, and a 12-column tile grid from y 300: column n starts at 120 + 142(n − 1) and n columns span 142n − 24px; rows of 220px or the alternate 280px module; 120px sides and 24px gaps everywhere. Only the label and title sit on the ground. -->
-<!-- Frame: divider — three sparse tiles: one tall dark question, one accent index and one white navigation note; no evidence or agenda. -->
-<!-- Frame: closing — one full-width dark claim, one white repeated takeaway and one accent owned action; no fourth tile. -->
-<!-- Rules — Every fact sits in its own white tile on the quiet grey ground: 20px radius on every tile, one faint shadow (blur 8, distance 2, direction 90, black at 0.08), 40px padding (24px on short tiles, 48px on tall), never nested, overlapping or tilted, with size showing importance. A content slide has 3–6 tiles, exactly one dark tile (--color-dark-tile, white type) for the claim, synopsis or conclusion, and at most one blue accent tile (--accent, white type, its label naming the state) for the one changed or chosen fact; colour never carries meaning alone. Titles assert one claim in about eight words over at most two lines; tile labels are uppercase and three words or fewer, each tile holds one fact of at most 12 words plus one qualifier, and a slide holds 20–60 words, in one family at regular and bold only. Charts use grey context bars (--color-bar) with one accent bar and direct values, tables keep hairlines and aligned numerals in a white tile, and diagram spokes are 16px pills overlapping both node edges; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are Material glyphs placed directly at tile and node heads, 72–104px, in text colour or white on dark and accent tiles, always above a short label. -->
+<!-- Frame: cover — tiles on the grid, unequal in size, with the cover title in a dark tile; no title on the ground. -->
+<!-- Frame: content — a section label at y 62 and an assertion title at y 118 with two lines (160px) reserved; below y 300 the 12-column grid: column n starts at 120 + 142(n − 1) and n columns span 142n − 24px, with 120px sides and 24px gaps. Only the label and title sit on the ground. -->
+<!-- Frame: divider — a few sparse tiles, the chapter question in a dark one. -->
+<!-- Frame: closing — the claim in a dark tile and the action that follows from it. -->
+<!-- Rules — Slides are scanned in any order: every tile reads at a glance, so its text stays short. Every fact sits in its own white tile on the quiet grey ground: 20px radius on every tile, one faint shadow (blur 8, distance 2, direction 90, black at 0.08), 40px padding (24px on short tiles, 48px on tall), never nested, overlapping or tilted, with size showing importance. The dark tile (--color-dark-tile, white type) carries the claim, synopsis or conclusion; the blue accent (--accent, white type, its label naming the state) is rare and marks the changed or chosen fact; colour never carries meaning alone. Titles assert one claim in about eight words over at most two lines; tile labels are uppercase and short and tile text stays short, in one family at regular and bold only. Charts use grey context bars (--color-bar) with the accent on the bar that matters and direct values, tables keep hairlines and aligned numerals in a white tile, and diagram spokes are 16px pills overlapping both node edges; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are Material glyphs, 72–104px, in text colour or white on dark and accent tiles, with a short label. -->
 <div class="slide">
-<div class="el tile dark pad-lg between" style="left:120px;top:120px;width:970px;height:584px;"><div class="label">Style / any deck</div><div class="cover-title">Bento</div><div class="caption">One fact per tile. No fact floats between them.</div></div>
-<div class="el tile acc between" style="left:1114px;top:120px;width:686px;height:280px;"><div class="label">Grid</div><div class="metric">12</div><div class="caption">columns · 24px gaps</div></div>
-<div class="el tile between" style="left:1114px;top:424px;width:686px;height:280px;"><div class="label">Reading mode</div><div class="tile-title">Enter at any tile</div><div class="caption">Order helps; it is never required.</div></div>
-<div class="el tile between" style="left:120px;top:728px;width:1680px;height:280px;"><div class="heading">Soft ground. White facts. One dark voice, one accent.</div><div class="caption">Tile sizes vary; the grid does not.</div></div>
-</div>
-<div class="slide">
-<div class="el label" style="left:120px;top:62px;width:700px;height:34px;">Method / process</div>
-<div class="el slide-title" style="left:120px;top:118px;width:1680px;height:160px;">Numerals order steps without arrows</div>
-<div class="el tile between" style="left:120px;top:300px;width:402px;height:464px;"><div class="step-index">01</div><svg class="icon"><use href="#material/visibility"/></svg><div class="tile-title">Frame the claim</div></div>
-<div class="el tile between" style="left:546px;top:300px;width:402px;height:464px;"><div class="step-index">02</div><svg class="icon"><use href="#material/grid_view"/></svg><div class="tile-title">Build the evidence</div></div>
-<div class="el tile acc between" style="left:972px;top:300px;width:402px;height:464px;"><div class="step-index">03</div><svg class="icon"><use href="#material/data_check"/></svg><div class="tile-title">Test the reading</div></div>
-<div class="el tile between" style="left:1398px;top:300px;width:402px;height:464px;"><div class="step-index">04</div><svg class="icon"><use href="#material/task_alt"/></svg><div class="tile-title">State the action</div></div>
-<div class="el tile dark pad-sm between" style="left:120px;top:788px;width:1680px;height:220px;"><div class="label">Precondition</div><div class="tile-title">Name what must be true before step one</div></div>
+<div class="el tile dark pad-lg between" style="left:120px;top:120px;width:686px;height:400px;"><div class="label">Style tile</div><div class="cover-title">Bento</div><div class="caption">One fact per tile, on one grid.</div></div>
+<div class="el tile pad-lg" style="left:830px;top:120px;width:970px;height:400px;"><div class="tl-st slide-title">Titles assert one claim</div><div class="heading">A wide tile holds one sentence</div><div class="tile-title">A short fact</div><div class="body">One concise supporting statement.</div><div class="caption">Unit, period or source</div><div class="label">Tile label</div></div>
+<div class="el tile pad-sm sw-bg" style="left:120px;top:544px;width:212px;height:98px;"><div class="label">Ground</div></div>
+<div class="el tile pad-sm sw-surface" style="left:357px;top:544px;width:212px;height:98px;"><div class="label">Surface</div></div>
+<div class="el tile pad-sm dark" style="left:594px;top:544px;width:212px;height:98px;"><div class="label">Dark tile</div></div>
+<div class="el tile pad-sm sw-text" style="left:120px;top:666px;width:212px;height:98px;"><div class="label">Text</div></div>
+<div class="el tile pad-sm sw-muted" style="left:357px;top:666px;width:212px;height:98px;"><div class="label">Muted</div></div>
+<div class="el tile pad-sm acc" style="left:594px;top:666px;width:212px;height:98px;"><div class="label">Accent</div></div>
+<div class="el tile" style="left:830px;top:544px;width:473px;height:220px;"><svg class="icon"><use href="#material/grid_view"/></svg><div class="tile-title">A fact tile</div></div>
+<div class="el tile acc between" style="left:1327px;top:544px;width:473px;height:220px;"><div class="label">Changed</div><div class="metric">+12%</div></div>
+<div class="el tile" style="left:120px;top:788px;width:1112px;height:220px;"><div class="caption">Grey context bars, the accent on the bar that matters</div></div>
+<div class="el bar" style="left:600px;top:900px;width:96px;height:80px;"></div>
+<div class="el bar" style="left:720px;top:870px;width:96px;height:110px;"></div>
+<div class="el bar" style="left:840px;top:885px;width:96px;height:95px;"></div>
+<div class="el bar-acc" style="left:960px;top:830px;width:96px;height:150px;"></div>
+<div class="el bar" style="left:1080px;top:910px;width:96px;height:70px;"></div>
+<div class="el tile dark" style="left:1256px;top:788px;width:544px;height:220px;"><div class="label">Claim</div><div class="heading">The dark tile carries the conclusion</div></div>
 </div>
 </body>
 </html>

@@ -1109,8 +1109,11 @@ def _generate_html(
     output_path: Path,
     template_cache: str | Path | None = None,
     check_slides: list[str] | None = None,
+    previews_root: Path | None = None,
 ) -> tuple[dict[str, Any], list[tuple[str | None, str]]]:
-    """generate_html body; also returns ``(slug or None, warning)`` pairs for filtering."""
+    """generate_html body; also returns ``(slug or None, warning)`` pairs for filtering.
+
+    ``previews_root`` (default ``deck_dir``) is where ``preview/`` is written."""
     from sdpm.engine.html import browser_check
     from sdpm.engine.html.assemble import assemble_deck, parse_slide
     from sdpm.engine.html.check import (
@@ -1189,12 +1192,12 @@ def _generate_html(
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(assembled.html, encoding="utf-8", newline="\n")
-    previews = _write_html_previews(deck_dir, assembled.previews)
+    previews = _write_html_previews(previews_root or deck_dir, assembled.previews)
 
     built = assembled.slugs
     wanted = set(check_slides or [])
     check_set = [slug for slug in built if slug in wanted]
-    png_dir = deck_dir / "preview" / "png"
+    png_dir = (previews_root or deck_dir) / "preview" / "png"
     _remove_stale_pngs(png_dir, set(check_set), set(built))
     browser = None
     if check_set:
@@ -1338,8 +1341,13 @@ def refresh_html(
     measure_slides: list[str] | None = None,
     *,
     template_cache: str | Path | None = None,
+    build_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Rebuild ``<deck>/output.html`` after an edit (the run_python post-processing for HTML decks).
+
+    ``build_dir`` (default the deck) receives output.html, ``preview/<slug>.html`` and
+    ``preview/png/<slug>.png`` instead, and the browser check reads that output.html;
+    the deck's own outputs are left alone (the caller publishes them).
 
     The slides the change can alter plus measure_slides are checked in a browser (see
     generate_html), in deck order — the set PPTX decks render previews for.
@@ -1360,13 +1368,14 @@ def refresh_html(
     from sdpm.engine.schema import affected_slugs
 
     deck_path = Path(deck_dir)
-    output = deck_path / "output.html"
+    root = Path(build_dir) if build_dir is not None else None
+    output = (root or deck_path) / "output.html"
     try:
         slugs = parse_outline_slugs(deck_path / "specs" / "outline.md")
         present = {s: {} for s in slugs if (deck_path / "slides" / f"{s}.html").is_file()}
         affected = affected_slugs(changed_paths or [], present, html=True)
         check = [s for s in present if s in set(affected) | set(measure_slides or [])]
-        built, tagged = _generate_html(deck_path, output, template_cache, check)
+        built, tagged = _generate_html(deck_path, output, template_cache, check, previews_root=root)
     except Exception as exc:  # reported to the agent, never raised
         return {"html_error": f"{type(exc).__name__}: {exc}"}
 

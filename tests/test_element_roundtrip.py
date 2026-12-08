@@ -97,6 +97,24 @@ class TestShapePresets:
         assert sp._element.spPr.find(f"{_A}prstGeom").get("prst") == "heart"
         assert _one(tmp_path / "rt", _shape(shape="heart"))["shape"] == "heart"
 
+    @pytest.mark.parametrize("mso, prst", [
+        ("REGULAR_PENTAGON", "pentagon"), ("PENTAGON", "homePlate"),
+    ])
+    def test_imported_pentagon_rebuilds_as_the_same_preset(self, tmp_path, mso, prst):
+        # OOXML 'pentagon' is the regular pentagon; SDPM's 'pentagon' is
+        # homePlate. Import used to send both to 'pentagon', so a regular
+        # pentagon came back as a home plate.
+        from pptx.enum.shapes import MSO_SHAPE
+        from pptx.util import Emu
+        src = Presentation()
+        slide = src.slides.add_slide(src.slide_layouts[6])
+        slide.shapes.add_shape(getattr(MSO_SHAPE, mso), Emu(914400), Emu(914400),
+                               Emu(1828800), Emu(1828800))
+        src.save(str(tmp_path / "src.pptx"))
+        (elem,) = pptx_to_json(tmp_path / "src.pptx", tmp_path / "x")["slides"][0]["elements"]
+        (sp,) = _built_shapes(tmp_path / "rebuilt", [elem])
+        assert sp._element.spPr.find(f"{_A}prstGeom").get("prst") == prst
+
     def test_circle_is_squared_to_the_shorter_side(self, tmp_path):
         out = _one(tmp_path, _shape(shape="circle", width=300, height=200))
         assert (out["width"], out["height"]) == (200, 200)
@@ -1284,6 +1302,18 @@ class TestImageProperties:
                                     line="#00FF00", lineWidth=2))
         assert out.get("line") == "#00FF00"
         assert out.get("lineWidth") == 2.0
+
+    def test_saturation_minus_100_writes_valid_grayscl(self, tmp_path):
+        # #723: a:satMod under a:blip is rejected by CT_Blip and renders in colour.
+        (pic,) = _built_shapes(tmp_path, [_image(_png(tmp_path / "p.png"), width=200, height=100,
+                                                 saturation=-100)])
+        blip = pic._element.find(f".//{_A}blip")
+        assert _tags(blip) == ["grayscl"]
+
+    def test_saturation_minus_100_survives(self, tmp_path):
+        out = _one(tmp_path, _image(_png(tmp_path / "p.png"), width=200, height=100,
+                                    saturation=-100))
+        assert out["_originalEffects"] == {"saturation": -100}
 
     def test_icon_color_on_raster_warns(self, tmp_path, capsys):
         _built_shapes(tmp_path, [_image(_png(tmp_path / "p.png"), width=20, iconColor="#FF0000")])
