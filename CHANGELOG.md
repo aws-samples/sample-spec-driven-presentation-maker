@@ -35,6 +35,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   for the rest of the session once the reader had left full screen by hand — so the same
   click sometimes changed the layout and sometimes did not. Selecting a slide now only
   selects it; the full-screen control is the one place the view asks for a display mode.
+- **A shape with no transform no longer stops the build.** A `p:sp` without an `a:xfrm` is
+  legal OOXML, and PowerPoint takes its position from the placeholder or the layout. The layout
+  balance check read `shape.left` on every shape, so a deck carrying one, such as a `rawShape`
+  the importer kept verbatim, raised `TypeError` after the PPTX had already been written. The
+  check now skips a shape with no position of its own, as it already did for placeholders.
+  Local mode and the AWS stack (SdpmRuntime).
 - **A bar chart's gradient point XML sits where the schema puts it** (#700). A series'
   `_pointXml` was appended to `c:ser` last, so a bar chart wrote `c:dPt` after `c:cat` and
   `c:val`, while `CT_BarSer` orders it before them. PowerPoint tolerates the order; strict
