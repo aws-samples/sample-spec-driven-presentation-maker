@@ -327,6 +327,11 @@ class TestGroupExtractor:
 # ---------------------------------------------------------------------------
 
 
+#: A guide written as a formula rather than a plain value. `adjustments` is a
+#: list of numbers, so such a warp has to keep the verbatim path.
+COMPUTED_WARP_GUIDE = '*/ 100 w ss'
+
+
 class TestDispatch:
     def test_autoshape_routes_to_shape(self):
         _, slide = _blank_slide()
@@ -400,14 +405,28 @@ class TestDispatch:
         elem, _ = _dispatch_shape(chart_shape)
         assert elem["type"] == "chart"
 
-    def test_wordart_routes_to_raw_passthrough(self, tmp_path):
+    def _warped(self, tmp_path, fmla):
         _, slide = _blank_slide()
         tb = slide.shapes.add_textbox(Emu(10 * EMU), Emu(10 * EMU), Emu(100 * EMU), Emu(50 * EMU))
         tb.text_frame.text = "WordArt"
         body_pr = tb._element.find(f".//{{{_A}}}bodyPr")
         warp = etree.SubElement(body_pr, f"{{{_A}}}prstTxWarp")
         warp.set("prst", "textArchUp")
-        elem, counter = _dispatch_shape(tb, output_dir=tmp_path, slide_idx=0, img_counter=0)
+        gd = etree.SubElement(etree.SubElement(warp, f"{{{_A}}}avLst"), f"{{{_A}}}gd")
+        gd.set("name", "adj")
+        gd.set("fmla", fmla)
+        return _dispatch_shape(tb, output_dir=tmp_path, slide_idx=0, img_counter=0)
+
+    def test_wordart_comes_back_as_the_textWarp_key(self, tmp_path):
+        """The builder writes a warp now, so it no longer has to be kept verbatim."""
+        elem, counter = self._warped(tmp_path, "val 50000")
+        assert counter == 0
+        assert elem["type"] == "textbox"
+        assert elem["textWarp"] == {"preset": "textArchUp", "adjustments": [0.5]}
+
+    def test_a_computed_guide_still_routes_to_raw_passthrough(self, tmp_path):
+        """`adjustments` holds numbers, so a formula guide has nowhere to go."""
+        elem, counter = self._warped(tmp_path, COMPUTED_WARP_GUIDE)
         assert counter == 0
         shape_xml = elem.pop("_shapeXml")
         assert shape_xml.startswith("<p:sp")

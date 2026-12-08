@@ -19,7 +19,7 @@ setups without asking; `--agent-name NAME` renames the Kiro CLI agent (default `
 installs the latest release (`--channel main` / `SDPM_CHANNEL=main` follows `main` instead).
 Without a terminal nothing waits for input; if sudo needs a password, the installer prints
 the commands for the user to run and exits 1. Then verify: `~/.local/bin/sdpm` prints status; `python3 ~/.sdpm/checkout/scripts/install/mcp_smoke.py ~/.local/bin/sdpm mcp`
-must print `OK: … 20 tools`. Tell the user how to start: Kiro CLI `kiro-cli chat --agent sdpm`;
+must print a line that starts with `OK:`. Tell the user how to start: Kiro CLI `kiro-cli chat --agent sdpm`;
 other clients just ask for slides; browser `sdpm webui`.
 **Updating it for a user:** run `sdpm update` (`~/.local/bin/sdpm`; Windows
 `%USERPROFILE%\bin\sdpm.cmd`). It never prompts; read the exit code: 0 updated, up to date or

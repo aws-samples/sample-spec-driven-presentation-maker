@@ -5,7 +5,7 @@ It runs exactly the groups you pass, once, in parallel — nothing else happens 
 pass of your workflow is therefore one call, and `instruction` is the `task_instruction` the
 workflow refers to:
 
-- layout — one group, all slugs, `instruction: "Layout pass."`
+- recurring elements — one group, all slugs, `instruction: "Recurring elements pass."`
 - content — several groups
 - a change to one slide — one group with that slug
 

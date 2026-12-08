@@ -23,7 +23,7 @@ const { getChatHistory, resumeLocalAgent, saveLocalChat } = vi.hoisted(() => ({
 
 vi.mock("@/lib/mode", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/mode")>()), IS_LOCAL: true }))
 vi.mock("@/hooks/useAuth", () => {
-  const auth = { isAuthenticated: true, user: undefined }
+  const auth = { isAuthenticated: true, user: undefined, accessTokenForRun: () => undefined }
   return { useAuth: () => auth }
 })
 vi.mock("@/hooks/UseMobile", () => ({ useIsMobile: () => false }))

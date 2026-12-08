@@ -14,10 +14,13 @@ check's PNGs under ``html/`` (served through presigned URLs only, see
 shared/artifact_keys.py), keeps the deck record pointing at the newest artifact,
 and deletes superseded objects.
 
-Previews and PNGs of one build share one epoch: a per-build revision in
-milliseconds, strictly above every epoch already listed for the deck, so the
-newest build always wins the key map. A build that does not commit (a failed
-preview upload or record update) deletes its own previews and PNGs.
+Previews and PNGs of one build share one epoch: the build's revision
+(``Storage.next_build_rev``), taken before the workspace is read, so a higher
+epoch always means a newer snapshot. The record moves only while that revision
+is above its ``htmlRev``; a build that loses deletes its own uploads, and a
+build that wins deletes only keys below its revision. A failed preview upload
+deletes this build's previews; a failed record update keeps them (it may have
+been applied with its response lost).
 """
 
 import json
@@ -42,7 +45,7 @@ from shared.artifact_keys import (
     preview_key,
     preview_prefix,
 )
-from storage import Storage
+from storage import StaleBuildError, Storage
 from tools import template_html_cache
 
 logger = logging.getLogger("sdpm.html_deck")
@@ -202,15 +205,21 @@ def _publish(
     output_path: Path,
     slide_count: int,
     thumbnail_key: str | None,
-    set_thumbnail: bool,
     script_external: list[dict] | None,
-) -> str:
-    """Upload output.html under a fresh key, point the record at it, delete the superseded one.
+    rev: int,
+) -> str | None:
+    """Upload output.html under a fresh key, point the record at it while ``rev`` is
+    above its ``htmlRev``, delete the superseded one.
 
     ``script_external`` (the build's ``[{slug, kinds}]``) becomes ``htmlScriptExternal``;
     a clean build removes the attribute.
 
-    Raises on upload / record failure after deleting the orphaned upload (best effort).
+    Returns:
+        The new key, or None when a build with a higher rev is recorded already
+        (this build's output is deleted then).
+
+    Raises on upload / record failure. A failed record update keeps the upload: it
+    may have been applied with its response lost.
     """
     new_key = output_key(deck_id)
     storage.upload_file(key=new_key, data=output_path.read_bytes(), content_type=HTML_CONTENT_TYPE)
@@ -219,24 +228,17 @@ def _publish(
         "updatedAt": datetime.now(timezone.utc).isoformat(),
         "slideCount": slide_count,
         "htmlScriptExternal": script_external or None,
+        "thumbnailS3Key": thumbnail_key,
     }
-    if set_thumbnail:
-        updates["thumbnailS3Key"] = thumbnail_key
     try:
-        old = storage.update_deck(deck_id=deck_id, user_id=user_id, updates=updates)
-    except Exception:
+        old = storage.update_deck(deck_id=deck_id, user_id=user_id, updates=updates, rev_attr="htmlRev", rev=rev)
+    except StaleBuildError:
         _delete(storage, [new_key])
-        raise
+        return None
     old_key = (old or {}).get("htmlS3Key")
     if old_key and old_key != new_key:
         _delete(storage, [old_key])
     return new_key
-
-
-def _revision(listed_keys: list[str]) -> int:
-    """This build's epoch: now in ms, and above every listed preview / PNG epoch."""
-    epochs = [se[1] for k in listed_keys if (se := html_preview_slug_epoch(k) or png_slug_epoch(k))]
-    return max(time.time_ns() // 1_000_000, 1 + max(epochs, default=0))
 
 
 def _listed(storage: Storage, prefix: str) -> list[str]:
@@ -253,19 +255,19 @@ def _listed_previews(storage: Storage, deck_id: str) -> list[str]:
 
 def _stale_pngs(listed: list[str], uploaded: dict[str, str], checked: set[str], dropped: set[str],
                 epoch: int) -> list[str]:
-    """PNG keys to delete: older epochs of the slides uploaded now, PNGs of slides checked
-    now that produced none (their check did not finish), and PNGs of slides whose file is
-    in this snapshot but did not build (``dropped``, e.g. a structure error).
+    """PNG keys below ``epoch`` to delete: older epochs of the slides uploaded now, PNGs of
+    slides checked now that produced none (their check did not finish), and PNGs of slides
+    whose file is in this snapshot but did not build (``dropped``, e.g. a structure error).
 
     A slug absent from the snapshot is left alone: a parallel composer may have written
     it after this snapshot was taken, and its fresh PNG must survive. Removed slides lose
-    their PNG at ``finalize_html_deck``.
+    their PNG at ``finalize_html_deck``. Keys at or above ``epoch`` belong to newer builds.
     """
     stale = []
     for key in listed:
         se = png_slug_epoch(key)
-        if se and ((se[0] in uploaded and se[1] < epoch) or (se[0] in checked and se[0] not in uploaded)
-                   or se[0] in dropped):
+        if se and se[1] < epoch and (se[0] in uploaded or (se[0] in checked and se[0] not in uploaded)
+                                     or se[0] in dropped):
             stale.append(key)
     return stale
 
@@ -311,6 +313,10 @@ def refresh_html_deck(
 
     cache_root = template_html_cache.resolve_root(cache_root)
     try:
+        # After run_python's own writes, before the snapshot: a build with a higher
+        # rev read them, so the highest epoch and the htmlRev compare-and-swap both
+        # pick the newest slides.
+        epoch = storage.next_build_rev(deck_id, user_id)
         tmpdir, _ = prepare_html_workspace(deck_id, user_id, storage, cache_root)
     except ValueError as e:  # the deck or its template: the message says what to fix
         logger.info("HTML workspace preparation failed for %s: %s", deck_id, e)
@@ -327,11 +333,12 @@ def refresh_html_deck(
 
         listed = _listed_previews(storage, deck_id)
         listed_pngs = _listed(storage, png_prefix(deck_id))
-        epoch = _revision(listed + listed_pngs)
         existing = build_html_preview_key_map(listed)
         wanted = set(built.get("affected") or []) | set(measure_slides or [])
         checked = wanted & set(order) if "browser_check" in built else set()
-        wanted |= {s for s in order if s not in existing}
+        # Slide 1 is always uploaded: thumbnailS3Key then names a key of this rev,
+        # which no build with a lower rev deletes.
+        wanted |= {s for s in order if s not in existing} | set(order[:1])
         wanted_order = [s for s in order if s in wanted]
         uploaded = _upload_previews(deck_id, tmpdir, previews, wanted_order, epoch, storage)
         missing = [s for s in wanted_order if s not in uploaded]
@@ -352,40 +359,38 @@ def refresh_html_deck(
             browser.pop("network_blocked", None)
             browser.pop("blocked_requests", None)
             result["browser_check"] = browser
-        # thumbnailS3Key follows slide 1: set when slide 1 was uploaded now, or
-        # when the record has none yet.
-        first = order[0] if order else None
-        thumbnail = (uploaded.get(first) or existing.get(first)) if first else None
-        set_thumbnail = first is None or first in uploaded
-        if not set_thumbnail:
-            try:
-                set_thumbnail = not (storage.get_deck(deck_id, user_id) or {}).get("thumbnailS3Key")
-            except Exception:
-                set_thumbnail = False
+        # thumbnailS3Key follows slide 1, uploaded by this build.
+        thumbnail = uploaded.get(order[0]) if order else None
         try:
-            result["html"] = _publish(
-                deck_id, user_id, storage, Path(built["html"]), len(order), thumbnail, set_thumbnail,
-                built.get("script_external"),
+            published = _publish(
+                deck_id, user_id, storage, Path(built["html"]), len(order), thumbnail,
+                built.get("script_external"), epoch,
             )
         except Exception as e:
             logger.warning("HTML artifact refresh failed for %s: %s", deck_id, e)
-            _delete(storage, list(uploaded.values()) + list(pngs.values()))
             result["html_error"] = (
                 f"HTML artifact refresh failed — the deck's HTML is stale. "
                 f"Run generate_pptx to refresh it. ({e})"
             )
         else:
-            # Older epochs of the slides just uploaded are superseded, and a slide the
-            # build left out (e.g. a structure error) loses its preview: the previews
-            # must list exactly the slides output.html contains, or the Web UI's
-            # thumbnail index drifts from the player's slide index.
-            built_slugs = set(order)
-            dropped = {p.stem for p in (tmpdir / "slides").glob("*.html")} - built_slugs
-            _delete(storage, [
-                k for k in listed
-                if (se := html_preview_slug_epoch(k))
-                and ((se[0] in uploaded and se[1] < epoch) or se[0] not in built_slugs)
-            ] + _stale_pngs(listed_pngs, pngs, checked, dropped, epoch))
+            if published is None:
+                # A build of a newer snapshot is recorded: this one is not referenced.
+                _delete(storage, list(uploaded.values()) + list(pngs.values()))
+                uploaded, pngs = {}, {}
+            else:
+                result["html"] = published
+                # Older epochs of the slides just uploaded are superseded, and a slide the
+                # build left out (e.g. a structure error) loses its preview: the previews
+                # must list exactly the slides output.html contains, or the Web UI's
+                # thumbnail index drifts from the player's slide index. Keys at or above
+                # this epoch are newer builds' (a slide created meanwhile).
+                built_slugs = set(order)
+                dropped = {p.stem for p in (tmpdir / "slides").glob("*.html")} - built_slugs
+                _delete(storage, [
+                    k for k in listed
+                    if (se := html_preview_slug_epoch(k)) and se[1] < epoch
+                    and (se[0] in uploaded or se[0] not in built_slugs)
+                ] + _stale_pngs(listed_pngs, pngs, checked, dropped, epoch))
         result["previews"] = uploaded
         result["png_previews"] = [s for s in order if s in pngs]
         template_html_cache.persist(tmpdir / "template.pptx", storage, cache_root)
@@ -423,33 +428,33 @@ def finalize_html_deck(
 
     cache_root = template_html_cache.resolve_root(cache_root)
     t0 = time.monotonic()
+    epoch = storage.next_build_rev(deck_id, user_id)  # before the snapshot, as in refresh_html_deck
     tmpdir, _ = prepare_html_workspace(deck_id, user_id, storage, cache_root)
     try:
         gen = generate_html(tmpdir, template_cache=cache_root)
         previews: dict[str, str] = gen.get("previews") or {}
         order = _outline_order(tmpdir, previews)
         before = _listed_previews(storage, deck_id)
-        epoch = _revision(before + _listed(storage, png_prefix(deck_id)))
         uploaded = _upload_previews(deck_id, tmpdir, previews, order, epoch, storage)
         missing = [s for s in order if s not in uploaded]
         if missing:
             # This run's keys would win the preview key map over the previous complete set.
             _delete(storage, list(uploaded.values()))
             raise RuntimeError(f"preview upload failed for {', '.join(missing)}")
-        try:
-            _publish(
-                deck_id, user_id, storage, Path(gen["output_path"]), gen["slide_count"],
-                uploaded.get(order[0]) if order else None, True, gen.get("script_external"),
-            )
-        except Exception:
-            # Uncommitted: this run's previews must not win the key map over the record's output.
+        published = _publish(
+            deck_id, user_id, storage, Path(gen["output_path"]), gen["slide_count"],
+            uploaded.get(order[0]) if order else None, gen.get("script_external"), epoch,
+        )
+        if published is None:
+            # A build of a newer snapshot is recorded: this one is not referenced.
             _delete(storage, list(uploaded.values()))
-            raise
-        fresh = set(uploaded.values())
-        deck_slugs = set(order)
-        gone_pngs = [k for k in _listed(storage, png_prefix(deck_id))
-                     if (se := png_slug_epoch(k)) and se[0] not in deck_slugs]
-        _delete(storage, [k for k in before if k not in fresh] + gone_pngs)
+        else:
+            # Only keys below this epoch: higher ones are newer builds' (a slide created meanwhile).
+            deck_slugs = set(order)
+            gone_pngs = [k for k in _listed(storage, png_prefix(deck_id))
+                         if (se := png_slug_epoch(k)) and se[1] < epoch and se[0] not in deck_slugs]
+            _delete(storage, [k for k in before
+                              if (se := html_preview_slug_epoch(k)) and se[1] < epoch] + gone_pngs)
         texts = html_slide_texts(tmpdir)
         template_html_cache.persist(tmpdir / "template.pptx", storage, cache_root)
     finally:

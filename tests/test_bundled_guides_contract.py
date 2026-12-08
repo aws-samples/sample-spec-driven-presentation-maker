@@ -69,6 +69,7 @@ BUNDLED = {
     "design-review-guide": ["orchestrator"],
     "design-rules": ["composer", "style"],
     "design-vocabulary": ["orchestrator"],
+    "drawing": ["composer-pptx"],
     "freeform": ["composer-pptx", "translate"],
     "grid": ["composer", "style"],
     "hand-edit-sync": ["orchestrator", "management"],
@@ -895,11 +896,13 @@ class TestAStyleFromAPptx:
         The earlier version of this test required the words "skeleton" and "specimen sheet" in
         that section, which is why a five-part summary of `style.md`'s skeleton survived there —
         already incomplete beside its seven required patterns, and a second thing to keep in
-        step. Asserted as ownership now: the section names the role document and does not
-        enumerate the parts.
+        step. Asserted as ownership now: the section names the role document's Parts (its
+        section heading since the minimal format) and does not enumerate them.
         """
         section = body("style-from-pptx").split("## What this does not decide")[1]
-        assert "`style`\n  workflow's skeleton" in section or "style` workflow's skeleton" in section
+        assert "## Parts\n" in (WORKFLOWS_DIR / "style.md").read_text(encoding="utf-8")
+        assert "`style` workflow's Parts" in " ".join(section.split())
+        assert "skeleton" not in section
         for enumerated in ("cover, rules, message grammar", "specimen sheet",
                            "the palette is seen on the slides"):
             assert enumerated not in section, enumerated

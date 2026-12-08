@@ -28,7 +28,7 @@ from mcp_clients import (
     resident_client,
 )
 from composition import prefetch_sources, resolve_parts
-from message_hooks import LiftToolResultImages
+from message_hooks import DiscardThinkingOnlyMaxTokens, LiftToolResultImages, NudgeAfterMaxTokens
 from model_profiles import build_model_kwargs, MODEL_PROFILES
 from modes import MODES
 from modes.composer import make_compose_slides
@@ -355,7 +355,7 @@ def assemble_agent(handle, cfg, mode: str, model_ids: tuple[str, str | None], mc
             name=agent_name, system_prompt="", tools=tools_for(servers), model=model,
             session_manager=session_manager,
             trace_attributes=agent_trace_attributes,
-            hooks=[LiftToolResultImages()],
+            hooks=[LiftToolResultImages(), DiscardThinkingOnlyMaxTokens(), NudgeAfterMaxTokens()],
             plugins=[handle.steer_plugin()],
             **background_kwargs,
         )
@@ -386,8 +386,9 @@ def assemble_agent(handle, cfg, mode: str, model_ids: tuple[str, str | None], mc
     if cfg.use_composer:
         # Background compose: the model neither sees nor calls the management tool, the
         # results reach the history as <compose_result> text, and the handle learns each
-        # delivered result.
+        # delivered result. A dispatch returns our notice (task id, the messages to come).
         background.hide_manage_tool(agent)
+        background.replace_dispatch_notice(agent)
         background.deliver_as_text(agent, handle.note_delivered)
 
     # Cost logger

@@ -23,7 +23,7 @@ _SHAPE_MAP = {
 }
 _PRESET_MAP = {
     'roundRect': 'rounded_rectangle', 'rect': 'rectangle', 'ellipse': 'oval',
-    'triangle': 'triangle', 'diamond': 'diamond', 'pentagon': 'pentagon',
+    'triangle': 'triangle', 'diamond': 'diamond', 'pentagon': 'regular_pentagon',
     'hexagon': 'hexagon', 'chevron': 'chevron', 'homePlate': 'pentagon',
     'heart': 'heart', 'cloud': 'cloud', 'lightningBolt': 'lightning_bolt',
     'star5': 'star_5_point', 'noSmoking': 'no_symbol', 'cross': 'cross', 'plus': 'cross',
@@ -190,7 +190,10 @@ def extract_line_element(shape, theme_colors=None, color_mapping=None, theme_sty
             elem["lineGradient"] = line_info["lineGradient"]
         if "lineWidth" in line_info:
             elem["lineWidth"] = line_info["lineWidth"]
-        
+        for key in ("lineCap", "lineJoin"):
+            if key in line_info:
+                elem[key] = line_info[key]
+
         # Extract dash style
         dash = extract_line_dash(shape)
         if dash:
