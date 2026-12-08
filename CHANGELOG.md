@@ -161,6 +161,15 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 - **The orchestrator workflow points Local mode at the PNGs under `<deck>/preview/`.** It
   named `get_preview` first, which the Local server does not serve. Local mode and the AWS
   stack (SdpmRuntime).
+- **A Local HTML deck's `output.html` and previews follow the newest slides** (Local mode).
+  When two composers rebuilt one HTML deck at once, the older build could write
+  `output.html` or a slide's `preview/<slug>.html` and `preview/png/<slug>.png` last, or
+  delete the previews of a slide another composer had just added. Its browser check could
+  also load the other build's `output.html` and report that build's errors. HTML builds now
+  work like PPTX builds: a per-deck build number, a private folder under `_work/`, and files
+  moved into place only when no newer build has published them. The browser check reads the
+  build's own file. Applies to the local MCP server and the Local Web UI: update the checkout
+  (`sdpm update`).
 - **Chart point metadata validation (#784).** The linter now warns about invalid or out-of-range `pointColors` and `_pointXml` indexes, and invalid `pointColors` values that are not `#RRGGBB`.
 - **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
   OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
