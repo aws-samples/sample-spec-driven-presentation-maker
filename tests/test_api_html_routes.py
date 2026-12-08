@@ -92,6 +92,10 @@ class _FakeS3:
     def list_objects_v2(self, Bucket, Prefix):
         return {"Contents": [{"Key": k} for k in sorted(self.objects) if k.startswith(Prefix)]}
 
+    def get_paginator(self, op):
+        assert op == "list_objects_v2"
+        return types.SimpleNamespace(paginate=lambda Bucket, Prefix: [self.list_objects_v2(Bucket, Prefix)])
+
     def generate_presigned_url(self, op, Params, ExpiresIn):
         self.presigned.append(Params)
         return f"https://app-origin.example/{Params['Key']}"

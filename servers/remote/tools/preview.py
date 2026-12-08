@@ -50,6 +50,7 @@ def get_preview(
     slugs: list[str],
     storage: Storage,
     quality: str = "high",
+    not_refreshed: dict[str, int] | None = None,
 ) -> list:
     """Fetch slide previews from S3, resize, convert to JPEG, and return as Image list.
 
@@ -60,23 +61,39 @@ def get_preview(
         slugs: List of slide slugs to preview.
         storage: Storage backend instance.
         quality: "low" (800px long edge) or "high" (1280px long edge).
+        not_refreshed: slug → epoch of a build whose preview of that slug failed. A
+            preview older than that epoch is served with a line saying so.
 
     Returns:
         List of str and Image objects for MCP content serialization.
     """
-    from shared.artifact_keys import build_slide_key_map
+    from shared.artifact_keys import build_slide_key_map, slide_preview_slug_epoch
 
-    all_keys = storage.list_files(prefix=f"previews/{deck_id}/", bucket=storage.pptx_bucket)
-    key_map = build_slide_key_map(all_keys)
+    def latest() -> dict[str, str]:
+        return build_slide_key_map(storage.list_files(prefix=f"previews/{deck_id}/", bucket=storage.pptx_bucket))
 
+    key_map = latest()
     result: list = []
     for slug in slugs:
         key = key_map.get(slug)
         if not key:
             raise Exception(f"NoSuchKey: preview not found for slide '{slug}'")
-        data = storage.download_file_from_pptx_bucket(key=key)
+        try:
+            data = storage.download_file_from_pptx_bucket(key=key)
+        except Exception:
+            # A newer build's job deletes the previews it replaces: read its listing once.
+            key_map = latest()
+            newer = key_map.get(slug)
+            if not newer or newer == key:
+                raise
+            key = newer
+            data = storage.download_file_from_pptx_bucket(key=key)
         jpeg_data = _resize_to_jpeg(data=data, quality=quality)
         result.append(f"Slide {slug}")
+        failed = (not_refreshed or {}).get(slug)
+        if failed is not None and slide_preview_slug_epoch(key)[1] < failed:
+            result.append(f"The last build could not refresh the preview of {slug}: "
+                          "this image is from an earlier build.")
         result.append(Image(data=jpeg_data, format="jpeg"))
     return result
 

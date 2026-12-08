@@ -93,11 +93,24 @@ def _refresh_html_deck(
     changed_paths = sorted(k for k in pre_snap.keys() | post_snap.keys() if pre_snap.get(k) != post_snap.get(k))
     if not changed_paths and not measure_slides:
         return
+    import shutil
+
     from sdpm.api import refresh_html
+    from sdpm.engine.publish import build_dir, next_build_rev
     from sdpm.knowledge.assets import invalidate_manifest_cache
 
     invalidate_manifest_cache()
-    refreshed = refresh_html(deck_dir, changed_paths, list(measure_slides) if measure_slides else None)
+    # As for PPTX decks: the rev is taken after this call's writes and before the build
+    # reads the deck; the build goes to a private directory and is published by rev.
+    rev = next_build_rev(deck_dir)
+    private = build_dir(deck_dir)
+    try:
+        measured = list(measure_slides) if measure_slides else None
+        refreshed = refresh_html(deck_dir, changed_paths, measured, build_dir=private)
+        if "html_error" not in refreshed:
+            _publish_html(deck_dir, rev, private, refreshed, measured)
+    finally:
+        shutil.rmtree(private, ignore_errors=True)
     refreshed.pop("script_external", None)  # the warnings already name these; it feeds the remote record
     warnings = refreshed.pop("warnings", [])
     if warnings:
@@ -107,6 +120,42 @@ def _refresh_html_deck(
         else:
             result.setdefault("warnings", []).extend(warnings)
     result.update(refreshed)
+
+
+def _publish_html(
+    deck_dir: Path, rev: int, private: Path, refreshed: dict[str, Any], measured: list[str] | None,
+) -> None:
+    """Move a private HTML build into the deck by rev and point ``refreshed``'s paths at
+    the deck. Each built slide's preview is published, and the previews of slides no
+    longer built are removed, unless a newer build already published that slide; the
+    PNG of a checked slide that drew none is removed the same way."""
+    from sdpm.engine.publish import publish
+
+    built = refreshed["previews"]
+    checked = ({s for s in built if s in set(refreshed["affected"]) | set(measured or [])}
+               if "browser_check" in refreshed else set())
+    pngs = {Path(p).stem for p in refreshed.get("preview_files", [])}
+
+    def present(sub: str, suffix: str) -> set[str]:
+        folder = deck_dir / sub
+        return {p.stem for p in folder.glob(f"*{suffix}")} if folder.is_dir() else set()
+
+    groups: dict[str, dict[str, Path | None]] = {"html": {"output.html": private / "output.html"}}
+    for slug in set(built) | present("preview", ".html"):
+        dest = f"preview/{slug}.html"
+        groups[f"preview/{slug}"] = {dest: private / dest if slug in built else None}
+    for slug in checked | (present("preview/png", ".png") - set(built)):
+        dest = f"preview/png/{slug}.png"
+        groups[f"png/{slug}"] = {dest: private / dest if slug in pngs else None}
+    try:
+        publish(deck_dir, rev, groups)
+    except OSError as exc:
+        refreshed["html_error"] = f"output.html or a preview could not be replaced: {exc}"
+        return
+    refreshed["html"] = str(deck_dir / "output.html")
+    if "preview_files" in refreshed:
+        refreshed["preview_files"] = [str(deck_dir / "preview" / "png" / Path(p).name)
+                                      for p in refreshed["preview_files"]]
 
 
 def run_python(

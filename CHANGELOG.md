@@ -233,6 +233,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   LibreOffice warm-up — which now also primes the font cache the real exports read, instead of
   one it throws away. A deck whose preview was made before this needs composing again to pick
   up the correct line breaks. Local mode and the AWS stack (SdpmRuntime).
+- **Overlapping style, pin, guide and template changes no longer lose each other** (AWS stack,
+  Web UI API). A style saved while it was being renamed was lost, and two renames onto one
+  name both reported success while one style disappeared (guides the same). Two quick pin
+  clicks, or a pin beside a style delete, could drop a pin. Two renames of one template could
+  leave two templates, and a description saved during a rename could vanish or bring the old
+  name back as an empty entry. A rename now creates the new name only if it is free and
+  removes the old one only if nobody changed it meanwhile; pins carry a version number and
+  retry; a template's record goes before its file, so a build never finds a record without
+  its file. The request that loses answers 409 with a message the Web UI shows. Request and
+  response shapes are unchanged; no migration. Redeploy the API (SdpmWebUi stack).
 - **An agent goes on when a reply is cut off at the output token limit mid-tool-call or
   mid-text.** Strands kept such a reply with its tool calls replaced by an error note and
   ended the call, so the conversation ended with that assistant message; calling the agent
@@ -246,7 +256,29 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 - **The orchestrator workflow points Local mode at the PNGs under `<deck>/preview/`.** It
   named `get_preview` first, which the Local server does not serve. Local mode and the AWS
   stack (SdpmRuntime).
+- **A Local HTML deck's `output.html` and previews follow the newest slides** (Local mode).
+  When two composers rebuilt one HTML deck at once, the older build could write
+  `output.html` or a slide's `preview/<slug>.html` and `preview/png/<slug>.png` last, or
+  delete the previews of a slide another composer had just added. Its browser check could
+  also load the other build's `output.html` and report that build's errors. HTML builds now
+  work like PPTX builds: a per-deck build number, a private folder under `_work/`, and files
+  moved into place only when no newer build has published them. The browser check reads the
+  build's own file. Applies to the local MCP server and the Local Web UI: update the checkout
+  (`sdpm update`).
 - **Chart point metadata validation (#784).** The linter now warns about invalid or out-of-range `pointColors` and `_pointXml` indexes, and invalid `pointColors` values that are not `#RRGGBB`.
+- **Preview and download readers keep up with a rebuild** (AWS stack). `get_preview` lists a
+  deck's previews and then downloads them; when a newer build deleted a listed preview in
+  between, it answered "Preview not available yet". It now reads the listing once more and
+  serves the newer preview. When `run_python`'s background preview of a slide fails,
+  `get_preview` no longer serves the older image as current: it adds a line saying the image
+  is from an earlier build, until a later build refreshes that slide. The other slides of the
+  build are still uploaded. If `run_python` cannot start its background thread, `get_preview`
+  no longer waits 90 s for a job that never ran, and the build folder is removed. In the Web UI,
+  a "without notes" download that raced a rebuild now uses the new build instead of failing
+  with a 500. `get_deck`, search and the KB clean-up on a delete or visibility change read every
+  page of a deck's S3 listing, so a deck with more than 1000 previews or slides no longer
+  shows stale or missing previews.
+  Redeploy SdpmRuntime (the MCP server) and SdpmWebUi (the API Lambda).
 - **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
   OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
   home plate, so a regular pentagon came back as an arrow-like home plate. It now reads as
