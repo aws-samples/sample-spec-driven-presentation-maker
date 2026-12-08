@@ -14,14 +14,16 @@ from concurrent.futures import ThreadPoolExecutor
 
 from strands import Agent, tool as strands_tool
 from strands.hooks.events import AfterInvocationEvent, AfterToolCallEvent, BeforeToolCallEvent
+from strands.tools.executors import SequentialToolExecutor
 from strands.types.tools import ToolContext
 
 from compose_messaging import COMPOSER_MESSAGE_PREFIX, make_report_tool
 from composition import resolve_parts
 from cost_logger import log_slides_composed, log_usage
-from message_hooks import LiftToolResultImages
+from message_hooks import DiscardThinkingOnlyMaxTokens, LiftToolResultImages
 from modes import MODES  # imported lazily in compose_slides if needed
 from resilience import TURN_STOP_KEY, call_tool_with_retry, gate_tool_call
+from shared.compose_groups import repeated_slug_error
 from steer_inbox import SteerInbox
 
 logger = logging.getLogger("sdpm.agent")
@@ -37,6 +39,10 @@ ERROR_LIMIT_PROMPT = (
     "Respond with a plain-text summary: which slides were completed, "
     "which failed, and the last error you saw."
 )
+
+
+class GuardStopped(RuntimeError):
+    """A composer was cancelled by its LoopGuard; compose_slides reports its group as failed."""
 
 
 def _start_composing_args(deck_id: str, assigned_slugs: list[str], mode: str | None) -> dict:
@@ -130,8 +136,8 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
         description=(
             "Dispatch composer agents for the groups given — one independent composer "
             "per group, writing each slide's file (slides/<slug>.json, or .html in an "
-            "HTML deck). Runs only what you pass: the layout "
-            "pass and the content pass are separate calls. "
+            "HTML deck). Runs only what you pass: the recurring "
+            "elements pass and the content pass are separate calls. "
             f"Up to {max_concurrency} groups run concurrently. "
             "Use this once outline.md is finalized.\n\n"
             "It runs in the background: the call returns at once, and its report is "
@@ -177,7 +183,7 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                                     "type": "string",
                                     "description": (
                                         "Instruction for the composer. Keep minimal:\n"
-                                        "  • Layout pass (first call, one group, all slugs): 'Layout pass.'\n"
+                                        "  • Recurring elements pass (first call, one group, all slugs): 'Recurring elements pass.'\n"
                                         "  • Content: 'Compose these slides following specs/'\n"
                                         "  • User requests: pass through the user's words as-is\n"
                                         "  • Review fixes: describe the problem, not the solution "
@@ -225,6 +231,16 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
         # LLM sometimes passes slide_groups as a JSON string instead of a list
         if isinstance(slide_groups, str):
             slide_groups = json.loads(slide_groups)
+
+        group_error = repeated_slug_error(slide_groups)
+        if group_error:
+            yield json.dumps({
+                "status": "error",
+                "errors": [group_error],
+                "warnings": [],
+                "instruction": "Cannot compose: list each slug in one group, once, then call compose_slides again.",
+            })
+            return
 
         # Validate the deck specification once before launching composers.
         spec_warnings: list[str] = []
@@ -379,7 +395,10 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                     tools=_group_tools,
                     model=model,
                     callback_handler=_on_event,
-                    hooks=[LiftToolResultImages()],
+                    hooks=[LiftToolResultImages(), DiscardThinkingOnlyMaxTokens()],
+                    # One tool call at a time: a get_preview in the same message as an
+                    # edit runs after the edit, so it shows the edited slide.
+                    tool_executor=SequentialToolExecutor(),
                     trace_attributes={
                         "user.id": user_id,
                         "session.id": session_id,
@@ -457,9 +476,12 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                                     "group": gi + 1, "slugs": slugs_label,
                                     "status": "guard_stopped", "reason": guard.cancel_reason,
                                 })
-                                return {"slugs": group["slugs"], "response": f"stopped: {guard.cancel_reason}"}
+                                # A failed group: the slides it had not reached are unfinished.
+                                raise GuardStopped(f"stopped by the repeat guard: {guard.cancel_reason}")
                             progress_q.put_nowait({"group": gi + 1, "slugs": slugs_label, "status": "done"})
                             return {"slugs": group["slugs"], "response": str(response)}
+                        except GuardStopped:
+                            raise
                         except Exception as e:
                             if attempt < max_retries and not stop.is_set():
                                 progress_q.put_nowait({

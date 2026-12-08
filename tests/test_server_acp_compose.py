@@ -205,8 +205,10 @@ def _group(slugs, instruction="Compose these slides following specs/"):
         ([_group(["cover"], "")], "group 1 instruction must be 1 to 10000 characters"),
         ([_group(["cover"], "x" * 10_001)], "group 1 instruction must be 1 to 10000 characters"),
         ([_group(["intro"]), _group(["intro"])], "slug 'intro' is in groups 1 and 2"),
+        ([_group(["cover", "cover"])], "slug 'cover' is listed twice in group 1"),
     ],
-    ids=["0-groups", "21-groups", "0-slugs", "51-slugs", "space", "empty", "129", "no-text", "long-text", "dup"],
+    ids=["0-groups", "21-groups", "0-slugs", "51-slugs", "space", "empty", "129", "no-text", "long-text", "dup",
+         "dup-in-group"],
 )
 def test_group_rules(acp, deck, groups, error):
     assert acp.compose_dispatch.compose_slides(str(deck), groups) == _cannot([error])
@@ -299,7 +301,7 @@ def cloud():
 
 
 _PINNED_COMPOSE = [
-    "Runs only what you pass: the layout pass and the content pass are separate calls.",
+    "Runs only what you pass: the recurring elements pass and the content pass are separate calls.",
     "Use this once outline.md is finalized.",
     "It runs in the background: the call returns at once, and its report is delivered to you "
     "automatically when the composers finish.",

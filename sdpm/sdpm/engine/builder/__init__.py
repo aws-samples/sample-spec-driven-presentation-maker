@@ -46,8 +46,8 @@ from sdpm.engine.builder.elements.image import ImageMixin
 from sdpm.engine.builder.elements.line import LineMixin
 from sdpm.engine.builder.elements.chart import ChartMixin
 from sdpm.engine.builder.elements.table import TableMixin
-from sdpm.engine.builder.elements.group import GroupMixin
-from sdpm.engine.schema.regions import is_comment_element
+from sdpm.engine.builder.elements.group import GroupMixin, takes_element_metadata
+from sdpm.engine.schema.comments import is_comment_element
 
 # Re-export effect presets for backward compatibility
 from sdpm.utils.effects import (  # noqa: E402, F401
@@ -383,9 +383,9 @@ class PPTXBuilder(
                         normalize_sppr_order(sp_pr_el)
 
             # alt / decorative belong to the element's own shape (an image
-            # label is a second node). A flattened group has no shape of its
-            # own; its children are handled in _add_group.
-            if len(sp_tree) > n_before and (elem_type != "group" or elem.get("_groupXml")):
+            # label is a second node). A group has its own p:grpSp, so the
+            # group's alt lands on the group and each child keeps its own.
+            if len(sp_tree) > n_before and takes_element_metadata(sp_tree[n_before], elem):
                 write_element_metadata(sp_tree[n_before], elem)
 
             if elem.get("sendToBack"):

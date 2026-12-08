@@ -16,6 +16,7 @@ import types
 from pathlib import Path
 
 import pytest
+from botocore.exceptions import ClientError
 
 from shared.authz import AccessDecision
 from shared.review import MAX_BODY_BYTES, REVIEW_ID_RE, review_template
@@ -93,10 +94,18 @@ class _FakeS3:
             raise KeyError(Key)
         return {}
 
-    def put_object(self, Bucket, Key, Body, ContentType):
+    def put_object(self, Bucket, Key, Body, ContentType, IfNoneMatch=""):
         self.calls.append("put_object")
         self.puts.append({"Key": Key, "ContentType": ContentType})
+        self.before_put(Key)
+        if IfNoneMatch == "*" and Key in self.objects:
+            raise ClientError(
+                {"Error": {"Code": "PreconditionFailed"}, "ResponseMetadata": {"HTTPStatusCode": 412}}, "PutObject",
+            )
         self.objects[Key] = Body
+
+    def before_put(self, key):
+        """Where a test lets a concurrent request write first."""
 
     def list_objects_v2(self, Bucket, Prefix):
         self.calls.append("list_objects_v2")
@@ -234,16 +243,27 @@ def test_create_rejects_oversize_body(monkeypatch, index):
 
 
 def test_create_regenerates_an_id_taken_meanwhile(monkeypatch, index):
-    """An id written by a concurrent POST after the old files were deleted is not reused."""
+    """An id a concurrent POST writes just before this one is not overwritten but drawn again."""
     _, s3 = _setup(monkeypatch, index, body=_submission())
-    ids = iter(["20261101-102000-aaaa", "20261101-102000-bbbb"])
+    ids = iter(["20261101-102000-bbbb", "20261101-102000-aaaa"])
     monkeypatch.setattr(index, "new_review_id", lambda now: next(ids))
-    taken = "decks/d1/reviews/20261101-102000-aaaa.json"
-    head = s3.head_object
-    monkeypatch.setattr(s3, "head_object", lambda Bucket, Key: {} if Key == taken else head(Bucket, Key))
+    taken = "decks/d1/reviews/20261101-102000-bbbb.json"
+    monkeypatch.setattr(s3, "before_put", lambda key: s3.objects.setdefault(taken, b"theirs"))
     result = index.create_review("d1")
-    assert result["id"] == "20261101-102000-bbbb"
-    assert [p["Key"] for p in s3.puts] == ["decks/d1/reviews/20261101-102000-bbbb.json"]
+    assert result["id"] == "20261101-102000-aaaa"
+    assert s3.objects[taken] == b"theirs"
+    assert "decks/d1/reviews/20261101-102000-aaaa.json" in s3.objects
+
+
+def test_create_keeps_a_newer_review_written_meanwhile(monkeypatch, index):
+    """A newer submission's file, written while this slower one runs, is not deleted by it."""
+    older = "decks/d1/reviews/20261031-090000-aaaa.json"
+    newer = "decks/d1/reviews/20261101-103000-ffff.json"
+    _, s3 = _setup(monkeypatch, index, objects={**_DECK_OBJECTS, older: b"{}", newer: b"theirs"}, body=_submission())
+    monkeypatch.setattr(index, "new_review_id", lambda now: "20261101-102000-aaaa")
+    index.create_review("d1")
+    reviews = sorted(k for k in s3.objects if k.startswith("decks/d1/reviews/"))
+    assert reviews == ["decks/d1/reviews/20261101-102000-aaaa.json", newer]
 
 
 def test_create_replaces_the_previous_review_files(monkeypatch, index):
@@ -254,6 +274,8 @@ def test_create_replaces_the_previous_review_files(monkeypatch, index):
     }
     other_deck = "decks/d2/reviews/20261031-090000-cccc.json"
     _, s3 = _setup(monkeypatch, index, objects={**_DECK_OBJECTS, **old, other_deck: b"{}"}, body=_submission())
+    ids = iter(["20261101-102000-aaaa", "20261101-102001-0000"])
+    monkeypatch.setattr(index, "new_review_id", lambda now: next(ids))
     index.create_review("d1")
     second = index.create_review("d1")["id"]
     reviews = sorted(k for k in s3.objects if k.startswith("decks/d1/reviews/"))

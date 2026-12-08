@@ -25,7 +25,7 @@ const { invokeAgentCore, steerAgentCore, getChatHistory } = vi.hoisted(() => ({
 }))
 
 vi.mock("@/hooks/useAuth", () => {
-  const auth = { isAuthenticated: true, user: { id_token: "tok", access_token: "at", profile: { sub: "u1" } } }
+  const auth = { isAuthenticated: true, user: { id_token: "tok", access_token: "at", profile: { sub: "u1" } }, accessTokenForRun: () => "at" }
   return { useAuth: () => auth }
 })
 vi.mock("@/hooks/UseMobile", () => ({ useIsMobile: () => false }))
