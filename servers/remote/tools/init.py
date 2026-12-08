@@ -58,12 +58,11 @@ def init_deck_workspace(
     deck_json: dict[str, Any] = new_deck_json(output_format)
     notes = format_notes(output_format, guide_collection)
 
-    # Create deck META in DDB
-    deck = create_deck(name=name, user_id=user_id, storage=storage, mcp_session_id=mcp_session_id)
+    # Create deck.json (the shared skeleton) in S3 and deck META in DDB under a new id.
+    deck = create_deck(
+        name=name, user_id=user_id, storage=storage, mcp_session_id=mcp_session_id, deck_json=deck_json,
+    )
     deck_id = deck["deckId"]
-
-    # Write the shared deck.json skeleton to S3.
-    storage.put_deck_json(deck_id=deck_id, data=deck_json)
 
     workspace = ["deck.json"]
 

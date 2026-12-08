@@ -24,7 +24,7 @@ from shared.artifact_keys import (
     latest_compose_keys,
     png_prefix,
 )
-from shared.review import create_review
+from shared.review import create_review, older_review_files
 
 logger = logging.getLogger("sdpm.deck_access")
 
@@ -92,15 +92,21 @@ def make(get_storage: Callable[[], Any], check: Callable[[str, str], None]) -> D
             deck_json = {}
         slugs = slide_slugs(deck_id)
 
-        def clear() -> None:
-            storage.delete_files(prefix=f"decks/{deck_id}/reviews/")
+        def clear_older(review_id: str) -> None:
+            prefix = f"decks/{deck_id}/reviews/"
+            names = [k[len(prefix):] for k in storage.list_files(prefix=prefix, bucket=storage.pptx_bucket)]
+            older = older_review_files(names, review_id)
+            if older:
+                storage.delete_object_keys([prefix + name for name in older])
 
         def write_new(path: str, data: bytes) -> bool:
             return storage.upload_file_if_absent(
                 key=f"decks/{deck_id}/{path}", data=data, content_type="application/json; charset=utf-8",
             )
 
-        return create_review(body, deck_json, lambda slug: slug in slugs, clear=clear, write_new=write_new)
+        return create_review(
+            body, deck_json, lambda slug: slug in slugs, clear_older=clear_older, write_new=write_new,
+        )
 
     return DeckAccess(
         open=open_,

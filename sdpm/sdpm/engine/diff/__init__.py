@@ -9,7 +9,7 @@ roundtrips) is facade orchestration and lives in :func:`sdpm.api.diff_report`.
 import json
 import re
 
-from sdpm.engine.schema.regions import is_comment_element
+from sdpm.engine.schema.comments import is_comment_element
 
 
 def _elem_x(elem):
