@@ -17,6 +17,13 @@ from datetime import datetime, timezone
 
 from storage import Storage
 
+# Ids are 8 hex digits, so two decks can draw the same one; a taken id is drawn again.
+DECK_ID_ATTEMPTS = 5
+
+
+def _new_deck_id() -> str:
+    return str(uuid.uuid4())[:8]
+
 
 def _now_iso() -> str:
     """Return current UTC time in ISO 8601 format."""
@@ -29,8 +36,13 @@ def create_deck(
     storage: Storage,
     tags: list[str] | None = None,
     mcp_session_id: str | None = None,
+    deck_json: dict | None = None,
 ) -> dict:
-    """Create a new empty Deck (META only).
+    """Create a new empty Deck (META, and deck.json when given).
+
+    The id is new for every owner: deck.json (under the deck's S3 prefix, shared by all
+    owners) and the record are both created only where nothing exists yet, and a taken id
+    is replaced by a new one.
 
     Args:
         name: Display name for the deck (1-200 characters).
@@ -39,12 +51,14 @@ def create_deck(
         tags: Optional list of tags for categorization (max 10, each max 50 chars).
         mcp_session_id: The ``Mcp-Session-Id`` of the request that creates the
             deck, stored as ``createdInMcpSession``. Omitted when None.
+        deck_json: The deck's deck.json, written before the record.
 
     Returns:
         Dict with deckId and name.
 
     Raises:
         ValueError: If name is empty or too long, or tags are invalid.
+        RuntimeError: If every id drawn was taken.
     """
     if not name or not name.strip():
         raise ValueError("Deck name cannot be empty.")
@@ -56,7 +70,6 @@ def create_deck(
         for tag in tags:
             if len(tag) > 50:
                 raise ValueError(f"Tag '{tag[:20]}...' exceeds 50 characters.")
-    deck_id = str(uuid.uuid4())[:8]
     now = _now_iso()
 
     meta = {
@@ -68,6 +81,13 @@ def create_deck(
     }
     if mcp_session_id:
         meta["createdInMcpSession"] = mcp_session_id
-    storage.put_deck(deck_id=deck_id, user_id=user_id, meta=meta)
-
-    return {"deckId": deck_id, "name": name}
+    for _ in range(DECK_ID_ATTEMPTS):
+        deck_id = _new_deck_id()
+        if deck_json is not None and not storage.put_deck_json(deck_id=deck_id, data=deck_json, if_absent=True):
+            continue  # another deck, of any owner, has files under this id
+        if storage.put_deck(deck_id=deck_id, user_id=user_id, meta=meta):
+            return {"deckId": deck_id, "name": name}
+        if deck_json is not None:
+            # The owner has a deck with this id but no deck.json: take back the one just written.
+            storage.delete_object_keys([f"decks/{deck_id}/deck.json"])
+    raise RuntimeError("Could not allocate a deck id")

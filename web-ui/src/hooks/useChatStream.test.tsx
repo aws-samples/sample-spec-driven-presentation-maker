@@ -19,7 +19,7 @@ const { invokeAgentCore, resumeLocalAgent, stopLocalAgent, steerLocalAgent, noti
 }))
 vi.mock("@/lib/mode", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/mode")>()), IS_LOCAL: true }))
 vi.mock("@/hooks/useAuth", () => {
-  const auth = { isAuthenticated: true, user: { access_token: "at", profile: { sub: "u1" } } }
+  const auth = { isAuthenticated: true, user: { access_token: "at", profile: { sub: "u1" } }, accessTokenForRun: () => "at" }
   return { useAuth: () => auth }
 })
 vi.mock("@/services/agentCoreService", () => ({ invokeAgentCore, resumeLocalAgent, stopRuntimeSession: vi.fn() }))

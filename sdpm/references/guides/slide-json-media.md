@@ -29,7 +29,7 @@ Non-SVG images only.
 - `crop`: trim the image (% per side, cutting inward)
 - `brightness`: brightness adjustment (-100–100, 0=no change)
 - `contrast`: contrast adjustment (-100–100, 0=no change)
-- `saturation`: saturation adjustment (-100=monochrome, 0=no change, 100=vivid)
+- `saturation`: -100=monochrome (other values are not applied)
 - `duotone`: two-color conversion `["#dark", "#light"]`. For brand-colored photo treatments
 - shadow/glow/softEdge also apply to images (`slide-json-effects`)
 

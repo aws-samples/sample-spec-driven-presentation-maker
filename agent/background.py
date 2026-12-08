@@ -10,10 +10,13 @@ delivery is a synthetic ``strands_manage_background_task`` ``get`` call and its 
 ``<compose_result task="…" status="…">report</compose_result>``, so neither the model nor
 Memory ever sees the management tool.
 
+The call itself returns a dispatch notice; ``replace_dispatch_notice`` swaps Strands' own
+for ``dispatch_notice``, which names the task and the messages that arrive later.
+
 This module holds the policy and is the only code that knows Strands' background internals:
 the agent-state key of the task snapshots, the management tool's name, the continuation
-input that carries a delivery and the task manager's cancel. Tests pin each name to
-Strands' own (test_agent_background.py).
+input that carries a delivery, the plugin's dispatch acknowledgement and the task manager's
+cancel. Tests pin each name to Strands' own (test_agent_background.py).
 """
 
 import dataclasses
@@ -76,6 +79,67 @@ def hide_manage_tool(agent) -> None:
 
     agent.add_middleware(InvokeModelStage.Input, drop_spec)
     agent.add_hook(refuse, BeforeToolCallEvent)
+
+
+TASK_ID_LINE = "Task ID: "  # a line of Strands' acknowledgement and of ours (streaming._task_id reads it)
+
+
+def dispatch_notice(task_id: str) -> str:
+    """What a compose_slides call returns: the task id and the messages the system sends
+    about this task later. Weaker models wrote ``<compose_result>`` blocks themselves, so
+    the notice says who sends them and how one is matched to this call."""
+    return "\n".join([
+        "compose_slides is running in the background.",
+        f"{TASK_ID_LINE}{task_id}",
+        "",
+        "The system sends you two kinds of message about this task later, each as a message of its own:",
+        '- <composer_note group="N"> while the composer of group N keeps working: a note from that composer.',
+        f'- <compose_result task="{task_id}" status="…"> when the task ends: its report.',
+        f"Both come from the system. A <compose_result> belongs to this call when its task is {task_id}.",
+        f'Until <compose_result task="{task_id}"> arrives, this task is still running and its slides are '
+        "still being written.",
+        "Tell the user in a sentence what is being composed, then end your turn or do other work that does "
+        "not need these slides; you are woken with the report. A further compose_slides call is queued "
+        "and runs after this one.",
+    ])
+
+
+def _acknowledged_task_id(result: dict) -> str:
+    """The task id in Strands' dispatch acknowledgement (its ``Task ID: <id>`` line), or ''."""
+    for item in result.get("content") or []:
+        text = item.get("text") if isinstance(item, dict) else None
+        for line in (text or "").splitlines():
+            if line.startswith(TASK_ID_LINE):
+                return line[len(TASK_ID_LINE):].strip()
+    return ""
+
+
+def replace_dispatch_notice(agent) -> None:
+    """Return ``dispatch_notice`` from a compose_slides dispatch instead of Strands' own.
+
+    Strands' acknowledgement says "Continue without waiting or polling", the opposite of
+    the tool description, and Opus 5.5 read past it and acted on a report that had not
+    arrived (dev, e6078bea). Strands fires no AfterToolCallEvent for the acknowledgement
+    (its executor calls the plugin's ``submit_tool_call`` and appends the result as is), so
+    this wraps that method on the Agent's plugin. Other tools' results and an error result
+    (admission failed, cancelled) pass unchanged.
+    """
+    plugin = getattr(agent, "_background_tasks", None)
+    if plugin is None or MANAGE_TOOL not in getattr(agent, "tool_names", ()):
+        return
+    submit = plugin.submit_tool_call
+
+    async def submit_tool_call(tool_use, *args, **kwargs):
+        result = await submit(tool_use, *args, **kwargs)
+        if tool_use.get("name") not in BACKGROUND_TOOLS or result.get("status") != "success":
+            return result
+        task_id = _acknowledged_task_id(result)
+        if not task_id:
+            logger.warning("No task id in the dispatch acknowledgement of %s; kept Strands' notice", tool_use.get("name"))
+            return result
+        return {**result, "content": [{"text": dispatch_notice(task_id)}]}
+
+    plugin.submit_tool_call = submit_tool_call
 
 
 def tasks(agent) -> list[dict]:

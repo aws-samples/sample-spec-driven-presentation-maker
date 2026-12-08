@@ -133,8 +133,8 @@ class _Store:
         self.events: list[str] = []
         self.taken = taken
 
-    def clear(self) -> None:
-        self.events.append("clear")
+    def clear_older(self, review_id: str) -> None:
+        self.events.append(f"clear older than {review_id}")
 
     def write_new(self, path: str, data: bytes) -> bool:
         self.events.append(f"write {path}")
@@ -147,15 +147,15 @@ class _Store:
 
 def _create(store: _Store, body=_BODY):
     return create_review(body, {"slideSize": {"width": 1280, "height": 720}}, lambda s: s in _SLUGS,
-                         clear=store.clear, write_new=store.write_new, now=lambda: _NOW)
+                         clear_older=store.clear_older, write_new=store.write_new, now=lambda: _NOW)
 
 
-def test_create_review_clears_then_writes_the_file_and_returns_the_message():
+def test_create_review_writes_the_file_then_clears_older_and_returns_the_message():
     store = _Store()
     got = _create(store)
     rid = got["id"]
     assert REVIEW_ID_RE.fullmatch(rid) and rid.startswith("20261109-010203-")
-    assert store.events == ["clear", f"write reviews/{rid}.json"]
+    assert store.events == [f"write reviews/{rid}.json", f"clear older than {rid}"]
     normalized, _ = validate_review_submission(_BODY, (1280, 720), lambda s: s in _SLUGS)
     assert json.loads(store.files[f"reviews/{rid}.json"]) == build_review_file(rid, (1280, 720), normalized)
     assert got["message"] == build_review_message(rid, normalized)
@@ -183,7 +183,7 @@ def test_create_review_gives_up_after_three_taken_ids():
     "not an object",
     {"note": "x" * (512 * 1024), "comments": []},
 ])
-def test_create_review_refuses_a_bad_body_before_clearing(body):
+def test_create_review_refuses_a_bad_body_before_writing(body):
     store = _Store()
     with pytest.raises(ValueError):
         _create(store, body)

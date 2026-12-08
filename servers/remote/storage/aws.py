@@ -11,12 +11,15 @@ Deck metadata in DDB, presentation JSON + includes in S3.
 
 import json
 import threading
+import time
 from collections.abc import Callable
 from typing import Any, Optional
 
+from botocore.exceptions import ClientError
+
 from shared import user_library
 from shared.schema import user_template_key, user_template_sk
-from storage import Storage
+from storage import StaleBuildError, Storage
 
 
 class AwsStorage(Storage):
@@ -86,17 +89,27 @@ class AwsStorage(Storage):
 
     # --- Deck META ---
 
-    def put_deck(self, deck_id: str, user_id: str, meta: dict) -> None:
-        """Store deck metadata in DDB."""
+    def put_deck(self, deck_id: str, user_id: str, meta: dict) -> bool:
+        """Create deck metadata in DDB, only if the owner has no deck with this id."""
+        from botocore.exceptions import ClientError
+
         item = {"PK": f"USER#{user_id}", "SK": f"DECK#{deck_id}", **meta}
-        self._table.put_item(Item=item)
+        try:
+            self._table.put_item(Item=item, ConditionExpression="attribute_not_exists(SK)")
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+                return False
+            raise
+        return True
 
     def get_deck(self, deck_id: str, user_id: str) -> Optional[dict]:
         """Get deck metadata from DDB. Returns None if not found."""
         resp = self._table.get_item(Key={"PK": f"USER#{user_id}", "SK": f"DECK#{deck_id}"})
         return resp.get("Item")
 
-    def update_deck(self, deck_id: str, user_id: str, updates: dict) -> dict:
+    def update_deck(
+        self, deck_id: str, user_id: str, updates: dict, *, rev_attr: str = "", rev: int = 0,
+    ) -> dict:
         """Partial update of deck metadata in DDB.
 
         Keys with None values are removed from the item (REMOVE expression).
@@ -106,6 +119,7 @@ class AwsStorage(Storage):
             deck_id: Deck identifier.
             user_id: User identifier.
             updates: Dict of attribute names to values. None means remove.
+            rev_attr, rev: compare-and-swap, see ``Storage.update_deck``.
 
         Returns:
             Previous values of the updated attributes (UPDATED_OLD) — lets
@@ -121,6 +135,9 @@ class AwsStorage(Storage):
             else:
                 set_parts.append(f"{k} = :{k}")
                 values[f":{k}"] = v
+        if rev_attr:
+            set_parts.append("#rev = :rev")
+            values[":rev"] = rev
 
         expression_parts = []
         if set_parts:
@@ -132,11 +149,40 @@ class AwsStorage(Storage):
             "Key": {"PK": f"USER#{user_id}", "SK": f"DECK#{deck_id}"},
             "UpdateExpression": " ".join(expression_parts),
         }
+        if rev_attr:
+            kwargs["ConditionExpression"] = "attribute_exists(PK) AND (attribute_not_exists(#rev) OR #rev < :rev)"
+            kwargs["ExpressionAttributeNames"] = {"#rev": rev_attr}
+            kwargs["ReturnValuesOnConditionCheckFailure"] = "ALL_OLD"
         if values:
             kwargs["ExpressionAttributeValues"] = values
         kwargs["ReturnValues"] = "UPDATED_OLD"
-        response = self._table.update_item(**kwargs)
+        try:
+            response = self._table.update_item(**kwargs)
+        except ClientError as e:
+            if not rev_attr or e.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                raise
+            recorded = (e.response.get("Item") or {}).get(rev_attr)
+            if isinstance(recorded, dict):  # the error's Item is not deserialized: {"N": "…"}
+                recorded = recorded.get("N")
+            if recorded is not None and int(recorded) == rev:
+                # An earlier attempt of this same update was applied and its response
+                # lost (botocore retried): it is published. Its old values are gone.
+                return {}
+            raise StaleBuildError(f"deck {deck_id}: {rev_attr} {recorded} is not below {rev}") from e
         return response.get("Attributes", {})
+
+    def next_build_rev(self, deck_id: str, user_id: str) -> int:
+        """Atomic counter on the deck item. It starts at the current time in ms, so it
+        is above every epoch written before it (seconds or ms); a retried request
+        only skips a number. A deleted deck gets none (ConditionalCheckFailed)."""
+        response = self._table.update_item(
+            Key={"PK": f"USER#{user_id}", "SK": f"DECK#{deck_id}"},
+            UpdateExpression="SET buildRev = if_not_exists(buildRev, :now) + :one",
+            ConditionExpression="attribute_exists(PK)",
+            ExpressionAttributeValues={":now": int(time.time() * 1000), ":one": 1},
+            ReturnValues="UPDATED_NEW",
+        )
+        return int(response["Attributes"]["buildRev"])
 
     # --- Presentation JSON (S3) ---
 
@@ -184,14 +230,17 @@ class AwsStorage(Storage):
         except self._s3.exceptions.NoSuchKey:
             raise ValueError(f"deck.json not found for deck {deck_id}")
 
-    def put_deck_json(self, deck_id: str, data: dict) -> None:
-        """Write deck.json to S3 pptx bucket."""
+    def put_deck_json(self, deck_id: str, data: dict, if_absent: bool = False) -> bool:
+        """Write deck.json to S3 pptx bucket (If-None-Match with ``if_absent``)."""
         key = f"decks/{deck_id}/deck.json"
         body = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+        if if_absent:
+            return self.upload_file_if_absent(key=key, data=body, content_type="application/json")
         self._s3.put_object(
             Bucket=self._pptx_bucket, Key=key, Body=body,
             ContentType="application/json",
         )
+        return True
 
     def get_slide_json(self, deck_id: str, slug: str) -> dict:
         """Read slides/{slug}.json from S3 pptx bucket."""

@@ -421,12 +421,20 @@ def _ok(call: types.CallToolResult) -> dict:
     return call.structured_content
 
 
+def _view_meta() -> dict:
+    uri = apps.view_uri(apps.DECK_VIEWER)
+    return {"ui": {"resourceUri": uri}, "ui/resourceUri": uri}
+
+
 @pytest.mark.parametrize("extensions", [None, _UI])
 def test_local_show_deck_and_the_deck_payload(local, local_deck, extensions) -> None:
     deck_id = str(local_deck)
     shown = _call(local, apps.DECK_TOOL, {"deck_id": deck_id}, extensions)
     assert _ok(shown) == {"deck_id": deck_id, "tab": "slides"}
     assert deck_id in shown.content[0].text
+    # The result names the view as well as the tool declaration does, so a host that has
+    # listed the tools once and reconnected since still has somewhere to read it from.
+    assert shown.meta == _view_meta()
 
     got = _ok(_act(local, {"action": "deck", "deck_id": deck_id}, extensions))
     slugs = _slugs()
@@ -504,6 +512,15 @@ def test_local_submit_review_writes_the_review_file(local, local_deck) -> None:
     assert saved["comments"] == review["comments"] and saved["note"] == "tighter"
 
 
+def test_local_submit_review_keeps_a_newer_review(local, local_deck) -> None:
+    newer = local_deck / "reviews" / "29991231-235959-ffff.json"
+    newer.write_text("{}", encoding="utf-8")
+    review = {"note": "x", "comments": [{"name": "A", "slide": _slugs()[1], "rect": [0, 0, 10, 10], "text": "y"}]}
+    got = _ok(_act(local, {"action": "submit_review", "deck_id": str(local_deck), "review": review}))
+    files = sorted(p.name for p in (local_deck / "reviews").iterdir())
+    assert files == sorted([f"{got['id']}.json", newer.name])
+
+
 def test_local_submit_review_refuses_an_unbuilt_slide(local, local_deck) -> None:
     review = {"note": None, "comments": [{"name": "A", "slide": _slugs()[-1], "rect": [0, 0, 10, 10], "text": "x"}]}
     assert _act(local, {"action": "submit_review", "deck_id": str(local_deck), "review": review}).is_error
@@ -542,6 +559,12 @@ def test_local_show_deck_needs_a_deck(local, tmp_path) -> None:
 def test_local_check_specs_result_is_unchanged(local, local_deck) -> None:
     call = _call(local, "check_specs", {"deck_id": str(local_deck)})
     assert _ok(call) == tools.check_specs(str(local_deck))
+    # Only the tool that exists to open the view names it on its result. check_specs and
+    # list_styles return a payload the model reads and open the view beside it, so theirs
+    # stay exactly the result the contract documents.
+    assert call.meta is None
+    assert _call(local, "list_styles", {}).meta is None
+    assert _act(local, {"action": "deck", "deck_id": str(local_deck)}).meta is None
 
 
 # --- open: the deck's built file or its folder (local only) ------------------------------
@@ -711,6 +734,11 @@ def remote_deck(remote, monkeypatch: pytest.MonkeyPatch):
                 del self.objects[k]
             return len(gone)
 
+        def delete_object_keys(self, keys: list[str]) -> None:
+            self.deleted.extend(keys)
+            for k in keys:
+                del self.objects[k]
+
         def upload_file_if_absent(self, key: str, data: bytes, content_type: str = "", **_: Any) -> bool:
             if key in self.objects:
                 return False
@@ -735,7 +763,11 @@ def remote_deck(remote, monkeypatch: pytest.MonkeyPatch):
 @pytest.mark.parametrize("extensions", [None, _UI])
 def test_remote_show_deck_and_the_deck_payload(remote, remote_deck, extensions) -> None:
     storage, checks = remote_deck
-    assert _ok(_call(remote, apps.DECK_TOOL, {"deck_id": "d1"}, extensions)) == {"deck_id": "d1", "tab": "slides"}
+    shown = _call(remote, apps.DECK_TOOL, {"deck_id": "d1"}, extensions)
+    assert _ok(shown) == {"deck_id": "d1", "tab": "slides"}
+    # The stateless server keeps no initialize params, so the result is the only place a
+    # host that did not keep the declaration can read the view from.
+    assert shown.meta == _view_meta()
     got = _ok(_act(remote, {"action": "deck", "deck_id": "d1"}, extensions))
     slugs = _slugs()
     assert [s["slug"] for s in got["slides"]] == slugs
@@ -785,7 +817,7 @@ def test_remote_submit_review(remote, remote_deck) -> None:
     review = {"note": None, "comments": [{"name": "A", "slide": slug, "rect": [0, 0, 100, 100], "text": "red"}]}
     got = _ok(_act(remote, {"action": "submit_review", "deck_id": "d1", "review": review}))
     assert checks == [("d1", "edit_slide")]
-    assert storage.deleted == ["decks/d1/reviews/"]
+    assert storage.deleted == ["decks/d1/reviews/x.json"]
     assert storage.written == [f"decks/d1/reviews/{got['id']}.json"]
     assert "decks/d1/reviews/x.json" not in storage.objects
     normalized, _ = validate_review_submission(review, (1920, 1080), lambda s: True)

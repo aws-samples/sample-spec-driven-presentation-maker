@@ -163,7 +163,7 @@ def test_compose_marks_changes_against_the_previous_payload(tmp_path, office):
         first = r.compose(None)
     body = first.slides["body"]
     assert first.defs["version"] == 1 and first.shortfall is None and first.error is None
-    assert body["regions"] == [{"name": "content", "x": 60, "y": 160, "w": 900, "h": 400}]
+    assert "regions" not in body
     assert body["sourceHash"] and all(c["changed"] for c in body["components"])
     assert any('fill-rule="evenodd"' in c["svg"] for c in body["components"])
 
