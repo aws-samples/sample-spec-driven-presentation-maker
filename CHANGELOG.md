@@ -77,6 +77,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `chart` `series` entry that is not an object now produces a diagnostic
   (`freeform-invalid-cmd` / `chart-series-not-object`) instead of raising
   `AttributeError`.
+- **A view returns to the size of its content after full screen.** The deck viewer and the
+  style gallery reported `documentElement.scrollHeight`, which is the larger of the content
+  and the frame the host gives it. Once the host had grown that frame for full screen the
+  view could never read smaller, and the guard against repeating a size then skipped the
+  shrink, so coming back inline left the frame as tall as the full screen — the content at
+  the top of a tall, mostly empty panel. Both views now measure their content (`body`, which
+  has no height of its own there), say nothing while the host owns the frame in full screen,
+  and measure again on the way back, so the host hears the size it needs even when the
+  content never changed. The measurement on the way back does not rely on an animation frame
+  alone: a host that keeps a view mounted out of sight serves none.
 - **An agent recovers when a reply spends its whole output budget on thinking.** A model call
   that stopped at the output token limit with only thinking used to stay in the conversation,
   and every later call of that agent failed ("The final block in an assistant message cannot
