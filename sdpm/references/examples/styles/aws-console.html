@@ -9,58 +9,90 @@
 body { margin:0;padding:40px;background:#E9EBED;font-family:var(--font-family);line-height:1.2;zoom:0.7; }
 .slide { position:relative;width:1920px;height:1080px;margin:0 auto 40px;overflow:hidden;background:var(--color-bg);color:var(--color-text); }
 .el { position:absolute; }
-.t-cover, .t-title, .link { font-weight:700; }
-.t-cover { font-size:calc(var(--fs-cover-title) * 1.5);line-height:1.05; }
-.t-title { font-size:calc(var(--fs-slide-title) * 1.5);line-height:1; }
-.t-body { font-size:calc(var(--fs-body) * 1.5);line-height:1.28; }
-.t-caption { font-size:calc(var(--fs-caption) * 1.5);line-height:1.25; }
-.secondary { color:var(--color-secondary); }
-.link { color:var(--color-link); }
-.chrome { font-size:calc(var(--fs-nav) * 1.5);line-height:1.1;background:linear-gradient(to bottom,var(--color-nav) 0 72px,#161E2D 72px 128px,var(--color-bg) 128px 184px);border-bottom:1px solid var(--color-border);color:var(--color-on-nav); }
-.chrome:before { content:"aws " attr(data-s) " Screen review";position:absolute;left:40px;top:0;width:1840px;height:72px;display:flex;align-items:center;font-weight:700; }
-.chrome:after { content:"1 Overview 2 Build 3 Deliver Current:" attr(data-c) "\A Menu Info · View";position:absolute;left:40px;top:72px;width:1840px;height:112px;white-space:pre;line-height:56px;color:var(--color-muted); }
-.actions { margin-left:auto; }
-.page-head, .actions { display:flex;align-items:center;gap:16px; }
-.page-head .t-title { white-space:nowrap; }
-.button, .panel, .alert { font-size:calc(var(--fs-caption) * 1.5); }
-.button { height:44px;padding:0 24px;border-radius:22px;font-weight:700; }
-.primary { background:var(--accent);border:2px solid var(--accent);color:var(--color-on-accent); }
-.outline { border:2px solid var(--color-link);color:var(--color-link); }
-.panel { overflow:hidden;background:var(--color-surface);border:var(--border-thin) solid var(--color-border);border-radius:var(--radius);box-shadow:var(--shadow); }
-.panel-head { height:72px;padding:0 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--color-divider);font-size:calc(var(--fs-heading) * 1.5);font-weight:700; }
-.panel-body { padding:22px 28px; }
-.statement-panel .panel-body { height:calc(100% - 72px);display:flex;flex-direction:column;justify-content:center; }
-.takeaway { padding:14px 18px;border-radius:12px;background:var(--info-bg);border:2px solid var(--color-link); }
-.alert { padding:14px 18px;border:2px solid var(--warning);border-radius:12px;background:var(--warning-bg); }
-.status { display:inline-flex;padding:5px 12px;border-radius:14px;font-size:calc(var(--fs-label) * 1.5);font-weight:700; }
-.healthy { color:var(--success);border:1px solid var(--success);background:#EFFFF1; }
-.attention { color:var(--warning);border:1px solid var(--warning);background:var(--warning-bg); }
-.metric-value { color:var(--color-link);font-size:calc(var(--fs-metric) * 1.5);font-weight:700; }
 table { width:100%;border-collapse:collapse;table-layout:fixed; }
 th, td { height:56px;padding:0 16px;border-bottom:1px solid var(--color-divider);text-align:left; }
 th { border-color:var(--color-border);font-size:calc(var(--fs-label) * 1.5); }
+.tl-lab{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted)}
+.tl-desc{font-size:calc(var(--fs-caption) * 1.5);line-height:1.35;color:var(--color-muted)}
+.tl-name{font-size:calc(var(--fs-cover-title) * 1.5);line-height:1.05;font-weight:700;}
+.tl-stack{display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.tl-sw0{background:var(--color-bg)}
+.tl-sw1{background:var(--color-nav)}
+.tl-sw2{background:var(--color-text)}
+.tl-sw3{background:var(--color-secondary)}
+.tl-sw4{background:var(--color-border)}
+.tl-sw5{background:var(--color-link)}
+.tl-sw6{background:var(--accent)}
+.tl-sw7{background:var(--success)}
+.tl-sw8{background:var(--warning)}
+.tl-sw9{background:var(--danger)}
+.tl-sw10{background:var(--info-bg)}
+.tl-sw11{background:var(--warning-bg)}
+.tl-sw{box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
+.tl-swl{white-space:nowrap;overflow:hidden;font-size:calc(var(--fs-label) * .85) !important}
+.tl-t0{font-size:calc(var(--fs-slide-title) * 1.5);line-height:1.2;font-weight:700}
+.tl-t1{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-t2{font-size:calc(var(--fs-body) * 1.5);line-height:1.2;}
+.tl-t3{font-size:calc(var(--fs-caption) * 1.5);line-height:1.2;color:var(--color-secondary)}
+.tl-b{background:var(--color-muted);}
+.tl-ba{background:var(--color-link);}
+.tl-base{background:var(--color-border)}
+.tl-p{background:var(--color-surface);border:2px solid var(--color-border);border-radius:16px;padding:24px 28px;display:flex;flex-direction:column;gap:8px}
+.tl-s{background:var(--color-surface);border:2px solid var(--color-link);border-radius:16px;padding:24px 28px;display:flex;flex-direction:column;gap:8px;color:inherit}
+.tl-s .tl-lab{color:var(--color-muted)}
+.tl-ph{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-pb{font-size:calc(var(--fs-body) * 1.5);line-height:1.3}
+.tl-i{width:96px;height:96px;fill:var(--color-text)}
+.tl-ia{width:96px;height:96px;fill:var(--accent)}
+.tl-nav{background:var(--color-nav)}
 </style>
 </head>
 <body>
-<!-- Frame: cover — the three console chrome bands of the content frame, the page head at (96,224) 1728×76 with the title, an Info link, one outline and one orange primary button, and one 1728×644 statement panel at (96,300) whose heading band names the deck and whose body holds the cover title and one secondary sentence. -->
-<!-- Frame: content — three chrome bands 0–184 (dark navigation 0–72 with the bold white aws mark and section · index, a darker 72–128 band with venue and a fixed 3–7-item agenda showing one current item, a white 128–184 band); the page head at (96,224) 1728×76 with the title, an Info link and at most one orange primary action at the right; widgets from y 300 across 96–1824 with 32px gaps (columns 848 / 554 / 408), 56px rows and 44px buttons. -->
+<!-- Frame: cover — the three console chrome bands of the content frame, the page head with the title, an Info link, one outline and one orange primary button, and a statement panel whose heading band names the deck and whose body holds the cover title and one secondary sentence. -->
+<!-- Frame: content — three chrome bands 0–184 (dark navigation 0–72 with the bold white aws mark and section · index, a darker 72–128 band with venue and a fixed 3–7-item agenda showing one current item, a white 128–184 band); the page head at (96,224) 1728×76 with the title, an Info link and, when the slide has one, the orange primary action at the right; widgets from y 300 across 96–1824 with 32px gaps, 56px table rows and 44px buttons. -->
 <!-- Frame: divider — the chrome bands and one full-width destination claim; no actions or alerts. -->
-<!-- Frame: closing — the chrome bands, one full-width owner table (owner, measure, timing, state; 2–4 rows) and one orange action. -->
-<!-- Rules — Every slide is a live console work area: a white ground, flat white panels with a 2px --color-border outline, 16px corners and a 72px plain heading band, never nested, rotated or shadowed, laid out as one to four equal widgets. Colour is semantic only: blue (--color-link) marks links, metric values and the one selected panel by its border; orange (--accent) is spent on at most one labelled primary action per slide and never on data; green, amber and red status tags (--success, --warning, --danger) always carry their state word; charts draw history in grey and the current series in blue, and a slide holds at most one flashbar alert. Tables are unstriped, with 56px rows and explicit units. Titles are short operational assertions (at most 55 Latin or 18 CJK characters), a slide holds at most 60 words, and text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are blue Material symbols labelling an evidence concept, 64px in cards, 48px in steps and 46px in nodes, orange only on a labelled next action; AWS service glyphs appear at 40px, unframed and in their own colours, only for the services a slide discusses. -->
+<!-- Frame: closing — the chrome bands, an owner table (owner, measure, timing, state) and the orange action. -->
+<!-- Rules — Slides are read on screen as working material: a slide may hold dense widgets and tables, each one scannable on its own. Every slide is a live console work area: a white ground, flat white panels with a 2px --color-border outline, 16px corners and a 72px plain heading band, never nested, rotated or shadowed. Colour is semantic only: blue (--color-link) marks links, metric values and the selected panel by its border; orange (--accent) is spent on a labelled primary action and never on data; green, amber and red status tags (--success, --warning, --danger) always carry their state word; charts draw history in grey and the current series in blue, and an alert is a flashbar. Tables are unstriped, with 56px rows and explicit units. Titles are short operational assertions (at most 55 Latin or 18 CJK characters), and text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are blue Material symbols labelling an evidence concept, 46–64px, orange only on a labelled next action; AWS service glyphs appear at 40px, unframed and in their own colours, only for the services a slide discusses. -->
 <div class="slide">
-<div class="el chrome" data-s="aws-console style guide · 01 of 02" data-c="Overview" style="left:0px;top:0px;width:1920px;height:184px"></div>
-<div class="el page-head" style="left:96px;top:224px;width:1728px;height:76px"><span class="t-title">Decisions become operational</span><span class="link t-caption">Info</span><span class="actions"><span class="button outline">Review scope</span><span class="button primary">Start presentation</span></span></div>
-<div class="el panel statement-panel" style="left:96px;top:300px;width:1728px;height:644px"><div class="panel-head">aws-console</div><div class="panel-body"><div class="t-cover">Evidence works like a live work area</div><p class="t-body secondary">Navigation establishes place. Widgets expose state, evidence, and the next action.</p></div></div>
-</div>
-<div class="slide">
-<div class="el chrome" data-s="Dashboard · 02 of 02" data-c="Deliver" style="left:0px;top:0px;width:1920px;height:184px"></div>
-<div class="el page-head" style="left:96px;top:224px;width:1728px;height:76px"><span class="t-title">One pending check holds the gate</span><span class="link t-caption">Info</span><span class="actions"><span class="button primary">Open check</span></span></div>
-<div class="el panel" style="left:96px;top:300px;width:554px;height:260px"><div class="panel-head">Availability</div><div class="panel-body"><span class="metric-value">99.9%</span> <span class="status healthy">Ready</span></div></div>
-<div class="el panel" style="left:682px;top:300px;width:554px;height:260px"><div class="panel-head">Latency</div><div class="panel-body"><span class="metric-value">182 ms</span> <span class="status healthy">Ready</span></div></div>
-<div class="el panel" style="left:1268px;top:300px;width:556px;height:260px"><div class="panel-head">Recovery</div><div class="panel-body"><span class="metric-value">Pending</span> <span class="status attention">Due</span></div></div>
-<div class="el panel" style="left:96px;top:592px;width:1136px;height:352px"><div class="panel-head">Recent evidence</div><div class="panel-body"><table><tr><th>Check</th><th>Owner</th><th>Status</th></tr><tr><td>Recovery rehearsal</td><td class="link">Operations</td><td><span class="status attention">Pending</span></td></tr><tr><td>Load target</td><td class="link">Performance</td><td><span class="status healthy">Done</span></td></tr></table></div></div>
-<div class="el alert t-caption" style="left:1264px;top:592px;width:560px;height:110px">Resolve the pending rehearsal before opening the gate.</div>
-<div class="el takeaway t-caption" style="left:1264px;top:730px;width:560px;height:110px">Keep every measure on one review window.</div>
+<div class="el tl-stack" style="left:120px;top:96px;width:980px;height:300px;"><div class="tl-name">aws-console</div><div class="tl-desc">A live console work area: white panels, semantic colour, one orange action.</div></div>
+<div class="el tl-sw tl-sw0" style="left:1180px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:192px;width:100px;height:28px;">bg</div>
+<div class="el tl-sw tl-sw1" style="left:1284px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:192px;width:100px;height:28px;">nav</div>
+<div class="el tl-sw tl-sw2" style="left:1388px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:192px;width:100px;height:28px;">text</div>
+<div class="el tl-sw tl-sw3" style="left:1492px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1492px;top:192px;width:100px;height:28px;">secondary</div>
+<div class="el tl-sw tl-sw4" style="left:1596px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1596px;top:192px;width:100px;height:28px;">border</div>
+<div class="el tl-sw tl-sw5" style="left:1700px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1700px;top:192px;width:100px;height:28px;">link</div>
+<div class="el tl-sw tl-sw6" style="left:1180px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:320px;width:100px;height:28px;">accent</div>
+<div class="el tl-sw tl-sw7" style="left:1284px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:320px;width:100px;height:28px;">success</div>
+<div class="el tl-sw tl-sw8" style="left:1388px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:320px;width:100px;height:28px;">warning</div>
+<div class="el tl-sw tl-sw9" style="left:1492px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1492px;top:320px;width:100px;height:28px;">danger</div>
+<div class="el tl-sw tl-sw10" style="left:1596px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1596px;top:320px;width:100px;height:28px;">info-bg</div>
+<div class="el tl-sw tl-sw11" style="left:1700px;top:224px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1700px;top:320px;width:100px;height:28px;">warning-bg</div>
+<div class="el tl-stack" style="left:120px;top:420px;width:980px;height:350px;"><div class="tl-t0">One pending check holds the gate</div><div class="tl-t1">Panel heading</div><div class="tl-t2">Body copy in a white panel.</div><div class="tl-t3">Units, timestamps and sources</div></div>
+<div class="el tl-b" style="left:1180px;top:600px;width:96px;height:120px;"></div>
+<div class="el tl-b" style="left:1308px;top:550px;width:96px;height:170px;"></div>
+<div class="el tl-ba" style="left:1436px;top:470px;width:96px;height:250px;"></div>
+<div class="el tl-b" style="left:1564px;top:580px;width:96px;height:140px;"></div>
+<div class="el tl-b" style="left:1692px;top:620px;width:96px;height:100px;"></div>
+<div class="el tl-base" style="left:1180px;top:720px;width:608px;height:2px;"></div>
+<div class="el tl-lab" style="left:1180px;top:440px;width:620px;height:30px;">Neutral context, one marked value</div>
+<div class="el tl-p" style="left:120px;top:790px;width:520px;height:220px;"><div class="tl-lab">Part</div><div class="tl-ph">Plain part</div><div class="tl-pb">Surface, edge, corner.</div></div>
+<div class="el tl-s" style="left:670px;top:790px;width:520px;height:220px;"><div class="tl-lab">Selected</div><div class="tl-ph">Selected part</div><div class="tl-pb">How it is marked.</div></div>
+<div class="el " style="left:1240px;top:820px;width:96px;height:96px;"><svg class="tl-i"><use href="#material/fact_check"/></svg></div>
+<div class="el " style="left:1370px;top:820px;width:96px;height:96px;"><svg class="tl-ia"><use href="#material/fact_check"/></svg></div>
+<div class="el tl-lab" style="left:1240px;top:936px;width:560px;height:30px;">Icons: ink, and the marked one</div>
+<div class="el tl-nav" style="left:0px;top:0px;width:1920px;height:40px;"></div>
 </div>
 </body>
 </html>

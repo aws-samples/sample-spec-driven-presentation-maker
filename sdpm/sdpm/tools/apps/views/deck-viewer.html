@@ -318,10 +318,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   box-shadow:0 1px 2px rgba(0,0,0,.10),0 8px 24px -14px rgba(0,0,0,.35)}
 /* In fullscreen the host owns the frame's height, so the band can measure against it. */
 #app[data-full="true"] #stage{--band:var(--stage-max,calc(100vh - 150px))}
-/* The document tabs take the same room in fullscreen. Capped at the inline height they left
-   the rest of the frame empty, and because their own height had not changed the view
-   reported no new size on the way back, so the host kept the tall frame and the blank band
-   stayed. */
+/* The document tabs take the same room in fullscreen. Their inline cap is a function of the
+   panel's width alone, and a screen is wide: at 1500 px across and 700 px tall the brief ran
+   116 px past the bottom, so its last lines were below the screen. */
 #app[data-full="true"] .doc{max-height:var(--stage-max,calc(100vh - 150px))}
 #strip{display:flex;flex-direction:column;gap:6px;padding-top:6px;margin-top:2px;
   border-top:var(--border-width-regular,1px) solid var(--line)}
@@ -555,7 +554,6 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   var drag = null;
   var editBase = null;
   var loading = false;
-  var leftFullscreen = false;
   var $ = function (s) { return document.querySelector(s); };
 
   function status(text) { $("#status").textContent = text || ""; }
@@ -801,7 +799,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       b.setAttribute("aria-selected", b.dataset.tab === name ? "true" : "false");
     });
     ["brief", "outline", "slides"].forEach(function (n) { $("#panel-" + n).hidden = n !== name; });
-    if (name === "slides" && data && !current && data.slides.length) select(firstShown(), false);
+    if (name === "slides" && data && !current && data.slides.length) select(firstShown());
     bridge.reportSize();
   }
   document.querySelectorAll('button[role="tab"]').forEach(function (b) {
@@ -1444,7 +1442,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       cap.appendChild(el("span", "i", String(i + 1)));
       cap.appendChild(el("span", "t", s.slug));
       b.appendChild(cap);
-      b.onclick = function () { select(s.slug, true); };
+      b.onclick = function () { select(s.slug); };
       list.appendChild(b);
       thumbPreview(shot, s);
       if (watching) watching.observe(b);
@@ -1455,8 +1453,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     if (!data.slides.length) list.appendChild(el("div", "hint", t("noSlidesYet")));
     if (current && !slideOf(current)) current = null;
     frames = frames.filter(function (f) { return slideOf(f.slide); });
-    if (current) select(current, false);
-    else if (tab === "slides" && data.slides.length) select(firstShown(), false);
+    if (current) select(current);
+    else if (tab === "slides" && data.slides.length) select(firstShown());
     else drawComments();
   }
 
@@ -1781,7 +1779,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     bridge.reportSize();
   }
 
-  function select(slug, byUser) {
+  function select(slug) {
     var s = slideOf(slug);
     if (!s) return;
     current = slug;
@@ -1796,15 +1794,12 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     $("#next").disabled = index >= data.slides.length - 1;
     showPreview(s);
     drawComments();
-    if (byUser && !leftFullscreen && bridge.hostContext.displayMode !== "fullscreen" && bridge.canDisplay("fullscreen")) {
-      setDisplay("fullscreen");
-    }
   }
 
   function step(delta) {
     if (!data || !current) return;
     var i = data.slides.indexOf(slideOf(current)) + delta;
-    if (i >= 0 && i < data.slides.length) select(data.slides[i].slug, false);
+    if (i >= 0 && i < data.slides.length) select(data.slides[i].slug);
   }
   $("#prev").onclick = function () { step(-1); };
   $("#next").onclick = function () { step(1); };
@@ -1819,8 +1814,6 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   // --- full screen -------------------------------------------------------------------
 
-  var wasFull = false;
-
   function fullscreenButton() {
     var b = $("#fullscreen");
     var full = bridge.hostContext.displayMode === "fullscreen";
@@ -1829,13 +1822,6 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     b.title = t(full ? "exitFullScreen" : "fullScreen");
     b.setAttribute("aria-label", b.title);
     $("#fullscreen-icon").firstElementChild.setAttribute("href", full ? "#i-shrink" : "#i-expand");
-    // The host sized the frame itself to go fullscreen, so on the way back it is not showing
-    // what this view last reported. Say the size again even where the content measures the
-    // same, or the frame stays as tall as fullscreen left it with a blank band below.
-    if (full !== wasFull) {
-      wasFull = full;
-      bridge.reportSize(true);
-    }
   }
 
   // The host may also end full screen itself, with Esc or its own control, and says so in the
@@ -1850,9 +1836,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   }
 
   $("#fullscreen").onclick = function () {
-    var leaving = bridge.hostContext.displayMode === "fullscreen";
-    leftFullscreen = leaving;
-    setDisplay(leaving ? "inline" : "fullscreen");
+    setDisplay(bridge.hostContext.displayMode === "fullscreen" ? "inline" : "fullscreen");
   };
 
   // --- frames and comments -----------------------------------------------------------
@@ -2008,13 +1992,30 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     field.style.height = (field.scrollHeight + 2) + "px";
   }
 
+  // A field is one line of the outline, whatever is typed or pasted into it. A line break
+  // would be written to the file as a second line, and the outline reads a line that is not a
+  // slide as writing between the slides: the slide ends there, and the `body` / `visual` /
+  // `evidence` under it belong to no slide. So Enter adds nothing (while an input method is
+  // composing, the key is the input method's) and a pasted break becomes a space.
   function textField(cls, value, label, onInput) {
     var field = el("textarea", "f " + cls);
     field.rows = 1;
     field.value = value;
     field.spellcheck = false;
     field.setAttribute("aria-label", label);
-    field.addEventListener("input", function () { grow(field); onInput(field.value); });
+    field.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && !ev.isComposing) ev.preventDefault();
+    });
+    field.addEventListener("input", function () {
+      var oneLine = field.value.replace(/^[\r\n]+|[\r\n]+$/g, "").replace(/\s*[\r\n]+\s*/g, " ");
+      if (oneLine !== field.value) {
+        var caret = Math.min(field.selectionStart, oneLine.length);
+        field.value = oneLine;
+        field.setSelectionRange(caret, caret);
+      }
+      grow(field);
+      onInput(field.value);
+    });
     return field;
   }
 
