@@ -37,6 +37,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   discarded and the model is called again, up to twice (`THINKING_ONLY_MAX_RETRIES`); past
   that the call fails with the conversation unchanged. Each discarded reply is logged as
   `thinking_only_max_tokens`.
+- **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
+  OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
+  home plate, so a regular pentagon came back as an arrow-like home plate. It now reads as
+  the new name `regular_pentagon`. `pentagon` still draws a home plate, so existing decks
+  are unchanged. Local mode and the AWS stack (SdpmRuntime).
 
 ## [0.20.0] - 2026-12-07
 
