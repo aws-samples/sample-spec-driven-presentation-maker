@@ -8,7 +8,7 @@ import re
 
 from sdpm.engine.builder.formatting import TEXT_WARPS
 from sdpm.engine.schema.chart import chart_edit_ignored
-from sdpm.engine.schema.regions import declares_region, extract_regions, is_comment_element
+from sdpm.engine.schema.comments import is_comment_element
 
 _COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
 _ALIGN_VALUES = {"left", "center", "right"}
@@ -69,11 +69,6 @@ def _diag(slide: int, element: int, rule: str, message: str) -> dict:
 
 def _lint_element(si: int, ei: int, elem: dict) -> list[dict]:
     if is_comment_element(elem):
-        if declares_region(elem) and not extract_regions({"elements": [elem]}):
-            label = elem.get("region", elem.get("_comment"))
-            return [_diag(si, ei, "region-missing-coords",
-                          f"region {label!r} has no name or no x/y/w/h — the layout pass "
-                          "wrote a name and coordinates; keep them (the Web UI draws them)")]
         return []
     # A typed element may carry ``_comment`` as an annotation; lint it as usual.
     etype = elem.get("type")
@@ -213,7 +208,7 @@ _SHAPE_NAMES = {
     "arrow_circular", "arrow_left_right", "arrow_up_down",
     "arrow_curved_right", "arrow_curved_left", "arrow_curved_up", "arrow_curved_down",
     "arrow_circular_left", "arrow_circular_left_right",
-    "triangle", "diamond", "pentagon", "hexagon", "cross",
+    "triangle", "diamond", "pentagon", "regular_pentagon", "hexagon", "cross",
     "trapezoid", "parallelogram", "chevron", "donut", "arc", "block_arc",
     "chord", "pie", "pie_wedge", "cloud", "lightning_bolt", "star_5_point",
     "no_symbol",
@@ -221,6 +216,19 @@ _SHAPE_NAMES = {
     "flowchart_process", "flowchart_decision", "flowchart_terminator",
     "left_brace", "right_brace", "left_bracket", "right_bracket",
     "cylinder", "math_not_equal", "folded_corner",
+}
+
+# OOXML preset names that are all lowercase, minus the ones _SHAPE_NAMES
+# already spells the same way. The builder writes any unmapped name straight
+# into prstGeom, so these draw; the camelCase test below lets a mixed-case
+# preset through on its shape alone, and these have no uppercase letter to
+# recognise, so they need naming. Lint keeps its own copy to stay free of
+# python-pptx (as _SHAPE_NAMES does); a test derives the expected set from
+# MSO_SHAPE, so the copy cannot go stale.
+_OOXML_LOWERCASE_PRESETS = {
+    "bevel", "can", "corner", "cube", "decagon", "dodecagon", "ellipse",
+    "frame", "funnel", "heart", "heptagon", "moon", "octagon", "plaque",
+    "plus", "rect", "ribbon", "sun", "teardrop", "wave",
 }
 
 
@@ -233,6 +241,12 @@ def _lint_shape(si: int, ei: int, elem: dict) -> list[dict]:
         results.append(_diag(si, ei, "shape-missing-name",
                              "shape element requires 'shape' (e.g. 'rectangle'). "
                              "Without it the element is silently dropped from the PPTX."))
+    elif shape in _OOXML_LOWERCASE_PRESETS:
+        # A preset whose OOXML name is all lowercase, so the camelCase test
+        # below cannot tell it from a typo. The builder draws it (verified:
+        # 'heart' comes out as <a:prstGeom prst="heart">), so warning here
+        # told the composer a working shape did not exist.
+        pass
     elif shape not in _SHAPE_NAMES:
         if re.fullmatch(r"[a-z][a-zA-Z0-9]*", shape) and re.search(r"[A-Z0-9]", shape):
             # camelCase = raw OOXML preset (round2SameRect, snip1Rect, …).

@@ -25,6 +25,9 @@ What reaches a session while it works:
 - a client going away cancels nothing, except an HTTP client's own running HTTP turn
   (as before). Besides cancel, only the work-period watchdog (WORK_LIMIT_S) and
   SIGTERM stop the work.
+- a token the MCP runtime refused (401) with no newer one to retry with
+  (token_holder.py) ends the running turn, and any later turn before a newer token
+  arrives, with an ``auth`` error event, once per work period.
 - a composer's report_to_orchestrator (compose_messaging.py) publishes ``composerNote``
   and is delivered like a steer, as a ``<composer_note>`` text: folded into the running
   turn, or a turn of its own (``turn {why: "report"}``); it never makes a ``steer`` event.
@@ -163,6 +166,7 @@ class Period:
         self.wake = asyncio.Event()
         self.undelivered_seen: set[str] = set()  # task ids a wake turn was started for
         self.monitor: asyncio.Task | None = None
+        self.auth_reported = False  # the auth error event of a refused token was published
         self._claim = threading.RLock()  # re-entrant: SIGTERM's handler may interrupt a holder
         self._claimed = False
 
@@ -561,6 +565,11 @@ class Session:
             _log("session_task", state="end", status=task.get("status"), session_id=self.id[:12], period=self.period)
         self._wake_soon()
 
+    def _refused(self) -> bool:
+        """The MCP runtime refused the session's token (401) and no newer one has come since."""
+        holder = self.handle.holder
+        return holder is not None and holder.unauthorized_at is not None
+
     async def _run_turn(self, period: Period, turn: Turn) -> str:
         prompt, stop = turn.prompt, turn.stop
         how = "finished"
@@ -571,15 +580,29 @@ class Session:
                 prompt.chat_model_id, prompt.create_model_id, stop,
             )
             self.publish({"mcp_status": mcp_status})
-            text = None if prompt.why == "wake" else prompt.text
-            async for event in stream_agent(agent, text, self.id, turn.takeover, stop, tool_stop=period.stop):
-                if isinstance(event, dict) and "keepalive" in event:
-                    continue
-                self.publish(event)
-                if isinstance(event, dict) and "taskStart" in event:
-                    _log("session_task", state="start", name=event["taskStart"].get("name"),
-                         session_id=self.id[:12], period=self.period)
-                    self._ensure_monitor(period)
+            refused = self._refused()
+            if not refused:
+                text = None if prompt.why == "wake" else prompt.text
+                async for event in stream_agent(agent, text, self.id, turn.takeover, stop, tool_stop=period.stop):
+                    if not refused and self._refused():
+                        # Every later MCP call fails the same way: end the turn (Strands
+                        # closes the running tool calls and stops).
+                        refused = True
+                        turn.how = turn.how or "error"
+                        stop.set()
+                    if isinstance(event, dict) and "keepalive" in event:
+                        continue
+                    self.publish(event)
+                    if isinstance(event, dict) and "taskStart" in event:
+                        _log("session_task", state="start", name=event["taskStart"].get("name"),
+                             session_id=self.id[:12], period=self.period)
+                        self._ensure_monitor(period)
+            if refused:
+                how = "error"
+                if not period.auth_reported:
+                    period.auth_reported = True
+                    self.publish(error_event(
+                        "MCP request refused (401): the access token expired or is not authorized", code=AUTH))
         except Exception as e:
             logger.exception("Agent stream error for session %s", self.id[:12])
             self.publish(error_event(e))

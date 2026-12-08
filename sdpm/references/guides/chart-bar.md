@@ -43,6 +43,20 @@ Its own; `title`, `titleFontSize`, `titleFontColor` and `numberFormat` are read 
 type and are in `slide-json-media`.
 
 - `pointColors`: per-bar colors `{"0": "#FF0000", "2": "#00FF00"}` (index → color)
+- `_pointXml`: per-bar gradient fills (index → XML string), below
+
+## A gradient on one bar
+
+`pointColors` fills a bar with one flat colour; a gradient goes in the series' `_pointXml`.
+Each entry maps a bar index to one `c:spPr` element written as a string. The element declares
+the chart (`c:`) and DrawingML (`a:`) namespaces and holds an `a:gradFill`: its `a:gsLst`
+stops, each an `a:gs` with `pos` 0–100000 and an `a:srgbClr` hex value without `#`, then an
+`a:lin` whose `ang` is in 60,000ths of a degree (`5400000` runs top to bottom). An `a:ln`
+holding `a:noFill` after the fill drops the bar's outline. The other bars keep the series
+`color`, and each bar takes one of the two keys. The build skips a string that fails to parse
+and says nothing, so check the bar in the preview. A chart imported from a PPTX carries its
+gradient bars in the same key.
+
 ## JSON: Vertical bar (comparison)
 
 (Example coordinates assume 16:9 canvas H=1080. Adjust y/height for other ratios.)
