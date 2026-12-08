@@ -9,7 +9,7 @@ SDPM の使い方は 3 つあります。
 - **AWS 上のチームサーバー** で使う
 
 このガイドでは最初の 2 つを説明します。どちらも手元で動き、AWS アカウントは不要です。AWS 上のサーバーは
-[デプロイガイド](../en/deploy-cloudshell.md)（英語）、コードを変更する場合は
+[デプロイガイド](deploy-cloudshell.md)、コードを変更する場合は
 [開発者ガイド](../en/developer-guide.md)（英語）を参照してください。
 
 ## インストール
@@ -85,7 +85,7 @@ curl -fsSL https://raw.githubusercontent.com/aws-samples/sample-spec-driven-pres
 
 終わったら結果を確認します。`sdpm` が状態を表示し、
 `python3 ~/.sdpm/checkout/scripts/install/mcp_smoke.py ~/.local/bin/sdpm mcp` は MCP サーバーが
-応答すれば `OK: … 20 tools` と表示します。
+応答すれば `OK:` で始まる行を表示します。
 
 ## `sdpm` ランチャー
 
@@ -378,7 +378,7 @@ git -C $HOME\.sdpm\checkout -c user.name=sdpm -c user.email=sdpm@localhost stash
 ## 次のステップ
 
 - [カスタムテンプレート・スタイル・アセット](custom-template.md): 自分の `.pptx`、スタイル、アイコンを使う
-- [デプロイガイド](../en/deploy-cloudshell.md)（英語）: チーム向けに AWS で動かす（ワンクリックデプロイ。ローカルの CDK / Docker 不要）
+- [デプロイガイド](deploy-cloudshell.md): チーム向けに AWS で動かす（ワンクリックデプロイ。ローカルの CDK / Docker 不要）
 - [開発者ガイド](../en/developer-guide.md)（英語）: checkout での開発、CDK でのデプロイ
 - [アーキテクチャ](../en/architecture.md)（英語）: 各部分の組み合わせ
 - [プログラムからの利用](programmatic-access.md): スクリプト・Lambda・Step Functions から自分としてデッキを作る（Cloud）

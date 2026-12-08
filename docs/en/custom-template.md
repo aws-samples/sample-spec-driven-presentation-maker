@@ -226,12 +226,13 @@ The local Web UI offers the same notes. Builtin-template notes are stored in
 
 A style is one short HTML file. Its `:root` tokens (colours, `--fs-*` font sizes, geometry)
 are machine-read by `apply_style` and the build-time lint. Four frame comments (cover,
-content, divider, closing) say what repeats on each kind of slide and where, and one paragraph
-of rules says what makes the style recognisable: surfaces, borders, how colour is spent, title
-grammar, words per slide. Composers read the file as `specs/art-direction.html` and build
-every slide type from those parts. Two slides, a cover and one content slide, are what the
-gallery shows. The orchestrator reads the frames and rules before writing the outline, so a
-style shapes the deck's structure, not only its look. The format and token contract are
+content, divider, closing) say what every slide of that kind repeats, and one paragraph of
+rules says what makes the style recognisable: surfaces, borders, how colour is spent, title
+grammar. A style carries the look; how many things a slide holds and how they are arranged is
+left to the composer. Composers read the file as `specs/art-direction.html` and build every
+slide type from those parts. The file's one slide is a style tile — the colours, type, parts,
+chart marks and icons on one sheet — and is what the gallery shows. The orchestrator reads the
+frames and rules before writing the outline. The format and token contract are
 defined in the `style` workflow (returned by `start_style()`).
 
 ### Bundled styles

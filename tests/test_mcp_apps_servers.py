@@ -246,7 +246,9 @@ def test_the_view_resources(server, view) -> None:
     assert entry.mime_type == apps.APP_MIME
     content = read.contents[0]
     assert content.mime_type == apps.APP_MIME
-    assert content.meta == {"ui": {"prefersBorder": True}}
+    # The views paint no document background of their own, so a host is told it need not
+    # wrap them in a bordered card.
+    assert content.meta == {"ui": {"prefersBorder": False}}
     assert content.text == apps.view_html(view)
 
 
@@ -421,12 +423,20 @@ def _ok(call: types.CallToolResult) -> dict:
     return call.structured_content
 
 
+def _view_meta() -> dict:
+    uri = apps.view_uri(apps.DECK_VIEWER)
+    return {"ui": {"resourceUri": uri}, "ui/resourceUri": uri}
+
+
 @pytest.mark.parametrize("extensions", [None, _UI])
 def test_local_show_deck_and_the_deck_payload(local, local_deck, extensions) -> None:
     deck_id = str(local_deck)
     shown = _call(local, apps.DECK_TOOL, {"deck_id": deck_id}, extensions)
     assert _ok(shown) == {"deck_id": deck_id, "tab": "slides"}
     assert deck_id in shown.content[0].text
+    # The result names the view as well as the tool declaration does, so a host that has
+    # listed the tools once and reconnected since still has somewhere to read it from.
+    assert shown.meta == _view_meta()
 
     got = _ok(_act(local, {"action": "deck", "deck_id": deck_id}, extensions))
     slugs = _slugs()
@@ -551,6 +561,12 @@ def test_local_show_deck_needs_a_deck(local, tmp_path) -> None:
 def test_local_check_specs_result_is_unchanged(local, local_deck) -> None:
     call = _call(local, "check_specs", {"deck_id": str(local_deck)})
     assert _ok(call) == tools.check_specs(str(local_deck))
+    # Only the tool that exists to open the view names it on its result. check_specs and
+    # list_styles return a payload the model reads and open the view beside it, so theirs
+    # stay exactly the result the contract documents.
+    assert call.meta is None
+    assert _call(local, "list_styles", {}).meta is None
+    assert _act(local, {"action": "deck", "deck_id": str(local_deck)}).meta is None
 
 
 # --- open: the deck's built file or its folder (local only) ------------------------------
@@ -749,7 +765,11 @@ def remote_deck(remote, monkeypatch: pytest.MonkeyPatch):
 @pytest.mark.parametrize("extensions", [None, _UI])
 def test_remote_show_deck_and_the_deck_payload(remote, remote_deck, extensions) -> None:
     storage, checks = remote_deck
-    assert _ok(_call(remote, apps.DECK_TOOL, {"deck_id": "d1"}, extensions)) == {"deck_id": "d1", "tab": "slides"}
+    shown = _call(remote, apps.DECK_TOOL, {"deck_id": "d1"}, extensions)
+    assert _ok(shown) == {"deck_id": "d1", "tab": "slides"}
+    # The stateless server keeps no initialize params, so the result is the only place a
+    # host that did not keep the declaration can read the view from.
+    assert shown.meta == _view_meta()
     got = _ok(_act(remote, {"action": "deck", "deck_id": "d1"}, extensions))
     slugs = _slugs()
     assert [s["slug"] for s in got["slides"]] == slugs

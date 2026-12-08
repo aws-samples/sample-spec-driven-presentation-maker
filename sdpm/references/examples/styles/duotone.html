@@ -45,50 +45,55 @@
 body { margin: 0; padding: 30pt; background: #000000; font-family: var(--font-family); zoom: 0.7; }
 .slide { position: relative; width: 1920px; height: 1080px; margin: 0 auto 30pt; overflow: hidden; background: var(--color-bg); color: var(--color-text); }
 .el { position: absolute; }
-.field { background: var(--accent); }
-.icon-frame { border: 8px solid currentColor; border-radius: 50%; padding: 18px; }
-.on-accent { color: var(--color-on-accent); }
-.accent { color: var(--accent); }
-.muted { color: var(--color-muted); }
-.t-cover-title { font-size: calc(var(--fs-cover-title) * 1.5); font-weight: 900; line-height: .95; letter-spacing: -3pt; }
-.t-slide-title { font-size: calc(var(--fs-slide-title) * 1.5); font-weight: 900; line-height: .95; letter-spacing: -2pt; }
-.t-heading { font-size: calc(var(--fs-heading) * 1.5); font-weight: 900; line-height: 1.15; }
-.t-body { font-size: calc(var(--fs-body) * 1.5); font-weight: 400; line-height: 1.45; }
-.t-caption { font-size: calc(var(--fs-caption) * 1.5); font-weight: 400; line-height: 1.4; }
-.t-label { font-size: calc(var(--fs-label) * 1.5); font-weight: 700; line-height: 1.2; letter-spacing: 1.6pt; text-transform: uppercase; }
-.icon { display: block; width: 96px; height: 96px; fill: currentColor; flex: none; }
-.icon-step { width: 104px; height: 104px; margin-bottom: 12px; }
-.step { border-top: var(--rule-thin) solid currentColor; padding-top: 18px; }
-.connector { background: var(--color-text); }
+.tl-lab{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted)}
+.tl-desc{font-size:calc(var(--fs-caption) * 1.5);line-height:1.35;color:var(--color-muted)}
+.tl-name{font-size:calc(var(--fs-cover-title) * 1.5);line-height:1.05;font-weight:700;}
+.tl-stack{display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.tl-sw0{background:var(--color-bg)}
+.tl-sw1{background:var(--color-text)}
+.tl-sw2{background:var(--color-muted)}
+.tl-sw3{background:var(--accent)}
+.tl-sw{box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
+.tl-swl{white-space:nowrap;overflow:hidden;font-size:calc(var(--fs-label) * .85) !important}
+.tl-t0{font-size:calc(var(--fs-slide-title) * 1.5);line-height:1.2;font-weight:800}
+.tl-t1{font-size:calc(var(--fs-heading) * 1.5);line-height:1.2;font-weight:700}
+.tl-t2{font-size:calc(var(--fs-body) * 1.5);line-height:1.2;}
+.tl-t3{font-size:calc(var(--fs-label) * 1.5);line-height:1.2;color:var(--color-muted)}
+.tl-b{background:var(--color-text);}
+.tl-ba{background:var(--accent);}
+.tl-base{background:var(--color-border)}
+.tl-field{background:var(--accent)}
+.tl-onf{color:var(--color-on-accent);font-weight:800;font-size:calc(var(--fs-slide-title) * 1.5);line-height:1.1}
+.tl-onf-s{color:var(--color-on-accent);font-size:calc(var(--fs-body) * 1.5)}
 </style>
 </head>
 <body>
-<!-- Frame: cover — an equal split at x 960, the left field orange; each field holds a label at y 96 and one half of the title at the same cover size from y 240 (near-black on orange, orange on dark), and the dark field adds one muted caption at y 860. -->
-<!-- Frame: content — one orange field rectangle on the near-black ground and nothing else repeated (no title band, footer, page number or logo strip); legal splits are 50:50 at x 960, 33:67 at x 640, 67:33 at x 1280 or horizontal at y 540, orange on either side; every field is inset 96px; in a full-height field the label starts at y 88, the title at y 144 (240px reserved) and evidence at y 440, ending by y 984; a horizontal split puts labels at y 72 / 590 and the title at y 130. -->
+<!-- Frame: cover — an equal split, the left field orange; each field holds a label and one half of the title at the same cover size (near-black on orange, orange on dark), and the dark field adds one muted caption. -->
+<!-- Frame: content — one orange field rectangle on the near-black ground and nothing else repeated (no title band, footer, page number or logo strip); the edge between the fields is vertical or horizontal, orange on either side, and every field is inset 96px; in a full-height field the label starts at y 88 and the title at y 144 (240px reserved). -->
 <!-- Frame: divider — the split itself as the only focal geometry, with a chapter number, a question and a preview; no evidence, panel or badge. -->
-<!-- Frame: closing — the equal cover split again with one ask, then owner, timing and review measure. -->
-<!-- Rules — Two flat fields meet at one hard edge: orange (--accent) and near-black, square corners, no boxes, cards, panels, badges, gradients or soft depth; grouping comes from the two fields, whitespace and 2px rules. Each field does the inverse job of the other: on dark, white carries text and neutral evidence and orange is the one emphasis; on orange, near-black does both; grey is dark-field metadata only, and the claim stands on one field with its proof on the other. Titles are sentence-case assertions of usually six words or fewer in at most two lines (three short lines in a narrow field); a content slide holds 30–70 words including the title and at most two blocks per field, and the edge turns every three or four slides. Charts are three to five bars with white peers, one orange focus and direct labels; tables keep horizontal hairlines and right-aligned figures; connectors are neutral 2px lines meeting icon edges, with no arrowheads or chevrons; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are filled Material glyphs inside a crisp circular 8px outline in the opposite field's colour with an 18px inset, 80px, 104px or 120–144px by role, placed only at structural beats, process stages and diagram nodes, each with its label; one orange 144px hub may take the core. -->
+<!-- Frame: closing — the equal cover split again with the ask, then owner, timing and review measure. -->
+<!-- Rules — Slides must land from the back row: few words, in very large type. Two flat fields meet at one hard edge: orange (--accent) and near-black, square corners, no boxes, cards, panels, badges, gradients or soft depth; grouping comes from the two fields, whitespace and 2px rules. Each field does the inverse job of the other: on dark, white carries text and neutral evidence and orange is the emphasis; on orange, near-black does both; grey is dark-field metadata only, and the claim stands on one field with its proof on the other. Titles are sentence-case assertions of usually six words or fewer in at most two lines (three short lines in a narrow field). Charts use white peers, one orange focus and direct labels; tables keep horizontal hairlines and right-aligned figures; connectors are neutral 2px lines meeting icon edges, with no arrowheads or chevrons; text contrast is at least 4.5:1 (3:1 at 18pt and above). Icons are filled Material glyphs inside a crisp circular 8px outline in the opposite field's colour with an 18px inset, 80–144px, each with its label. -->
 <div class="slide">
-<div class="el field" style="left:0px;top:0px;width:960px;height:1080px"></div>
-<div class="el t-label on-accent" style="left:96px;top:96px;width:768px;height:34px">Bundled style / concept tier</div>
-<div class="el t-cover-title on-accent" style="left:96px;top:240px;width:768px;height:540px">Duotone</div>
-<div class="el t-label accent" style="left:1056px;top:96px;width:768px;height:34px">One visual decision</div>
-<div class="el t-cover-title accent" style="left:1056px;top:240px;width:768px;height:540px">One hard edge</div>
-<div class="el t-caption muted" style="left:1056px;top:860px;width:768px;height:90px">Hard split · framed icons · heavy type</div>
-</div>
-<div class="slide">
-<div class="el field" style="left:0px;top:0px;width:1920px;height:540px"></div>
- <div class="el t-label on-accent" style="left:96px;top:72px;width:1728px;height:34px">Delivery / process</div>
-<div class="el t-slide-title on-accent" style="left:96px;top:130px;width:1728px;height:120px">Equal stages make order visible</div>
-<div class="el t-body on-accent" style="left:96px;top:300px;width:1500px;height:110px">Use a sequence only when each handoff changes what can happen next.</div>
-<div class="el t-label accent" style="left:96px;top:590px;width:1728px;height:34px">Three to five ordered stages</div>
-<div class="el step accent" style="left:96px;top:680px;width:384px;height:280px"><svg class="icon icon-step icon-frame"><use href="#material/edit"/></svg><span class="t-label">01</span><br><span class="t-heading">Define</span></div>
-<div class="el connector" style="left:200px;top:749px;width:344px;height:2px"></div>
-<div class="el step accent" style="left:544px;top:680px;width:384px;height:280px"><svg class="icon icon-step icon-frame"><use href="#material/build"/></svg><span class="t-label">02</span><br><span class="t-heading">Build</span></div>
-<div class="el connector" style="left:648px;top:749px;width:344px;height:2px"></div>
-<div class="el step accent" style="left:992px;top:680px;width:384px;height:280px"><svg class="icon icon-step icon-frame"><use href="#material/verified"/></svg><span class="t-label">03</span><br><span class="t-heading">Verify</span></div>
-<div class="el connector" style="left:1096px;top:749px;width:344px;height:2px"></div>
-<div class="el step accent" style="left:1440px;top:680px;width:384px;height:280px"><svg class="icon icon-step icon-frame"><use href="#material/rocket_launch"/></svg><span class="t-label">04</span><br><span class="t-heading">Release</span></div>
+<div class="el tl-stack" style="left:120px;top:96px;width:980px;height:300px;"><div class="tl-name">Duotone</div><div class="tl-desc">Near-black and vivid orange meet at one hard edge.</div></div>
+<div class="el tl-sw tl-sw0" style="left:1180px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1180px;top:192px;width:100px;height:28px;">bg</div>
+<div class="el tl-sw tl-sw1" style="left:1284px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1284px;top:192px;width:100px;height:28px;">text</div>
+<div class="el tl-sw tl-sw2" style="left:1388px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1388px;top:192px;width:100px;height:28px;">muted</div>
+<div class="el tl-sw tl-sw3" style="left:1492px;top:96px;width:92px;height:92px;"></div>
+<div class="el tl-lab tl-swl" style="left:1492px;top:192px;width:100px;height:28px;">accent</div>
+<div class="el tl-stack" style="left:120px;top:420px;width:980px;height:350px;"><div class="tl-t0">Short claims land</div><div class="tl-t1">Evidence heading</div><div class="tl-t2">White text on the dark field.</div><div class="tl-t3">FIELD LABEL</div></div>
+<div class="el tl-b" style="left:1180px;top:600px;width:96px;height:120px;"></div>
+<div class="el tl-b" style="left:1308px;top:550px;width:96px;height:170px;"></div>
+<div class="el tl-ba" style="left:1436px;top:470px;width:96px;height:250px;"></div>
+<div class="el tl-b" style="left:1564px;top:580px;width:96px;height:140px;"></div>
+<div class="el tl-b" style="left:1692px;top:620px;width:96px;height:100px;"></div>
+<div class="el tl-base" style="left:1180px;top:720px;width:608px;height:2px;"></div>
+<div class="el tl-lab" style="left:1180px;top:440px;width:620px;height:30px;">Neutral context, one marked value</div>
+<div class="el tl-field" style="left:0px;top:780px;width:1920px;height:300px;"></div>
+<div class="el tl-onf" style="left:120px;top:820px;width:1680px;height:110px;">The claim stands on one field</div>
+<div class="el tl-onf-s" style="left:120px;top:960px;width:1680px;height:40px;">Near-black does every job on orange.</div>
 </div>
 </body>
 </html>

@@ -20,7 +20,7 @@ from strands.types.tools import ToolContext
 from compose_messaging import COMPOSER_MESSAGE_PREFIX, make_report_tool
 from composition import resolve_parts
 from cost_logger import log_slides_composed, log_usage
-from message_hooks import LiftToolResultImages
+from message_hooks import DiscardThinkingOnlyMaxTokens, LiftToolResultImages, NudgeAfterMaxTokens
 from modes import MODES  # imported lazily in compose_slides if needed
 from resilience import TURN_STOP_KEY, call_tool_with_retry, gate_tool_call
 from shared.compose_groups import repeated_slug_error
@@ -395,7 +395,7 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                     tools=_group_tools,
                     model=model,
                     callback_handler=_on_event,
-                    hooks=[LiftToolResultImages()],
+                    hooks=[LiftToolResultImages(), DiscardThinkingOnlyMaxTokens(), NudgeAfterMaxTokens()],
                     # One tool call at a time: a get_preview in the same message as an
                     # edit runs after the edit, so it shows the edited slide.
                     tool_executor=SequentialToolExecutor(),
