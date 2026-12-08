@@ -62,6 +62,17 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   derives the set from the same enum the builder's map is built from, so the copy lint keeps
   (it stays free of python-pptx) cannot go stale. `slide-json-elements` now says the
   pass-through exists at all, which it never did, so a composer can reach these shapes.
+- **`show_deck` names its view on the result too, so the deck viewer opens after a host
+  reconnects.** SEP-1865 associates a tool with its `ui://` resource in the tool's
+  declaration, which a host reads once when it lists the tools. A host that reconnects to the
+  server after that — because the server restarted, or because it pools connections — holds
+  no declaration for the new connection and renders the result as plain text; `show_deck`
+  does nothing else, so the call is lost. Its result now carries `_meta.ui.resourceUri` as
+  well. **That is a hint outside the spec**, where the declaration is the only source: a host
+  that follows the spec ignores an unknown `_meta` key and is unaffected, and Kiro Crew's
+  gateway reads it, which is where this was seen to fix the lost call. `check_specs`,
+  `list_styles` and `app_action` results are unchanged: their payload is what the model
+  reads, and the view beside them stays on the declaration.
 - **Lint no longer crashes on non-object entries.** A `freeform` `path` entry or a
   `chart` `series` entry that is not an object now produces a diagnostic
   (`freeform-invalid-cmd` / `chart-series-not-object`) instead of raising
