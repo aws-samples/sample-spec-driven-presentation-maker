@@ -100,7 +100,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   never makes the view taller than the Slides tab; that brief had grown the view to 2300 px,
   and the reader scrolled the whole conversation to get past it. A control in each tab's bar
   lifts the cap and gives the whole document, as a choice rather than as what a tab does on
-  its own.
+  its own. In full screen the host owns the frame's height, so both tabs are bound by it as
+  the slide is, where the cap against the panel's width ran past the bottom of a wide screen.
   The Outline tab leads with the slides. The writing that opens an outline says how the deck
   was planned, and spelled out in full it filled the panel — on a real deck not one slide was
   on screen until the reader scrolled; its first line is the deck's title and the rest folds

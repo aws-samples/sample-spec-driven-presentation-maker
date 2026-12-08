@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 
 import pytest
-from mcp_app_host import mounted
+from mcp_app_host import FULLSCREEN_HEIGHT, mounted
 from test_mcp_apps_view_deck_browser import SIXTEEN_NINE_BOX, WIDE_BOX, _answers, _payloads
 
 from sdpm.engine.html.browser import find_browser
@@ -209,6 +209,57 @@ def test_each_tabs_own_bar_stays_inside_a_narrow_panel(tmp_path: Path, width) ->
         host.settle(0.3)
         assert host.overflow("#outline-editor .doc-bar") == 0, "the editor's own row runs off the side"
         assert host.overflow("body") == 0, "the view scrolls sideways"
+
+
+@real_browser
+@pytest.mark.parametrize("tab", ["brief", "outline"])
+def test_a_document_tab_leaves_no_blank_band_after_full_screen(tmp_path: Path, tab) -> None:
+    """Coming back from full screen, the view is as tall as its content again.
+
+    The host sizes the frame itself to go full screen, so on the way back it is not showing
+    what the view last reported. A document tab's own height does not change across that — it
+    is capped against the panel's width, not the frame's height — so the only thing that brings
+    the frame down again is the bridge saying the size once more on the way back. Without it
+    the host kept the tall frame, with a band of nothing under the outline.
+    """
+    view, previews = _specs()
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _on(host, view, tab)
+        host.settle(0.4)
+        inline = host.frame_height()
+        assert host.click("#fullscreen")
+        assert host.wait('window.viewAttr("#app","data-full") === "true"'), "the view did not go full screen"
+        host.settle(0.4)
+        assert host.frame_height() == FULLSCREEN_HEIGHT, "the host did not size the frame itself"
+        assert host.click("#fullscreen")
+        assert host.wait('window.viewAttr("#app","data-full") === "false"')
+        assert host.wait(f"window.frameHeight() <= {inline + 8}"), \
+            f"frame {host.frame_height()} px against {inline} px before full screen"
+        # What the band was: a frame taller than everything in it.
+        host.settle(0.3)
+        band = host.frame_height() - host.content_height()
+        assert band <= 8, f"{band} px of nothing under the {tab}"
+
+@real_browser
+def test_a_document_tab_fits_the_screen_in_full_screen(tmp_path: Path) -> None:
+    """In full screen the host owns the frame's height, so a document tab is bound by it, as
+    the slide is. Capped against the panel's width alone, the tab was taller than a wide
+    screen and its last lines sat below the bottom of it.
+
+    Read on the brief, which is long enough to reach the cap; the outline is the same `.doc`
+    and takes the same rule, but this deck's outline is shorter than either cap.
+    """
+    tab = "brief"
+    view, previews = _specs()
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _on(host, view, tab)
+        host.set_width(1500)   # a screen is wide: twice as wide as the 700 px the host gives it is tall
+        assert host.click("#fullscreen")
+        assert host.wait('window.viewAttr("#app","data-full") === "true"'), "the view did not go full screen"
+        host.settle(0.4)
+        assert host.frame_height() == FULLSCREEN_HEIGHT, "the host did not size the frame itself"
+        over = host.content_height() - FULLSCREEN_HEIGHT
+        assert over <= 0, f"the {tab} runs {over} px past the bottom of the screen"
 
 
 @real_browser
