@@ -240,6 +240,7 @@ def test_a_document_tab_leaves_no_blank_band_after_full_screen(tmp_path: Path, t
         band = host.frame_height() - host.content_height()
         assert band <= 8, f"{band} px of nothing under the {tab}"
 
+
 @real_browser
 def test_a_document_tab_fits_the_screen_in_full_screen(tmp_path: Path) -> None:
     """In full screen the host owns the frame's height, so a document tab is bound by it, as
@@ -260,6 +261,45 @@ def test_a_document_tab_fits_the_screen_in_full_screen(tmp_path: Path) -> None:
         assert host.frame_height() == FULLSCREEN_HEIGHT, "the host did not size the frame itself"
         over = host.content_height() - FULLSCREEN_HEIGHT
         assert over <= 0, f"the {tab} runs {over} px past the bottom of the screen"
+
+
+@real_browser
+def test_language_and_theme_are_one_settings_button(tmp_path: Path) -> None:
+    """Both are settings, not things to reach for while reading a deck: two drop-downs in the
+    header competed with the tabs and ran off the side of a narrow panel. One button opens
+    them, and anywhere else closes it."""
+    view, previews = _specs()
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _on(host, view, "outline")
+        host.settle(0.3)
+        assert host.attr("#settings-panel", "hidden") is not None, "the settings are open to begin with"
+        assert host.rect("#lang") is None or host.rect("#lang")[1] == 0, \
+            "the language control is on screen before the settings are opened"
+        assert host.click("#settings")
+        assert host.wait('window.viewAttr("#settings-panel","hidden") === null')
+        assert host.rect("#lang")[1] > 0 and host.rect("#theme")[1] > 0
+        # The choice still works from in there.
+        assert host.choose("#lang", "ja") == "ja"
+        assert host.wait('window.viewAttr("html","lang") === "ja"')
+        assert host.eval('JSON.stringify(window.viewText("#lang-label"))') == '"言語"'
+        host.press("Escape")
+        assert host.wait('window.viewAttr("#settings-panel","hidden") !== null'), "Escape did not close it"
+
+
+@real_browser
+@pytest.mark.parametrize("width", [300, 360, 480, 640])
+def test_the_header_holds_four_icons_at_any_width(tmp_path: Path, width) -> None:
+    """With the two drop-downs behind one button the row is icons only, so it fits without
+    the controls wrapping among themselves."""
+    view, previews = _specs()
+    view["open"] = {"file": True, "folder": True}
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        host.set_width(width)
+        _on(host, view, "outline")
+        host.settle(0.4)
+        assert host.overflow("header") == 0, "the header runs off the side of the panel"
+        assert host.overflow("body") == 0, "the view scrolls sideways"
+        assert host.rect("#settings")[0] > 0, "the settings button has no width"
 
 
 @real_browser
@@ -347,6 +387,7 @@ def test_going_to_a_slide_from_the_outline_does_not_take_the_screen(tmp_path: Pa
         assert host.text("#stage-slug") == "points", host.text("#stage-slug")
         assert host.attr("#app", "data-full") == "false", "choosing a slide took the chat to full screen"
         assert "fullscreen" not in " ".join(host.log()), host.log()
+
 
 @real_browser
 def test_a_slides_sub_items_open_one_at_a_time(tmp_path: Path) -> None:
