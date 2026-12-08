@@ -379,6 +379,13 @@ class TestLintFreeform:
         ]}])
         assert any(d["rule"] == "freeform-no-moveTo" for d in diags)
 
+    def test_non_dict_path_entry(self):
+        diags = lint([{"elements": [
+            {"type": "freeform", "x": 0, "y": 0, "width": 100, "height": 100,
+             "path": ["M 0 0"]}
+        ]}])
+        assert any(d["rule"] == "freeform-invalid-cmd" for d in diags)
+
     def test_invalid_cmd(self):
         diags = lint([{"elements": [
             {"type": "freeform", "x": 0, "y": 0, "width": 100, "height": 100,

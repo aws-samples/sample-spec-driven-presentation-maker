@@ -37,6 +37,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   derives the set from the same enum the builder's map is built from, so the copy lint keeps
   (it stays free of python-pptx) cannot go stale. `slide-json-elements` now says the
   pass-through exists at all, which it never did, so a composer can reach these shapes.
+- **Lint no longer crashes on non-object entries.** A `freeform` `path` entry or a
+  `chart` `series` entry that is not an object now produces a diagnostic
+  (`freeform-invalid-cmd` / `chart-series-not-object`) instead of raising
+  `AttributeError`.
 - **An agent recovers when a reply spends its whole output budget on thinking.** A model call
   that stopped at the output token limit with only thinking used to stay in the conversation,
   and every later call of that agent failed ("The final block in an assistant message cannot

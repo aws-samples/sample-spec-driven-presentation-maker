@@ -433,10 +433,16 @@ def _lint_freeform(si: int, ei: int, elem: dict) -> list[dict]:
                              "freeform element has no 'path', 'paths', or 'customGeometry'."))
 
     if path and isinstance(path, list):
-        if path and path[0].get("cmd") != "M":
+        first = path[0] if path else None
+        if isinstance(first, dict) and first.get("cmd") != "M":
             results.append(_diag(si, ei, "freeform-no-moveTo",
                                  "freeform path must start with 'M' (moveTo) command."))
         for pi, cmd in enumerate(path):
+            if not isinstance(cmd, dict):
+                results.append(_diag(
+                    si, ei, "freeform-invalid-cmd",
+                    f"freeform path[{pi}] must be an object like {{\"cmd\": \"M\", ...}}, got {type(cmd).__name__}."))
+                continue
             c = cmd.get("cmd")
             if c and c not in _FREEFORM_CMDS:
                 results.append(_diag(
