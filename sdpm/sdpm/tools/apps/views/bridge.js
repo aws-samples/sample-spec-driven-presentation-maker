@@ -80,6 +80,35 @@
 
   bridge.theme = function () { return themeChoice; };
 
+  // The language the views write in: "default" takes the reader's, "en" and "ja" are chosen.
+  // Like the theme, it lasts as long as this mount, because a view frame has no origin and
+  // therefore no storage to remember it in.
+  var languageChoice = "default";
+
+  // Whose language "default" is: the host's if it sends one (the MCP Apps host context's
+  // locale), and otherwise the browser's, which is the reader's own setting.
+  function readerLanguage() {
+    var tags = [bridge.hostContext.locale, typeof navigator === "undefined" ? null : navigator.language];
+    for (var i = 0; i < tags.length; i++) {
+      if (typeof tags[i] === "string" && /^ja\b/i.test(tags[i])) return "ja";
+      if (typeof tags[i] === "string" && tags[i]) return "en";
+    }
+    return "en";
+  }
+
+  // The reader's choice of language. Anything but "ja" or "en" reads as "default". Returns
+  // the language now in force, which is what a view writes in.
+  bridge.setLanguage = function (choice) {
+    languageChoice = choice === "ja" || choice === "en" ? choice : "default";
+    return bridge.language();
+  };
+
+  bridge.language = function () {
+    return languageChoice === "default" ? readerLanguage() : languageChoice;
+  };
+
+  bridge.languageChoice = function () { return languageChoice; };
+
   function send(msg) {
     // The host's sandbox has an opaque origin, so no target origin can be named; replies are
     // accepted only from window.parent (see the listener below).

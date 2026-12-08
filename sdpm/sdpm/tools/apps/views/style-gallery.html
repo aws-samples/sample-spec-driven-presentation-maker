@@ -52,17 +52,22 @@ button:disabled{opacity:.5;cursor:default}
 </head>
 <body>
 <div id="app">
-  <header><h1>Styles</h1><span id="count"></span><span class="spacer"></span>
-    <select id="theme" aria-label="Colour theme" title="Colour theme (default follows the host)">
-      <option value="default">Default</option>
-      <option value="dark">Dark</option>
-      <option value="light">Light</option>
+  <header><h1 id="heading"></h1><span id="count"></span><span class="spacer"></span>
+    <select id="lang">
+      <option value="default"></option>
+      <option value="en">English</option>
+      <option value="ja">日本語</option>
+    </select>
+    <select id="theme">
+      <option value="default"></option>
+      <option value="dark"></option>
+      <option value="light"></option>
     </select>
   </header>
   <div id="grid"></div>
   <details id="more" hidden><summary></summary><div id="more-grid"></div></details>
   <div id="detail">
-    <div class="bar"><button id="back">Back</button><button class="primary" id="use-detail" data-action="use">Use this style</button><strong id="detail-name"></strong></div>
+    <div class="bar"><button id="back"></button><button class="primary" id="use-detail" data-action="use"></button><strong id="detail-name"></strong></div>
     <div class="slides"></div>
   </div>
   <div id="status" role="status"></div>
@@ -79,11 +84,58 @@ button:disabled{opacity:.5;cursor:default}
   var BATCH = 3;
   var RESET = "<style data-preview-reset>html,body{margin:0!important;padding:0!important;zoom:1!important;overflow:hidden!important}.slide{margin:0 auto!important}</style>";
   var previews = {};
+  var lastResult = null;
   var cards = {};
   var shownName = null;
   var $ = function (s) { return document.querySelector(s); };
 
   function status(text) { $("#status").textContent = text; }
+
+  // Every word this view writes, in English and Japanese, as one pair per key: a key with a
+  // language missing cannot be written down, so the two can never drift apart. A style's own
+  // name and the slides it shows are the user's, and are left as they are.
+  var TEXT = {
+    heading: ["Styles", "スタイル"],
+    styles: [function (n) { return n === 1 ? "1 style" : n + " styles"; },
+             function (n) { return n + " 件"; }],
+    langLabel: ["Language", "言語"],
+    langTitle: ["Language (default follows your own)", "言語（Default は読み手の設定に合わせる）"],
+    langDefault: ["Default", "自動"],
+    themeLabel: ["Colour theme", "配色"],
+    themeTitle: ["Colour theme (default follows the host)", "配色（Default はホストに合わせる）"],
+    themeDefault: ["Default", "自動"],
+    themeDark: ["Dark", "ダーク"],
+    themeLight: ["Light", "ライト"],
+    back: ["Back", "戻る"],
+    useThisStyle: ["Use this style", "これを使う"],
+    allSlides: ["All slides", "全スライド"],
+    otherStyles: [function (n) { return "Other styles (" + n + ")"; },
+                  function (n) { return "ほかのスタイル（" + n + "）"; }],
+    sending: [function (text) { return "Sending: " + text; },
+              function (text) { return "送っています: " + text; }],
+    sent: [function (text) { return "Sent: " + text; },
+           function (text) { return "送りました: " + text; }],
+    hostRefusedMessage: ["The host did not accept the message.",
+                         "ホストがメッセージを受け取りませんでした。"],
+    couldNotSendMessage: [function (why) { return "Could not send the message: " + why; },
+                          function (why) { return "メッセージを送れませんでした: " + why; }],
+    couldNotStart: [function (why) { return "The host did not start this view: " + why; },
+                    function (why) { return "ホストがこのビューを開始できませんでした: " + why; }],
+    noToolCalls: ["This host does not pass tool calls from views, so previews are not shown.",
+                  "このホストはビューからのツール呼び出しを通さないので、プレビューを表示できません。"],
+    previewsFailed: [function (n) {
+                       return "Previews could not be loaded for " + n
+                         + (n === 1 ? " style." : " styles.");
+                     },
+                     function (n) { return "スタイル " + n + " 件のプレビューを読み込めませんでした。"; }]
+  };
+
+  function t(key) {
+    var pair = TEXT[key];
+    var said = pair[bridge.language() === "ja" ? 1 : 0];
+    if (typeof said !== "function") return said;
+    return said.apply(null, Array.prototype.slice.call(arguments, 1));
+  }
 
   function listing(result) {
     var sc = result.structuredContent;
@@ -117,10 +169,10 @@ button:disabled{opacity:.5;cursor:default}
 
   function useStyle(name) {
     var text = 'Use the style "' + name + '" for this deck (apply_style).';
-    status("Sending: " + text);
+    status(t("sending", text));
     bridge.sendMessage(text).then(function (r) {
-      status(r && r.isError ? "The host did not accept the message." : "Sent: " + text);
-    }, function (e) { status("Could not send the message: " + e.message); });
+      status(r && r.isError ? t("hostRefusedMessage") : t("sent", text));
+    }, function (e) { status(t("couldNotSendMessage", e.message)); });
   }
 
   function badge(parent, text) {
@@ -152,11 +204,11 @@ button:disabled{opacity:.5;cursor:default}
     actions.className = "actions";
     var use = document.createElement("button");
     use.className = "primary";
-    use.textContent = "Use this style";
+    use.textContent = t("useThisStyle");
     use.dataset.action = "use";
     use.onclick = function () { useStyle(s.name); };
     var all = document.createElement("button");
-    all.textContent = "All slides";
+    all.textContent = t("allSlides");
     all.dataset.action = "all";
     all.disabled = true;
     all.onclick = function () { openDetail(s.name); };
@@ -192,7 +244,7 @@ button:disabled{opacity:.5;cursor:default}
 
   function loadPreviews(names) {
     if (!bridge.hostCapabilities.serverTools) {
-      status("This host does not pass tool calls from views, so previews are not shown.");
+      status(t("noToolCalls"));
       return;
     }
     var batches = [];
@@ -206,7 +258,7 @@ button:disabled{opacity:.5;cursor:default}
         failed += ((r.structuredContent && r.structuredContent.missing) || []).length;
       }, function () { failed += batch.length; });
     })).then(function () {
-      status(failed ? "Previews could not be loaded for " + failed + " styles." : "");
+      status(failed ? t("previewsFailed", failed) : "");
       bridge.reportSize();
     });
   }
@@ -256,7 +308,7 @@ button:disabled{opacity:.5;cursor:default}
     more.hidden = !names.length;
     more.ontoggle = null;
     if (!names.length) return;
-    more.querySelector("summary").textContent = "Other styles (" + names.length + ")";
+    more.querySelector("summary").textContent = t("otherStyles", names.length);
     var built = false;
     function build() {
       if (built || !more.open) return;
@@ -270,12 +322,13 @@ button:disabled{opacity:.5;cursor:default}
   }
 
   function render(result) {
-    var data = listing(result);
+    if (result) lastResult = result;
+    var data = listing(lastResult || {});
     var grid = $("#grid");
     grid.textContent = "";
     cards = {};
     var missing = addCards(grid, data.styles);
-    $("#count").textContent = data.styles.length === 1 ? "1 style" : data.styles.length + " styles";
+    $("#count").textContent = t("styles", data.styles.length);
     renderOthers(data.other_styles || []);
     bridge.reportSize();
     bridge.ready.then(function () { if (missing.length) loadPreviews(missing); });
@@ -289,8 +342,49 @@ button:disabled{opacity:.5;cursor:default}
   themeSelect.value = bridge.theme();
   themeSelect.onchange = function () { bridge.setTheme(themeSelect.value); };
 
+  // --- the language this view writes in ----------------------------------------------
+  // The chrome's own words are set from here, not written into the markup, so each one has a
+  // single source and no language can be left out of it.
+  var SAYS = [
+    ["#heading", "text", "heading"],
+    ["#lang", "label", "langLabel"],
+    ["#lang", "title", "langTitle"],
+    ['#lang option[value="default"]', "text", "langDefault"],
+    ["#theme", "label", "themeLabel"],
+    ["#theme", "title", "themeTitle"],
+    ['#theme option[value="default"]', "text", "themeDefault"],
+    ['#theme option[value="dark"]', "text", "themeDark"],
+    ['#theme option[value="light"]', "text", "themeLight"],
+    ["#back", "text", "back"],
+    ["#use-detail", "text", "useThisStyle"]
+  ];
+
+  function applyText() {
+    document.documentElement.lang = bridge.language();
+    SAYS.forEach(function (one) {
+      var node = $(one[0]);
+      if (!node) return;
+      var said = t(one[2]);
+      if (one[1] === "text") node.textContent = said;
+      else if (one[1] === "title") node.title = said;
+      else { node.title = said; node.setAttribute("aria-label", said); }
+    });
+    if (lastResult) render(null);
+  }
+
+  var langSelect = $("#lang");
+  langSelect.value = bridge.languageChoice();
+  langSelect.onchange = function () {
+    bridge.setLanguage(langSelect.value);
+    applyText();
+    bridge.reportSize();
+  };
+  applyText();
+  bridge.ready.then(applyText, function () {});
+  bridge.onHostContext(function () { if (bridge.languageChoice() === "default") applyText(); });
+
   bridge.onToolResult(render);
-  bridge.ready.catch(function (e) { status("The host did not start this view: " + e.message); });
+  bridge.ready.catch(function (e) { status(t("couldNotStart", e.message)); });
 })();
 </script>
 </body>

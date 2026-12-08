@@ -46,9 +46,19 @@ header > [role="tablist"],#controls{flex:none}
   #controls{gap:4px}
   [role="tablist"] button{padding:5px 7px}
   .tab-label{display:none}
-  #theme-icon{display:none}
-  #theme{padding-left:4px}
 }
+/* Language and colour theme are settings, not things to reach for while reading a deck: two
+   drop-downs sitting in the header competed with the tabs for attention and ran 47 px off
+   the side of a 300 px panel. They live behind one button now, and the row holds four icons
+   at any width. */
+.menu{position:relative;flex:none}
+#settings-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:5;
+  display:flex;flex-direction:column;gap:8px;padding:10px 11px;min-width:168px;
+  background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);
+  border-radius:var(--border-radius-md,8px);box-shadow:0 8px 28px -10px rgba(0,0,0,.45)}
+#settings-panel label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted)}
+#settings-panel select{border:var(--border-width-regular,1px) solid var(--line);
+  border-radius:var(--border-radius-sm,5px);padding:4px 6px;font-size:12.5px;color:var(--fg)}
 .icon{width:16px;height:16px;flex:none;display:block}
 button{font:inherit;font-size:12.5px;line-height:1;color:var(--fg);background:transparent;border:0;
   cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:5px 9px;
@@ -76,19 +86,208 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
   border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px)}
 [hidden]{display:none!important}
 #status{font-size:12px;color:var(--muted);margin-top:8px;min-height:18px}
-pre{white-space:pre-wrap;font:13px/1.6 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);margin:0}
-#check{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);padding:6px 10px;margin-bottom:10px;font-size:12px}
-#check[data-ok="true"]{border-color:var(--good)}
-#check[data-ok="false"]{border-color:var(--bad)}
-#check strong{font-size:14px}
-#check ul{margin:4px 0 0;padding-left:18px}
-#check li.error{color:var(--bad)}
-.entry-section{font-weight:600;margin:12px 0 4px}
-.entry-prose{font-size:12px;color:var(--muted);margin:4px 0}
-.entry-slide{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);padding:6px 8px;margin-bottom:6px;cursor:pointer}
-.entry-slide:hover{border-color:var(--accent)}
 .slug{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--muted)}
 .sub{font-size:12px;color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 9px;
+  border-radius:999px;border:var(--border-width-regular,1px) solid var(--line);color:var(--muted)}
+.pill.ok{border-color:color-mix(in srgb,var(--good) 55%,var(--line));color:var(--good)}
+.pill.warn{border-color:color-mix(in srgb,var(--human) 55%,var(--line));color:var(--human)}
+.pill.bad{border-color:color-mix(in srgb,var(--bad) 55%,var(--line));color:var(--bad)}
+
+/* Brief and Outline are as tall as a slide of this deck and scroll inside that, so no tab
+   opens taller than the Slides tab: the brief of a real deck is 102 lines and the view grew
+   to 2300 px on it. The stage says the same size as a WIDTH, and its aspect-ratio gives the
+   height; a max-height cannot read that back, so the height is spelled out. Both arms match
+   the stage's: the band binds a deck taller than it is wide, the panel's own width binds
+   every other, and test_brief_and_outline_are_as_tall_as_the_slide holds the pair together.
+   The panel's width is asked for as 100cqi, not 100vw, because a view whose own document
+   scrolls is a scrollbar narrower than its viewport — which the stage's 100% knows and vw
+   does not, and it showed as 8 px. An engine with no container queries keeps the vw form:
+   out by that scrollbar, and still bounded. */
+.doc{max-height:min(var(--band,62vw),calc(100vw * var(--slide-h,9) / var(--slide-w,16)));
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
+@supports (container-type:inline-size){
+  #app{container-type:inline-size}
+  .doc{max-height:min(var(--band,62vw),calc(100cqi * var(--slide-h,9) / var(--slide-w,16)))}
+}
+#app[data-doc-open="true"] .doc{max-height:none;overflow-y:visible}
+.doc-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;
+  margin-bottom:10px;border-bottom:var(--border-width-regular,1px) solid var(--line)}
+.doc-bar .name{font:12px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--muted)}
+.doc-bar .count{font-size:12px;color:var(--faint,var(--muted))}
+.doc-bar .spacer{flex:1 1 auto;min-width:0}
+
+/* specs/brief.md as the document it is written as: it is markdown, and a <pre> of it was
+   102 lines of monospace with the headings, lists and tables still spelled out. */
+#brief-wrap{display:flex;gap:18px;align-items:flex-start}
+#brief{flex:1 1 auto;min-width:0;max-width:74ch}
+#toc{flex:none;width:190px;position:sticky;top:0;font-size:12px;
+  border-left:var(--border-width-regular,1px) solid var(--line);padding-left:10px}
+#toc .t{color:var(--muted);margin-bottom:6px;font-size:11px}
+#toc button{display:block;width:100%;text-align:left;color:var(--muted);padding:3px 0;
+  line-height:1.35;font-size:12px}
+#toc button:hover{color:var(--fg);background:transparent}
+#toc button.lv3{padding-left:10px;font-size:11px}
+/* Under 760px there is no room beside the text, so the list of headings goes above it. */
+@media (max-width:760px){
+  #brief-wrap{flex-direction:column}
+  #toc{width:auto;border-left:0;border-top:var(--border-width-regular,1px) solid var(--line);
+    padding:8px 0 0;position:static;order:-1}
+}
+.md h1{font-size:20px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;
+  border-bottom:var(--border-width-regular,1px) solid var(--line)}
+.md h2{font-size:16px;line-height:1.45;margin:24px 0 8px;padding-left:9px;border-left:3px solid var(--accent)}
+.md h3{font-size:14px;margin:18px 0 6px}
+.md p{margin:0 0 11px;line-height:1.85}
+.md ul,.md ol{margin:0 0 11px;padding-left:0;list-style:none}
+.md li{position:relative;padding-left:18px;margin:0 0 6px;line-height:1.8}
+.md ul>li::before{content:"";position:absolute;left:5px;top:.72em;width:4px;height:4px;
+  border-radius:50%;background:var(--muted)}
+.md ol{counter-reset:n}
+.md ol>li{counter-increment:n;padding-left:26px}
+.md ol>li::before{content:counter(n);position:absolute;left:0;top:.18em;width:18px;height:18px;
+  border-radius:50%;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent);
+  font:600 11px/18px var(--font-sans, system-ui,sans-serif);text-align:center}
+.md li ul,.md li ol{margin:6px 0 0}
+.md code{font:12px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
+  background:color-mix(in srgb,var(--fg) 9%,transparent);border-radius:4px;padding:1px 5px}
+.md pre{background:var(--thumb);border:var(--border-width-regular,1px) solid var(--line);
+  border-radius:var(--border-radius-md,8px);padding:10px 12px;overflow-x:auto;margin:0 0 11px;
+  font:12px/1.6 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);white-space:pre}
+.md blockquote{margin:0 0 11px;padding:2px 0 2px 12px;border-left:3px solid var(--line);color:var(--muted)}
+.md hr{border:0;border-top:var(--border-width-regular,1px) solid var(--line);margin:18px 0}
+.md strong{font-weight:650}
+/* A view fetches nothing and opens nothing, and the bridge offers no way to open a link, so
+   a link is its label with its address beside it — readable, and nothing to click in vain. */
+.md .lnk{color:var(--accent)}
+.md .url{color:var(--muted);font-size:11px;margin-left:4px;word-break:break-all}
+.md table{border-collapse:collapse;margin:0 0 12px;font-size:13px;width:100%}
+.md th,.md td{text-align:left;padding:6px 10px;vertical-align:top;
+  border-bottom:var(--border-width-regular,1px) solid var(--line)}
+.md th{color:var(--muted);font-weight:600;font-size:12px;white-space:nowrap}
+.md .callout{display:flex;gap:9px;margin:0 0 11px;padding:9px 11px;
+  border-radius:var(--border-radius-md,8px);border-left:3px solid var(--human);
+  background:color-mix(in srgb,var(--human) 10%,transparent);line-height:1.75}
+.md .callout .mk{flex:none;color:var(--human)}
+.md .callout p{margin:0}
+
+/* The outline read as a storyboard: the slides lead, and the writing that explains how the
+   deck was planned folds away. Spelled out in full, this deck's three opening paragraphs
+   filled the whole band and not one slide was on screen. */
+.ol-lead{margin:0 0 12px}
+.ol-lead .ttl{font-size:15px;font-weight:650;line-height:1.6;margin-bottom:4px;max-width:74ch}
+.ol-more{font-size:12px;color:var(--muted);padding:2px 0}
+.ol-more:hover{color:var(--fg);background:transparent}
+.ol-prose{color:var(--muted);line-height:1.8;margin:0 0 9px;max-width:74ch;font-size:13px}
+.ol-lead-body{margin-top:5px;padding-left:10px;border-left:2px solid var(--line)}
+.ol-lead-body .ol-prose:last-child{margin-bottom:0}
+.ol-sec{display:flex;align-items:center;gap:10px;margin:20px 0 9px}
+.ol-sec .ttl{font-size:15px;font-weight:650}
+.ol-sec .n{font-size:11px;color:var(--muted);flex:none}
+.ol-sec .rule{flex:1 1 auto;height:1px;background:var(--line)}
+.ol-slide{position:relative;display:grid;grid-template-columns:26px 1fr;gap:0 10px;
+  padding:8px 10px;margin-bottom:3px;border-radius:var(--border-radius-md,8px);
+  border:var(--border-width-regular,1px) solid transparent}
+.ol-slide[data-has-slide="true"]{cursor:pointer}
+.ol-slide[data-has-slide="true"]:hover{background:var(--thumb);border-color:var(--line)}
+.ol-slide[data-found="true"]{background:color-mix(in srgb,var(--human) 12%,transparent)}
+.ol-slide .warn-dot{position:absolute;left:2px;top:14px;width:5px;height:5px;border-radius:50%;
+  background:var(--human)}
+.ol-slide .num{font:600 12px/1.6 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
+  color:var(--faint,var(--muted));text-align:right}
+.ol-slide .head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+.ol-slide .head .slug{background:color-mix(in srgb,var(--fg) 8%,transparent);
+  border-radius:4px;padding:1px 6px;flex:none}
+.ol-slide .msg{line-height:1.6}
+.ol-slide .msg.todo{color:var(--muted)}
+.ol-slide .state{font-size:11px;color:var(--faint,var(--muted));flex:none}
+.ol-slide .chips{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.chip{font-size:11px;color:var(--muted);border:var(--border-width-regular,1px) solid var(--line);
+  border-radius:999px;padding:2px 9px}
+.chip:hover{color:var(--fg);border-color:var(--accent)}
+.chip[aria-pressed="true"]{color:var(--accent);border-color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.chip .dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--muted);
+  margin-right:5px;vertical-align:1px}
+.ol-slide .shown{margin-top:7px;font-size:13px;line-height:1.8;padding:1px 0 1px 10px;
+  border-left:2px solid var(--line)}
+.ol-slide .shown .k{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
+  color:var(--accent);margin-right:7px}
+
+/* check_specs: one line per kind of finding with the slides it names as chips. Eight
+   warnings of the same sentence, one line each, pushed the outline itself off the panel. */
+#check{margin:-2px 0 10px;border:var(--border-width-regular,1px) solid var(--line);
+  border-radius:var(--border-radius-md,8px);padding:8px 10px;max-height:180px;overflow-y:auto;
+  font-size:12px}
+.ck-group{display:flex;gap:9px;align-items:baseline;padding:4px 0}
+.ck-group + .ck-group{border-top:var(--border-width-regular,1px) solid var(--line)}
+.ck-group .mk{flex:none;width:14px;text-align:center}
+.ck-group .mk.warn{color:var(--human)}
+.ck-group .mk.error{color:var(--bad)}
+.ck-group .what{flex:1 1 auto;min-width:0;line-height:1.7}
+.ck-group .n{flex:none;color:var(--muted)}
+.ck-slugs{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
+.ck-slugs button{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
+  color:var(--muted);border:var(--border-width-regular,1px) solid var(--line);
+  border-radius:4px;padding:1px 6px}
+.ck-slugs button:hover{color:var(--human);border-color:var(--human);background:transparent}
+#check .note{color:var(--muted);margin-top:7px;padding-top:6px;
+  border-top:var(--border-width-regular,1px) solid var(--line)}
+
+/* Editing the outline field by field, the way the Web UI does: a line nobody touched is
+   written back exactly as it was. A textarea of the whole file left the reader counting
+   indents to find the slide a warning named. */
+.card{border:var(--border-width-regular,1px) solid var(--line);
+  border-radius:var(--border-radius-md,8px);background:var(--thumb);padding:8px 9px;margin-bottom:6px}
+.card .top{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.card .top .spacer{flex:1 1 auto;min-width:0}
+.card .num{font:600 11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
+  color:var(--faint,var(--muted));flex:none;width:18px}
+.card .tools{display:flex;gap:1px;flex:none;opacity:.55}
+.card:hover .tools,.card:focus-within .tools{opacity:1}
+.card .tools button{padding:4px}
+.slugfield{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
+  color:var(--muted);background:transparent;border:var(--border-width-regular,1px) solid transparent;
+  border-radius:4px;padding:2px 6px;width:12ch;flex:none}
+.slugfield:hover,.slugfield:focus{border-color:var(--line);color:var(--fg);outline:none}
+.slugfield[data-bad="true"]{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
+.f{display:block;width:100%;font:inherit;color:var(--fg);background:transparent;
+  border:var(--border-width-regular,1px) solid transparent;border-radius:var(--border-radius-sm,5px);
+  padding:5px 7px;resize:none;overflow:hidden;line-height:1.7}
+.f:hover{border-color:var(--line)}
+.f:focus{border-color:var(--accent);outline:none;background:var(--bg)}
+.f.msg{font-size:14px}
+.f.sub-f{font-size:12.5px;color:var(--fg)}
+.f.ttl{font-size:15px;font-weight:650}
+.subrow{display:grid;grid-template-columns:62px 1fr;gap:0 6px;align-items:start;margin-top:4px}
+.subrow .k{font:11px/2.2 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
+  color:var(--accent);text-align:right;padding-right:2px}
+.addsub{display:flex;gap:4px;margin-top:5px;padding-left:62px}
+.addsub button{font-size:11px;color:var(--muted);
+  border:var(--border-width-regular,1px) dashed var(--line);border-radius:999px;padding:2px 9px}
+.addsub button:hover{color:var(--accent);border-color:var(--accent);border-style:solid;background:transparent}
+/* Amber on the sub-items check_specs says this slide is missing, so the finding is answered
+   where the writing happens rather than only in the banner. */
+.addsub button[data-asked="true"]{border-style:solid;color:var(--human);
+  border-color:color-mix(in srgb,var(--human) 55%,var(--line))}
+.sec-card{display:flex;align-items:center;gap:8px;margin:16px 0 8px}
+.sec-card .f{font-size:15px;font-weight:650;flex:1 1 auto}
+.prose-card{margin:0 0 6px}
+.prose-card .f{color:var(--muted);font-size:13px}
+.lead-card{margin-bottom:10px;padding-bottom:9px;
+  border-bottom:var(--border-width-regular,1px) solid var(--line)}
+.lead-rest{margin-top:5px}
+#ed-notes{margin-top:10px;font-size:12px;border:var(--border-width-regular,1px) solid var(--line);
+  border-radius:var(--border-radius-md,8px);padding:9px 11px}
+#ed-notes ul{margin:7px 0 0;padding:0;list-style:none}
+#ed-notes li{display:flex;gap:8px;padding:3px 0;line-height:1.6}
+#ed-notes li .mk{flex:none;color:var(--human)}
+#raw{margin-top:10px;border:var(--border-width-regular,1px) solid var(--line);
+  border-radius:var(--border-radius-md,8px);overflow:hidden}
+#raw summary{cursor:pointer;padding:7px 10px;font-size:12px;color:var(--muted);background:var(--thumb)}
+#raw pre{margin:0;padding:10px;white-space:pre;overflow-x:auto;max-height:260px;overflow-y:auto;
+  font:12px/1.65 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace)}
+#raw pre .add{color:var(--good)}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--fg);background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);padding:6px}
 /* One column: the slide, then what belongs to it. The list is a strip at the bottom that
@@ -119,6 +318,10 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   box-shadow:0 1px 2px rgba(0,0,0,.10),0 8px 24px -14px rgba(0,0,0,.35)}
 /* In fullscreen the host owns the frame's height, so the band can measure against it. */
 #app[data-full="true"] #stage{--band:var(--stage-max,calc(100vh - 150px))}
+/* The document tabs take the same room in fullscreen. Their inline cap is a function of the
+   panel's width alone, and a screen is wide: at 1500 px across and 700 px tall the brief ran
+   116 px past the bottom, so its last lines were below the screen. */
+#app[data-full="true"] .doc{max-height:var(--stage-max,calc(100vh - 150px))}
 #strip{display:flex;flex-direction:column;gap:6px;padding-top:6px;margin-top:2px;
   border-top:var(--border-width-regular,1px) solid var(--line)}
 .strip-head{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
@@ -181,50 +384,105 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14 6l4 4"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></symbol>
+<symbol id="i-lang" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></symbol>
+<symbol id="i-unfold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></symbol>
+<symbol id="i-fold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l4 4 4-4M8 19l4-4 4 4"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10H9"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h6"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
 </defs></svg>
 <div id="app">
   <header>
     <div role="tablist">
-      <button role="tab" data-tab="brief" aria-selected="false" aria-label="Brief"><svg class="icon"><use href="#i-brief"/></svg><span class="tab-label">Brief</span></button>
-      <button role="tab" data-tab="outline" aria-selected="true" aria-label="Outline"><svg class="icon"><use href="#i-outline"/></svg><span class="tab-label">Outline</span></button>
-      <button role="tab" data-tab="slides" aria-selected="false" aria-label="Slides"><svg class="icon"><use href="#i-slides"/></svg><span class="tab-label">Slides</span></button>
+      <button role="tab" data-tab="brief" aria-selected="false" aria-label="Brief (specs/brief.md)"><svg class="icon"><use href="#i-brief"/></svg><span class="tab-label">Brief</span></button>
+      <button role="tab" data-tab="outline" aria-selected="true" aria-label="Outline (specs/outline.md)"><svg class="icon"><use href="#i-outline"/></svg><span class="tab-label">Outline</span></button>
+      <button role="tab" data-tab="slides" aria-selected="false"><svg class="icon"><use href="#i-slides"/></svg><span class="tab-label"></span></button>
     </div>
     <span class="spacer"></span>
     <span id="deck-name"></span>
     <div id="controls">
     <span class="cluster">
-      <button class="icon-only quiet" id="open-file" hidden title="Open the built file" aria-label="Open the built file"><svg class="icon"><use href="#i-file"/></svg></button>
-      <button class="icon-only quiet" id="open-folder" hidden title="Open the deck folder" aria-label="Open the deck folder"><svg class="icon"><use href="#i-folder"/></svg></button>
-      <button class="icon-only quiet" id="refresh" disabled title="Reload the deck" aria-label="Reload the deck"><svg class="icon"><use href="#i-refresh"/></svg></button>
+      <button class="icon-only quiet" id="open-file" hidden><svg class="icon"><use href="#i-file"/></svg></button>
+      <button class="icon-only quiet" id="open-folder" hidden><svg class="icon"><use href="#i-folder"/></svg></button>
+      <button class="icon-only quiet" id="refresh" disabled><svg class="icon"><use href="#i-refresh"/></svg></button>
     </span>
-    <span class="cluster">
-      <svg class="icon" id="theme-icon" style="margin-left:5px;color:var(--muted)" aria-hidden="true"><use href="#i-theme"/></svg>
-      <select id="theme" aria-label="Colour theme" title="Colour theme (default follows the host)">
-        <option value="default">Default</option>
-        <option value="dark">Dark</option>
-        <option value="light">Light</option>
-      </select>
+    <span class="menu">
+      <button class="icon-only quiet" id="settings" aria-expanded="false" aria-controls="settings-panel"><svg class="icon"><use href="#i-settings"/></svg></button>
+      <div id="settings-panel" hidden>
+        <label><span id="lang-label"></span>
+          <select id="lang">
+            <option value="default"></option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+          </select></label>
+        <label><span id="theme-label"></span>
+          <select id="theme">
+            <option value="default"></option>
+            <option value="dark"></option>
+            <option value="light"></option>
+          </select></label>
+      </div>
     </span>
-    <button class="icon-only" id="fullscreen" hidden title="Full screen" aria-label="Full screen"><svg class="icon" id="fullscreen-icon"><use href="#i-expand"/></svg></button>
+    <button class="icon-only" id="fullscreen" hidden><svg class="icon" id="fullscreen-icon"><use href="#i-expand"/></svg></button>
     </div>
   </header>
 
-  <section id="panel-brief" role="tabpanel" hidden><pre id="brief"></pre></section>
+  <svg class="icon" id="icon-template" hidden aria-hidden="true"><use href="#i-plus"/></svg>
 
-  <section id="panel-outline" role="tabpanel">
-    <div id="check" hidden></div>
-    <div id="outline-view">
-      <div id="outline"></div>
-      <div class="row">
-        <button id="outline-edit" disabled>Edit outline</button>
-        <button class="primary" id="outline-ok" disabled>Outline looks good</button>
+  <section id="panel-brief" role="tabpanel" hidden>
+    <div class="doc-bar">
+      <span class="name">specs/brief.md</span>
+      <span class="count" id="brief-count"></span>
+      <span class="spacer"></span>
+      <button class="icon-only quiet" id="brief-open" aria-expanded="false"><svg class="icon"><use href="#i-unfold"/></svg></button>
+    </div>
+    <div class="doc" id="brief-scroll">
+      <div id="brief-wrap">
+        <div id="brief" class="md"></div>
+        <nav id="toc" hidden><div class="t"></div><div id="toc-list"></div></nav>
       </div>
     </div>
+  </section>
+
+  <section id="panel-outline" role="tabpanel">
+    <div id="outline-view">
+      <div class="doc-bar">
+        <span class="name">specs/outline.md</span>
+        <span class="count" id="outline-count"></span>
+        <button class="pill" id="check-pill" aria-expanded="false" aria-controls="check" hidden></button>
+        <span class="spacer"></span>
+        <button class="icon-only quiet" id="outline-open" aria-expanded="false"><svg class="icon"><use href="#i-unfold"/></svg></button>
+        <button id="outline-edit" disabled><svg class="icon"><use href="#i-edit"/></svg><span></span></button>
+        <button class="primary" id="outline-ok" disabled></button>
+      </div>
+      <div id="check" hidden></div>
+      <div class="doc" id="outline"></div>
+    </div>
     <div id="outline-editor" hidden>
-      <textarea id="outline-text" rows="24" spellcheck="false" aria-label="specs/outline.md"></textarea>
+      <div class="doc-bar">
+        <span class="name">specs/outline.md</span>
+        <span class="count" id="ed-count"></span>
+        <span class="pill warn" id="ed-dirty" hidden></span>
+        <span class="spacer"></span>
+        <span class="cluster">
+          <button class="icon-only quiet" id="ed-undo"><svg class="icon"><use href="#i-undo"/></svg></button>
+          <button class="icon-only quiet" id="ed-redo"><svg class="icon"><use href="#i-redo"/></svg></button>
+        </span>
+        <button id="ed-add-slide"><svg class="icon"><use href="#i-plus"/></svg><span></span></button>
+        <button id="ed-add-section"><svg class="icon"><use href="#i-plus"/></svg><span></span></button>
+      </div>
+      <div class="doc" id="ed-list"></div>
+      <div id="ed-notes"></div>
+      <details id="raw"><summary></summary><pre id="raw-pre"></pre></details>
       <div class="row">
-        <button class="primary" id="outline-send">Send outline edits</button>
-        <button id="outline-cancel">Cancel</button>
+        <button class="primary" id="outline-send"></button>
+        <button id="outline-cancel"></button>
+        <span class="hint" id="ed-hint"></span>
       </div>
     </div>
   </section>
@@ -236,34 +494,33 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
         <span id="stage-title"></span>
         <span id="stage-slug"></span>
         <span class="spacer"></span>
-        <button class="icon-only quiet" id="prev" aria-label="Previous slide" title="Previous slide"><svg class="icon"><use href="#i-prev"/></svg></button>
-        <button class="icon-only quiet" id="next" aria-label="Next slide" title="Next slide"><svg class="icon"><use href="#i-next"/></svg></button>
+        <button class="icon-only quiet" id="prev"><svg class="icon"><use href="#i-prev"/></svg></button>
+        <button class="icon-only quiet" id="next"><svg class="icon"><use href="#i-next"/></svg></button>
       </div>
       <div id="stage-box">
-        <div id="stage"><div class="none">Select a slide</div></div>
+        <div id="stage"><div class="none"></div></div>
       </div>
       <div class="hint" id="image-note" hidden></div>
       <div class="hint">
         <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg>
-        <span>Drag on the preview to mark a part of the slide, then write what to change.</span>
+        <span id="mark-hint"></span>
         <span class="spacer"></span>
-        <span class="keys" title="The keys are this view's own once you have clicked inside it">
-          <span class="kbd">&#8592;</span><span class="kbd">&#8594;</span> slide
-          <span class="kbd">F</span> full screen</span>
+        <span class="keys" id="keys">
+          <span class="kbd">&#8592;</span><span class="kbd">&#8594;</span> <span id="key-slide"></span>
+          <span class="kbd">F</span> <span id="key-full"></span></span>
       </div>
       <div id="comments"></div>
       <div id="review" hidden>
-        <textarea id="note" rows="2" aria-label="Note for the whole request" placeholder="Note for the whole request (optional)"></textarea>
-        <div class="row"><button class="primary" id="send-comments"><svg class="icon"><use href="#i-send"/></svg>Send comments</button></div>
+        <textarea id="note" rows="2"></textarea>
+        <div class="row"><button class="primary" id="send-comments"><svg class="icon"><use href="#i-send"/></svg><span></span></button></div>
       </div>
       <div id="strip" data-collapsed="true">
         <div class="strip-head">
           <svg class="icon" aria-hidden="true"><use href="#i-strip"/></svg>
           <span id="strip-count"></span>
           <span class="spacer"></span>
-          <button class="quiet" id="strip-toggle" aria-expanded="false" aria-controls="thumbs"
-                  aria-label="Show the slides" title="Show the slide strip">
-            <svg class="icon" id="strip-chev" aria-hidden="true"><use href="#i-chev-up"/></svg><span id="strip-word">Show</span></button>
+          <button class="quiet" id="strip-toggle" aria-expanded="false" aria-controls="thumbs">
+            <svg class="icon" id="strip-chev" aria-hidden="true"><use href="#i-chev-up"/></svg><span id="strip-word"></span></button>
         </div>
         <div id="thumbs"></div>
       </div>
@@ -288,7 +545,6 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   var bridge = window.sdpmBridge;
   var MAX_COMMENTS = 100;
   var MIN_FRAME = 8;
-  var CONFIRM = "The outline in specs/outline.md looks good to me as it is. Continue with the next step.";
   var deckId = null;
   var data = null;
   var tab = null;
@@ -307,6 +563,215 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     if (cls) e.className = cls;
     if (text != null) e.textContent = text;
     return e;
+  }
+
+  // --- what this view says ------------------------------------------------------------
+  // Every word the view writes, in English and Japanese, as one pair per key: a key with a
+  // language missing cannot be written down, so the two can never drift apart. A string
+  // that counts or names something is a function of what it says. Nothing the deck itself
+  // holds is in here — a brief, an outline, a slug and a check's own finding are the
+  // user's and the tool's words, and they are shown as they are.
+  // Brief and Outline name specs/brief.md and specs/outline.md, so they keep their names.
+  var TEXT = {
+    tabSlides: ["Slides", "スライド"],
+    openFile: ["Open the built file", "作成したファイルを開く"],
+    openFolder: ["Open the deck folder", "デッキのフォルダを開く"],
+    refresh: ["Reload the deck", "デッキを読み直す"],
+    themeLabel: ["Colour theme", "配色"],
+    themeDefault: ["Default", "自動"],
+    themeDark: ["Dark", "ダーク"],
+    themeLight: ["Light", "ライト"],
+    langLabel: ["Language", "言語"],
+    settings: ["Settings", "設定"],
+    langDefault: ["Default", "自動"],
+    fullScreen: ["Full screen", "全画面にする"],
+    exitFullScreen: ["Exit full screen", "全画面をやめる"],
+
+    lines: [function (n) { return n + (n === 1 ? " line" : " lines"); },
+            function (n) { return n + " 行"; }],
+    slides: [function (n) { return n + (n === 1 ? " slide" : " slides"); },
+             function (n) { return n + " 枚"; }],
+    sections: [function (n) { return n + (n === 1 ? " section" : " sections"); },
+               function (n) { return n + " 節"; }],
+    showWholeBrief: ["Show the whole brief", "brief を全部表示する"],
+    fitBrief: ["Fit the brief to the slide's height", "brief をスライドの高さに収める"],
+    showWholeOutline: ["Show the whole outline", "アウトラインを全部表示する"],
+    fitOutline: ["Fit the outline to the slide's height", "アウトラインをスライドの高さに収める"],
+    inThisBrief: ["In this brief", "この brief の中身"],
+    noBrief: ["No brief yet (specs/brief.md).", "brief はまだありません（specs/brief.md）。"],
+    noOutline: ["No outline yet (specs/outline.md).", "アウトラインはまだありません（specs/outline.md）。"],
+    moreParagraphs: [function (n) { return n + (n === 1 ? " more paragraph" : " more paragraphs"); },
+                     function (n) { return "前書き " + n + " 段落"; }],
+    moreLines: [function (n) { return n + (n === 1 ? " more line" : " more lines"); },
+                function (n) { return "前書き " + n + " 行"; }],
+    notComposed: ["not composed yet", "未作成"],
+    edit: ["Edit", "編集"],
+    outlineOk: ["Outline looks good", "このアウトラインで進める"],
+    outlineConfirm: ["The outline in specs/outline.md looks good to me as it is. "
+                     + "Continue with the next step.",
+                     "specs/outline.md のアウトラインはこのままで問題ありません。次の工程に進んでください。"],
+    outlineUnchanged: ["The outline is unchanged.", "アウトラインは変わっていません。"],
+
+    checkErrors: [function (n) { return n + (n === 1 ? " error" : " errors"); },
+                  function (n) { return "直すところ " + n + " 件"; }],
+    checkWarnings: [function (n) { return n + (n === 1 ? " warning" : " warnings"); },
+                    function (n) { return "気になる点 " + n + " 件"; }],
+    checkPassed: ["checked", "検査は通った"],
+    checkNothing: ["Nothing to answer in specs/outline.md.",
+                   "specs/outline.md に引っかかるところはありません。"],
+    checkBlocks: [function (ok) { return "\u201c" + ok + "\u201d waits until the errors are gone."; },
+                  function (ok) { return "エラーが残っている間は「" + ok + "」を押せません。"; }],
+    checkAdvises: ["Warnings do not stop the deck. A missing sub-item can be added where it is written.",
+                   "気になる点は作成を止めません。足りない子項目は編集面から足せます。"],
+    checkAtLine: [function (n) { return "specs/outline.md line " + n; },
+                  function (n) { return "specs/outline.md " + n + " 行目"; }],
+    checkNames: [function (n) {
+                   return n === 1 ? "check_specs says something about this slide"
+                     : n + " things check_specs says about this slide";
+                 },
+                 function (n) { return "check_specs がこのスライドについて " + n + " 件ふれています"; }],
+
+    undo: ["Undo", "元に戻す"],
+    redo: ["Redo", "やり直す"],
+    addSlide: ["Slide", "スライド"],
+    addSection: ["Section", "節"],
+    unsent: [function (added, deleted) { return "unsent +" + added + " \u2212" + deleted; },
+             function (added, deleted) { return "未送信 +" + added + " \u2212" + deleted; }],
+    seeTheChange: ["See the change to specs/outline.md", "specs/outline.md の差分を見る"],
+    sendEdits: ["Send outline edits", "編集をエージェントへ送る"],
+    cancel: ["Cancel", "やめる"],
+    untouchedLines: ["A line you did not touch is written back as it was.",
+                     "触っていない行はそのまま書き戻します。"],
+    fieldDeckTitle: ["The deck's title", "デッキの題"],
+    fieldPlan: ["How the deck was planned", "この構成にした理由"],
+    fieldProse: ["A line of the outline", "アウトラインの本文"],
+    fieldSection: ["The section's title", "節の題"],
+    fieldMessage: ["What this slide says", "このスライドで言うこと"],
+    moveUp: ["Move up", "上へ"],
+    moveDown: ["Move down", "下へ"],
+    duplicate: ["Duplicate", "複製"],
+    deleteSlide: ["Delete", "削除"],
+    deleteSection: ["Delete the section", "節を削除"],
+    checkAsks: ["check_specs says this slide is missing it", "check_specs が足りないと言っています"],
+    editClean: ["nothing to pick up in this edit", "この編集で引っかかる点はありません"],
+    editPicksUp: [function (n) { return n + (n === 1 ? " thing in this edit" : " things in this edit"); },
+                  function (n) { return "この編集で引っかかる点 " + n + " 件"; }],
+    editLooksAt: ["The shape and spelling of each slug, empty messages and sub-items, "
+                  + "and lines the outline reads as prose.",
+                  "slug の形と重複、空の見出しと子項目、本文として読まれる行を見ています。"],
+    slugShape: [function (slug) {
+                  return "[" + slug + "] can hold only lowercase letters, digits and hyphens";
+                },
+                function (slug) { return "[" + slug + "] は小文字・数字・ハイフンだけ使えます"; }],
+    slugReserved: [function (slug) { return "[" + slug + "] is a name the deck itself uses"; },
+                   function (slug) { return "[" + slug + "] はデッキ側で使う名前です"; }],
+    slugTwice: [function (slug) { return "[" + slug + "] is there twice"; },
+                function (slug) { return "[" + slug + "] が2つあります"; }],
+    slideSaysNothing: [function (slug) { return "[" + slug + "] says nothing yet"; },
+                       function (slug) { return "[" + slug + "] に見出しがありません"; }],
+    subItemEmpty: [function (slug, key) { return "[" + slug + "] has an empty " + key; },
+                   function (slug, key) { return "[" + slug + "] の " + key + " が空です"; }],
+    readAsProse: [function (key) {
+                    return "\u201c" + key + ":\u201d is read as prose, not as a sub-item "
+                      + "(only body, visual and evidence are)";
+                  },
+                  function (key) {
+                    return "「" + key + ":」は子項目ではなく本文として読まれます"
+                      + "（body・visual・evidence だけが子項目です）";
+                  }],
+
+    prevSlide: ["Previous slide", "前のスライド"],
+    nextSlide: ["Next slide", "次のスライド"],
+    selectASlide: ["Select a slide", "スライドを選んでください"],
+    noPreview: ["No preview yet", "プレビューはまだありません"],
+    noPreviewHere: ["No preview yet: this machine cannot make slide previews.",
+                    "プレビューはまだありません。この環境ではスライドのプレビューを作れません。"],
+    couldNotDraw: ["Could not draw this slide.", "このスライドを描けませんでした。"],
+    loadingDeck: ["Loading the deck\u2026", "デッキを読み込んでいます…"],
+    loadingPreview: ["Loading the preview\u2026", "プレビューを読み込んでいます…"],
+    savingComments: ["Saving the comments\u2026", "コメントを保存しています…"],
+    noSlidesYet: ["The outline has no slides yet.", "アウトラインにスライドがまだありません。"],
+    dragToMark: ["Drag on the preview to mark a part of the slide, then write what to change.",
+                 "プレビューの上をドラッグしてスライドの一部を囲み、直したいことを書いてください。"],
+    keysAreOurs: ["The keys are this view's own once you have clicked inside it",
+                  "この中を一度クリックすると、キー操作がこのビューのものになります"],
+    keySlide: ["slide", "スライド"],
+    keyFullScreen: ["full screen", "全画面"],
+    showSlides: ["Show the slides", "スライドを表示する"],
+    hideSlides: ["Hide the slides", "スライドを隠す"],
+    showStrip: ["Show the slide strip", "スライドの一覧を表示する"],
+    hideStrip: ["Hide the slide strip", "スライドの一覧を隠す"],
+    show: ["Show", "表示"],
+    hide: ["Hide", "隠す"],
+    comment: [function (name) { return "Comment " + name; },
+              function (name) { return "コメント " + name; }],
+    removeComment: [function (name) { return "Remove " + name; },
+                    function (name) { return name + " を消す"; }],
+    wholeRequestNote: ["Note for the whole request", "依頼全体への補足"],
+    wholeRequestNoteHint: ["Note for the whole request (optional)", "依頼全体への補足（任意）"],
+    sendComments: ["Send comments", "コメントを送る"],
+    atMostComments: [function (n) { return "A request holds at most " + n + " comments."; },
+                     function (n) { return "1回の依頼に入れられるコメントは " + n + " 件までです。"; }],
+    markFirst: ["Draw a frame on a slide first.", "先にスライドの上で囲んでください。"],
+    sentReview: [function (id) { return "Sent review " + id + " to the agent."; },
+                 function (id) { return "レビュー " + id + " をエージェントへ送りました。"; }],
+    sentEdits: [function (added, deleted) {
+                  return "Sent the outline edits to the agent (+" + added + " \u2212" + deleted + " lines).";
+                },
+                function (added, deleted) {
+                  return "アウトラインの編集をエージェントへ送りました（+" + added
+                    + " \u2212" + deleted + " 行）。";
+                }],
+    sent: [function (text) { return "Sent: " + text; },
+           function (text) { return "送りました: " + text; }],
+    opened: [function (what) { return "Opened " + what; },
+             function (what) { return what + " を開きました"; }],
+    onlyDeckRoot: ["Only a deck folder in the deck root opens from here.",
+                   "ここから開けるのはデッキルートの中のデッキのフォルダだけです。"],
+    noBuiltFile: ["The deck has no built file yet.", "このデッキにはまだ作成したファイルがありません。"],
+    noEmbeddedImages: [function (what) {
+                         return "This host does not show embedded images, so " + what;
+                       },
+                       function (what) {
+                         return "このホストは埋め込み画像を表示しないので、" + what;
+                       }],
+    noToolCalls: ["This host does not pass tool calls from views, so the deck cannot be shown here.",
+                  "このホストはビューからのツール呼び出しを通さないので、ここにデッキを表示できません。"],
+    noDeckPassed: ["This host did not pass the deck to the view.",
+                   "このホストはビューにデッキを渡しませんでした。"],
+    hostRefusedMessage: ["The host did not accept the message.", "ホストがメッセージを受け取りませんでした。"],
+    hostRefusedCall: [function (why) { return "The host refused the call: " + why; },
+                      function (why) { return "ホストが呼び出しを断りました: " + why; }],
+    couldNotStart: [function (why) { return "The host did not start this view: " + why; },
+                    function (why) { return "ホストがこのビューを開始できませんでした: " + why; }],
+    couldNotLoadDeck: [function (why) { return "Could not load the deck: " + why; },
+                       function (why) { return "デッキを読み込めませんでした: " + why; }],
+    couldNotShowDeck: [function (why) { return "Could not show the deck: " + why; },
+                       function (why) { return "デッキを表示できませんでした: " + why; }],
+    couldNotLoadPreview: [function (why) { return "Could not load the preview: " + why; },
+                          function (why) { return "プレビューを読み込めませんでした: " + why; }],
+    couldNotOpen: [function (why) { return "Could not open it: " + why; },
+                   function (why) { return "開けませんでした: " + why; }],
+    couldNotSaveComments: [function (why) { return "Could not save the comments: " + why; },
+                           function (why) { return "コメントを保存できませんでした: " + why; }],
+    couldNotPrepareEdit: [function (why) { return "Could not prepare the edit: " + why; },
+                          function (why) { return "編集を用意できませんでした: " + why; }],
+    couldNotSendMessage: [function (why) { return "Could not send the message: " + why; },
+                          function (why) { return "メッセージを送れませんでした: " + why; }],
+    blankedImages: [function (n) { return n + (n === 1 ? " image is" : " images are")
+                      + " left empty on this slide."; },
+                    function (n) { return "このスライドの画像 " + n + " 枚は空のままです。"; }],
+    missing: [function (what) { return "Missing: " + what; },
+              function (what) { return "足りないもの: " + what; }],
+    install: [function (how) { return "Install: " + how; },
+              function (how) { return "入れ方: " + how; }]
+  };
+
+  function t(key) {
+    var pair = TEXT[key];
+    var said = pair[bridge.language() === "ja" ? 1 : 0];
+    if (typeof said !== "function") return said;
+    return said.apply(null, Array.prototype.slice.call(arguments, 1));
   }
 
   function errorText(r) {
@@ -341,54 +806,588 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     b.onclick = function () { showTab(b.dataset.tab); };
   });
 
-  // --- check banner ------------------------------------------------------------------
+  // --- the outline as a document ------------------------------------------------------
+  // The outline as a document of lines, the way web-ui/src/components/deck/outlineDocument.ts
+  // reads it: every line is a node, and a node nobody edited keeps the line it came from. So
+  // what is sent back differs from the file only where the reader changed something, and a
+  // whole file reformatted by the editor never reaches the agent as a diff.
+  // test_an_untouched_outline_goes_back_byte_for_byte holds that.
+  var SLIDE_LINE = /^-\s*\[([^\]]+)\]\s*(.*)$/;
+  var SUB_LINE = /^(\s+)-\s*(body|visual|evidence):\s*(.*)$/;
+  var SECTION_LINE = /^##\s+(.+)$/;
+  // A line that looks like a sub-item but is not one of the three keys: the outline's grammar
+  // reads it as prose, which also ends the slide's sub-items, and that is worth saying.
+  var SUB_LIKE = /^\s+-\s*([A-Za-z_][\w-]*):\s/;
+  var SLUG_OK = /^[a-z0-9-]+$/;
+  var RESERVED = { defs: true, thumbnail: true };
+  var SUB_KEYS = ["body", "visual", "evidence"];
+  var nodeId = 0;
+  var doc = null, past = [], future = [];
+
+  function parseDoc(text) {
+    var nodes = [], slide = null;
+    String(text).replace(/\r\n?/g, "\n").split("\n").forEach(function (line) {
+      var m = SLIDE_LINE.exec(line);
+      if (m) {
+        slide = { id: ++nodeId, type: "slide", slug: m[1], message: m[2].replace(/\s+$/, ""),
+                  subItems: [], raw: line, indent: "  " };
+        nodes.push(slide);
+        return;
+      }
+      m = SUB_LINE.exec(line);
+      if (m && slide) {
+        slide.indent = m[1];
+        slide.subItems.push({ key: m[2], value: m[3].replace(/\s+$/, ""), raw: line });
+        return;
+      }
+      m = SECTION_LINE.exec(line);
+      if (m) {
+        slide = null;
+        nodes.push({ id: ++nodeId, type: "section", title: m[1].replace(/\s+$/, ""), raw: line });
+        return;
+      }
+      slide = null;
+      nodes.push({ id: ++nodeId, type: "prose", text: line });
+    });
+    return { nodes: nodes };
+  }
+
+  function serializeDoc(from) {
+    var lines = [];
+    from.nodes.forEach(function (node) {
+      if (node.type === "prose") { lines.push(node.text); return; }
+      if (node.type === "section") { lines.push(node.raw != null ? node.raw : "## " + node.title); return; }
+      lines.push(node.raw != null ? node.raw : "- [" + node.slug + "] " + node.message);
+      node.subItems.forEach(function (item) {
+        lines.push(item.raw != null ? item.raw : node.indent + "- " + item.key + ": " + item.value);
+      });
+    });
+    return lines.join("\n");
+  }
+
+  function cloneDoc(from) {
+    return { nodes: from.nodes.map(function (node) {
+      if (node.type !== "slide") {
+        return { id: node.id, type: node.type, title: node.title, text: node.text, raw: node.raw };
+      }
+      return { id: node.id, type: "slide", slug: node.slug, message: node.message, raw: node.raw,
+               indent: node.indent,
+               subItems: node.subItems.map(function (i) { return { key: i.key, value: i.value, raw: i.raw }; }) };
+    }) };
+  }
+
+  // --- markdown ----------------------------------------------------------------------
+  // specs/brief.md is markdown, and the brief used to be shown as the file's own characters
+  // in a monospace block. Built as DOM, never as HTML text: the brief is written by an agent
+  // and read here with textContent only, so nothing in it can become markup.
+
+  var INLINE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|~~[^~]+~~)/;
+  // A paragraph wrapped over several lines joins with a space between Latin words and with
+  // nothing between Japanese ones, where a space would show as a gap mid-sentence.
+  var LATIN_END = /[A-Za-z0-9,.;:!?)\]"']$/;
+  var LATIN_START = /^[A-Za-z0-9(["']/;
+
+  function inline(parent, text) {
+    String(text).split(INLINE).forEach(function (part) {
+      if (!part) return;
+      if (part.indexOf("**") === 0 && part.length > 4) { parent.appendChild(el("strong", null, part.slice(2, -2))); return; }
+      if (part.charAt(0) === "`" && part.length > 2) { parent.appendChild(el("code", null, part.slice(1, -1))); return; }
+      if (part.indexOf("~~") === 0 && part.length > 4) { parent.appendChild(el("s", null, part.slice(2, -2))); return; }
+      var link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
+      if (link) {
+        parent.appendChild(el("span", "lnk", link[1]));
+        parent.appendChild(el("span", "url", link[2]));
+        return;
+      }
+      parent.appendChild(document.createTextNode(part));
+    });
+    return parent;
+  }
+
+  function markdown(text) {
+    var out = document.createDocumentFragment();
+    var lines = String(text).replace(/\r\n?/g, "\n").split("\n");
+    var i = 0, para = null, list = null, quote = null;
+    function closeAll() { para = null; list = null; quote = null; }
+    function cells(row) {
+      return row.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|").map(function (c) { return c.trim(); });
+    }
+    while (i < lines.length) {
+      var line = lines[i], m;
+      if (/^```/.test(line)) {
+        closeAll();
+        var code = [];
+        for (i++; i < lines.length && !/^```/.test(lines[i]); i++) code.push(lines[i]);
+        i++;
+        out.appendChild(el("pre", null, code.join("\n")));
+        continue;
+      }
+      if (/^\s*$/.test(line)) { closeAll(); i++; continue; }
+      if (/^(-{3,}|\*{3,})\s*$/.test(line)) { closeAll(); out.appendChild(el("hr")); i++; continue; }
+      if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) {
+        closeAll();
+        out.appendChild(inline(el("h" + Math.min(m[1].length, 3)), m[2]));
+        i++; continue;
+      }
+      if (/^\s*\|/.test(line) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|?\s*$/.test(lines[i + 1])) {
+        closeAll();
+        var table = el("table"), head = el("tr");
+        cells(line).forEach(function (c) { head.appendChild(inline(el("th"), c)); });
+        table.appendChild(head);
+        for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) {
+          var tr = el("tr");
+          cells(lines[i]).forEach(function (c) { tr.appendChild(inline(el("td"), c)); });
+          table.appendChild(tr);
+        }
+        out.appendChild(table);
+        continue;
+      }
+      if ((m = /^(\s*)([-*]|\d+\.)\s+(.*)$/.exec(line))) {
+        var ordered = /\d/.test(m[2]), depth = Math.floor(m[1].length / 2), body = m[3];
+        // A bullet an agent opened with a warning sign is the warning, not an item in a list.
+        if (depth === 0 && /^[\u26a0\uff01!]/.test(body)) {
+          closeAll();
+          var callout = el("div", "callout");
+          callout.appendChild(el("span", "mk", body.charAt(0)));
+          callout.appendChild(inline(el("p"), body.slice(1).replace(/^\s+/, "")));
+          out.appendChild(callout);
+          i++; continue;
+        }
+        if (!list) {
+          list = { node: el(ordered ? "ol" : "ul"), depth: depth, parent: null };
+          out.appendChild(list.node);
+        }
+        if (depth > list.depth) {
+          var nested = { node: el(ordered ? "ol" : "ul"), depth: depth, parent: list };
+          (list.node.lastChild || list.node).appendChild(nested.node);
+          list = nested;
+        } else while (depth < list.depth && list.parent) list = list.parent;
+        list.node.appendChild(inline(el("li"), body));
+        para = null;
+        i++; continue;
+      }
+      if ((m = /^>\s?(.*)$/.exec(line))) {
+        if (!quote) { quote = el("blockquote"); out.appendChild(quote); para = null; }
+        quote.appendChild(inline(el("p"), m[1]));
+        i++; continue;
+      }
+      list = null; quote = null;
+      if (!para) { para = el("p"); out.appendChild(para); }
+      else if (LATIN_END.test(para.textContent) && LATIN_START.test(line)) {
+        para.appendChild(document.createTextNode(" "));
+      }
+      inline(para, line);
+      i++;
+    }
+    return out;
+  }
+
+  // --- check -------------------------------------------------------------------------
+  // What check_specs found, grouped by what it says. Eight warnings of the same sentence,
+  // one line each, filled the panel and pushed the outline itself out of sight; the kind is
+  // said once and the slides it names are chips that go to the slide.
+
+  var asked = {};   // slug -> the sub-items check_specs says are missing
+  var named = {};   // slug -> how many findings name this slide
+
+  function splitFinding(text) {
+    var rest = String(text), line = null;
+    var where = /^[\w.\-\/]+ line (\d+):\s*(.*)$/.exec(rest);
+    if (where) { line = Number(where[1]); rest = where[2]; }
+    var slug = null, about = /^slide ([a-z0-9-]+)\s+(.+)$/.exec(rest);
+    if (about) { slug = about[1]; rest = about[2]; }
+    return { line: line, slug: slug, kind: rest, text: String(text) };
+  }
+
+  function groupFindings(list, level) {
+    var order = [], seen = {};
+    (list || []).forEach(function (text) {
+      var one = splitFinding(text);
+      if (!seen[one.kind]) { seen[one.kind] = { kind: one.kind, level: level, items: [] }; order.push(seen[one.kind]); }
+      seen[one.kind].items.push(one);
+    });
+    return order;
+  }
 
   function showCheck(check) {
-    var box = $("#check");
-    if (!check || typeof check.ok !== "boolean") { box.hidden = true; return; }
-    box.hidden = false;
+    var pill = $("#check-pill"), box = $("#check");
+    asked = {};
+    named = {};
+    if (!check || typeof check.ok !== "boolean") {
+      pill.hidden = true;
+      box.hidden = true;
+      return;
+    }
+    var errors = check.errors || [], warnings = check.warnings || [];
+    var groups = groupFindings(errors, "error").concat(groupFindings(warnings, "warn"));
+    groups.forEach(function (group) {
+      var missing = /^missing (.+)$/.exec(group.kind);
+      group.items.forEach(function (one) {
+        if (!one.slug) return;
+        named[one.slug] = (named[one.slug] || 0) + 1;
+        if (!missing) return;
+        missing[1].split(/\s*,\s*/).forEach(function (key) {
+          if (!asked[one.slug]) asked[one.slug] = {};
+          asked[one.slug][key] = true;
+        });
+      });
+    });
+
+    pill.hidden = false;
+    pill.className = "pill " + (errors.length ? "bad" : warnings.length ? "warn" : "ok");
+    pill.textContent = errors.length ? t("checkErrors", errors.length)
+      : warnings.length ? t("checkWarnings", warnings.length) : t("checkPassed");
+
     box.textContent = "";
-    box.dataset.ok = check.ok ? "true" : "false";
-    var errors = check.errors || [];
-    var warnings = check.warnings || [];
-    box.appendChild(el("strong", null, check.ok
-      ? "check_specs passed" + (warnings.length ? " with " + warnings.length + " warnings" : "")
-      : "check_specs found " + errors.length + (errors.length === 1 ? " error" : " errors")));
-    if (!errors.length && !warnings.length) return;
-    var list = el("ul");
-    errors.forEach(function (t) { list.appendChild(el("li", "error", t)); });
-    warnings.forEach(function (t) { list.appendChild(el("li", "warning", t)); });
-    box.appendChild(list);
+    groups.forEach(function (group) {
+      var row = el("div", "ck-group");
+      row.appendChild(el("span", "mk " + group.level, group.level === "error" ? "\u00d7" : "!"));
+      var what = el("div", "what");
+      what.appendChild(el("div", null, group.kind));
+      // A finding that names slides is said once with those slides as chips. One that names
+      // none already reads in full on the line above, so nothing is added under it.
+      var slugs = group.items.filter(function (one) { return one.slug; });
+      if (slugs.length) {
+        var chips = el("div", "ck-slugs");
+        slugs.forEach(function (one) {
+          var chip = el("button", null, one.slug);
+          chip.title = one.line ? t("checkAtLine", one.line) : one.text;
+          chip.onclick = function () { goToSlug(one.slug); };
+          chips.appendChild(chip);
+        });
+        what.appendChild(chips);
+      }
+      row.appendChild(what);
+      row.appendChild(el("span", "n", String(group.items.length)));
+      box.appendChild(row);
+    });
+    if (!groups.length) box.appendChild(el("div", "hint", t("checkNothing")));
+    box.appendChild(el("div", "note hint", errors.length
+      ? t("checkBlocks", t("outlineOk")) : t("checkAdvises")));
+    // Closed while the outline passes, because then there is nothing to act on; open on an
+    // error, which holds up the button next to it.
+    var open = errors.length > 0;
+    box.hidden = !open;
+    pill.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  $("#check-pill").onclick = function () {
+    var box = $("#check"), open = box.hidden;
+    box.hidden = !open;
+    $("#check-pill").setAttribute("aria-expanded", open ? "true" : "false");
+    bridge.reportSize();
+  };
+
+  // --- the language this view writes in ----------------------------------------------
+  // The chrome's own words are set from here rather than written into the markup, so each
+  // one has a single source and no language can be left out of it. The deck's own content —
+  // the brief, the outline, a slug, a check's finding — is never touched.
+
+  // One place for each fixed word: a selector, which part of the element it is, and its key.
+  var SAYS = [
+    ['[role="tab"][data-tab="slides"] .tab-label', "text", "tabSlides"],
+    ["#refresh", "label", "refresh"],
+    ["#settings", "label", "settings"],
+    ["#lang-label", "text", "langLabel"],
+    ["#lang", "label", "langLabel"],
+    ['#lang option[value="default"]', "text", "langDefault"],
+    ["#theme-label", "text", "themeLabel"],
+    ["#theme", "label", "themeLabel"],
+    ['#theme option[value="default"]', "text", "themeDefault"],
+    ['#theme option[value="dark"]', "text", "themeDark"],
+    ['#theme option[value="light"]', "text", "themeLight"],
+    ["#toc .t", "text", "inThisBrief"],
+    ["#outline-edit span", "text", "edit"],
+    ["#outline-ok", "text", "outlineOk"],
+    ["#ed-undo", "label", "undo"],
+    ["#ed-redo", "label", "redo"],
+    ["#ed-add-slide span", "text", "addSlide"],
+    ["#ed-add-section span", "text", "addSection"],
+    ["#raw summary", "text", "seeTheChange"],
+    ["#outline-send", "text", "sendEdits"],
+    ["#outline-cancel", "text", "cancel"],
+    ["#ed-hint", "text", "untouchedLines"],
+    ["#prev", "label", "prevSlide"],
+    ["#next", "label", "nextSlide"],
+    ["#stage .none", "text", "selectASlide"],
+    ["#mark-hint", "text", "dragToMark"],
+    ["#keys", "title", "keysAreOurs"],
+    ["#key-slide", "text", "keySlide"],
+    ["#key-full", "text", "keyFullScreen"],
+    ["#note", "label", "wholeRequestNote"],
+    ["#note", "placeholder", "wholeRequestNoteHint"],
+    ["#send-comments span", "text", "sendComments"]
+  ];
+
+  function applyText() {
+    document.documentElement.lang = bridge.language();
+    SAYS.forEach(function (one) {
+      var node = $(one[0]);
+      if (!node) return;
+      var said = t(one[2]);
+      if (one[1] === "text") node.textContent = said;
+      else if (one[1] === "title") node.title = said;
+      else if (one[1] === "placeholder") node.placeholder = said;
+      else { node.title = said; node.setAttribute("aria-label", said); }
+    });
+    // The rest say different things in different states, and each has its own place that
+    // decides which: a redraw puts them all back in the language now in force.
+    stripOpen($("#strip").dataset.collapsed !== "true");
+    fullscreenButton();
+    renderOpen();
+    docOpen($("#app").dataset.docOpen === "true");
+    if (data) render();
+  }
+
+  $("#lang").onchange = function () {
+    bridge.setLanguage($("#lang").value);
+    applyText();
+    bridge.reportSize();
+  };
+
+  // Language and colour theme sit behind one button, so neither competes with the tabs.
+  function settingsOpen(on) {
+    $("#settings-panel").hidden = !on;
+    $("#settings").setAttribute("aria-expanded", on ? "true" : "false");
+    bridge.reportSize();
+  }
+
+  $("#settings").onclick = function (event) {
+    event.stopPropagation();
+    settingsOpen($("#settings-panel").hidden);
+  };
+  $("#settings-panel").onclick = function (event) { event.stopPropagation(); };
+  // Anywhere else in the view, and Escape, closes it.
+  document.addEventListener("click", function () {
+    if (!$("#settings-panel").hidden) settingsOpen(false);
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && !$("#settings-panel").hidden) settingsOpen(false);
+  });
+
+  // --- how tall a document may be ----------------------------------------------------
+  // Brief and Outline are as tall as this deck's slide and scroll inside that, so opening a
+  // tab never makes the view taller than the Slides tab. The reader can lift the cap, and
+  // then the frame grows to the whole document: a choice, not what a tab does on its own.
+
+  function docOpen(on) {
+    $("#app").dataset.docOpen = on ? "true" : "false";
+    [["#brief-open", "Brief"], ["#outline-open", "Outline"]].forEach(function (pair) {
+      var button = $(pair[0]);
+      button.setAttribute("aria-expanded", on ? "true" : "false");
+      button.title = t(on ? "fit" + pair[1] : "showWhole" + pair[1]);
+      button.setAttribute("aria-label", button.title);
+      button.firstChild.firstChild.setAttribute("href", on ? "#i-fold" : "#i-unfold");
+    });
+    bridge.reportSize();
+  }
+
+  ["#brief-open", "#outline-open"].forEach(function (selector) {
+    $(selector).onclick = function () {
+      docOpen($("#app").dataset.docOpen !== "true");
+    };
+  });
+
+  // The slide a check chip names, in the outline where the reader is: its row, marked.
+  function goToSlug(slug) {
+    var rows = $("#outline").querySelectorAll(".ol-slide");
+    for (var i = 0; i < rows.length; i++) {
+      var hit = rows[i].dataset.slug === slug;
+      rows[i].dataset.found = hit ? "true" : "false";
+      if (hit) $("#outline").scrollTop = rows[i].offsetTop - 10;
+    }
   }
 
   // --- render ------------------------------------------------------------------------
 
+  // Prose nodes as the paragraphs they are written as: a blank line starts a new one, and
+  // the lines of one paragraph join the way the brief's do.
+  function paragraphs(nodes) {
+    var out = [];
+    nodes.forEach(function (node) {
+      if (!node.text.replace(/\s/g, "")) { out.push(null); return; }
+      var last = out.length ? out[out.length - 1] : null;
+      if (last == null) { out.push(node.text); return; }
+      out[out.length - 1] = last
+        + (LATIN_END.test(last) && LATIN_START.test(node.text) ? " " : "")
+        + node.text;
+    });
+    return out.filter(function (text) { return text != null; });
+  }
+
   function renderBrief() {
-    $("#brief").textContent = data.brief != null ? data.brief : "No brief yet (specs/brief.md).";
+    var body = $("#brief");
+    body.textContent = "";
+    if (data.brief == null) {
+      body.appendChild(el("p", "hint", t("noBrief")));
+      $("#brief-count").textContent = "";
+      $("#toc").hidden = true;
+      return;
+    }
+    body.appendChild(markdown(data.brief));
+    var heads = body.querySelectorAll("h2,h3");
+    var list = $("#toc-list");
+    list.textContent = "";
+    Array.prototype.forEach.call(heads, function (head) {
+      var jump = el("button", head.tagName === "H3" ? "lv3" : null, head.textContent);
+      jump.onclick = function () { $("#brief-scroll").scrollTop = head.offsetTop - 8; };
+      list.appendChild(jump);
+    });
+    $("#toc").hidden = heads.length < 2;
+    $("#brief-count").textContent = t("lines", data.brief.split("\n").length);
   }
 
   function renderOutline() {
     var box = $("#outline");
     box.textContent = "";
-    if (data.outline_text == null) box.appendChild(el("div", "entry-prose", "No outline yet (specs/outline.md)."));
-    data.outline.forEach(function (e) {
-      if (e.type === "section") { box.appendChild(el("div", "entry-section", e.title)); return; }
-      if (e.type === "prose") { box.appendChild(el("div", "entry-prose", e.text)); return; }
-      var c = el("div", "entry-slide");
-      c.dataset.slug = e.slug;
-      c.appendChild(el("div", "slug", e.slug));
-      c.appendChild(el("div", "msg", e.message));
-      e.subItems.forEach(function (s) { c.appendChild(el("div", "sub", s.key + ": " + s.value)); });
-      c.onclick = function () {
-        if (!slideOf(e.slug)) return;
-        showTab("slides");
-        select(e.slug);
-      };
-      box.appendChild(c);
-    });
     showCheck(data.check);
+    if (data.outline_text == null) {
+      box.appendChild(el("p", "hint", t("noOutline")));
+      $("#outline-count").textContent = "";
+      $("#outline-edit").disabled = false;
+      $("#outline-ok").disabled = true;
+      return;
+    }
+    // Read from the file, not from the deck payload's own entries: those drop the blank
+    // lines, and without them the writing that opens an outline cannot be told from a
+    // paragraph wrapped over several lines. Same grammar either way — the regexes above are
+    // parse_outline_entries' — and test_the_outline_shows_the_slides_the_tool_reported holds
+    // the view's reading to the tool's.
+    var entries = parseDoc(data.outline_text).nodes;
+    var slides = entries.filter(function (e) { return e.type === "slide"; });
+    var sections = entries.filter(function (e) { return e.type === "section"; });
+    $("#outline-count").textContent = t("slides", slides.length)
+      + (sections.length ? " \u00b7 " + t("sections", sections.length) : "");
+
+    // The writing that opens an outline says how the deck was planned. Its first line is the
+    // deck's own title; the rest folds away, because spelled out in full it filled the band
+    // and left no slide on screen.
+    var lead = 0;
+    while (lead < entries.length && entries[lead].type === "prose") lead++;
+    var leadText = paragraphs(entries.slice(0, lead)).map(function (text) {
+      return text.replace(/^#\s+/, "");
+    });
+    if (leadText.length) {
+      var head = el("div", "ol-lead");
+      head.appendChild(inline(el("div", "ttl"), leadText[0]));
+      if (leadText.length > 1) {
+        var rest = el("div", "ol-lead-body");
+        rest.hidden = true;
+        leadText.slice(1).forEach(function (text) { rest.appendChild(inline(el("p", "ol-prose"), text)); });
+        var more = el("button", "ol-more", t("moreParagraphs", leadText.length - 1));
+        more.setAttribute("aria-expanded", "false");
+        more.onclick = function () {
+          var open = rest.hidden;
+          rest.hidden = !open;
+          more.setAttribute("aria-expanded", open ? "true" : "false");
+          bridge.reportSize();
+        };
+        head.appendChild(more);
+        head.appendChild(rest);
+      }
+      box.appendChild(head);
+    }
+
+    // Writing between the slides is kept, where the read view used to drop it; a run of it
+    // reads as the paragraphs it is written as, and a blank line is nothing to show.
+    var runs = {};
+    for (var at = lead; at < entries.length; at++) {
+      if (entries[at].type !== "prose") continue;
+      var until = at;
+      while (until < entries.length && entries[until].type === "prose") until++;
+      runs[at] = paragraphs(entries.slice(at, until));
+      for (var skip = at + 1; skip < until; skip++) runs[skip] = null;
+      at = until - 1;
+    }
+
+    var number = 0;
+    entries.forEach(function (entry, index) {
+      if (entry.type === "prose") {
+        (runs[index] || []).forEach(function (text) {
+          box.appendChild(inline(el("p", "ol-prose"), text));
+        });
+        return;
+      }
+      if (entry.type === "section") {
+        var count = 0;
+        for (var j = index + 1; j < entries.length && entries[j].type !== "section"; j++) {
+          if (entries[j].type === "slide") count++;
+        }
+        var bar = el("div", "ol-sec");
+        bar.appendChild(el("span", "ttl", entry.title));
+        bar.appendChild(el("span", "n", t("slides", count)));
+        bar.appendChild(el("span", "rule"));
+        box.appendChild(bar);
+        return;
+      }
+      number++;
+      box.appendChild(outlineRow(entry, number));
+    });
     $("#outline-edit").disabled = false;
     $("#outline-ok").disabled = !(data.check && data.check.ok);
+  }
+
+  function outlineRow(entry, number) {
+    var row = el("div", "ol-slide");
+    row.dataset.slug = entry.slug;
+    var slide = slideOf(entry.slug);
+    row.dataset.hasSlide = slide ? "true" : "false";
+    if (named[entry.slug]) {
+      var dot = el("span", "warn-dot");
+      dot.title = t("checkNames", named[entry.slug]);
+      row.appendChild(dot);
+    }
+    row.appendChild(el("div", "num", String(number)));
+    var right = el("div");
+    var head = el("div", "head");
+    head.appendChild(el("span", "slug", entry.slug));
+    head.appendChild(inline(el("span", "msg" + (slide && slide.built ? "" : " todo")), entry.message));
+    if (!slide || !slide.built) head.appendChild(el("span", "state", t("notComposed")));
+    right.appendChild(head);
+    // A slide's sub-items run to a few hundred characters each, and four slides of them were
+    // the whole panel. One opens at a time, where it was asked for.
+    if (entry.subItems.length) {
+      var chips = el("div", "chips"), shown = el("div");
+      entry.subItems.forEach(function (item) {
+        var chip = el("button", "chip");
+        chip.setAttribute("aria-pressed", "false");
+        chip.appendChild(el("span", "dot"));
+        chip.appendChild(document.createTextNode(item.key));
+        chip.onclick = function (event) {
+          event.stopPropagation();
+          var on = chip.getAttribute("aria-pressed") === "true";
+          // One at a time across the whole outline, not one per row: two of these is most of
+          // the panel, which is what spelling them all out did.
+          var outline = $("#outline");
+          Array.prototype.forEach.call(outline.querySelectorAll(".chip"), function (other) {
+            other.setAttribute("aria-pressed", "false");
+          });
+          Array.prototype.forEach.call(outline.querySelectorAll(".shown"), function (open) {
+            open.remove();
+          });
+          if (!on) {
+            chip.setAttribute("aria-pressed", "true");
+            var body = el("div", "shown");
+            body.appendChild(el("span", "k", item.key));
+            inline(body, item.value);
+            shown.appendChild(body);
+          }
+          bridge.reportSize();
+        };
+        chips.appendChild(chip);
+      });
+      right.appendChild(chips);
+      right.appendChild(shown);
+    }
+    row.appendChild(right);
+    row.onclick = function () {
+      if (!slideOf(entry.slug)) return;
+      showTab("slides");
+      // Going to the slide is not a request for the whole screen: the reader asked to see
+      // one slide, and taking the chat to full screen for it is a change they did not make.
+      select(entry.slug);
+    };
+    return row;
   }
 
   function slideOf(slug) {
@@ -450,8 +1449,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       else queueThumb(s.slug);
     });
     $("#strip-count").textContent = data.slides.length === 1 ? "1 slide"
-      : data.slides.length + " slides";
-    if (!data.slides.length) list.appendChild(el("div", "hint", "The outline has no slides yet."));
+      : t("slides", data.slides.length);
+    if (!data.slides.length) list.appendChild(el("div", "hint", t("noSlidesYet")));
     if (current && !slideOf(current)) current = null;
     frames = frames.filter(function (f) { return slideOf(f.slide); });
     if (current) select(current);
@@ -476,25 +1475,25 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   function canCall() {
     if (bridge.hostCapabilities.serverTools) return true;
-    status("This host does not pass tool calls from views, so the deck cannot be shown here.");
+    status(t("noToolCalls"));
     return false;
   }
 
   function load(quiet) {
-    if (!deckId) { status("This host did not pass the deck to the view."); return; }
+    if (!deckId) { status(t("noDeckPassed")); return; }
     if (loading || !canCall()) return;
     loading = true;
     $("#refresh").disabled = true;
-    if (!quiet) status("Loading the deck…");
+    if (!quiet) status(t("loadingDeck"));
     bridge.callTool("app_action", { action: "deck", deck_id: deckId }).then(function (r) {
-      if (!r || r.isError) { status("Could not load the deck: " + errorText(r)); return; }
+      if (!r || r.isError) { status(t("couldNotLoadDeck", errorText(r))); return; }
       data = r.structuredContent || payload(r);
       render();
       status("");
     }, function (e) {
-      status("The host refused the call: " + e.message);
+      status(t("hostRefusedCall", e.message));
     }).catch(function (e) {
-      status("Could not show the deck: " + e.message);
+      status(t("couldNotShowDeck", e.message));
     }).then(function () {
       loading = false;
       $("#refresh").disabled = false;
@@ -505,7 +1504,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   // --- open the file or folder (a server that offers it) -----------------------------
 
-  var OPEN_UNAVAILABLE = { file: "The deck has no built file yet.", folder: "Only a deck folder in the deck root opens from here." };
+  var OPEN_UNAVAILABLE = { file: "noBuiltFile", folder: "onlyDeckRoot" };
 
   function renderOpen() {
     var can = data && data.open;
@@ -513,7 +1512,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       var b = $("#open-" + target);
       b.hidden = !can;
       b.disabled = !(can && can[target]);
-      b.title = can && !can[target] ? OPEN_UNAVAILABLE[target] : "";
+      b.title = can && !can[target] ? t(OPEN_UNAVAILABLE[target]) : t(target === "file" ? "openFile" : "openFolder");
+      b.setAttribute("aria-label", t(target === "file" ? "openFile" : "openFolder"));
     });
   }
 
@@ -522,10 +1522,10 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     var b = $("#open-" + target);
     b.disabled = true;
     bridge.callTool("app_action", { action: "open", deck_id: deckId, target: target }).then(function (r) {
-      if (!r || r.isError) { status("Could not open it: " + errorText(r)); return; }
-      status("Opened " + ((r.structuredContent || {}).name || target) + ".");
+      if (!r || r.isError) { status(t("couldNotOpen", errorText(r))); return; }
+      status(t("opened", (r.structuredContent || {}).name || target));
     }, function (e) {
-      status("The host refused the call: " + e.message);
+      status(t("hostRefusedCall", e.message));
     }).then(renderOpen);
   }
 
@@ -540,7 +1540,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     var note = $("#image-note");
     note.hidden = !blanked;
     note.textContent = blanked
-      ? "This host does not show embedded images, so " + blanked + (blanked === 1 ? " image is" : " images are") + " left empty on this slide."
+      ? t("noEmbeddedImages", t("blankedImages", blanked))
       : "";
     return st;
   }
@@ -627,17 +1627,17 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   }
 
   function noPreview(s) {
-    if (!s.built) return stageMessage(["Not composed yet"]);
+    if (!s.built) return stageMessage([t("notComposed")]);
     var env = data.preview_environment;
     if (env && env.status === "unavailable") {
       return stageMessage([
-        "No preview yet: this machine cannot make slide previews.",
-        env.missing && env.missing.length ? "Missing: " + env.missing.join(", ") : "",
-        env.install ? "Install: " + env.install : "",
+        t("noPreviewHere"),
+        env.missing && env.missing.length ? t("missing", env.missing.join(", ")) : "",
+        env.install ? t("install", env.install) : "",
         env.note || ""
       ]);
     }
-    stageMessage(["No preview yet"]);
+    stageMessage([t("noPreview")]);
   }
 
   // One slide's preview into the cache the stage and the strip both read, with at most one call
@@ -652,13 +1652,13 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     if (pending[s.slug]) return pending[s.slug];
     var call = bridge.callTool("app_action", { action: "slide_preview", deck_id: deckId, slug: s.slug })
       .then(function (r) {
-        if (!r || r.isError) return "Could not load the preview: " + errorText(r);
+        if (!r || r.isError) return t("couldNotLoadPreview", errorText(r));
         var p = r.structuredContent || {};
-        if (!p.available) return "No preview yet";
+        if (!p.available) return t("noPreview");
         var shown;
         if (p.kind === "svg") {
           shown = slideDoc(p);
-          if (!shown) return "Could not draw this slide.";
+          if (!shown) return t("couldNotDraw");
           shown.kind = "svg";
         } else {
           shown = { kind: "image", src: "data:" + p.mimeType + ";base64," + p.data };
@@ -668,7 +1668,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
         refreshThumb(s.slug);
         return shown;
       }, function (e) {
-        return "The host refused the call: " + e.message;
+        return t("hostRefusedCall", e.message);
       }).then(function (out) {
         delete pending[s.slug];
         return out;
@@ -681,7 +1681,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     if (!s.preview) return noPreview(s);
     var cached = previews[s.slug];
     if (cached && cached.stamp === s.preview) return showCached(cached, s.slug);
-    stageMessage(["Loading the preview…"]);
+    stageMessage([t("loadingPreview")]);
     if (!canCall()) return;
     fetchPreview(s).then(function (out) {
       if (current !== s.slug) return;
@@ -768,11 +1768,11 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     strip.dataset.collapsed = open ? "false" : "true";
     var b = $("#strip-toggle");
     b.setAttribute("aria-expanded", open ? "true" : "false");
-    b.title = open ? "Hide the slide strip" : "Show the slide strip";
+    b.title = t(open ? "hideStrip" : "showStrip");
     // The word alone ("Show") is the button's whole accessible name, which says nothing about
     // what it shows; the title is not read where a button already has text.
-    b.setAttribute("aria-label", open ? "Hide the slides" : "Show the slides");
-    $("#strip-word").textContent = open ? "Hide" : "Show";
+    b.setAttribute("aria-label", t(open ? "hideSlides" : "showSlides"));
+    $("#strip-word").textContent = t(open ? "hide" : "show");
     $("#strip-chev").firstElementChild.setAttribute("href", open ? "#i-chev-down" : "#i-chev-up");
     document.documentElement.style.setProperty("--stage-max",
       open ? "calc(100vh - 260px)" : "calc(100vh - 150px)");
@@ -819,7 +1819,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     var full = bridge.hostContext.displayMode === "fullscreen";
     b.hidden = !bridge.canDisplay("fullscreen");
     $("#app").dataset.full = full ? "true" : "false";
-    b.title = full ? "Exit full screen" : "Full screen";
+    b.title = t(full ? "exitFullScreen" : "fullScreen");
     b.setAttribute("aria-label", b.title);
     $("#fullscreen-icon").firstElementChild.setAttribute("href", full ? "#i-shrink" : "#i-expand");
   }
@@ -878,7 +1878,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   stage.addEventListener("pointerdown", function (ev) {
     var s = current && slideOf(current);
     if (!s || !s.built || ev.button !== 0) return;
-    if (frames.length >= MAX_COMMENTS) { status("A request holds at most " + MAX_COMMENTS + " comments."); return; }
+    if (frames.length >= MAX_COMMENTS) { status(t("atMostComments", MAX_COMMENTS)); return; }
     drag = { from: toSlide(ev), box: el("div", "frame") };
     stage.appendChild(drag.box);
     placeFrame(drag.box, rectOf(drag.from, drag.from));
@@ -920,11 +1920,11 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       input.dataset.frame = f.name;
       input.value = f.text;
       input.maxLength = 2000;
-      input.setAttribute("aria-label", "Comment " + f.name);
+      input.setAttribute("aria-label", t("comment", f.name));
       input.oninput = function () { f.text = input.value; };
       label.appendChild(input);
       var remove = el("button", null, "×");
-      remove.setAttribute("aria-label", "Remove " + f.name);
+      remove.setAttribute("aria-label", t("removeComment", f.name));
       remove.onclick = function (e) {
         e.preventDefault();
         frames = frames.filter(function (x) { return x !== f; });
@@ -942,14 +1942,14 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   function say(text, done) {
     return bridge.sendMessage(text).then(function (r) {
-      if (r && r.isError) { status("The host did not accept the message."); return; }
+      if (r && r.isError) { status(t("hostRefusedMessage")); return; }
       status(done);
       return true;
-    }, function (e) { status("Could not send the message: " + e.message); });
+    }, function (e) { status(t("couldNotSendMessage", e.message)); });
   }
 
   $("#send-comments").onclick = function () {
-    if (!frames.length) { status("Draw a frame on a slide first."); return; }
+    if (!frames.length) { status(t("markFirst")); return; }
     if (!canCall()) return;
     var note = $("#note").value.trim();
     var review = {
@@ -958,21 +1958,319 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     };
     var button = $("#send-comments");
     button.disabled = true;
-    status("Saving the comments…");
+    status(t("savingComments"));
     bridge.callTool("app_action", { action: "submit_review", deck_id: deckId, review: review }).then(function (r) {
-      if (!r || r.isError) { status("Could not save the comments: " + errorText(r)); return; }
+      if (!r || r.isError) { status(t("couldNotSaveComments", errorText(r))); return; }
       var saved = r.structuredContent || {};
-      return say(saved.message, "Sent review " + saved.id + " to the agent.").then(function (ok) {
+      return say(saved.message, t("sentReview", saved.id)).then(function (ok) {
         if (!ok) return;
         frames = [];
         $("#note").value = "";
       });
     }, function (e) {
-      status("The host refused the call: " + e.message);
+      status(t("hostRefusedCall", e.message));
     }).then(drawComments);
   };
 
   // --- outline -----------------------------------------------------------------------
+
+  function change(fn) {
+    past.push(cloneDoc(doc));
+    if (past.length > 60) past.shift();
+    future = [];
+    fn(doc);
+    paintEditor();
+  }
+
+  // A field as tall as what is in it: a sub-item runs to a few hundred characters, and a
+  // one-line box of it is read through a slot.
+  function grow(field) {
+    field.style.height = "auto";
+    // A field in a panel that is not on screen measures 0, and the height would stick: every
+    // field came out 2 px tall and showed none of its text. Leave it to the next measure.
+    if (!field.scrollHeight) { field.style.removeProperty("height"); return; }
+    field.style.height = (field.scrollHeight + 2) + "px";
+  }
+
+  // A field is one line of the outline, whatever is typed or pasted into it. A line break
+  // would be written to the file as a second line, and the outline reads a line that is not a
+  // slide as writing between the slides: the slide ends there, and the `body` / `visual` /
+  // `evidence` under it belong to no slide. So Enter adds nothing (while an input method is
+  // composing, the key is the input method's) and a pasted break becomes a space.
+  function textField(cls, value, label, onInput) {
+    var field = el("textarea", "f " + cls);
+    field.rows = 1;
+    field.value = value;
+    field.spellcheck = false;
+    field.setAttribute("aria-label", label);
+    field.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && !ev.isComposing) ev.preventDefault();
+    });
+    field.addEventListener("input", function () {
+      var oneLine = field.value.replace(/^[\r\n]+|[\r\n]+$/g, "").replace(/\s*[\r\n]+\s*/g, " ");
+      if (oneLine !== field.value) {
+        var caret = Math.min(field.selectionStart, oneLine.length);
+        field.value = oneLine;
+        field.setSelectionRange(caret, caret);
+      }
+      grow(field);
+      onInput(field.value);
+    });
+    return field;
+  }
+
+  // An icon is cloned from the one in the markup, so no namespace is named here: the SVG
+  // namespace is a URL, and this view holds no URL of any kind.
+  function iconButton(icon, label, onClick) {
+    var button = el("button", "icon-only quiet");
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    var svg = $("#icon-template").cloneNode(true);
+    svg.removeAttribute("id");
+    svg.removeAttribute("hidden");   // the template is hidden; a copy of it is the icon
+    svg.firstChild.setAttribute("href", "#" + icon);
+    button.appendChild(svg);
+    button.onclick = onClick;
+    return button;
+  }
+
+  function moveSlide(from, id, step) {
+    var at = -1;
+    for (var i = 0; i < from.nodes.length; i++) if (from.nodes[i].id === id) at = i;
+    if (at < 0) return;
+    var to = at + step;
+    while (to >= 0 && to < from.nodes.length && from.nodes[to].type !== "slide") to += step;
+    if (to < 0 || to >= from.nodes.length) return;
+    from.nodes.splice(to, 0, from.nodes.splice(at, 1)[0]);
+  }
+
+  function freeSlug(from, base) {
+    var used = {};
+    from.nodes.forEach(function (node) { if (node.type === "slide") used[node.slug] = true; });
+    var stem = base.replace(/-\d+$/, ""), n = 2;
+    while (used[stem + "-" + n]) n++;
+    return stem + "-" + n;
+  }
+
+  function slideCard(node, number) {
+    var card = el("div", "card");
+    var top = el("div", "top");
+    top.appendChild(el("span", "num", String(number)));
+    var slug = el("input", "slugfield");
+    slug.value = node.slug;
+    slug.setAttribute("aria-label", "slug");
+    function markSlug() {
+      slug.dataset.bad = (!SLUG_OK.test(node.slug) || RESERVED[node.slug]) ? "true" : "false";
+    }
+    markSlug();
+    slug.addEventListener("input", function () {
+      past.push(cloneDoc(doc));
+      future = [];
+      node.slug = slug.value;
+      node.raw = undefined;
+      markSlug();
+      paintNotes();
+    });
+    top.appendChild(slug);
+    top.appendChild(el("span", "spacer"));
+    var tools = el("div", "tools");
+    tools.appendChild(iconButton("i-up", t("moveUp"), function () {
+      change(function (from) { moveSlide(from, node.id, -1); });
+    }));
+    tools.appendChild(iconButton("i-down", t("moveDown"), function () {
+      change(function (from) { moveSlide(from, node.id, 1); });
+    }));
+    tools.appendChild(iconButton("i-copy", t("duplicate"), function () {
+      change(function (from) {
+        var copy = cloneDoc({ nodes: [node] }).nodes[0];
+        copy.id = ++nodeId;
+        copy.raw = undefined;
+        copy.slug = freeSlug(from, node.slug);
+        copy.subItems.forEach(function (item) { item.raw = undefined; });
+        from.nodes.splice(from.nodes.indexOf(node) + 1, 0, copy);
+      });
+    }));
+    tools.appendChild(iconButton("i-trash", t("deleteSlide"), function () {
+      change(function (from) { from.nodes.splice(from.nodes.indexOf(node), 1); });
+    }));
+    top.appendChild(tools);
+    card.appendChild(top);
+
+    var message = textField("msg", node.message, t("fieldMessage"), function (value) {
+      node.message = value;
+      node.raw = undefined;
+      paintNotes();
+    });
+    card.appendChild(message);
+
+    node.subItems.forEach(function (item) {
+      var row = el("div", "subrow");
+      row.appendChild(el("span", "k", item.key));
+      row.appendChild(textField("sub-f", item.value, item.key, function (value) {
+        item.value = value;
+        item.raw = undefined;
+        paintNotes();
+      }));
+      card.appendChild(row);
+    });
+
+    var add = el("div", "addsub");
+    SUB_KEYS.forEach(function (key) {
+      if (node.subItems.some(function (item) { return item.key === key; })) return;
+      var button = el("button", null, "+ " + key);
+      if (asked[node.slug] && asked[node.slug][key]) {
+        button.dataset.asked = "true";
+        button.title = t("checkAsks");
+      }
+      button.onclick = function () {
+        change(function () { node.subItems.push({ key: key, value: "" }); });
+      };
+      add.appendChild(button);
+    });
+    if (add.childNodes.length) card.appendChild(add);
+    return card;
+  }
+
+  function paintNotes() {
+    var notes = [], seen = {}, slides = 0, sections = 0;
+    doc.nodes.forEach(function (node) {
+      if (node.type === "section") { sections++; return; }
+      if (node.type !== "slide") return;
+      slides++;
+      if (!SLUG_OK.test(node.slug)) notes.push(t("slugShape", node.slug));
+      else if (RESERVED[node.slug]) notes.push(t("slugReserved", node.slug));
+      if (seen[node.slug]) notes.push(t("slugTwice", node.slug));
+      else seen[node.slug] = true;
+      if (!node.message.replace(/\s/g, "")) notes.push(t("slideSaysNothing", node.slug));
+      node.subItems.forEach(function (item) {
+        if (!item.value.replace(/\s/g, "")) notes.push(t("subItemEmpty", node.slug, item.key));
+      });
+    });
+    doc.nodes.forEach(function (node) {
+      if (node.type !== "prose") return;
+      var like = SUB_LIKE.exec(node.text);
+      if (like) notes.push(t("readAsProse", like[1]));
+    });
+    $("#ed-count").textContent = t("slides", slides)
+      + (sections ? " \u00b7 " + t("sections", sections) : "");
+
+    // What this edit itself runs into, which is not what check_specs said about the file on
+    // disk: named apart, so two counts of different things do not read as one.
+    var box = $("#ed-notes");
+    box.textContent = "";
+    box.appendChild(el("span", notes.length ? "pill warn" : "pill ok",
+      notes.length ? t("editPicksUp", notes.length) : t("editClean")));
+    if (notes.length) {
+      var list = el("ul");
+      notes.forEach(function (text) {
+        var item = el("li");
+        item.appendChild(el("span", "mk", "\u00b7"));
+        item.appendChild(el("span", null, text));
+        list.appendChild(item);
+      });
+      box.appendChild(list);
+    } else {
+      box.appendChild(el("div", "hint", t("editLooksAt")));
+    }
+
+    var now = serializeDoc(doc), base = (data.outline_text || "").replace(/\r\n?/g, "\n");
+    var counts = lineCounts(base);
+    var added = 0, pre = $("#raw-pre");
+    pre.textContent = "";
+    now.split("\n").forEach(function (line) {
+      var mark = " ", cls = null;
+      if (counts[line]) counts[line]--;
+      else { mark = "+"; cls = "add"; added++; }
+      pre.appendChild(el("span", cls, mark + " " + line + "\n"));
+    });
+    var deleted = 0;
+    Object.keys(counts).forEach(function (line) { deleted += counts[line]; });
+    var dirty = $("#ed-dirty");
+    dirty.hidden = now === base;
+    dirty.textContent = t("unsent", added, deleted);
+    $("#ed-undo").disabled = !past.length;
+    $("#ed-redo").disabled = !future.length;
+    bridge.reportSize();
+  }
+
+  function lineCounts(text) {
+    var counts = Object.create(null);
+    text.split("\n").forEach(function (line) { counts[line] = (counts[line] || 0) + 1; });
+    return counts;
+  }
+
+  function paintEditor() {
+    var list = $("#ed-list");
+    list.textContent = "";
+    var lead = 0;
+    while (lead < doc.nodes.length && doc.nodes[lead].type === "prose") lead++;
+    var leadNodes = doc.nodes.slice(0, lead).filter(function (node) { return node.text.replace(/\s/g, ""); });
+    if (leadNodes.length) {
+      var head = el("div", "lead-card"), first = leadNodes[0];
+      head.appendChild(textField("ttl", first.text, t("fieldDeckTitle"), function (value) {
+        first.text = value;
+        paintNotes();
+      }));
+      if (leadNodes.length > 1) {
+        var rest = el("div", "lead-rest");
+        rest.hidden = true;
+        leadNodes.slice(1).forEach(function (node) {
+          var card = el("div", "prose-card");
+          card.appendChild(textField("", node.text, t("fieldPlan"), function (value) {
+            node.text = value;
+            paintNotes();
+          }));
+          rest.appendChild(card);
+        });
+        // Lines, not paragraphs as the read view counts them: a field holds the line it came
+        // from, so that a line nobody edited goes back as it was rather than rewrapped.
+        var more = el("button", "ol-more", t("moreLines", leadNodes.length - 1));
+        more.setAttribute("aria-expanded", "false");
+        more.onclick = function () {
+          var open = rest.hidden;
+          rest.hidden = !open;
+          more.setAttribute("aria-expanded", open ? "true" : "false");
+          // A field cannot be measured while it is folded away, so measure on opening.
+          Array.prototype.forEach.call(rest.querySelectorAll("textarea"), grow);
+          bridge.reportSize();
+        };
+        head.appendChild(more);
+        head.appendChild(rest);
+      }
+      list.appendChild(head);
+    }
+
+    var number = 0;
+    doc.nodes.forEach(function (node, index) {
+      if (index < lead) return;
+      if (node.type === "slide") {
+        number++;
+        list.appendChild(slideCard(node, number));
+        return;
+      }
+      if (node.type === "section") {
+        var row = el("div", "sec-card");
+        row.appendChild(textField("", node.title, t("fieldSection"), function (value) {
+          node.title = value;
+          node.raw = undefined;
+        }));
+        row.appendChild(iconButton("i-trash", t("deleteSection"), function () {
+          change(function (from) { from.nodes.splice(from.nodes.indexOf(node), 1); });
+        }));
+        list.appendChild(row);
+        return;
+      }
+      if (!node.text.replace(/\s/g, "")) return;   // a blank line has nothing to edit
+      var prose = el("div", "prose-card");
+      prose.appendChild(textField("", node.text, t("fieldProse"), function (value) {
+        node.text = value;
+        paintNotes();
+      }));
+      list.appendChild(prose);
+    });
+    Array.prototype.forEach.call(list.querySelectorAll("textarea"), grow);
+    paintNotes();
+  }
 
   function editing(on) {
     $("#outline-view").hidden = on;
@@ -983,29 +2281,60 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   $("#outline-edit").onclick = function () {
     if (!data) return;
     editBase = data.outline_text || "";
-    $("#outline-text").value = editBase;
+    doc = parseDoc(editBase);
+    past = [];
+    future = [];
+    // On screen first: a field cannot be measured in a panel that is not, and every one came
+    // out 2 px tall with its text clipped away.
     editing(true);
-    $("#outline-text").focus();
+    paintEditor();
   };
   $("#outline-cancel").onclick = function () { editing(false); renderOutline(); };
+  $("#ed-undo").onclick = function () {
+    if (!past.length) return;
+    future.push(cloneDoc(doc));
+    doc = past.pop();
+    paintEditor();
+  };
+  $("#ed-redo").onclick = function () {
+    if (!future.length) return;
+    past.push(cloneDoc(doc));
+    doc = future.pop();
+    paintEditor();
+  };
+  $("#ed-add-slide").onclick = function () {
+    change(function (from) {
+      from.nodes.push({ id: ++nodeId, type: "slide", slug: freeSlug(from, "slide"), message: "",
+                        subItems: [], indent: "  " });
+    });
+  };
+  $("#ed-add-section").onclick = function () {
+    change(function (from) {
+      from.nodes.push({ id: ++nodeId, type: "prose", text: "" });
+      from.nodes.push({ id: ++nodeId, type: "section", title: "" });
+    });
+  };
   $("#outline-send").onclick = function () {
-    var text = $("#outline-text").value;
-    // A textarea gives LF line ends; compare the loaded text the same way (a CRLF outline).
-    if (text === editBase.replace(/\r\n?/g, "\n")) { status("The outline is unchanged."); return; }
+    var text = serializeDoc(doc);
+    // The document keeps LF line ends; compare the loaded text the same way (a CRLF outline).
+    if (text === editBase.replace(/\r\n?/g, "\n")) { status(t("outlineUnchanged")); return; }
     if (!canCall()) return;
     var button = $("#outline-send");
     button.disabled = true;
     bridge.callTool("app_action", { action: "outline_edit", deck_id: deckId, base: editBase, text: text }).then(function (r) {
-      if (!r || r.isError) { status("Could not prepare the edit: " + errorText(r)); return; }
+      if (!r || r.isError) { status(t("couldNotPrepareEdit", errorText(r))); return; }
       var edit = r.structuredContent || {};
-      return say(edit.message, "Sent the outline edits to the agent (+" + edit.added + " −" + edit.deleted + " lines).").then(function (ok) {
+      return say(edit.message, t("sentEdits", edit.added, edit.deleted)).then(function (ok) {
         if (ok) { editing(false); renderOutline(); }
       });
     }, function (e) {
-      status("The host refused the call: " + e.message);
+      status(t("hostRefusedCall", e.message));
     }).then(function () { button.disabled = false; });
   };
-  $("#outline-ok").onclick = function () { say(CONFIRM, "Sent: " + CONFIRM); };
+  $("#outline-ok").onclick = function () {
+    var confirm = t("outlineConfirm");
+    say(confirm, t("sent", confirm));
+  };
 
   // --- start -------------------------------------------------------------------------
 
@@ -1066,10 +2395,18 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     if (typeof p.ok === "boolean") showCheck(p);
     if (!tab) showTab(p.tab === "slides" || p.tab === "brief" ? p.tab : "outline");
     if (deckId) start();
-    else bridge.ready.then(function () { if (!deckId) status("This host did not pass the deck to the view."); });
+    else bridge.ready.then(function () { if (!deckId) status(t("noDeckPassed")); });
   });
 
-  bridge.ready.then(fullscreenButton, function (e) { status("The host did not start this view: " + e.message); });
+  // The words go in before anything is on screen, and again once the host has said what it
+  // knows: "default" follows the reader's own language, and the host's locale arrives with
+  // the rest of the host context.
+  $("#lang").value = bridge.languageChoice();
+  applyText();
+  bridge.ready.then(applyText, function () {});
+  bridge.onHostContext(function () { if (bridge.languageChoice() === "default") applyText(); });
+
+  bridge.ready.then(fullscreenButton, function (e) { status(t("couldNotStart", e.message)); });
 })();
 </script>
 </body>

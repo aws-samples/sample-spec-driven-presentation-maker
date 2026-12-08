@@ -66,11 +66,17 @@ def _deck_json(declare_size: bool) -> dict:
     return out
 
 
-def _payloads(view_box: str, slugs: list[str], *, declare_size: bool = False) -> tuple[dict, dict]:
-    """``(deck payload, preview payload per slug)`` for a deck of ``slugs`` drawn at ``view_box``."""
-    outline = "# Deck\n" + "".join(f"- [{slug}] Slide {slug}\n" for slug in slugs)
+def _payloads(view_box: str, slugs: list[str], *, declare_size: bool = False,
+              outline: str | None = None, brief: str = "Brief line\n") -> tuple[dict, dict]:
+    """``(deck payload, preview payload per slug)`` for a deck of ``slugs`` drawn at ``view_box``.
+
+    ``outline`` and ``brief`` are the deck's own specs where a test needs particular writing
+    in them; by default each slide is one line and the brief is one.
+    """
+    if outline is None:
+        outline = "# Deck\n" + "".join(f"- [{slug}] Slide {slug}\n" for slug in slugs)
     fake = Fake(files={"deck.json": json.dumps(_deck_json(declare_size)),
-                       "specs/brief.md": "Brief line\n", "specs/outline.md": outline})
+                       "specs/brief.md": brief, "specs/outline.md": outline})
     fake.built = set(slugs)
     fake.images = {}
     source = {name.rsplit("_", 1)[0]: data for name, data in compose_files().items()}
