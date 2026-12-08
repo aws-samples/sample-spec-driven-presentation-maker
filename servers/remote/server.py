@@ -204,11 +204,14 @@ def _soffice_warm_up() -> None:
             return
         t0 = time.monotonic()
         with tempfile.TemporaryDirectory() as tmp:
-            env = os.environ.copy()
-            env["HOME"] = tmp
+            # The profile goes in -env:UserInstallation, not in HOME, for the same reason as
+            # every other soffice call here (sdpm.engine.preview.backend._make_cmd): an empty
+            # HOME hides the user's fonts. It also lets the warm-up prime the font cache that
+            # the real exports will read, instead of one it throws away.
             r = subprocess.run(
-                ["soffice", "--headless", "--convert-to", "pdf", "--outdir", tmp, str(sample)],
-                capture_output=True, timeout=180, env=env, check=False,
+                ["soffice", "--headless", f"-env:UserInstallation={Path(tmp).resolve().as_uri()}",
+                 "--convert-to", "pdf", "--outdir", tmp, str(sample)],
+                capture_output=True, timeout=180, check=False,
             )
         logger.info("soffice warm-up took %.1fs rc=%s", time.monotonic() - t0, r.returncode)
         done = r.returncode == 0

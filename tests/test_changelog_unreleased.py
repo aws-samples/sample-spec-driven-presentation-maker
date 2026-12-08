@@ -4,7 +4,8 @@
 
 Three published surfaces change at once — two payload keys, a tool's return shape and a
 guide's name — and a caller only finds out from the CHANGELOG. So the entry is checked
-rather than trusted: each removal has to appear beside its replacement in `## [Unreleased]`.
+rather than trusted: each removal has to appear beside its replacement in `## [0.20.0]`, the
+release that made them.
 """
 
 import re
@@ -17,10 +18,10 @@ CHANGELOG = Path(__file__).resolve().parents[1] / "CHANGELOG.md"
 
 @pytest.fixture(scope="module")
 def unreleased() -> str:
-    """The `## [Unreleased]` section, up to the next `## ` heading."""
+    """The `## [0.20.0]` section (the release these removals shipped in), up to the next `## ` heading."""
     text = CHANGELOG.read_text(encoding="utf-8")
-    start = text.index("## [Unreleased]")
-    rest = text[start + len("## [Unreleased]"):]
+    start = text.index("## [0.20.0]")
+    rest = text[start + len("## [0.20.0]"):]
     end = rest.find("\n## ")
     return rest if end == -1 else rest[:end]
 
