@@ -5,12 +5,8 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from sdpm.engine.preview.shapes import SVG_NS, iter_shapes
 from sdpm.utils import xml_safe
-
-# Placeholder classes to exclude from measurement
-_EXCLUDE_CLASSES = {"DateTime", "Footer", "PageNumber", "Header"}
-
-SVG_NS = "http://www.w3.org/2000/svg"
 
 
 @dataclass
@@ -69,16 +65,8 @@ def measure_from_svg(
 
         bboxes: list[ElementBBox] = []
 
-        for shape_g in page_g:
-            if shape_g.tag != f"{{{SVG_NS}}}g":
-                continue
-
-            cls = shape_g.get("class", "")
-
-            # Skip placeholders
-            if cls in _EXCLUDE_CLASSES:
-                continue
-
+        # One row per shape that holds text; a group's members are shapes of their own.
+        for shape_g in iter_shapes(page_g):
             # Must have text content
             text_el = shape_g.find(f".//{{{SVG_NS}}}text[@class='SVGTextShape']")
             if text_el is None:
