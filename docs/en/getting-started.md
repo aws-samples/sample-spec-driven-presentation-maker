@@ -189,6 +189,12 @@ result then carries `preview: {"status": "unavailable", "install": "…"}` with 
 command for your OS, and the agent tells you. If the icon catalogs are missing for any
 reason, the server downloads them in the background on its first start.
 
+A preview is laid out with the fonts this machine has. When the deck names a font that is
+not found here, the build and the text measurement say which, because text set in a
+substitute wraps and overflows differently than it will in PowerPoint. The check asks
+fontconfig (`fc-match`) and says so when it could not run. `SDPM_FONT_CHECK=none` turns it
+off.
+
 ## Your browser (Web UI)
 
 `sdpm webui` starts the Web UI in Local mode and opens it. Local mode is a Next.js app on
