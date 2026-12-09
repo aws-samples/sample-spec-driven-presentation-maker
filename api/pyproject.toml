@@ -12,6 +12,9 @@ dependencies = [
     "sdpm-skill",
     "aws-lambda-powertools[all]>=2.0.0",
     "boto3>=1.34.0",
+    # CloudFront signed URLs are signed in process (index._cf_signed_url). It was already
+    # in the bundle through aws-lambda-powertools[all]; named here because api/ imports it.
+    "cryptography>=42",
 ]
 
 # An application, not a library: uv installs its dependencies, never builds it.

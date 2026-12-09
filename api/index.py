@@ -14,10 +14,12 @@ Single Lambda with Powertools APIGatewayHttpResolver.
 Ported from spec-driven-presentation-maker-web deck-api, upload-api.
 """
 
+import functools
 import io
 import json
 import os
 import re
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -108,6 +110,26 @@ def _get_cf_private_key() -> str:
             Name=CF_PRIVATE_KEY_PARAM, WithDecryption=True,
         )["Parameter"]["Value"]
     return _cf_private_key
+
+
+@functools.lru_cache(maxsize=2)
+def _cf_signing_key(pem: str) -> Any:
+    """The CloudFront private key, parsed once per key text (a deck list signs hundreds of URLs)."""
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+
+    return load_pem_private_key(pem.encode(), password=None)
+
+
+def _cf_expiry(expires_in: int, now: Optional[float] = None) -> int:
+    """The epoch second a URL signed now stops working: the end of the next whole
+    ``expires_in`` window, so it is valid for between one and two windows.
+
+    Every URL signed within one window carries the same expiry, hence the same policy and
+    signature: the same key gets the same URL, and a browser that reloads the deck list
+    finds its thumbnails in its cache. With ``now + expires_in`` each call made a new URL.
+    """
+    moment = time.time() if now is None else now
+    return (int(moment) // expires_in + 2) * expires_in
 
 
 def preview_url(s3_key: str) -> Optional[str]:
@@ -225,6 +247,19 @@ def _set_kb_visibility(deck_id: str, visibility: str) -> None:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _query_all(**query: Any) -> List[Dict[str, Any]]:
+    """Every item of a table query. One ``query`` call stops after reading 1 MB, so a user
+    with more decks than that got a list with the rest left out, and nothing said so."""
+    items: List[Dict[str, Any]] = []
+    while True:
+        resp = table.query(**query)
+        items.extend(resp.get("Items", []))
+        last = resp.get("LastEvaluatedKey")
+        if not last:
+            return items
+        query["ExclusiveStartKey"] = last
 
 
 def _list_keys(prefix: str) -> List[str]:
@@ -1116,18 +1151,17 @@ def list_decks() -> Dict[str, Any]:
     """List all decks for the authenticated user."""
     user_id = get_user_id(app.current_event)
 
-    resp = table.query(
+    items = _query_all(
         KeyConditionExpression=Key("PK").eq(deck_pk(user_id)) & Key("SK").begins_with(DECK_SK_PREFIX),
         FilterExpression="attribute_not_exists(deletedAt)",
     )
-    items = resp.get("Items", [])
     extras = _get_deck_extras(items)
 
-    fav_resp = table.query(
+    favorites = _query_all(
         KeyConditionExpression=Key("PK").eq(deck_pk(user_id)) & Key("SK").begins_with(FAV_SK_PREFIX),
         ProjectionExpression="SK",
     )
-    favorite_ids = [extract_fav_id(item["SK"]) for item in fav_resp.get("Items", [])]
+    favorite_ids = [extract_fav_id(item["SK"]) for item in favorites]
 
     decks = [_deck_summary(item, extras, owner=True) for item in items]
     decks.sort(key=lambda d: d["updatedAt"], reverse=True)
@@ -1138,12 +1172,12 @@ def list_decks() -> Dict[str, Any]:
 def list_favorites() -> Dict[str, Any]:
     """List user's favorite decks."""
     user_id = get_user_id(app.current_event)
-    fav_resp = table.query(
+    favorites = _query_all(
         KeyConditionExpression=Key("PK").eq(deck_pk(user_id)) & Key("SK").begins_with(FAV_SK_PREFIX),
     )
     # Resolve each favorite
     decks = []
-    for fav in fav_resp.get("Items", []):
+    for fav in favorites:
         deck_id = extract_fav_id(fav["SK"])
         resp = table.get_item(Key={"PK": deck_pk(user_id), "SK": deck_sk(deck_id)})
         item = resp.get("Item")
@@ -1161,13 +1195,12 @@ def list_public() -> Dict[str, Any]:
     """List public decks via PublicDecks GSI."""
     get_user_id(app.current_event)
 
-    resp = table.query(
+    items = _query_all(
         IndexName=GSI_PUBLIC_DECKS,
         KeyConditionExpression=Key("GSI1PK").eq(public_gsi1pk()),
         ScanIndexForward=False,
         FilterExpression="attribute_not_exists(deletedAt)",
     )
-    items = resp.get("Items", [])
     extras = _get_deck_extras(items)
     decks = [_deck_summary(item, extras) for item in items]
     return {"decks": decks}
@@ -1892,12 +1925,12 @@ def get_chat(session_id: str) -> Dict[str, Any]:
     # Verify session_id belongs to a deck owned by this user
     from boto3.dynamodb.conditions import Key, Attr
 
-    resp = table.query(
+    linked = _query_all(
         KeyConditionExpression=Key("PK").eq(deck_pk(user_id)) & Key("SK").begins_with(DECK_SK_PREFIX),
         FilterExpression=Attr("chatSessionId").eq(session_id) | Attr("createdInMcpSession").eq(session_id),
         ProjectionExpression="chatSessionId, createdInMcpSession, createdBy",
     )
-    if not any(_chat_session_id(item) == session_id for item in resp.get("Items", [])):
+    if not any(_chat_session_id(item) == session_id for item in linked):
         return {"messages": []}
     memory_id = os.environ.get("MEMORY_ID", "")
     if not memory_id:
@@ -1987,9 +2020,13 @@ def _parse_memory_payload(payload_item: Dict) -> Dict | None:
 def _cf_signed_url(s3_key: str, expires_in: int = 900, query: Optional[Dict[str, str]] = None) -> Optional[str]:
     """Generate a CloudFront signed URL for an S3 key.
 
+    Signed in this process with the key parsed once (``_cf_signing_key``). It used to write
+    the key to a temp file and start ``openssl`` for every URL, about 26 ms each, which made
+    a list of 499 decks take 13 s.
+
     Args:
         s3_key: S3 object key (e.g. previews/deck_id/slide_01.webp).
-        expires_in: URL validity in seconds (default 15 min).
+        expires_in: URL validity in seconds, at least (default 15 min; see ``_cf_expiry``).
         query: Query parameters for the origin (e.g. response-content-disposition).
             Percent-encoded once and part of the signed policy's Resource, so they
             cannot be changed or dropped without breaking the signature.
@@ -2000,13 +2037,12 @@ def _cf_signed_url(s3_key: str, expires_in: int = 900, query: Optional[Dict[str,
     if not CF_DOMAIN or not CF_KEY_PAIR_ID or not CF_PRIVATE_KEY_PARAM:
         return None
 
-    import datetime
     import base64
-    import subprocess
-    import tempfile
 
-    private_key_pem = _get_cf_private_key()
-    expires = int((datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=expires_in)).timestamp())
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+
+    expires = _cf_expiry(expires_in)
     url = f"https://{CF_DOMAIN}/{s3_key}"
     if query:
         url = f"{url}?{urlencode(query, quote_via=quote, safe='')}"
@@ -2018,16 +2054,10 @@ def _cf_signed_url(s3_key: str, expires_in: int = 900, query: Optional[Dict[str,
         }],
     }, separators=(",", ":"))
 
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".pem", delete=False) as kf:
-        kf.write(private_key_pem)
-        key_path = kf.name
-    try:
-        sig_raw = subprocess.check_output(  # nosec B603 B607 — fixed args, key_path is tempfile
-            ["/usr/bin/openssl", "dgst", "-sha1", "-sign", key_path],
-            input=policy.encode(), stderr=subprocess.DEVNULL,
-        )
-    finally:
-        os.unlink(key_path)
+    # RSA-SHA1 with PKCS#1 v1.5 is the signature CloudFront defines for signed URLs.
+    sig_raw = _cf_signing_key(_get_cf_private_key()).sign(
+        policy.encode(), padding.PKCS1v15(), hashes.SHA1(),  # nosec B303
+    )
 
     def _b64(data: bytes) -> str:
         return base64.b64encode(data).decode().replace("+", "-").replace("=", "_").replace("/", "~")
