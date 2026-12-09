@@ -23,6 +23,23 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   so headings equal in position and size still sit at different heights; and nothing adds the
   space between Japanese and Latin, which the LibreOffice preview adds and PowerPoint does
   not. Local mode and the AWS stack (SdpmRuntime).
+- **A build and a text measurement say which of the deck's fonts this machine does not have**
+  (#721, part 2). A preview is laid out with the fonts LibreOffice finds, and fontconfig
+  answers a request for a font that is not installed with another one and no error:
+  `fc-match "Ember Modern Text"` prints Amazon Ember and exits 0. The substitute has other
+  advance widths and line heights, so wrap positions and the overflow and collision findings
+  were taken against metrics the deck does not have where the font is installed, and nothing
+  in the render showed it. `generate_pptx` now adds one warning naming the fonts that came
+  back as another family, and the `measure_slides` report ends with a "⚠ Fonts not found on
+  this machine" line naming them, since its sizes were then measured in substitutes. The
+  fonts asked about are the ones the slides' runs name, plus the theme's and the layouts'
+  where a run leaves its font to them. The check runs fontconfig's `fc-match`; on a machine
+  without it the build says the fonts were not checked instead of passing in silence (the
+  measure report does not repeat that on every edit). It does not say which font is used
+  instead: fontconfig's answer for a bare name need not be it (for Meiryo UI on one machine
+  it was Cantarell, which has no Japanese glyphs).
+  `SDPM_FONT_CHECK=none` turns the check off. HTML decks are not checked. Local mode and the
+  AWS stack (SdpmRuntime; its image installs Noto Sans and Noto Sans CJK JP only).
 - **The deck viewer and the style gallery paint in the host's theme, and offer the reader
   Default / Dark / Light.** Both views read the palette the host sends
   (`hostContext.styles.variables`, the spec's style-variable keys) and the theme beside it,

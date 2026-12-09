@@ -100,6 +100,13 @@ def _no_browser(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_font_check(monkeypatch):
+    """No test asks fontconfig which fonts this machine has unless it removes the switch
+    itself: a build's warnings would otherwise depend on the fonts of the host."""
+    monkeypatch.setenv("SDPM_FONT_CHECK", "none")
+
+
+@pytest.fixture(autouse=True)
 def _no_soffice_warm_up(monkeypatch):
     """No test starts the remote server's LibreOffice warm-up unless it removes the switch itself."""
     monkeypatch.setenv("SDPM_SKIP_SOFFICE_WARMUP", "1")

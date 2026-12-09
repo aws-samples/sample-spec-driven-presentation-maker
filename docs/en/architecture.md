@@ -290,7 +290,9 @@ The `run_python(measure_slides=[...])` parameter triggers LibreOffice SVG export
 enabling overflow detection during the Build loop without visual review. Measurement (overflow,
 layout bias, invalid layouts) covers only those slugs. The result is the same on both servers:
 `measure` (the text report, with a "⚠ Layout issues" section when the judge finds collisions,
-overflow or low contrast; `{"error": …}` JSON when nothing could be measured),
+overflow or low contrast, and a "⚠ Fonts not found" line when the machine lacks a font the
+deck names, since the sizes were then measured in a substitute; `{"error": …}` JSON when
+nothing could be measured),
 `warnings.layoutBias` and `warnings.build` (the measured pages' build warnings) and
 `errors.<slug>.invalidLayout`.
 
