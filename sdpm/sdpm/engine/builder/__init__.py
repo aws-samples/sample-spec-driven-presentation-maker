@@ -396,13 +396,7 @@ class PPTXBuilder(
                     back_cursor += 1
 
         if "notes" in slide_def and self.write_notes:
-            notes_frame = slide.notes_slide.notes_text_frame
-            if notes_frame is not None:
-                notes_frame.clear()
-                p = notes_frame.paragraphs[0]
-                self._apply_styled_text(p, slide_def["notes"])
-            # Else: notesMaster lacks a body placeholder (degenerate source PPTX);
-            # silently skip notes rather than crash the build.
+            self._write_notes(slide, slide_def["notes"], slide_def.get("id"))
 
         # Remove empty placeholders
         if not self.keep_empty_placeholders:
@@ -421,6 +415,22 @@ class PPTXBuilder(
             slide._element.set("show", "0")
 
         return slide
+
+    def _write_notes(self, slide, notes: str, slug: str | None = None) -> None:
+        """Write a slide's speaker notes, into a body placeholder added for them when the
+        template's notes master gives the notes slide none (``_notes_body``)."""
+        try:
+            frame = _notes_body(slide.notes_slide).text_frame
+        except Exception as exc:  # a build never fails over notes, and never drops them unsaid
+            where = f"slide {self.prs.slides.index(slide) + 1}" + (f" ({slug})" if slug else "")
+            print(f"Warning: speaker notes of {where} not written: its notes slide has no "
+                  f"body placeholder and one could not be added ({exc})", file=sys.stderr)
+            return
+        frame.clear()
+        # The notes page has its own ground and its own text colour, from the notes master.
+        # The deck's text colour is for its slides: on a dark deck it is white, and notes
+        # written in it print white on the white notes page.
+        self._apply_styled_text(frame.paragraphs[0], notes, no_default_color=True)
 
     def save(self, output_path: Path, title: str | None = None, language: str | None = None):
         _declare_notes_master(self.prs)
@@ -478,6 +488,43 @@ def validate_icons_in_json(data: dict) -> list:
         check_elements(slide.get("elements", []))
 
     return list(set(missing))
+
+
+def _notes_body(notes_slide):
+    """The notes slide's body placeholder, added when the notes master gave it none.
+
+    A notes slide gets its placeholders from the notes master when it is created, and a
+    master may hold none: PowerPoint writes the body placeholder onto the notes slide
+    itself when notes are typed, so a deck can carry a whole script over an empty notes
+    master, and a template taken from that deck has the master and not the slides.
+    python-pptx then has no frame to write into (``notes_text_frame`` is None). This adds
+    the placeholder PowerPoint would have: ``<p:ph type="body" idx="1"/>``, placed in the
+    lower part of the notes page since no master says where it goes.
+    """
+    from pptx.enum.shapes import PP_PLACEHOLDER
+    from pptx.oxml.simpletypes import ST_Direction, ST_PlaceholderSize
+
+    body = notes_slide.notes_placeholder
+    if body is not None:
+        return body
+    shapes = notes_slide.shapes
+    taken = {ph.placeholder_format.idx for ph in notes_slide.placeholders}
+    idx = 1 if 1 not in taken else max(taken) + 1
+    shape_id = shapes._next_shape_id
+    shapes._spTree.add_placeholder(
+        shape_id, shapes._next_ph_name(PP_PLACEHOLDER.BODY, shape_id, ST_Direction.HORZ),
+        PP_PLACEHOLDER.BODY, ST_Direction.HORZ, ST_PlaceholderSize.FULL, idx,
+    )
+    body = notes_slide.notes_placeholder
+    size = notes_slide.part.package.presentation_part.presentation._element.find(
+        "{http://schemas.openxmlformats.org/presentationml/2006/main}notesSz")
+    if size is not None:
+        # Where the notes master of the bundled blank-dark puts it: the lower 39% of the
+        # page, with a tenth of the width on either side.
+        width, height = int(size.get("cx")), int(size.get("cy"))
+        body.left, body.top = round(width * 0.1), round(height * 0.48125)
+        body.width, body.height = round(width * 0.8), round(height * 0.39375)
+    return body
 
 
 def _declare_notes_master(prs) -> None:

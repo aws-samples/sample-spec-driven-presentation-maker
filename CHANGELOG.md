@@ -233,6 +233,26 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `chart` `series` entry that is not an object now produces a diagnostic
   (`freeform-invalid-cmd` / `chart-series-not-object`) instead of raising
   `AttributeError`.
+- **Speaker notes are written whatever the template's notes master holds, and a placeholder's
+  `fontSize` is applied** (#719). Two places where a deck asked for something and the build
+  dropped it without a word.
+  A notes slide gets its placeholders from the notes master. PowerPoint writes the body
+  placeholder onto the notes slide itself, so a deck can carry a whole script over a notes
+  master with none, and a template taken from that deck has the master and not the slides.
+  The builder then found no frame to write into and skipped the notes, leaving one empty notes
+  slide per slide. One real deck (36 slides, 33 with notes) built with 33 notes slides and no
+  character in them; it now builds with all 33, and the import reads the same text back from
+  each. The notes slide gets the `body` placeholder PowerPoint would have written, placed on
+  the notes page. If one cannot be added, the build goes on and names the slide on stderr.
+  `placeholders["0"] = {"text": …, "fontSize": 28}` built at the layout's size: `fontSize` was
+  never read, though the guide gives "Long title → reduce `fontSize`" as the first use of the
+  object form. It is now the size of every run that names none inline. `fontColor` was written
+  over every run, so `{{#FF9900:AWS}}` inside a placeholder that set `fontColor` lost its
+  colour; an inline colour now keeps its own.
+  Notes are also no longer written in the deck's text colour. On a dark deck that is white,
+  and the notes page is white: rendered, the notes body of such a deck had no visible text.
+  They take the notes master's colour, and a colour the notes name inline is kept.
+  Local mode and the AWS stack (SdpmRuntime).
 - **A view returns to the size of its content after full screen.** The deck viewer and the
   style gallery reported `documentElement.scrollHeight`, which is the larger of the content
   and the frame the host gives it. Once the host had grown that frame for full screen the
