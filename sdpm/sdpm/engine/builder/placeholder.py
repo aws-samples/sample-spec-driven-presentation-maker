@@ -19,18 +19,22 @@ class PlaceholderMixin:
         from pptx.enum.text import PP_ALIGN
         tf = placeholder.text_frame
         p = tf.paragraphs[0]
+        # fontColor and fontSize are what a run gets when the text says nothing itself:
+        # an inline {{#RRGGBB:…}} or {{NNpt:…}} keeps its own. fontColor used to be
+        # written over every run afterwards, and fontSize was not read at all, so a
+        # title asked to be smaller was built at the layout's size.
+        fc = style.get("fontColor")
         self._apply_styled_text(p, text,
-                                no_default_color=not style.get("fontColor"),
+                                default_color=RGBColor.from_string(fc.lstrip('#')) if fc else None,
+                                default_font_size=style.get("fontSize"),
+                                no_default_color=not fc,
                                 no_default_font=True)
-        # Apply bold/italic/fontColor on all runs
+        # Apply bold/italic on all runs
         for run in p.runs:
             if style.get("bold"):
                 run.font.bold = True
             if style.get("italic"):
                 run.font.italic = True
-            fc = style.get("fontColor")
-            if fc:
-                run.font.color.rgb = RGBColor.from_string(fc.lstrip('#'))
         # Alignment
         align = style.get("align")
         if align:
