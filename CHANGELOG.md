@@ -159,6 +159,18 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   the importer kept verbatim, raised `TypeError` after the PPTX had already been written. The
   check now skips a shape with no position of its own, as it already did for placeholders.
   Local mode and the AWS stack (SdpmRuntime).
+- **`measure_slides` reads every text inside a group, and judges it against what is behind
+  it** (#808). LibreOffice writes a group as one node around its members, and the measurement
+  and the layout judgments both took that node for one shape: a group got one row, the first
+  box in it with the first text in it, and its other texts none. So overflow and collisions
+  inside a group went unreported, a label beside a bar in its group was said to overflow the
+  bar, and text near a group was read against the group's last fill colour. Each member is
+  now measured and judged as the shape it is, nested groups included, so a grouped figure
+  gets the rows and findings of the same shapes ungrouped. Contrast is also now against the
+  topmost fill painted under the text, grouped or not: a card on a panel is read against the
+  card, where both cover the text and the panel used to win; text covered by a later fill is
+  not judged. A deck with groups gets more rows, and findings it was missing. Local mode and
+  the AWS stack (SdpmRuntime).
 - **A bar chart's gradient point XML sits where the schema puts it** (#700). A series'
   `_pointXml` was appended to `c:ser` last, so a bar chart wrote `c:dPt` after `c:cat` and
   `c:val`, while `CT_BarSer` orders it before them. PowerPoint tolerates the order; strict

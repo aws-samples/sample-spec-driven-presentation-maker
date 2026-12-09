@@ -19,11 +19,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from sdpm.engine.preview.shapes import SVG_NS, iter_shapes
 from sdpm.utils import xml_safe
 
-SVG_NS = "http://www.w3.org/2000/svg"
-
-_EXCLUDE_CLASSES = {"DateTime", "Footer", "PageNumber", "Header"}
 _NUM_RE = re.compile(r"[-+]?\d*\.?\d+")
 
 # Text bbox coefficients (fraction of font-size above/below the baseline).
@@ -64,6 +62,7 @@ class _Text:
     preview: str
     shape_extent: tuple | None  # host shape's fill extent, if any
     font_size: float
+    fills_below: int = 0  # how many of the page's fills were painted before this text
 
 
 def _path_extent(d: str) -> tuple | None:
@@ -171,12 +170,9 @@ def _collect(page_g, slide_bg):
     texts: list[_Text] = []
     fills: list[tuple] = []  # (extent, rgb_or_None); None rgb = gradient/unknown
 
-    for shape_g in page_g:
-        if shape_g.tag != f"{{{SVG_NS}}}g":
-            continue
-        if shape_g.get("class", "") in _EXCLUDE_CLASSES:
-            continue
-
+    # A group's members are shapes of their own: each has its own fill to overflow, its own
+    # text to collide, and its own colour behind what is written on it.
+    for shape_g in iter_shapes(page_g):
         shape_extent = None
         fill_rgb = None
         fill_known = True
@@ -231,6 +227,7 @@ def _collect(page_g, slide_bg):
                 preview="".join(text_el.itertext()).strip()[:25],
                 shape_extent=shape_extent,
                 font_size=max(ln[3] for ln in lines),
+                fills_below=len(fills),
             )
         )
     return texts, fills
@@ -297,19 +294,21 @@ def _judge_contrast(
         tb_area = _area(tb)
         if tb_area <= 0:
             continue
-        best_cov, best_rgb = 0.0, None
-        for fext, frgb in fills:
-            cov = _overlap(tb, fext) / tb_area
-            if cov > best_cov:
-                best_cov, best_rgb = cov, frgb
-        if best_cov > _BG_MIN_COVERAGE:
-            if best_rgb is None:
-                continue  # gradient/image underlay — contrast unknowable
-            bg = best_rgb
-        else:
-            bg = slide_bg
-        if bg is None:
+        # What a text sits on is the last fill painted under it. Fills are in drawing order,
+        # so of those painted before the text the topmost one that covers it is its ground: a
+        # card on a panel is read against the card, not against the panel that also lies
+        # under it.
+        def covers(fill: tuple) -> bool:
+            return _overlap(tb, fill[0]) / tb_area > _BG_MIN_COVERAGE
+
+        # A fill painted after the text lies over it. The text is then covered, not badly
+        # coloured, and what shows through is not something this check can know.
+        if any(covers(fill) for fill in fills[t.fills_below :]):
             continue
+        bg = next((frgb for fext, frgb in reversed(fills[: t.fills_below]) if covers((fext, frgb))),
+                  slide_bg)
+        if bg is None:
+            continue  # gradient/image underlay, or no known slide colour: contrast unknowable
         cr = contrast_ratio(t.rgb, bg)
         if cr < _CONTRAST_MIN_RATIO:
             issues.append(
