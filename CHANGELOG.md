@@ -13,6 +13,14 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Fixed
+
+- **The build summary names a slide by its placeholder title** (#800). A slide whose title is
+  set through `placeholders`, the way the bundled guides build slides, printed as
+  `page01 - (no title)` in the `generate_pptx` summary while the built .pptx carried the text.
+  The summary now falls back to the first non-empty placeholder, the fallback the speaker-notes
+  heading already used. Local mode and the AWS stack (SdpmRuntime).
+
 ## [0.21.1] - 2026-12-09
 
 ### Fixed

@@ -14,7 +14,8 @@ from collections.abc import Iterable
 
 
 def extract_slide_title(data: dict) -> str:
-    """Return the slide title from ``title`` (plain string or dict-with-text).
+    """Return the slide title from ``title`` (plain string or dict-with-text), else the
+    first non-empty placeholder text.
 
     Args:
         data: A slide JSON dict.
@@ -27,6 +28,11 @@ def extract_slide_title(data: dict) -> str:
         return t
     if isinstance(t, dict):
         return t.get("text", "") or ""
+    placeholders = data.get("placeholders")
+    if isinstance(placeholders, dict):
+        for value in placeholders.values():
+            if isinstance(value, str) and value.strip():
+                return value
     return ""
 
 
