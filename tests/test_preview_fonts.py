@@ -294,13 +294,13 @@ class TestBuild:
         result = sdpm.api.generate(_deck(tmp_path, self.FONTS), output_path=tmp_path / "out.pptx")
         assert _font_lines(result["warnings"]) == []
 
-    def test_with_checks_the_result_carries_the_check_and_no_lines(self, tmp_path, font_check):
+    def test_with_checks_the_result_names_the_fonts_and_asks_nothing(self, tmp_path, font_check):
+        # The caller asks the machine when it has a report to put the answer in.
         result = sdpm.api.generate(_deck(tmp_path, self.FONTS), output_path=tmp_path / "out.pptx",
                                    include_checks=True)
         assert _font_lines(result["warnings"]) == []
-        check = result["checks"]["fonts"]
-        assert check["status"] == "missing"
-        assert [entry["font"] for entry in check["missing"]] == ["Calibri", "Ember Modern Text"]
+        assert result["checks"]["fonts"] == ["Calibri", "Ember Modern Text", "Meiryo"]
+        assert font_check == []
 
     def test_a_partial_build_does_not_check(self, tmp_path, font_check):
         result = sdpm.api.generate(_deck(tmp_path, self.FONTS), output_path=tmp_path / "iso.pptx",
@@ -322,8 +322,15 @@ class TestMeasure:
             '⚠ Fonts not found on this machine: "Calibri", "Ember Modern Text". The sizes '
             "above were measured in substitutes and differ where the fonts are installed.",
         ]
-        # Asked once, by the full build; the partial build for the render does not ask again.
+        # Asked once, for the report; neither build asks.
         assert font_check == ["Calibri", "Ember Modern Text", "Meiryo"]
+
+    def test_a_rebuild_that_measures_nothing_does_not_ask(self, tmp_path, monkeypatch, font_check):
+        # Every edit rebuilds the deck; only a measurement has somewhere to say it.
+        fake_libreoffice.install(monkeypatch)
+        with sdpm.api.refresh_pptx(_deck(tmp_path, self.FONTS), ["slides/body.json"], None) as refresh:
+            assert refresh.pptx_path is not None and "measure" not in refresh.result
+        assert font_check == []
 
     def test_a_check_that_did_not_run_is_not_repeated_on_every_measure(
             self, tmp_path, monkeypatch):

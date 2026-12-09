@@ -985,9 +985,12 @@ def generate(
         include_checks: Also return the layout checks as data, ``checks``:
             ``{"layout_bias": [{slide, layout, bbox, offset, direction}],
             "invalid_layouts": [{slug, attempted, used, available}],
-            "fonts": check_fonts(...)}``; the layout bias and font lines are then left
-            out of ``warnings``. A partial build (``only_slugs``) does not check fonts:
-            it names a part of what the full build names.
+            "fonts": [the font families the deck names]}``; the layout bias and font
+            lines are then left out of ``warnings``, and the machine is not asked which
+            of the fonts it has: the caller does that (``preview.fonts.check_fonts``)
+            when it has somewhere to report the answer. A partial build
+            (``only_slugs``) has no ``fonts``: it names a part of what the full build
+            names.
         slide_texts: For a deck directory, its slide JSON text by slug in outline
             order, as the caller read it once; outline.md and slides/ are not read.
 
@@ -1012,13 +1015,10 @@ def generate(
 
     _, invalid_layouts, named = _build(config, out)
 
-    fonts: dict[str, Any] | None = None
-    if only_slugs is None:
+    if only_slugs is None and not include_checks:
         from sdpm.engine.preview.fonts import check_fonts, font_warnings
 
-        fonts = check_fonts(named)
-        if not include_checks:
-            config.warnings.extend(font_warnings(fonts))
+        config.warnings.extend(font_warnings(check_fonts(named)))
 
     # "markdown": the notes stay out of the .pptx and go to a Markdown file beside it.
     # A partial build (only_slugs, e.g. iso.pptx) does not write one: it would hold
@@ -1066,8 +1066,8 @@ def generate(
         result["errors"] = {"lintDiagnostics": config.lint_diagnostics}
     if include_checks:
         result["checks"] = {"layout_bias": imbalance, "invalid_layouts": [dict(e) for e in invalid_layouts]}
-        if fonts is not None:
-            result["checks"]["fonts"] = fonts
+        if only_slugs is None:
+            result["checks"]["fonts"] = named
     return result
 
 
@@ -1782,13 +1782,15 @@ def refresh_pptx(
                 judgments = judge_from_svg(refresh._svg, indices)
             except Exception:  # best effort: never break measure
                 judgments = None
-            from sdpm.engine.preview.fonts import missing_fonts
+            from sdpm.engine.preview.fonts import check_fonts, missing_fonts
 
             result["measure"] = format_measure_report(
                 measure_from_svg(refresh._svg, indices),
                 page_to_slug={pages[s]: s for s in measured},
                 judgments=judgments,
-                fonts=missing_fonts(checks["fonts"]) if checks.get("fonts") else None,
+                # Asked here, where there is a report to put the answer in: a rebuild
+                # that measures nothing does not start fontconfig once per font.
+                fonts=missing_fonts(check_fonts(checks["fonts"])) if checks.get("fonts") else None,
             )
         except Exception as exc:
             result["measure"] = json.dumps({"error": str(exc)})
