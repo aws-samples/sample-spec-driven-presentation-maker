@@ -13,20 +13,22 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-09
+
 ### Fixed
 
-- **The deck list no longer takes 13 s with hundreds of decks** (AWS stack; 1.6 s for 499
-  decks on the development deployment). Each
+- **The deck list no longer takes seconds to open with many decks** (AWS stack). Each
   thumbnail URL was signed by starting `openssl` with the CloudFront private key written to a
-  temp file, about 26 ms a URL, so a list of 499 decks took 13 s; the deck detail and slide
-  search paid the same per slide. URLs are now signed in the API's own process with the key
-  parsed once, and the key is no longer written to disk. A thumbnail also keeps its URL for
-  up to 15 minutes (a signed URL is valid for 15 to 30 minutes, where it was exactly 15), so
-  reloading the list reads thumbnails from the browser's cache, and the Web UI loads a card's
-  thumbnail when the card comes into view. The list, the public list, favourites and the
-  chat-history ownership check read every page of their DynamoDB query, where a user with
-  more than 1 MB of deck records got a list with the rest left out. Redeploy SdpmWebUi (the
-  API Lambda) and the Web UI (`scripts/deploy_webui.sh`).
+  temp file, about 26 ms a URL: 13 s for a list of 499 decks on the development deployment,
+  now 1.6 s. The deck detail and slide search paid the same per slide. URLs are now signed in
+  the API's own process with the key parsed once, and the key is no longer written to disk.
+  A thumbnail also keeps its URL for up to 15 minutes (a signed URL is valid for 15 to 30
+  minutes, where it was exactly 15), so reloading the list reads thumbnails from the
+  browser's cache, and the Web UI loads a card's thumbnail when the card comes into view.
+  The list, the public list, favourites and the chat-history ownership check read every page
+  of their DynamoDB query, where a user with more than 1 MB of deck records got a list with
+  the rest left out. Redeploy SdpmWebUi (the API Lambda) and the Web UI
+  (`scripts/deploy_webui.sh`).
 
 ## [0.21.0] - 2026-12-09
 
@@ -3619,7 +3621,8 @@ decks and cloud data keep working. See the
 - Initial release: spec-driven slide generation (Engine json ↔ pptx, CLI,
   local/remote MCP servers, Strands Agent, React Web UI, CDK stacks)
 
-[Unreleased]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.18.0...v0.19.0
