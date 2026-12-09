@@ -15,7 +15,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Fixed
 
-- **The deck list opens in under a second with hundreds of decks** (AWS stack). Each
+- **The deck list no longer takes 13 s with hundreds of decks** (AWS stack; 1.6 s for 499
+  decks on the development deployment). Each
   thumbnail URL was signed by starting `openssl` with the CloudFront private key written to a
   temp file, about 26 ms a URL, so a list of 499 decks took 13 s; the deck detail and slide
   search paid the same per slide. URLs are now signed in the API's own process with the key

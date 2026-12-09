@@ -2054,10 +2054,12 @@ def _cf_signed_url(s3_key: str, expires_in: int = 900, query: Optional[Dict[str,
         }],
     }, separators=(",", ":"))
 
-    # RSA-SHA1 with PKCS#1 v1.5 is the signature CloudFront defines for signed URLs.
-    sig_raw = _cf_signing_key(_get_cf_private_key()).sign(
-        policy.encode(), padding.PKCS1v15(), hashes.SHA1(),  # nosec B303
-    )
+    # RSA-SHA1 with PKCS#1 v1.5 is the signature CloudFront verifies for an RSA key (what
+    # `openssl dgst -sha1 -sign` wrote here before), so the hash is not ours to choose. The
+    # signed text is the policy this function builds; caller-supplied parts of it (a deck's
+    # name in a download URL) are percent-encoded first.
+    digest = hashes.SHA1()  # nosec B303 # nosemgrep: python.cryptography.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
+    sig_raw = _cf_signing_key(_get_cf_private_key()).sign(policy.encode(), padding.PKCS1v15(), digest)
 
     def _b64(data: bytes) -> str:
         return base64.b64encode(data).decode().replace("+", "-").replace("=", "_").replace("/", "~")
