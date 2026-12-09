@@ -20,10 +20,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `page01 - (no title)` in the `generate_pptx` summary while the built .pptx carried the text.
   The summary now reads placeholder `"0"`, the one the builder fills as the title, so a body or
   subtitle placeholder is never used as one and `"0": ""` means the slide has no title. It
-  accepts the object form `{"text": ...}` and drops Styled Text markup. The speaker-notes
-  heading reads a slide the same way, so a slide whose only placeholder is a body one now has
-  no heading text where the body text used to be printed as the title. Local mode and the AWS
-  stack (SdpmRuntime).
+  accepts the object form `{"text": ...}` and drops Styled Text markup. The speaker-notes heading
+  (`speakerNotes: "markdown"`) reads a slide the same way, so a slide whose only placeholder is
+  a body one now has no heading text where the body text used to be printed as the title. Local
+  mode and the AWS stack (SdpmRuntime).
 
 ## [0.21.1] - 2026-12-09
 
