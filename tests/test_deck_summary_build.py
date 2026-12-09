@@ -8,7 +8,7 @@ from pathlib import Path
 from sdpm import tools
 
 
-def _deck(tmp_path: Path, slide: dict) -> Path:
+def _deck(slide: dict) -> Path:
     r = tools.init_deck_workspace("deck")
     deck = Path(r["output_dir"])
     tools.apply_style(str(deck), style="typographic", template="blank-dark")
@@ -22,16 +22,15 @@ def _deck(tmp_path: Path, slide: dict) -> Path:
     return deck
 
 
-def test_build_summary_uses_the_placeholder_title(tmp_path: Path):
+def test_build_summary_uses_the_placeholder_title():
     """A slide titled through ``placeholders`` is not "(no title)" in the summary."""
     deck = _deck(
-        tmp_path,
         {"id": "intro", "layout": "Title Only", "placeholders": {"0": "zero-size boxes"}, "elements": []},
     )
     assert tools.generate_pptx(str(deck))["slides"] == ["page01 - zero-size boxes"]
 
 
-def test_build_summary_still_says_no_title_when_there_is_none(tmp_path: Path):
+def test_build_summary_still_says_no_title_when_there_is_none():
     """A slide with neither a title nor a placeholder keeps the old summary text."""
-    deck = _deck(tmp_path, {"id": "intro", "layout": "Blank", "elements": []})
+    deck = _deck({"id": "intro", "layout": "Blank", "elements": []})
     assert tools.generate_pptx(str(deck))["slides"] == ["page01 - (no title)"]

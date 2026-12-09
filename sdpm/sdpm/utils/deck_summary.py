@@ -12,10 +12,16 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from sdpm.engine.notes import slide_title_text
+
 
 def extract_slide_title(data: dict) -> str:
-    """Return the slide title from ``title`` (plain string or dict-with-text), else the
-    first non-empty placeholder text.
+    """Return the title the build summary shows for a slide.
+
+    The speaker-notes heading and the summary name a slide the same way: the ``title``
+    field (plain string or dict-with-text), else placeholder ``"0"``, with Styled Text
+    markup dropped. Both call ``slide_title_text`` so they cannot disagree on a deck
+    whose slides set their titles through ``placeholders``.
 
     Args:
         data: A slide JSON dict.
@@ -23,17 +29,7 @@ def extract_slide_title(data: dict) -> str:
     Returns:
         Title string, or "" when absent.
     """
-    t = data.get("title")
-    if isinstance(t, str):
-        return t
-    if isinstance(t, dict):
-        return t.get("text", "") or ""
-    placeholders = data.get("placeholders")
-    if isinstance(placeholders, dict):
-        for value in placeholders.values():
-            if isinstance(value, str) and value.strip():
-                return value
-    return ""
+    return slide_title_text(data)
 
 
 def collect_slide_text(node, out: list[str]) -> None:
