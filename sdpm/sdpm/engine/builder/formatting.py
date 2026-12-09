@@ -7,7 +7,7 @@ from pptx.dml.color import RGBColor
 from pptx.util import Emu, Pt
 from sdpm.engine.schema.defaults import GRADIENT_DEFAULTS
 from sdpm.utils.image import resolve_image_path
-from sdpm.utils.text import is_fullwidth, needs_ja_lang, parse_styled_text
+from sdpm.utils.text import is_east_asian_font, is_fullwidth, needs_ja_lang, parse_styled_text
 
 # CT_ShapeProperties child order per the OOXML schema. PowerPoint silently
 # IGNORES children that appear out of sequence (LibreOffice is lenient, so
@@ -535,6 +535,8 @@ class FormattingMixin:
         - {{italic:text}}
         - {{#RRGGBB:text}}
         - {{NNpt:text}}
+        - {{font=NAME:text}} - the Latin face (and the East Asian one, for a CJK family)
+        - {{eafont=NAME:text}} - the East Asian face
         - {{link:URL:text}} - hyperlink
         
         Args:
@@ -570,18 +572,30 @@ class FormattingMixin:
                     # without it borderline Japanese lines wrap mid-sentence.
                     if needs_ja_lang(line):
                         run._r.get_or_add_rPr().set('lang', 'ja-JP')
-                    run.font.name = seg.get("fontName") or (None if no_default_font else font_name) or None
+                    # The font this run gets with no marker on it: the deck's,
+                    # by character width. None where the font is inherited on
+                    # purpose (placeholders, imported lstStyle).
+                    deck_font = (None if no_default_font else font_name) or None
+                    run.font.name = seg.get("fontName") or deck_font
                     # python-pptx writes only a:latin, which covers Latin
                     # script alone — CJK glyphs resolve through a:ea. Name the
-                    # East Asian font on every run we font, or the deck's
+                    # East Asian font on every run the deck fonts, or its
                     # fullwidth font is dropped for Japanese text (measured:
                     # LibreOffice fell back to Noto Sans for a deck that asked
-                    # for Noto Serif JP) and a latin font without CJK glyphs
-                    # renders tofu. Runs whose font is inherited (placeholders,
-                    # imported lstStyle) keep theirs: name is None there.
-                    if run.font.name:
-                        self._set_east_asian_font(
-                            run, seg.get("fontName") or self.fonts.get("fullwidth"))
+                    # for Noto Serif JP).
+                    #
+                    # ``font=`` reaches a:ea only for a family that sets CJK
+                    # text. It used to for any family, and a Latin face on
+                    # Japanese text (an imported run whose text was then
+                    # translated, say) became the East Asian font: it has no
+                    # such glyphs, so the renderer chose a face itself. That
+                    # text now stays in the deck's font, ``eafont=`` names
+                    # another, and an inherited run keeps inheriting its own.
+                    marked = seg.get("fontName")
+                    self._set_east_asian_font(
+                        run, seg.get("eaFontName")
+                        or (marked if is_east_asian_font(marked) else None)
+                        or (self.fonts.get("fullwidth") if deck_font else None))
                     # Set sym font for symbol fonts (Wingdings etc)
                     actual_font = run.font.name
                     if actual_font and actual_font.startswith(('Wingdings', 'Symbol', 'Webdings')):
@@ -601,6 +615,10 @@ class FormattingMixin:
                         srgb_hl = _et_hl.SubElement(hl, _qn_hl('a:srgbClr'))
                         srgb_hl.set('val', seg["highlight"].lstrip('#').upper())
                         latin_hl = rPr_hl.find(_qn_hl('a:latin'))
+                        if latin_hl is None:
+                            # ``eafont=`` alone leaves a:ea with no a:latin
+                            # before it, and a:highlight precedes that too.
+                            latin_hl = rPr_hl.find(_qn_hl('a:ea'))
                         if latin_hl is not None:
                             latin_hl.addprevious(hl)
                         else:
@@ -714,7 +732,7 @@ class FormattingMixin:
 
         PowerPoint picks the font per script: a:latin for Latin text, a:ea for
         CJK. python-pptx writes only a:latin, so this must be set for Japanese
-        text to use the font the deck asked for.
+        text to use the font the deck asked for. No typeface, nothing written.
         """
         if not typeface:
             return

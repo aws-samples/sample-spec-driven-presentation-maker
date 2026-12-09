@@ -10,7 +10,8 @@ from sdpm.engine.schema.defaults import (
     sort_element_keys,
 )
 
-_FONT_TAG_RE = re.compile(r',?font=[^:,}]+')
+# Both font keys: ``font=`` (Latin) and ``eafont=`` (East Asian).
+_FONT_TAG_RE = re.compile(r',?(?:ea)?font=[^:,}]+')
 
 
 def minimize(elements: list) -> list:
