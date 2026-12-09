@@ -13,6 +13,37 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-09
+
+The deck viewer in MCP Apps clients puts the slide first, at the deck's own shape, with a
+strip of slides that folds away; it reads the Brief and the Outline as documents, lets you
+edit the Outline field by field, follows the host's theme and reads in Japanese or English.
+A build and a text measurement now name the deck's fonts this machine does not have, an
+inline `{{font=…}}` with a Latin family no longer sets Japanese text in it, speaker notes are
+written whatever the template's notes master holds, and `measure_slides` reads every text
+inside a group. Agents recover when a reply stops at the output limit with only thinking or
+mid-call, and a message to a composer is no longer lost without a word. Parallel builds of a
+Local HTML deck publish the newest slides, overlapping style, pin, guide and template changes
+in the Web UI no longer lose each other, and preview and download readers keep up with a
+rebuild.
+
+### Upgrading from 0.20
+
+**Cloud deployments.**
+
+- Deploy all stacks (`scripts/deploy.sh`), in any order, and the Web UI
+  (`scripts/deploy_webui.sh`). Nothing in `infra/config.yaml` changes.
+
+**Local installs (`sdpm update`).**
+
+- **Japanese text in a Latin `{{font=…}}` is now set in the deck's Japanese font.** `font=`
+  names the East Asian font only for a family that sets CJK text (Meiryo, Yu Gothic, Noto Sans
+  JP, …). To set Japanese text in a family the engine does not recognise, add
+  `{{eafont=…}}`.
+- **A placeholder's `fontColor` no longer recolours text you coloured inline**, and its
+  `fontSize` now applies. Speaker notes are written in the notes page's own colour, not the
+  deck's text colour.
+
 ### Added
 
 - **The translate role says what a variant may change.** `workflows/translate.md` now
@@ -3573,7 +3604,8 @@ decks and cloud data keep working. See the
 - Initial release: spec-driven slide generation (Engine json ↔ pptx, CLI,
   local/remote MCP servers, Strands Agent, React Web UI, CDK stacks)
 
-[Unreleased]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.17.0...v0.18.0
