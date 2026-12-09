@@ -27,6 +27,7 @@ The handle passes the tasks' progress (``on_background_event``) and delivered re
 orchestrator and the running composers (compose_messaging.py).
 """
 
+import contextlib
 import contextvars
 import logging
 import os
@@ -103,6 +104,8 @@ class SessionHandle:
         its MCP session ended)."""
         key = tuple(cfg.allowed_tools or ())
         with self._lock:
+            if self.closed:
+                raise RuntimeError("session handle is closed")
             client = self._pm.get(key)
             if client is None:
                 filters = {"allowed": cfg.allowed_tools} if cfg.allowed_tools else None
@@ -185,7 +188,7 @@ class SessionHandle:
 
         def run() -> None:
             try:
-                with self._build_lock:
+                with self._build_lock, self._closed_during_build():
                     model_ids = factory.resolve_models(cfg, chat_model_id, create_model_id)
                     self.model(model_ids[0])
                     if model_ids[1] is not None:
@@ -217,7 +220,7 @@ class SessionHandle:
             self.loop_guard = LoopGuard(max_tool_calls=int(os.environ.get("SPEC_MAX_TOOL_CALLS", "300")))
             self.last_used = time.monotonic()
 
-        with self._build_lock:
+        with self._build_lock, self._closed_during_build():
             model_ids = factory.resolve_models(cfg, chat_model_id, create_model_id)
             key = (mode, *model_ids)
             # The Agent owns its background tasks: a rebuilt one would restore them as failed.
@@ -310,12 +313,27 @@ class SessionHandle:
         Agent uses them)."""
         with self._lock:
             clients = list(self._pm.values())
-            self._pm.clear()
+            if not self.closed:
+                self._pm.clear()
         for client in clients:
             try:
                 client.remove_consumer(_HANDLE_CONSUMER)
             except Exception as e:  # noqa: BLE001 - best effort
                 logger.warning("Releasing a Presentation Maker client failed: %s", e)
+
+    @contextlib.contextmanager
+    def _closed_during_build(self):
+        """Around a build: if close() ran during it, release what the build connected or
+        built since and fail it (close() keeps ``_pm`` for this; removing a consumer is
+        idempotent)."""
+        try:
+            yield
+        finally:
+            if self.closed:
+                self._retire_agent()
+                self.release_clients()
+        if self.closed:
+            raise RuntimeError("session handle is closed")
 
     def close(self) -> None:
         """Release the Agent and the Presentation Maker clients (resident clients are the

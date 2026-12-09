@@ -359,6 +359,56 @@ def test_a_connected_resident_is_used_while_its_check_is_still_running(assembly)
     assert status[1] == {"name": "AWS Pricing", "status": "ok"}
 
 
+def test_one_failed_liveness_check_keeps_the_resident_client(assembly):
+    """SDPM-032: a server error on one tools/list does not stop a client earlier Agents use."""
+    import mcp_clients
+
+    client = _Optional("AWS Knowledge")
+    made = []
+    resident = mcp_clients.ResidentClient("AWS Knowledge", lambda: made.append(1) or client)
+    resident.connect()
+    answers = [RuntimeError("Server returned an error response")]
+
+    def list_tools_sync(*args, **kwargs):
+        if answers:
+            raise answers.pop()
+        return []
+
+    client.list_tools_sync = list_tools_sync
+
+    assert resident.connect() is client
+    assert not client.stopped.is_set()
+    assert len(made) == 1
+
+
+def test_close_resident_clients_stops_a_client_still_connecting(assembly):
+    """SDPM-112: a resident that finishes connecting after SIGTERM's close is stopped."""
+    import mcp_clients
+
+    gate = threading.Event()
+    client = _Optional("AWS Pricing", gate=gate)
+    resident = mcp_clients.resident_client("AWS Pricing", lambda: client)
+    errors: list = []
+
+    def connect():
+        try:
+            resident.connect()
+        except RuntimeError as e:
+            errors.append(e)
+
+    worker = threading.Thread(target=connect)
+    worker.start()
+    assert _wait_for(lambda: client.loads == 1)
+
+    mcp_clients.close_resident_clients()
+    gate.set()
+    worker.join(5)
+
+    assert client.stopped.is_set()
+    assert resident.connected is None
+    assert errors, "the turn that waited for it does not get a closed client"
+
+
 def test_close_resident_clients_closes_and_forgets_them(assembly):
     import mcp_clients
 
