@@ -309,6 +309,28 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   home plate, so a regular pentagon came back as an arrow-like home plate. It now reads as
   the new name `regular_pentagon`. `pentagon` still draws a home plate, so existing decks
   are unchanged. Local mode and the AWS stack (SdpmRuntime).
+- **Japanese text is no longer set in a Latin font that `{{font=…}}` names** (#721, part 1).
+  An inline `{{font=X:…}}` wrote X as the run's East Asian font (`a:ea`) as well as its Latin
+  one, whatever X was. A Latin family has no Japanese glyphs, so the renderer chose a face of
+  its own and nothing said so. Two routes led there without anyone writing it: `pptx_to_json`
+  read only `a:latin` into `font=`, so text translated in place kept the English deck's family
+  as its Japanese font, and a round trip replaced the East Asian face a run named with its
+  Latin one. In four real decks, 3,370 full-width characters sit in runs that name an East
+  Asian face: a round trip now returns all of them under it, where 1,714 came back under a
+  Latin family.
+  `font=` now names the East Asian font only for a family that sets CJK text, recognised by its
+  name (Meiryo, Yu Gothic, Noto Sans JP, any name written in CJK characters, the theme's
+  `+mn-ea`) so that a deck builds the same on every machine. For any other family the text
+  stays in the deck's `fonts.fullwidth`, and in a placeholder it keeps the template's font.
+  The new `{{eafont=…}}` names the East Asian font outright; the import writes it for a run
+  that holds such text in a face `font=` does not already give it. In 88 decks, 1,602 of the
+  1,869 `font=` on Japanese text name a CJK family and build as before; the other 267 name a
+  Latin one. A deck that set Japanese text in a CJK family the engine does not recognise needs
+  `eafont=` to keep it. A PPTX built before this change carries the Latin family as the East
+  Asian font of that text, and importing it keeps what the file says, as `eafont=`: remove the
+  `eafont=` to have the text set in the deck's font. A family whose name ends in "pt" (Segoe
+  Script, Prompt) is also no longer read as a font size and dropped. Local mode and the AWS
+  stack (SdpmRuntime).
 - **A group that has been moved keeps the place of a child group kept verbatim.** A group
   whose `off` differs from its `chOff` — what PowerPoint writes once the group has been
   dragged — is taken apart on import, and every child's position is rewritten into slide

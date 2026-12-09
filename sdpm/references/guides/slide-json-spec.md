@@ -188,8 +188,13 @@ Block sizes that fit those columns, and how full a slide should be, are preferen
 {{24pt:24 point text}}
 {{bold,24pt,#FF9900:Combined styles}}
 {{font=Lucida Console:Code font}}
+{{eafont=Noto Serif JP:CJK font}}
 {{link:https://example.com:Link text}}
 ```
+
+> NOTE: `font=` sets Latin letters and digits. CJK text follows it only when the font is a CJK
+> family (Meiryo, Noto Sans JP, …) and otherwise keeps the deck's `fonts.fullwidth`; `eafont=`
+> names the CJK font outright.
 
 > NOTE: Combine styles with commas (`{{bold,#FF0000:x}}`), not by nesting.
 > Nested tags (`{{bold:{{#FF0000:x}}}}`) are tolerated by the engine — they
