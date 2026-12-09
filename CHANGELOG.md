@@ -169,7 +169,10 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   gets the rows and findings of the same shapes ungrouped. Contrast is also now against the
   topmost fill painted under the text, grouped or not: a card on a panel is read against the
   card, where both cover the text and the panel used to win; text covered by a later fill is
-  not judged. A deck with groups gets more rows, and findings it was missing. Local mode and
+  not judged. A text LibreOffice turned (a rotated shape, or a member of a group flipped
+  vertically) is judged where it is drawn instead of where it would run unturned, which for
+  an imported flipped figure was off its own card; slanted lines are not judged for
+  collision. A deck with groups gets more rows, and findings it was missing. Local mode and
   the AWS stack (SdpmRuntime).
 - **A bar chart's gradient point XML sits where the schema puts it** (#700). A series'
   `_pointXml` was appended to `c:ser` last, so a bar chart wrote `c:dPt` after `c:cat` and

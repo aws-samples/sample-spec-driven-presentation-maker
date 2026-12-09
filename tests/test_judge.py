@@ -349,6 +349,101 @@ class TestWhatATextSitsOn:
         assert _judge(_svg_doc([body], bg_fill="rgb(0,0,0)"), tmp_path) == {}
 
 
+def _turned(angle: int, lines: list[tuple], fill: str = "rgb(255,255,255)",
+            shape: tuple[str, str] | None = None, transform: str | None = None) -> str:
+    """A CustomShape whose text LibreOffice turned: ``rotate(angle x y)`` about the start of
+    the first line, and every line's TextPosition where that line starts as drawn.
+    ``lines`` is ``[(x, y, textLength, text)]``; ``shape`` is ``(fill, path d)``."""
+    x0, y0 = lines[0][0], lines[0][1]
+    spans = "".join(
+        f'<tspan class="TextPosition" x="{x}" y="{y}">'
+        f'<tspan font-size="706px" textLength="{length}" fill="{fill}">{text}</tspan></tspan>'
+        for x, y, length, text in lines
+    )
+    path = f'<path fill="{shape[0]}" stroke="none" d="{shape[1]}"/>' if shape else ""
+    return (
+        '<g class="com.sun.star.drawing.CustomShape"><g>'
+        f'{path}<text class="SVGTextShape" transform="{transform or f"rotate({angle} {x0} {y0})"}">'
+        f'<tspan class="TextParagraph">{spans}</tspan></text>'
+        "</g></g>"
+    )
+
+
+def _path(fill: str, d: str) -> str:
+    return ('<g class="com.sun.star.drawing.CustomShape"><g>'
+            f'<path fill="{fill}" stroke="none" d="{d}"/></g></g>')
+
+
+# One figure — a dark panel, two white texts on it, and a nested group holding a white card
+# with dark text in two lines — as LibreOffice 26.8 exported it after the group was flipped
+# vertically, turned 90° and turned 30° in the PPTX, imported and rebuilt.
+_DARK, _WHITE, _INK = "rgb(35,46,61)", "rgb(255,255,255)", "rgb(17,17,17)"
+FLIPPED_VERTICALLY = [
+    _path(_DARK, "M 7055,5643 L 12346,5643 12346,10934 1764,10934 1764,5643 7055,5643 Z"),
+    _turned(180, [(11994, 9749, 4717, "Alpha on panel")]),
+    _turned(180, [(11994, 8691, 4756, "Bravo on panel")]),
+    _group(_turned(180, [(6726, 7370, 3222, "Charlie on "), (5802, 6523, 1375, "card")], _INK,
+                   (_WHITE, "M 5114,6349 L 7759,6349 7759,8112 2468,8112 2468,6349 5114,6349 Z"))),
+]
+QUARTER_TURN = [
+    _path(_DARK, "M 4410,8290 L 4410,2999 9701,2999 9701,13581 4410,13581 4410,8290 Z"),
+    _turned(90, [(8519, 3350, 4717, "Alpha on panel")]),
+    _turned(90, [(7460, 3350, 4756, "Bravo on panel")]),
+    _group(_turned(90, [(6139, 4738, 3222, "Charlie on "), (5292, 5662, 1375, "card")], _INK,
+                   (_WHITE, "M 5116,6349 L 5116,3703 6879,3703 6879,8994 5116,8994 5116,6349 Z"))),
+]
+TURNED_30 = [
+    _path(_DARK, "M 5733,10580 L 1151,7934 3796,3352 12960,8643 10315,13225 5733,10580 Z"),
+    _turned(30, [(3509, 4553, 4717, "Alpha on panel")]),
+    _turned(30, [(2980, 5470, 4756, "Bravo on panel")]),
+    _group(_turned(30, [(3521, 7308, 3222, "Charlie on "), (3898, 8504, 1375, "card")], _INK,
+                   (_WHITE, "M 4405,8999 L 2114,7676 2995,6149 7577,8795 6696,10321 4405,8999 Z"))),
+]
+
+
+class TestTurnedText:
+    """A text LibreOffice turned is judged where it is drawn. It writes the turn as a
+    ``rotate()`` on the text; read without it, every text of a flipped or rotated group was
+    placed where it would run unturned: off its own card and onto the panel beside it."""
+
+    @pytest.mark.parametrize("figure", [FLIPPED_VERTICALLY, QUARTER_TURN, TURNED_30],
+                             ids=["flipped-vertically", "quarter-turn", "turned-30"])
+    def test_a_turned_figure_has_nothing_wrong_with_it(self, tmp_path, figure):
+        # Before: "Charlie on card" overflowed its card and was unreadable on the panel, and
+        # the two lines of the quarter turn collided.
+        assert _judge(_svg_doc([_group(*figure)]), tmp_path) == {}
+
+    def test_a_turned_text_is_still_read_against_what_it_is_on(self, tmp_path):
+        white_on_white = _group(_turned(
+            180, [(6726, 7370, 3222, "Charlie on "), (5802, 6523, 1375, "card")], _WHITE,
+            (_WHITE, "M 5114,6349 L 7759,6349 7759,8112 2468,8112 2468,6349 5114,6349 Z")))
+        body = _group(*FLIPPED_VERTICALLY[:3], white_on_white)
+        assert _kinds(_judge(_svg_doc([body]), tmp_path)) == [("contrast", "Charlie on card")]
+
+    def test_a_turned_text_longer_than_its_shape_still_overflows(self, tmp_path):
+        too_long = _turned(180, [(6726, 7370, 6000, "Charlie runs off the card")], _INK,
+                           (_WHITE, "M 5114,6349 L 7759,6349 7759,8112 2468,8112 2468,6349 5114,6349 Z"))
+        assert ("overflow", "Charlie runs off the card") in _kinds(
+            _judge(_svg_doc([too_long]), tmp_path))
+
+    def test_turned_texts_on_top_of_each_other_still_collide(self, tmp_path):
+        body = (_turned(180, [(11994, 9749, 4717, "Alpha on panel")])
+                + _turned(180, [(11994, 9600, 4756, "Bravo on panel")]))
+        assert _kinds(_judge(_svg_doc([body]), tmp_path)) == [("collision", "Alpha on panel")]
+
+    def test_slanted_lines_are_not_judged_for_collision(self, tmp_path):
+        # The upright boxes around two lines of a list turned 30° overlap by 60%, and the
+        # lines do not touch.
+        body = "".join(TURNED_30[1:3])
+        assert _judge(_svg_doc([body]), tmp_path) == {}
+
+    def test_a_text_under_a_transform_that_is_not_a_turn_is_not_judged(self, tmp_path):
+        # Where it is drawn is not known, so it is neither placed nor guessed at.
+        dark_on_dark = _turned(0, [(2000, 3000, 4000, "Somewhere else")], "rgb(12,24,42)",
+                               transform="matrix(1 0 0 1 9000 9000)")
+        assert _judge(_svg_doc([dark_on_dark]), tmp_path) == {}
+
+
 class TestSlideSelection:
     def test_slide_indices_filter(self, tmp_path):
         bad = (
