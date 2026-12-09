@@ -301,8 +301,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   that holds such text in a face `font=` does not already give it. In 88 decks, 1,602 of the
   1,869 `font=` on Japanese text name a CJK family and build as before; the other 267 name a
   Latin one. A deck that set Japanese text in a CJK family the engine does not recognise needs
-  `eafont=` to keep it. A family whose name ends in "pt" (Segoe Script, Prompt) is also no
-  longer read as a font size and dropped. Local mode and the AWS stack (SdpmRuntime).
+  `eafont=` to keep it. A PPTX built before this change carries the Latin family as the East
+  Asian font of that text, and importing it keeps what the file says, as `eafont=`: remove the
+  `eafont=` to have the text set in the deck's font. A family whose name ends in "pt" (Segoe
+  Script, Prompt) is also no longer read as a font size and dropped. Local mode and the AWS
+  stack (SdpmRuntime).
 - **A group that has been moved keeps the place of a child group kept verbatim.** A group
   whose `off` differs from its `chOff` — what PowerPoint writes once the group has been
   dragged — is taken apart on import, and every child's position is rewritten into slide

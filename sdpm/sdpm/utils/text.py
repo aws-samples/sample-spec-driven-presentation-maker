@@ -460,6 +460,9 @@ def _parse_non_link_raw(text):
             raw_attrs += ',' + color_token
             inner_text = inner_text[8:]  # skip "#RRGGBB:"
         attrs = raw_attrs.split(',')
+        # ``font=`` only, on purpose: it marks code or imported text, which is left as
+        # written. ``eafont=`` alone sets a phrase of ordinary prose in another CJK face,
+        # and that prose is still spaced like the text around it.
         has_font = any(a.startswith('font=') for a in attrs)
         segment = {"text": inner_text}
 
