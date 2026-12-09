@@ -242,6 +242,7 @@ export function DeckCard({
           <img
             src={deck.thumbnailUrl}
             alt={t("previewAlt", { name: title })}
+            loading="lazy"
             className="w-full h-full object-cover"
           />
         ) : (

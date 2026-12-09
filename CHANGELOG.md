@@ -13,6 +13,21 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Fixed
+
+- **The deck list no longer takes 13 s with hundreds of decks** (AWS stack; 1.6 s for 499
+  decks on the development deployment). Each
+  thumbnail URL was signed by starting `openssl` with the CloudFront private key written to a
+  temp file, about 26 ms a URL, so a list of 499 decks took 13 s; the deck detail and slide
+  search paid the same per slide. URLs are now signed in the API's own process with the key
+  parsed once, and the key is no longer written to disk. A thumbnail also keeps its URL for
+  up to 15 minutes (a signed URL is valid for 15 to 30 minutes, where it was exactly 15), so
+  reloading the list reads thumbnails from the browser's cache, and the Web UI loads a card's
+  thumbnail when the card comes into view. The list, the public list, favourites and the
+  chat-history ownership check read every page of their DynamoDB query, where a user with
+  more than 1 MB of deck records got a list with the rest left out. Redeploy SdpmWebUi (the
+  API Lambda) and the Web UI (`scripts/deploy_webui.sh`).
+
 ## [0.21.0] - 2026-12-09
 
 The deck viewer in MCP Apps clients puts the slide first, at the deck's own shape, with a

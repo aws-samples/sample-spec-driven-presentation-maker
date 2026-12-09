@@ -3382,6 +3382,7 @@ source = { virtual = "api" }
 dependencies = [
     { name = "aws-lambda-powertools", extra = ["all"] },
     { name = "boto3" },
+    { name = "cryptography" },
     { name = "sdpm-skill" },
 ]
 
@@ -3389,6 +3390,7 @@ dependencies = [
 requires-dist = [
     { name = "aws-lambda-powertools", extras = ["all"], specifier = ">=2.0.0" },
     { name = "boto3", specifier = ">=1.34.0" },
+    { name = "cryptography", specifier = ">=42" },
     { name = "sdpm-skill", editable = "sdpm" },
 ]
 
