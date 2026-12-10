@@ -1,5 +1,5 @@
 ---
-description: "Read when a PPTX slide has a part the presenter operates while presenting (a chart to filter, a dial, a stepper): the interactive element, the HTML file it runs, and what PowerPoint does with it. Experimental"
+description: "Read when a PPTX slide has a part the presenter operates: the interactive element embeds HTML that runs in PowerPoint. Experimental"
 tags: [composer-pptx, orchestrator, translate]
 ---
 
