@@ -679,6 +679,16 @@ class TestTheBuildPointsAtTheStoryboard:
         on = _resolve_config(str(deck), animation_mode="on", transition_mode="on")
         assert on.warnings, "the fixture must be one the checks have something to say about"
 
+    #: A group the import kept as its own XML: the build writes the string back and
+    #: does not read the children, which is the one place an identity is inert.
+    KEPT_GROUP_XML = (
+        '<p:grpSp xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        '<p:nvGrpSpPr><p:cNvPr id="9" name="Group 8"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+        '<p:grpSpPr><a:xfrm rot="600000"><a:off x="0" y="0"/><a:ext cx="0" cy="0"/>'
+        '<a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:grpSp>'
+    )
+
     def test_a_still_deck_gets_no_inert_group_identity_diagnostic(self, tmp_path):
         """It says "no effect can target it", and a still deck writes no effect.
 
@@ -692,6 +702,7 @@ class TestTheBuildPointsAtTheStoryboard:
         slide = json.loads((deck / "slides/one.json").read_text())
         slide["elements"] = [{
             "type": "group", "x": 0, "y": 0, "width": 400, "height": 200,
+            "_groupXml": self.KEPT_GROUP_XML,
             "elements": [{"id": "inner", "type": "shape", "shape": "rectangle",
                           "x": 0, "y": 0, "width": 50, "height": 50, "fill": "#FFFFFF"}],
         }]
@@ -719,6 +730,7 @@ class TestTheBuildPointsAtTheStoryboard:
         slide = json.loads((deck / "slides/one.json").read_text())
         slide["elements"] = [{
             "type": "group", "x": 0, "y": 0, "width": 400, "height": 200,
+            "_groupXml": self.KEPT_GROUP_XML,
             "elements": [{key: "inner", "type": "shape", "shape": "rectangle",
                           "x": 0, "y": 0, "width": 50, "height": 50, "fill": "#FFFFFF"}],
         }]
@@ -944,3 +956,58 @@ class TestDirectlyAuthoredBehaviors:
         result = frames(slide, index)
         assert result[1]["state"]["icon"]["dx"] == 0.25 * 1920
         assert any("a scale that this frame cannot show" in n for n in result[1]["notes"])
+
+
+class TestAChildOfAGroup:
+    """An effect can target a group's child, so a frame shows or hides it on its own."""
+
+    def _slide(self, effects, **group_keys):
+        box = {"type": "shape", "shape": "rectangle", "y": 100, "width": 200, "height": 100,
+               "fill": "#FFFFFF"}
+        return _slide(effects, elements=[{
+            "type": "group", **group_keys,
+            "elements": [{**box, "id": "first", "x": 100}, {**box, "id": "second", "x": 400},
+                         {"type": "group", "elements": [{**box, "id": "deep", "x": 700}]}],
+        }])
+
+    @staticmethod
+    def _ids(elements):
+        """The ids drawn in one frame's slide, with the group nesting kept."""
+        return [TestAChildOfAGroup._ids(e["elements"]) if e["type"] == "group" else e.get("id")
+                for e in elements]
+
+    def test_a_child_is_left_out_of_its_group_until_its_entrance(self, index):
+        slide = self._slide([_fx("e1", "second", "entrance", "fade"),
+                             _fx("e2", "deep", "entrance", "fade")])
+        shown = [self._ids(frame_slide(slide, frame, "-f")["elements"])
+                 for frame in frames(slide, index)]
+        assert shown == [
+            [["first", []]],
+            [["first", "second", []]],
+            [["first", "second", ["deep"]]],
+        ]
+
+    def test_a_child_is_a_known_target(self, index):
+        slide = self._slide([_fx("e1", "deep", "entrance", "fade")])
+        notes = [note for frame in frames(slide, index) for note in frame["notes"]]
+        assert notes == []
+
+    def test_the_children_of_a_group_kept_as_xml_are_not_filtered(self, index):
+        # The XML is what is drawn, whole. A child with an id there names nothing, and
+        # dropping it from the JSON would change nothing on the slide.
+        slide = self._slide([_fx("e1", "second", "entrance", "fade")], _groupXml="<x/>")
+        first, last = frames(slide, index)
+        assert "not an element on this slide" in " ".join(last["notes"])
+        assert frame_slide(slide, first, "-f")["elements"] == slide["elements"]
+
+    def test_a_member_of_a_group_kept_as_xml_is_tracked_and_said_to_be_always_drawn(self, index):
+        slide = self._slide([_fx("e1", "inside", "entrance", "fade")],
+                            _groupXml="<x/>", _groupMemberIds={"7": "inside"})
+        first, last = frames(slide, index)
+        assert first["state"]["inside"]["visible"] is False
+        assert last["state"]["inside"]["visible"] is True
+        assert first["notes"] == [
+            "inside: is inside a group kept as its own XML, so every frame draws it "
+            "whether or not an effect has revealed or removed it"
+        ]
+        assert last["notes"] == []

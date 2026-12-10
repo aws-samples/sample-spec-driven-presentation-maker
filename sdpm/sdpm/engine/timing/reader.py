@@ -52,6 +52,7 @@ from typing import Any, Iterable, Mapping, NamedTuple, Sequence
 from lxml import etree
 
 from sdpm.engine.timing.identity import (
+    GROUP_MEMBER_IDS_KEY,
     EffectIdAllocator,
     morph_id_from_shape_name,
     read_identity_extension,
@@ -3125,6 +3126,7 @@ def apply_motion_to_slide_json(
     *,
     element_targets: Sequence[tuple[int, dict[str, Any]]] = (),
     placeholder_targets: Mapping[int, str] = {},
+    kept_group_members: Mapping[int, dict[str, Any]] = {},
     raw_references: Mapping[str, Mapping[str, Any]] = {},
 ) -> None:
     """Write one slide's recovered motion into its JSON dict.
@@ -3132,7 +3134,14 @@ def apply_motion_to_slide_json(
     ``element_targets`` pairs each extracted element dict with the source
     ``spid`` it came from, and ``placeholder_targets`` maps a source ``spid``
     to its ``placeholders`` key, so a logical ID lands on the JSON node that
-    actually produces that shape again.
+    actually produces that shape again. Group children are elements like any
+    other and are in ``element_targets``.
+
+    ``kept_group_members`` maps the ``spid`` of a shape inside a group kept as
+    its own XML to that group's element. Such a shape has no JSON node that is
+    built, so its logical ID is recorded on the group
+    (:data:`~sdpm.engine.timing.identity.GROUP_MEMBER_IDS_KEY`) and the build
+    finds the shape in the XML by the same ``spid``.
 
     A logical ``id`` is stamped only on shapes the timing or transition
     actually references, which keeps the JSON of an ordinary non-animated deck
@@ -3147,6 +3156,14 @@ def apply_motion_to_slide_json(
     def stamp(spid: int, key: str, value: str) -> bool:
         for element in by_spid.get(spid, ()):
             element[key] = value
+            return True
+        group = kept_group_members.get(spid)
+        if group is not None:
+            # The shape is written back from the group's own XML, name and all,
+            # so a Morph name is already where it has to be. A logical id is what
+            # an effect asks for, and the build looks for it on the group's JSON.
+            if key == "id":
+                group.setdefault(GROUP_MEMBER_IDS_KEY, {})[str(spid)] = value
             return True
         placeholder_key = placeholder_targets.get(spid)
         if placeholder_key is None:

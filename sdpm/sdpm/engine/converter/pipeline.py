@@ -179,6 +179,7 @@ def pptx_to_json(
                 slide, theme_colors, color_mapping, theme_styles, master_idx, output_dir, slide_idx,
                 pptx_path=actual_path, use_layout_names=use_layout_names, builder_text_color=builder_text_color,
                 sidecar_writer=sidecar_writer, motion_out=motion_out,
+                group_xml_kept=not minimal,
             )
             for feature in detected:
                 detected[feature] = detected[feature] or bool(motion_out.get(feature))

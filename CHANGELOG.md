@@ -26,7 +26,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   actually contained, recovers transitions, sequences, triggers, timing and `morphId` as
   editable JSON, and preserves anything it cannot decode semantically as raw XML in the
   import bundle with a hashed dependency manifest, so a GUI-edited deck round-trips instead
-  of losing its motion. The authoring contract is three new optional guides —
+  of losing its motion. A shape inside a group is a target like any other: an `id` on a
+  group's child names that shape, and the import puts the id of an animated group member
+  on the child that rebuilds it. A group the import keeps as its own XML (rotated, a fill
+  of its own, scaled vector art) is written back whole, so the ids of its members are
+  recorded on the group instead, under `_groupMemberIds`, and an `id` on one of its
+  children is reported as naming nothing. The authoring contract is three new optional
+  guides —
   `read_guides(["animations"])` for object animations, `read_guides(["transitions"])` for
   slide transitions and Morph pairing, and `read_guides(["import-animations"])` for what an
   imported deck's motion becomes — loaded only when a switch is on or a slide already

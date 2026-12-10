@@ -8,6 +8,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
+from sdpm.engine.timing.identity import GROUP_MEMBER_IDS_KEY
+
 MODE_VALUES = frozenset({"inherit", "on", "off"})
 ANIMATION_CATEGORIES = frozenset({"entrance", "emphasis", "exit", "motionPath", "media", "custom"})
 TRIGGER_TYPES = frozenset({"none", "onPageClick", "withPrevious", "afterPrevious", "onShapeClick"})
@@ -233,43 +235,60 @@ def _element_ids(
             else:
                 morph_ids.add(morph_id)
 
-    def report_inert_group_children(element: Mapping[str, Any], path: str) -> None:
-        """Flag an identity on a group child, which nothing registers.
+    def add_group_children(element: Mapping[str, Any], path: str, kept_whole: bool) -> None:
+        """Take in the identities a group's children carry.
 
-        A group is flattened — its children become ordinary slide shapes at
-        slide coordinates — but neither the builder's registration walk nor this
-        inventory descends into one, so an `id` or `morphId` there does nothing
-        and an effect naming it fails the build with "known element ids: none".
-        Moving the child out of the group changes no geometry, which is what
-        makes this worth saying rather than silently ignoring.
+        A group is written as a real ``p:grpSp`` built from its children, and the
+        builder registers each child that carries an ``id`` or ``morphId`` as it
+        builds it. So a child is as addressable as a top-level element, and shares
+        the slide's one ID space with them.
 
-        ``identity_keys`` says which of the two are worth saying anything about:
-        the finding is "no effect can target it", and each key is reachable by
-        only one kind of effect — ``id`` by an animation, ``morphId`` by a morph
+        The exception is a group kept as its own XML (``_groupXml``, which the
+        import writes for a group it cannot rebuild from parts). The build writes
+        that XML back and does not read the children, so an identity on one of
+        them names nothing, at any depth under that group. That is still reported:
+        an effect naming it fails the build with an "unknown animation target" that
+        does not say why an id the JSON visibly carries was not seen. The ids such
+        a group's members do have are on the group, under ``GROUP_MEMBER_IDS_KEY``.
+
+        ``identity_keys`` says which of the two are worth reporting there: the
+        finding is "no effect can target it", and each key is reachable by only
+        one kind of effect — ``id`` by an animation, ``morphId`` by a morph
         transition. A build with animations off was still warning about a nested
         ``id`` no animation would have targeted anyway.
         """
+        kept_here = element.get("_groupXml") is not None
+        if kept_here and not kept_whole:
+            member_ids = element.get(GROUP_MEMBER_IDS_KEY)
+            if isinstance(member_ids, Mapping):
+                for shape_id, logical_id in member_ids.items():
+                    add_identity({"id": logical_id}, f"{path}.{GROUP_MEMBER_IDS_KEY}[{str(shape_id)!r}]")
+        kept_whole = kept_whole or kept_here
         for index, child in enumerate(element.get("elements") or []):
             if not isinstance(child, Mapping):
                 continue
             child_path = f"{path}.elements[{index}]"
-            for key in identity_keys:
-                if child.get(key) is not None:
-                    diagnostics.append(MotionDiagnostic(
-                        f"{child_path}.{key}",
-                        "inert-group-child-identity",
-                        f"{key} {child[key]!r} is on a group child, which nothing registers, so "
-                        "no effect can target it; move the element out of the group (a group is "
-                        "flattened, so its position does not change)",
-                    ))
+            if kept_whole:
+                for key in identity_keys:
+                    if child.get(key) is not None:
+                        diagnostics.append(MotionDiagnostic(
+                            f"{child_path}.{key}",
+                            "inert-group-child-identity",
+                            f"{key} {child[key]!r} is on a child of a group kept as its own XML "
+                            "(_groupXml); the build writes that XML back without reading the "
+                            "group's children, so no effect can target it. The group itself "
+                            "can carry the identity",
+                        ))
+            else:
+                add_identity(child, child_path)
             if child.get("type") == "group":
-                report_inert_group_children(child, child_path)
+                add_group_children(child, child_path, kept_whole)
 
     for index, element in enumerate(slide.get("elements") or []):
         if isinstance(element, Mapping) and element.get("type") != "include":
             add_identity(element, f"elements[{index}]")
             if element.get("type") == "group":
-                report_inert_group_children(element, f"elements[{index}]")
+                add_group_children(element, f"elements[{index}]", False)
     placeholders = slide.get("placeholders")
     if isinstance(placeholders, Mapping):
         for key, placeholder in placeholders.items():

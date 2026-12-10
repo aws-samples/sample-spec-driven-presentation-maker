@@ -26,7 +26,9 @@ The converter recovers motion as well as content. What it does, in order:
    where the first satisfied `mc:Choice` wins and the `Fallback` is used otherwise. All
    three Morph variants, catalogued transition options, duration, advance settings, the
    authorable presets, sequences and their order, triggers and the writable timing values
-   come back as editable JSON with stable effect IDs.
+   come back as editable JSON with stable effect IDs. A targeted shape inside a group gets
+   its `id` on the group's child. Inside a group kept as `_groupXml` the children are not
+   built, so its `id` is on the group, in `_groupMemberIds` (shape id in that XML → `id`).
 3. **Raw fallback.** A partially recognized tree is **not** trimmed down to the part sdpm
    understands. The original XML, its retained Choice/Fallback branches, its namespaces, its
    shape-reference → logical-ID mapping and the package parts it depends on go into
@@ -91,9 +93,10 @@ These change three places in `read_guides(["import-pptx"])`:
           deck[feature] = imported[feature]
   ```
 
-  `transition`, `animations`, `morphId`, `id`, `_rawTiming` and `_rawTransition` are never
-  rewritten or stripped. A slide carrying a raw reference also needs its closure activated, as
-  below, or the build fails rather than quietly dropping the animation.
+  `transition`, `animations`, `morphId`, `id`, `_groupMemberIds`, `_rawTiming` and
+  `_rawTransition` are never rewritten or stripped. A slide carrying a raw reference also
+  needs its closure activated, as below, or the build fails rather than quietly dropping
+  the animation.
 - **After the build.** Check the deck kept its motion: the bundle `deck.json` switches are in
   the active `deck.json`, every slide that had a `transition` / `animations` field still has
   it, and `generate_pptx` returns without a capability-gap error. A refusal naming a catalog

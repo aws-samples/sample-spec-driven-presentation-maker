@@ -57,6 +57,8 @@ import copy
 import re
 from typing import Any, Iterator, Mapping, Sequence
 
+from sdpm.engine.timing.identity import GROUP_MEMBER_IDS_KEY
+
 #: Colour a dimmed element's text is drawn in when the author named none.
 #:
 #: Measured this session: ``dim`` writes ``p:animClr`` on ``ppt_c`` — the
@@ -242,6 +244,32 @@ def _elements(slide: Mapping[str, Any]) -> Iterator[tuple[int, Mapping[str, Any]
             yield position, element
 
 
+def _built_children(group: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The children of a group that the build makes shapes from.
+
+    A group kept as its own XML is written back from that string, so its
+    children are not built and none of them can be shown or hidden on its own.
+    """
+    if group.get("type") != "group" or group.get("_groupXml") is not None:
+        return []
+    return [child for child in group.get("elements") or [] if isinstance(child, Mapping)]
+
+
+def _kept_group_member_ids(slide: Mapping[str, Any]) -> list[str]:
+    """Ids of shapes inside a group kept as its own XML, which a frame cannot hide."""
+    found: list[str] = []
+
+    def walk(elements: Sequence[Mapping[str, Any]]) -> None:
+        for element in elements:
+            members = element.get(GROUP_MEMBER_IDS_KEY)
+            if element.get("_groupXml") is not None and isinstance(members, Mapping):
+                found.extend(str(value) for value in members.values())
+            walk(_built_children(element))
+
+    walk([element for _, element in _elements(slide)])
+    return found
+
+
 def _addressable(slide: Mapping[str, Any]) -> list[str]:
     """Every element id an effect on this slide may target.
 
@@ -251,8 +279,21 @@ def _addressable(slide: Mapping[str, Any]) -> list[str]:
     an element on this slide" and left it out of the on/off-screen lists. An
     include contributes ids too; it is expanded before this is called, so
     anything still carrying ``type: include`` here is a missing include file.
+
+    A group's child is addressable as well: the builder registers it as it
+    builds the group. So is a shape inside a group kept as its own XML, by the
+    id recorded on that group.
     """
-    ids = [element.get("id") for _, element in _elements(slide) if element.get("id")]
+    ids: list[str] = []
+
+    def walk(elements: Sequence[Mapping[str, Any]]) -> None:
+        for element in elements:
+            if element.get("id"):
+                ids.append(element["id"])
+            walk(_built_children(element))
+
+    walk([element for _, element in _elements(slide)])
+    ids.extend(_kept_group_member_ids(slide))
     placeholders = slide.get("placeholders")
     if isinstance(placeholders, Mapping):
         for placeholder in placeholders.values():
@@ -313,6 +354,15 @@ def _raw_notes(slide: Mapping[str, Any]) -> list[str]:
         notes.append(
             f"{key}: this slide's {what} was preserved as raw XML, so the storyboard cannot "
             f"show it — the frames below are the slide without it ({reason})"
+        )
+    # A frame is the slide with some elements left out, and a shape inside a group
+    # kept as its own XML is not an element that can be left out: the group is
+    # drawn whole. Its state is still tracked, so the lists say when it is meant to
+    # be off screen while the picture shows it.
+    for member in _kept_group_member_ids(slide):
+        notes.append(
+            f"{member}: is inside a group kept as its own XML, so every frame draws it "
+            "whether or not an effect has revealed or removed it"
         )
     return notes
 
@@ -537,16 +587,7 @@ def frame_slide(slide: Mapping[str, Any], frame: Mapping[str, Any], suffix: str)
     state = frame["state"]
     derived = {k: v for k, v in slide.items() if k not in (*_MOTION_KEYS, "elements")}
     derived["id"] = f"{slide.get('id', 'slide')}{suffix}"
-    kept = []
-    for _, element in _elements(slide):
-        element_id = element.get("id")
-        entry = state.get(element_id) if element_id else None
-        if entry is not None and not entry["visible"]:
-            continue
-        copied = copy.deepcopy(dict(element))
-        _apply_entry(copied, entry)
-        kept.append(copied)
-    derived["elements"] = kept
+    derived["elements"] = _frame_elements([element for _, element in _elements(slide)], state)
 
     # A placeholder an effect targets gets the same treatment. Its state used to
     # be computed and then ignored, so a placeholder an exit removed stayed on
@@ -566,6 +607,30 @@ def frame_slide(slide: Mapping[str, Any], frame: Mapping[str, Any], suffix: str)
             shown[key] = copied
         derived["placeholders"] = shown
     return derived
+
+
+def _frame_elements(
+    elements: Sequence[Mapping[str, Any]], state: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """The elements on screen in one frame, each in the state the frame gives it.
+
+    A group's children are looked at one by one, since an effect can target one
+    of them: a child that is off screen is left out of its group, and the group
+    is drawn with the rest.
+    """
+    kept = []
+    for element in elements:
+        element_id = element.get("id")
+        entry = state.get(element_id) if element_id else None
+        if entry is not None and not entry["visible"]:
+            continue
+        copied = copy.deepcopy(dict(element))
+        children = _built_children(element)
+        if children:
+            copied["elements"] = _frame_elements(children, state)
+        _apply_entry(copied, entry)
+        kept.append(copied)
+    return kept
 
 
 def _apply_entry(node: dict[str, Any], entry: Mapping[str, Any] | None) -> None:

@@ -326,7 +326,7 @@ class PPTXBuilder(
             n_before = len(sp_tree)
             elem_type = elem.get("type")
             if elem_type == "group":
-                self._add_group(slide, elem)
+                self._add_group(slide, elem, registry, f"elements[{elem_index}]")
             elif elem_type == "arch-group":
                 self._add_arch_group(slide, elem)
             elif elem_type == "table":

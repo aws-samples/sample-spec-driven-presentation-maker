@@ -83,6 +83,8 @@ placeholder's object form) that produces the shape:
   `id` may be reused on different slides.
 - `include` entries carry no identity themselves; the elements they expand to do. Identity is
   stored in non-visual shape metadata, never in your accessibility title or description.
+- An element inside a `group` takes an `id` like any other, at any depth, and an effect
+  targets it apart from its group. An `id` on the group targets the group as one object.
 - An animation naming an unknown `id` is a build error naming the slide, the sequence, the
   effect and the target. Generation fails before a PPTX is reported.
 

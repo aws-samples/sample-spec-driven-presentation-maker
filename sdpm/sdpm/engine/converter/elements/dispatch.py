@@ -1,6 +1,8 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
 """Shape-type routing, raw passthrough, and group recursion."""
+import contextlib
+import contextvars
 import sys
 
 from pptx.enum.shapes import MSO_SHAPE_TYPE
@@ -14,6 +16,30 @@ from .textbox import extract_textbox_element
 from .media import (extract_video_element, extract_picture_element,
                     _extract_blipfill_image, _save_referenced_images,
                     _image_ext, _save_image_part)
+
+#: Where a group reports which element each of its children became, while a slide is
+#: being read (see ``collecting_group_children``). None: nobody is asking.
+_GROUP_CHILDREN = contextvars.ContextVar("sdpm_group_children", default=None)
+
+
+@contextlib.contextmanager
+def collecting_group_children(pairs):
+    """While open, every group extracted appends ``(source shape id, element)`` to
+    ``pairs`` for each child it keeps, at any depth.
+
+    An animation names its target by shape id, and the import turns that into a logical
+    ``id`` on the JSON node that builds the shape again. For a shape on the slide the
+    caller of ``_dispatch_shape`` has both halves. For a shape inside a group only the
+    group has them, and this is how it hands them over: the extractors' signatures are
+    a frozen surface (tests/test_converter_elements.py), so the pairs do not travel as
+    an argument.
+    """
+    token = _GROUP_CHILDREN.set(pairs)
+    try:
+        yield pairs
+    finally:
+        _GROUP_CHILDREN.reset(token)
+
 
 def _shape_needs_raw_passthrough(shape):
     """WordArt-class decoration the JSON schema can't express.
@@ -416,6 +442,13 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
             from lxml import etree as _et
             elem["_groupXml"] = _et.tostring(shape._element, encoding='unicode')
     
+    child_pairs = _GROUP_CHILDREN.get()
+
+    def _keep(sub_shape, sub_elem):
+        elem["elements"].append(sub_elem)
+        if child_pairs is not None:
+            child_pairs.append((sub_shape.shape_id, sub_elem))
+
     # Extract each shape in the group
     for sub_shape in shape.shapes:
         try:
@@ -487,7 +520,7 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
                             for k in ("y1", "y2"):
                                 if sub_elem.get(k) is not None:
                                     sub_elem[k] = _gy(sub_elem[k])
-                            elem["elements"].append(sub_elem)
+                            _keep(sub_shape, sub_elem)
                             continue
 
                         sub_elem["x"] = round(abs_x / emu_per_px)
@@ -566,7 +599,7 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
                     child_rot = sub_elem.get("rotation", 0)
                     sub_elem["rotation"] = round(child_rot + shape.rotation, 1)
                 
-                elem["elements"].append(sub_elem)
+                _keep(sub_shape, sub_elem)
         except Exception as e:
             print(f"Warning: Failed to extract grouped shape: {e}", file=sys.stderr)
     

@@ -46,6 +46,18 @@ MORPH_NAME_PREFIX = "!!"
 MORPH_NAME_NAMESPACE = "sdpm-morph-"
 
 
+#: On a group element that carries ``_groupXml``: ``{"<shape id in that XML>": "<id>"}``,
+#: the logical ids of shapes inside the group that an effect targets.
+#:
+#: A group the import cannot rebuild from parts (rotated, a fill of its own, scaled
+#: vector art) is kept as its whole ``p:grpSp`` string and written back from it; the
+#: JSON of its children is not read. A logical id on one of those children would
+#: therefore name nothing, so the ids of such a group's members are kept here, against
+#: the group, keyed by the id the member has inside the kept XML. A group that is built
+#: from its children needs none of this: the child's own ``id`` is its name.
+GROUP_MEMBER_IDS_KEY = "_groupMemberIds"
+
+
 class IdentityError(ValueError):
     """Raised when slide-local identity is duplicated or unusable."""
 

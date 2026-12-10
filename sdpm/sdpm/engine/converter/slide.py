@@ -14,6 +14,7 @@ from .constants import _NS, get_emu_per_px, _extract_autofit_props, _position_di
 from .color import _resolve_scheme_color
 from .text import _extract_styled_text
 from .elements import (extract_textbox_element, extract_picture_element, _dispatch_shape)
+from .elements.dispatch import collecting_group_children
 
 def detect_layout(slide):
     """Detect slide layout type."""
@@ -120,7 +121,59 @@ def _resolve_inherited_styles(elements, slide, theme_colors, color_mapping):
                         elem["fontFamily"] = run_fonts.pop()
                 break
 
-def _extract_motion(slide, slide_dict, slide_slug, element_targets, placeholder_targets, sidecar_writer):
+def _kept_groups(elements):
+    """Split a slide's elements by how the build treats them.
+
+    Returns ``(unbuilt, kept)``. ``unbuilt`` holds the ``id()`` of every element dict
+    under a group kept as its own XML (``_groupXml``): the build writes that XML back
+    and reads none of them, so none is a node that recreates a shape. ``kept`` lists
+    those groups, outermost only, which is where the build looks for their members.
+    """
+    unbuilt, kept = set(), []
+
+    def mark(children):
+        for child in children:
+            if isinstance(child, dict):
+                unbuilt.add(id(child))
+                mark(child.get("elements") or ())
+
+    def walk(children):
+        for element in children:
+            if not isinstance(element, dict) or element.get("type") != "group":
+                continue
+            if element.get("_groupXml") is not None:
+                kept.append(element)
+                mark(element.get("elements") or ())
+            else:
+                walk(element.get("elements") or ())
+
+    walk(elements)
+    return unbuilt, kept
+
+
+def _kept_group_members(kept):
+    """Map the id of each shape in a kept group's XML to that group's element.
+
+    The group's own id is in the map too. It is never looked up here: the group is an
+    element of its own, and an element is asked before this map is.
+    """
+    from sdpm.utils import xml_safe
+
+    members = {}
+    for group in kept:
+        try:
+            root = xml_safe.fromstring(group["_groupXml"])
+        except Exception:  # an unreadable string names no member
+            continue
+        for props in root.iter(f'{{{_NS["p"]}}}cNvPr'):
+            shape_id = props.get("id")
+            if shape_id and shape_id.isdigit():
+                members.setdefault(int(shape_id), group)
+    return members
+
+
+def _extract_motion(slide, slide_dict, slide_slug, element_targets, placeholder_targets, sidecar_writer,
+                    group_xml_kept=True):
     """Recover this slide's animations and transition into the slide JSON.
 
     Returns the per-slide detection flags the deck switches are derived from
@@ -154,11 +207,22 @@ def _extract_motion(slide, slide_dict, slide_slug, element_targets, placeholder_
                 "bundle is available to copy it into"
             )
         sidecar_writer.add_asset(asset)
+    # A child of a group is a node like any other, unless the group is kept as its
+    # own XML: then the XML is what is built, and a name has to go on the group.
+    # A caller that drops that XML afterwards (``group_xml_kept=False``) is left with
+    # the children as the only nodes, so there they take the names themselves.
+    kept_members = {}
+    if group_xml_kept and (motion.element_ids or motion.morph_ids):
+        unbuilt, kept = _kept_groups(slide_dict.get("elements") or ())
+        if kept:
+            element_targets = [pair for pair in element_targets if id(pair[1]) not in unbuilt]
+            kept_members = _kept_group_members(kept)
     apply_motion_to_slide_json(
         slide_dict,
         motion,
         element_targets=element_targets,
         placeholder_targets=placeholder_targets,
+        kept_group_members=kept_members,
         raw_references=references,
     )
     return {
@@ -167,7 +231,7 @@ def _extract_motion(slide, slide_dict, slide_slug, element_targets, placeholder_
     }
 
 
-def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=None, master_idx=0, output_dir=None, slide_idx=0, pptx_path=None, use_layout_names=False, builder_text_color=None, sidecar_writer=None, motion_out=None):
+def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=None, master_idx=0, output_dir=None, slide_idx=0, pptx_path=None, use_layout_names=False, builder_text_color=None, sidecar_writer=None, motion_out=None, group_xml_kept=True):
     """Extract slide content to dict.
 
     ``sidecar_writer`` is a :class:`sdpm.engine.timing.raw.RawSidecarWriter`
@@ -175,10 +239,14 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
     cannot be decoded semantically plus the semantic sound assets. When
     ``motion_out`` is a dict it collects this slide's animation/transition
     detection flags, which :func:`pptx_to_json` turns into the deck switches.
+    ``group_xml_kept`` is False when the caller strips ``_groupXml`` from the result
+    (the minimal output): an animated member of such a group is then named on its
+    own child node, which is the node that build reads.
     """
     emu_per_px = get_emu_per_px()
     #: (source spid, element dict) for every extracted element, so a recovered
     #: logical animation ID lands on the JSON node that recreates that shape.
+    #: A group adds its children to it (collecting_group_children).
     element_targets = []
     placeholder_targets = {}
     if use_layout_names:
@@ -558,7 +626,8 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
             continue
         
         try:
-            elem, img_counter = _dispatch_shape(shape, theme_colors, color_mapping, theme_styles, output_dir, slide_idx, img_counter, builder_text_color=builder_text_color, pptx_path=pptx_path)
+            with collecting_group_children(element_targets):
+                elem, img_counter = _dispatch_shape(shape, theme_colors, color_mapping, theme_styles, output_dir, slide_idx, img_counter, builder_text_color=builder_text_color, pptx_path=pptx_path)
             if elem:
                 # Skip tiny invisible connector stubs (e.g. w=20, h=0 decorative connectors)
                 if elem.get("type") == "line":
@@ -608,6 +677,7 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
         element_targets,
         placeholder_targets,
         sidecar_writer,
+        group_xml_kept=group_xml_kept,
     )
     if motion_out is not None:
         motion_out.update(detected)

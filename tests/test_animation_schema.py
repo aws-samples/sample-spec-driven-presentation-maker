@@ -122,24 +122,55 @@ def test_unknown_targets_and_trigger_targets_are_rejected():
     assert {"unknown-animation-target", "unknown-trigger-target"} <= rules
 
 
-def test_an_identity_on_a_group_child_is_reported_as_inert():
-    """A group is flattened, but nothing registers its children's identities.
+def _group_of(*children, **keys):
+    return {"type": "group", "x": 10, "y": 10, "width": 400, "height": 200,
+            "elements": list(children), **keys}
 
-    So an `id` there did nothing at all and an effect naming it failed the build
-    with "known element ids: none", which does not explain why an id the JSON
-    visibly carries was not seen. Moving the child out of the group changes no
-    geometry, so the diagnostic can name the fix.
+
+def _child(**keys):
+    return {"type": "shape", "shape": "rectangle", "x": 0, "y": 0, "width": 100, "height": 50,
+            "fill": "#FFFFFF", **keys}
+
+
+def test_an_identity_on_a_group_child_is_a_target_like_any_other():
+    """A group is built from its children and the builder registers each one.
+
+    It used to register none of them, so an `id` there was reported as inert and
+    an effect naming it as an unknown target.
     """
     slide = _slide()
-    slide["elements"] = [{
-        "type": "group", "x": 10, "y": 10, "width": 400, "height": 200,
-        "elements": [
-            {"id": "inner", "type": "shape", "shape": "rectangle",
-             "x": 0, "y": 0, "width": 100, "height": 50, "fill": "#FFFFFF"},
-            {"morphId": "card", "type": "shape", "shape": "rectangle",
-             "x": 0, "y": 60, "width": 100, "height": 50, "fill": "#FFFFFF"},
-        ],
-    }]
+    slide["elements"] = [_group_of(_child(id="inner"), _child(morphId="card"))]
+    slide["animations"]["mainSequence"][0]["target"]["element"] = "inner"
+    assert validate_slide_motion(slide) == []
+
+
+def test_a_nested_group_child_identity_counts_too():
+    slide = _slide()
+    slide["elements"] = [_group_of(_group_of(_child(id="deep")))]
+    slide["animations"]["mainSequence"][0]["target"]["element"] = "deep"
+    assert validate_slide_motion(slide) == []
+
+
+def test_a_group_child_shares_the_slides_one_id_space():
+    slide = _slide()
+    slide["elements"] = [_child(id="inner", morphId="card"),
+                         _group_of(_child(id="inner", morphId="card"))]
+    slide["animations"]["mainSequence"][0]["target"]["element"] = "inner"
+    assert [(d.path, d.rule) for d in validate_slide_motion(slide)] == [
+        ("elements[1].elements[0].id", "duplicate-element-id"),
+        ("elements[1].elements[0].morphId", "duplicate-morph-id"),
+    ]
+
+
+def test_an_identity_on_a_child_of_a_group_kept_as_xml_is_reported_as_inert():
+    """A group that carries `_groupXml` is written back from that string.
+
+    Its children are not built, so an `id` on one does nothing and an effect
+    naming it fails the build with an "unknown animation target" that does not
+    explain why an id the JSON visibly carries was not seen.
+    """
+    slide = _slide()
+    slide["elements"] = [_group_of(_child(id="inner"), _child(morphId="card"), _groupXml="<x/>")]
     slide["animations"]["mainSequence"][0]["target"]["element"] = "inner"
 
     diagnostics = validate_slide_motion(slide)
@@ -147,24 +178,48 @@ def test_an_identity_on_a_group_child_is_reported_as_inert():
     assert [d.path for d in inert] == [
         "elements[0].elements[0].id", "elements[0].elements[1].morphId",
     ]
-    assert "move the element out of the group" in inert[0].message
+    assert "_groupXml" in inert[0].message
     # The id is reported, not adopted: it is still not a usable target.
     assert any(d.rule == "unknown-animation-target" for d in diagnostics)
 
 
-def test_a_nested_group_child_identity_is_reported_too():
+def test_everything_under_a_group_kept_as_xml_is_inert():
+    # A nested group without `_groupXml` of its own is under one all the same.
     slide = _slide()
-    slide["elements"] = [{
-        "type": "group", "x": 0, "y": 0, "width": 400, "height": 200,
-        "elements": [{
-            "type": "group", "x": 0, "y": 0, "width": 200, "height": 100,
-            "elements": [{"id": "deep", "type": "shape", "shape": "rectangle",
-                          "x": 0, "y": 0, "width": 50, "height": 50, "fill": "#FFFFFF"}],
-        }],
-    }]
+    slide["elements"] = [_group_of(_group_of(_child(id="deep")), _groupXml="<x/>")]
     paths = [d.path for d in validate_slide_motion(slide)
              if d.rule == "inert-group-child-identity"]
     assert paths == ["elements[0].elements[0].elements[0].id"]
+
+
+def test_a_group_kept_as_xml_inside_a_built_group_is_the_exception_not_its_parent():
+    slide = _slide()
+    slide["elements"] = [_group_of(_child(id="inner"), _group_of(_child(id="deep"), _groupXml="<x/>"))]
+    slide["animations"]["mainSequence"][0]["target"]["element"] = "inner"
+    assert [(d.path, d.rule) for d in validate_slide_motion(slide)] == [
+        ("elements[0].elements[1].elements[0].id", "inert-group-child-identity"),
+    ]
+
+
+def test_the_member_ids_of_a_group_kept_as_xml_are_targets():
+    """The ids of such a group's members are on the group, by shape id."""
+    slide = _slide()
+    slide["elements"] = [_group_of(_child(), _groupXml="<x/>", _groupMemberIds={"7": "inner"})]
+    slide["animations"]["mainSequence"][0]["target"]["element"] = "inner"
+    assert validate_slide_motion(slide) == []
+
+    slide["elements"].insert(0, _child(id="inner"))
+    assert [(d.path, d.rule) for d in validate_slide_motion(slide)] == [
+        ("elements[1]._groupMemberIds['7'].id", "duplicate-element-id"),
+    ]
+
+
+def test_member_ids_are_read_only_where_the_xml_is_what_is_built():
+    # On a group built from its children nothing reads the key, so it names nothing.
+    slide = _slide()
+    slide["elements"] = [_group_of(_child(), _groupMemberIds={"7": "inner"})]
+    slide["animations"]["mainSequence"][0]["target"]["element"] = "inner"
+    assert [d.rule for d in validate_slide_motion(slide)] == ["unknown-animation-target"]
 
 
 def test_an_unexpanded_include_suspends_the_target_rule_only():
