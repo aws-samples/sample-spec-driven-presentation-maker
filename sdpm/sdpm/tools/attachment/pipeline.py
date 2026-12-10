@@ -298,7 +298,8 @@ def import_attachment_core(
                     _complete_stage("extract_images")
                 _complete_stage("convert_deck")
             elif kind == "pptx":
-                _import_pptx(source_copy, staging, completed_stages, _complete_stage, _check_deadline)
+                _import_pptx(source_copy, staging, completed_stages, _complete_stage, _check_deadline,
+                             bundle_path=f"attachments/imports/{import_key}")
             else:
                 _import_document(
                     source_copy,
@@ -620,14 +621,52 @@ def _convert_webp_to_png(src: Path, dest: Path) -> None:
         raise ImportConversionFailed(f"WebP to PNG conversion failed: {error}")
 
 
+def _point_blocks_at_bundle(slides_dir: Path, bundle_path: str) -> None:
+    """Make every interactive element of the bundle's slides name the bundle's own files.
+
+    The converter names a block's document and picture relative to its output folder
+    (``includes/…``, ``images/…``). A slide copied out of the bundle is built from the active
+    deck, where those paths name nothing, and the block would be left out. The bundle's path
+    is the same in every deck that imports this file (the import key is of the source and the
+    pipeline), so the element can say where its files are once, here: no step of the import
+    guide has to rewrite it, and none can forget to.
+    """
+    from sdpm.engine.interactive import ELEMENT_TYPE
+    from sdpm.utils.io import read_json, write_json
+
+    def point(node: Any) -> bool:
+        changed = False
+        if isinstance(node, dict):
+            if node.get("type") == ELEMENT_TYPE and isinstance(node.get("src"), str):
+                node["src"] = f"{bundle_path}/deck/{node['src']}"
+                if isinstance(node.get("poster"), str):
+                    node["poster"] = f"{bundle_path}/extracted/{node['poster']}"
+                changed = True
+            for value in node.values():
+                changed = point(value) or changed
+        elif isinstance(node, list):
+            for value in node:
+                changed = point(value) or changed
+        return changed
+
+    for path in sorted(slides_dir.glob("*.json")):
+        slide = read_json(path)
+        if point(slide):
+            write_json(path, slide)
+
+
 def _import_pptx(
     source_path: Path,
     staging: Path,
     completed_stages: list[str],
     complete_stage: Any,
     check_deadline: Any,
+    bundle_path: str = "",
 ) -> None:
-    """Convert a PPTX, resuming from the latest verified cached stage."""
+    """Convert a PPTX, resuming from the latest verified cached stage.
+
+    ``bundle_path`` is where the bundle will be in the deck (``attachments/imports/<key>``).
+    """
     from sdpm.engine.converter import pptx_to_json as _convert
     from sdpm.engine.converter.template import extract_placeholder_template
 
@@ -646,6 +685,14 @@ def _import_pptx(
         deck_dir.mkdir(exist_ok=True)
         shutil.copy2(source_deck_json, deck_dir / "deck.json")
         shutil.copytree(source_slides, deck_dir / "slides", dirs_exist_ok=True)
+        # An interactive block's document is a file the slide JSON names by deck-relative
+        # path, so it moves into the bundle with the deck, before the conversion scratch
+        # directory is deleted below.
+        from sdpm.engine.interactive import SOURCE_DIR as BLOCK_DIR
+
+        if (converted / BLOCK_DIR).is_dir():
+            shutil.copytree(converted / BLOCK_DIR, deck_dir / BLOCK_DIR, dirs_exist_ok=True)
+            _point_blocks_at_bundle(deck_dir / "slides", bundle_path)
         complete_stage("extract_text")
 
     if "extract_images" not in completed_stages:

@@ -47,6 +47,7 @@ from sdpm.engine.builder.elements.line import LineMixin
 from sdpm.engine.builder.elements.chart import ChartMixin
 from sdpm.engine.builder.elements.table import TableMixin
 from sdpm.engine.builder.elements.group import GroupMixin, takes_element_metadata
+from sdpm.engine.builder.elements.interactive import InteractiveMixin
 from sdpm.engine.schema.comments import is_comment_element
 
 # Re-export effect presets for backward compatibility
@@ -66,6 +67,7 @@ class PPTXBuilder(
     ChartMixin,
     TableMixin,
     GroupMixin,
+    InteractiveMixin,
 ):
     """Generate PowerPoint presentations from JSON definitions."""
 
@@ -129,6 +131,9 @@ class PPTXBuilder(
         self.keep_empty_placeholders = keep_empty_placeholders
         self.layouts = self._build_layout_map()
         self.invalid_layouts: list[dict] = []  # {"slug", "attempted", "used", "available"}
+        # What an element could not do as written, for the caller to pass on with the
+        # build's other warnings ("page03(slug) includes/x.html: …").
+        self.build_warnings: list[str] = []
         self._base_dir = base_dir if base_dir is not None else Path(".")
         self._list_styles = self._load_list_styles()
         self._clear_slides()
@@ -367,6 +372,8 @@ class PPTXBuilder(
                 self._add_chart(slide, elem)
             elif elem_type == "video":
                 self._add_video(slide, elem)
+            elif elem_type == "interactive":
+                self._add_interactive(slide, elem, slide_def)
             elif elem_type == "rawShape":
                 self._add_raw_shape(slide, elem)
             else:

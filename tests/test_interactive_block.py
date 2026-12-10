@@ -1,0 +1,627 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: MIT-0
+"""The ``interactive`` element: a part of a PPTX slide the presenter operates.
+
+What the file holds was read from decks PowerPoint's own "interactive slide" feature made,
+so these tests hold the build to that shape; that PowerPoint runs it is checked by hand and
+said in the guide. Here: the block goes onto the slide and comes back off it unchanged, a
+fragment becomes one self-contained document, everything that goes wrong is said with the
+build's other warnings, and an import followed by a build puts the same block back.
+
+No test here starts a browser (conftest turns it off); the picture is given with ``poster``
+or the stand-in is expected. ``tests/test_interactive_block_browser.py`` runs the document.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import re
+import zipfile
+from pathlib import Path
+
+import pytest
+from PIL import Image
+from pptx import Presentation
+
+from sdpm import api
+from sdpm.engine.interactive import document, package, poster
+from sdpm.engine.interactive.document import BlockSourceError, build_document, is_document
+from sdpm.engine.interactive.package import BLOCK_NAME, MC_NS, P_NS, add_block, read_block
+from sdpm.engine.schema.lint import lint
+
+ROOT = Path(__file__).parent.parent
+TEMPLATE = ROOT / "sdpm" / "templates" / "blank-dark.pptx"
+GUIDES = ROOT / "sdpm" / "references" / "guides"
+
+FRAGMENT = """<div class="stage">
+  <h1>Latency</h1>
+  <button class="go">Go</button>
+  <style>.stage { padding: 40px; } h1 { color: var(--sdpm-theme-accent1); }</style>
+  <script>stage.querySelector(".go").addEventListener("click", function () { stage.classList.add("on"); });</script>
+</div>
+"""
+DOCUMENT = ('<!DOCTYPE html>\n<html lang="ja"><head><meta charset="utf-8"><title>手書き</title></head>'
+            '<body><p id="a">"引用" &amp; <b>太字</b> </script-ish></p>'
+            "<script>var s = '</' + 'script>'; document.title = s.length + \"件\";</script></body></html>\n")
+
+
+def _png(color: str = "#336699", size: tuple[int, int] = (320, 180)) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, color).save(out, "PNG")
+    return out.getvalue()
+
+
+def _blocks(prs) -> list[tuple[int, package.Block]]:
+    """(slide number, block) for every block of a presentation, in slide and drawing order."""
+    found = []
+    for number, slide in enumerate(prs.slides, 1):
+        for node in slide.shapes._spTree:
+            block = read_block(node, slide.part)
+            if block is not None:
+                found.append((number, block))
+    return found
+
+
+def _block_node(prs):
+    """(slide, node) of the first block of a presentation."""
+    for slide in prs.slides:
+        for node in slide.shapes._spTree:
+            if node.tag == f"{{{MC_NS}}}AlternateContent":
+                return slide, node
+    raise AssertionError("no block in the presentation")
+
+
+@pytest.fixture()
+def deck(tmp_path):
+    """A deck directory with one fragment and one poster, and a way to build it."""
+    root = tmp_path / "deck"
+    for name in ("slides", "specs", "includes", "images"):
+        (root / name).mkdir(parents=True)
+    (root / "deck.json").write_text(json.dumps({
+        "template": str(TEMPLATE), "fonts": {"halfwidth": "Arial", "fullwidth": "Meiryo"},
+        "defaultTextColor": "#FFFFFF"}), encoding="utf-8")
+    (root / "includes" / "latency.html").write_text(FRAGMENT, encoding="utf-8")
+    (root / "images" / "latency.png").write_bytes(_png())
+
+    def build(*slides: dict, name: str = "out.pptx") -> tuple[Presentation, list[str]]:
+        for old in (root / "slides").glob("*.json"):
+            old.unlink()
+        lines = []
+        for i, slide in enumerate(slides, 1):
+            (root / "slides" / f"s{i:02d}.json").write_text(json.dumps(slide, ensure_ascii=False), encoding="utf-8")
+            lines.append(f"- [s{i:02d}] a slide")
+        (root / "specs" / "outline.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        result = api.generate(root, output_path=tmp_path / name)
+        return Presentation(str(tmp_path / name)), result["warnings"]
+
+    build.root = root
+    build.out = tmp_path
+    return build
+
+
+def _slide(*elements: dict) -> dict:
+    return {"layout": "Title Only", "placeholders": {"0": "A slide"}, "elements": list(elements)}
+
+
+BLOCK = {"type": "interactive", "src": "includes/latency.html", "poster": "images/latency.png"}
+
+
+# ── the block in the file ────────────────────────────────────────────────
+
+class TestPackage:
+    def _saved(self, tmp_path, html: str, **kwargs):
+        prs = Presentation(str(TEMPLATE))
+        slide = prs.slides.add_slide(prs.slide_layouts[0])
+        add_block(prs, slide, html, _png(), **kwargs)
+        path = tmp_path / "block.pptx"
+        prs.save(str(path))
+        return path
+
+    @pytest.mark.parametrize("html", [
+        DOCUMENT,
+        "<p>plain</p>",
+        "<p>日本語と emoji 🎛 と \u2028 行区切り</p>",
+        "<a href='x?a=1&b=2'>\"q\" &lt; &#x26; \\ \\u0041 \t\r\n</a>",
+    ])
+    def test_the_document_comes_back_character_for_character(self, tmp_path, html):
+        prs = Presentation(str(self._saved(tmp_path, html)))
+        [(_, block)] = _blocks(prs)
+        assert block.html == html
+
+    def test_the_block_fills_the_slide_unless_a_box_is_given(self, tmp_path):
+        prs = Presentation(str(self._saved(tmp_path, "<p>x</p>")))
+        [(_, block)] = _blocks(prs)
+        assert block.box == (0, 0, prs.slide_width, prs.slide_height)
+        prs = Presentation(str(self._saved(tmp_path, "<p>x</p>", box=(10, 20, 3000, 4000))))
+        assert _blocks(prs)[0][1].box == (10, 20, 3000, 4000)
+
+    def test_a_reader_that_does_not_know_the_block_gets_the_picture_in_the_same_box(self, tmp_path):
+        prs = Presentation(str(self._saved(tmp_path, "<p>x</p>", box=(10, 20, 3000, 4000), alt="A dial")))
+        _, node = _block_node(prs)
+        pic = node.find(f"{{{MC_NS}}}Fallback/{{{P_NS}}}pic")
+        off = pic.find(f"{{{P_NS}}}spPr/{{{package.A_NS}}}xfrm/{{{package.A_NS}}}off")
+        ext = pic.find(f"{{{P_NS}}}spPr/{{{package.A_NS}}}xfrm/{{{package.A_NS}}}ext")
+        assert (off.get("x"), off.get("y"), ext.get("cx"), ext.get("cy")) == ("10", "20", "3000", "4000")
+        [(_, block)] = _blocks(prs)
+        assert block.picture == _png() and block.picture_type == "image/png"
+
+    def test_both_branches_are_one_shape_to_anything_that_points_at_it(self, tmp_path):
+        """An animation target or a link names a shape id; the block and its picture share it,
+        and no other shape of the slide has it."""
+        prs = Presentation(str(self._saved(tmp_path, "<p>x</p>", alt="A dial")))
+        slide, node = _block_node(prs)
+        tree = slide.shapes._spTree
+        props = list(node.iter(f"{{{P_NS}}}cNvPr"))
+        assert len(props) == 2
+        assert props[0].get("id") == props[1].get("id")
+        assert [p.get("name") for p in props] == [BLOCK_NAME, BLOCK_NAME]
+        assert [p.get("descr") for p in props] == ["A dial", "A dial"]
+        others = [p.get("id") for p in tree.iter(f"{{{P_NS}}}cNvPr") if p not in props]
+        assert props[0].get("id") not in others
+
+    def test_the_part_is_declared_the_way_powerpoint_reads_it(self, tmp_path):
+        path = self._saved(tmp_path, "<p>日本語</p>")
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            part = z.read("ppt/webextensions/webextension1.xml").decode("utf-8")
+            types = z.read("[Content_Types].xml").decode("utf-8")
+            rels = z.read("ppt/webextensions/_rels/webextension1.xml.rels").decode("utf-8")
+        assert "ppt/webextensions/webextension1.xml" in names
+        assert 'PartName="/ppt/webextensions/webextension1.xml"' in types
+        assert "application/vnd.ms-office.webextension+xml" in types
+        assert 'storeType="sdxcatalog"' in part and 'name="contentBlockHtml"' in part
+        # ASCII only, as PowerPoint's own writer leaves it: non-ASCII is \uXXXX inside the JSON string.
+        assert part.isascii() and "\\u65e5\\u672c\\u8a9e" in part
+        assert "relationships/image" in rels  # the snapshot
+
+    def test_two_blocks_get_two_parts(self, tmp_path):
+        prs = Presentation(str(TEMPLATE))
+        slide = prs.slides.add_slide(prs.slide_layouts[0])
+        add_block(prs, slide, "<p>one</p>", _png("#111111"))
+        add_block(prs, slide, "<p>two</p>", _png("#222222"))
+        path = tmp_path / "two.pptx"
+        prs.save(str(path))
+        assert [b.html for _, b in _blocks(Presentation(str(path)))] == ["<p>one</p>", "<p>two</p>"]
+
+    def test_other_alternate_content_is_not_a_block(self, tmp_path):
+        prs = Presentation(str(self._saved(tmp_path, "<p>x</p>")))
+        slide, node = _block_node(prs)
+        node.remove(node.find(f"{{{MC_NS}}}Choice"))  # what is left is how a 3D model's fallback looks
+        assert read_block(node, slide.part) is None
+        assert read_block(slide.shapes._spTree[0], slide.part) is None
+
+
+# ── a source file becomes the document ───────────────────────────────────
+
+def _built(text: str, deck_dir: Path, **kwargs) -> document.BuiltDocument:
+    options = dict(deck_dir=deck_dir, where="page02(x) includes/x.html", width=1920, height=1080,
+                   theme={"text": "#FFFFFF", "background": "#000000", "accent1": "#4F81BD"},
+                   fonts={"halfwidth": "Arial", "fullwidth": "Meiryo"})
+    options.update(kwargs)
+    return build_document(text, **options)
+
+
+class TestDocument:
+    @pytest.mark.parametrize("text", [DOCUMENT, "<html><body>x</body></html>", "\n <!-- note -->\n<!doctype html><p>x"])
+    def test_a_complete_document_is_used_as_written(self, tmp_path, text):
+        assert is_document(text)
+        built = _built(text, tmp_path)
+        assert built.html == text and not built.wrapped and built.warnings == []
+
+    def test_a_fragment_is_wrapped_into_one_document(self, tmp_path):
+        assert not is_document(FRAGMENT)
+        built = _built(FRAGMENT, tmp_path)
+        html = built.html
+        assert built.wrapped and built.warnings == []
+        assert html.startswith("<!DOCTYPE html>") and is_document(html)
+        # the stage keeps the element's size in px and is found by the wrapper
+        assert 'data-sdpm-stage' in html and "width:1920px!important;height:1080px!important" in html
+        # the slide's colours and the deck's fonts reach the block by name
+        assert "--sdpm-theme-accent1:#4F81BD" in html and "--sdpm-theme-text:#FFFFFF" in html
+        assert '--sdpm-font:"Arial", "Meiryo", sans-serif' in html
+        # the author's style is in the head, the script runs with the stage and the block
+        assert "<style>.stage { padding: 40px; }" in html
+        assert "__sdpmBlock(function(stage,block){" in html
+        body = html[html.index("<body>"):]
+        assert "<style" not in body and body.count("<script>") == 1
+        # nothing from anywhere
+        assert "Content-Security-Policy" in html and "default-src 'none'" in html
+
+    def test_the_stage_takes_the_elements_size(self, tmp_path):
+        html = _built(FRAGMENT, tmp_path, width=880, height=660).html
+        assert "width:880px!important;height:660px!important" in html
+        assert "var W=880,H=660," in html
+
+    def test_style_and_script_beside_the_stage_are_taken_too(self, tmp_path):
+        text = "<style>.a{color:red}</style>\n<div class='a'>x</div>\n<script>stage.dataset.ran = 1;</script>\n"
+        html = _built(text, tmp_path).html
+        assert "<style>.a{color:red}</style>" in html and "stage.dataset.ran = 1;" in html
+
+    def test_the_styles_own_tokens_work_in_the_block(self, tmp_path):
+        html = _built(FRAGMENT, tmp_path, style_root=":root{--color-accent:#FF9900;--fs-body:24}").html
+        assert ":root{--color-accent:#FF9900;--fs-body:24}:root{--sdpm-font:" in html
+
+    @pytest.mark.parametrize("text, said", [
+        ("<div>a</div><div>b</div>", "exactly one root element"),
+        ("<style>.a{}</style>", "exactly one root element"),
+        ("stray <div>a</div>", "text outside the root element"),
+        ("<div>a</div> stray", "text outside the root element"),
+    ])
+    def test_a_fragment_that_is_not_one_stage_is_refused_with_the_fix(self, tmp_path, text, said):
+        with pytest.raises(BlockSourceError, match=said):
+            _built(text, tmp_path)
+
+    def test_deck_files_go_into_the_document(self, tmp_path):
+        (tmp_path / "images").mkdir()
+        (tmp_path / "images" / "dot.png").write_bytes(_png(size=(4, 4)))
+        (tmp_path / "includes").mkdir()
+        (tmp_path / "includes" / "lib.js").write_text("window.LIB = 7;", encoding="utf-8")
+        (tmp_path / "includes" / "more.css").write_text(".more{background:url(images/dot.png)}", encoding="utf-8")
+        text = ('<div><img src="images/dot.png"><i style="background:url(images/dot.png)"></i>'
+                '<link rel="stylesheet" href="includes/more.css"><script src="includes/lib.js"></script>'
+                "<script>stage.title = LIB;</script></div>")
+        built = _built(text, tmp_path)
+        html = built.html
+        uri = "data:image/png;base64," + base64.b64encode(_png(size=(4, 4))).decode()
+        assert built.warnings == []
+        assert html.count(uri) == 3  # the <img>, the inline style, the linked stylesheet
+        assert "images/dot.png" not in html and "includes/lib.js" not in html and "<link" not in html
+        # a library file runs as written, before the block's own script
+        assert html.index("<script>window.LIB = 7;</script>") < html.index("__sdpmBlock(function(stage,block){")
+
+    def test_what_is_not_in_the_deck_is_left_out_and_said(self, tmp_path):
+        text = ('<div><script src="https://cdn.example/x.js"></script>'
+                '<link rel="stylesheet" href="https://cdn.example/x.css"><img src="images/nope.png"></div>')
+        built = _built(text, tmp_path)
+        assert "cdn.example" not in built.html
+        said = "\n".join(built.warnings)
+        assert "<script src='https://cdn.example/x.js'> is not a file of the deck" in said
+        assert "<link href='https://cdn.example/x.css'> is not a stylesheet of the deck" in said
+        assert "file not found: images/nope.png" in said
+        assert all(w.startswith("page02(x) includes/x.html: ") for w in built.warnings)
+
+    def test_a_path_out_of_the_deck_is_not_read(self, tmp_path):
+        deck_dir = tmp_path / "deck"
+        deck_dir.mkdir()
+        (tmp_path / "secret.js").write_text("SECRET", encoding="utf-8")
+        built = _built('<div><script src="../secret.js"></script></div>', deck_dir)
+        assert "SECRET" not in built.html
+        assert any("outside the deck directory" in w for w in built.warnings)
+
+    def test_a_data_block_stays_where_it_is(self, tmp_path):
+        text = '<div><script type="application/json" id="d">{"a": 1}</script><script>var d = 1;</script></div>'
+        html = _built(text, tmp_path).html
+        assert '<script type="application/json" id="d">{"a": 1}</script>' in html[html.index("<body>"):]
+
+    def test_a_bundled_library_comes_with_data_libs(self, tmp_path):
+        plain = _built("<div>x</div>", tmp_path)
+        with_d3 = _built('<div data-libs="d3 nope">x</div>', tmp_path)
+        assert len(with_d3.html) - len(plain.html) > 200_000
+        assert "Copyright" in with_d3.html  # the library's licence travels with it
+        assert with_d3.warnings == ["page02(x) includes/x.html: data-libs names 'nope', which is not bundled "
+                                    "(bundled: d3, echarts)"]
+
+    def test_a_font_of_the_deck_is_handed_over_as_bytes(self, tmp_path):
+        """PowerPoint's web view loads no font from a data: URL, so the rule is taken out
+        of the CSS and its file goes to FontFace."""
+        (tmp_path / "fonts").mkdir()
+        (tmp_path / "fonts" / "a.woff2").write_bytes(b"not really a font")
+        css = ('@font-face { font-family: "Plate"; src: url("fonts/a.woff2") format("woff2"); '
+               "font-weight: 700; font-style: italic; }\n.t { font-family: Plate; }")
+        built = _built(f"<div class='t'>x<style>{css}</style></div>", tmp_path)
+        html = built.html
+        assert built.warnings == []
+        assert "@font-face" not in html and "data:font" not in html
+        rows = json.loads(re.search(r"FONTS=(\[.*?\]);", html).group(1))
+        assert rows == [["Plate", {"weight": "700", "style": "italic"},
+                         base64.b64encode(b"not really a font").decode()]]
+        assert ".t { font-family: Plate; }" in html
+
+    def test_a_font_that_is_not_in_the_deck_is_said(self, tmp_path):
+        css = "@font-face{font-family:Gone;src:url(https://fonts.example/gone.woff2)}"
+        built = _built(f"<div>x<style>{css}</style></div>", tmp_path)
+        assert "@font-face" not in built.html and "fonts.example" not in built.html
+        assert any("@font-face 'Gone' names no file of the deck" in w for w in built.warnings)
+
+    def test_closing_tags_inside_code_cannot_end_the_script(self, tmp_path):
+        text = "<div><script>var s = '</script' + '>';</script><style>.a::after{content:'</style>'}</style></div>"
+        html = _built(text, tmp_path).html
+        assert html.count("</script>") == html.count("<script>")
+        assert html.count("</style>") == html.count("<style>")
+
+
+# ── the element in a build ───────────────────────────────────────────────
+
+class TestBuild:
+    def test_the_block_is_on_its_slide_over_the_whole_of_it(self, deck):
+        prs, warnings = deck(_slide(), _slide(BLOCK))
+        [(number, block)] = _blocks(prs)
+        assert number == 2
+        assert block.box == (0, 0, prs.slide_width, prs.slide_height)
+        assert block.picture == (deck.root / "images" / "latency.png").read_bytes()
+        assert is_document(block.html) and "__sdpmBlock(function(stage,block){" in block.html
+        # the stage is the slide in px
+        assert "width:1920px!important;height:1080px!important" in block.html
+        assert not [w for w in warnings if "latency" in w]
+
+    def test_a_box_places_it_beside_native_shapes(self, deck):
+        text = {"type": "textbox", "x": 60, "y": 200, "width": 800, "height": 300, "text": "Editable"}
+        prs, _ = deck(_slide(text, {**BLOCK, "x": 960, "y": 200, "width": 880, "height": 660, "alt": "A dial"}))
+        [(_, block)] = _blocks(prs)
+        emu = prs.slide_width / 1920
+        assert block.box == tuple(round(v * emu) for v in (960, 200, 880, 660))
+        assert block.alt == "A dial"
+        assert "width:880px!important;height:660px!important" in block.html
+        assert any(shape.has_text_frame and shape.text_frame.text == "Editable" for shape in prs.slides[0].shapes)
+
+    def test_the_slides_colours_reach_the_block(self, deck):
+        prs, _ = deck({**_slide(BLOCK), "background": "#102030", "defaultTextColor": "#FFEEDD"})
+        html = _blocks(prs)[0][1].html
+        assert "--sdpm-theme-background:#102030" in html and "--sdpm-theme-text:#FFEEDD" in html
+
+    def test_the_decks_style_tokens_reach_the_block(self, deck):
+        (deck.root / "specs" / "art-direction.html").write_text(
+            "<style>:root{--color-accent:#FF9900}</style>", encoding="utf-8")
+        prs, _ = deck(_slide(BLOCK))
+        assert ":root{--color-accent:#FF9900}" in _blocks(prs)[0][1].html
+
+    def test_a_complete_document_goes_in_untouched(self, deck):
+        (deck.root / "includes" / "whole.html").write_text(DOCUMENT, encoding="utf-8", newline="")
+        prs, warnings = deck(_slide({**BLOCK, "src": "includes/whole.html"}))
+        assert _blocks(prs)[0][1].html == DOCUMENT
+        assert not [w for w in warnings if "whole" in w]
+
+    def test_send_to_back_puts_the_block_under_what_follows(self, deck):
+        shape = {"type": "shape", "shape": "rectangle", "x": 100, "y": 300, "width": 200, "height": 100}
+        prs, _ = deck({"layout": "Title Only", "placeholders": {"0": ""}, "elements": [shape, {**BLOCK, "sendToBack": True}]})
+        tree = list(prs.slides[0].shapes._spTree)
+        kinds = [n.tag.split("}")[-1] for n in tree if n.tag.split("}")[-1] in ("AlternateContent", "sp")]
+        assert kinds == ["AlternateContent", "sp"]
+
+    @pytest.mark.parametrize("element, said", [
+        ({"type": "interactive"}, "interactive element has no `src`"),
+        ({"type": "interactive", "src": "includes/nope.html"}, "Interactive block not found: includes/nope.html"),
+        ({"type": "interactive", "src": "../outside.html"}, "must not contain '..'"),
+    ])
+    def test_a_block_that_cannot_be_built_is_said_and_left_out(self, deck, element, said):
+        (deck.out / "outside.html").write_text("<div>x</div>", encoding="utf-8")
+        prs, warnings = deck(_slide(element))
+        assert _blocks(prs) == []
+        [line] = [w for w in warnings if said in w]
+        assert line.startswith("page01(s01) ") and line.endswith("the block is MISSING from the slide")
+
+    def test_a_fragment_that_is_not_one_stage_is_said_and_left_out(self, deck):
+        (deck.root / "includes" / "two.html").write_text("<div>a</div><div>b</div>", encoding="utf-8")
+        prs, warnings = deck(_slide({"type": "interactive", "src": "includes/two.html"}))
+        assert _blocks(prs) == []
+        assert any("page01(s01) includes/two.html: expected exactly one root element" in w
+                   and w.endswith("MISSING from the slide") for w in warnings)
+
+    def test_what_the_document_left_out_is_said_with_the_builds_warnings(self, deck):
+        (deck.root / "includes" / "cdn.html").write_text(
+            '<div><script src="https://cdn.example/x.js"></script></div>', encoding="utf-8")
+        prs, warnings = deck(_slide({**BLOCK, "src": "includes/cdn.html"}))
+        assert len(_blocks(prs)) == 1
+        assert any(w.startswith("page01(s01) includes/cdn.html: <script src=") for w in warnings)
+
+    def test_inside_a_group_is_said_and_left_out(self, deck):
+        group = {"type": "group", "elements": [
+            {"type": "shape", "shape": "rectangle", "x": 0, "y": 0, "width": 10, "height": 10}, BLOCK]}
+        prs, warnings = deck(_slide(group))
+        assert _blocks(prs) == []
+        assert any("cannot be inside a group" in w and "MISSING" in w for w in warnings)
+
+    def test_without_a_browser_or_a_poster_the_block_still_goes_in_and_the_build_says_what_is_missing(self, deck):
+        prs, warnings = deck({**_slide({"type": "interactive", "src": "includes/latency.html"}),
+                              "background": "#102030"})
+        [(_, block)] = _blocks(prs)
+        picture = Image.open(io.BytesIO(block.picture))
+        assert picture.size == (960, 540) and picture.getpixel((5, 5)) == (0x10, 0x20, 0x30)
+        [line] = [w for w in warnings if "no picture of the block was taken" in w]
+        assert line.startswith("page01(s01) includes/latency.html: ")
+        assert "no Chrome or Edge is available here" in line and "`poster`" in line
+
+    @pytest.mark.parametrize("poster_ref, said", [
+        ("images/nope.png", "Image not found: images/nope.png"),
+        ("images/vector.svg", "poster must be a PNG or JPEG: images/vector.svg"),
+    ])
+    def test_a_poster_that_cannot_be_used_is_said_and_the_picture_is_taken_instead(self, deck, poster_ref, said):
+        (deck.root / "images" / "vector.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
+        prs, warnings = deck(_slide({**BLOCK, "poster": poster_ref}))
+        assert len(_blocks(prs)) == 1
+        assert any(said in w and "taken from the block instead" in w for w in warnings)
+
+
+# ── the picture, when a browser takes it ─────────────────────────────────
+
+class TestPoster:
+    @pytest.fixture(autouse=True)
+    def _cache(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+
+    def _shoot(self, monkeypatch, result: dict) -> list[dict]:
+        calls: list[dict] = []
+
+        def fake(html, *, size, long_edge=None, deadline=None):
+            calls.append({"html": html, "size": size, "long_edge": long_edge})
+            return dict(result)
+
+        monkeypatch.setattr(poster, "shoot_document", fake)
+        return calls
+
+    def test_the_picture_is_the_documents_first_state_at_the_blocks_size(self, monkeypatch):
+        calls = self._shoot(monkeypatch, {"status": "ok", "png": b"PNG", "errors": []})
+        taken = poster.take_poster("<p>x</p>", width=880, height=660, where="w")
+        assert (taken.png, taken.taken, taken.warnings) == (b"PNG", True, [])
+        assert calls == [{"html": "<p>x</p>", "size": (880, 660), "long_edge": 1760}]
+        poster.take_poster("<p>y</p>", width=1920, height=1080, where="w")
+        assert calls[-1]["long_edge"] == 1920
+
+    def test_a_block_that_did_not_change_is_not_taken_again(self, monkeypatch):
+        calls = self._shoot(monkeypatch, {"status": "ok", "png": b"PNG", "errors": []})
+        for _ in range(3):
+            assert poster.take_poster("<p>x</p>", width=880, height=660, where="w").png == b"PNG"
+        assert len(calls) == 1
+        poster.take_poster("<p>x</p>", width=881, height=660, where="w")  # another box is another picture
+        poster.take_poster("<p>x!</p>", width=880, height=660, where="w")
+        assert len(calls) == 3
+
+    def test_js_errors_are_said_every_time_until_they_are_fixed(self, monkeypatch):
+        error = {"slug": None, "rule": "js-error", "message": "JS error: ReferenceError: nope is not defined"}
+        calls = self._shoot(monkeypatch, {"status": "issues", "png": b"PNG", "errors": [error]})
+        for _ in range(2):
+            taken = poster.take_poster("<p>x</p>", width=880, height=660, where="page02(a) includes/a.html")
+            assert taken.png == b"PNG"
+            assert taken.warnings == ["page02(a) includes/a.html: JS error: ReferenceError: nope is not defined"]
+        assert len(calls) == 2
+
+    def test_no_picture_is_said_with_the_reason_and_nothing_is_kept(self, monkeypatch):
+        calls = self._shoot(monkeypatch, {"status": "timeout", "png": None, "errors": [],
+                                          "note": "the document's first state was not ready within 40 s"})
+        for _ in range(2):
+            taken = poster.take_poster("<p>x</p>", width=880, height=660, where="w", background="#102030")
+            assert not taken.taken
+            assert Image.open(io.BytesIO(taken.png)).getpixel((0, 0)) == (0x10, 0x20, 0x30)
+            assert "(the document's first state was not ready within 40 s)" in taken.warnings[0]
+        assert len(calls) == 2
+
+    def test_the_build_uses_the_picture_the_browser_took(self, deck, monkeypatch):
+        error = {"slug": None, "rule": "js-error", "message": "JS error: boom"}
+        self._shoot(monkeypatch, {"status": "issues", "png": _png("#abcdef"), "errors": [error]})
+        prs, warnings = deck(_slide({"type": "interactive", "src": "includes/latency.html"}))
+        assert _blocks(prs)[0][1].picture == _png("#abcdef")
+        assert "page01(s01) includes/latency.html: JS error: boom" in warnings
+
+
+# ── lint ─────────────────────────────────────────────────────────────────
+
+class TestLint:
+    def _rules(self, element: dict) -> list[str]:
+        return [d["rule"] for d in lint([{"layout": "Title Only", "elements": [element]}])]
+
+    def test_a_block_needs_only_its_document(self):
+        assert self._rules({"type": "interactive", "src": "includes/a.html"}) == []
+        assert self._rules({**BLOCK, "x": 960, "y": 200, "width": 880, "height": 660}) == []
+
+    @pytest.mark.parametrize("element, rule", [
+        ({"type": "interactive"}, "interactive-missing-src"),
+        ({"type": "interactive", "src": " "}, "interactive-missing-src"),
+        ({"type": "interactive", "src": "a.html", "width": "880"}, "interactive-invalid-box"),
+        ({"type": "interactive", "src": "a.html", "x": -1}, "interactive-invalid-box"),
+        ({"type": "interactive", "src": "a.html", "x": 1200, "width": 880}, "out-of-bounds"),
+    ])
+    def test_what_would_not_build_is_said_before_the_build(self, element, rule):
+        assert rule in self._rules(element)
+
+
+# ── import, then build again ─────────────────────────────────────────────
+
+class TestImport:
+    def _import(self, pptx: Path, out: Path) -> list[dict]:
+        from sdpm.engine.converter.pipeline import pptx_to_json
+
+        pptx_to_json(pptx, out)
+        slides = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((out / "slides").glob("*.json"))]
+        return [e for s in slides for e in s.get("elements", []) if e.get("type") == "interactive"]
+
+    def test_a_block_comes_back_as_a_block(self, deck):
+        deck(_slide(), _slide({**BLOCK, "x": 960, "y": 200, "width": 880, "height": 660, "alt": "A dial"}))
+        built = _blocks(Presentation(str(deck.out / "out.pptx")))[0][1]
+        [element] = self._import(deck.out / "out.pptx", deck.out / "imported")
+        assert element == {"type": "interactive", "src": "includes/slide2_block1.html",
+                           "poster": "images/slide2_block1.png",
+                           "x": 960, "y": 200, "width": 880, "height": 660, "alt": "A dial"}
+        imported = deck.out / "imported"
+        assert (imported / "includes" / "slide2_block1.html").read_bytes() == built.html.encode("utf-8")
+        assert (imported / "images" / "slide2_block1.png").read_bytes() == built.picture
+
+    def test_the_same_block_is_built_again_with_no_browser(self, deck):
+        """What an import wrote is a complete document and a poster, so the build changes
+        neither: this is what keeps a block through a translation."""
+        (deck.root / "includes" / "whole.html").write_text(DOCUMENT, encoding="utf-8", newline="")
+        deck(_slide({**BLOCK, "src": "includes/whole.html", "x": 100, "y": 150, "width": 800, "height": 450}))
+        imported = deck.out / "imported"
+        [element] = self._import(deck.out / "out.pptx", imported)
+
+        root = deck.root
+        for folder in ("includes", "images"):
+            for path in (imported / folder).iterdir():
+                (root / folder / path.name).write_bytes(path.read_bytes())
+        prs, warnings = deck(_slide(element), name="again.pptx")
+        [(_, block)] = _blocks(prs)
+        assert block.html == DOCUMENT
+        assert block.picture == (root / "images" / "latency.png").read_bytes()
+        emu = prs.slide_width / 1920
+        assert block.box == tuple(round(v * emu) for v in (100, 150, 800, 450))
+        assert not [w for w in warnings if "block" in w]
+
+    def test_the_import_tool_carries_the_document_and_the_slide_already_points_at_it(self, deck, tmp_path):
+        """``import_attachment`` keeps a bundle and deletes the conversion's own folder, so the
+        document has to be in the bundle, and the bundle's slide has to say where: the import
+        guide's Step 4 copies a slide into the active deck and rewrites image paths only. Its
+        function is run here as the guide has it, and must leave the block's paths alone."""
+        from sdpm.tools.attachment import pipeline
+
+        (deck.root / "includes" / "whole.html").write_text(DOCUMENT, encoding="utf-8", newline="")
+        deck(_slide(), _slide({**BLOCK, "src": "includes/whole.html", "alt": "A dial"}))
+        source = deck.out / "out.pptx"
+        target = tmp_path / "target"
+        target.mkdir()
+        result = pipeline.import_attachment_core(source, str(source), target)
+        bundle_path = result["bundlePath"]
+        assert "deck/includes/slide2_block1.html" in [f["path"] for f in result["files"]]
+        assert (target / bundle_path / "deck" / "includes" / "slide2_block1.html").read_text(
+            encoding="utf-8") == DOCUMENT
+
+        guide = (GUIDES / "import-pptx.md").read_text(encoding="utf-8")
+        function = re.search(r"^def rewrite_image_refs\(node\):\n(?:(?:    .*)?\n)+", guide, re.M).group(0)
+        scope = {"bundle_path": bundle_path, "image_mapping": result["imageMapping"]}
+        exec(function, scope)  # noqa: S102 - the guide's own code, from this repository
+        slide = json.loads((target / bundle_path / "deck" / "slides" / "slide-002.json").read_text(encoding="utf-8"))
+        [element] = [e for e in slide["elements"] if e.get("type") == "interactive"]
+        assert element["src"] == f"{bundle_path}/deck/includes/slide2_block1.html"
+        assert element["poster"] == f"{bundle_path}/extracted/images/slide2_block1.png"
+        assert (target / element["src"]).is_file() and (target / element["poster"]).is_file()
+        before = json.dumps(element)
+        scope["rewrite_image_refs"](slide)
+        assert json.dumps(element) == before
+
+        # The active deck builds the block from the bundle, with no browser.
+        for name in ("slides", "specs"):
+            (target / name).mkdir()
+        (target / "deck.json").write_text(json.dumps({
+            "template": str(TEMPLATE), "fonts": {"halfwidth": "Arial", "fullwidth": "Meiryo"},
+            "defaultTextColor": "#FFFFFF"}), encoding="utf-8")
+        (target / "slides" / "s01.json").write_text(json.dumps(_slide(element)), encoding="utf-8")
+        (target / "specs" / "outline.md").write_text("- [s01] a slide\n", encoding="utf-8")
+        built = api.generate(target, output_path=tmp_path / "activated.pptx")
+        [(_, block)] = _blocks(Presentation(str(tmp_path / "activated.pptx")))
+        assert block.html == DOCUMENT and block.alt == "A dial"
+        assert not [w for w in built["warnings"] if "block" in w]
+
+    def test_other_fallback_content_still_comes_back_as_its_picture(self, deck, tmp_path):
+        deck(_slide(BLOCK))
+        prs = Presentation(str(deck.out / "out.pptx"))
+        _, node = _block_node(prs)
+        node.remove(node.find(f"{{{MC_NS}}}Choice"))
+        prs.save(str(tmp_path / "model.pptx"))
+        from sdpm.engine.converter.pipeline import pptx_to_json
+
+        pptx_to_json(tmp_path / "model.pptx", tmp_path / "imported")
+        [slide] = [json.loads(p.read_text(encoding="utf-8")) for p in (tmp_path / "imported" / "slides").glob("*.json")]
+        assert [e["type"] for e in slide["elements"]] == ["image"]
+
+
+# ── the guide says what the build does ───────────────────────────────────
+
+class TestGuide:
+    def test_the_guide_names_what_the_wrapper_gives_a_block(self):
+        text = (GUIDES / "slide-json-interactive.md").read_text(encoding="utf-8")
+        for name in ("block.still", "block.onShow", "block.ratio", "block.width", "--sdpm-theme-", "--sdpm-font",
+                     "data-libs", "includes/", "poster"):
+            assert name in text, name
+        runtime = document.RUNTIME
+        for name in ("still:", "onShow:", "ratio:", "width:", "height:", "scale:"):
+            assert name in runtime, name

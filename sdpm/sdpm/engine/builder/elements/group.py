@@ -140,6 +140,11 @@ class GroupMixin:
                 self._add_table(slide, sub_elem)
             elif sub_type == "video":
                 self._add_video(slide, sub_elem)
+            elif sub_type == "interactive":
+                # A block is one object PowerPoint places itself; it was not tried inside a group.
+                self.build_warnings.append(
+                    f"{sub_elem.get('src') or 'interactive'}: an interactive element cannot be inside a "
+                    "group; put it on the slide — the block is MISSING from the slide")
             elif sub_type == "rawShape":
                 self._add_raw_shape(slide, sub_elem)
             else:
