@@ -30,6 +30,7 @@ import io
 import json
 import random
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from xml.sax.saxutils import escape
 
@@ -130,7 +131,8 @@ def _frame_xml(shape_id: int, we_rid: str, img_rid: str, box: tuple[int, int, in
 
 
 def add_block(prs, slide, html: str, picture: bytes, *,
-              box: tuple[int, int, int, int] | None = None, alt: str | None = None):
+              box: tuple[int, int, int, int] | None = None, alt: str | None = None,
+              avoid_ids: Iterable[int] = ()):
     """Put an interactive block on *slide* and return the node appended to its shape tree.
 
     Args:
@@ -138,6 +140,10 @@ def add_block(prs, slide, html: str, picture: bytes, *,
         picture: what a reader that cannot run the block shows in its place (PNG or JPEG).
         box: ``(x, y, cx, cy)`` in EMU; the whole slide when omitted.
         alt: alt text, written on the block and on its picture.
+        avoid_ids: shape ids the block must not take although the slide does not hold them
+            yet: the ones raw XML appended later brings with it. The block is numbered
+            here and nowhere else, because its two shapes share one id and nothing that
+            renumbers a shape afterwards looks inside an ``mc:AlternateContent``.
     """
     box = tuple(int(v) for v in (box or (0, 0, prs.slide_width, prs.slide_height)))
     package = prs.part.package
@@ -150,7 +156,7 @@ def add_block(prs, slide, html: str, picture: bytes, *,
     we_rid = slide.part.relate_to(we_part, RT_WEBEXTENSION)
 
     sp_tree = slide.shapes._spTree
-    ids = [int(i) for i in sp_tree.xpath("//@id") if str(i).isdigit()]
+    ids = {int(i) for i in sp_tree.xpath("//@id") if str(i).isdigit()} | {int(i) for i in avoid_ids}
     node = parse_xml(_frame_xml(max(ids, default=1) + 1, we_rid, img_rid, box, alt))
     sp_tree.append(node)
     return node

@@ -161,6 +161,27 @@ class TestPackage:
         others = [p.get("id") for p in tree.iter(f"{{{P_NS}}}cNvPr") if p not in props]
         assert props[0].get("id") not in others
 
+    def test_the_block_stays_off_the_ids_it_is_told_are_taken(self, tmp_path):
+        """Raw XML appended after the block brings its own shape ids, which the slide does
+        not hold yet. Nothing renumbers a block afterwards (its two shapes are inside an
+        ``mc:AlternateContent``), so it is told them when it is numbered."""
+        prs = Presentation(str(TEMPLATE))
+        slide = prs.slides.add_slide(prs.slide_layouts[0])
+        taken = {int(i) for i in slide.shapes._spTree.xpath("//@id") if str(i).isdigit()}
+        node = add_block(prs, slide, "<p>x</p>", _png(), avoid_ids={max(taken) + 1, 40})
+        assert [p.get("id") for p in node.iter(f"{{{P_NS}}}cNvPr")] == ["41", "41"]
+
+    def test_the_builder_hands_the_block_the_slides_reserved_ids(self, deck):
+        from sdpm.engine.builder import PPTXBuilder
+
+        builder = PPTXBuilder(str(TEMPLATE), fonts={"fullwidth": "Meiryo", "halfwidth": "Arial"},
+                              default_text_color="#FFFFFF", base_dir=deck.root)
+        slide = builder.add_slide({"layout": "Title Only", "placeholders": {"0": "A slide"}, "elements": []})
+        builder._add_interactive(slide, BLOCK, {2, 3, 90})
+        _, node = _block_node(builder.prs)
+        assert [p.get("id") for p in node.iter(f"{{{P_NS}}}cNvPr")] == ["91", "91"]
+        assert builder.build_warnings == []
+
     def test_the_part_is_declared_the_way_powerpoint_reads_it(self, tmp_path):
         path = self._saved(tmp_path, "<p>日本語</p>")
         with zipfile.ZipFile(path) as z:
