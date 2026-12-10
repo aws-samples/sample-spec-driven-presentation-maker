@@ -13,6 +13,15 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Fixed
+
+- **A chart point named in both `pointColors` and `_pointXml` gets one `c:dPt`** (#745).
+  A bar or area series that gave the same point a solid colour in `pointColors` and a
+  gradient in `_pointXml` wrote two `c:dPt` with that point's `c:idx`, so a consumer had no
+  rule for which fill applies. The gradient's `c:dPt` now replaces the solid colour's, so
+  the point keeps the gradient. A point that has only one of the two keys builds as before.
+  Local mode and the AWS stack (SdpmRuntime).
+
 ## [0.21.1] - 2026-12-09
 
 ### Fixed

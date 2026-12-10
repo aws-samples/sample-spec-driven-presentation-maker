@@ -231,6 +231,18 @@ class TestColors:
 
         assert _children(ser) == ["idx", "order", "tx", "spPr", "dPt", "dPt", "cat", "val"]
 
+    @pytest.mark.parametrize("chart_type", ["bar", "area"])
+    def test_gradient_point_xml_replaces_the_point_colour(self, tmp_path, chart_type):
+        """A point named in both pointColors and _pointXml gets one dPt, the gradient one (#745)."""
+        chart = _built_chart(tmp_path, chartType=chart_type, categories=["A", "B"],
+                             series=[{"name": "s", "values": [1, 2], "pointColors": {"1": "#FF0000"},
+                                      "_pointXml": {"1": _GRADIENT}}])
+        ser = chart.plots[0].series[0]._element
+        points = [p for p in ser.findall(f"{_C}dPt") if p.find(f"{_C}idx").get("val") == "1"]
+
+        assert len(points) == 1
+        assert points[0].find(f"{_C}spPr/{_A}gradFill") is not None
+
 
 class TestTitleAndLabels:
     def test_title_text_color_size(self, tmp_path):
