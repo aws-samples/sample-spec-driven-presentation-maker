@@ -112,3 +112,48 @@ def test_a_module_written_into_the_deck_is_not_imported_by_the_helpers(source: P
     out = _run(sibling, "translate_extract()")["output"]
     assert "entries" in out, out
     assert not marker.exists()
+
+
+@pytest.mark.parametrize("helper", ["translate_extract()", "translate_apply()"])
+def test_the_helpers_refuse_a_slide_that_links_out_of_the_deck(source: Path, tmp_path: Path, helper: str) -> None:
+    sibling = Path(tools.start_translation(str(source), "ja")["deck"]["sibling"])
+    if helper == "translate_apply()":
+        _run(sibling, "translate_extract()")
+        _run(sibling, "write_json('translate/translation_map.json', {'Outside': 'Translated'})")
+    outside = tmp_path / "outside.json"
+    original = json.dumps({"title": "Outside"})
+    outside.write_text(original, encoding="utf-8")
+    (sibling / "slides" / "z.json").symlink_to(outside)
+    out = _run(sibling, helper)["output"]
+    assert "Access denied: slides/z.json" in out, out
+    assert outside.read_text(encoding="utf-8") == original
+
+
+def test_the_helpers_refuse_a_slides_folder_that_links_out_of_the_deck(source: Path, tmp_path: Path) -> None:
+    sibling = Path(tools.start_translation(str(source), "ja")["deck"]["sibling"])
+    outside = tmp_path / "outside-slides"
+    (sibling / "slides").rename(outside)
+    (sibling / "slides").symlink_to(outside)
+    assert "Access denied: slides" in _run(sibling, "translate_extract()")["output"]
+
+
+def test_start_translation_keeps_a_symlink_a_symlink(source: Path, tmp_path: Path) -> None:
+    outside = tmp_path / "secret.txt"
+    outside.write_text("secret", encoding="utf-8")
+    (source / "notes.txt").symlink_to(outside)
+    (source / "linked").symlink_to(tmp_path)
+    sibling = Path(tools.start_translation(str(source), "ja")["deck"]["sibling"])
+    assert (sibling / "notes.txt").is_symlink() and (sibling / "linked").is_symlink()
+    assert "Access denied" in _run(sibling, "print(read_text('notes.txt'))")["output"]
+
+
+def test_start_translation_does_not_write_through_a_symlinked_deck_json(source: Path, tmp_path: Path) -> None:
+    outside = tmp_path / "deck.json"
+    outside.write_text((source / "deck.json").read_text(encoding="utf-8"), encoding="utf-8")
+    original = outside.read_text(encoding="utf-8")
+    (source / "deck.json").unlink()
+    (source / "deck.json").symlink_to(outside)
+    sibling = Path(tools.start_translation(str(source), "ja")["deck"]["sibling"])
+    assert (sibling / "deck.json").is_symlink()
+    assert outside.read_text(encoding="utf-8") == original
+    assert "Access denied: deck.json" in _run(sibling, "translate_extract()")["output"]

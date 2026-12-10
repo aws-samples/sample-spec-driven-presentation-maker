@@ -114,9 +114,20 @@ def _translate_script(name):
     spec.loader.exec_module(module)
     return module
 
+def _check_helper_paths():
+    # The scripts open these paths directly; a symlink among them must not lead out of the deck.
+    paths = ["deck.json", "slides", "translate", "translate/translation_map.json", "translate/texts.tsv"]
+    slides = deck_dir / "slides"
+    if slides.is_dir():
+        paths += ["slides/" + p.name for p in slides.glob("*.json")]
+    for rel in paths:
+        if (deck_dir / rel).exists() or (deck_dir / rel).is_symlink():
+            _resolve(rel, for_write=True)
+
 def translate_extract():
     # Writes translate/ in this deck (the sibling start_translation created) and nothing else.
-    if (deck_dir / "translate").exists():
+    _check_helper_paths()
+    if (deck_dir / "translate").exists() or (deck_dir / "translate").is_symlink():
         raise FileExistsError("translate/ already exists in this deck: fill translate/translation_map.json")
     count = _translate_script("translate_extract").write_dictionary(deck_dir)
     print(f"translate/translation_map.json: {count} entries")
@@ -124,6 +135,7 @@ def translate_extract():
 
 def translate_apply(dry_run=False):
     # Rewrites this deck's slides/*.json and deck.json title from its translate/ dictionary.
+    _check_helper_paths()
     if _translate_script("translate_apply").apply_deck(deck_dir, dry_run=bool(dry_run)):
         raise RuntimeError("translate_apply failed: the message above says why")
 

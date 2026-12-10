@@ -192,10 +192,12 @@ def _copy_deck(src: Path, dst: Path) -> None:
         if entry.name in _SKIP_COPY:
             continue
         target = dst / entry.name
-        if entry.is_dir():
-            shutil.copytree(entry, target)
+        # Symlinks stay symlinks: copying what they point at would put a file from outside
+        # the deck into the copy, where run_python could then read it.
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.copytree(entry, target, symlinks=True)
         else:
-            shutil.copy2(entry, target)
+            shutil.copy2(entry, target, follow_symlinks=False)
 
 
 def create_sibling(src: Path, dst: Path, target_lang: str) -> None:
@@ -206,6 +208,9 @@ def create_sibling(src: Path, dst: Path, target_lang: str) -> None:
     """
     _copy_deck(src, dst)
     deck_json_path = dst / "deck.json"
+    if deck_json_path.is_symlink():
+        print("Warning: deck.json is a symlink; its language was not set", file=sys.stderr)
+        return
     try:
         deck_json = json.loads(deck_json_path.read_text(encoding="utf-8"))
     except Exception as e:

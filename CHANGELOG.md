@@ -25,7 +25,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `translate_apply()` (`dry_run=True` to preview) writes the filled values into the slides
   and rebuilds the deck. They run the same scripts the CLI runs, and `run_python` keeps its
   limits: user code still cannot import, and both helpers read and write inside the deck
-  folder only. `language` must be a BCP 47 tag (`ja`, `pt-BR`); anything else is refused
+  folder only (a symlink leading out of it is refused, and the sibling keeps symlinks as
+  symlinks instead of copying what they point at). `language` must be a BCP 47 tag (`ja`, `pt-BR`); anything else is refused
   before a folder is created. On the CLI, `start translation` creates the sibling the same
   way, and `scripts/translate_extract.py <deck>-<lang> --dictionary-only` writes its
   dictionary (`--target-lang` without that flag still copies and extracts in one go).
