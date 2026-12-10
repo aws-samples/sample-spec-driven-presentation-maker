@@ -15,16 +15,17 @@ LibreOffice — zero false positives there is a hard requirement. When uncertain
 (gradients, images), judgments are skipped rather than guessed.
 """
 
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from sdpm.engine.preview.shapes import SVG_NS, iter_shapes
 from sdpm.utils import xml_safe
 
-SVG_NS = "http://www.w3.org/2000/svg"
-
-_EXCLUDE_CLASSES = {"DateTime", "Footer", "PageNumber", "Header"}
 _NUM_RE = re.compile(r"[-+]?\d*\.?\d+")
+# The one transform LibreOffice puts on a text: rotate(angle cx cy), in degrees.
+_ROTATE_RE = re.compile(r"^\s*rotate\(\s*([-+]?\d*\.?\d+)(?:[\s,]+[-+]?\d*\.?\d+){0,2}\s*\)\s*$")
 
 # Text bbox coefficients (fraction of font-size above/below the baseline).
 # Loose covers the full glyph area (overflow/contrast); tight approximates
@@ -64,6 +65,10 @@ class _Text:
     preview: str
     shape_extent: tuple | None  # host shape's fill extent, if any
     font_size: float
+    fills_below: int = 0  # how many of the page's fills were painted before this text
+    # False for a text turned by anything but a quarter turn: its boxes are then the
+    # upright boxes around slanted lines, larger than the lines themselves.
+    square: bool = True
 
 
 def _path_extent(d: str) -> tuple | None:
@@ -98,14 +103,40 @@ def _text_lines(text_el) -> list[tuple]:
     return lines
 
 
-def _text_bbox(lines: list[tuple], asc: float, desc: float) -> tuple | None:
+def _text_angle(text_el) -> float | None:
+    """How far the text is turned, in degrees clockwise; None for a transform this cannot
+    place.
+
+    LibreOffice draws a turned text (a rotated shape, or a member of a group flipped
+    vertically, which it draws as a half turn) as ``<text transform="rotate(a cx cy)">``,
+    and nothing else puts a transform on a text.
+    """
+    transform = text_el.get("transform")
+    if not transform:
+        return 0.0
+    m = _ROTATE_RE.match(transform)
+    return float(m.group(1)) % 360 if m else None
+
+
+def _text_bbox(lines: list[tuple], asc: float, desc: float, angle: float = 0.0) -> tuple | None:
+    """The upright box around the lines, each turned ``angle`` degrees about its own start.
+
+    A line's TextPosition is where the line starts as drawn, turned text included: the
+    second line of a text turned a half turn is written above and to the left of the
+    first, and each runs on from its own start in the turned direction. (The ``rotate()``
+    on the text names the first line's start only; taken as the centre for every line it
+    puts the others off the shape they are centred on.)
+    """
     if not lines:
         return None
-    x0 = min(ln[0] for ln in lines)
-    x1 = max(ln[0] + ln[2] for ln in lines)
-    y0 = min(ln[1] - asc * ln[3] for ln in lines)
-    y1 = max(ln[1] + desc * ln[3] for ln in lines)
-    return x0, y0, x1, y1
+    cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    xs, ys = [], []
+    for x, y, width, font_size, _ in lines:
+        for dx in (0.0, width):
+            for dy in (-asc * font_size, desc * font_size):
+                xs.append(x + dx * cos - dy * sin)
+                ys.append(y + dx * sin + dy * cos)
+    return min(xs), min(ys), max(xs), max(ys)
 
 
 def _parse_rgb(s: str | None) -> tuple | None:
@@ -171,12 +202,9 @@ def _collect(page_g, slide_bg):
     texts: list[_Text] = []
     fills: list[tuple] = []  # (extent, rgb_or_None); None rgb = gradient/unknown
 
-    for shape_g in page_g:
-        if shape_g.tag != f"{{{SVG_NS}}}g":
-            continue
-        if shape_g.get("class", "") in _EXCLUDE_CLASSES:
-            continue
-
+    # A group's members are shapes of their own: each has its own fill to overflow, its own
+    # text to collide, and its own colour behind what is written on it.
+    for shape_g in iter_shapes(page_g):
         shape_extent = None
         fill_rgb = None
         fill_known = True
@@ -220,17 +248,22 @@ def _collect(page_g, slide_bg):
         if text_el is None:
             continue
         lines = _text_lines(text_el)
-        loose = _text_bbox(lines, _LOOSE_ASC, _LOOSE_DESC)
+        angle = _text_angle(text_el)
+        if angle is None:
+            continue  # where it is drawn is not known, so nothing about it is judged
+        loose = _text_bbox(lines, _LOOSE_ASC, _LOOSE_DESC, angle)
         if loose is None:
             continue
         texts.append(
             _Text(
                 loose=loose,
-                tight=_text_bbox(lines, _TIGHT_ASC, _TIGHT_DESC),
+                tight=_text_bbox(lines, _TIGHT_ASC, _TIGHT_DESC, angle),
                 rgb=_parse_rgb(lines[0][4]),
                 preview="".join(text_el.itertext()).strip()[:25],
                 shape_extent=shape_extent,
                 font_size=max(ln[3] for ln in lines),
+                fills_below=len(fills),
+                square=angle % 90 == 0,
             )
         )
     return texts, fills
@@ -243,6 +276,10 @@ def _judge_collisions(texts: list[_Text]) -> list[JudgeIssue]:
             ti, tj = texts[i], texts[j]
             # Single-glyph decorations (❝, arrows) overlay text intentionally
             if len(ti.preview) <= 1 or len(tj.preview) <= 1:
+                continue
+            # The box around a slanted line is larger than the line: two lines of a list
+            # turned 30° do not touch, and their boxes overlap by half.
+            if not (ti.square and tj.square):
                 continue
             a, b = ti.tight, tj.tight
             # Same string drawn twice at the same position is the
@@ -297,19 +334,20 @@ def _judge_contrast(
         tb_area = _area(tb)
         if tb_area <= 0:
             continue
-        best_cov, best_rgb = 0.0, None
-        for fext, frgb in fills:
-            cov = _overlap(tb, fext) / tb_area
-            if cov > best_cov:
-                best_cov, best_rgb = cov, frgb
-        if best_cov > _BG_MIN_COVERAGE:
-            if best_rgb is None:
-                continue  # gradient/image underlay — contrast unknowable
-            bg = best_rgb
-        else:
-            bg = slide_bg
-        if bg is None:
+        # What a text sits on is the last fill painted under it. Fills are in drawing order,
+        # so of those painted before the text the topmost one that covers it is its ground: a
+        # card on a panel is read against the card, not against the panel that also lies
+        # under it.
+        def covers(fill: tuple) -> bool:
+            return _overlap(tb, fill[0]) / tb_area > _BG_MIN_COVERAGE
+
+        # A fill painted after the text lies over it. The text is then covered, not badly
+        # coloured, and what shows through is not something this check can know.
+        if any(covers(fill) for fill in fills[t.fills_below :]):
             continue
+        bg = next((fill[1] for fill in reversed(fills[: t.fills_below]) if covers(fill)), slide_bg)
+        if bg is None:
+            continue  # gradient/image underlay, or no known slide colour: contrast unknowable
         cr = contrast_ratio(t.rgb, bg)
         if cr < _CONTRAST_MIN_RATIO:
             issues.append(

@@ -3,6 +3,7 @@
 """Text extraction and processing."""
 from .constants import _NS, get_emu_per_px, _serialize_lstStyle
 from .color import extract_text_color
+from sdpm.utils.text import has_east_asian_text, is_east_asian_font
 
 def _extract_styled_text(runs, theme_colors=None, color_mapping=None, default_font_size=None, default_text_color=None, is_placeholder=False, paragraph=None, suppress_inherited=False):
     """Convert a list of runs to styled text string. If paragraph is provided, handles <a:br> (soft line breaks)."""
@@ -96,6 +97,7 @@ def _format_run(run, theme_colors=None, color_mapping=None, default_font_size=No
                             styles.append(f"highlight={resolved_hl}")
     except Exception:
         pass
+    font_name = None
     if run.font.name:
         # Check for sym font (Wingdings etc) for PUA characters
         font_name = run.font.name
@@ -110,10 +112,31 @@ def _format_run(run, theme_colors=None, color_mapping=None, default_font_size=No
         except Exception:
             pass
         styles.append(f"font={font_name}")
+    # The East Asian face (a:ea) is the one Japanese text is set in. Reading
+    # only a:latin dropped it, and the rebuild set the text in another font.
+    #
+    # Read on a run that holds such text, and nowhere else. On any other run
+    # the face sets nothing, and what English decks carry there is a Latin
+    # family (measured: a:ea "Amazon Ember" on 305 of one deck's 355 runs).
+    # Carried over, it would become the Japanese font as soon as the text is
+    # translated.
+    #
+    # Left unsaid where ``font=`` already says it: the builder writes a CJK
+    # family into both.
+    ea_font = _east_asian_font(run) if has_east_asian_text(run.text) else None
+    if ea_font and not (ea_font == font_name and is_east_asian_font(ea_font)):
+        styles.append(f"eafont={ea_font}")
     if styles:
         escaped = run.text.replace('}', '\\}')
         return f"{{{{{','.join(styles)}:{escaped}}}}}"
     return run.text
+
+def _east_asian_font(run):
+    """The typeface the run names as its East Asian font (a:ea), or None."""
+    rPr = run._r.find(f'{{{_NS["a"]}}}rPr')
+    ea = rPr.find(f'{{{_NS["a"]}}}ea') if rPr is not None else None
+    return ea.get('typeface') if ea is not None else None
+
 
 def _detect_font_size(paragraphs):
     """Detect default font size from most common explicit size across runs."""

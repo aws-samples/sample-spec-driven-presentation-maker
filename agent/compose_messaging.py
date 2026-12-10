@@ -37,6 +37,7 @@ class _Group:
         self.tool_use_id = tool_use_id
         self.slugs = list(slugs)
         self.stopped = stopped or (lambda: False)
+        self.closed = False  # between an invocation's end and a retry: nothing is sent
         self.inbox = Inbox()
 
 
@@ -46,8 +47,8 @@ class ComposeMessaging:
 
     def __init__(self, session_id: str = ""):
         self.session_id = session_id
-        # Called with (tool_use_id, group, slugs, text); returns whether the note was taken.
-        self.on_report: Callable[[str, int, list[str], str], bool] | None = None
+        # Called with (tool_use_id, group, slugs, text, stopped); returns whether the note was taken.
+        self.on_report: Callable[[str, int, list[str], str, Callable[[], bool] | None], bool] | None = None
         self._lock = threading.Lock()
         self._groups: dict[int, _Group] = {}
 
@@ -60,9 +61,15 @@ class ComposeMessaging:
             self._groups[group] = entry
         return entry.inbox
 
-    def unregister(self, tool_use_id: str, group: int) -> None:
-        """The composer ended (a later call's group of the same number stays)."""
-        self.close(tool_use_id, group)
+    def unregister(self, tool_use_id: str, group: int) -> list[tuple[str, str]]:
+        """The composer's group is settled (a later call's group of the same number stays).
+        Returns what was sent to it and never read, so the compose report can say so."""
+        with self._lock:
+            entry = self._groups.get(group)
+            if entry is None or entry.tool_use_id != tool_use_id:
+                return []
+            del self._groups[group]
+            return entry.inbox.drain()
 
     def close(self, tool_use_id: str, group: int) -> list[tuple[str, str]]:
         """The composer's invocation ended: nothing more is sent to it. Returns what was
@@ -71,20 +78,27 @@ class ComposeMessaging:
             entry = self._groups.get(group)
             if entry is None or entry.tool_use_id != tool_use_id:
                 return []
-            del self._groups[group]
+            entry.closed = True
             return entry.inbox.drain()
+
+    def reopen(self, tool_use_id: str, group: int) -> None:
+        """The group is retried after close(): it takes messages again."""
+        with self._lock:
+            entry = self._groups.get(group)
+            if entry is not None and entry.tool_use_id == tool_use_id:
+                entry.closed = False
 
     def running(self) -> dict[int, list[str]]:
         """Group number -> slugs of the composers that can be messaged now."""
         with self._lock:
-            return {g: list(e.slugs) for g, e in sorted(self._groups.items()) if not e.stopped()}
+            return {g: list(e.slugs) for g, e in sorted(self._groups.items()) if not (e.closed or e.stopped())}
 
     def send(self, group: int, text: str) -> str | None:
         """Put ``text`` into the running composer's inbox. None when sent, else an error
         text naming the running groups."""
         with self._lock:
             entry = self._groups.get(group)
-            if entry is not None and not entry.stopped():
+            if entry is not None and not (entry.closed or entry.stopped()):
                 entry.inbox.put(f"to-{group}", text)
                 sent = True
             else:
@@ -98,13 +112,15 @@ class ComposeMessaging:
         listed = "; ".join(f"{g} ({', '.join(slugs)})" for g, slugs in running.items())
         return f"No composer of group {group} is running. Running groups: {listed}."
 
-    def report(self, tool_use_id: str, group: int, slugs: list[str], text: str) -> bool:
+    def report(self, tool_use_id: str, group: int, slugs: list[str], text: str,
+               stopped: Callable[[], bool] | None = None) -> bool:
         """A composer's note for the orchestrator; False when nobody takes it (no session,
-        or its work was stopped)."""
+        or its work was stopped). ``stopped``: the composer's own stop, checked by the
+        session under its lock, so a stopped compose's note does not reach a later period."""
         callback = self.on_report
         if callback is None:
             return False
-        return bool(callback(tool_use_id, group, list(slugs), text))
+        return bool(callback(tool_use_id, group, list(slugs), text, stopped))
 
 
 def _log(direction: str, session_id: str, group: int) -> None:
@@ -136,7 +152,8 @@ def make_message_composer(messaging: ComposeMessaging):
     return message_composer
 
 
-def make_report_tool(messaging: ComposeMessaging, tool_use_id: str, group: int, slugs: list[str]):
+def make_report_tool(messaging: ComposeMessaging, tool_use_id: str, group: int, slugs: list[str],
+                     stopped: Callable[[], bool] | None = None):
     """A composer's tool for telling the orchestrator something."""
 
     @strands_tool(name="report_to_orchestrator")
@@ -149,7 +166,7 @@ def make_report_tool(messaging: ComposeMessaging, tool_use_id: str, group: int, 
         Args:
             text: What to tell, in a sentence or two.
         """
-        if messaging.report(tool_use_id, group, slugs, text):
+        if messaging.report(tool_use_id, group, slugs, text, stopped=stopped):
             _log("from", messaging.session_id, group)
             return "Sent to the orchestrator."
         return "Not sent: the orchestrator's work was stopped."

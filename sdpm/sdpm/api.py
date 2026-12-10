@@ -937,9 +937,11 @@ def _resolve_config(
     )
 
 
-def _build(config: BuildConfig, output_path: Path) -> Path:
-    """Build PPTX from resolved config. Returns (output path, invalid_layouts)."""
+def _build(config: BuildConfig, output_path: Path) -> tuple[Path, list, list[str]]:
+    """Build PPTX from resolved config. Returns (output path, invalid_layouts, the font
+    families the built deck names: ``preview.fonts.named_fonts``)."""
     from sdpm.engine.builder import PPTXBuilder
+    from sdpm.engine.preview.fonts import named_fonts
 
     builder = PPTXBuilder(
         config.template_path,
@@ -954,7 +956,7 @@ def _build(config: BuildConfig, output_path: Path) -> Path:
     for s in config.slides:
         builder.add_slide(s)
     builder.save(output_path, title=config.title, language=config.language)
-    return output_path, builder.invalid_layouts
+    return output_path, builder.invalid_layouts, named_fonts(builder.prs)
 
 
 def _notes_markdown_path(output_path: Path) -> Path:
@@ -973,7 +975,8 @@ def generate(
 ) -> dict[str, Any]:
     """Generate PPTX from JSON.
 
-    Includes: template resolution, icon validation, build, check_layout_imbalance.
+    Includes: template resolution, icon validation, build, check_layout_imbalance, and
+    whether this machine has the fonts the deck names (``preview.fonts``).
 
     Args:
         json_path: Path to the slides JSON file.
@@ -981,8 +984,13 @@ def generate(
         only_slugs: When set, build only the specified slugs (for iso.pptx).
         include_checks: Also return the layout checks as data, ``checks``:
             ``{"layout_bias": [{slide, layout, bbox, offset, direction}],
-            "invalid_layouts": [{slug, attempted, used, available}]}``; the layout
-            bias lines are then left out of ``warnings``.
+            "invalid_layouts": [{slug, attempted, used, available}],
+            "fonts": [the font families the deck names]}``; the layout bias and font
+            lines are then left out of ``warnings``, and the machine is not asked which
+            of the fonts it has: the caller does that (``preview.fonts.check_fonts``)
+            when it has somewhere to report the answer. A partial build
+            (``only_slugs``) has no ``fonts``: it names a part of what the full build
+            names.
         slide_texts: For a deck directory, its slide JSON text by slug in outline
             order, as the caller read it once; outline.md and slides/ are not read.
 
@@ -1005,7 +1013,12 @@ def generate(
     else:
         out = Path(output_path)
 
-    _, invalid_layouts = _build(config, out)
+    _, invalid_layouts, named = _build(config, out)
+
+    if only_slugs is None and not include_checks:
+        from sdpm.engine.preview.fonts import check_fonts, font_warnings
+
+        config.warnings.extend(font_warnings(check_fonts(named)))
 
     # "markdown": the notes stay out of the .pptx and go to a Markdown file beside it.
     # A partial build (only_slugs, e.g. iso.pptx) does not write one: it would hold
@@ -1053,6 +1066,8 @@ def generate(
         result["errors"] = {"lintDiagnostics": config.lint_diagnostics}
     if include_checks:
         result["checks"] = {"layout_bias": imbalance, "invalid_layouts": [dict(e) for e in invalid_layouts]}
+        if only_slugs is None:
+            result["checks"]["fonts"] = named
     return result
 
 
@@ -1477,7 +1492,8 @@ class PptxRefresh:
     Attributes:
         plan: ``pptx_refresh_plan`` of the call.
         result: what to merge into the run_python result (``merge_into``):
-            ``measure`` (``format_measure_report`` text, judge findings included, or
+            ``measure`` (``format_measure_report`` text, judge findings and the fonts
+            this machine does not have included, or
             ``json.dumps({"error": …})``), ``warnings`` (``{"layoutBias": [...],
             "build": [...]}``), ``errors`` (``{<slug>: {"invalidLayout", "available"}}``)
             and ``preview`` (``preview_unavailable``) — all only with measure_slides,
@@ -1766,10 +1782,15 @@ def refresh_pptx(
                 judgments = judge_from_svg(refresh._svg, indices)
             except Exception:  # best effort: never break measure
                 judgments = None
+            from sdpm.engine.preview.fonts import check_fonts, missing_fonts
+
             result["measure"] = format_measure_report(
                 measure_from_svg(refresh._svg, indices),
                 page_to_slug={pages[s]: s for s in measured},
                 judgments=judgments,
+                # Asked here, where there is a report to put the answer in: a rebuild
+                # that measures nothing does not start fontconfig once per font.
+                fonts=missing_fonts(check_fonts(checks["fonts"])) if checks.get("fonts") else None,
             )
         except Exception as exc:
             result["measure"] = json.dumps({"error": str(exc)})
@@ -1877,7 +1898,7 @@ def measure(
 
     with tempfile.TemporaryDirectory(dir=work_dir) as tmp_dir:
         tmp_pptx = Path(tmp_dir) / "measure.pptx"
-        _build(config, tmp_pptx)
+        *_, named = _build(config, tmp_pptx)
 
         backend = LibreOfficeBackend()
         svg_path = backend.export_svg(tmp_pptx, work_dir=work_dir)
@@ -1885,8 +1906,12 @@ def measure(
             raise RuntimeError("SVG export failed. Is LibreOffice (soffice) installed?")
 
         try:
+            from sdpm.engine.preview.fonts import check_fonts, missing_fonts
+
             results = measure_from_svg(svg_path, slide_indices)
-            return format_measure_report(results, page_to_slug=page_to_slug)
+            return format_measure_report(
+                results, page_to_slug=page_to_slug, fonts=missing_fonts(check_fonts(named)),
+            )
         finally:
             import shutil
 
@@ -1912,7 +1937,8 @@ def preview(
             temporary directory under the project-local ``_work/``.
 
     Returns:
-        Dict with preview_dir, files list, and output_path.
+        Dict with preview_dir, files list, output_path, and warnings: the fonts the deck
+        names that this machine does not have (``preview.fonts``).
     """
     import glob
     import re
@@ -1933,7 +1959,7 @@ def preview(
     else:
         out = Path(output_path)
 
-    _build(config, out)
+    *_, named = _build(config, out)
 
     # Preview dir — user-chosen, or project-local _work/ to avoid macOS
     # EDR/DLP blocking system temp
@@ -1984,7 +2010,10 @@ def preview(
     if grid:
         _apply_grid_overlay(generated)
 
-    return {"preview_dir": str(out_dir), "files": generated, "output_path": str(out)}
+    from sdpm.engine.preview.fonts import check_fonts, font_warnings
+
+    return {"preview_dir": str(out_dir), "files": generated, "output_path": str(out),
+            "warnings": font_warnings(check_fonts(named))}
 
 
 def _extract_slide_titles(prs) -> dict[int, str]:

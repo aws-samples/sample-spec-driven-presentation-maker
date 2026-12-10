@@ -31,6 +31,7 @@ What reaches a session while it works:
 - a composer's report_to_orchestrator (compose_messaging.py) publishes ``composerNote``
   and is delivered like a steer, as a ``<composer_note>`` text: folded into the running
   turn, or a turn of its own (``turn {why: "report"}``); it never makes a ``steer`` event.
+  A stop that drops an unread note publishes it again with ``state: "discarded"``.
 
 Every turn of every session runs on one event-loop thread (``sdpm-session-runtime``),
 so a turn never depends on the connection that started it. Events go into the
@@ -51,6 +52,7 @@ import secrets
 import threading
 import time
 from dataclasses import dataclass
+from typing import Callable
 
 import background
 import stop_guard
@@ -195,6 +197,8 @@ class Session:
         self.handle.on_task_end = self._task_ended
         self.handle.compose_messaging.on_report = self.report
         self.inbox = self.handle.inbox
+        # Note id -> its composerNote event, until the note is read or a stop drops it.
+        self._notes: dict[str, dict] = {}
         self.ring = EventRing()
         self.lock = threading.RLock()
         self.subs: dict[str, tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = {}
@@ -334,22 +338,31 @@ class Session:
     def _discard_steers_locked(self, how: str) -> None:
         for item_id, _ in self.inbox.discard():
             if _is_note(item_id):
+                note = self._notes.pop(item_id, None)
+                if note is not None:  # its card is on the page: say it was not delivered
+                    self.publish({"composerNote": {**note, "state": "discarded", "how": how}})
                 continue
             self.publish({"steer": {"id": item_id, "state": "discarded", "how": how}})
             _log("session_steer", state="discarded", session_id=self.id[:12], period=self.period, how=how)
 
-    def report(self, tool_use_id: str, group: int, slugs: list[str], text: str) -> bool:
+    def report(self, tool_use_id: str, group: int, slugs: list[str], text: str,
+               stopped: Callable[[], bool] | None = None) -> bool:
         """A composer's report_to_orchestrator (compose_messaging.py, on a composer's thread):
         publish ``composerNote`` and put the note into the inbox, where it is folded into
-        the running turn or starts one (``why: "report"``). False once the work is stopped."""
+        the running turn or starts one (``why: "report"``). False once the work is stopped,
+        or the composer's own work (``stopped``: an earlier, stopped period's compose)."""
         with self.lock:
             period = self._period
-            if self.closed or period is None or period.stop.is_set() or writes_closed():
+            if (self.closed or period is None or period.stop.is_set() or writes_closed()
+                    or (stopped is not None and stopped())):
                 return False
             label = ", ".join(slugs)
-            self.publish({"composerNote": {"toolUseId": tool_use_id, "group": group, "slugs": label, "text": text}})
+            note = {"toolUseId": tool_use_id, "group": group, "slugs": label, "text": text}
+            self.publish({"composerNote": note})
+            note_id = f"{NOTE_PREFIX}{secrets.token_hex(6)}"
+            self._notes[note_id] = note
             # Escaped, so the composer's text cannot close the note (chatHistory.ts unescapes).
-            self.inbox.put(f"{NOTE_PREFIX}{secrets.token_hex(6)}",
+            self.inbox.put(note_id,
                            f'<composer_note group="{group}" slugs="{html.escape(label)}">'
                            f'{html.escape(text, quote=False)}</composer_note>')
         self._wake_soon(period)
@@ -452,6 +465,7 @@ class Session:
         mode, chat_model_id, create_model_id = self.settings
         items = self.inbox.drain()
         if items:
+            self._notes_read(items)
             steers = [item_id for item_id, _ in items if not _is_note(item_id)]
             for item_id in steers:
                 self.publish({"steer": {"id": item_id, "state": "delivered", "how": "turn"}})
@@ -618,7 +632,12 @@ class Session:
                 self.publish({"turnEnd": {"id": turn.id, "how": how}})
         return how
 
+    def _notes_read(self, items) -> None:
+        for item_id, _ in items:
+            self._notes.pop(item_id, None)
+
     def _steer_delivered(self, items, how: str) -> None:
+        self._notes_read(items)  # dict.pop: no lock needed
         steers = [item_id for item_id, _ in items if not _is_note(item_id)]
         if not steers:
             return

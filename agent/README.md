@@ -74,7 +74,9 @@ management tool's synthetic call is rewritten before it reaches the history). A 
 sets the work period's stop event (the composers' too) before it cancels the task. While the composers work, the orchestrator
 reaches one with `message_composer` and a composer answers with `report_to_orchestrator`
 (`compose_messaging.py`), which the session publishes as `composerNote` and delivers like a
-steer, as a `<composer_note>` text (a `turn {why: "report"}` when no turn runs).
+steer, as a `<composer_note>` text (a `turn {why: "report"}` when no turn runs). A text a
+composer never read is listed in its group's `failed_groups[].undelivered_messages`; a note a
+stop drops is published again with `state: "discarded"`.
 
 ---
 

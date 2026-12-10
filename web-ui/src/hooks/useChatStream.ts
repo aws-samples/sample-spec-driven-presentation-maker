@@ -101,6 +101,8 @@ export interface ComposerNote {
   group: number
   slugs?: string
   text: string
+  /** A Stop dropped it before the orchestrator read it. */
+  failed?: boolean
 }
 
 /** Shape of tool-use callback data from the agent streaming API. */
@@ -230,7 +232,7 @@ type SessionEvent = {
   turn?: { id?: string; why?: string; text?: string }
   turnEnd?: { id?: string }
   steer?: { id?: string; text?: string; state?: string }
-  composerNote?: { toolUseId?: string; group?: number; slugs?: string; text?: string }
+  composerNote?: { toolUseId?: string; group?: number; slugs?: string; text?: string; state?: string }
   /** Local: the invoke stream's `notice` code. */
   localNotice?: string
 }
@@ -488,6 +490,14 @@ function createRun({ setMessages, onToolEvent, steers, queue, segmentOpen, repla
       const note = ev.composerNote
       if (note) {
         const key = `${note.toolUseId ?? ""}:${note.group ?? ""}:${note.text ?? ""}`
+        if (note.state === "discarded") {
+          // A Stop dropped it before the orchestrator read it: its card says so.
+          setMessages((prev) => prev.map((m) =>
+            m.composerNote && m.composerNote.group === (note.group ?? 0) && m.composerNote.text === (note.text ?? "")
+              ? { ...m, composerNote: { ...m.composerNote, failed: true } }
+              : m))
+          return
+        }
         if (rendered.has(key)) return
         rendered.add(key)
         pushUser({

@@ -15,6 +15,63 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **`storytelling-vocabulary` checks the outline as a sequence.** After choosing a backbone
+  the orchestrator reads the outline in order: each slide is understandable from the slide
+  immediately before it alone, and a slide that reverses the one before is signalled on that
+  earlier slide, unless the surprise is the backbone's point. After Akimasa Morihata,
+  「良い発表をするために」. Guide text only, +121 tokens on the orchestrator's first read.
+  Local mode and the AWS stack (SdpmRuntime).
+
+## [0.21.1] - 2026-12-09
+
+### Fixed
+
+- **The deck list no longer takes seconds to open with many decks** (AWS stack). Each
+  thumbnail URL was signed by starting `openssl` with the CloudFront private key written to a
+  temp file, about 26 ms a URL: 13 s for a list of 499 decks on the development deployment,
+  now 1.6 s. The deck detail and slide search paid the same per slide. URLs are now signed in
+  the API's own process with the key parsed once, and the key is no longer written to disk.
+  A thumbnail also keeps its URL for up to 15 minutes (a signed URL is valid for 15 to 30
+  minutes, where it was exactly 15), so reloading the list reads thumbnails from the
+  browser's cache, and the Web UI loads a card's thumbnail when the card comes into view.
+  The list, the public list, favourites and the chat-history ownership check read every page
+  of their DynamoDB query, where a user with more than 1 MB of deck records got a list with
+  the rest left out. Redeploy SdpmWebUi (the API Lambda) and the Web UI
+  (`scripts/deploy_webui.sh`).
+
+## [0.21.0] - 2026-12-09
+
+The deck viewer in MCP Apps clients puts the slide first, at the deck's own shape, with a
+strip of slides that folds away; it reads the Brief and the Outline as documents, lets you
+edit the Outline field by field, follows the host's theme and reads in Japanese or English.
+A build and a text measurement now name the deck's fonts this machine does not have, an
+inline `{{font=…}}` with a Latin family no longer sets Japanese text in it, speaker notes are
+written whatever the template's notes master holds, and `measure_slides` reads every text
+inside a group. Agents recover when a reply stops at the output limit with only thinking or
+mid-call, and a message to a composer is no longer lost without a word. Parallel builds of a
+Local HTML deck publish the newest slides, overlapping style, pin, guide and template changes
+in the Web UI no longer lose each other, and preview and download readers keep up with a
+rebuild.
+
+### Upgrading from 0.20
+
+**Cloud deployments.**
+
+- Deploy all stacks (`scripts/deploy.sh`), in any order, and the Web UI
+  (`scripts/deploy_webui.sh`). Nothing in `infra/config.yaml` changes.
+
+**Local installs (`sdpm update`).**
+
+- **Japanese text in a Latin `{{font=…}}` is now set in the deck's Japanese font.** `font=`
+  names the East Asian font only for a family that sets CJK text (Meiryo, Yu Gothic, Noto Sans
+  JP, …). To set Japanese text in a family the engine does not recognise, add
+  `{{eafont=…}}`.
+- **A placeholder's `fontColor` no longer recolours text you coloured inline**, and its
+  `fontSize` now applies. Speaker notes are written in the notes page's own colour, not the
+  deck's text colour.
+
+### Added
+
 - **The translate role says what a variant may change.** `workflows/translate.md` now
   separates what a translation keeps — the claim, the order, what each drawing means — from
   the geometry it may change, because Japanese sets wider and taller and on some slides
@@ -23,6 +80,23 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   so headings equal in position and size still sit at different heights; and nothing adds the
   space between Japanese and Latin, which the LibreOffice preview adds and PowerPoint does
   not. Local mode and the AWS stack (SdpmRuntime).
+- **A build and a text measurement say which of the deck's fonts this machine does not have**
+  (#721, part 2). A preview is laid out with the fonts LibreOffice finds, and fontconfig
+  answers a request for a font that is not installed with another one and no error:
+  `fc-match "Ember Modern Text"` prints Amazon Ember and exits 0. The substitute has other
+  advance widths and line heights, so wrap positions and the overflow and collision findings
+  were taken against metrics the deck does not have where the font is installed, and nothing
+  in the render showed it. `generate_pptx` now adds one warning naming the fonts that came
+  back as another family, and the `measure_slides` report ends with a "⚠ Fonts not found on
+  this machine" line naming them, since its sizes were then measured in substitutes. The
+  fonts asked about are the ones the slides' runs name, plus the theme's and the layouts'
+  where a run leaves its font to them. The check runs fontconfig's `fc-match`; on a machine
+  without it the build says the fonts were not checked instead of passing in silence (the
+  measure report does not repeat that on every edit). It does not say which font is used
+  instead: fontconfig's answer for a bare name need not be it (for Meiryo UI on one machine
+  it was Cantarell, which has no Japanese glyphs).
+  `SDPM_FONT_CHECK=none` turns the check off. HTML decks are not checked. Local mode and the
+  AWS stack (SdpmRuntime; its image installs Noto Sans and Noto Sans CJK JP only).
 - **The deck viewer and the style gallery paint in the host's theme, and offer the reader
   Default / Dark / Light.** Both views read the palette the host sends
   (`hostContext.styles.variables`, the spec's style-variable keys) and the theme beside it,
@@ -141,12 +215,6 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   competed with the tabs for attention and ran 47 px off the side of a 300 px panel. The row
   is icons only now and fits at every width.
   Local mode (`sdpm update`) and the AWS stack (redeploy SdpmRuntime).
-- **`storytelling-vocabulary` checks the outline as a sequence.** After choosing a backbone
-  the orchestrator reads the outline in order: each slide is understandable from the slide
-  immediately before it alone, and a slide that reverses the one before is signalled on that
-  earlier slide, unless the surprise is the backbone's point. After Akimasa Morihata,
-  「良い発表をするために」. Guide text only, +121 tokens on the orchestrator's first read.
-  Local mode and the AWS stack (SdpmRuntime).
 
 ### Removed
 
@@ -165,6 +233,21 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   the importer kept verbatim, raised `TypeError` after the PPTX had already been written. The
   check now skips a shape with no position of its own, as it already did for placeholders.
   Local mode and the AWS stack (SdpmRuntime).
+- **`measure_slides` reads every text inside a group, and judges it against what is behind
+  it** (#808). LibreOffice writes a group as one node around its members, and the measurement
+  and the layout judgments both took that node for one shape: a group got one row, the first
+  box in it with the first text in it, and its other texts none. So overflow and collisions
+  inside a group went unreported, a label beside a bar in its group was said to overflow the
+  bar, and text near a group was read against the group's last fill colour. Each member is
+  now measured and judged as the shape it is, nested groups included, so a grouped figure
+  gets the rows and findings of the same shapes ungrouped. Contrast is also now against the
+  topmost fill painted under the text, grouped or not: a card on a panel is read against the
+  card, where both cover the text and the panel used to win; text covered by a later fill is
+  not judged. A text LibreOffice turned (a rotated shape, or a member of a group flipped
+  vertically) is judged where it is drawn instead of where it would run unturned, which for
+  an imported flipped figure was off its own card; slanted lines are not judged for
+  collision. A deck with groups gets more rows, and findings it was missing. Local mode and
+  the AWS stack (SdpmRuntime).
 - **A bar chart's gradient point XML sits where the schema puts it** (#700). A series'
   `_pointXml` was appended to `c:ser` last, so a bar chart wrote `c:dPt` after `c:cat` and
   `c:val`, while `CT_BarSer` orders it before them. PowerPoint tolerates the order; strict
@@ -207,6 +290,26 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   `chart` `series` entry that is not an object now produces a diagnostic
   (`freeform-invalid-cmd` / `chart-series-not-object`) instead of raising
   `AttributeError`.
+- **Speaker notes are written whatever the template's notes master holds, and a placeholder's
+  `fontSize` is applied** (#719). Two places where a deck asked for something and the build
+  dropped it without a word.
+  A notes slide gets its placeholders from the notes master. PowerPoint writes the body
+  placeholder onto the notes slide itself, so a deck can carry a whole script over a notes
+  master with none, and a template taken from that deck has the master and not the slides.
+  The builder then found no frame to write into and skipped the notes, leaving one empty notes
+  slide per slide. One real deck (36 slides, 33 with notes) built with 33 notes slides and no
+  character in them; it now builds with all 33, and the import reads the same text back from
+  each. The notes slide gets the `body` placeholder PowerPoint would have written, placed on
+  the notes page. If one cannot be added, the build goes on and names the slide on stderr.
+  `placeholders["0"] = {"text": …, "fontSize": 28}` built at the layout's size: `fontSize` was
+  never read, though the guide gives "Long title → reduce `fontSize`" as the first use of the
+  object form. It is now the size of every run that names none inline. `fontColor` was written
+  over every run, so `{{#FF9900:AWS}}` inside a placeholder that set `fontColor` lost its
+  colour; an inline colour now keeps its own.
+  Notes are also no longer written in the deck's text colour. On a dark deck that is white,
+  and the notes page is white: rendered, the notes body of such a deck had no visible text.
+  They take the notes master's colour, and a colour the notes name inline is kept.
+  Local mode and the AWS stack (SdpmRuntime).
 - **A view returns to the size of its content after full screen.** The deck viewer and the
   style gallery reported `documentElement.scrollHeight`, which is the larger of the content
   and the frame the host gives it. Once the host had grown that frame for full screen the
@@ -285,11 +388,43 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   page of a deck's S3 listing, so a deck with more than 1000 previews or slides no longer
   shows stale or missing previews.
   Redeploy SdpmRuntime (the MCP server) and SdpmWebUi (the API Lambda).
+- **A message to a composer is no longer lost without a word** (AWS stack). When the repeat
+  guard stopped a composer, a `message_composer` text that came at that moment was folded into
+  the cancelled call, which no model call read; one that came just after re-ran the composer
+  with no tool-call cap. A stopped composer now runs no more, and a text it never read, or one
+  sent to a group whose start or retries failed, is listed in that group's
+  `failed_groups[].undelivered_messages` in the compose report. A group retried after a failed
+  late run takes messages again instead of answering that no composer is running. A composer
+  note from a compose the user stopped no longer arrives in the next piece of work, and a note
+  a Stop drops is marked "Not delivered" on its card. Redeploy SdpmAgent (the agent runtime)
+  and SdpmWebUi (the Web UI).
 - **An imported regular pentagon stays a regular pentagon.** `pptx_to_json` read both the
   OOXML `pentagon` (regular) and `homePlate` as `pentagon`, which the builder draws as a
   home plate, so a regular pentagon came back as an arrow-like home plate. It now reads as
   the new name `regular_pentagon`. `pentagon` still draws a home plate, so existing decks
   are unchanged. Local mode and the AWS stack (SdpmRuntime).
+- **Japanese text is no longer set in a Latin font that `{{font=…}}` names** (#721, part 1).
+  An inline `{{font=X:…}}` wrote X as the run's East Asian font (`a:ea`) as well as its Latin
+  one, whatever X was. A Latin family has no Japanese glyphs, so the renderer chose a face of
+  its own and nothing said so. Two routes led there without anyone writing it: `pptx_to_json`
+  read only `a:latin` into `font=`, so text translated in place kept the English deck's family
+  as its Japanese font, and a round trip replaced the East Asian face a run named with its
+  Latin one. In four real decks, 3,370 full-width characters sit in runs that name an East
+  Asian face: a round trip now returns all of them under it, where 1,714 came back under a
+  Latin family.
+  `font=` now names the East Asian font only for a family that sets CJK text, recognised by its
+  name (Meiryo, Yu Gothic, Noto Sans JP, any name written in CJK characters, the theme's
+  `+mn-ea`) so that a deck builds the same on every machine. For any other family the text
+  stays in the deck's `fonts.fullwidth`, and in a placeholder it keeps the template's font.
+  The new `{{eafont=…}}` names the East Asian font outright; the import writes it for a run
+  that holds such text in a face `font=` does not already give it. In 88 decks, 1,602 of the
+  1,869 `font=` on Japanese text name a CJK family and build as before; the other 267 name a
+  Latin one. A deck that set Japanese text in a CJK family the engine does not recognise needs
+  `eafont=` to keep it. A PPTX built before this change carries the Latin family as the East
+  Asian font of that text, and importing it keeps what the file says, as `eafont=`: remove the
+  `eafont=` to have the text set in the deck's font. A family whose name ends in "pt" (Segoe
+  Script, Prompt) is also no longer read as a font size and dropped. Local mode and the AWS
+  stack (SdpmRuntime).
 - **A group that has been moved keeps the place of a child group kept verbatim.** A group
   whose `off` differs from its `chOff` — what PowerPoint writes once the group has been
   dragged — is taken apart on import, and every child's position is rewritten into slide
@@ -3495,7 +3630,9 @@ decks and cloud data keep working. See the
 - Initial release: spec-driven slide generation (Engine json ↔ pptx, CLI,
   local/remote MCP servers, Strands Agent, React Web UI, CDK stacks)
 
-[Unreleased]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.21.0...v0.21.1
+[0.21.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/aws-samples/sample-spec-driven-presentation-maker/compare/v0.17.0...v0.18.0

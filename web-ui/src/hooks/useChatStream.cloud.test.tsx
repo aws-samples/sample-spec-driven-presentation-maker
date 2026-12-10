@@ -437,6 +437,19 @@ describe("useChatStream (Cloud) background compose", () => {
     await act(async () => { run.finish!() })
   })
 
+  it("marks a composer note a Stop dropped as not delivered", async () => {
+    const { result, run, h } = dispatch()
+    const note = { toolUseId: "c1", group: 2, slugs: "intro", text: "Applied blue." }
+    act(() => {
+      h.onSession.onEvent({ composerNote: note }, { own: false })
+      h.onSession.onEvent({ composerNote: { ...note, state: "discarded", how: "cancelled" } }, { own: false })
+    })
+    const notes = result.current.messages.filter((m) => m.composerNote)
+    expect(notes).toHaveLength(1)
+    expect(notes[0].composerNote).toMatchObject({ group: 2, text: "Applied blue.", failed: true })
+    await act(async () => { run.finish!() })
+  })
+
   it("keeps a steer queued between turns until it is delivered", async () => {
     const { result, run, h } = dispatch()
     steerAgentCore.mockResolvedValueOnce({ id: "x", as: "steer" })
