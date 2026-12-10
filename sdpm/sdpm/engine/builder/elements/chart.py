@@ -449,11 +449,13 @@ class ChartMixin:
                             idx_el.set('val', str(pt_idx))
                             spPr = xml_safe.fromstring(xml_str)
                             dPt.append(spPr)
-                            # A point also in pointColors already has a c:dPt; the gradient one replaces it (#745)
-                            for old in ser_el.findall(qn('c:dPt')):
-                                if old.find(qn('c:idx')).get('val') == str(pt_idx):
-                                    ser_el.remove(old)
-                            _insert_point_in_order(ser_el, dPt)
+                            # A point also in pointColors already has a c:dPt; the gradient one takes its slot (#745)
+                            old = next((p for p in ser_el.findall(qn('c:dPt'))
+                                        if p.find(qn('c:idx')).get('val') == str(pt_idx)), None)
+                            if old is not None:
+                                ser_el.replace(old, dPt)
+                            else:
+                                _insert_point_in_order(ser_el, dPt)
                         except Exception:
                             pass
     

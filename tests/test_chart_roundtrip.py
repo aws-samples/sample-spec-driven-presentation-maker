@@ -243,6 +243,19 @@ class TestColors:
         assert len(points) == 1
         assert points[0].find(f"{_C}spPr/{_A}gradFill") is not None
 
+    @pytest.mark.parametrize("chart_type", ["bar", "area"])
+    def test_gradient_point_xml_keeps_the_point_order(self, tmp_path, chart_type):
+        """The gradient dPt takes the solid one's place, so the points stay in order (#745)."""
+        chart = _built_chart(tmp_path, chartType=chart_type, categories=["A", "B", "C"],
+                             series=[{"name": "s", "values": [1, 2, 3],
+                                      "pointColors": {"0": "#FF0000", "1": "#00FF00", "2": "#0000FF"},
+                                      "_pointXml": {"1": _GRADIENT}}])
+        ser = chart.plots[0].series[0]._element
+        points = ser.findall(f"{_C}dPt")
+
+        assert [p.find(f"{_C}idx").get("val") for p in points] == ["0", "1", "2"]
+        assert points[1].find(f"{_C}spPr/{_A}gradFill") is not None
+
 
 class TestTitleAndLabels:
     def test_title_text_color_size(self, tmp_path):
