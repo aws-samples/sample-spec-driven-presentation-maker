@@ -18,10 +18,12 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from PIL import Image
@@ -308,7 +310,9 @@ class TestPicture:
         shot = shoot_document(_document(text, tmp_path), size=(640, 360))
         said = " | ".join(e["message"] for e in shot["errors"])
         assert shot["status"] == "issues" and shot["png"]
-        assert "https://example.com/" in said and "Content Security Policy" in said
+        assert "Content Security Policy" in said
+        # every address the errors name is the one the block reached for
+        assert {urlsplit(url).hostname for url in re.findall(r"https://[^\s'\"]+", said)} == {"example.com"}
         assert shot["blocked_requests"] == 0
         with hosted(_document(text, tmp_path), tmp_path) as page:
             assert page.view("w.evaluated") == "refused"
