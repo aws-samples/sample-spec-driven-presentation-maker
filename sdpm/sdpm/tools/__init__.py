@@ -56,7 +56,7 @@ def start_style(
 
 def start_translation(
     deck_id: Annotated[str, Field(description='Source deck directory path.')],
-    language: Annotated[str, Field(description='Target language code or name; the new deck is <deck>-<language>.')],
+    language: Annotated[str, Field(description='Target language as a BCP 47 tag, e.g. ja; creates the new deck <deck>-<language> beside it.')],
 ) -> dict[str, Any]:
     """Call first to translate an existing deck into another language."""
     from sdpm.entry import start_translation as _start

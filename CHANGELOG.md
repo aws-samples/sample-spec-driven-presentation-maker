@@ -13,6 +13,23 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Fixed
+
+- **Translating a deck no longer needs a shell** (local installs). The translate role ran
+  `scripts/translate_extract.py` and `scripts/translate_apply.py` from a shell, which the
+  Kiro CLI agent `sdpm register` writes, the Web UI's translate agent and Claude Desktop do
+  not have: an agent there reported it could not run the scripts and rewrote the slide JSON
+  by hand. `start_translation(deck_id, language)` now creates the sibling `<deck>-<language>`
+  (a copy with its deck.json `language` set), and the two steps after it are `run_python`
+  helpers in the sibling: `translate_extract()` writes `translate/translation_map.json`,
+  `translate_apply()` (`dry_run=True` to preview) writes the filled values into the slides
+  and rebuilds the deck. They run the same scripts the CLI runs, and `run_python` keeps its
+  limits: user code still cannot import, and both helpers read and write inside the deck
+  folder only. `language` must be a BCP 47 tag (`ja`, `pt-BR`); anything else is refused
+  before a folder is created. On the CLI, `start translation` creates the sibling the same
+  way, and `scripts/translate_extract.py <deck>-<lang> --dictionary-only` writes its
+  dictionary (`--target-lang` without that flag still copies and extracts in one go).
+
 ## [0.21.1] - 2026-12-09
 
 ### Fixed
