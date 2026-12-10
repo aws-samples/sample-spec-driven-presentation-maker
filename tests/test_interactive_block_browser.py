@@ -296,6 +296,35 @@ class TestPicture:
             time.sleep(0.5)
             assert page.view("w.got") == "refused"
 
+    def test_a_fragment_that_reaches_for_the_network_is_reported_by_its_own_policy(self, tmp_path):
+        """The wrapper's policy is in force in the browser that takes the picture, which is
+        where it earns its keep: a load from outside comes back as an error the build
+        reports, and never becomes a request. (PowerPoint for the web was measured to apply
+        its own policy and not this one: ``eval`` ran there in a wrapped block.)"""
+        text = ("<div><script>fetch('https://example.com/').catch(function(){});"
+                "new Image().src='https://example.com/a.png';"
+                "try{window.evaluated=eval('1+1');}catch(e){window.evaluated='refused';}"
+                "stage.textContent=window.evaluated;</script></div>")
+        shot = shoot_document(_document(text, tmp_path), size=(640, 360))
+        said = " | ".join(e["message"] for e in shot["errors"])
+        assert shot["status"] == "issues" and shot["png"]
+        assert "https://example.com/" in said and "Content Security Policy" in said
+        assert shot["blocked_requests"] == 0
+        with hosted(_document(text, tmp_path), tmp_path) as page:
+            assert page.view("w.evaluated") == "refused"
+
+    def test_a_complete_document_that_reaches_for_the_network_is_counted(self, tmp_path):
+        """No policy of the build's is in a complete document, so its requests are made;
+        the browser fails each one and the count is what the build can say."""
+        html = ("<!doctype html><html><body style='margin:0;background:#00FF00'><script>"
+                "fetch('https://example.com/').catch(function(){});"
+                "new Image().src='https://example.com/a.png';</script></body></html>")
+        shot = shoot_document(html, size=(640, 360))
+        assert shot["png"] and shot["blocked_requests"] >= 2
+        taken = take_poster(html, width=640, height=360, where="page02(a) includes/a.html")
+        assert any("request(s) to the network while its picture was taken" in w for w in taken.warnings)
+        assert Image.open(io.BytesIO(taken.png)).convert("RGB").getpixel((600, 300)) == (0, 255, 0)
+
     def test_a_build_takes_the_picture_once(self, tmp_path):
         html = _document(PLATE, tmp_path)
         first = take_poster(html, width=1920, height=1080, where="block")

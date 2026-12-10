@@ -203,6 +203,7 @@ class PPTXBuilder(
         if not layout_name:
             raise ValueError(f"'layout' is required. Available layouts: {list(self.layouts.keys())}")
         master_idx = slide_def.get("masterIndex", self.master_idx)
+        self._slide_slug = str(slide_def.get("id") or "")  # for warnings that name the slide
 
         # Search layout in specified master, fallback to default master
         layout = None
@@ -373,7 +374,7 @@ class PPTXBuilder(
             elif elem_type == "video":
                 self._add_video(slide, elem)
             elif elem_type == "interactive":
-                self._add_interactive(slide, elem, slide_def)
+                self._add_interactive(slide, elem)
             elif elem_type == "rawShape":
                 self._add_raw_shape(slide, elem)
             else:

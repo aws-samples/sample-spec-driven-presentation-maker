@@ -70,6 +70,13 @@ def take_poster(html: str, *, width: int, height: int, where: str, background: s
     shot = shoot_document(html, size=(width, height),
                           long_edge=min(POSTER_LONG_EDGE, 2 * max(width, height)))
     warnings = [f"{where}: {error['message']}" for error in shot.get("errors", [])]
+    reached = int(shot.get("blocked_requests") or 0)
+    if reached:
+        # A fragment's own policy refuses these before they are requests (they come back as
+        # JS errors above); this is a complete document, which has no such policy.
+        warnings.append(
+            f"{where}: the block made {reached} request(s) to the network while its picture was taken "
+            "(refused here); a block runs offline, so put what it needs in the file")
     png = shot.get("png")
     if png is None:
         reason = ("no Chrome or Edge is available here" if shot["status"] == "skipped"
@@ -79,7 +86,7 @@ def take_poster(html: str, *, width: int, height: int, where: str, background: s
             "(PDF, print, iPhone, Android, this preview) it shows as an empty box. "
             "Give the element a `poster`, or build where Chrome or Edge is installed.")
         return Poster(plain_picture(width, height, background), taken=False, warnings=warnings)
-    if shot["status"] == "ok":  # one with JS errors is taken again, so the errors are said again
+    if shot["status"] == "ok" and not reached:  # otherwise taken again, so it is said again
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_name(f".{path.name}.{os.urandom(6).hex()}.tmp")

@@ -208,7 +208,33 @@ class TestDocument:
     def test_a_complete_document_is_used_as_written(self, tmp_path, text):
         assert is_document(text)
         built = _built(text, tmp_path)
-        assert built.html == text and not built.wrapped and built.warnings == []
+        assert built.html == text and not built.wrapped
+
+    def test_a_complete_document_has_no_policy_of_the_builds_and_the_build_says_so(self, tmp_path):
+        """A fragment gets a policy that allows nothing from anywhere, which the build
+        checks it against. A complete document is used byte for byte, so it gets none. That
+        is said, so a document written to get around the check is seen."""
+        phones_home = "<!doctype html><body><script>fetch('https://example.com/')</script></body>"
+        [line] = _built(phones_home, tmp_path).warnings
+        assert line.startswith("page02(x) includes/x.html: a complete document is used as written, "
+                               "with no policy of sdpm's")
+        assert "write a fragment" in line and "Content-Security-Policy" in line
+        assert _built(FRAGMENT, tmp_path).warnings == []
+
+    def test_a_document_that_carries_its_own_policy_is_not_warned_about(self, tmp_path):
+        own = ('<!doctype html><html><head><meta http-equiv="content-security-policy" '
+               "content=\"default-src 'none'\"></head><body>x</body></html>")
+        assert document.has_policy(own) and _built(own, tmp_path).warnings == []
+        for text in (DOCUMENT, "<!doctype html><!-- Content-Security-Policy --><p>x",
+                     '<!doctype html><meta http-equiv="Content-Security-Policy" content=" ">',
+                     '<!doctype html><meta name="Content-Security-Policy" content="default-src *">'):
+            assert not document.has_policy(text), text
+
+    def test_a_document_out_of_an_imported_deck_is_not_warned_about(self, tmp_path):
+        """It was in the deck before sdpm saw it and it has to stay as it was; none of the 14
+        documents in the two decks PowerPoint's own feature made carries a policy."""
+        built = _built(DOCUMENT, tmp_path, imported=True)
+        assert built.html == DOCUMENT and built.warnings == []
 
     @pytest.mark.parametrize("text", [
         "", "<div>x</div>", "<htmlish>x</htmlish>", "<html-x>x</html-x>",
@@ -388,7 +414,35 @@ class TestBuild:
         (deck.root / "includes" / "whole.html").write_text(DOCUMENT, encoding="utf-8", newline="")
         prs, warnings = deck(_slide({**BLOCK, "src": "includes/whole.html"}))
         assert _blocks(prs)[0][1].html == DOCUMENT
-        assert not [w for w in warnings if "whole" in w]
+        [line] = [w for w in warnings if "whole" in w]
+        assert line.startswith("page01(s01) includes/whole.html: a complete document is used as written, "
+                               "with no policy of sdpm's")
+
+    def test_a_fragment_is_not_warned_about_a_policy(self, deck):
+        _, warnings = deck(_slide(BLOCK))
+        assert not [w for w in warnings if "policy" in w]
+
+    @pytest.mark.parametrize("how", ["absolute", "link"])
+    def test_the_blocks_file_has_to_be_inside_the_deck(self, deck, how):
+        """A local build lets an image or a video name a file anywhere on the machine. A
+        block's file is HTML that runs when the deck is opened, so it is held to the deck:
+        an absolute path, and a link in ``includes/`` that leads out of it."""
+        outside = deck.out / "outside.html"
+        outside.write_text("<div>SECRET</div>", encoding="utf-8")
+        if how == "absolute":
+            src = str(outside)
+        else:
+            try:
+                (deck.root / "includes" / "link.html").symlink_to(outside)
+            except (OSError, NotImplementedError):
+                pytest.skip("this machine does not let the test make a link")
+            src = "includes/link.html"
+        prs, warnings = deck(_slide({"type": "interactive", "src": src, "poster": "images/latency.png"}))
+        assert _blocks(prs) == []
+        [line] = [w for w in warnings if "must be a file inside the deck" in w]
+        assert line.startswith("page01(s01) ") and line.endswith("the block is MISSING from the slide")
+        with zipfile.ZipFile(deck.out / "out.pptx") as z:
+            assert not any(b"SECRET" in z.read(name) for name in z.namelist())
 
     def test_send_to_back_puts_the_block_under_what_follows(self, deck):
         shape = {"type": "shape", "shape": "rectangle", "x": 100, "y": 300, "width": 200, "height": 100}
@@ -428,9 +482,19 @@ class TestBuild:
     def test_inside_a_group_is_said_and_left_out(self, deck):
         group = {"type": "group", "elements": [
             {"type": "shape", "shape": "rectangle", "x": 0, "y": 0, "width": 10, "height": 10}, BLOCK]}
-        prs, warnings = deck(_slide(group))
+        prs, warnings = deck(_slide(), _slide(group))
         assert _blocks(prs) == []
-        assert any("cannot be inside a group" in w and "MISSING" in w for w in warnings)
+        [line] = [w for w in warnings if "cannot be inside a group" in w]
+        assert line.startswith("page02(s02) includes/latency.html: ") and line.endswith("MISSING from the slide")
+
+    def test_an_edit_to_a_blocks_file_redraws_the_slide_that_names_it(self):
+        """What a server redraws after an edit is decided from the changed paths; a block's
+        file counts like a code block's."""
+        from sdpm.engine.schema import affected_slugs, is_pptx_build_input
+
+        slides = {"cover": _slide(), "dial": _slide(BLOCK), "other": _slide({**BLOCK, "src": "includes/b.html"})}
+        assert is_pptx_build_input("includes/latency.html")
+        assert affected_slugs(["includes/latency.html"], slides) == ["dial"]
 
     def test_without_a_browser_or_a_poster_the_block_still_goes_in_and_the_build_says_what_is_missing(self, deck):
         prs, warnings = deck({**_slide({"type": "interactive", "src": "includes/latency.html"}),
@@ -496,6 +560,18 @@ class TestPoster:
             assert taken.warnings == ["page02(a) includes/a.html: JS error: ReferenceError: nope is not defined"]
         assert len(calls) == 2
 
+    def test_a_block_that_reached_for_the_network_is_said_every_time(self, monkeypatch):
+        """The browser that takes the picture fails every request and counts them. A
+        fragment's own policy stops a load before it is a request (a JS error instead), so
+        a count is a complete document's."""
+        calls = self._shoot(monkeypatch, {"status": "ok", "png": b"PNG", "errors": [], "blocked_requests": 3})
+        for _ in range(2):
+            taken = poster.take_poster("<!doctype html><p>x", width=880, height=660, where="page02(a) includes/a.html")
+            assert taken.png == b"PNG"
+            [line] = taken.warnings
+            assert line.startswith("page02(a) includes/a.html: the block made 3 request(s) to the network")
+        assert len(calls) == 2
+
     def test_no_picture_is_said_with_the_reason_and_nothing_is_kept(self, monkeypatch):
         calls = self._shoot(monkeypatch, {"status": "timeout", "png": None, "errors": [],
                                           "note": "the document's first state was not ready within 40 s"})
@@ -523,10 +599,13 @@ class TestLint:
     def test_a_block_needs_only_its_document(self):
         assert self._rules({"type": "interactive", "src": "includes/a.html"}) == []
         assert self._rules({**BLOCK, "x": 960, "y": 200, "width": 880, "height": 660}) == []
+        # where an import puts one
+        assert self._rules({"type": "interactive", "src": "attachments/imports/ab12/deck/includes/s1.HTML"}) == []
 
     @pytest.mark.parametrize("element, rule", [
         ({"type": "interactive"}, "interactive-missing-src"),
         ({"type": "interactive", "src": " "}, "interactive-missing-src"),
+        ({"type": "interactive", "src": "includes/code.json"}, "interactive-src-not-html"),
         ({"type": "interactive", "src": "a.html", "width": "880"}, "interactive-invalid-box"),
         ({"type": "interactive", "src": "a.html", "x": -1}, "interactive-invalid-box"),
         ({"type": "interactive", "src": "a.html", "x": 1200, "width": 880}, "out-of-bounds"),
@@ -574,7 +653,26 @@ class TestImport:
         assert block.picture == (root / "images" / "latency.png").read_bytes()
         emu = prs.slide_width / 1920
         assert block.box == tuple(round(v * emu) for v in (100, 150, 800, 450))
-        assert not [w for w in warnings if "block" in w]
+        # Copied into the deck's own includes/ by hand, the document is one the build
+        # cannot tell from an authored one, so the one thing said about it is that.
+        [line] = [w for w in warnings if "block" in w]
+        assert "a complete document is used as written, with no policy of sdpm's" in line
+
+    def test_a_block_whose_box_is_not_numbers_comes_back_as_its_picture(self, deck, tmp_path):
+        """One malformed block must not stop the import of the whole deck: before blocks
+        were read, such a file imported and kept the picture."""
+        deck(_slide(), _slide(BLOCK))
+        prs = Presentation(str(deck.out / "out.pptx"))
+        _, node = _block_node(prs)
+        node.find(f"{{{MC_NS}}}Choice/{{{P_NS}}}graphicFrame/{{{P_NS}}}xfrm/{{{package.A_NS}}}off").set("x", "left")
+        prs.save(str(tmp_path / "odd.pptx"))
+        from sdpm.engine.converter.pipeline import pptx_to_json
+
+        pptx_to_json(tmp_path / "odd.pptx", tmp_path / "imported")
+        slides = [json.loads(p.read_text(encoding="utf-8"))
+                  for p in sorted((tmp_path / "imported" / "slides").glob("*.json"))]
+        assert [e["type"] for e in slides[1]["elements"]] == ["image"]
+        assert not (tmp_path / "imported" / "includes").exists()
 
     def test_the_import_tool_carries_the_document_and_the_slide_already_points_at_it(self, deck, tmp_path):
         """``import_attachment`` keeps a bundle and deletes the conversion's own folder, so the
@@ -618,6 +716,7 @@ class TestImport:
         built = api.generate(target, output_path=tmp_path / "activated.pptx")
         [(_, block)] = _blocks(Presentation(str(tmp_path / "activated.pptx")))
         assert block.html == DOCUMENT and block.alt == "A dial"
+        # Out of the bundle, which run_python cannot write to: nothing is said about its policy.
         assert not [w for w in built["warnings"] if "block" in w]
 
     def test_other_fallback_content_still_comes_back_as_its_picture(self, deck, tmp_path):

@@ -6,6 +6,9 @@ A source file is one of two things.
 
 - **A complete document** (it starts with ``<!doctype`` or ``<html``): used byte for byte.
   This is what an import writes, so a block made elsewhere comes back out as it went in.
+  Nothing is added to it, so it carries no policy of sdpm's. The build says so for a
+  document that has no ``Content-Security-Policy`` of its own, unless the file came from
+  an import.
 - **A fragment**: one root element, the *stage*, with its ``<style>`` and ``<script>``
   inside or beside it. The build wraps it, and the wrapper is where everything PowerPoint's
   web view does differently from a browser tab is dealt with once (measured in PowerPoint
@@ -19,7 +22,13 @@ A source file is one of two things.
     never loads. Each rule that names a deck file is taken out of the CSS and its font is
     handed to ``FontFace`` as bytes, which does load;
   - nothing reaches the network. Images, stylesheets, scripts and the bundled chart
-    libraries are put into the document, and its own policy allows nothing else;
+    libraries are put into the document, and the policy the wrapper gives it (``CSP``)
+    allows nothing else. That policy is a check the build makes, not what holds a block
+    in PowerPoint: it is in force where the document is loaded as a document, which is
+    where the build takes its picture, so a block that reaches for the network is
+    reported then. PowerPoint for the web runs a block under a policy of its own and not
+    the document's (``eval`` ran in a wrapped block); there a fetch, an image and a
+    script from other hosts were refused for a fragment and a complete document alike;
   - a block is built before its slide is on screen and nothing tells it when the slide
     appears. ``block.onShow`` is called at the start and again when the view starts being
     painted after a pause, until somebody has operated the block.
@@ -60,8 +69,9 @@ _FONT_DESCRIPTORS = {"font-weight": "weight", "font-style": "style", "font-stret
                      "font-display": "display"}
 MAX_FONT_BYTES = 2 * 1024 * 1024
 
-# Nothing from anywhere: the document holds everything it uses. PowerPoint applies a policy
-# of its own on top; this one makes the poster browser and any other reader behave alike.
+# Nothing from anywhere: the document holds everything it uses. In force where the document
+# is loaded as a document (the browser that takes the picture, and any reader that does the
+# same); PowerPoint for the web applies its own policy and not this one (module docstring).
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "img-src data: blob:; media-src data: blob:; font-src 'none'")
 
@@ -221,9 +231,19 @@ def _root_css(theme: Mapping[str, str], fonts: Mapping[str, str] | None, style_r
     return f"{style_root}:root{{{';'.join(decls)}}}"
 
 
+def has_policy(text: str) -> bool:
+    """True when a complete document carries a ``Content-Security-Policy`` meta of its own."""
+    try:
+        root = lxml_html.document_fromstring(text)
+    except (etree.ParserError, ValueError):
+        return False
+    return any((meta.get("http-equiv") or "").strip().lower() == "content-security-policy"
+               and (meta.get("content") or "").strip() for meta in root.iter("meta"))
+
+
 def build_document(text: str, *, deck_dir: Path, where: str, width: int, height: int,
                    theme: Mapping[str, str], fonts: Mapping[str, str] | None = None,
-                   style_root: str = "", dark: bool = False) -> BuiltDocument:
+                   style_root: str = "", dark: bool = False, imported: bool = False) -> BuiltDocument:
     """The document a block runs, from the text of its source file.
 
     Args:
@@ -233,12 +253,20 @@ def build_document(text: str, *, deck_dir: Path, where: str, width: int, height:
         theme: the slide's theme colours by role; each becomes ``--sdpm-theme-<role>``.
         fonts: the deck's ``fonts`` (``halfwidth`` / ``fullwidth``), given as ``--sdpm-font``.
         style_root: the style's own ``:root{…}`` block, so its tokens work in the block.
+        imported: the file came out of an imported deck. A complete document is then not
+            warned about: it was in the deck before sdpm saw it, and it stays as it was.
 
     Raises:
         BlockSourceError: A fragment that is not one root element.
     """
     if is_document(text):
-        return BuiltDocument(text, wrapped=False)
+        warnings = []
+        if not imported and not has_policy(text):
+            warnings.append(
+                f"{where}: a complete document is used as written, with no policy of sdpm's, so what it "
+                "may load is left to PowerPoint's web view; write a fragment (one root element), or give "
+                "the document a Content-Security-Policy meta of its own")
+        return BuiltDocument(text, wrapped=False, warnings=warnings)
 
     warnings: list[str] = []
     stage, extras = _stage_and_extras(text)
@@ -335,4 +363,4 @@ def build_document(text: str, *, deck_dir: Path, where: str, width: int, height:
     return BuiltDocument(html, wrapped=True, warnings=warnings)
 
 
-__all__ = ["BlockSourceError", "BuiltDocument", "CSP", "build_document", "is_document"]
+__all__ = ["BlockSourceError", "BuiltDocument", "CSP", "build_document", "has_policy", "is_document"]

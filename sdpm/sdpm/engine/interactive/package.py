@@ -190,7 +190,10 @@ def read_block(node, slide_part) -> Block | None:
     ext = frame.find(f"{{{P_NS}}}xfrm/{{{A_NS}}}ext")
     if off is None or ext is None:
         return None
-    box = (int(off.get("x", 0)), int(off.get("y", 0)), int(ext.get("cx", 0)), int(ext.get("cy", 0)))
+    try:
+        box = (int(off.get("x", 0)), int(off.get("y", 0)), int(ext.get("cx", 0)), int(ext.get("cy", 0)))
+    except ValueError:
+        return None  # a box that is not numbers: the caller keeps the picture, as it did before
     props = frame.find(f"{{{P_NS}}}nvGraphicFramePr/{{{P_NS}}}cNvPr")
     shape_id = int(props.get("id")) if props is not None and (props.get("id") or "").isdigit() else None
     alt = (props.get("descr") or "").strip() or None if props is not None else None

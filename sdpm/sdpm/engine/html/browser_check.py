@@ -653,9 +653,11 @@ def shoot_document(html: str, *, size: tuple[int, int], long_edge: int | None = 
         deadline: the time budget in seconds, the browser start included.
 
     Returns:
-        ``{status, png: bytes | None, errors: [diag], browser?, seconds?, note?}``; status
-        ``ok`` / ``issues`` (JS errors, the PNG is still there) / ``skipped`` / ``navigated``
-        / ``timeout`` / ``failed``. Every status but ``ok`` / ``issues`` carries a ``note``.
+        ``{status, png: bytes | None, errors: [diag], blocked_requests?, browser?, seconds?,
+        note?}``; status ``ok`` / ``issues`` (JS errors, the PNG is still there) / ``skipped``
+        / ``navigated`` / ``timeout`` / ``failed``. Every status but ``ok`` / ``issues``
+        carries a ``note``. ``blocked_requests`` counts the http(s) / ws(s) requests the
+        document made while it was open; none of them left the machine.
     """
     source, skip_note = resolve_browser()
     if source is None:
@@ -714,7 +716,9 @@ def shoot_document(html: str, *, size: tuple[int, int], long_edge: int | None = 
     if status == "ok" and run.errors:
         status = "issues"
     result: dict[str, Any] = {"status": status, "png": png, "errors": run.errors, "browser": name,
-                              "seconds": round(time.monotonic() - run.started, 1)}
+                              "seconds": round(time.monotonic() - run.started, 1),
+                              # http(s) / ws(s) requests the document made, each one failed here
+                              "blocked_requests": run.blocked_requests}
     if note:
         result["note"] = note
     return result

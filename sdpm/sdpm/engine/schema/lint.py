@@ -502,6 +502,10 @@ def _lint_interactive(si: int, ei: int, elem: dict) -> list[dict]:
         results.append(_diag(si, ei, "interactive-missing-src",
                              "interactive element requires 'src', the block's HTML file "
                              "(for example includes/<name>.html)."))
+    elif not src.strip().lower().endswith((".html", ".htm")):
+        results.append(_diag(si, ei, "interactive-src-not-html",
+                             f"interactive 'src' must be an HTML file (includes/<name>.html); got {src!r}. "
+                             "A JSON file of elements goes in an 'include' element."))
     for key in ("x", "y", "width", "height"):
         value = elem.get(key)
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0):

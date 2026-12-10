@@ -99,24 +99,28 @@ self-contained document, and gives it:
   font whose licence allows embedding.
 
 A file that starts with `<!doctype html>` or `<html>` is a complete document instead and is
-used exactly as written, with none of the above. An import writes blocks this way: the
-bundle's slide already names the block's document and its picture inside the bundle
-(`attachments/imports/…/deck/includes/…`), so an imported block is rebuilt unchanged and
-needs no browser. Keep both paths as they are when you copy the slide.
+used exactly as written, with none of the above and no check by the build of what it loads:
+the build warns that it is one. Write a fragment. An import writes blocks as complete
+documents: the bundle's slide already names the block's document and its picture inside
+the bundle (`attachments/imports/…/deck/includes/…`), so an imported block is rebuilt
+unchanged and needs no browser. Keep both paths as they are when you copy the slide.
 
 ## What PowerPoint does with a block
 
-Each line is something a browser tab does not do. The first three were measured in
-PowerPoint for the web; the last three are Microsoft's own description.
+Each line is something a browser tab does not do. The first four were measured in
+PowerPoint for the web (2026-12-10); the last three are Microsoft's own description.
 
-- **Nothing loads from outside.** No URL, CDN, `fetch` or web font, and the document the
-  build makes refuses `eval` and `new Function` too. Data goes in the script.
-- **A block is running before its slide is shown**, sometimes for minutes, and nothing
-  tells it when the slide appears. Whatever plays once at load has finished before anyone
-  sees it: start it in `block.onShow`, or from a control.
-- **The view is not the block's size.** A full-slide block was laid out 800 px wide and
-  scaled up. Size from `block.width` / `block.height`, never from `innerWidth`; a canvas
-  without `block.ratio` is drawn small and stretched.
+- **Nothing loads from outside.** A `fetch`, an image and a script from another host were
+  each refused, so no URL, CDN or web font: data goes in the script. The build holds a
+  fragment to the same rule while it takes the picture and reports each attempt as a
+  warning; it refuses `eval` and `new Function` there as well, so do not use them.
+- **An `<iframe>` ends the block.** A block that added one was replaced by an error text.
+- **A block is running before its slide is shown**, sometimes for minutes, in a view
+  0 px wide, and nothing tells it when the slide appears. Whatever plays once at load has
+  finished before anyone sees it: start it in `block.onShow`, or from a control.
+- **The view is not the block's size.** A full-slide block was laid out about 800 px wide
+  and scaled up. Size from `block.width` / `block.height`, never from `innerWidth`; a
+  canvas without `block.ratio` is drawn small and stretched.
 - **The arrow keys belong to PowerPoint** and always change slides. Operate with the
   pointer; Tab moves focus into the block.
 - **The first state is the picture** in a PDF, a print and sdpm's preview, so it must read
@@ -126,7 +130,7 @@ PowerPoint for the web; the last three are Microsoft's own description.
 ## What the build says
 
 Warnings name the slide and the file: `page03(latency) includes/latency.html: …`. A file
-that is missing or is not one root element leaves the block out (`MISSING from the slide`).
-A script error while the picture is taken is reported as `JS error: …`; the block still goes
-in. Without Chrome or Edge and without a `poster` the block goes in over an empty picture,
-and the warning says so.
+that is missing, is outside the deck folder or is not one root element leaves the block out
+(`MISSING from the slide`). A script error while the picture is taken, a load from outside
+among them, is reported as `JS error: …`; the block still goes in. Without Chrome or Edge
+and without a `poster` the block goes in over an empty picture, and the warning says so.

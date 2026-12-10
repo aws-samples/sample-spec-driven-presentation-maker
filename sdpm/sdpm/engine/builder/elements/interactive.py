@@ -10,6 +10,8 @@ from sdpm.utils.image import resolve_deck_path, resolve_image_path
 _POSTER_TYPES = (".png", ".jpg", ".jpeg")
 # Past this the build says so: nothing larger than about 1 MB was tried in PowerPoint.
 _LARGE_DOCUMENT_BYTES = 5 * 1024 * 1024
+# Where import_attachment keeps what it took out of a deck, relative to the deck.
+_IMPORT_BUNDLES = ("attachments", "imports")
 
 
 class InteractiveMixin:
@@ -29,26 +31,39 @@ class InteractiveMixin:
             self._style_root_css = cached
         return cached
 
-    def _add_interactive(self, slide, elem, slide_def=None):
+    def _block_where(self, src) -> str:
+        """How a warning names a block: the slide being built and the block's file."""
+        slug = getattr(self, "_slide_slug", "")
+        page = f"page{len(self.prs.slides._sldIdLst):02d}"
+        name = src if isinstance(src, str) and src else "interactive"
+        return f"{page}({slug}) {name}" if slug else f"{page} {name}"
+
+    def _add_interactive(self, slide, elem):
         """Add an interactive block; what goes wrong is said in ``self.build_warnings``."""
         from sdpm.engine.interactive.document import BlockSourceError, build_document
         from sdpm.engine.interactive.package import add_block
         from sdpm.engine.interactive.poster import take_poster
 
         src = elem.get("src", "")
-        slug = (slide_def or {}).get("id", "")
-        page = f"page{len(self.prs.slides._sldIdLst):02d}"
-        where = f"{page}({slug}) {src or 'interactive'}" if slug else f"{page} {src or 'interactive'}"
+        where = self._block_where(src)
         missing = " — the block is MISSING from the slide"
         if not src:
             self.build_warnings.append(f"{where}: interactive element has no `src`{missing}")
             return
         try:
             path = resolve_deck_path(src, self._base_dir, kind="Interactive block")
+            # Always inside the deck, in a local build too, where other elements may name a
+            # file anywhere: this one's file is HTML that runs when the deck is opened.
+            # (resolve_deck_path followed links, so a link out of the deck is refused here.)
+            deck_root = Path(self._base_dir).resolve()
+            if not path.is_relative_to(deck_root):
+                raise ValueError(f"Interactive block must be a file inside the deck (includes/…): {src}")
             text = path.read_text(encoding="utf-8")
         except (ValueError, OSError) as e:
             self.build_warnings.append(f"{where}: {e}{missing}")
             return
+        # A bundle an import made is read-only to run_python, here and on the AWS stack.
+        imported = path.relative_to(deck_root).parts[:2] == _IMPORT_BUNDLES
 
         slide_w = round(int(self.prs.slide_width) / self.EMU_PER_PX)
         slide_h = round(int(self.prs.slide_height) / self.EMU_PER_PX)
@@ -65,7 +80,7 @@ class InteractiveMixin:
         try:
             built = build_document(text, deck_dir=Path(self._base_dir), where=where, width=width, height=height,
                                    theme=self.theme_colors, fonts=self.fonts, style_root=self._style_root(),
-                                   dark=self.is_dark)
+                                   dark=self.is_dark, imported=imported)
         except BlockSourceError as e:
             self.build_warnings.append(f"{where}: {e}{missing}")
             return

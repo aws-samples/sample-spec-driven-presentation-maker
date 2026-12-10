@@ -27,7 +27,13 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   laid out in px like the slide, and the build makes it one self-contained document: deck
   images, stylesheets and scripts go in, ECharts and D3 come with `data-libs`, the slide's
   theme colours, the deck's fonts and the style's tokens are there as CSS variables, and
-  nothing is fetched. The wrapper deals once with what PowerPoint's web view was measured to
+  its own policy allows nothing from outside. That policy is a check the build makes while
+  it takes the picture, where a block that reaches for the network is reported; it is not
+  what holds a block in PowerPoint, which was measured (PowerPoint for the web) to apply a
+  policy of its own instead and to refuse a fetch, an image and a script from other hosts.
+  The block's file has to be inside the deck folder, in a local build too. A file that is
+  a complete HTML document is used as written, with a warning that the build did not check
+  it. The wrapper deals once with what PowerPoint's web view was measured to
   do that a browser tab does not: it lays a block out smaller than it is and scales it up
   (the stage keeps its px size, `block.ratio` keeps a canvas sharp), it loads no font from a
   `data:` URL (an `@font-face` of a deck file is handed over as bytes instead), and it runs a
