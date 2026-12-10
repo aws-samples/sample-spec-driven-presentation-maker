@@ -121,6 +121,9 @@ class PPTXBuilder(
             # icon theme) must judge dark/light against it, not the template.
             self.theme_colors["background"] = default_background
             self.is_dark = self._is_dark_hex(default_background)
+        # What an element could not do as written, for the caller to pass on with the
+        # build's other warnings ("page03(slug) includes/x.html: …").
+        self.build_warnings: list[str] = []
         self.master_idx = 0
         from sdpm.engine import emu_per_px as _emu_per_px
         self.EMU_PER_PX = _emu_per_px(int(self.prs.slide_width))
@@ -131,9 +134,6 @@ class PPTXBuilder(
         self.keep_empty_placeholders = keep_empty_placeholders
         self.layouts = self._build_layout_map()
         self.invalid_layouts: list[dict] = []  # {"slug", "attempted", "used", "available"}
-        # What an element could not do as written, for the caller to pass on with the
-        # build's other warnings ("page03(slug) includes/x.html: …").
-        self.build_warnings: list[str] = []
         self._base_dir = base_dir if base_dir is not None else Path(".")
         self._list_styles = self._load_list_styles()
         self._clear_slides()

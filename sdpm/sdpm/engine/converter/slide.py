@@ -120,53 +120,6 @@ def _resolve_inherited_styles(elements, slide, theme_colors, color_mapping):
                         elem["fontFamily"] = run_fonts.pop()
                 break
 
-def _extract_interactive_block(node, slide, output_dir, slide_idx, block_idx):
-    """An ``interactive`` element for the block an ``mc:AlternateContent`` holds, or None.
-
-    The block's document is written to ``includes/`` as it is in the file and its picture to
-    ``images/``; the element names both, so the build needs no browser to put it back.
-    Without ``output_dir`` there is nowhere to put the document, and the caller keeps the
-    picture as an image.
-    """
-    if output_dir is None:
-        return None
-    from pathlib import Path
-
-    from sdpm.engine.interactive import ELEMENT_TYPE, SOURCE_DIR
-    from sdpm.engine.interactive.package import read_block
-
-    block = read_block(node, slide.part)
-    if block is None:
-        return None
-    name = f"slide{slide_idx + 1}_block{block_idx + 1}"
-    try:
-        source_dir = Path(output_dir) / SOURCE_DIR
-        source_dir.mkdir(exist_ok=True)
-        (source_dir / f"{name}.html").write_text(block.html, encoding="utf-8", newline="")
-    except OSError as e:
-        print(f"Warning: Failed to save interactive block: {e}", file=sys.stderr)
-        return None
-    emu_per_px = get_emu_per_px()
-    x, y, cx, cy = block.box
-    elem = {
-        "type": ELEMENT_TYPE,
-        "src": f"{SOURCE_DIR}/{name}.html",
-        "x": round(x / emu_per_px),
-        "y": round(y / emu_per_px),
-        "width": round(cx / emu_per_px),
-        "height": round(cy / emu_per_px),
-    }
-    if block.picture and block.picture_type in ("image/png", "image/jpeg"):
-        ext = "png" if block.picture_type == "image/png" else "jpg"
-        images_dir = Path(output_dir) / "images"
-        images_dir.mkdir(exist_ok=True)
-        (images_dir / f"{name}.{ext}").write_bytes(block.picture)
-        elem["poster"] = f"images/{name}.{ext}"
-    if block.alt:
-        elem["alt"] = block.alt
-    return elem
-
-
 def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=None, master_idx=0, output_dir=None, slide_idx=0, pptx_path=None, use_layout_names=False, builder_text_color=None):
     """Extract slide content to dict."""
     emu_per_px = get_emu_per_px()
@@ -563,7 +516,9 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
     for ac in slide.element.find(f'.//{{{_NS["p"]}}}spTree').findall(f'{{{_mc_ns}}}AlternateContent'):
         # An interactive block comes back as one: its document and its picture go into
         # the deck, so a rebuild puts the same block on the slide, not a still of it.
-        block_elem = _extract_interactive_block(ac, slide, output_dir, slide_idx, block_counter)
+        # (The shape id is what an animation or a link points at; nothing here maps those yet.)
+        from .elements.interactive import extract_interactive_block
+        block_elem, _block_shape_id = extract_interactive_block(ac, slide, output_dir, slide_idx, block_counter)
         if block_elem is not None:
             block_counter += 1
             elements.append(block_elem)

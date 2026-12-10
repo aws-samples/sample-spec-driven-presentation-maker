@@ -621,8 +621,23 @@ def _convert_webp_to_png(src: Path, dest: Path) -> None:
         raise ImportConversionFailed(f"WebP to PNG conversion failed: {error}")
 
 
+def _carry_blocks(converted: Path, deck_dir: Path, bundle_path: str) -> None:
+    """Move the interactive blocks' documents into the bundle with the deck.
+
+    A block's document is a file its slide names by path, and the conversion's own folder
+    is deleted once the bundle is made. The converted slides are pointed at the bundle
+    before they are copied into it. A deck without a block is left as converted.
+    """
+    from sdpm.engine.interactive import SOURCE_DIR
+
+    if not (converted / SOURCE_DIR).is_dir():
+        return
+    shutil.copytree(converted / SOURCE_DIR, deck_dir / SOURCE_DIR, dirs_exist_ok=True)
+    _point_blocks_at_bundle(converted / "slides", bundle_path)
+
+
 def _point_blocks_at_bundle(slides_dir: Path, bundle_path: str) -> None:
-    """Make every interactive element of the bundle's slides name the bundle's own files.
+    """Make every interactive element of the converted slides name the bundle's own files.
 
     The converter names a block's document and picture relative to its output folder
     (``includes/…``, ``images/…``). A slide copied out of the bundle is built from the active
@@ -682,17 +697,10 @@ def _import_pptx(
         source_slides = converted / "slides"
         if not source_deck_json.is_file() or not source_slides.is_dir():
             raise ImportConversionFailed("PPTX converter did not produce deck.json and slides/")
+        _carry_blocks(converted, deck_dir, bundle_path)
         deck_dir.mkdir(exist_ok=True)
         shutil.copy2(source_deck_json, deck_dir / "deck.json")
         shutil.copytree(source_slides, deck_dir / "slides", dirs_exist_ok=True)
-        # An interactive block's document is a file the slide JSON names by deck-relative
-        # path, so it moves into the bundle with the deck, before the conversion scratch
-        # directory is deleted below.
-        from sdpm.engine.interactive import SOURCE_DIR as BLOCK_DIR
-
-        if (converted / BLOCK_DIR).is_dir():
-            shutil.copytree(converted / BLOCK_DIR, deck_dir / BLOCK_DIR, dirs_exist_ok=True)
-            _point_blocks_at_bundle(deck_dir / "slides", bundle_path)
         complete_stage("extract_text")
 
     if "extract_images" not in completed_stages:

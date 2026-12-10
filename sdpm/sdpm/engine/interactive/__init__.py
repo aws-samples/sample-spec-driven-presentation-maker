@@ -6,9 +6,9 @@
 - ``document`` — a source file → the self-contained document the block runs;
 - ``poster``   — the picture shown where the block cannot run.
 
-The builder's side is ``sdpm.engine.builder.elements.interactive``; the import's is in
-``sdpm.engine.converter.slide``. The three modules are imported where they are used: a deck
-without a block loads none of them.
+The builder's side is ``sdpm.engine.builder.elements.interactive``; the import's is
+``sdpm.engine.converter.elements.interactive``. The three modules are imported where they are
+used: a deck without a block loads none of them.
 """
 
 ELEMENT_TYPE = "interactive"
