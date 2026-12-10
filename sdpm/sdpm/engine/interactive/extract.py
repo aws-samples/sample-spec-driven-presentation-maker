@@ -1,13 +1,18 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""Interactive block extraction: the block comes back as an ``interactive`` element."""
+"""The import's side: a block read off a slide comes back as an ``interactive`` element."""
+
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 
-from ..constants import get_emu_per_px
+from sdpm.engine.converter.constants import get_emu_per_px
+from sdpm.engine.interactive import ELEMENT_TYPE, SOURCE_DIR
+from sdpm.engine.interactive.package import read_block
 
 
-def extract_interactive_block(node, slide, output_dir, slide_idx, block_idx):
+def extract_interactive_block(node, slide, output_dir, slide_idx: int, block_idx: int):
     """``(element, shape id)`` for the block an ``mc:AlternateContent`` holds, or ``(None, None)``.
 
     The block's document is written to ``includes/`` as it is in the file and its picture to
@@ -20,9 +25,6 @@ def extract_interactive_block(node, slide, output_dir, slide_idx, block_idx):
     """
     if output_dir is None:
         return None, None
-    from sdpm.engine.interactive import ELEMENT_TYPE, SOURCE_DIR
-    from sdpm.engine.interactive.package import read_block
-
     block = read_block(node, slide.part)
     if block is None:
         return None, None

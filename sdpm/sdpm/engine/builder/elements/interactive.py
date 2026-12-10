@@ -52,9 +52,16 @@ class InteractiveMixin:
 
         slide_w = round(int(self.prs.slide_width) / self.EMU_PER_PX)
         slide_h = round(int(self.prs.slide_height) / self.EMU_PER_PX)
-        x, y = elem.get("x", 0), elem.get("y", 0)
-        width = int(elem.get("width") or slide_w - x)
-        height = int(elem.get("height") or slide_h - y)
+        try:
+            x, y = float(elem.get("x") or 0), float(elem.get("y") or 0)
+            width = int(float(elem.get("width") or slide_w - x))
+            height = int(float(elem.get("height") or slide_h - y))
+        except (TypeError, ValueError):
+            self.build_warnings.append(f"{where}: x, y, width and height must be numbers of px{missing}")
+            return
+        if width <= 0 or height <= 0:
+            self.build_warnings.append(f"{where}: the block's box is empty ({width} x {height} px){missing}")
+            return
         try:
             built = build_document(text, deck_dir=Path(self._base_dir), where=where, width=width, height=height,
                                    theme=self.theme_colors, fonts=self.fonts, style_root=self._style_root(),

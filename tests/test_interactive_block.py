@@ -384,6 +384,8 @@ class TestBuild:
         ({"type": "interactive"}, "interactive element has no `src`"),
         ({"type": "interactive", "src": "includes/nope.html"}, "Interactive block not found: includes/nope.html"),
         ({"type": "interactive", "src": "../outside.html"}, "must not contain '..'"),
+        ({**BLOCK, "width": "wide"}, "x, y, width and height must be numbers of px"),
+        ({**BLOCK, "x": 1920}, "the block's box is empty (0 x 1080 px)"),
     ])
     def test_a_block_that_cannot_be_built_is_said_and_left_out(self, deck, element, said):
         (deck.out / "outside.html").write_text("<div>x</div>", encoding="utf-8")
@@ -578,7 +580,7 @@ class TestImport:
         guide = (GUIDES / "import-pptx.md").read_text(encoding="utf-8")
         function = re.search(r"^def rewrite_image_refs\(node\):\n(?:(?:    .*)?\n)+", guide, re.M).group(0)
         scope = {"bundle_path": bundle_path, "image_mapping": result["imageMapping"]}
-        exec(function, scope)  # noqa: S102 - the guide's own code, from this repository
+        exec(function, scope)  # nosec B102 - the guide's own function, from this repository
         slide = json.loads((target / bundle_path / "deck" / "slides" / "slide-002.json").read_text(encoding="utf-8"))
         [element] = [e for e in slide["elements"] if e.get("type") == "interactive"]
         assert element["src"] == f"{bundle_path}/deck/includes/slide2_block1.html"

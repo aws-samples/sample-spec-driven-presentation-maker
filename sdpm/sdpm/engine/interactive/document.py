@@ -229,23 +229,32 @@ def build_document(text: str, *, deck_dir: Path, where: str, width: int, height:
     globals_js: list[str] = []
     scripts: list[str] = []
 
+    def text_of(ref: str) -> str | None:
+        """The text of a deck file the fragment names, or None (said by the caller)."""
+        path = resolver.path(ref, where) if url_kind(ref) == "relative" else None
+        if path is None:
+            return None
+        try:
+            return path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return None
+
     def take(el) -> None:
         if el.tag == "style":
             styles.append(el.text or "")
         elif el.tag == "link":
             href = el.get("href") or ""
-            is_sheet = "stylesheet" in (el.get("rel") or "").lower().split()
-            path = resolver.path(href, where) if is_sheet and url_kind(href) == "relative" else None
-            if path is not None:
-                styles.append(path.read_text(encoding="utf-8"))
+            css = text_of(href) if "stylesheet" in (el.get("rel") or "").lower().split() else None
+            if css is not None:
+                styles.append(css)
             else:
                 warnings.append(f"{where}: <link href={href!r}> is not a stylesheet of the deck and was left "
                                 "out; a block runs offline")
         elif el.get("src") is not None:
             src = el.get("src") or ""
-            path = resolver.path(src, where) if url_kind(src) == "relative" else None
-            if path is not None:
-                globals_js.append(path.read_text(encoding="utf-8"))
+            code = text_of(src)
+            if code is not None:
+                globals_js.append(code)
             else:
                 warnings.append(f"{where}: <script src={src!r}> is not a file of the deck and was left out; "
                                 "a block runs offline (ECharts and D3 come with data-libs)")

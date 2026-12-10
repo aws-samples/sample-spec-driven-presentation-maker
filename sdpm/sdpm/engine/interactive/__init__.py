@@ -4,11 +4,11 @@
 
 - ``package``  — the block as PowerPoint stores it (write one, read one back);
 - ``document`` — a source file → the self-contained document the block runs;
-- ``poster``   — the picture shown where the block cannot run.
+- ``poster``   — the picture shown where the block cannot run;
+- ``extract``  — the import's side: a block read off a slide becomes an element.
 
-The builder's side is ``sdpm.engine.builder.elements.interactive``; the import's is
-``sdpm.engine.converter.elements.interactive``. The three modules are imported where they are
-used: a deck without a block loads none of them.
+The builder's side is ``sdpm.engine.builder.elements.interactive``. The modules are imported
+where they are used: a deck without a block loads none of them.
 """
 
 ELEMENT_TYPE = "interactive"
