@@ -51,7 +51,6 @@ from sdpm.engine.html.check import url_kind
 from sdpm.engine.html.slide_js import LIBRARIES, is_slide_script, library_script
 from sdpm.engine.html.template import css_string
 
-_DOCUMENT_RE = re.compile(r"\A\s*(?:<!--.*?-->\s*)*<(?:!doctype|html)\b", re.IGNORECASE | re.DOTALL)
 _FONT_FACE_RE = re.compile(r"@font-face\s*\{(?P<body>[^{}]*)\}", re.IGNORECASE)
 _URL_RE = re.compile(r"url\(\s*(?P<q>['\"]?)(?P<url>.*?)(?P=q)\s*\)", re.IGNORECASE | re.DOTALL)
 _HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -129,8 +128,28 @@ class BuiltDocument:
 
 
 def is_document(text: str) -> bool:
-    """True when *text* is a complete HTML document, not a fragment."""
-    return bool(_DOCUMENT_RE.match(text or ""))
+    """True when *text* is a complete HTML document, not a fragment: after white space and
+    comments it starts with ``<!doctype`` or ``<html``.
+
+    Read with an index, not a pattern: the file is whatever an author or an imported deck
+    holds, and a pattern over repeated comments backtracks without bound.
+    """
+    text = text or ""
+    at, end = 0, len(text)
+    while True:
+        while at < end and text[at].isspace():
+            at += 1
+        if not text.startswith("<!--", at):
+            break
+        close = text.find("-->", at + 4)
+        if close < 0:
+            return False
+        at = close + 3
+    head = text[at:at + 9].lower()
+    if head.startswith("<!doctype"):
+        return True
+    following = text[at + 5:at + 6]
+    return head.startswith("<html") and not (following.isalnum() or following in ("-", "_"))
 
 
 def _stage_and_extras(text: str) -> tuple[etree._Element, list[etree._Element]]:

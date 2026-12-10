@@ -210,6 +210,23 @@ class TestDocument:
         built = _built(text, tmp_path)
         assert built.html == text and not built.wrapped and built.warnings == []
 
+    @pytest.mark.parametrize("text", [
+        "", "<div>x</div>", "<htmlish>x</htmlish>", "<html-x>x</html-x>",
+        "<!-- <html> -->\n<div>x</div>", "<!-- never closed <html>",
+    ])
+    def test_what_only_looks_like_a_document_is_a_fragment(self, text):
+        assert not is_document(text)
+
+    def test_any_number_of_comments_is_read_in_one_pass(self):
+        """The file is whatever an author or an imported deck holds; telling a document from
+        a fragment must not be something a crafted file can stall (it was a pattern once)."""
+        import time
+
+        started = time.monotonic()
+        assert not is_document("<!--" + "--><!--" * 200_000 + "x")
+        assert is_document("<!---->" * 200_000 + "<HTML lang='ja'>")
+        assert time.monotonic() - started < 5
+
     def test_a_fragment_is_wrapped_into_one_document(self, tmp_path):
         assert not is_document(FRAGMENT)
         built = _built(FRAGMENT, tmp_path)
