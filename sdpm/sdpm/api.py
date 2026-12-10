@@ -377,7 +377,7 @@ def apply_style(
         "sources": sources,
         "missing": missing_deck_fields(merged),
         # A map of the style file, so the orchestrator can read the parts it needs
-        # (rules, message & outline) with one run_python read_text + line slice.
+        # (frames, rules) with one run_python read_text + line slice.
         "style_toc": style_toc(src.read_text(encoding="utf-8")),
     }
 
@@ -671,6 +671,7 @@ class BuildConfig:
 def _assemble_slides_from_dir(
     deck_dir: Path,
     only_slugs: set[str] | None = None,
+    slide_texts: Mapping[str, str] | None = None,
 ) -> tuple[dict, list[dict]]:
     """Assemble presentation dict from deck.json + outline.md + slides/*.json.
 
@@ -678,11 +679,15 @@ def _assemble_slides_from_dir(
         deck_dir: Directory containing deck.json, specs/outline.md, slides/*.
         only_slugs: When set, include only the specified slugs (preserving
             outline order). None means include all.
+        slide_texts: ``_read_slide_texts`` of the deck, read once by the caller: the
+            slides come from it instead of outline.md and slides/.
 
     Returns:
         (deck_meta, slides) where deck_meta has template/fonts/defaultTextColor
         and slides is the ordered list from outline.md.
     """
+    import json
+
     from sdpm.utils.io import read_json
 
     deck_json = deck_dir / "deck.json"
@@ -690,20 +695,28 @@ def _assemble_slides_from_dir(
         raise FileNotFoundError(f"deck.json not found in {deck_dir}")
     deck_meta = read_json(deck_json)
 
-    slugs = parse_outline_slugs(deck_dir / "specs" / "outline.md")
-    if only_slugs is not None:
-        slugs = [s for s in slugs if s in only_slugs]
-
+    texts = _read_slide_texts(deck_dir) if slide_texts is None else slide_texts
     slides: list[dict] = []
-    for slug in slugs:
-        slide_path = deck_dir / "slides" / f"{slug}.json"
-        if not slide_path.exists():
-            continue  # skip missing slides silently
-        slide = read_json(slide_path)
+    for slug, text in texts.items():
+        if only_slugs is not None and slug not in only_slugs:
+            continue
+        slide = json.loads(text)
         slide.setdefault("id", slug)
         slides.append(slide)
 
     return deck_meta, slides
+
+
+def _read_slide_texts(deck_dir: Path) -> dict[str, str]:
+    """``slides/<slug>.json`` text by slug, in outline order; slides without a file are
+    skipped. One read of the deck's slides that several builds can share."""
+    texts: dict[str, str] = {}
+    for slug in parse_outline_slugs(deck_dir / "specs" / "outline.md"):
+        try:
+            texts[slug] = (deck_dir / "slides" / f"{slug}.json").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            continue
+    return texts
 
 
 def check_specs(
@@ -779,6 +792,7 @@ def _resolve_config(
     only_slugs: set[str] | None = None,
     animation_mode: str = "inherit",
     transition_mode: str = "inherit",
+    slide_texts: Mapping[str, str] | None = None,
 ) -> BuildConfig:
     """Resolve template, fonts, icons, overrides from JSON or directory.
 
@@ -790,6 +804,7 @@ def _resolve_config(
         only_slugs: When set, include only the specified slugs in the build.
         animation_mode: inherit, on, or off; overrides deck.json animations.enabled.
         transition_mode: inherit, on, or off; overrides deck.json transitions.enabled.
+        slide_texts: A directory's slides as already read (``_assemble_slides_from_dir``).
 
     Raises FileNotFoundError, ValueError on missing template/icons.
     """
@@ -809,7 +824,8 @@ def _resolve_config(
 
     # Directory input: deck.json + slides/*.json
     if input_path.is_dir():
-        deck_meta, slides = _assemble_slides_from_dir(input_path, only_slugs=only_slugs)
+        deck_meta, slides = _assemble_slides_from_dir(input_path, only_slugs=only_slugs,
+                                                     slide_texts=slide_texts)
         data = {**deck_meta, "slides": slides}
         base_dir = input_path
     else:
@@ -1016,9 +1032,11 @@ def _resolve_config(
     )
 
 
-def _build(config: BuildConfig, output_path: Path) -> Path:
-    """Build PPTX from resolved config. Returns (output path, invalid_layouts)."""
+def _build(config: BuildConfig, output_path: Path) -> tuple[Path, list, list[str]]:
+    """Build PPTX from resolved config. Returns (output path, invalid_layouts, the font
+    families the built deck names: ``preview.fonts.named_fonts``)."""
     from sdpm.engine.builder import PPTXBuilder
+    from sdpm.engine.preview.fonts import named_fonts
 
     builder = PPTXBuilder(
         config.template_path,
@@ -1035,7 +1053,7 @@ def _build(config: BuildConfig, output_path: Path) -> Path:
     for s in config.slides:
         builder.add_slide(s)
     builder.save(output_path, title=config.title, language=config.language)
-    return output_path, builder.invalid_layouts
+    return output_path, builder.invalid_layouts, named_fonts(builder.prs)
 
 
 def _notes_markdown_path(output_path: Path) -> Path:
@@ -1052,10 +1070,12 @@ def generate(
     transition_mode: str = "inherit",
     *,
     include_checks: bool = False,
+    slide_texts: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Generate PPTX from JSON.
 
-    Includes: template resolution, icon validation, build, check_layout_imbalance.
+    Includes: template resolution, icon validation, build, check_layout_imbalance, and
+    whether this machine has the fonts the deck names (``preview.fonts``).
 
     Args:
         json_path: Path to the slides JSON file.
@@ -1067,8 +1087,15 @@ def generate(
             deck switch and never rewrites deck.json.
         include_checks: Also return the layout checks as data, ``checks``:
             ``{"layout_bias": [{slide, layout, bbox, offset, direction}],
-            "invalid_layouts": [{slug, attempted, used, available}]}``; the layout
-            bias lines are then left out of ``warnings``.
+            "invalid_layouts": [{slug, attempted, used, available}],
+            "fonts": [the font families the deck names]}``; the layout bias and font
+            lines are then left out of ``warnings``, and the machine is not asked which
+            of the fonts it has: the caller does that (``preview.fonts.check_fonts``)
+            when it has somewhere to report the answer. A partial build
+            (``only_slugs``) has no ``fonts``: it names a part of what the full build
+            names.
+        slide_texts: For a deck directory, its slide JSON text by slug in outline
+            order, as the caller read it once; outline.md and slides/ are not read.
 
     Returns:
         Dict with output_path, slide_count, slides summary, warnings. With deck.json
@@ -1091,6 +1118,7 @@ def generate(
         only_slugs=only_slugs,
         animation_mode=animation_mode,
         transition_mode=transition_mode,
+        slide_texts=slide_texts,
     )
 
     # Output path
@@ -1102,7 +1130,12 @@ def generate(
     else:
         out = Path(output_path)
 
-    _, invalid_layouts = _build(config, out)
+    _, invalid_layouts, named = _build(config, out)
+
+    if only_slugs is None and not include_checks:
+        from sdpm.engine.preview.fonts import check_fonts, font_warnings
+
+        config.warnings.extend(font_warnings(check_fonts(named)))
 
     # "markdown": the notes stay out of the .pptx and go to a Markdown file beside it.
     # A partial build (only_slugs, e.g. iso.pptx) does not write one: it would hold
@@ -1167,6 +1200,8 @@ def generate(
         result["errors"] = {"lintDiagnostics": config.lint_diagnostics}
     if include_checks:
         result["checks"] = {"layout_bias": imbalance, "invalid_layouts": [dict(e) for e in invalid_layouts]}
+        if only_slugs is None:
+            result["checks"]["fonts"] = named
     return result
 
 
@@ -1223,8 +1258,11 @@ def _generate_html(
     output_path: Path,
     template_cache: str | Path | None = None,
     check_slides: list[str] | None = None,
+    previews_root: Path | None = None,
 ) -> tuple[dict[str, Any], list[tuple[str | None, str]]]:
-    """generate_html body; also returns ``(slug or None, warning)`` pairs for filtering."""
+    """generate_html body; also returns ``(slug or None, warning)`` pairs for filtering.
+
+    ``previews_root`` (default ``deck_dir``) is where ``preview/`` is written."""
     from sdpm.engine.html import browser_check
     from sdpm.engine.html.assemble import assemble_deck, parse_slide
     from sdpm.engine.html.check import (
@@ -1303,12 +1341,12 @@ def _generate_html(
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(assembled.html, encoding="utf-8", newline="\n")
-    previews = _write_html_previews(deck_dir, assembled.previews)
+    previews = _write_html_previews(previews_root or deck_dir, assembled.previews)
 
     built = assembled.slugs
     wanted = set(check_slides or [])
     check_set = [slug for slug in built if slug in wanted]
-    png_dir = deck_dir / "preview" / "png"
+    png_dir = (previews_root or deck_dir) / "preview" / "png"
     _remove_stale_pngs(png_dir, set(check_set), set(built))
     browser = None
     if check_set:
@@ -1452,8 +1490,13 @@ def refresh_html(
     measure_slides: list[str] | None = None,
     *,
     template_cache: str | Path | None = None,
+    build_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Rebuild ``<deck>/output.html`` after an edit (the run_python post-processing for HTML decks).
+
+    ``build_dir`` (default the deck) receives output.html, ``preview/<slug>.html`` and
+    ``preview/png/<slug>.png`` instead, and the browser check reads that output.html;
+    the deck's own outputs are left alone (the caller publishes them).
 
     The slides the change can alter plus measure_slides are checked in a browser (see
     generate_html), in deck order — the set PPTX decks render previews for.
@@ -1474,13 +1517,14 @@ def refresh_html(
     from sdpm.engine.schema import affected_slugs
 
     deck_path = Path(deck_dir)
-    output = deck_path / "output.html"
+    root = Path(build_dir) if build_dir is not None else None
+    output = (root or deck_path) / "output.html"
     try:
         slugs = parse_outline_slugs(deck_path / "specs" / "outline.md")
         present = {s: {} for s in slugs if (deck_path / "slides" / f"{s}.html").is_file()}
         affected = affected_slugs(changed_paths or [], present, html=True)
         check = [s for s in present if s in set(affected) | set(measure_slides or [])]
-        built, tagged = _generate_html(deck_path, output, template_cache, check)
+        built, tagged = _generate_html(deck_path, output, template_cache, check, previews_root=root)
     except Exception as exc:  # reported to the agent, never raised
         return {"html_error": f"{type(exc).__name__}: {exc}"}
 
@@ -1541,7 +1585,7 @@ class PptxCompose:
     """Live-preview compose payloads of a refresh (``PptxRefresh.compose``).
 
     ``defs`` is None when there was nothing to compose (no SVG or no slugs); ``slides``
-    maps slug → payload (``split_slide_components`` + ``regions`` + ``sourceHash``,
+    maps slug → payload (``split_slide_components`` + ``sourceHash``,
     components marked ``changed`` against the previous payload); ``shortfall`` says
     LibreOffice exported fewer slides than were rendered.
     """
@@ -1582,7 +1626,8 @@ class PptxRefresh:
     Attributes:
         plan: ``pptx_refresh_plan`` of the call.
         result: what to merge into the run_python result (``merge_into``):
-            ``measure`` (``format_measure_report`` text, judge findings included, or
+            ``measure`` (``format_measure_report`` text, judge findings and the fonts
+            this machine does not have included, or
             ``json.dumps({"error": …})``), ``warnings`` (``{"layoutBias": [...],
             "build": [...]}``), ``errors`` (``{<slug>: {"invalidLayout", "available"}}``)
             and ``preview`` (``preview_unavailable``) — all only with measure_slides,
@@ -1609,6 +1654,7 @@ class PptxRefresh:
         self._slides: dict[str, dict] = {}
         self._pages: list[str] = []  # slugs of the partial build, in page order
         self._deck_input = ""  # what generate() reads: the deck dir or its presentation.json
+        self._slide_texts: dict[str, str] | None = None  # the one read of slides/ both builds use
         self._targets: set[str] = set()  # render_slugs + compose_also
         self._invalid: list[dict] = []  # invalid layouts (full build, or the render without one)
         self._full_build_failed = False
@@ -1654,7 +1700,8 @@ class PptxRefresh:
             try:
                 iso = self._work / "iso.pptx"
                 partial = generate(json_path=self._deck_input, output_path=str(iso),
-                                   only_slugs=set(self._pages), include_checks=True)
+                                   only_slugs=set(self._pages), include_checks=True,
+                                   slide_texts=self._slide_texts)
                 self._pptx = iso
                 if self._full_build_failed:  # no full build: the render knows the invalid layouts
                     self._invalid = partial.get("checks", {}).get("invalid_layouts", [])
@@ -1690,7 +1737,6 @@ class PptxRefresh:
                 source_hash,
                 split_slide_components,
             )
-            from sdpm.engine.schema import extract_regions
 
             tree = load_svg(self._svg)
             n = count_slides(tree)  # + the dummy slide LibreOffice puts first
@@ -1702,7 +1748,6 @@ class PptxRefresh:
                 try:
                     payload = split_slide_components(tree, pages[slug])
                     slide = self._slides.get(slug, {})
-                    payload["regions"] = extract_regions(slide)
                     payload["sourceHash"] = source_hash({**slide, "id": slide.get("id", slug)})
                     prev = (previous or {}).get(slug)
                     if prev is None:
@@ -1767,18 +1812,15 @@ class PptxRefresh:
         return out
 
 
-def _deck_slide_files(deck_dir: Path) -> dict[str, dict]:
-    """Slide JSON of the deck by slug, in outline order; slides without a file are left out."""
+def _deck_slide_files(texts: Mapping[str, str]) -> dict[str, dict]:
+    """Slide JSON by slug from ``_read_slide_texts``; an unreadable slide is ``{}``."""
     import json
 
     slides: dict[str, dict] = {}
-    for slug in parse_outline_slugs(deck_dir / "specs" / "outline.md"):
-        path = deck_dir / "slides" / f"{slug}.json"
-        if not path.is_file():
-            continue
+    for slug, text in texts.items():
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            data = json.loads(text)
+        except ValueError:
             data = {}
         slides[slug] = data if isinstance(data, dict) else {}
     return slides
@@ -1790,6 +1832,7 @@ def refresh_pptx(
     measure_slides: list[str] | None = None,
     *,
     compose_also: Iterable[str] = (),
+    output_path: str | Path | None = None,
 ) -> PptxRefresh:
     """Rebuild a PPTX deck after an edit (the run_python post-processing for PPTX decks).
 
@@ -1800,8 +1843,10 @@ def refresh_pptx(
     measure_slides the render waits for the first ``compose()`` / ``previews()``.
     ``compose_also`` adds slugs to the compose set when something is rendered (the
     remote server's slides that have no compose yet). A legacy ``presentation.json``
-    deck has no per-slide files and gets output.pptx only. Never raises; see
-    ``PptxRefresh``.
+    deck has no per-slide files and gets output.pptx only. ``output_path`` builds the
+    deck there instead of ``<deck>/output.pptx`` (the Local server's private build).
+    Both builds use one read of the slides, so a render and its compose payloads
+    describe the same slide version. Never raises; see ``PptxRefresh``.
     """
     import json
 
@@ -1815,19 +1860,27 @@ def refresh_pptx(
     measure = list(dict.fromkeys(measure_slides or []))
     legacy = (deck / "presentation.json").is_file()
     deck_input = str(deck / "presentation.json") if legacy else str(deck)
+    out = Path(output_path) if output_path is not None else deck / "output.pptx"
+    texts: dict[str, str] | None = None
+    if not legacy:
+        try:
+            texts = _read_slide_texts(deck)
+        except OSError:  # each build reads (and reports) the deck itself
+            texts = None
+    refresh._slide_texts = texts
 
     build_warnings: list[str] = []
     checks: dict[str, list] = {}
     try:
-        built = generate(json_path=deck_input, output_path=str(deck / "output.pptx"), include_checks=True)
-        refresh.pptx_path = Path(built.get("output_path", deck / "output.pptx"))
+        built = generate(json_path=deck_input, output_path=str(out), include_checks=True, slide_texts=texts)
+        refresh.pptx_path = Path(built.get("output_path", out))
         refresh.notes_path = Path(built["notes_path"]) if built.get("notes_path") else None
         build_warnings = built.get("warnings", [])
         checks = built.get("checks", {})
     except Exception as exc:
         result["pptx_error"] = str(exc)
 
-    slides = {} if legacy else _deck_slide_files(deck)
+    slides = {} if legacy else _deck_slide_files(texts if texts is not None else {})
     refresh._slides = slides
     wanted = set(measure) | set(affected_slugs(changed_paths or [], slides))
     render = [s for s in slides if s in wanted]
@@ -1863,10 +1916,15 @@ def refresh_pptx(
                 judgments = judge_from_svg(refresh._svg, indices)
             except Exception:  # best effort: never break measure
                 judgments = None
+            from sdpm.engine.preview.fonts import check_fonts, missing_fonts
+
             result["measure"] = format_measure_report(
                 measure_from_svg(refresh._svg, indices),
                 page_to_slug={pages[s]: s for s in measured},
                 judgments=judgments,
+                # Asked here, where there is a report to put the answer in: a rebuild
+                # that measures nothing does not start fontconfig once per font.
+                fonts=missing_fonts(check_fonts(checks["fonts"])) if checks.get("fonts") else None,
             )
         except Exception as exc:
             result["measure"] = json.dumps({"error": str(exc)})
@@ -1974,7 +2032,7 @@ def measure(
 
     with tempfile.TemporaryDirectory(dir=work_dir) as tmp_dir:
         tmp_pptx = Path(tmp_dir) / "measure.pptx"
-        _build(config, tmp_pptx)
+        *_, named = _build(config, tmp_pptx)
 
         backend = LibreOfficeBackend()
         svg_path = backend.export_svg(tmp_pptx, work_dir=work_dir)
@@ -1982,8 +2040,12 @@ def measure(
             raise RuntimeError("SVG export failed. Is LibreOffice (soffice) installed?")
 
         try:
+            from sdpm.engine.preview.fonts import check_fonts, missing_fonts
+
             results = measure_from_svg(svg_path, slide_indices)
-            return format_measure_report(results, page_to_slug=page_to_slug)
+            return format_measure_report(
+                results, page_to_slug=page_to_slug, fonts=missing_fonts(check_fonts(named)),
+            )
         finally:
             import shutil
 
@@ -2080,7 +2142,8 @@ def preview(
             temporary directory under the project-local ``_work/``.
 
     Returns:
-        Dict with preview_dir, files list, and output_path.
+        Dict with preview_dir, files list, output_path, and warnings: the fonts the deck
+        names that this machine does not have (``preview.fonts``).
     """
     import glob
     import re
@@ -2101,7 +2164,7 @@ def preview(
     else:
         out = Path(output_path)
 
-    _build(config, out)
+    *_, named = _build(config, out)
 
     # Preview dir — user-chosen, or project-local _work/ to avoid macOS
     # EDR/DLP blocking system temp
@@ -2152,7 +2215,10 @@ def preview(
     if grid:
         _apply_grid_overlay(generated)
 
-    return {"preview_dir": str(out_dir), "files": generated, "output_path": str(out)}
+    from sdpm.engine.preview.fonts import check_fonts, font_warnings
+
+    return {"preview_dir": str(out_dir), "files": generated, "output_path": str(out),
+            "warnings": font_warnings(check_fonts(named))}
 
 
 def _extract_slide_titles(prs) -> dict[int, str]:

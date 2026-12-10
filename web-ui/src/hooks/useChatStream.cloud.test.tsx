@@ -3,7 +3,8 @@
 /**
  * useChatStream in Cloud mode: a send while the session works is a steer, queued until the
  * agent reads it and then shown where it read it; stop sends a cancel; resume rebuilds a
- * working session after a reload.
+ * working session after a reload; a run starts with a token renewed first when it would not
+ * last.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -16,10 +17,17 @@ const { invokeAgentCore, steerAgentCore, cancelAgentCore, resumeAgentCore, notif
   invokeAgentCore: vi.fn(), steerAgentCore: vi.fn(), cancelAgentCore: vi.fn(), resumeAgentCore: vi.fn(), notifyError: vi.fn(),
 }))
 vi.mock("@/lib/mode", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/mode")>()), IS_LOCAL: false }))
-vi.mock("@/hooks/useAuth", () => {
-  const auth = { isAuthenticated: true, user: { access_token: "at", profile: { sub: "u1" } } }
-  return { useAuth: () => auth }
-})
+// The real useAuth over a signed-in user whose token has an hour left (oidc.user.expires_in),
+// renewing through the provider's UserManager (userManager.signinSilent).
+const { oidc, userManager } = vi.hoisted(() => ({
+  oidc: { isAuthenticated: true, user: { access_token: "at", expires_in: 3600, profile: { sub: "u1" } } },
+  userManager: { signinSilent: vi.fn() },
+}))
+vi.mock("react-oidc-context", () => ({ useAuth: () => oidc }))
+vi.mock("@/components/auth/UserManagerContext", async () => ({
+  UserManagerContext: (await import("react")).createContext(userManager),
+}))
+vi.mock("@/lib/auth", () => ({ createCognitoAuthConfig: () => new Promise(() => {}) }))
 vi.mock("@/services/agentCoreService", () => ({
   invokeAgentCore, steerAgentCore, cancelAgentCore, resumeAgentCore, stopRuntimeSession: vi.fn(),
 }))
@@ -58,6 +66,7 @@ function renderStream() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  oidc.user = { access_token: "at", expires_in: 3600, profile: { sub: "u1" } }
 })
 
 const queue = (steers: QueuedSteer[]) => steers.map((s) => `${s.state}:${s.display}`)
@@ -428,6 +437,19 @@ describe("useChatStream (Cloud) background compose", () => {
     await act(async () => { run.finish!() })
   })
 
+  it("marks a composer note a Stop dropped as not delivered", async () => {
+    const { result, run, h } = dispatch()
+    const note = { toolUseId: "c1", group: 2, slugs: "intro", text: "Applied blue." }
+    act(() => {
+      h.onSession.onEvent({ composerNote: note }, { own: false })
+      h.onSession.onEvent({ composerNote: { ...note, state: "discarded", how: "cancelled" } }, { own: false })
+    })
+    const notes = result.current.messages.filter((m) => m.composerNote)
+    expect(notes).toHaveLength(1)
+    expect(notes[0].composerNote).toMatchObject({ group: 2, text: "Applied blue.", failed: true })
+    await act(async () => { run.finish!() })
+  })
+
   it("keeps a steer queued between turns until it is delivered", async () => {
     const { result, run, h } = dispatch()
     steerAgentCore.mockResolvedValueOnce({ id: "x", as: "steer" })
@@ -530,5 +552,44 @@ describe("useChatStream (Cloud) resume", () => {
     expect(roles(result.current.messages)).toEqual(["user:hello", "assistant:"])
     await act(async () => { run.finish!(); await sent })
     expect(steerAgentCore).not.toHaveBeenCalled()
+  })
+})
+
+describe("useChatStream (Cloud) run token", () => {
+  it("starts a run with the current token while it has 45 minutes or more left", async () => {
+    oidc.user = { ...oidc.user, expires_in: 45 * 60 }
+    const run = captureInvoke()
+    const { result } = renderStream()
+    let sent: Promise<boolean> | undefined
+    act(() => { sent = result.current.sendMessage("hello") })
+    expect(invokeAgentCore.mock.calls[0][3]).toBe("at")
+    expect(userManager.signinSilent).not.toHaveBeenCalled()
+    await act(async () => { run.finish!(); await sent })
+  })
+
+  it("renews a token with less than 45 minutes left before the run starts", async () => {
+    oidc.user = { ...oidc.user, expires_in: 11 * 60 }
+    userManager.signinSilent.mockResolvedValueOnce({ access_token: "renewed" })
+    const run = captureInvoke()
+    const { result } = renderStream()
+    let sent: Promise<boolean> | undefined
+    await act(async () => { sent = result.current.sendMessage("hello") })
+    expect(userManager.signinSilent).toHaveBeenCalledTimes(1)
+    expect(invokeAgentCore).toHaveBeenCalledTimes(1)
+    expect(invokeAgentCore.mock.calls[0][3]).toBe("renewed")
+    await act(async () => { run.finish!(); await sent })
+  })
+
+  it("starts with the current token when the renewal fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    oidc.user = { ...oidc.user, expires_in: 60 }
+    userManager.signinSilent.mockRejectedValueOnce(new Error("login_required"))
+    const run = captureInvoke()
+    const { result } = renderStream()
+    let sent: Promise<boolean> | undefined
+    await act(async () => { sent = result.current.sendMessage("hello") })
+    expect(invokeAgentCore.mock.calls[0][3]).toBe("at")
+    await act(async () => { run.finish!(); await sent })
+    warn.mockRestore()
   })
 })

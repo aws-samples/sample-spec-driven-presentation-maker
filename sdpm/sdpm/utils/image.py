@@ -57,6 +57,20 @@ def resolve_image_path(src: str, theme: str = "light", base_dir: Path | None = N
     return resolve_deck_path(src, base_dir, kind="Image")
 
 
+def _add_blip_effect(blip, tag):
+    """Add a blip effect before a:extLst, which CT_Blip requires to come last (SVG blips carry one)."""
+    from lxml import etree
+    from pptx.oxml.ns import qn
+
+    effect = etree.Element(qn(tag))
+    ext_lst = blip.find(qn('a:extLst'))
+    if ext_lst is not None:
+        ext_lst.addprevious(effect)
+    else:
+        blip.append(effect)
+    return effect
+
+
 def apply_image_effects(pic_element, elem_def):
     """Apply image-specific effects (crop, mask, brightness/contrast/saturation, duotone)."""
     from lxml import etree
@@ -139,7 +153,7 @@ def apply_image_effects(pic_element, elem_def):
             if blip is not None:
                 for lum in blip.findall(qn('a:lum')):
                     blip.remove(lum)
-                lum = etree.SubElement(blip, qn('a:lum'))
+                lum = _add_blip_effect(blip, 'a:lum')
                 if brightness is not None:
                     lum.set('bright', str(int(brightness * 1000)))
                 if contrast is not None:
@@ -152,15 +166,16 @@ def apply_image_effects(pic_element, elem_def):
         if blip_fill is not None:
             blip = blip_fill.find(qn('a:blip'))
             if blip is not None:
-                for hsl in blip.findall(qn('a:hsl')):
-                    blip.remove(hsl)
-                # Use satMod inside colorChange for cross-platform compatibility
-                # (a:hsl is not reliably supported on macOS PowerPoint)
-                sat_pct = max(0, 100 + saturation)  # e.g. -10 → 90%
-                for existing in blip.findall(qn('a:satMod')):
-                    blip.remove(existing)
-                sat_mod = etree.SubElement(blip, qn('a:satMod'))
-                sat_mod.set('val', str(int(sat_pct * 1000)))
+                # a:satMod is a colour transform, not a blip effect: CT_Blip
+                # rejects it and renderers ignore it. -100 maps exactly to the
+                # a:grayscl blip effect (ECMA-376 Part 1, CT_Blip in §20.1.8).
+                # shortcut: other values write nothing (lint warns); a:hsl
+                # could cover them once it is confirmed to render
+                # in PowerPoint for Mac and LibreOffice.
+                for old in blip.findall(qn('a:satMod')) + blip.findall(qn('a:grayscl')):
+                    blip.remove(old)
+                if saturation <= -100:
+                    _add_blip_effect(blip, 'a:grayscl')
 
     if duotone and isinstance(duotone, list) and len(duotone) >= 2:
         blip_fill = pic_element.find(qn('p:blipFill'))
@@ -171,7 +186,7 @@ def apply_image_effects(pic_element, elem_def):
             if blip is not None:
                 for dt in blip.findall(qn('a:duotone')):
                     blip.remove(dt)
-                duo = etree.SubElement(blip, qn('a:duotone'))
+                duo = _add_blip_effect(blip, 'a:duotone')
                 for color in duotone[:2]:
                     srgb = etree.SubElement(duo, qn('a:srgbClr'))
                     srgb.set('val', color.lstrip("#"))

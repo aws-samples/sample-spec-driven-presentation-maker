@@ -115,7 +115,8 @@ def test_the_gallery_view_carries_the_bridge_and_fetches_nothing() -> None:
     assert "<link" not in html and "@import" not in html
     assert not re.search(r"\ssrc\s*=", html)
     assert ".innerHTML" not in html
-    for hook in ('data-action="use"', '"all"', 'id="back"', 'id="status"', 'id="count"', "dataset.style"):
+    for hook in ('data-action="use"', '"all"', 'id="back"', 'id="status"', 'id="count"', "dataset.style",
+                 'id="theme"', 'value="default"', "bridge.setTheme", "light-dark("):
         assert hook in html
 
 
@@ -135,14 +136,28 @@ def test_the_deck_viewer_carries_the_bridge_and_fetches_nothing() -> None:
     for hook in ('data-tab="brief"', 'data-tab="outline"', 'data-tab="slides"', "aria-selected",
                  'id="refresh"', 'id="fullscreen"', 'id="open-file" hidden', 'id="open-folder" hidden',
                  "data.open", 'id="status" role="status"', 'id="brief"',
-                 'id="check"', "dataset.ok", '"entry-slide"', '"entry-section"', "dataset.slug",
-                 'id="outline-edit"', 'id="outline-text"', 'id="outline-send"', 'id="outline-ok"',
-                 '"slide-item"', 'id="stage"', '"frame"', "dataset.frame", 'id="note"',
+                 'id="brief" class="md"', 'id="toc"', 'id="brief-open"', 'id="outline-open"',
+                 "data-doc-open", "markdown(data.brief)",
+                 'id="check"', 'id="check-pill"', '"ck-group"', '"ck-slugs"',
+                 '"ol-slide"', '"ol-sec"', '"ol-lead"', "dataset.slug",
+                 'id="outline-edit"', 'id="ed-list"', 'id="outline-send"', 'id="outline-ok"',
+                 'id="ed-undo"', 'id="ed-redo"', 'id="ed-add-slide"', 'id="ed-dirty"',
+                 "parseDoc", "serializeDoc", '"slugfield"', '"addsub"',
+                 '"thumb"', 'id="thumbs"', 'id="strip"', 'id="strip-toggle"', "--slide-ar",
+                 'id="stage"', '"frame"', "dataset.frame", 'id="note"',
                  'id="send-comments"', 'id="prev"', 'id="next"', "No preview yet",
                  'setAttribute("sandbox", "")', "frame.srcdoc", '"text/html"', 'id="image-note"',
                  "This host does not show embedded images",
-                 "This host did not pass the deck to the view.", "sendMessage", "requestDisplayMode"):
+                 "This host did not pass the deck to the view.", "sendMessage", "requestDisplayMode",
+                 'id="theme"', 'value="default"', "bridge.setTheme", "light-dark("):
         assert hook in html, hook
+    # Choosing a slide does not change the host's layout: the full-screen control is the one
+    # place this view asks for a display mode. Both names below carried the other path.
+    for gone in ("leftFullscreen", "byUser"):
+        assert gone not in html, gone
+    # Two occurrences: the function, and the one call the control makes (three on the
+    # version that also changed the mode when a slide was chosen).
+    assert html.count("setDisplay(") == 2
 
 
 def test_only_the_bridge_posts_messages() -> None:

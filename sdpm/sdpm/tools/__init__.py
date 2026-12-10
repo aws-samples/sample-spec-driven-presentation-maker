@@ -146,16 +146,33 @@ def generate_pptx(
             "output_format": "html",
             "message": "This deck is an HTML deck: no PPTX is built. run_python rebuilds output.html after every change.",
         }
+    import shutil
+
     from sdpm.api import generate
+    from sdpm.engine.publish import build_dir, next_build_rev, publish
     from sdpm.knowledge.assets import invalidate_manifest_cache
 
     invalidate_manifest_cache()
-    return generate(
-        json_path=deck_id,
-        output_path=str(Path(deck_id) / "output.pptx"),
-        animation_mode=animation_mode,
-        transition_mode=transition_mode,
-    )
+    # Built privately and published by rev, as run_python does: a concurrent build or
+    # a download never sees a half-written output.pptx, and an older build never wins.
+    deck = Path(deck_id)
+    rev = next_build_rev(deck)
+    private = build_dir(deck)
+    try:
+        built = generate(
+            json_path=deck_id,
+            output_path=str(private / "output.pptx"),
+            animation_mode=animation_mode,
+            transition_mode=transition_mode,
+        )
+        notes = Path(built["notes_path"]) if built.get("notes_path") else None
+        publish(deck, rev, {"pptx": {"output.pptx": Path(built["output_path"]), "output.notes.md": notes}})
+    finally:
+        shutil.rmtree(private, ignore_errors=True)
+    built["output_path"] = str(deck / "output.pptx")
+    if notes is not None:
+        built["notes_path"] = str(deck / "output.notes.md")
+    return built
 
 
 def search_assets(

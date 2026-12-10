@@ -200,7 +200,10 @@ class TestModeOverridesAreThinBinds:
                 "animation_mode": animation_mode,
                 "transition_mode": transition_mode,
             })
-            return {"slide_count": 0, "slides": [], "warnings": []}
+            # The tool builds into a private directory and publishes the file from
+            # there, so the stand-in has to leave one where it was told to write.
+            Path(output_path).write_bytes(b"pptx")
+            return {"output_path": str(output_path), "slide_count": 0, "slides": [], "warnings": []}
 
         monkeypatch.setattr(sdpm.api, "generate", fake_generate)
         return calls

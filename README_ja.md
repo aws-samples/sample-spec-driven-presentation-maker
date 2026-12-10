@@ -6,7 +6,7 @@
 [![CI](https://github.com/aws-samples/sample-spec-driven-presentation-maker/actions/workflows/ci.yml/badge.svg)](https://github.com/aws-samples/sample-spec-driven-presentation-maker/actions/workflows/ci.yml)
 [![AWS Blog](https://img.shields.io/badge/AWS%20Blog-read-orange?logo=amazonaws)](https://aws.amazon.com/jp/blogs/news/spec-driven-presentation-maker-ja/)
 
-![SDPM 自身を紹介するデッキを Web UI が組み上げるアニメーション。レイアウトパスが表紙の枠を描き、エージェントがそれぞれの色で中身を埋め、続いて 2 枚ずつ作り、最後にグリッドで完成した 7 枚を表示](docs/assets/hero-ja.gif)
+![SDPM 自身を紹介するデッキを Web UI が組み上げるアニメーション。スライドに共通する要素が先に描かれ、エージェントがそれぞれの色で中身を描き、続いて 2 枚ずつ作り、最後にグリッドで完成した 7 枚を表示](docs/assets/hero-ja.gif)
 
 手元の資料から、AI エージェントがスライドを作ります。エージェントはまず短いスペック（誰に向けた
 発表か、どんな見た目にするか、各スライドで何を言うか）を書き、それをもとに PowerPoint ファイルか
@@ -55,7 +55,7 @@ irm https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentatio
 1 つのコンポーザーが全スライドのレイアウトを決め、複数のコンポーザーが並列で中身を作ります。エージェントは
 プレビューを確認し、直す点をコンポーザーに戻します。
 
-![ワークフロー: 依頼からスペック（ブリーフ、スタイル、アウトライン）を作り、コンポーザーがスライドを作成（レイアウトパスの後に並列でコンテンツ作成）、エージェントがレビュー。Web UI のコメントから修正をコンポーザーに依頼](./docs/assets/workflow-ja.png)
+![ワークフロー: 依頼からスペック（ブリーフ、スタイル、アウトライン）を作り、コンポーザーがスライドを作成（共通する要素の後に並列でコンテンツ作成）、エージェントがレビュー。Web UI のコメントから修正をコンポーザーに依頼](./docs/assets/workflow-ja.png)
 
 進め方は 2 つあります。
 
@@ -131,8 +131,8 @@ SDPM 自身のコードで、`sdpm update` が管理しています。依頼に�
 | バージニア北部 (us-east-1) | [![Launch Stack](https://s3.amazonaws.com/cloudformation-examples/cloudformation-launch-stack.png)](https://us-east-1.console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=SdpmDeploymentStack&templateURL=https://aws-ml-jp.s3.ap-northeast-1.amazonaws.com/asset-deployments/SdpmDeploymentStack.yaml) |
 | オレゴン (us-west-2) | [![Launch Stack](https://s3.amazonaws.com/cloudformation-examples/cloudformation-launch-stack.png)](https://us-west-2.console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=SdpmDeploymentStack&templateURL=https://aws-ml-jp.s3.ap-northeast-1.amazonaws.com/asset-deployments/SdpmDeploymentStack.yaml) |
 
-パラメータとほかのデプロイ方法は[デプロイガイド](docs/en/deploy-cloudshell.md)（英語）、月額の目安は
-[コスト見積もり](docs/en/cost.md)（英語）を参照してください。
+パラメータとほかのデプロイ方法は[デプロイガイド](docs/ja/deploy-cloudshell.md)、月額の目安は
+[コスト見積もり](docs/ja/cost.md)を参照してください。
 
 ---
 
@@ -201,8 +201,8 @@ IT などの業界別シナリオを収録しています。
 
 | ドキュメント | 内容 |
 |---|---|
-| [Deploy guide](docs/en/deploy-cloudshell.md) | ワンクリックデプロイと AWS CloudShell からのデプロイ（ローカルの CDK / Docker 不要） |
-| [Cost Estimates](docs/en/cost.md) | 月額コストの内訳と、固定費を止める方法 |
+| [デプロイガイド](docs/ja/deploy-cloudshell.md) | ワンクリックデプロイと AWS CloudShell からのデプロイ（ローカルの CDK / Docker 不要） |
+| [コスト見積もり](docs/ja/cost.md) | 月額コストの内訳と、固定費を止める方法 |
 | [Security](docs/en/security.md) | スタックが設定するものと、本番前に確認すること |
 | [使用量の計測](docs/ja/usage-measurement.md) | ユーザー別のトークン数とスライド作成数 |
 | [アンインストール](docs/ja/uninstall.md) | デプロイした AWS リソースの削除 |

@@ -224,7 +224,7 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
   and the deck page shows a warning next to Present / Download, on public decks too.
 - After each build that changes slides, the browser check (`sdpm.engine.html.browser_check`)
   opens `output.html` in a browser over the DevTools protocol, shows each changed slide with
-  every fragment and finished animations, measures placeholders, regions and blocks (layout
+  every fragment and finished animations, measures placeholders and blocks (layout
   rules in `layout_judge.py`), collects JS errors and captures a 1280 px PNG. The browser
   comes from a seam in the core, `sdpm.engine.html.browser`: `SDPM_BROWSER=none` turns it
   off, then a source registered by an adapter, then `SDPM_BROWSER=<path>`, then an
@@ -290,7 +290,9 @@ The `run_python(measure_slides=[...])` parameter triggers LibreOffice SVG export
 enabling overflow detection during the Build loop without visual review. Measurement (overflow,
 layout bias, invalid layouts) covers only those slugs. The result is the same on both servers:
 `measure` (the text report, with a "⚠ Layout issues" section when the judge finds collisions,
-overflow or low contrast; `{"error": …}` JSON when nothing could be measured),
+overflow or low contrast, and a "⚠ Fonts not found" line when the machine lacks a font the
+deck names, since the sizes were then measured in a substitute; `{"error": …}` JSON when
+nothing could be measured),
 `warnings.layoutBias` and `warnings.build` (the measured pages' build warnings) and
 `errors.<slug>.invalidLayout`.
 
@@ -305,7 +307,7 @@ A reference implementation of a full-stack application.
 - **API** — Lambda-backed REST API (deck CRUD, file upload, chat history)
 - **Auth** — Amazon Cognito User Pool with hosted UI
 
-The agent fetches its role documents through the entry tools (`start_presentation`, `start_composing`, `start_style`) and places them in its system prompt, so the MCP server stays the single source of truth for workflow text. The agent itself has no `start_*` tools. Its `compose_slides` tool runs `check_specs` and then dispatches one composer agent per group it is given, up to 10 at a time. The agent calls it twice: once for the layout pass over all slides, then once for the content groups, which run in parallel.
+The agent fetches its role documents through the entry tools (`start_presentation`, `start_composing`, `start_style`) and places them in its system prompt, so the MCP server stays the single source of truth for workflow text. The agent itself has no `start_*` tools. Its `compose_slides` tool runs `check_specs` and then dispatches one composer agent per group it is given, up to 10 at a time. The agent calls it twice: once for the recurring elements pass over all slides, then once for the content groups, which run in parallel.
 
 The agent runs every session on a session runtime (`agent/session_runtime.py`) behind two entries: `/ws`, the Web UI's WebSocket (`prompt`, `steer`, `cancel`, `resume`, `prepare`, `ping`), and `/invocations`, HTTP streaming for Local and external clients. A session keeps its MCP clients, Agent and Memory session manager across turns, with the JWT swapped per turn. While a turn runs the session is working: it holds HealthyBusy on `/ping`, a message sent then is a steer that reaches the running turn and is stored in Memory where it arrived, and every event is numbered so a client that reconnects gets what it missed. Only the stop button, a 60-minute watchdog and SIGTERM stop a turn; a disconnect does not. `compose_slides` runs as a background task of the orchestrator: the call returns at once, the session stays working while the composers write, and the report reaches the orchestrator in a turn the session starts for it when none runs.
 
@@ -326,7 +328,7 @@ The agent runs every session on a session runtime (`agent/session_runtime.py`) b
 4. Applies a template and a style (`apply_style`, writes `specs/art-direction.html` and `deck.json`)
 5. Writes the outline (`specs/outline.md`)
 6. Validates the specs (`check_specs`)
-7. Composes the slides (`compose_slides`): a layout pass over all slides, then content groups in parallel
+7. Composes the slides (`compose_slides`): a recurring elements pass over all slides, then content groups in parallel
 8. Reviews the previews (`get_preview`) and dispatches a composer for any slide to change
 9. Finalizes the deck (`generate_pptx`), saved to S3 with previews
 
@@ -412,8 +414,20 @@ comments go through `submit_review`, which writes `reviews/<id>.json` with `shar
 Web UI's review contract, `edit_slide` permission on the remote) and returns the Web UI's review
 message; the view sends it with `ui/message`. Outline edits go through `outline_edit`, which writes
 nothing and returns the edit as a unified diff for the agent to apply, also sent with `ui/message`.
+The Outline tab is edited field by field, and the view puts the file back together itself: it reads
+`outline_text` into a node per line, keeps the line a node came from until that node is edited, and
+sends the lot as the `text` of `outline_edit`, so the diff holds only what the reader changed. The
+grammar it parses is the one `parse_outline_entries` defines (`sdpm/engine/schema/slugs.py`), and the
+read view is drawn from that tool's own `outline` entries.
 `show_deck` is listed with `app_action`: only to clients that declare MCP Apps. The `check_specs`
 result is unchanged.
+
+Both views are read in Japanese or English, and both offer the reader Default / English / 日本語
+(`bridge.setLanguage`; Default is `hostContext.locale`, else `navigator.language`). Each view holds
+its own words as one pair per key in its `TEXT` object, with the chrome's words set from there
+rather than typed into the markup; `tests/test_mcp_apps_view_text.py` holds the pairs to two filled
+languages and checks that no key is asked for without existing and none sits unused. What the deck
+holds is never translated.
 
 The remote server runs stateless HTTP and keeps no initialize params, so it lists `app_action` and
 `show_deck` only to a client that declares MCP Apps in each request's `_meta`

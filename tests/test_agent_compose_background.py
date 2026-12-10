@@ -25,10 +25,10 @@ def _composer_writes(recorder) -> list[dict]:
     return [r for r in recorder.read() if r["kind"] == "tool" and r["who"] == "composer"]
 
 
-def _orchestrator_policy(messages):
+def _orchestrator_policy(messages, groups=GROUPS):
     last = messages[-1]
     if last["role"] == "user" and any("Make" in b.get("text", "") for b in last["content"]):
-        return ("tool", "compose_slides", {"deck_id": "deck1", "slide_groups": GROUPS})
+        return ("tool", "compose_slides", {"deck_id": "deck1", "slide_groups": groups})
     results = tool_results(last)
     if results and "Background task dispatched" in result_text(results[0]):
         return ("text", "Composers started.")
@@ -53,13 +53,13 @@ def env(monkeypatch, tmp_path):
     composition.clear_process_cache()
     recorder = Recorder(tmp_path / "calls.jsonl")
 
-    def build(composer_model):
+    def build(composer_model, groups=GROUPS):
         background = load("background")
         compose_slides = load("modes.composer").make_compose_slides(
             [FakeMCP(recorder, "parent")], composer_model,
             composer_mcp_factory=lambda _sid: FakeMCP(recorder, "composer", tool_seconds=0.3),
         )
-        orchestrator_model = PolicyModel(_orchestrator_policy)
+        orchestrator_model = PolicyModel(lambda messages: _orchestrator_policy(messages, groups))
         agent = Agent(model=orchestrator_model, tools=[compose_slides], callback_handler=None,
                       background_tasks=background.CONFIG)
         background.hide_manage_tool(agent)
@@ -95,6 +95,36 @@ def test_the_dispatch_returns_while_composers_run_and_the_report_arrives_on_the_
     report = json.loads(background.result_text(delivered))
     assert report["status"] == "completed" and sorted(report["generated_slides"]) == ["a", "b"]
     assert any(r["name"] == "generate_pptx" for r in recorder.read() if r["kind"] == "mcp")
+
+
+@pytest.mark.parametrize(
+    "groups,error",
+    [
+        ([{"slugs": ["a", "b"], "instruction": "Compose."}, {"slugs": ["b"], "instruction": "Compose."}],
+         "slug 'b' is in groups 1 and 2"),
+        ([{"slugs": ["a", "a"], "instruction": "Compose."}], "slug 'a' is listed twice in group 1"),
+    ],
+    ids=["across-groups", "in-one-group"],
+)
+def test_a_slug_listed_twice_is_refused_before_any_composer_runs(env, groups, error):
+    recorder, build, stop_key, background = env
+    stop = threading.Event()
+
+    async def run():
+        agent, _ = build(PolicyModel(_finishing_composer), groups)
+        await agent.invoke_async("Make the deck.", invocation_state={stop_key: stop})
+        await _until(lambda: not background.pending(agent), timeout=10)
+        if background.undelivered(agent):  # else the report already reached the first invocation
+            await agent.invoke_async(None, invocation_state={stop_key: stop})
+        return agent
+
+    agent = asyncio.run(run())
+
+    (delivered,) = [task for message in agent.messages for task in background.delivered(message)]
+    report = json.loads(background.result_text(delivered))
+    assert report["status"] == "error" and report["errors"] == [error]
+    assert _composer_writes(recorder) == []
+    assert [r for r in recorder.read() if r["kind"] == "mcp"] == []
 
 
 def test_cancel_all_sets_the_stop_and_the_composers_stop_without_blocking_the_loop(env):
@@ -171,3 +201,72 @@ def test_the_stop_alone_ends_the_task_with_a_cancelled_report(env):
     (task,) = background.undelivered(agent)
     assert task["status"] == "completed"
     assert json.loads(background.result_text(task))["status"] == "cancelled"
+
+
+def _assigned(messages) -> list[str]:
+    for m in messages:
+        for b in m["content"]:
+            if b.get("toolUse", {}).get("name") == "start_composing":
+                return b["toolUse"]["input"]["assigned_slugs"]
+    return []
+
+
+def _repeating_composer(messages):
+    """Repeats one call whose result never changes, so the repeat guard stops it."""
+    return ("tool", "write_slide", {"slug": "x"})
+
+
+def _compose_report(env, composer_policy) -> dict:
+    recorder, build, stop_key, background = env
+    stop = threading.Event()
+
+    async def run():
+        agent, _ = build(PolicyModel(composer_policy))
+        await agent.invoke_async("Make the deck.", invocation_state={stop_key: stop})
+        await _until(lambda: background.undelivered(agent), timeout=10)
+        return agent
+
+    agent = asyncio.run(run())
+    (task,) = background.undelivered(agent)
+    return json.loads(background.result_text(task))
+
+
+def test_a_group_stopped_by_the_repeat_guard_is_a_failed_group(env):
+    def policy(messages):
+        return _repeating_composer(messages) if _assigned(messages) == ["a"] else _finishing_composer(messages)
+
+    report = _compose_report(env, policy)
+
+    assert report["status"] == "partial"
+    assert report["generated_slides"] == ["b"]
+    (failed,) = report["failed_groups"]
+    assert failed["slugs"] == ["a"] and failed["instruction"] == "Compose."
+    assert failed["error"].startswith("stopped by the repeat guard: fingerprint ")
+    assert "a" in report["notice"] and report["outline_check"]["missing"] == ["a"]
+
+
+def test_a_compose_whose_every_group_the_guard_stopped_has_failed(env):
+    report = _compose_report(env, _repeating_composer)
+
+    assert report["status"] == "failed" and report["generated_slides"] == []
+    assert sorted(s for g in report["failed_groups"] for s in g["slugs"]) == ["a", "b"]
+
+
+def test_a_composer_runs_its_tool_calls_one_at_a_time(env, monkeypatch):
+    from strands.tools.executors import SequentialToolExecutor
+
+    composer_module = load("modes.composer")
+    built: list = []
+
+    class RecordingAgent(Agent):
+        def __init__(self, **kwargs):
+            super().__init__(**kwargs)
+            built.append(self)
+
+    monkeypatch.setattr(composer_module, "Agent", RecordingAgent)
+
+    report = _compose_report(env, _finishing_composer)
+
+    assert report["status"] == "completed"
+    assert len(built) == 2
+    assert all(isinstance(agent.tool_executor, SequentialToolExecutor) for agent in built)

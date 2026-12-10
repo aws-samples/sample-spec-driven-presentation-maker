@@ -1,0 +1,251 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: MIT-0
+"""The deck viewer with a deck in it, in a real browser: the slide's box and the strip.
+
+Run by the browser job (``SDPM_TEST_BROWSER=1``). The host answers ``app_action`` with what
+``deck.deck_view`` and ``deck.slide_preview`` really return, built over the dict-backed deck of
+``test_mcp_apps_deck`` — so these measure the view against the tool's own payload rather than
+against a hand-written imitation of it.
+
+Neither thing here can be seen without laying the view out:
+
+- the slide's box has the shape the preview draws, leaving no band of the view's own background
+  above and below the slide (a deck whose template is not 16:9 was drawn inside a 16:9 box);
+- every thumbnail the strip shows draws itself with no click, while a slide the strip has not
+  scrolled to is not fetched at all.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+
+import pytest
+from compose_fixture import compose_files
+from mcp_app_host import mounted
+from test_mcp_apps_deck import Fake
+
+from sdpm.engine.html.browser import find_browser
+from sdpm.tools import apps
+from sdpm.tools.apps import deck
+
+real_browser = pytest.mark.skipif(
+    os.environ.get("SDPM_TEST_BROWSER") != "1",
+    reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed")
+
+_ENV_BROWSER = os.environ.get("SDPM_BROWSER")
+
+# 51409 × 27861 is a real template's slide box as LibreOffice writes it into a compose payload:
+# 1.845 wide, what an 18,507,075 × 10,029,825 EMU template measures. 33867 × 19050 is the 16:9
+# one the compose fixture ships. 1280 × 720 is the size the fake deck.json declares.
+WIDE_BOX = "0 0 51409 27861"
+SIXTEEN_NINE_BOX = "0 0 33867 19050"
+WIDE_RATIO = 51409 / 27861
+DECLARED_RATIO = 1280 / 720
+
+
+@pytest.fixture(autouse=True)
+def use_browser(monkeypatch):
+    """Undo conftest's SDPM_BROWSER=none. Fails (not skips) without a browser, so a CI run
+    that lost its browser is red."""
+    if _ENV_BROWSER:
+        monkeypatch.setenv("SDPM_BROWSER", _ENV_BROWSER)
+    else:
+        monkeypatch.delenv("SDPM_BROWSER", raising=False)
+    if os.environ.get("SDPM_TEST_BROWSER") == "1" and find_browser() is None:
+        pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
+
+
+def _deck_json(declare_size: bool) -> dict:
+    out = {"template": "blank-dark", "fonts": {"fullwidth": "Noto Sans JP", "halfwidth": "Amazon Ember"},
+           "defaultTextColor": "#A1B2C3"}
+    if declare_size:
+        out["slideSize"] = {"width": 1280, "height": 720, "ptPerPx": 0.75}
+    return out
+
+
+def _payloads(view_box: str, slugs: list[str], *, declare_size: bool = False,
+              outline: str | None = None, brief: str = "Brief line\n") -> tuple[dict, dict]:
+    """``(deck payload, preview payload per slug)`` for a deck of ``slugs`` drawn at ``view_box``.
+
+    ``outline`` and ``brief`` are the deck's own specs where a test needs particular writing
+    in them; by default each slide is one line and the brief is one.
+    """
+    if outline is None:
+        outline = "# Deck\n" + "".join(f"- [{slug}] Slide {slug}\n" for slug in slugs)
+    fake = Fake(files={"deck.json": json.dumps(_deck_json(declare_size)),
+                       "specs/brief.md": brief, "specs/outline.md": outline})
+    fake.built = set(slugs)
+    fake.images = {}
+    source = {name.rsplit("_", 1)[0]: data for name, data in compose_files().items()}
+    for index, slug in enumerate(["defs", *slugs]):
+        payload = json.loads(source["defs" if slug == "defs" else "cover"])
+        if "viewBox" in payload:
+            payload["viewBox"] = view_box
+        stamp = f"decks/d1/compose/{slug}_{100 + index}.json"
+        fake.compose[slug] = stamp
+        fake.compose_data[stamp] = json.dumps(payload).encode("utf-8")
+    access = fake.access()
+    return deck.deck_view("d1", access), {slug: deck.slide_preview("d1", slug, access) for slug in slugs}
+
+
+def _answers(view: dict, previews: dict) -> dict:
+    return {"deck": view, **{f"slide_preview:{slug}": p for slug, p in previews.items()}}
+
+
+def _started(host, view: dict) -> None:
+    """Hand the view its deck the way a host does, and wait for the first slide to be drawn."""
+    host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "slides"}})
+    assert host.wait("window.viewCount('#stage iframe, #stage img') > 0"), "no slide was drawn"
+
+
+def _drawn_box(host) -> str | None:
+    """The viewBox of the SVG on the stage: what shape the slide's box has to match.
+
+    The view sandboxes the slide's frame, so it has no document to read here; the SVG it was
+    given to draw is read off the frame's srcdoc instead.
+    """
+    doc = host.attr("#stage iframe", "srcdoc") or ""
+    found = re.search(r'viewBox="([^"]+)"', doc)
+    return found.group(1) if found else None
+
+
+@real_browser
+@pytest.mark.parametrize("view_box, declare_size, ratio", [
+    (WIDE_BOX, False, WIDE_RATIO),
+    (SIXTEEN_NINE_BOX, False, 16 / 9),
+    (WIDE_BOX, True, DECLARED_RATIO),
+])
+def test_the_slide_box_leaves_no_band_around_the_slide(
+        tmp_path: Path, view_box, declare_size, ratio) -> None:
+    """The box the slide is drawn in has the shape of the slide, so nothing shows around it.
+
+    An SVG keeps its own proportions inside its frame, so a box of another shape leaves the
+    view's own background above and below the slide — 8 px of it at the width this host gives,
+    which is what a 16:9 box did to a 1.845 deck. Where deck.json declares ``slideSize`` the
+    box is that, whatever a preview draws: a deck that disagrees with its own template is the
+    deck's error to fix, not the view's to guess around.
+    """
+    view, previews = _payloads(view_box, ["cover", "points"], declare_size=declare_size)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _started(host, view)
+        assert _drawn_box(host) == view_box
+        width, height = host.rect("#stage")
+        band = height - width / ratio
+        assert abs(band) < 1, f"{band:.1f} px of the view's own background above and below the slide"
+
+
+@real_browser
+def test_a_deck_that_declares_no_size_is_not_drawn_as_16_9(tmp_path: Path) -> None:
+    """The band above would also come out at 0 if the view ignored the shape and the deck were
+    16:9 anyway. This pins that the wide deck is drawn wide: at this width a 16:9 box is 19 px
+    taller, so the two cannot be confused."""
+    view, previews = _payloads(WIDE_BOX, ["cover"])
+    assert view["slide_shape"] == [1920, round(1920 / WIDE_RATIO)]
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _started(host, view)
+        width, height = host.rect("#stage")
+        assert height < width / (16 / 9) - 1, "the slide was drawn in a 16:9 box"
+
+
+@real_browser
+@pytest.mark.parametrize("width", [300, 360, 420, 480, 640])
+def test_every_control_stays_inside_the_panel(tmp_path: Path, width) -> None:
+    """The header fits the panel at any width, so no control is off the side of it.
+
+    It used to run 158 px past a 300 px panel, with the theme and full-screen controls cut off
+    where nothing could reach them. The row keeps the tabs' words while they fit, drops them
+    and the theme's icon under 480 px, and the controls wrap as one block when even that does
+    not fit. This deck offers both open buttons, so every control the header can hold is up.
+    """
+    view, previews = _payloads(WIDE_BOX, ["cover"])
+    view["open"] = {"file": True, "folder": True}
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        host.set_width(width)
+        _started(host, view)
+        host.settle(0.3)
+        assert host.overflow("header") == 0, "the header runs off the side of the panel"
+        assert host.overflow("body") == 0, "the view scrolls sideways"
+
+
+@real_browser
+def test_the_host_ending_full_screen_returns_the_slide_to_the_inline_size(tmp_path: Path) -> None:
+    """A host ends full screen by itself (Esc, its own control) and only says so in the host
+    context. The view used to keep the state it had asked for: the button went on offering to
+    exit, and the slide went on being sized against the frame's height while inline — the loop
+    the stage's rule warns about, which on a portrait deck grew the frame from 861 px to 1932.
+    """
+    view, previews = _payloads("0 0 19050 33867", ["cover"])  # a portrait deck
+    assert view["slide_shape"][1] > view["slide_shape"][0], "this deck should be taller than wide"
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _started(host, view)
+        host.settle(0.3)
+        inline = host.frame_height()
+        assert host.click("#fullscreen")
+        assert host.wait('window.viewAttr("#app","data-full") === "true"'), "the view did not go full screen"
+        host.context(displayMode="inline")
+        assert host.wait('window.viewAttr("#app","data-full") === "false"'), \
+            "the view kept the mode it had asked for"
+        assert host.wait(f"window.frameHeight() <= {inline + 40}"), \
+            f"frame {host.frame_height()} px against {inline} px inline before"
+        assert host.attr("#fullscreen", "aria-label") == "Full screen"
+
+
+@real_browser
+def test_the_arrow_keys_only_move_a_slide_on_the_slides_tab(tmp_path: Path) -> None:
+    """On Brief or Outline the arrows would move a slide nobody can see, and fetch its preview:
+    a tool call for a change with nothing on screen to show it."""
+    view, previews = _payloads(WIDE_BOX, ["cover", "points"])
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _started(host, view)
+        assert host.wait('window.viewCount(".thumb") === 2')
+        asked = len(host.calls("slide_preview"))
+        assert host.click('[role="tab"][data-tab="outline"]')
+        host.press("ArrowRight")
+        host.press("ArrowRight")
+        host.settle(0.4)
+        assert len(host.calls("slide_preview")) == asked, "an arrow key on Outline fetched a preview"
+        assert host.click('[role="tab"][data-tab="slides"]')
+        host.press("ArrowRight")
+        assert host.wait('window.viewText("#stage-n") === "2 / 2"'), host.eval('window.viewText("#stage-n")')
+
+
+@real_browser
+def test_every_thumbnail_the_strip_shows_draws_itself(tmp_path: Path) -> None:
+    """Opening the strip draws every thumbnail in it, with no click on any slide.
+
+    A thumbnail used to stay empty until its slide had been selected once, so the strip only
+    filled in as the slides were clicked through.
+    """
+    slugs = ["cover", "points", "third"]
+    view, previews = _payloads(WIDE_BOX, slugs)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _started(host, view)
+        assert host.click("#strip-toggle")
+        assert host.wait(f"window.viewCount('.thumb .shot iframe') === {len(slugs)}", 15), \
+            f"{host.count('.thumb .shot iframe')} of {len(slugs)} thumbnails drew"
+        assert sorted(host.calls("slide_preview")) == sorted(slugs), "one preview per slide, no more"
+        assert [line for line in host.log() if line.startswith("click")] == ["click Show"]
+
+
+@real_browser
+def test_a_slide_the_strip_never_showed_costs_nothing(tmp_path: Path) -> None:
+    """A preview is a tool call, so the strip asks only for the thumbnails it is showing.
+
+    This deck has more slides than fit across the strip, so the ones beyond its right edge are
+    never fetched, while every one on screen draws.
+    """
+    slugs = [f"slide{index:02d}" for index in range(20)]
+    view, previews = _payloads(WIDE_BOX, slugs)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _started(host, view)
+        assert host.click("#strip-toggle")
+        shown = host.thumbs_in_view()
+        assert 0 < len(shown) < len(slugs), f"{len(shown)} of {len(slugs)} thumbnails are on screen"
+        assert host.wait(f"window.viewCount('.thumb .shot iframe') >= {len(shown)}", 20), \
+            f"{host.count('.thumb .shot iframe')} drew of the {len(shown)} on screen"
+        asked = host.calls("slide_preview")
+        assert set(shown) <= set(asked), "a thumbnail on screen was never fetched"
+        assert len(asked) < len(slugs), f"{len(asked)} previews fetched for {len(shown)} on screen"

@@ -62,7 +62,8 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
 
 - `height`: **Required**. Text that overflows the box is detected and warned — adjust layout or content to fit
   - Height guide: 1 line = `fontSize × 3.5`, multiple lines = `lines × fontSize × 2.7` (varies with afterSpace etc.)
-- `fontFamily`: font name (omit to use theme default)
+- `fontFamily`: the font for Latin letters and digits in this box (omit for the deck's
+  `fonts.halfwidth`). CJK text keeps `fonts.fullwidth`; `{{eafont=…}}` names another
 - `marginTop`: textboxes keep PowerPoint's default top inset (7), so the visual top of the text sits below `y`. Set `marginTop: 0` when the text's top edge must align exactly with `y` (or with a neighbouring shape)
 - Code blocks with syntax highlighting: `code_to_slide` (`slide-json-media`)
 
@@ -155,13 +156,13 @@ in either deck format. The fields that carry it here:
   label stays its own text
 - `decorative`: `true` for an element that is purely visual; screen
   readers skip it and the checker accepts it without alt text
-- On a `group`, set them on the children (a group is expanded into its children)
+- On a `group`, they describe the whole figure; each child keeps its own
 
 ## shape
 ```json
 {
   "type": "shape",
-  "shape": "rectangle|rounded_rectangle|oval|circle|arrow_right|arrow_left|arrow_up|arrow_down|arrow_circular|arrow_left_right|arrow_up_down|arrow_curved_right|arrow_curved_left|arrow_curved_up|arrow_curved_down|arrow_circular_left|arrow_circular_left_right|triangle|diamond|pentagon|hexagon|cross|trapezoid|parallelogram|chevron|donut|arc|block_arc|chord|pie|pie_wedge|cloud|lightning_bolt|star_5_point|no_symbol|callout_rectangle|callout_rounded_rectangle|callout_oval|flowchart_process|flowchart_decision|flowchart_terminator|left_brace|right_brace|left_bracket|right_bracket|cylinder|math_not_equal|folded_corner",
+  "shape": "rectangle|rounded_rectangle|oval|circle|arrow_right|arrow_left|arrow_up|arrow_down|arrow_circular|arrow_left_right|arrow_up_down|arrow_curved_right|arrow_curved_left|arrow_curved_up|arrow_curved_down|arrow_circular_left|arrow_circular_left_right|triangle|diamond|pentagon|regular_pentagon|hexagon|cross|trapezoid|parallelogram|chevron|donut|arc|block_arc|chord|pie|pie_wedge|cloud|lightning_bolt|star_5_point|no_symbol|callout_rectangle|callout_rounded_rectangle|callout_oval|flowchart_process|flowchart_decision|flowchart_terminator|left_brace|right_brace|left_bracket|right_bracket|cylinder|math_not_equal|folded_corner",
   "x": 192, "y": 216, "width": 576, "height": 162,
   "fill": "#FF9900",
   "opacity": 0.0-1.0,
@@ -189,11 +190,16 @@ in either deck format. The fields that carry it here:
 }
 ```
 
+- `shape`: a name from the list above, or **any other OOXML preset name** (`heart`, `cube`, `round2SameRect`, …), which is written straight into the geometry. `adjustments` works on these too, where the preset has handles
 - `opacity`: fill opacity (default 1.0)
 - `line`: border color. Omit or `"none"` for no border
 - `lineWidth`: border thickness (pt, default 1)
 - `flipH`/`flipV`: horizontal/vertical flip (default false)
 - `patternFill`: pattern fill `{"pattern": "dkDnDiag|ltHorz|ltVert|dkHorz|dkVert|smGrid|lgGrid|dnDiag|upDiag|...", "fgColor": "#...", "bgColor": "#..."}`
+- `imageFill`: a picture as the surface — `{"src": "images/wall.png", "fit": "stretch|tile"}`, `stretch` by default. Use it to give a surface a material (a roof, water, a wall) while the shape keeps its own `line`, `text` and effects; an `image` element cannot, and a `freeform`'s path reaches a picture only this way. `src` resolves exactly like an `image`'s (`icons:`, `assets:`, or deck-relative), PNG/JPEG only, and it replaces `fill`
+- `lineCap`: `flat` (default) / `round` / `square` — how a stroke ends. A thick stroke ends square unless you say `round`, which is what makes a pipe, a cable or a trail read as one continuous object instead of cut off. Also on `freeform` and `line`
+- `lineJoin`: `round` / `bevel` / `miter` — how a corner turns. `round` for anything drawn to look continuous. Also on `freeform` and `line`
+- `textWarp`: text along a curve, `{"preset": "textArchUp"}`; also on `textbox` and `freeform`. `preset` is an OOXML WordArt name (`textArchUp`, `textCircle`, `textWave1`, …); on its own it takes the preset's default. `{"preset": "...", "adjustments": [0.5]}` sets the preset's own geometry guides, each written as `value × 100000` in that guide's unit, so a usable value differs in scale per preset and comes from the preview. The frame gets no autofit and `measure` ignores the warp. On a filled `shape` the preview draws the text without the fill, so put warped text in its own `textbox` over the shape — and a `textbox` is also the only one that comes back as `textWarp` on import: a warped `shape` or `freeform` is kept whole as `rawShape`, since a run's gradient, pattern, effects, underline fill and typefaces are not read back on those paths
 - `adjustments`: adjustment handle values (corner radius for rounded_rectangle, etc.)
 - `verticalAlign`: `top`, `middle`, `bottom` (default: middle for shape)
 - `rotation`: rotation angle (degrees, clockwise). Base orientation at 0° differs per shape: `arrow_right` points right, `triangle` points up — a right-pointing triangle is `"shape": "triangle", "rotation": 90`
@@ -296,8 +302,9 @@ is found, but you should not produce it in the first place.
   "elements": [{"type": "shape", ...}, {"type": "textbox", ...}]
 }
 ```
-- Child elements are expanded and added individually (not grouped)
+- Written as one PowerPoint group: the figure moves and resizes as one object
 - Children take any element type (`shape`, `textbox`, `image`, `line`, `freeform`, `chart`, `table`, `video`, `arch-group`, nested `group`) at slide coordinates
+- `alt` / `decorative` on the group describe the whole figure
 
 ## Placeholder (for user editing)
 

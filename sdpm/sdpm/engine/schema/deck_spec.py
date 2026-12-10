@@ -280,6 +280,7 @@ def validate_specs(
     slugs = _outline_slugs(lines)
     lint_messages = {
         "slug-pattern": "invalid slug",
+        "slug-reserved": "reserved slug (defs and thumbnail name deck files); rename the slide",
         "slug-duplicate": "duplicate slug",
         "no-slides": "no slides",
     }

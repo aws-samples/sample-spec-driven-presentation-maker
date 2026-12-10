@@ -63,6 +63,8 @@ Memory に保存するか、終わろうとしているターンを続けるか�
 オーケストレーターは `message_composer` でコンポーザーに伝え、コンポーザーは `report_to_orchestrator`
 で答える（`compose_messaging.py`）。答えはセッションが `composerNote` として出し、`<composer_note>`
 のテキストとして steer と同じように届ける（ターンが動いていなければ `turn {why: "report"}`）。
+コンポーザーが読まなかったテキストは、そのグループの `failed_groups[].undelivered_messages` に載る。
+停止で捨てた答えは `state: "discarded"` を付けてもう一度出す。
 
 ---
 

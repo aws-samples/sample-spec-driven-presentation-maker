@@ -244,6 +244,8 @@ def cmd_preview(args):
 
     for path in result["files"]:
         print(f"Generated: {path}")
+    for line in result.get("warnings", []):
+        print(f"  {line}")
     if result["files"]:
         print(f"Preview: {result['preview_dir']}")
 

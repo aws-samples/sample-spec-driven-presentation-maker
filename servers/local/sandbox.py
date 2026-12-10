@@ -40,10 +40,30 @@ def check_code(code: str) -> list[str]:
 # --- Layer 2+3: Runner template ---
 
 _RUNNER_WITH_DECK = '''\
-import json, os, sys
+import json, os, sys, time
 from pathlib import Path
 
 deck_dir = Path(sys.argv[1]).resolve()
+
+def _write_atomic(p, text):
+    # Copy of sdpm.utils.io.write_text_atomic: a sibling build or the Web UI reading this
+    # file sees the old or the new content, never half of it. Not imported: the runner's
+    # cwd is the deck folder, which comes first on sys.path.
+    tmp = p.with_name("." + p.name + "." + os.urandom(8).hex() + ".tmp")
+    try:
+        with open(tmp, "x", encoding="utf-8") as f:
+            f.write(text)
+        for attempt in range(5):
+            try:
+                os.replace(tmp, p)
+                break
+            except PermissionError:
+                if os.name != "nt" or attempt == 4:
+                    raise
+                time.sleep(0.05)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 def _resolve(rel_path, for_write=False):
     resolved = (deck_dir / rel_path).resolve()
@@ -62,7 +82,7 @@ def read_json(path):
 def write_json(path, data):
     p = _resolve(path, for_write=True)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    _write_atomic(p, json.dumps(data, ensure_ascii=False, indent=2) + "\\n")
 
 def read_text(path):
     return _resolve(path).read_text(encoding="utf-8")
@@ -70,7 +90,7 @@ def read_text(path):
 def write_text(path, text):
     p = _resolve(path, for_write=True)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8")
+    _write_atomic(p, text)
 
 def list_files(subdir="."):
     d = _resolve(subdir)

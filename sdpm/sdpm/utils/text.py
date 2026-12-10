@@ -15,6 +15,50 @@ def is_fullwidth(char):
             or 0x20000 <= cp <= 0x2FA1F)  # CJK拡張
 
 
+#: Families that set CJK text, by how their names begin (lower case). The list is not
+#: complete and need not be: a name written in CJK characters is known by its characters,
+#: and ``{{eafont=…}}`` names any family at all.
+_EAST_ASIAN_FAMILIES = (
+    # Japanese
+    "meiryo", "yu gothic", "yu mincho", "yugothic", "yumincho", "ms gothic", "ms pgothic",
+    "ms ui gothic", "ms mincho", "ms pmincho", "hiragino", "osaka", "biz ud",
+    "ud digi kyokasho", "ipagothic", "ipapgothic", "ipamincho", "ipapmincho", "ipaexgothic",
+    "ipaexmincho", "m plus", "kosugi", "sawarabi", "zen kaku", "zen maru", "zen old mincho",
+    "takao", "vl gothic", "vl pgothic", "kozuka",
+    # Chinese
+    "microsoft yahei", "microsoft jhenghei", "simsun", "nsimsun", "simhei", "fangsong",
+    "kaiti", "dengxian", "mingliu", "pmingliu", "pingfang", "heiti", "songti",
+    # Korean
+    "malgun gothic", "batang", "gulim", "dotum", "gungsuh", "nanum", "apple sd gothic",
+    # All three
+    "source han", "noto sans cjk", "noto serif cjk", "noto sans mono cjk",
+    "noto sans sc", "noto serif sc", "noto sans tc", "noto serif tc", "noto sans hk",
+)
+#: …and the ones named for what they cover: Noto Sans JP, IBM Plex Sans KR. " SC" is not
+#: here: on most families it means small caps.
+_EAST_ASIAN_SUFFIX_RE = re.compile(r" (?:jp|kr)$")
+
+
+def is_east_asian_font(name):
+    """Whether ``name`` is a font family known to set CJK text.
+
+    ``{{font=…}}`` names a run's Latin face. It names the East Asian face as well only
+    for a family this recognises, so that a Latin face on Japanese text leaves that text
+    in the deck's own font instead of asking a renderer for glyphs the face does not have.
+
+    Known by name alone, so a deck builds the same on every machine: what is installed
+    here is not asked. ``+mn-ea`` / ``+mj-ea`` are the theme's East Asian fonts.
+    """
+    if not name:
+        return False
+    if any(ord(c) >= 0x2E80 for c in name):  # メイリオ, 游ゴシック, 思源黑体, 맑은 고딕
+        return True
+    lowered = name.strip().lower()
+    return (lowered in ("+mn-ea", "+mj-ea")
+            or lowered.startswith(_EAST_ASIAN_FAMILIES)
+            or _EAST_ASIAN_SUFFIX_RE.search(lowered) is not None)
+
+
 def needs_ja_lang(text):
     """True when a run holding ``text`` should be tagged ``lang="ja-JP"``.
 
@@ -32,6 +76,14 @@ def needs_ja_lang(text):
     the injected raw DrawingML in a group and a built text frame agree.
     """
     return any('\u3000' <= ch <= '\u9fff' or '\uff00' <= ch <= '\uffef' for ch in text)
+
+
+def has_east_asian_text(text):
+    """Whether ``text`` holds a character a run's East Asian font sets: kana, an
+    ideograph, Hangul, or a half- or full-width form."""
+    return needs_ja_lang(text) or any(
+        is_fullwidth(ch) or '\u1100' <= ch <= '\u11ff' or '\uac00' <= ch <= '\ud7af'
+        for ch in text)
 
 
 def is_cjk_punctuation(char):
@@ -252,6 +304,7 @@ def parse_styled_text(text, auto_spacing=True):
     - italic
     - #RRGGBB (color)
     - NNpt (font size)
+    - font=NAME (the Latin face), eafont=NAME (the East Asian face)
     - link:URL (hyperlink)
 
     Args:
@@ -344,9 +397,51 @@ def _parse_non_link_styles(text, auto_spacing=True):
     return segments
 
 
+#: The opening of a styled-text tag: ``{{``, its attributes, then ``:``.
+_TAG_OPEN_RE = re.compile(r'\{\{([^:}{]+):')
+#: A whole styled-text tag. ``_parse_non_link_raw`` matches with this, and so
+#: does ``unescaped_brace_in_styled_text``, so the check cannot read a payload
+#: differently from the parser that renders it.
+_STYLED_TAG_RE = re.compile(r'\{\{([^:}]+):((?:\\}|[^}])+)\}\}')
+
+
+def unescaped_brace_in_styled_text(text):
+    """Whether a styled-text tag is broken by a ``}`` not written ``\\}``.
+
+    A tag ends at the first ``}}``, so a bare ``}`` inside one breaks it in
+    whichever of two ways, and neither says anything at build time:
+
+    * with text after the brace, nothing matches, and ``{{font=X:`` goes onto
+      the slide exactly as written;
+    * with nothing after it, the tag closes at that brace and the brace itself
+      is left outside the styling — ``{{font=X:a {"k": 1}}}`` sets
+      ``a {"k": 1`` in the font and ``}`` in the default one.
+
+    Both come up for the same reason: the author wanted to style a snippet
+    that contains a brace, and JSON is the usual one.
+
+    A ``}`` after a tag that closed cleanly is only the author's own brace
+    when the payload opened one, so ``{"k": {{bold:v}}}`` — a value styled
+    inside a snippet, which renders exactly as written — is not reported.
+    Nesting is flattened first, so the tolerated ``{{bold:{{#FF0000:x}}}}``
+    form is not reported either.
+    """
+    if '{{' not in text:
+        return False
+    flat = _flatten_nested_styles(text)
+    for opening in _TAG_OPEN_RE.finditer(flat):
+        tag = _STYLED_TAG_RE.match(flat, opening.start())
+        if tag is None:
+            return True
+        payload = tag.group(2)
+        if flat.startswith('}', tag.end()) and payload.count('{') > payload.count('\\}'):
+            return True
+    return False
+
+
 def _parse_non_link_raw(text):
     """Parse non-link styled text into segments (text as written) and their spacing kinds."""
-    pattern = r'\{\{([^:}]+):((?:\\}|[^}])+)\}\}'
+    pattern = _STYLED_TAG_RE
     segments = []
     kinds = []
     last_end = 0
@@ -365,6 +460,9 @@ def _parse_non_link_raw(text):
             raw_attrs += ',' + color_token
             inner_text = inner_text[8:]  # skip "#RRGGBB:"
         attrs = raw_attrs.split(',')
+        # ``font=`` only, on purpose: it marks code or imported text, which is left as
+        # written. ``eafont=`` alone sets a phrase of ordinary prose in another CJK face,
+        # and that prose is still spaced like the text around it.
         has_font = any(a.startswith('font=') for a in attrs)
         segment = {"text": inner_text}
 
@@ -378,13 +476,21 @@ def _parse_non_link_raw(text):
                 segment["underline"] = True
             elif attr.startswith("#") and len(attr) == 7:
                 segment["color"] = attr
+            # The two font keys come before ``NNpt``: a family whose name ends
+            # in "pt" (Segoe Script, Prompt) was read as a size that failed to
+            # parse, and the font was dropped without a word.
+            elif attr.startswith("font="):
+                # The Latin face (a:latin), and the East Asian one too when the
+                # family is one (``is_east_asian_font``).
+                segment["fontName"] = attr[5:]
+            elif attr.startswith("eafont="):
+                # The East Asian face (a:ea): the one CJK text is set in.
+                segment["eaFontName"] = attr[7:]
             elif attr.endswith("pt"):
                 try:
                     segment["fontSize"] = int(attr[:-2])
                 except ValueError:
                     pass
-            elif attr.startswith("font="):
-                segment["fontName"] = attr[5:]
             elif attr.startswith("baseline="):
                 # Sub/superscript offset in 1000ths of a percent (OOXML raw).
                 # Renderers auto-shrink offset runs, so dropping this made

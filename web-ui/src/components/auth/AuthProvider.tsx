@@ -5,9 +5,10 @@
 import { createCognitoAuthConfig } from "@/lib/auth"
 import { useEffect, useState, useRef, PropsWithChildren } from "react"
 import { AuthProvider as OidcAuthProvider } from "react-oidc-context"
-import { WebStorageStateStore } from "oidc-client-ts"
+import { UserManager, WebStorageStateStore, type UserManagerSettings } from "oidc-client-ts"
 import { IS_LOCAL } from "@/lib/mode"
 import { AutoSignin } from "./AutoSignin"
+import { UserManagerContext } from "./UserManagerContext"
 
 interface CognitoAuthConfig {
   authority?: string
@@ -77,16 +78,25 @@ const CloudAuthProvider = ({ children }: PropsWithChildren) => {
     )
   }
 
+  return <OidcProvider config={authConfig}>{children}</OidcProvider>
+}
+
+/** The OIDC provider over one UserManager, which useAuth also reaches (UserManagerContext). */
+const OidcProvider = ({ config, children }: PropsWithChildren<{ config: CognitoAuthConfig }>) => {
+  const [userManager] = useState(() => new UserManager(config as UserManagerSettings))
+
   return (
-    <OidcAuthProvider
-      {...authConfig}
-      // This callback removes the `?code=` from the URL, which will break page refreshes
-      onSigninCallback={() => {
-        window.history.replaceState({}, document.title, window.location.pathname)
-      }}
-    >
-      <AutoSignin>{children}</AutoSignin>
-    </OidcAuthProvider>
+    <UserManagerContext.Provider value={userManager}>
+      <OidcAuthProvider
+        userManager={userManager}
+        // This callback removes the `?code=` from the URL, which will break page refreshes
+        onSigninCallback={() => {
+          window.history.replaceState({}, document.title, window.location.pathname)
+        }}
+      >
+        <AutoSignin>{children}</AutoSignin>
+      </OidcAuthProvider>
+    </UserManagerContext.Provider>
   )
 }
 

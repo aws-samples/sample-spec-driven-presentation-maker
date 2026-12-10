@@ -9,7 +9,6 @@ deck file I/O via sandbox functions. Not ACP-specific.
 import json
 import subprocess
 import sys
-import time
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -94,11 +93,24 @@ def _refresh_html_deck(
     changed_paths = sorted(k for k in pre_snap.keys() | post_snap.keys() if pre_snap.get(k) != post_snap.get(k))
     if not changed_paths and not measure_slides:
         return
+    import shutil
+
     from sdpm.api import refresh_html
+    from sdpm.engine.publish import build_dir, next_build_rev
     from sdpm.knowledge.assets import invalidate_manifest_cache
 
     invalidate_manifest_cache()
-    refreshed = refresh_html(deck_dir, changed_paths, list(measure_slides) if measure_slides else None)
+    # As for PPTX decks: the rev is taken after this call's writes and before the build
+    # reads the deck; the build goes to a private directory and is published by rev.
+    rev = next_build_rev(deck_dir)
+    private = build_dir(deck_dir)
+    try:
+        measured = list(measure_slides) if measure_slides else None
+        refreshed = refresh_html(deck_dir, changed_paths, measured, build_dir=private)
+        if "html_error" not in refreshed:
+            _publish_html(deck_dir, rev, private, refreshed, measured)
+    finally:
+        shutil.rmtree(private, ignore_errors=True)
     refreshed.pop("script_external", None)  # the warnings already name these; it feeds the remote record
     warnings = refreshed.pop("warnings", [])
     if warnings:
@@ -108,6 +120,42 @@ def _refresh_html_deck(
         else:
             result.setdefault("warnings", []).extend(warnings)
     result.update(refreshed)
+
+
+def _publish_html(
+    deck_dir: Path, rev: int, private: Path, refreshed: dict[str, Any], measured: list[str] | None,
+) -> None:
+    """Move a private HTML build into the deck by rev and point ``refreshed``'s paths at
+    the deck. Each built slide's preview is published, and the previews of slides no
+    longer built are removed, unless a newer build already published that slide; the
+    PNG of a checked slide that drew none is removed the same way."""
+    from sdpm.engine.publish import publish
+
+    built = refreshed["previews"]
+    checked = ({s for s in built if s in set(refreshed["affected"]) | set(measured or [])}
+               if "browser_check" in refreshed else set())
+    pngs = {Path(p).stem for p in refreshed.get("preview_files", [])}
+
+    def present(sub: str, suffix: str) -> set[str]:
+        folder = deck_dir / sub
+        return {p.stem for p in folder.glob(f"*{suffix}")} if folder.is_dir() else set()
+
+    groups: dict[str, dict[str, Path | None]] = {"html": {"output.html": private / "output.html"}}
+    for slug in set(built) | present("preview", ".html"):
+        dest = f"preview/{slug}.html"
+        groups[f"preview/{slug}"] = {dest: private / dest if slug in built else None}
+    for slug in checked | (present("preview/png", ".png") - set(built)):
+        dest = f"preview/png/{slug}.png"
+        groups[f"png/{slug}"] = {dest: private / dest if slug in pngs else None}
+    try:
+        publish(deck_dir, rev, groups)
+    except OSError as exc:
+        refreshed["html_error"] = f"output.html or a preview could not be replaced: {exc}"
+        return
+    refreshed["html"] = str(deck_dir / "output.html")
+    if "preview_files" in refreshed:
+        refreshed["preview_files"] = [str(deck_dir / "preview" / "png" / Path(p).name)
+                                      for p in refreshed["preview_files"]]
 
 
 def run_python(
@@ -186,12 +234,15 @@ def run_python(
 
     # Lint and sanitize slide JSON
     from sdpm.engine.schema.lint import lint_and_sanitize
+    from sdpm.utils.io import write_text_atomic
+
     slides_dir = deck_dir / "slides"
     if slides_dir.is_dir():
         lint_diagnostics: list[dict] = []
         for slide_file in sorted(slides_dir.glob("*.json")):
             try:
-                slide_data = json.loads(slide_file.read_text(encoding="utf-8"))
+                slide_text = slide_file.read_text(encoding="utf-8")
+                slide_data = json.loads(slide_text)
                 cleaned, diags = lint_and_sanitize(slide_data)
                 if diags:
                     slug = slide_file.stem
@@ -201,12 +252,12 @@ def run_python(
                     # Rewrite only when sanitization changed the content —
                     # unconditional rewrites would bump mtime every call and
                     # falsely mark the deck as changed (auto-rebuild churn).
-                    if cleaned != slide_data:
-                        slide_file.write_text(
-                            json.dumps(cleaned, ensure_ascii=False, indent=2) + "\n",
-                            encoding="utf-8",
-                        )
-            except (json.JSONDecodeError, TypeError):
+                    # A sibling composer may have rewritten the slide since the read:
+                    # its newer content wins over this stale sanitized copy.
+                    # shortcut: read-compare-replace leaves a sub-millisecond window; a per-deck lock closes it.
+                    if cleaned != slide_data and slide_file.read_text(encoding="utf-8") == slide_text:
+                        write_text_atomic(slide_file, json.dumps(cleaned, ensure_ascii=False, indent=2) + "\n")
+            except (json.JSONDecodeError, TypeError, FileNotFoundError):
                 pass
         if lint_diagnostics:
             errs = result.setdefault("errors", {})
@@ -219,28 +270,53 @@ def run_python(
     post_snap = _build_snapshot(deck_dir)
     changed_paths = sorted(k for k in pre_snap.keys() | post_snap.keys() if pre_snap.get(k) != post_snap.get(k))
     if changed_paths or measure_slides:
+        import shutil
+
         from sdpm.api import refresh_pptx
+        from sdpm.engine.publish import build_dir, next_build_rev
         from sdpm.knowledge.assets import invalidate_manifest_cache
 
         invalidate_manifest_cache()
-        with refresh_pptx(deck_dir, changed_paths, measure_slides) as refresh:
-            refresh.merge_into(result)
-            if refresh.pptx_path is not None:
-                result["pptx"] = str(refresh.pptx_path)
-            if refresh.render_slugs:
-                _write_compose(deck_dir, refresh, result)
-                _write_previews(deck_dir, refresh, result)
-            if refresh.render_error:
-                # The automatic re-render never fails the tool call: the writes
-                # are persisted and output.pptx is already rebuilt.
-                result["render_error"] = refresh.render_error
+        # After this call's own writes, before the build reads the deck: a build with a
+        # higher rev read them, so publishing by rev keeps the newest slides. The build
+        # goes to a private directory; output.pptx, previews and compose follow by rev.
+        rev = next_build_rev(deck_dir)
+        private = build_dir(deck_dir)
+        try:
+            with refresh_pptx(deck_dir, changed_paths, measure_slides,
+                              output_path=private / "output.pptx") as refresh:
+                refresh.merge_into(result)
+                if refresh.pptx_path is not None:
+                    _publish_pptx(deck_dir, rev, refresh.pptx_path, refresh.notes_path, result)
+                if refresh.render_slugs:
+                    _write_compose(deck_dir, refresh, result, rev)
+                    _write_previews(deck_dir, refresh, result, rev)
+                if refresh.render_error:
+                    # The automatic re-render never fails the tool call: the writes
+                    # are persisted and output.pptx is already rebuilt.
+                    result["render_error"] = refresh.render_error
+        finally:
+            shutil.rmtree(private, ignore_errors=True)
 
     return json.dumps(result, ensure_ascii=False)
 
 
-def _write_compose(deck_dir: Path, refresh: Any, result: dict[str, Any]) -> None:
-    """Write the refresh's compose payloads to compose/<slug>_<epoch>.json and
-    compose/defs_<epoch>.json; older files of the written slugs and older defs go."""
+def _publish_pptx(deck_dir: Path, rev: int, pptx: Path, notes: Path | None, result: dict[str, Any]) -> None:
+    """Move a full build to output.pptx (and output.notes.md, or remove a stale one)
+    unless a newer build was published; either way output.pptx holds this call's edits."""
+    from sdpm.engine.publish import publish
+
+    try:
+        publish(deck_dir, rev, {"pptx": {"output.pptx": pptx, "output.notes.md": notes}})
+    except OSError as exc:
+        result["pptx_error"] = f"output.pptx could not be replaced (is it open in another app?): {exc}"
+        return
+    result["pptx"] = str(deck_dir / "output.pptx")
+
+
+def _write_compose(deck_dir: Path, refresh: Any, result: dict[str, Any], rev: int) -> None:
+    """Write the refresh's compose payloads to compose/<slug>_<rev>.json and
+    compose/defs_<rev>.json; older files of the written slugs and older defs go."""
     from shared.artifact_keys import COMPOSE_DEFS, compose_key, latest_compose_keys, superseded_compose_keys
 
     compose_dir = deck_dir / "compose"
@@ -255,37 +331,35 @@ def _write_compose(deck_dir: Path, refresh: Any, result: dict[str, Any]) -> None
                 pass
     composed = refresh.compose(previous)
     if composed.defs is not None:
-        epoch = int(time.time())
         compose_dir.mkdir(exist_ok=True)
-        (compose_dir / compose_key("", COMPOSE_DEFS, epoch)).write_text(
+        (compose_dir / compose_key("", COMPOSE_DEFS, rev)).write_text(
             json.dumps(composed.defs, ensure_ascii=False), encoding="utf-8")
         for slug, payload in composed.slides.items():
-            (compose_dir / compose_key("", slug, epoch)).write_text(
+            (compose_dir / compose_key("", slug, rev)).write_text(
                 json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-        for name in superseded_compose_keys(names, "", (COMPOSE_DEFS, *composed.slides), epoch):
+        for name in superseded_compose_keys(names, "", (COMPOSE_DEFS, *composed.slides), rev):
             (compose_dir / name).unlink(missing_ok=True)
         result["compose"] = f"{len(composed.slides)} slides composed"
     if composed.error or composed.shortfall:
         result["compose_error"] = composed.error or composed.shortfall
 
 
-def _write_previews(deck_dir: Path, refresh: Any, result: dict[str, Any]) -> None:
-    """Copy the refresh's PNGs to preview/<slug>.png (render_slugs, deck order)."""
-    import shutil
+def _write_previews(deck_dir: Path, refresh: Any, result: dict[str, Any], rev: int) -> None:
+    """Move the refresh's PNGs to preview/<slug>.png (render_slugs, deck order), each
+    unless a newer build already published that slug's preview."""
+    from sdpm.engine.publish import publish
 
     shots = refresh.previews(scale_to=1280)
     if shots.error:
         result["preview_error"] = shots.error
     if not shots.rendered:
         return
-    preview_dir = deck_dir / "preview"
-    preview_dir.mkdir(exist_ok=True)
-    files = []
-    for slug, png in shots.files.items():
-        dst = preview_dir / f"{slug}.png"
-        shutil.copy2(png, dst)
-        files.append(str(dst))
-    result["preview_files"] = files
+    try:
+        publish(deck_dir, rev, {f"preview/{slug}": {f"preview/{slug}.png": png} for slug, png in shots.files.items()})
+    except OSError as exc:
+        result["preview_error"] = f"preview images could not be replaced: {exc}"
+        return
+    result["preview_files"] = [str(deck_dir / "preview" / f"{slug}.png") for slug in shots.files]
     if shots.missing:
         # Surface the silent gap instead of returning [].
         result["preview_error"] = f"No PNG matched slugs {shots.missing}; pdftoppm produced {shots.produced}"

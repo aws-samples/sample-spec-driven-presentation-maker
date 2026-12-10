@@ -59,13 +59,23 @@ class FakeStorage:
         self.updates: list[dict] = []
         self.deleted: list[str] = []
         self.if_absent: list[str] = []
+        self.build_rev = 1_800_000_000_000  # ms, as AwsStorage starts it
         self._s3 = MagicMock()
 
     # deck record
     def get_deck(self, deck_id, user_id):
         return dict(self.record) if deck_id == "d1" else None
 
-    def update_deck(self, deck_id, user_id, updates):
+    def update_deck(self, deck_id, user_id, updates, *, rev_attr="", rev=0):
+        from storage import StaleBuildError
+
+        if rev_attr:  # the compare-and-swap AwsStorage.update_deck does
+            recorded = self.record.get(rev_attr)
+            if recorded == rev:
+                return {}
+            if recorded is not None and recorded > rev:
+                raise StaleBuildError(f"{rev_attr} {recorded} is not below {rev}")
+            updates = {**updates, rev_attr: rev}
         self.updates.append(dict(updates))
         old = {k: self.record[k] for k in updates if k in self.record}
         for k, v in updates.items():
@@ -74,6 +84,10 @@ class FakeStorage:
             else:
                 self.record[k] = v
         return old
+
+    def next_build_rev(self, deck_id, user_id):
+        self.build_rev += 1
+        return self.build_rev
 
     # deck.json
     def get_deck_json(self, deck_id):
@@ -307,18 +321,17 @@ def test_run_python_html_uploads_output_and_all_missing_previews(server, storage
     assert "pptxS3Key" not in storage.record
 
 
-def test_run_python_html_uploads_only_affected_previews(server, storage, monkeypatch):
+def test_run_python_html_uploads_only_affected_previews_and_slide_1(server, storage, monkeypatch):
     _no_pptx(monkeypatch)
-    old_cover, old_body = "html/d1/preview/cover_100.html", "html/d1/preview/body_100.html"
-    storage.objects.update({old_cover: b"x", old_body: b"x"})
-    storage.record["thumbnailS3Key"] = old_cover
+    storage.objects.update({"html/d1/preview/cover_100.html": b"x", "html/d1/preview/body_100.html": b"x"})
+    storage.record["thumbnailS3Key"] = "html/d1/preview/cover_100.html"
     _sandbox(monkeypatch, ["slides/body.html"])
 
     out = _run(server)
 
-    assert list(out["previews"]) == ["body"]
-    assert old_body in storage.deleted and old_cover not in storage.deleted
-    assert storage.record["thumbnailS3Key"] == old_cover  # slide 1 was not re-rendered
+    # Slide 1 always goes up, so thumbnailS3Key names a key of this build.
+    assert sorted(out["previews"]) == ["body", "cover"]
+    assert storage.record["thumbnailS3Key"] == out["previews"]["cover"]
 
 
 def test_run_python_html_drops_previews_of_slides_not_in_the_build(server, storage, monkeypatch):
@@ -332,7 +345,7 @@ def test_run_python_html_drops_previews_of_slides_not_in_the_build(server, stora
 
     assert "html_error" not in out, out
     assert gone in storage.deleted
-    assert old_cover not in storage.deleted
+    assert sorted(_PREVIEW_KEY.match(k).group(1) for k in storage.preview_keys()) == ["body", "cover"]
 
 
 def test_run_python_html_measure_reports_and_previews_measured(server, storage, monkeypatch):
@@ -357,18 +370,18 @@ def test_run_python_html_non_build_change_does_nothing(server, storage, monkeypa
     assert storage.html_keys() == [] and "html" not in out
 
 
-def test_run_python_html_record_failure_reports_stale_html(server, storage, monkeypatch):
+def test_run_python_html_record_failure_reports_stale_html_and_keeps_the_uploads(server, storage, monkeypatch):
+    """A failed update_deck may have been applied with its response lost: nothing it may name is deleted."""
     _no_pptx(monkeypatch)
-    _fake_check(monkeypatch)  # the check writes PNGs, which must go with the previews
+    _fake_check(monkeypatch)
     _sandbox(monkeypatch, ["deck.css"])
     monkeypatch.setattr(storage, "update_deck", MagicMock(side_effect=RuntimeError("DynamoDB down")))
 
     out = _run(server)
 
     assert "stale" in out["html_error"]
-    assert storage.html_keys() == []  # the orphaned upload was deleted
-    assert storage.preview_keys() == []  # so were this run's previews and PNGs
-    assert not any(k.startswith("html/d1/png/") for k in storage.objects)
+    assert len(storage.html_keys()) == 1
+    assert storage.preview_keys() and storage.deleted == []
 
 
 def test_run_python_html_single_preview_upload_failure_publishes_nothing(server, storage, monkeypatch):
@@ -705,7 +718,8 @@ def test_generate_pptx_partial_preview_upload_removes_this_runs_previews(server,
     assert storage.html_keys() == [] and "htmlS3Key" not in storage.record
 
 
-def test_generate_pptx_record_failure_removes_this_runs_previews(server, storage, monkeypatch):
+def test_generate_pptx_record_failure_keeps_every_upload(server, storage, monkeypatch):
+    """A failed update_deck may have been applied with its response lost: nothing it may name is deleted."""
     previous = ["html/d1/preview/cover_1.html", "html/d1/preview/body_1.html"]
     storage.objects.update({k: b"x" for k in previous})
     storage.record["htmlS3Key"] = "html/d1/old.html"
@@ -715,8 +729,8 @@ def test_generate_pptx_record_failure_removes_this_runs_previews(server, storage
     result = json.loads(server.generate_pptx(deck_id="d1"))
 
     assert "DynamoDB down" in result["error"]
-    assert storage.preview_keys() == sorted(previous)  # the older set stays the latest
-    assert storage.html_keys() == [] and storage.record["htmlS3Key"] == "html/d1/old.html"
+    assert storage.deleted == [] and len(storage.html_keys()) == 1
+    assert set(previous) < set(storage.preview_keys())
 
 
 def test_generate_pptx_pptx_deck_takes_the_pptx_path(server, storage, monkeypatch):

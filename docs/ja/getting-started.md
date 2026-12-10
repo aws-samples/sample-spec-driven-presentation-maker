@@ -9,7 +9,7 @@ SDPM の使い方は 3 つあります。
 - **AWS 上のチームサーバー** で使う
 
 このガイドでは最初の 2 つを説明します。どちらも手元で動き、AWS アカウントは不要です。AWS 上のサーバーは
-[デプロイガイド](../en/deploy-cloudshell.md)（英語）、コードを変更する場合は
+[デプロイガイド](deploy-cloudshell.md)、コードを変更する場合は
 [開発者ガイド](../en/developer-guide.md)（英語）を参照してください。
 
 ## インストール
@@ -85,7 +85,7 @@ curl -fsSL https://raw.githubusercontent.com/aws-samples/sample-spec-driven-pres
 
 終わったら結果を確認します。`sdpm` が状態を表示し、
 `python3 ~/.sdpm/checkout/scripts/install/mcp_smoke.py ~/.local/bin/sdpm mcp` は MCP サーバーが
-応答すれば `OK: … 20 tools` と表示します。
+応答すれば `OK:` で始まる行を表示します。
 
 ## `sdpm` ランチャー
 
@@ -180,6 +180,12 @@ MCP Apps を表示するクライアントでは、スタイルの一覧を頼�
 エージェントがそれを伝えます。アイコンカタログが何らかの理由で無い場合は、サーバーが初回起動時に
 バックグラウンドで取得します。
 
+プレビューは、このマシンにあるフォントで組まれます。デッキが指定するフォントがこのマシンに
+見つからないときは、ビルドと文字の計測の結果がそのフォント名を伝えます。代わりのフォントで
+組んだ文字は、PowerPoint で開いたときと折り返しやはみ出しの位置が変わるためです。確認には
+fontconfig（`fc-match`）を使い、実行できなかったときはそう伝えます。`SDPM_FONT_CHECK=none` で
+オフにできます。
+
 ## ブラウザから使う（Web UI）
 
 `sdpm webui` は Web UI をローカルモードで起動して開きます。ローカルモードは `http://localhost:3000`
@@ -246,7 +252,7 @@ PPTX と共通です。出力は `<deck>/output.html` の 1 ファイルで、�
   引き継ぐには LibreOffice と poppler が必要です。無くてもレイアウトとプレースホルダーは変換されます。
   同梱テンプレートのように装飾の無いテンプレートでは、どちらも不要です。
 - Chrome か Edge が入っていれば、スライドを変更した `run_python` のたびに、そのスライドをヘッドレス
-  ブラウザで開きます。レイアウトの問題（重なり、はみ出し、領域外やテンプレート装飾の上に出た要素）と
+  ブラウザで開きます。レイアウトの問題（重なり、はみ出し、テンプレート装飾の上やスライドの外に出た要素）と
   JavaScript のエラーを警告で返し、確認したスライドごとに PNG プレビュー（`<deck>/preview/png/<slug>.png`、
   `preview_files` で返却）を作ります。ブラウザが無ければ確認を飛ばし、1 行の警告で伝えます。
   `SDPM_BROWSER` でブラウザの実行ファイルを指定できます（`none` で確認をオフ）。ローカルサーバーは
@@ -378,7 +384,7 @@ git -C $HOME\.sdpm\checkout -c user.name=sdpm -c user.email=sdpm@localhost stash
 ## 次のステップ
 
 - [カスタムテンプレート・スタイル・アセット](custom-template.md): 自分の `.pptx`、スタイル、アイコンを使う
-- [デプロイガイド](../en/deploy-cloudshell.md)（英語）: チーム向けに AWS で動かす（ワンクリックデプロイ。ローカルの CDK / Docker 不要）
+- [デプロイガイド](deploy-cloudshell.md): チーム向けに AWS で動かす（ワンクリックデプロイ。ローカルの CDK / Docker 不要）
 - [開発者ガイド](../en/developer-guide.md)（英語）: checkout での開発、CDK でのデプロイ
 - [アーキテクチャ](../en/architecture.md)（英語）: 各部分の組み合わせ
 - [プログラムからの利用](programmatic-access.md): スクリプト・Lambda・Step Functions から自分としてデッキを作る（Cloud）

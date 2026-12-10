@@ -146,6 +146,10 @@ def test_validate_specs_rejects_non_positive_or_missing_dimensions(slide_size: d
             "outline.md line 5: duplicate slug",
         ),
         ("# Empty deck\n", "outline.md line 0: no slides"),
+        (
+            "- [defs] Deck defs\n",
+            "outline.md line 1: reserved slug (defs and thumbnail name deck files); rename the slide",
+        ),
     ],
 )
 def test_validate_specs_maps_outline_lint_errors_with_line_numbers(

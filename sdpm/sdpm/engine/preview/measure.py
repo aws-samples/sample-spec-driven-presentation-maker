@@ -5,12 +5,8 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from sdpm.engine.preview.shapes import SVG_NS, iter_shapes
 from sdpm.utils import xml_safe
-
-# Placeholder classes to exclude from measurement
-_EXCLUDE_CLASSES = {"DateTime", "Footer", "PageNumber", "Header"}
-
-SVG_NS = "http://www.w3.org/2000/svg"
 
 
 @dataclass
@@ -69,16 +65,8 @@ def measure_from_svg(
 
         bboxes: list[ElementBBox] = []
 
-        for shape_g in page_g:
-            if shape_g.tag != f"{{{SVG_NS}}}g":
-                continue
-
-            cls = shape_g.get("class", "")
-
-            # Skip placeholders
-            if cls in _EXCLUDE_CLASSES:
-                continue
-
+        # One row per shape that holds text; a group's members are shapes of their own.
+        for shape_g in iter_shapes(page_g):
             # Must have text content
             text_el = shape_g.find(f".//{{{SVG_NS}}}text[@class='SVGTextShape']")
             if text_el is None:
@@ -123,6 +111,7 @@ def format_measure_report(
     results: dict[int, list[ElementBBox]],
     page_to_slug: dict[int, str] | None = None,
     judgments: dict[int, list] | None = None,
+    fonts: list[str] | None = None,
 ) -> str:
     """Format measurement results as human-readable text.
 
@@ -131,6 +120,9 @@ def format_measure_report(
         page_to_slug: Optional mapping of page number to slug for slug-based labels.
         judgments: Optional mapping of page number to JudgeIssue lists
             (from sdpm.engine.preview.judge). Appended only when issues exist.
+        fonts: Optional names of the fonts the deck asks for that this machine does
+            not have (``preview.fonts.missing_fonts``). Reported only when there are
+            any: the sizes above were then measured in other fonts than the deck names.
     """
     lines: list[str] = []
     lines.append("📐 Text measurement (actual rendered size):")
@@ -149,4 +141,10 @@ def format_measure_report(
             label = page_to_slug.get(slide_num, str(slide_num)) if page_to_slug else str(slide_num)
             for issue in judgments[slide_num]:
                 lines.append(f"  Slide {label} [{issue.kind}]: {issue.message}")
+    if fonts:
+        from .fonts import quoted
+
+        lines.append("")
+        lines.append(f"⚠ Fonts not found on this machine: {quoted(fonts)}. The sizes above "
+                     "were measured in substitutes and differ where the fonts are installed.")
     return "\n".join(lines)

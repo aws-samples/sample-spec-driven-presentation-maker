@@ -1,5 +1,5 @@
 ---
-description: "Slide JSON format core — deck folder, slides/*.json, comments and regions, notes, placeholders, coordinates, styled text, and the guide holding each element's fields"
+description: "Slide JSON format core — deck folder, slides/*.json, comments, notes, placeholders, coordinates, styled text, and the guide holding each element's fields"
 tags: [composer-pptx, translate]
 ---
 
@@ -48,10 +48,9 @@ deck directory in that order.
 
 ## Comments
 
-JSON has no comment syntax, so use the `_comment` key. An entry with `_comment` and no
-`type` is comment-only and produces nothing (section markers, layout `region:` entries).
-On an element that has a `type`, `_comment` is an ignored annotation — the element is
-built as usual.
+JSON has no comment syntax, so use the `_comment` key. An entry with no `type` is
+comment-only and produces nothing (a section marker). On an element that has a `type`,
+`_comment` is an ignored annotation — the element is built as usual.
 
 ```json
 {"_comment": "--- Section: Problem ---"}
@@ -198,13 +197,20 @@ Block sizes that fit those columns, and how full a slide should be, are preferen
 {{24pt:24 point text}}
 {{bold,24pt,#FF9900:Combined styles}}
 {{font=Lucida Console:Code font}}
+{{eafont=Noto Serif JP:CJK font}}
 {{link:https://example.com:Link text}}
 ```
+
+> NOTE: `font=` sets Latin letters and digits. CJK text follows it only when the font is a CJK
+> family (Meiryo, Noto Sans JP, …) and otherwise keeps the deck's `fonts.fullwidth`; `eafont=`
+> names the CJK font outright.
 
 > NOTE: Combine styles with commas (`{{bold,#FF0000:x}}`), not by nesting.
 > Nested tags (`{{bold:{{#FF0000:x}}}}`) are tolerated by the engine — they
 > are normalized to the comma form with inner attributes taking priority —
 > but the comma form is the canonical syntax. Nesting `link` is not supported.
+>
+> A tag ends at the first `}}`: write a `}` inside one as `\}` (`\\}` in slide JSON).
 
 ## Elements
 

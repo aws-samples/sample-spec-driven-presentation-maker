@@ -14,10 +14,12 @@ Single Lambda with Powertools APIGatewayHttpResolver.
 Ported from spec-driven-presentation-maker-web deck-api, upload-api.
 """
 
+import functools
 import io
 import json
 import os
 import re
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -29,7 +31,9 @@ from aws_lambda_powertools.event_handler import APIGatewayHttpResolver, CORSConf
 from aws_lambda_powertools.utilities.typing import LambdaContext
 from boto3.dynamodb.conditions import Key
 from botocore.config import Config as BotoConfig
+from botocore.exceptions import ClientError
 from authz import authorize
+from shared.authz import readable_deck_ids
 from chat_history import (
     cap_messages_size,
     strip_tool_result_content,
@@ -51,6 +55,7 @@ from shared.review import (
     build_review_file,
     build_review_message,
     new_review_id,
+    older_review_files,
     review_path,
     slide_size_of,
     validate_review_submission,
@@ -107,6 +112,26 @@ def _get_cf_private_key() -> str:
     return _cf_private_key
 
 
+@functools.lru_cache(maxsize=2)
+def _cf_signing_key(pem: str) -> Any:
+    """The CloudFront private key, parsed once per key text (a deck list signs hundreds of URLs)."""
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+
+    return load_pem_private_key(pem.encode(), password=None)
+
+
+def _cf_expiry(expires_in: int, now: Optional[float] = None) -> int:
+    """The epoch second a URL signed now stops working: the end of the next whole
+    ``expires_in`` window, so it is valid for between one and two windows.
+
+    Every URL signed within one window carries the same expiry, hence the same policy and
+    signature: the same key gets the same URL, and a browser that reloads the deck list
+    finds its thumbnails in its cache. With ``now + expires_in`` each call made a new URL.
+    """
+    moment = time.time() if now is None else now
+    return (int(moment) // expires_in + 2) * expires_in
+
+
 def preview_url(s3_key: str) -> Optional[str]:
     """Return CloudFront signed URL for a preview S3 key, or presigned S3 URL fallback."""
     return _cf_signed_url(s3_key) or presigned_url(s3_client, BUCKET_NAME, s3_key)
@@ -140,35 +165,83 @@ if KB_ID and VECTOR_BUCKET_NAME and VECTOR_INDEX_NAME:
     _bedrock_agent_client = boto3.client("bedrock-agent-runtime")
 
 
+def _kb_vector_keys(deck_id: str) -> list:
+    """The KB vector keys of a deck's current slides (``{deck}/{slide}`` and ``_design``).
+
+    KB sync names a vector after the slide id: the slug for a split-format deck
+    (``slides/{slug}.json``), the ``id`` in ``presentation.json`` for a legacy one.
+    Both are read, so either format finds its vectors. Slides removed from the deck
+    before its last sync are not listed (their vectors are not known here).
+    """
+    slide_ids: list = []
+    prefix = f"decks/{deck_id}/slides/"
+    for key in _list_keys(prefix):
+        name = key[len(prefix):]
+        if name.endswith(".json") and "/" not in name:
+            slide_ids.append(name[: -len(".json")])
+    try:
+        resp = s3_client.get_object(Bucket=BUCKET_NAME, Key=f"decks/{deck_id}/presentation.json")
+        for i, slide in enumerate(json.loads(resp["Body"].read()).get("slides", [])):
+            slide_ids.append(slide.get("id", f"slide_{i + 1:02d}"))
+    except Exception:  # no presentation.json: a split-format deck
+        pass
+    keys: list = []
+    for sid in dict.fromkeys(slide_ids):
+        keys.extend((f"{deck_id}/{sid}", f"{deck_id}/{sid}_design"))
+    return keys
+
+
 def _delete_kb_vectors(deck_id: str, user_id: str) -> None:
     """Delete KB vectors for a deck (best-effort, no-op if KB not configured).
 
     Args:
         deck_id: Deck identifier.
-        user_id: User identifier (for reading presentation.json slide count).
+        user_id: User identifier (unused; kept for the call sites).
     """
     if not KB_ID or not VECTOR_BUCKET_NAME:
         return
     try:
-        resp = s3_client.get_object(
-            Bucket=BUCKET_NAME, Key=f"decks/{deck_id}/presentation.json",
-        )
-        pres = json.loads(resp["Body"].read())
-        slides = pres.get("slides", [])
-        keys: list = []
-        for i, slide in enumerate(slides):
-            sid = slide.get("id", f"slide_{i + 1:02d}")
-            keys.append(f"{deck_id}/{sid}")
-            keys.append(f"{deck_id}/{sid}_design")
-        if keys:
-            for batch_start in range(0, len(keys), 500):
-                _s3vectors_client.delete_vectors(
-                    vectorBucketName=VECTOR_BUCKET_NAME,
-                    indexName=VECTOR_INDEX_NAME,
-                    keys=keys[batch_start:batch_start + 500],
-                )
+        keys = _kb_vector_keys(deck_id)
+        for batch_start in range(0, len(keys), 500):
+            _s3vectors_client.delete_vectors(
+                vectorBucketName=VECTOR_BUCKET_NAME,
+                indexName=VECTOR_INDEX_NAME,
+                keys=keys[batch_start:batch_start + 500],
+            )
     except Exception as e:
         logger.warning(f"KB vector cleanup failed for {deck_id}: {e}")
+
+
+def _set_kb_visibility(deck_id: str, visibility: str) -> None:
+    """Rewrite the ``visibility`` metadata of a deck's KB vectors (best-effort).
+
+    Search filters on the visibility copied at sync time, so a visibility change
+    rewrites it: each vector is read back with its data and put again with the new
+    value. Keys with no vector are skipped.
+    """
+    if not KB_ID or not VECTOR_BUCKET_NAME:
+        return
+    try:
+        keys = _kb_vector_keys(deck_id)
+        for batch_start in range(0, len(keys), 100):  # GetVectors takes up to 100 keys
+            found = _s3vectors_client.get_vectors(
+                vectorBucketName=VECTOR_BUCKET_NAME,
+                indexName=VECTOR_INDEX_NAME,
+                keys=keys[batch_start:batch_start + 100],
+                returnData=True,
+                returnMetadata=True,
+            ).get("vectors", [])
+            vectors = [
+                {"key": v["key"], "data": v["data"], "metadata": {**v.get("metadata", {}), "visibility": visibility}}
+                for v in found
+                if (v.get("metadata") or {}).get("visibility") != visibility
+            ]
+            if vectors:
+                _s3vectors_client.put_vectors(
+                    vectorBucketName=VECTOR_BUCKET_NAME, indexName=VECTOR_INDEX_NAME, vectors=vectors,
+                )
+    except Exception as e:
+        logger.warning(f"KB visibility update failed for {deck_id}: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -176,15 +249,29 @@ def _delete_kb_vectors(deck_id: str, user_id: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _list_preview_keys(deck_id: str) -> set:
-    """List all preview keys for a deck in one S3 call.
+def _query_all(**query: Any) -> List[Dict[str, Any]]:
+    """Every item of a table query. One ``query`` call stops after reading 1 MB, so a user
+    with more decks than that got a list with the rest left out, and nothing said so."""
+    items: List[Dict[str, Any]] = []
+    while True:
+        resp = table.query(**query)
+        items.extend(resp.get("Items", []))
+        last = resp.get("LastEvaluatedKey")
+        if not last:
+            return items
+        query["ExclusiveStartKey"] = last
 
-    Returns:
-        Set of S3 keys under previews/{deck_id}/.
-    """
-    prefix = f"previews/{deck_id}/"
-    resp = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=prefix)
-    return {obj["Key"] for obj in resp.get("Contents", [])}
+
+def _list_keys(prefix: str) -> List[str]:
+    """Every key under ``prefix`` in the bucket (all ListObjectsV2 pages)."""
+    paginator = s3_client.get_paginator("list_objects_v2")
+    return [obj["Key"] for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix=prefix)
+            for obj in page.get("Contents", [])]
+
+
+def _list_preview_keys(deck_id: str) -> set:
+    """All preview keys for a deck: the S3 keys under previews/{deck_id}/."""
+    return set(_list_keys(f"previews/{deck_id}/"))
 
 
 def _html_presigned(key: str, purpose: str = "view", deck_name: str = "") -> Optional[str]:
@@ -226,9 +313,8 @@ def _pptx_download_url(key: str, deck_name: str = "") -> Optional[str]:
 
 
 def _list_html_preview_map(deck_id: str) -> Dict[str, str]:
-    """slug → latest HTML preview key under html/{deck_id}/preview/ (one S3 call)."""
-    resp = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=html_preview_prefix(deck_id))
-    return build_html_preview_key_map(obj["Key"] for obj in resp.get("Contents", []))
+    """slug → latest HTML preview key under html/{deck_id}/preview/."""
+    return build_html_preview_key_map(_list_keys(html_preview_prefix(deck_id)))
 
 
 def _resolve_preview_url(deck_id: str, slug: str, preview_keys: set) -> Optional[str]:
@@ -407,6 +493,67 @@ def get_style(name: str) -> Dict[str, Any]:
     return {"error": f"Style not found: {name}"}, 404
 
 
+def _s3_conflict(error: ClientError, *, missing: bool = False) -> bool:
+    """A conditional S3 write lost to another write (412 / 409); with *missing*, also no such object."""
+    status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+    code = error.response.get("Error", {}).get("Code")
+    return (status in (409, 412) or code in ("ConditionalRequestConflict", "PreconditionFailed")
+            or (missing and code == "NoSuchKey"))
+
+
+def _ddb_conflict(error: ClientError) -> bool:
+    return error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException"
+
+
+def _move_object(old_key: str, new_key: str, content_type: str) -> Optional[str]:
+    """Move an S3 object onto a key nobody holds. None when moved, else why not.
+
+    The new object is created only if the key is free (If-None-Match), and the old one
+    is deleted only if it is still the copy that was read (If-Match). When something
+    else wrote or removed the old object in between, the copy is taken back, so a
+    concurrent save is kept and a concurrent delete stays deleted.
+
+    Returns:
+        None, ``"missing"`` (no old object), ``"exists"`` (the new key is taken) or
+        ``"changed"`` (the old object changed meanwhile; nothing moved).
+    """
+    try:
+        old = s3_client.get_object(Bucket=BUCKET_NAME, Key=old_key)
+    except Exception:
+        return "missing"
+    try:
+        new = s3_client.put_object(Bucket=BUCKET_NAME, Key=new_key, Body=old["Body"].read(),
+                                   ContentType=content_type, IfNoneMatch="*")
+    except ClientError as error:
+        if _s3_conflict(error):
+            return "exists"
+        raise
+    try:
+        s3_client.delete_object(Bucket=BUCKET_NAME, Key=old_key, IfMatch=old["ETag"])
+    except ClientError as error:
+        if not _s3_conflict(error, missing=True):
+            raise
+        try:
+            s3_client.delete_object(Bucket=BUCKET_NAME, Key=new_key, IfMatch=new["ETag"])
+        except ClientError as undo_error:
+            if not _s3_conflict(undo_error, missing=True):
+                raise
+        return "changed"
+    return None
+
+
+def _changed_during_rename(kind: str, name: str) -> tuple:
+    return {"error": f"{kind} {name} changed while it was being renamed. Reload and try again."}, 409
+
+
+def _update_pins_quietly(user_id: str, change: Any) -> None:
+    """Follow a style delete or rename in the pins; the style change itself already happened."""
+    try:
+        user_library.update_style_pins(table, user_id, change)
+    except user_library.PinsConflict:
+        logger.warning("Style pins not updated: they kept changing")
+
+
 @app.post("/styles/pin")
 def pin_style() -> Dict[str, Any]:
     """Toggle pin status for a style.
@@ -421,14 +568,18 @@ def pin_style() -> Dict[str, Any]:
         return {"error": "Invalid style name"}, 400
 
     user_id = get_user_id(app.current_event)
-    current_pins = user_library.get_style_pins(table, user_id)
 
-    if pinned and name not in current_pins:
-        current_pins.append(name)
-    elif not pinned and name in current_pins:
-        current_pins.remove(name)
+    def toggle(pins: List[str]) -> List[str]:
+        if pinned and name not in pins:
+            return [*pins, name]
+        if not pinned and name in pins:
+            return [p for p in pins if p != name]
+        return pins
 
-    user_library.put_style_pins(table, user_id, current_pins)
+    try:
+        current_pins = user_library.update_style_pins(table, user_id, toggle)
+    except user_library.PinsConflict:
+        return {"error": "Pins changed at the same time. Reload and try again."}, 409
     return {"ok": True, "pinned_styles": current_pins}
 
 
@@ -470,12 +621,7 @@ def delete_user_style(style_name: str) -> Dict[str, Any]:
     except Exception:
         return {"error": f"Style not found: {style_name}"}, 404
 
-    # Remove from pins
-    current_pins = user_library.get_style_pins(table, user_id)
-    if style_name in current_pins:
-        current_pins.remove(style_name)
-        user_library.put_style_pins(table, user_id, current_pins)
-
+    _update_pins_quietly(user_id, lambda pins: [p for p in pins if p != style_name])
     return {"deleted": style_name}
 
 
@@ -497,29 +643,15 @@ def rename_user_style(style_name: str) -> Dict[str, Any]:
     old_key = user_library.user_style_key(user_id, style_name)
     new_key = user_library.user_style_key(user_id, new_name)
 
-    # Check source exists
-    try:
-        body_bytes = s3_client.get_object(Bucket=BUCKET_NAME, Key=old_key)["Body"].read()
-    except Exception:
+    failed = _move_object(old_key, new_key, "text/html")
+    if failed == "missing":
         return {"error": f"Style not found: {style_name}"}, 404
-
-    # Check destination doesn't exist
-    try:
-        s3_client.head_object(Bucket=BUCKET_NAME, Key=new_key)
+    if failed == "exists":
         return {"error": f"Style already exists: {new_name}"}, 409
-    except Exception:
-        pass
+    if failed == "changed":
+        return _changed_during_rename("Style", style_name)
 
-    # Copy + delete
-    s3_client.put_object(Bucket=BUCKET_NAME, Key=new_key, Body=body_bytes, ContentType="text/html")
-    s3_client.delete_object(Bucket=BUCKET_NAME, Key=old_key)
-
-    # Update pins
-    current_pins = user_library.get_style_pins(table, user_id)
-    if style_name in current_pins:
-        current_pins[current_pins.index(style_name)] = new_name
-        user_library.put_style_pins(table, user_id, current_pins)
-
+    _update_pins_quietly(user_id, lambda pins: [new_name if p == style_name else p for p in pins])
     return {"renamed": {"from": style_name, "to": new_name}}
 
 
@@ -647,18 +779,13 @@ def rename_user_guide(guide_name: str) -> Dict[str, Any]:
     old_key = user_library.user_guide_key(user_id, guide_name)
     new_key = user_library.user_guide_key(user_id, new_name)
 
-    try:
-        text_bytes = s3_client.get_object(Bucket=BUCKET_NAME, Key=old_key)["Body"].read()
-    except Exception:
+    failed = _move_object(old_key, new_key, "text/markdown")
+    if failed == "missing":
         return {"error": f"Guide not found: {guide_name}"}, 404
-    try:
-        s3_client.head_object(Bucket=BUCKET_NAME, Key=new_key)
+    if failed == "exists":
         return {"error": f"Guide already exists: {new_name}"}, 409
-    except Exception:
-        pass
-
-    s3_client.put_object(Bucket=BUCKET_NAME, Key=new_key, Body=text_bytes, ContentType="text/markdown")
-    s3_client.delete_object(Bucket=BUCKET_NAME, Key=old_key)
+    if failed == "changed":
+        return _changed_during_rename("Guide", guide_name)
     return {"renamed": {"from": guide_name, "to": new_name}}
 
 
@@ -915,9 +1042,14 @@ def delete_user_template(name: str) -> Dict[str, Any]:
     if not resp.get("Item"):
         return {"error": "Template not found"}, 404
 
-    s3_key = user_library.user_template_s3_key(user_id, name)
-    s3_client.delete_object(Bucket=BUCKET_NAME, Key=s3_key)
-    table.delete_item(Key=user_template_key(user_id, name))
+    # The record goes first: a build that still finds it also finds the file.
+    try:
+        table.delete_item(Key=user_template_key(user_id, name), ConditionExpression="attribute_exists(PK)")
+    except ClientError as error:
+        if _ddb_conflict(error):
+            return {"error": "Template not found"}, 404
+        raise
+    s3_client.delete_object(Bucket=BUCKET_NAME, Key=user_library.user_template_s3_key(user_id, name))
 
     return {"deleted": name}
 
@@ -945,31 +1077,65 @@ def patch_user_template(name: str) -> Dict[str, Any]:
         dup = table.get_item(Key=user_template_key(user_id, new_name))
         if dup.get("Item"):
             return {"error": "Name already exists"}, 409
-        # S3 copy + delete
         old_key = user_library.user_template_s3_key(user_id, name)
         new_key = user_library.user_template_s3_key(user_id, new_name)
-        s3_client.copy_object(
-            Bucket=BUCKET_NAME,
-            CopySource={"Bucket": BUCKET_NAME, "Key": old_key},
-            Key=new_key,
-        )
+        new_ref = user_template_key(user_id, new_name)
+        # 1. Take the new name: only one request can create its record.
+        try:
+            table.put_item(Item={**item, "SK": user_template_sk(new_name), "name": new_name, "s3Key": new_key},
+                           ConditionExpression="attribute_not_exists(PK)")
+        except ClientError as error:
+            if _ddb_conflict(error):
+                return {"error": "Name already exists"}, 409
+            raise
+        # 2. Copy the file, then remove the old record only if it is still there.
+        copied = False
+        try:
+            s3_client.copy_object(
+                Bucket=BUCKET_NAME,
+                CopySource={"Bucket": BUCKET_NAME, "Key": old_key},
+                Key=new_key,
+            )
+            copied = True
+            old = table.delete_item(Key=user_template_key(user_id, name),
+                                    ConditionExpression="attribute_exists(PK)", ReturnValues="ALL_OLD")
+        except ClientError as error:
+            # Renamed or deleted by another request meanwhile: give the new name back.
+            table.delete_item(Key=new_ref)
+            if copied:
+                s3_client.delete_object(Bucket=BUCKET_NAME, Key=new_key)
+            if _s3_conflict(error, missing=True) or _ddb_conflict(error):
+                return _changed_during_rename("Template", name)
+            raise
+        # 3. A description saved on the old record after step 1 moves with it.
+        latest = old.get("Attributes", {}).get("description")
+        if latest != item.get("description"):
+            try:
+                table.update_item(Key=new_ref, UpdateExpression="SET description = :d",
+                                  ExpressionAttributeValues={":d": latest},
+                                  ConditionExpression="attribute_exists(PK)")
+            except ClientError as error:
+                if not _ddb_conflict(error):
+                    raise
+        # 4. The old file goes last: a build that still finds the old record finds its file.
         s3_client.delete_object(Bucket=BUCKET_NAME, Key=old_key)
-        # DDB: delete old, put new
-        table.delete_item(Key=user_template_key(user_id, name))
-        item["SK"] = user_template_sk(new_name)
-        item["name"] = new_name
-        item["s3Key"] = new_key
-        table.put_item(Item=item)
         return {"renamed": {"from": name, "to": new_name}}
 
     # Update description
     description = body.get("description")
     if description is not None:
-        table.update_item(
-            Key=user_template_key(user_id, name),
-            UpdateExpression="SET description = :d",
-            ExpressionAttributeValues={":d": description},
-        )
+        # Conditioned: after a concurrent rename or delete, an update would recreate the old name.
+        try:
+            table.update_item(
+                Key=user_template_key(user_id, name),
+                UpdateExpression="SET description = :d",
+                ExpressionAttributeValues={":d": description},
+                ConditionExpression="attribute_exists(PK)",
+            )
+        except ClientError as error:
+            if _ddb_conflict(error):
+                return {"error": "Template not found"}, 404
+            raise
         return {"updated": name, "description": description}
 
     return {"error": "No action specified"}, 400
@@ -985,18 +1151,17 @@ def list_decks() -> Dict[str, Any]:
     """List all decks for the authenticated user."""
     user_id = get_user_id(app.current_event)
 
-    resp = table.query(
+    items = _query_all(
         KeyConditionExpression=Key("PK").eq(deck_pk(user_id)) & Key("SK").begins_with(DECK_SK_PREFIX),
         FilterExpression="attribute_not_exists(deletedAt)",
     )
-    items = resp.get("Items", [])
     extras = _get_deck_extras(items)
 
-    fav_resp = table.query(
+    favorites = _query_all(
         KeyConditionExpression=Key("PK").eq(deck_pk(user_id)) & Key("SK").begins_with(FAV_SK_PREFIX),
         ProjectionExpression="SK",
     )
-    favorite_ids = [extract_fav_id(item["SK"]) for item in fav_resp.get("Items", [])]
+    favorite_ids = [extract_fav_id(item["SK"]) for item in favorites]
 
     decks = [_deck_summary(item, extras, owner=True) for item in items]
     decks.sort(key=lambda d: d["updatedAt"], reverse=True)
@@ -1007,12 +1172,12 @@ def list_decks() -> Dict[str, Any]:
 def list_favorites() -> Dict[str, Any]:
     """List user's favorite decks."""
     user_id = get_user_id(app.current_event)
-    fav_resp = table.query(
+    favorites = _query_all(
         KeyConditionExpression=Key("PK").eq(deck_pk(user_id)) & Key("SK").begins_with(FAV_SK_PREFIX),
     )
     # Resolve each favorite
     decks = []
-    for fav in fav_resp.get("Items", []):
+    for fav in favorites:
         deck_id = extract_fav_id(fav["SK"])
         resp = table.get_item(Key={"PK": deck_pk(user_id), "SK": deck_sk(deck_id)})
         item = resp.get("Item")
@@ -1030,13 +1195,12 @@ def list_public() -> Dict[str, Any]:
     """List public decks via PublicDecks GSI."""
     get_user_id(app.current_event)
 
-    resp = table.query(
+    items = _query_all(
         IndexName=GSI_PUBLIC_DECKS,
         KeyConditionExpression=Key("GSI1PK").eq(public_gsi1pk()),
         ScanIndexForward=False,
         FilterExpression="attribute_not_exists(deletedAt)",
     )
-    items = resp.get("Items", [])
     extras = _get_deck_extras(items)
     decks = [_deck_summary(item, extras) for item in items]
     return {"decks": decks}
@@ -1151,8 +1315,7 @@ def _get_html_deck(deck_id: str, decision: Any, deck_json: Dict[str, Any]) -> Di
     scriptWarnings lists the slides whose script can reach outside the deck.
     """
     deck = decision.deck
-    resp = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=f"decks/{deck_id}/slides/")
-    slide_keys = [obj["Key"] for obj in resp.get("Contents", [])]
+    slide_keys = _list_keys(f"decks/{deck_id}/slides/")
     slugs = html_slide_slugs(_read_outline_slugs(deck_id), slide_keys, deck_id)
 
     preview_map = _list_html_preview_map(deck_id)
@@ -1249,7 +1412,17 @@ def get_deck_pptx(deck_id: str) -> Any:
     if not _is_pptx_key(pptx_key) or is_html_deck(_read_deck_json(deck_id)):
         return {"error": "PPTX not built yet"}, 404
     if app.current_event.get_query_string_value("notes") == "without":
-        pptx_key = _no_notes_copy(pptx_key)
+        try:
+            pptx_key = _no_notes_copy(pptx_key)
+        except ClientError as error:
+            # A rebuild recorded a new build and deleted this one after the record was read.
+            if error.response.get("Error", {}).get("Code") not in ("NoSuchKey", "404"):
+                raise
+            fresh = authorize(user_id, deck_id, "read", table)
+            newer = fresh.deck.get("pptxS3Key") if fresh.allowed else None
+            if not _is_pptx_key(newer) or newer == pptx_key:
+                raise
+            deck, pptx_key = fresh.deck, _no_notes_copy(newer)
     url = _pptx_download_url(pptx_key, deck.get("name", ""))
     return {"url": url, "expiresIn": PRESIGNED_URL_EXPIRY}
 
@@ -1304,8 +1477,7 @@ def get_deck(deck_id: str) -> Dict[str, Any]:
 
     compose_keys: List[str] = []
     try:
-        listed = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=compose_prefix(deck_id))
-        compose_keys = [obj["Key"] for obj in listed.get("Contents", [])]
+        compose_keys = _list_keys(compose_prefix(deck_id))
     except Exception:
         pass
     latest_compose = latest_compose_keys(compose_keys, compose_prefix(deck_id))
@@ -1319,9 +1491,8 @@ def get_deck(deck_id: str) -> Dict[str, Any]:
     # If no outline slugs, list slides/ directory
     if not slugs:
         prefix = f"decks/{deck_id}/slides/"
-        resp = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=prefix)
-        for obj in resp.get("Contents", []):
-            name = obj["Key"].rsplit("/", 1)[-1]
+        for key in _list_keys(prefix):
+            name = key.rsplit("/", 1)[-1]
             if name.endswith(".json"):
                 slugs.append(name[:-5])
 
@@ -1458,6 +1629,8 @@ def patch_deck(deck_id: str) -> Dict[str, Any]:
         ExpressionAttributeNames=expr_names,
         ExpressionAttributeValues=expr_values,
     )
+    if "visibility" in updates:
+        _set_kb_visibility(deck_id, updates["visibility"])  # best effort; search checks the record too
     return {"deckId": deck_id, "updated": list(body.keys())}
 
 
@@ -1510,33 +1683,38 @@ def _review_key(deck_id: str, review_id: str) -> str:
 def _slide_slugs(deck_id: str) -> set:
     """Slugs that have a slides/<slug>.json or slides/<slug>.html object."""
     prefix = f"decks/{deck_id}/slides/"
-    resp = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=prefix)
     slugs = set()
-    for obj in resp.get("Contents", []):
-        name = obj["Key"][len(prefix):]
+    for key in _list_keys(prefix):
+        name = key[len(prefix):]
         for ext in (".json", ".html"):
             if name.endswith(ext) and "/" not in name:
                 slugs.add(name[: -len(ext)])
     return slugs
 
 
-def _delete_reviews(deck_id: str) -> None:
-    """Delete every object under the deck's reviews/ (a review file is used once)."""
+def _delete_older_reviews(deck_id: str, review_id: str) -> None:
+    """Delete the objects under the deck's reviews/ that review ``review_id`` replaces."""
+    prefix = f"decks/{deck_id}/reviews/"
     paginator = s3_client.get_paginator("list_objects_v2")
-    keys = [
-        obj["Key"]
-        for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix=f"decks/{deck_id}/reviews/")
+    names = [
+        obj["Key"][len(prefix):]
+        for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix=prefix)
         for obj in page.get("Contents", [])
     ]
-    for key in keys:
-        s3_client.delete_object(Bucket=BUCKET_NAME, Key=key)
+    for name in older_review_files(names, review_id):
+        s3_client.delete_object(Bucket=BUCKET_NAME, Key=prefix + name)
 
 
-def _object_exists(key: str) -> bool:
+def _put_new_object(key: str, body: bytes, content_type: str) -> bool:
+    """Create ``key`` only if nothing is there (S3 If-None-Match); False when taken."""
     try:
-        s3_client.head_object(Bucket=BUCKET_NAME, Key=key)
-    except Exception:
-        return False
+        s3_client.put_object(Bucket=BUCKET_NAME, Key=key, Body=body, ContentType=content_type, IfNoneMatch="*")
+    except ClientError as error:
+        status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+        code = error.response.get("Error", {}).get("Code")
+        if status in (409, 412) or code in ("ConditionalRequestConflict", "PreconditionFailed"):
+            return False
+        raise
     return True
 
 
@@ -1544,9 +1722,9 @@ def _object_exists(key: str) -> bool:
 def create_review(deck_id: str) -> Any:
     """Create a change request from the Web UI comment tool.
 
-    Replaces the deck's review file: deletes everything under ``reviews/`` (the file is a
-    disposable hand-off, and the Web UI only sends while the agent is idle), then writes
-    ``reviews/<id>.json`` (what was sent plus the composers' guide; nobody rewrites it) and
+    Replaces the deck's review file: writes ``reviews/<id>.json`` only where nothing is (what
+    was sent plus the composers' guide; nobody rewrites it), then deletes the older files
+    under ``reviews/`` (the file is a disposable hand-off; ``older_review_files``), and
     returns the chat message the Web UI sends to the orchestrator. The server picks the
     id and takes slide_size from deck.json; the client sends only
     ``{note, comments: [{name, slide, rect, text}]}``. Only the owner may write (same
@@ -1577,22 +1755,16 @@ def create_review(deck_id: str) -> Any:
     if error:
         return {"error": error}, 400
 
-    _delete_reviews(deck_id)
     for _ in range(3):
         review_id = new_review_id(datetime.now(timezone.utc))
-        key = _review_key(deck_id, review_id)
-        if not _object_exists(key):
+        review = build_review_file(review_id, size, normalized)
+        body_bytes = json.dumps(review, ensure_ascii=False, indent=2).encode("utf-8")
+        if _put_new_object(_review_key(deck_id, review_id), body_bytes, "application/json; charset=utf-8"):
             break
     else:
         return {"error": "Could not allocate a review id"}, 409
 
-    review = build_review_file(review_id, size, normalized)
-    s3_client.put_object(
-        Bucket=BUCKET_NAME,
-        Key=key,
-        Body=json.dumps(review, ensure_ascii=False, indent=2).encode("utf-8"),
-        ContentType="application/json; charset=utf-8",
-    )
+    _delete_older_reviews(deck_id, review_id)
     return {"id": review_id, "message": build_review_message(review_id, normalized)}
 
 
@@ -1681,16 +1853,18 @@ def search_slides_api() -> Dict[str, Any]:
         },
     )
 
+    raw = response.get("retrievalResults", [])
+    readable = readable_deck_ids(user_id, (r.get("metadata", {}).get("deckId", "") for r in raw), table)
     results: List[Dict] = []
     seen: set = set()
     seen_decks: Dict[str, set] = {}
     seen_html_decks: Dict[str, Dict[str, str]] = {}
-    for r in response.get("retrievalResults", []):
+    for r in raw:
         meta = r.get("metadata", {})
         deck_id = meta.get("deckId", "")
         slide_id = meta.get("slideId", "")
         dedup_key = (deck_id, slide_id)
-        if dedup_key in seen:
+        if dedup_key in seen or deck_id not in readable:
             continue
         seen.add(dedup_key)
 
@@ -1751,12 +1925,12 @@ def get_chat(session_id: str) -> Dict[str, Any]:
     # Verify session_id belongs to a deck owned by this user
     from boto3.dynamodb.conditions import Key, Attr
 
-    resp = table.query(
+    linked = _query_all(
         KeyConditionExpression=Key("PK").eq(deck_pk(user_id)) & Key("SK").begins_with(DECK_SK_PREFIX),
         FilterExpression=Attr("chatSessionId").eq(session_id) | Attr("createdInMcpSession").eq(session_id),
         ProjectionExpression="chatSessionId, createdInMcpSession, createdBy",
     )
-    if not any(_chat_session_id(item) == session_id for item in resp.get("Items", [])):
+    if not any(_chat_session_id(item) == session_id for item in linked):
         return {"messages": []}
     memory_id = os.environ.get("MEMORY_ID", "")
     if not memory_id:
@@ -1846,9 +2020,13 @@ def _parse_memory_payload(payload_item: Dict) -> Dict | None:
 def _cf_signed_url(s3_key: str, expires_in: int = 900, query: Optional[Dict[str, str]] = None) -> Optional[str]:
     """Generate a CloudFront signed URL for an S3 key.
 
+    Signed in this process with the key parsed once (``_cf_signing_key``). It used to write
+    the key to a temp file and start ``openssl`` for every URL, about 26 ms each, which made
+    a list of 499 decks take 13 s.
+
     Args:
         s3_key: S3 object key (e.g. previews/deck_id/slide_01.webp).
-        expires_in: URL validity in seconds (default 15 min).
+        expires_in: URL validity in seconds, at least (default 15 min; see ``_cf_expiry``).
         query: Query parameters for the origin (e.g. response-content-disposition).
             Percent-encoded once and part of the signed policy's Resource, so they
             cannot be changed or dropped without breaking the signature.
@@ -1859,13 +2037,12 @@ def _cf_signed_url(s3_key: str, expires_in: int = 900, query: Optional[Dict[str,
     if not CF_DOMAIN or not CF_KEY_PAIR_ID or not CF_PRIVATE_KEY_PARAM:
         return None
 
-    import datetime
     import base64
-    import subprocess
-    import tempfile
 
-    private_key_pem = _get_cf_private_key()
-    expires = int((datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=expires_in)).timestamp())
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+
+    expires = _cf_expiry(expires_in)
     url = f"https://{CF_DOMAIN}/{s3_key}"
     if query:
         url = f"{url}?{urlencode(query, quote_via=quote, safe='')}"
@@ -1877,16 +2054,12 @@ def _cf_signed_url(s3_key: str, expires_in: int = 900, query: Optional[Dict[str,
         }],
     }, separators=(",", ":"))
 
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".pem", delete=False) as kf:
-        kf.write(private_key_pem)
-        key_path = kf.name
-    try:
-        sig_raw = subprocess.check_output(  # nosec B603 B607 — fixed args, key_path is tempfile
-            ["/usr/bin/openssl", "dgst", "-sha1", "-sign", key_path],
-            input=policy.encode(), stderr=subprocess.DEVNULL,
-        )
-    finally:
-        os.unlink(key_path)
+    # RSA-SHA1 with PKCS#1 v1.5 is the signature CloudFront verifies for an RSA key (what
+    # `openssl dgst -sha1 -sign` wrote here before), so the hash is not ours to choose. The
+    # signed text is the policy this function builds; caller-supplied parts of it (a deck's
+    # name in a download URL) are percent-encoded first.
+    digest = hashes.SHA1()  # nosec B303 # nosemgrep: python.cryptography.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
+    sig_raw = _cf_signing_key(_get_cf_private_key()).sign(policy.encode(), padding.PKCS1v15(), digest)
 
     def _b64(data: bytes) -> str:
         return base64.b64encode(data).decode().replace("+", "-").replace("=", "_").replace("/", "~")

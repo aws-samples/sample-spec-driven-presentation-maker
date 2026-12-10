@@ -7,8 +7,107 @@
   var toolResultHandlers = [];
   var lastToolResult = null;
   var toolInputHandlers = [];
+  var hostContextHandlers = [];
   var lastHeight = 0;
+  var lastWidth = 0;
   var bridge = { hostContext: {}, hostCapabilities: {}, toolInput: null };
+
+  // A host style variable: the spec's McpUiStyleVariableKey set, which are CSS custom
+  // property names. Values may be any CSS colour form — Kiro Crew sends
+  // --color-background-info as a color-mix() expression — so only the characters that could
+  // end the declaration are refused.
+  var VAR_NAME = /^--[A-Za-z0-9-]+$/;
+  var VAR_VALUE = /^[^;{}<>]{1,200}$/;
+  // The palette the view paints in: "default" is the host's, "dark" and "light" are the
+  // view's own. A view that offers the choice calls setTheme; it lasts as long as this mount,
+  // because a view frame has no origin and therefore no storage to remember it in.
+  var themeChoice = "default";
+  var hostVars = [];
+
+  // Paint in the host's palette. The views declare a fallback for every variable they read
+  // (:root{--bg:var(--color-background-primary,#fff)}), so without this the fallback is all
+  // they ever get and the view stays light inside a dark host.
+  function applyHostStyles() {
+    var root = document.documentElement;
+    if (themeChoice !== "default") {
+      // The host's colours belong to the host's theme; under a chosen one they would fight
+      // it, so the view falls back to its own palette for the scheme now in force.
+      hostVars.forEach(function (name) { root.style.removeProperty(name); });
+      hostVars = [];
+      root.style.colorScheme = themeChoice;
+      return;
+    }
+    var styles = bridge.hostContext.styles;
+    var variables = styles && styles.variables;
+    if (variables && typeof variables === "object") {
+      Object.keys(variables).forEach(function (key) {
+        var name = key.indexOf("--") === 0 ? key : "--" + key;
+        var value = variables[key];
+        if (VAR_NAME.test(name) && typeof value === "string" && VAR_VALUE.test(value)) {
+          root.style.setProperty(name, value);
+          if (hostVars.indexOf(name) < 0) hostVars.push(name);
+        }
+      });
+    }
+    var theme = bridge.hostContext.theme;
+    // A host that sends no theme leaves the scheme to the OS (the stylesheet's own default).
+    if (theme === "light" || theme === "dark") root.style.colorScheme = theme;
+    else root.style.removeProperty("color-scheme");
+    applySafeArea(root);
+  }
+
+  // The insets a host keeps clear of its own chrome (a phone's notch, a floating composer).
+  // The views add them to their outer padding, so nothing lands under it.
+  function applySafeArea(root) {
+    var insets = bridge.hostContext.safeAreaInsets || {};
+    ["top", "right", "bottom", "left"].forEach(function (side) {
+      var value = insets[side];
+      if (typeof value === "number" && isFinite(value) && value >= 0 && value <= 200) {
+        root.style.setProperty("--safe-" + side, value + "px");
+      } else {
+        root.style.removeProperty("--safe-" + side);
+      }
+    });
+  }
+
+  // The reader's choice of palette: "default" follows the host, "dark" and "light" ignore
+  // it. Anything else reads as "default". Returns the choice now in force.
+  bridge.setTheme = function (choice) {
+    themeChoice = choice === "dark" || choice === "light" ? choice : "default";
+    applyHostStyles();
+    return themeChoice;
+  };
+
+  bridge.theme = function () { return themeChoice; };
+
+  // The language the views write in: "default" takes the reader's, "en" and "ja" are chosen.
+  // Like the theme, it lasts as long as this mount, because a view frame has no origin and
+  // therefore no storage to remember it in.
+  var languageChoice = "default";
+
+  // Whose language "default" is: the host's if it sends one (the MCP Apps host context's
+  // locale), and otherwise the browser's, which is the reader's own setting.
+  function readerLanguage() {
+    var tags = [bridge.hostContext.locale, typeof navigator === "undefined" ? null : navigator.language];
+    for (var i = 0; i < tags.length; i++) {
+      if (typeof tags[i] === "string" && /^ja\b/i.test(tags[i])) return "ja";
+      if (typeof tags[i] === "string" && tags[i]) return "en";
+    }
+    return "en";
+  }
+
+  // The reader's choice of language. Anything but "ja" or "en" reads as "default". Returns
+  // the language now in force, which is what a view writes in.
+  bridge.setLanguage = function (choice) {
+    languageChoice = choice === "ja" || choice === "en" ? choice : "default";
+    return bridge.language();
+  };
+
+  bridge.language = function () {
+    return languageChoice === "default" ? readerLanguage() : languageChoice;
+  };
+
+  bridge.languageChoice = function () { return languageChoice; };
 
   function send(msg) {
     // The host's sandbox has an opaque origin, so no target origin can be named; replies are
@@ -49,6 +148,7 @@
     return bridge.request("ui/request-display-mode", { mode: mode }).then(function (r) {
       var now = (r && r.mode) || mode;
       bridge.hostContext.displayMode = now;
+      if (now !== "fullscreen") remeasure();
       return now;
     });
   };
@@ -64,12 +164,48 @@
     if (bridge.toolInput) fn(bridge.toolInput);
   };
 
-  bridge.reportSize = function () {
-    var el = document.documentElement;
-    if (el.scrollHeight === lastHeight) return;
-    lastHeight = el.scrollHeight;
-    bridge.notify("ui/notifications/size-changed", { width: el.scrollWidth, height: el.scrollHeight });
+  // Every change the host makes to the context, including the ones the view did not ask for: a
+  // host ends full screen by itself (Esc, its own control) and says so only here. A view that
+  // reads displayMode when it requests a mode would go on showing the mode it asked for, and
+  // style itself for a frame the host has already resized.
+  bridge.onHostContext = function (fn) {
+    hostContextHandlers.push(fn);
   };
+
+  // The CONTENT's size, not the document's. ``documentElement.scrollHeight`` is the larger of
+  // the content and the frame, so once the host has grown the frame for fullscreen it can
+  // never read smaller: the height ratchets up, the equal-to-last guard then skips the shrink,
+  // and the view stays as tall as the full screen after returning to inline. ``body`` has no
+  // height of its own in either view, so its box is the content.
+  bridge.reportSize = function () {
+    // In fullscreen the host owns the frame. A size from here would fight it, and it is also
+    // the size we must not remember for when we come back.
+    if (bridge.hostContext.displayMode === "fullscreen") return;
+    var box = document.body.getBoundingClientRect();
+    var width = Math.ceil(Math.max(box.width, document.body.scrollWidth));
+    var height = Math.ceil(Math.max(box.height, document.body.scrollHeight));
+    if (width === lastWidth && height === lastHeight) return;
+    lastWidth = width;
+    lastHeight = height;
+    bridge.notify("ui/notifications/size-changed", { width: width, height: height });
+  };
+
+  // Measure again having forgotten what fullscreen measured, so the size the host already has
+  // is reported to it again even when the content never changed: that report is the only thing
+  // that brings the frame back down.
+  // Measured now, and again once the layout has settled. The settled pass cannot be an
+  // animation frame alone: a frame the host keeps mounted but out of view is served no
+  // animation frames, and the view would stay as tall as the full screen until something else
+  // resized it. Both follow-ups return at once when nothing moved.
+  function remeasure() {
+    lastWidth = 0;
+    lastHeight = 0;
+    bridge.reportSize();
+    requestAnimationFrame(function () {
+      requestAnimationFrame(bridge.reportSize);
+    });
+    setTimeout(bridge.reportSize, 150);
+  }
 
   // Only the host (the parent frame) talks to this view.
   window.addEventListener("message", function (ev) {
@@ -95,7 +231,14 @@
       return;
     }
     if (m.method === "ui/notifications/host-context-changed") {
+      var wasFullscreen = bridge.hostContext.displayMode === "fullscreen";
       Object.assign(bridge.hostContext, m.params || {});
+      applyHostStyles();
+      // The view restyles itself for the mode first, so what is measured next is the layout
+      // it will keep.
+      hostContextHandlers.forEach(function (fn) { fn(bridge.hostContext); });
+      // A host may put the view back inline without the view asking.
+      if (wasFullscreen && bridge.hostContext.displayMode !== "fullscreen") remeasure();
       return;
     }
     if (m.id != null && m.method) send({ jsonrpc: "2.0", id: m.id, result: {} }); // ui/resource-teardown, ping
@@ -112,6 +255,7 @@
   }).then(function (r) {
     bridge.hostCapabilities = (r && r.hostCapabilities) || {};
     bridge.hostContext = (r && r.hostContext) || {};
+    applyHostStyles();
     bridge.notify("ui/notifications/initialized", {});
     return r;
   });
