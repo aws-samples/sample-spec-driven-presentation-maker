@@ -186,6 +186,16 @@ def test_a_view_is_served_with_what_every_view_shares(name: str) -> None:
     assert "__SDPM_" not in served
 
 
+def test_no_shared_file_names_a_placeholder() -> None:
+    """The shared files go in one after another, each into a document that already holds
+    the ones before it. A placeholder written inside one of them, in a comment that names
+    it, would be filled in as well: a stylesheet in the middle of the script."""
+    for _, shared in apps._SHARED:
+        text = (_VIEWS / shared).read_text(encoding="utf-8")
+        for placeholder, _ in apps._SHARED:
+            assert placeholder not in text, f"{shared} names {placeholder}"
+
+
 @pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])
 def test_a_view_does_not_draw_the_shared_things_its_own_way(name: str) -> None:
     """The gallery had a stylesheet of its own, and its header, buttons and drop-downs were

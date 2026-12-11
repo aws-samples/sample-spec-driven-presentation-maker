@@ -9,15 +9,16 @@
 }
 *{box-sizing:border-box}
 /* Painted with the host's PRIMARY background, the one its own page uses. A host that draws
-   the frame as a card (Kiro Crew's panel is ``bg-card``) would otherwise show that card
-   through, and the view reads as a raised box in the conversation — lighter than the chat
-   around it and lighter than the slide inside it. Where the host sends no palette this is
-   the view's own light/dark pair, so the frame is never left to the browser's default. */
+   the frame as a card would otherwise show that card through, and the view reads as a
+   raised box in the conversation — lighter than the chat around it and lighter than what
+   it holds. Where the host sends no palette this is the view's own light/dark pair, so the
+   frame is never left to the browser's default. */
 html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI",sans-serif)}
 /* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
 #app{padding:calc(12px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) calc(12px + var(--safe-bottom,0px)) calc(12px + var(--safe-left,0px))}
-/* The controls wrap as one block, so the row breaks after the tabs or not at all: a single
-   button on a second line lands under the tabs and reads as belonging to them. There is no
+/* The controls wrap as one block, so the row breaks after what the header opens with (the
+   deck viewer's tabs, the gallery's heading) or not at all: a single button on a second
+   line lands under that and reads as belonging to it. There is no
    width in the rule, because the width the controls need depends on how the platform draws a
    <select>; flex wraps them exactly when they do not fit, wherever that falls.
    The row is 34 px in every view, which is the height of the tallest thing a header holds:
@@ -27,10 +28,11 @@ header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px
 header .spacer{flex:1 1 auto;min-width:0}
 header > [role="tablist"],#controls{flex:none}
 #controls{display:flex;align-items:center;gap:6px}
-/* Under 480px the controls no longer fit beside the tabs' words and the row ran off the side
-   of the panel: 158px of it at 300px, with the theme and full-screen controls cut off. The tabs
-   keep their icons and drop their labels, and the theme's own icon goes, which holds one row
-   down to about 320px. Each tab carries an aria-label, so hiding the word keeps its name. */
+/* For a view whose header opens with tabs, which is the deck viewer. Under 480px the
+   controls no longer fit beside the tabs' words and the row ran off the side of the panel:
+   158px of it at 300px, with the last controls cut off. The tabs keep their icons and drop
+   their labels, which holds one row down to about 320px. Each tab carries an aria-label, so
+   hiding the word keeps its name. */
 @media (max-width:480px){
   header{gap:4px}
   #controls{gap:4px}
@@ -42,14 +44,14 @@ header > [role="tablist"],#controls{flex:none}
   header [role="tablist"] button{padding:5px 7px}
   .tab-label{display:none}
 }
-/* Language and colour theme are settings, not things to reach for while reading a deck: two
-   drop-downs sitting in the header competed with the tabs for attention and ran 47 px off
-   the side of a 300 px panel. They live behind one button now, and the row holds four icons
-   at any width. */
+/* Language and colour theme are settings, not things to reach for while reading: two
+   drop-downs sitting in the header competed with what the view is for, and in the deck
+   viewer ran 47 px off the side of a 300 px panel. They live behind one button in every
+   view, and the row holds icons at any width. */
 /* The panel hangs from the right edge of its button and opens leftwards, which keeps it
    inside the view wherever the button sits — except in a panel narrow enough that the
    toolbar wraps to a row of its own, where it ran off the left side, cut off mid-word.
-   settingsOpen measures what is outside and moves it in by that much. */
+   bridge.menu measures what is outside and moves it in by that much. */
 .menu{position:relative;flex:none}
 #settings-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:5;
   display:flex;flex-direction:column;gap:8px;padding:10px 11px;min-width:168px;
@@ -58,12 +60,13 @@ header > [role="tablist"],#controls{flex:none}
 #settings-panel label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted)}
 #settings-panel select{border:var(--border-width-regular,1px) solid var(--line);
   border-radius:var(--border-radius-sm,5px);padding:4px 6px;font-size:12.5px;color:var(--fg)}
-/* Folded away, the view is its header: the tabs, the deck's name and the controls, so the
-   reader can still tell which deck it is and open it where they want it. Everything under
-   the header goes, and the frame becomes as tall as what is left (bridge.foldable). */
-/* The status line stays: the header's open-file, open-folder and refresh
-   buttons still work while folded, and their answer — "Opened …", "Couldn't
-   open …", a load error — is what the reader gets back. Hiding it also stops
+/* Folded away, a view is its header: what it is and its controls (the deck viewer's tabs
+   and the deck's name, the gallery's heading and count), so the reader can still tell the
+   views in a conversation apart and open the one they want. Everything under the header
+   goes, and the frame becomes as tall as what is left (bridge.foldable). */
+/* The status line stays: a header's buttons still work while folded (the deck
+   viewer's open-file, open-folder and refresh), and their answer — "Opened …",
+   "Couldn't open …", a load error — is what the reader gets back. Hiding it also stops
    a screen reader announcing the live region, because display:none takes it
    out of the accessibility tree. With nothing to say it is hidden again, so
    a folded view with no message is still one row. */
