@@ -236,7 +236,7 @@ def rig(monkeypatch):
         def fake_execute(code, storage, region, deck_id=None, persist_writes=True):
             body = {**SLIDES["body"], "title": body_title}
             storage.objects[f"decks/{deck_id}/slides/body.json"] = json.dumps(body).encode()
-            return "ok", [], [], ["slides/body.json"]
+            return "ok", [], [], ["slides/body.json"], []
 
         def call():
             monkeypatch.setattr(remote_server.sandbox_mod, "execute_in_sandbox", fake_execute)

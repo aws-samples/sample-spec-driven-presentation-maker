@@ -41,6 +41,38 @@ TIMED_OUT = (
 _WORKSPACE_PREFIXES = KEPT_DECK_PATHS
 _IMMUTABLE_IMPORT_PREFIX = READ_ONLY_DECK_PATH
 
+# Sandbox-side listing of the files outside the kept places: relative path ->
+# [mtime_ns, size]. Hidden paths, __pycache__ and the helper module are the sandbox's own.
+_OTHER_FILES_PY = f"""\
+def _sdpm_other_files():
+    import os
+    found = {{}}
+    for root, dirs, files in os.walk('.'):
+        dirs[:] = [d for d in dirs if not d.startswith('.') and d != '__pycache__']
+        for f in files:
+            rel = os.path.relpath(os.path.join(root, f), '.')
+            if f.startswith('.') or rel == '_sdpm_helpers.py' or rel.startswith({_WORKSPACE_PREFIXES!r}):
+                continue
+            try:
+                st = os.stat(rel)
+            except OSError:
+                continue
+            found[rel] = [st.st_mtime_ns, st.st_size]
+    return found
+"""
+_NOT_SAVED_LISTED = 20
+
+
+def not_saved_notice(paths: list[str]) -> str:
+    """The run_python result line for files written outside the places a deck keeps."""
+    listed = ", ".join(paths[:_NOT_SAVED_LISTED])
+    if len(paths) > _NOT_SAVED_LISTED:
+        listed += f" and {len(paths) - _NOT_SAVED_LISTED} more"
+    return (
+        f"Not saved: {listed}. The deck keeps only {', '.join(KEPT_DECK_PATHS)}; "
+        f"write source data under attachments/ ({READ_ONLY_DECK_PATH} is read-only)."
+    )
+
 
 # Helpers injected into every sandbox session so agent code can be written once
 # and run unchanged on Local (AST-restricted subprocess) and Cloud (AgentCore
@@ -100,14 +132,14 @@ def execute_in_sandbox(
     region: str,
     deck_id: str | None = None,
     persist_writes: bool = True,
-) -> tuple[str, list[dict], list[dict], list[str]]:
+) -> tuple[str, list[dict], list[dict], list[str], list[str]]:
     """Execute Python code in Amazon Bedrock AgentCore Code Interpreter sandbox.
 
     When deck_id is provided, the entire deck workspace is loaded into the
     sandbox filesystem. The user code can read/write any file via normal
-    file I/O (open, json.load, etc.). Modified and new files are always
-    written back to S3 (diff against the session-start snapshot) — there is
-    no "unsaved" state.
+    file I/O (open, json.load, etc.). Modified and new files in the places a
+    deck keeps are always written back to S3 (diff against the session-start
+    snapshot); files the code writes anywhere else are returned as not saved.
 
     Args:
         code: Python code to execute.
@@ -118,7 +150,8 @@ def execute_in_sandbox(
             caller only has read access to the deck).
 
     Returns:
-        Tuple of (output, outline_warnings, lint_diagnostics, changed paths).
+        Tuple of (output, outline_warnings, lint_diagnostics, changed paths,
+        paths written outside the kept places and not saved).
     """
 
     client = boto3.client("bedrock-agentcore", region_name=region, config=SHORT_API)
@@ -137,8 +170,9 @@ def execute_in_sandbox(
         # Load deck workspace into sandbox (baseline snapshot for diff-based
         # write-back)
         baseline: dict[str, str] = {}
+        others_before: dict[str, list[int]] = {}
         if deck_id:
-            baseline = _upload_deck_workspace(client, session_id, storage, deck_id)
+            baseline, others_before = _upload_deck_workspace(client, session_id, storage, deck_id)
 
         # Inject shared sandbox helpers (read_json / write_json / ...) so user
         # code can use the same API on Local and Cloud.
@@ -149,24 +183,26 @@ def execute_in_sandbox(
         output = run_user_code(exec_client, session_id, _HELPERS_IMPORT + code)
         if output is None:
             # The session is still busy with the code: skip the write-back.
-            return TIMED_OUT, [], [], []
+            return TIMED_OUT, [], [], [], []
 
         # Always write modified workspace files back to S3 — writes persist
         # unconditionally (diff-based, changed/new files only).
         outline_warnings: list[dict] = []
         lint_diagnostics: list[dict] = []
         changed_paths: list[str] = []
+        not_saved: list[str] = []
         if deck_id and persist_writes:
-            outline_warnings, lint_diagnostics, changed_paths = _save_deck_workspace(
+            outline_warnings, lint_diagnostics, changed_paths, others_after = _save_deck_workspace(
                 client, session_id, storage, deck_id, baseline=baseline,
             )
+            not_saved = sorted(p for p, st in others_after.items() if others_before.get(p) != st)
             if changed_paths:
                 logger.info(
                     "Deck workspace saved for deck %s (%d changed files)",
                     deck_id, len(changed_paths),
                 )
 
-        return output, outline_warnings, lint_diagnostics, changed_paths
+        return output, outline_warnings, lint_diagnostics, changed_paths, not_saved
 
     finally:
         stop_session(client, session_id)
@@ -222,7 +258,7 @@ def _upload_deck_workspace(
     session_id: str,
     storage: Storage,
     deck_id: str,
-) -> dict[str, str]:
+) -> tuple[dict[str, str], dict[str, list[int]]]:
     """Download all deck files from S3 and write them into the sandbox.
 
     Args:
@@ -233,7 +269,8 @@ def _upload_deck_workspace(
 
     Returns:
         Mapping of relative path → uploaded text content (baseline snapshot
-        used for diff-based write-back).
+        used for diff-based write-back), and the files outside the kept places
+        before the user code runs (relative path → [mtime_ns, size]).
     """
     prefix = f"decks/{deck_id}/"
     keys = storage.list_files(prefix=prefix, bucket=storage.pptx_bucket)
@@ -256,17 +293,24 @@ def _upload_deck_workspace(
     # Ensure workspace directories exist even when empty, so agent code like
     # open("slides/title.json", "w") works on the first write without needing
     # an explicit os.makedirs step.
-    client.invoke_code_interpreter(
+    # The same call lists the files outside the kept places, so a run reports only
+    # the ones it wrote.
+    response = client.invoke_code_interpreter(
         codeInterpreterIdentifier="aws.codeinterpreter.v1",
         sessionId=session_id,
         name="executeCode",
         arguments={
             "language": "python",
-            "code": "import os\nfor d in ('slides', 'specs', 'includes', 'images', 'attachments'):\n    os.makedirs(d, exist_ok=True)\n",
+            "code": (
+                "import json, os\nfor d in ('slides', 'specs', 'includes', 'images', 'attachments'):\n"
+                "    os.makedirs(d, exist_ok=True)\n"
+                + _OTHER_FILES_PY
+                + "print(json.dumps(_sdpm_other_files()))\n"
+            ),
         },
     )
 
-    return {f["path"]: f["text"] for f in file_contents}
+    return {f["path"]: f["text"] for f in file_contents}, json.loads(_collect_stream(response))
 
 
 def _save_deck_workspace(
@@ -275,7 +319,7 @@ def _save_deck_workspace(
     storage: Storage,
     deck_id: str,
     baseline: dict[str, str] | None = None,
-) -> tuple[list[dict], list[dict], list[str]]:
+) -> tuple[list[dict], list[dict], list[str], dict[str, list[int]]]:
     """Read workspace files from sandbox via prefix scan and write back to S3.
 
     Scans the sandbox for files matching _WORKSPACE_PREFIXES instead of
@@ -295,7 +339,8 @@ def _save_deck_workspace(
         baseline: Relative path → content as uploaded at session start.
 
     Returns:
-        Tuple of (outline_warnings, lint_diagnostics, changed relative paths).
+        Tuple of (outline_warnings, lint_diagnostics, changed relative paths,
+        files outside the kept places: relative path → [mtime_ns, size]).
     """
     # Scan sandbox for all workspace files via executeCode
     prefixes_repr = repr(_WORKSPACE_PREFIXES)
@@ -312,7 +357,8 @@ def _save_deck_workspace(
         "                    _result[rel] = fh.read()\n"
         "            except Exception:\n"
         "                pass\n"
-        "print(json.dumps(_result))\n"
+        + _OTHER_FILES_PY
+        + "print(json.dumps({'kept': _result, 'other': _sdpm_other_files()}))\n"
     )
     response = client.invoke_code_interpreter(
         codeInterpreterIdentifier="aws.codeinterpreter.v1",
@@ -322,7 +368,8 @@ def _save_deck_workspace(
     )
     raw = _collect_stream(response)
 
-    file_map: dict[str, str] = json.loads(raw)
+    scanned = json.loads(raw)
+    file_map: dict[str, str] = scanned["kept"]
     file_map = {
         path: text for path, text in file_map.items()
         if not path.startswith(_IMMUTABLE_IMPORT_PREFIX)
@@ -376,7 +423,7 @@ def _save_deck_workspace(
             content_type=_content_type(rel_path),
         )
 
-    return outline_warnings, lint_diagnostics, sorted(file_map.keys())
+    return outline_warnings, lint_diagnostics, sorted(file_map.keys()), scanned["other"]
 
 
 def _inject_helpers(client: Any, session_id: str) -> None:

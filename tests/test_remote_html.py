@@ -184,7 +184,7 @@ def server(storage, cache_root, monkeypatch):
 def _sandbox(monkeypatch, changed: list[str]):
     monkeypatch.setattr(
         remote_server.sandbox_mod, "execute_in_sandbox",
-        lambda **kwargs: ("ok", [], [], list(changed)),
+        lambda **kwargs: ("ok", [], [], list(changed), []),
     )
 
 
