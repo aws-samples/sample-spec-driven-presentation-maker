@@ -62,6 +62,15 @@ def check_layout_imbalance_data(pptx_path, slide_defs=None):
             min_x, min_y = min(min_x, x), min(min_y, y)
             max_x, max_y = max(max_x, x + int(shape.width / emu)), max(max_y, y + int(shape.height / emu))
             has_elem = True
+        # An interactive block is on the slide and not among python-pptx's shapes; without
+        # it a slide with text on one side and a block on the other reads as lopsided.
+        from sdpm.engine.interactive.package import block_boxes
+
+        for left, top, width, height in block_boxes(slide):
+            x, y = int(left / emu), int(top / emu)
+            min_x, min_y = min(min_x, x), min(min_y, y)
+            max_x, max_y = max(max_x, x + int(width / emu)), max(max_y, y + int(height / emu))
+            has_elem = True
         if not has_elem:
             continue
         cy = (min_y + max_y) / 2

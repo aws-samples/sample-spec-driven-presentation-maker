@@ -166,13 +166,46 @@ def is_alternate_content(node) -> bool:
     return isinstance(node.tag, str) and node.tag == f"{{{MC_NS}}}AlternateContent"
 
 
+_BLOCK_REF = (f"{{{MC_NS}}}Choice/{{{P_NS}}}graphicFrame/{{{A_NS}}}graphic/{{{A_NS}}}graphicData/"
+              f"{{{WE_NS}}}webextensionref")
+
+
+def _frame_box(frame) -> tuple[int, int, int, int] | None:
+    """``(x, y, cx, cy)`` in EMU of a block's graphic frame, or None when it has no usable box."""
+    off = frame.find(f"{{{P_NS}}}xfrm/{{{A_NS}}}off")
+    ext = frame.find(f"{{{P_NS}}}xfrm/{{{A_NS}}}ext")
+    if off is None or ext is None:
+        return None
+    try:
+        return int(off.get("x", 0)), int(off.get("y", 0)), int(ext.get("cx", 0)), int(ext.get("cy", 0))
+    except ValueError:
+        return None
+
+
+def block_boxes(slide) -> list[tuple[int, int, int, int]]:
+    """The box of every block on *slide*, ``(x, y, cx, cy)`` in EMU, in drawing order.
+
+    For code that asks python-pptx what is on a slide: ``slide.shapes`` lists the shapes
+    python-pptx knows, and an ``mc:AlternateContent`` is not one of them, so a block is on
+    the slide and missing from that list. Nothing but the slide's own XML is read.
+    """
+    boxes = []
+    for node in slide.shapes._spTree:
+        if not is_alternate_content(node):
+            continue
+        ref = node.find(_BLOCK_REF)
+        box = _frame_box(ref.getparent().getparent().getparent()) if ref is not None else None
+        if box is not None:
+            boxes.append(box)
+    return boxes
+
+
 def read_block(node, slide_part) -> Block | None:
     """The block an ``mc:AlternateContent`` node of a slide holds, or None when it holds
     something else (a 3D model, an equation) or the block cannot be read."""
     if not is_alternate_content(node):
         return None
-    ref = node.find(f"{{{MC_NS}}}Choice/{{{P_NS}}}graphicFrame/{{{A_NS}}}graphic/{{{A_NS}}}graphicData/"
-                    f"{{{WE_NS}}}webextensionref")
+    ref = node.find(_BLOCK_REF)
     if ref is None:
         return None
     try:
@@ -192,14 +225,9 @@ def read_block(node, slide_part) -> Block | None:
         return None
 
     frame = ref.getparent().getparent().getparent()
-    off = frame.find(f"{{{P_NS}}}xfrm/{{{A_NS}}}off")
-    ext = frame.find(f"{{{P_NS}}}xfrm/{{{A_NS}}}ext")
-    if off is None or ext is None:
-        return None
-    try:
-        box = (int(off.get("x", 0)), int(off.get("y", 0)), int(ext.get("cx", 0)), int(ext.get("cy", 0)))
-    except ValueError:
-        return None  # a box that is not numbers: the caller keeps the picture, as it did before
+    box = _frame_box(frame)
+    if box is None:
+        return None  # no box, or one that is not numbers: the caller keeps the picture, as before
     props = frame.find(f"{{{P_NS}}}nvGraphicFramePr/{{{P_NS}}}cNvPr")
     shape_id = int(props.get("id")) if props is not None and (props.get("id") or "").isdigit() else None
     alt = (props.get("descr") or "").strip() or None if props is not None else None
@@ -215,4 +243,4 @@ def read_block(node, slide_part) -> Block | None:
     return Block(html, box, picture, picture_type, shape_id, alt)
 
 
-__all__ = ["BLOCK_NAME", "Block", "add_block", "is_alternate_content", "read_block"]
+__all__ = ["BLOCK_NAME", "Block", "add_block", "block_boxes", "is_alternate_content", "read_block"]

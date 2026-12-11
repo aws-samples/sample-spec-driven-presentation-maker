@@ -33,7 +33,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   policy of its own instead and to refuse a fetch, an image and a script from other hosts.
   The block's file has to be inside the deck folder, in a local build too. A file that is
   a complete HTML document is used as written, with a warning that the build did not check
-  it. The wrapper deals once with what PowerPoint's web view was measured to
+  it. Taking the picture is the one time the build runs a block, so what it did then is
+  reported: script errors, dialogs, frames, and a script that never returns, which is given
+  up on after 15 s and not tried again until the file changes. A shape with content that
+  shares a block's place is named, since one of the two hides the other, and the layout
+  check counts a block as part of its slide. The wrapper deals once with what PowerPoint's
+  web view was measured to
   do that a browser tab does not: it lays a block out smaller than it is and scales it up
   (the stage keeps its px size, `block.ratio` keeps a canvas sharp), it loads no font from a
   `data:` URL (an `@font-face` of a deck file is handed over as bytes instead), and it runs a

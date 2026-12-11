@@ -101,8 +101,10 @@ def deck(tmp_path):
     return build
 
 
-def _slide(*elements: dict) -> dict:
-    return {"layout": "Title Only", "placeholders": {"0": "A slide"}, "elements": list(elements)}
+def _slide(*elements: dict, title: str = "") -> dict:
+    """A slide of these elements. No title unless one is asked for: ``BLOCK`` fills the slide,
+    and a title under it is what ``TestWhatABlockCovers`` is about."""
+    return {"layout": "Title Only", "placeholders": {"0": title}, "elements": list(elements)}
 
 
 BLOCK = {"type": "interactive", "src": "includes/latency.html", "poster": "images/latency.png"}
@@ -354,6 +356,11 @@ class TestDocument:
         assert "SECRET" not in built.html
         assert any("outside the deck directory" in w for w in built.warnings)
 
+    def test_a_frame_in_the_file_is_said_without_running_it(self, tmp_path):
+        built = _built('<div><iframe srcdoc="<p>x</p>"></iframe></div>', tmp_path)
+        assert built.warnings == [document.frame_warning("page02(x) includes/x.html")]
+        assert "PowerPoint for the web replaced a block that added one" in built.warnings[0]
+
     def test_a_data_block_stays_where_it_is(self, tmp_path):
         text = '<div><script type="application/json" id="d">{"a": 1}</script><script>var d = 1;</script></div>'
         html = _built(text, tmp_path).html
@@ -538,6 +545,70 @@ class TestBuild:
         assert any(said in w and "taken from the block instead" in w for w in warnings)
 
 
+# ── what a block covers, and what the other checks make of it ────────────
+
+class TestWhatABlockCovers:
+    """python-pptx lists the shapes it knows, and a block is not one of them. So the block is
+    on the slide and missing from every check that asks python-pptx what the slide holds;
+    and nothing said that a title under a block that fills the slide is never seen."""
+
+    TEXT = {"type": "textbox", "x": 60, "y": 220, "width": 820, "height": 300, "text": "Native text beside it"}
+    HALF = {**BLOCK, "x": 960, "y": 220, "width": 880, "height": 660}
+
+    def _said(self, warnings: list[str]) -> list[str]:
+        return [w for w in warnings if "share the block's place" in w]
+
+    def test_a_title_under_a_block_that_fills_the_slide_is_named(self, deck):
+        _, warnings = deck(_slide(), _slide(BLOCK, title="A title nobody will see"))
+        [line] = self._said(warnings)
+        assert line.startswith('page02(s02) includes/latency.html: 1 shape(s) share the block\'s place '
+                               '("A title nobody will see")')
+        assert "move them off the block's box" in line
+
+    def test_a_shape_added_after_the_block_counts_too(self, deck):
+        _, warnings = deck(_slide(BLOCK, self.TEXT))
+        [line] = self._said(warnings)
+        assert '"Native text beside it"' in line
+
+    def test_text_beside_the_block_is_not_named(self, deck):
+        touching = {**self.TEXT, "x": 140, "width": 820}  # its right edge is the block's left edge
+        _, warnings = deck(_slide(self.TEXT, self.HALF, title="A title above both"), _slide(touching, self.HALF))
+        assert self._said(warnings) == []
+
+    def test_a_ground_under_the_block_is_not_named_and_a_picture_is(self, deck):
+        ground = {"type": "shape", "shape": "rectangle", "x": 900, "y": 180, "width": 1000, "height": 760}
+        picture = {"type": "image", "src": "images/latency.png", "x": 1000, "y": 300, "width": 320, "height": 180}
+        _, warnings = deck(_slide(ground, self.HALF), _slide(picture, self.HALF))
+        [line] = self._said(warnings)
+        assert line.startswith("page02(s02) ")
+
+    def test_many_are_counted_and_the_first_few_named(self, deck):
+        boxes = [{**self.TEXT, "x": 1000, "y": 240 + 90 * i, "width": 300, "height": 60, "text": f"Label {i}"}
+                 for i in range(6)]
+        _, warnings = deck(_slide(self.HALF, *boxes))
+        [line] = self._said(warnings)
+        assert '6 shape(s)' in line and '"Label 0", "Label 1", "Label 2", "Label 3" and 2 more' in line
+
+    def test_the_layout_check_counts_the_block(self, deck):
+        """Text on the left and a block on the right is a balanced slide. Read without the
+        block it is one textbox near the top, and the build called it top-heavy."""
+        from sdpm.engine.preview import check_layout_imbalance_data
+
+        with_block, alone = _slide(self.TEXT, self.HALF, title="Both"), _slide(self.TEXT, title="Text only")
+        deck(with_block, alone)
+        alerts = check_layout_imbalance_data(deck.out / "out.pptx", [with_block, alone])
+        assert [a["slide"] for a in alerts] == [2]
+        assert alerts[0]["bbox"].startswith("x=60..880 y=220..520")
+
+    def test_a_slide_that_holds_only_a_block_is_measured_by_it(self, deck):
+        from sdpm.engine.preview import check_layout_imbalance_data
+
+        low = {**BLOCK, "x": 60, "y": 700, "width": 600, "height": 300}
+        deck(_slide(low))
+        [alert] = check_layout_imbalance_data(deck.out / "out.pptx", [_slide(low)])
+        assert alert["direction"] == "bottom-heavy" and alert["bbox"].startswith("x=60..660 y=700..1000")
+
+
 # ── the picture, when a browser takes it ─────────────────────────────────
 
 class TestPoster:
@@ -592,6 +663,38 @@ class TestPoster:
             [line] = taken.warnings
             assert line.startswith("page02(a) includes/a.html: the block made 3 request(s) to the network")
         assert len(calls) == 2
+
+    def test_a_document_that_never_gets_there_is_not_waited_for_twice(self, monkeypatch):
+        """A deck is rebuilt on every edit to any of its slides, twice when a slide is
+        measured. A block whose script never returns cost every one of those builds the
+        whole wait (measured: 81 s for an edit to its slide, 41 s for an edit to another)."""
+        reason = "the document did not reach its first state within 15 s; a script that never returns can cause this"
+        calls = self._shoot(monkeypatch, {"status": "timeout", "png": None, "errors": [], "note": reason,
+                                          "stuck": True})
+        first = poster.take_poster("<p>x</p>", width=880, height=660, where="page02(a) includes/a.html")
+        again = poster.take_poster("<p>x</p>", width=880, height=660, where="page03(b) includes/a.html")
+        assert len(calls) == 1
+        assert not first.taken and not again.taken
+        assert f"({reason})" in first.warnings[0]
+        # said again, for the slide that is asking, and why nothing was tried
+        [line] = again.warnings
+        assert line.startswith("page03(b) includes/a.html: no picture of the block was taken")
+        assert reason in line and "not tried again until the file changes" in line
+        poster.take_poster("<p>fixed</p>", width=880, height=660, where="page02(a) includes/a.html")
+        assert len(calls) == 2
+
+    def test_what_the_block_did_while_its_picture_was_taken_is_said(self, monkeypatch):
+        error = {"slug": None, "rule": "js-error",
+                 "message": "JS error: ReferenceError: nope is not defined\n    at about:blank:51:1\n    at start"}
+        self._shoot(monkeypatch, {"status": "issues", "png": b"PNG", "errors": [error],
+                                  "dialogs": ["alert", "confirm", "alert"], "frames": 2})
+        taken = poster.take_poster("<p>x</p>", width=880, height=660, where="page02(a) includes/a.html")
+        said = taken.warnings
+        # the error's first line: the rest is a stack through the document the build made
+        assert said[0] == "page02(a) includes/a.html: JS error: ReferenceError: nope is not defined"
+        assert any("opened 3 dialog(s) (alert, confirm)" in w for w in said)
+        assert document.frame_warning("page02(a) includes/a.html") in said
+        assert taken.png == b"PNG" and len(said) == 3
 
     def test_no_picture_is_said_with_the_reason_and_nothing_is_kept(self, monkeypatch):
         calls = self._shoot(monkeypatch, {"status": "timeout", "png": None, "errors": [],

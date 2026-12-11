@@ -5,8 +5,14 @@
 It is the block's first state, taken in the browser the HTML deck check uses
 (``sdpm.engine.html.browser_check.shoot_document``: no network, the same guard). A picture
 is kept by the hash of the document and the box it was taken at, so a build takes one only
-for a block that changed. Where no browser can be had the block still goes into the deck,
+for a block that changed. Where no picture can be had the block still goes into the deck,
 over a plain picture in the slide's ground colour, and the build says so.
+
+Taking the picture is also the one time the build sees the block run, so what it did is
+reported with it: script errors, requests to the network, dialogs, frames. A document that
+never reaches a first state is given up on after ``FIRST_STATE_TIMEOUT`` and not tried again
+until it changes: a deck is rebuilt on every edit to any of its slides, and one such block
+would otherwise make each of those builds wait.
 """
 
 from __future__ import annotations
@@ -18,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from sdpm.engine.html.browser_check import shoot_document
+from sdpm.engine.interactive.document import frame_warning
 
 POSTER_LONG_EDGE = 1920
 _VERSION = "1"
@@ -56,20 +63,51 @@ def plain_picture(width: int, height: int, color: str | None) -> bytes:
     return out.getvalue()
 
 
+def _write(path: Path, data: bytes) -> None:
+    """Put *data* at *path* whole or not at all; a cache that cannot be written is not used."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f".{path.name}.{os.urandom(6).hex()}.tmp")
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def _no_picture(where: str, reason: str) -> str:
+    return (f"{where}: no picture of the block was taken ({reason}), so where the block cannot run "
+            "(PDF, print, iPhone, Android, this preview) it shows as an empty box. "
+            "Give the element a `poster`, or build where Chrome or Edge is installed.")
+
+
 def take_poster(html: str, *, width: int, height: int, where: str, background: str | None = None) -> Poster:
     """The poster of the document *html* at ``width`` x ``height`` px. Never raises.
 
     ``where`` names the block in warnings (``page03(latency) element[2]``).
+
+    Two things are kept by the hash of the document and its box: a picture that was taken
+    with nothing to report, and the reason no picture could be taken when the document
+    itself is that reason (a script that never returns, a document that leaves its page).
+    Without the second, every build of the deck, an edit to another slide included, would
+    wait out the same document again. Both are dropped by changing the block's file.
     """
-    path = cache_dir() / f"{_key(html, width, height)}.png"
+    key = _key(html, width, height)
+    path = cache_dir() / f"{key}.png"
+    stuck_path = cache_dir() / f"{key}.stuck"
     try:
         if path.is_file():
             return Poster(path.read_bytes(), taken=True)
+        if stuck_path.is_file():
+            reason = stuck_path.read_text(encoding="utf-8").strip()
+            return Poster(plain_picture(width, height, background), taken=False,
+                          warnings=[_no_picture(where, f"{reason}; not tried again until the file changes")])
     except OSError:
         pass
     shot = shoot_document(html, size=(width, height),
                           long_edge=min(POSTER_LONG_EDGE, 2 * max(width, height)))
-    warnings = [f"{where}: {error['message']}" for error in shot.get("errors", [])]
+    # The first line of an error is what went wrong; the rest is a stack through the
+    # document the build made, whose line numbers are not the file's.
+    warnings = [f"{where}: {(error['message'].splitlines() or [''])[0]}" for error in shot.get("errors", [])]
     reached = int(shot.get("blocked_requests") or 0)
     if reached:
         # A fragment's own policy refuses these before they are requests (they come back as
@@ -77,23 +115,24 @@ def take_poster(html: str, *, width: int, height: int, where: str, background: s
         warnings.append(
             f"{where}: the block made {reached} request(s) to the network while its picture was taken "
             "(refused here); a block runs offline, so put what it needs in the file")
+    dialogs = list(shot.get("dialogs") or [])
+    if dialogs:
+        warnings.append(
+            f"{where}: the block opened {len(dialogs)} dialog(s) ({', '.join(sorted(set(dialogs)))}) while "
+            "its picture was taken (dismissed here); a dialog stops the block until it is answered, so "
+            "show the message in the block")
+    if int(shot.get("frames") or 0):
+        warnings.append(frame_warning(where))
     png = shot.get("png")
     if png is None:
         reason = ("no Chrome or Edge is available here" if shot["status"] == "skipped"
                   else shot.get("note") or shot["status"])
-        warnings.append(
-            f"{where}: no picture of the block was taken ({reason}), so where the block cannot run "
-            "(PDF, print, iPhone, Android, this preview) it shows as an empty box. "
-            "Give the element a `poster`, or build where Chrome or Edge is installed.")
+        if shot.get("stuck"):
+            _write(stuck_path, reason.encode("utf-8"))
+        warnings.append(_no_picture(where, reason))
         return Poster(plain_picture(width, height, background), taken=False, warnings=warnings)
-    if shot["status"] == "ok" and not reached:  # otherwise taken again, so it is said again
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_name(f".{path.name}.{os.urandom(6).hex()}.tmp")
-            tmp.write_bytes(png)
-            os.replace(tmp, path)
-        except OSError:
-            pass
+    if not warnings and shot["status"] == "ok":  # otherwise taken again, so it is said again
+        _write(path, png)
     return Poster(png, taken=True, warnings=warnings)
 
 

@@ -108,10 +108,48 @@ class InteractiveMixin:
         if png is None:
             taken = take_poster(built.html, width=width, height=height, where=where,
                                 background=self.theme_colors.get("background"))
-            self.build_warnings.extend(taken.warnings)
+            self.build_warnings.extend(w for w in taken.warnings if w not in self.build_warnings)
             png = taken.png
 
         box = (self._px_to_emu(x), self._px_to_emu(y), self._px_to_emu(width), self._px_to_emu(height))
         alt = elem.get("alt")
         add_block(self.prs, slide, built.html, png, box=box, alt=alt if isinstance(alt, str) else None,
                   avoid_ids=reserved)
+        if not hasattr(self, "_blocks"):
+            self._blocks = []
+        self._blocks.append((slide, where, box))  # for check_blocks, once every slide is whole
+
+    def check_blocks(self) -> None:
+        """Say which shapes of a slide lie over or under one of its blocks (once per build).
+
+        Called when every slide is whole, because a shape added after the block counts too.
+        A block is one object PowerPoint draws by itself: later shapes in the slide's order
+        are drawn over it where PowerPoint keeps that order, and Microsoft describes the
+        block as drawn above everything else on its slide on Mac and iPad. Either way one of
+        the two hides the other, and nothing else reports it: the text is still measured,
+        and the preview shows the block's picture where the text should be.
+
+        Only shapes that carry something are named: text, a picture, a table, a chart or a
+        group. A plain shape with no text under a block is a ground, and is left alone.
+        """
+        blocks, self._blocks = getattr(self, "_blocks", []), []
+        for slide, where, (bx, by, bw, bh) in blocks:
+            hidden = []
+            for shape in slide.shapes:
+                if None in (shape.left, shape.top, shape.width, shape.height) or not shape.width or not shape.height:
+                    continue
+                text = shape.text_frame.text.strip() if shape.has_text_frame else ""
+                if not text and not shape._element.tag.endswith(("}pic", "}graphicFrame", "}grpSp")):
+                    continue
+                w = min(shape.left + shape.width, bx + bw) - max(shape.left, bx)
+                h = min(shape.top + shape.height, by + bh) - max(shape.top, by)
+                # More than a sliver: a twentieth of the shape, so boxes that only touch pass.
+                if w > 0 and h > 0 and w * h * 20 >= shape.width * shape.height:
+                    label = " ".join(text.split())
+                    hidden.append(f'"{label[:24]}{"…" if len(label) > 24 else ""}"' if label else shape.name)
+            if hidden:
+                names = ", ".join(hidden[:4]) + (f" and {len(hidden) - 4} more" if len(hidden) > 4 else "")
+                self.build_warnings.append(
+                    f"{where}: {len(hidden)} shape(s) share the block's place ({names}); a block and what "
+                    "overlaps it hide one another (on Mac and iPad the block is drawn above everything on "
+                    "its slide), so move them off the block's box or give the block a smaller one")

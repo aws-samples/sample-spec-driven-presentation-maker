@@ -131,6 +131,14 @@ PowerPoint for the web (2026-12-10); the last three are Microsoft's own descript
 
 Warnings name the slide and the file: `page03(latency) includes/latency.html: …`. A file
 that is missing, is outside the deck folder or is not one root element leaves the block out
-(`MISSING from the slide`). A script error while the picture is taken, a load from outside
-among them, is reported as `JS error: …`; the block still goes in. Without Chrome or Edge
-and without a `poster` the block goes in over an empty picture, and the warning says so.
+(`MISSING from the slide`). A shape with content that shares the block's place is named: a
+block and what overlaps it hide one another, so a title does not go on a slide the block
+fills.
+
+Taking the picture is the one time the build runs the block, so what it did then comes back
+as well, and the block still goes in: `JS error: …` (a load from outside among them), a
+dialog it opened, a frame it holds. A script that never returns is given up on after 15 s
+and not tried again until the file changes. Without Chrome or Edge and without a `poster`
+the block goes in over an empty picture, and the warning says so. `measure_slides` and the
+preview go through LibreOffice, which shows the picture in the block's place: they tell you
+where the block sits and what its first state looks like, and nothing about what is in it.

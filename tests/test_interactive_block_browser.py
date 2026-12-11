@@ -28,7 +28,7 @@ from urllib.parse import urlsplit
 import pytest
 from PIL import Image
 
-from sdpm.engine.html import browser
+from sdpm.engine.html import browser, browser_check
 from sdpm.engine.html.browser import find_browser
 from sdpm.engine.html.browser_check import shoot_document
 from sdpm.engine.html.cdp import CdpConnection
@@ -328,6 +328,47 @@ class TestPicture:
         taken = take_poster(html, width=640, height=360, where="page02(a) includes/a.html")
         assert any("request(s) to the network while its picture was taken" in w for w in taken.warnings)
         assert Image.open(io.BytesIO(taken.png)).convert("RGB").getpixel((600, 300)) == (0, 255, 0)
+
+    def test_a_script_that_never_returns_is_given_up_on_and_not_tried_again(self, tmp_path, monkeypatch):
+        """Such a script is already running while the document is being set, so the wait is
+        cut when the browser is up, not when the document is in. And the same document is
+        not waited for twice: every build of the deck would pay it."""
+        monkeypatch.setattr(browser_check, "FIRST_STATE_TIMEOUT", 3.0)
+        html = _document("<div><script>while (true) {}</script></div>", tmp_path)
+        started = time.monotonic()
+        shot = shoot_document(html, size=(640, 360))
+        assert shot["status"] == "timeout" and shot["stuck"] and shot["png"] is None
+        assert time.monotonic() - started < 15
+        first = take_poster(html, width=640, height=360, where="page02(a) includes/a.html")
+        started = time.monotonic()
+        again = take_poster(html, width=640, height=360, where="page02(a) includes/a.html")
+        assert time.monotonic() - started < 1
+        assert not first.taken and not again.taken
+        assert "not tried again until the file changes" in again.warnings[0]
+
+    def test_a_block_that_reloads_itself_gets_no_picture_of_an_empty_page(self, tmp_path):
+        """Here a reload leaves an empty page, and an empty page is ready at once: the
+        picture was a white rectangle, taken without a word and kept."""
+        text = "<div style='background:#00AA00'><script>if (!window.name) { window.name = 'x'; location.reload(); }</script></div>"
+        shot = shoot_document(_document(text, tmp_path), size=(640, 360))
+        assert shot["status"] == "navigated" and shot["stuck"] and shot["png"] is None
+
+    def test_a_dialog_is_answered_and_named(self, tmp_path):
+        """An alert nobody answers stops the page until the deadline."""
+        text = "<div style='background:#00AA00'><script>alert('hello'); window.after = true;</script></div>"
+        started = time.monotonic()
+        shot = shoot_document(_document(text, tmp_path), size=(640, 360))
+        assert shot["status"] == "ok" and shot["dialogs"] == ["alert"]
+        assert Image.open(io.BytesIO(shot["png"])).convert("RGB").getpixel((600, 300)) == (0, 170, 0)
+        assert time.monotonic() - started < 10
+
+    def test_a_frame_the_block_adds_is_counted(self, tmp_path):
+        text = ("<div><script>var f = document.createElement('iframe'); f.srcdoc = '<p>x</p>';"
+                "stage.appendChild(f);</script></div>")
+        html = _document(text, tmp_path)
+        assert shoot_document(html, size=(640, 360))["frames"] == 1
+        taken = take_poster(html, width=640, height=360, where="page02(a) includes/a.html")
+        assert any("holds a frame" in w for w in taken.warnings)
 
     def test_a_build_takes_the_picture_once(self, tmp_path):
         html = _document(PLATE, tmp_path)

@@ -231,6 +231,12 @@ def _root_css(theme: Mapping[str, str], fonts: Mapping[str, str] | None, style_r
     return f"{style_root}:root{{{';'.join(decls)}}}"
 
 
+def frame_warning(where: str) -> str:
+    """What the build says of a block that holds a frame, in its file or once it has run."""
+    return (f"{where}: the block holds a frame (<iframe>); PowerPoint for the web replaced a block that "
+            "added one with an error text, so draw the content in the block itself")
+
+
 def has_policy(text: str) -> bool:
     """True when a complete document carries a ``Content-Security-Policy`` meta of its own."""
     try:
@@ -323,6 +329,8 @@ def build_document(text: str, *, deck_dir: Path, where: str, width: int, height:
             warnings.append(f"{where}: data-libs names {name!r}, which is not bundled "
                             f"(bundled: {', '.join(sorted(LIBRARIES))})")
     libs = [name for name in libs if name in LIBRARIES]
+    if any(True for _ in stage.iter("iframe", "frame")):
+        warnings.append(frame_warning(where))
 
     inline: dict[str, str] = {}
     _process_media(stage, 0, resolver, where, inline)

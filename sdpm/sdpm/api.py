@@ -957,6 +957,7 @@ def _build(config: BuildConfig, output_path: Path) -> tuple[Path, list, list[str
         builder.add_slide(s)
     builder.save(output_path, title=config.title, language=config.language)
     # What an element could not do as written goes out with the build's other warnings.
+    builder.check_blocks()
     config.warnings.extend(w for w in builder.build_warnings if w not in config.warnings)
     return output_path, builder.invalid_layouts, named_fonts(builder.prs)
 
