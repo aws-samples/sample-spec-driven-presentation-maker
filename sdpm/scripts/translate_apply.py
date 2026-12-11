@@ -262,8 +262,16 @@ def main() -> int:
         help="Print the diff without modifying any files",
     )
     args = parser.parse_args()
+    return apply_deck(Path(args.deck_dir), dry_run=args.dry_run)
 
-    deck = Path(args.deck_dir).resolve()
+
+def apply_deck(deck: Path, dry_run: bool = False) -> int:
+    """Apply ``deck/translate/translation_map.json`` to the deck's slides and title.
+
+    Reads and writes inside ``deck`` only: run_python's ``translate_apply()`` helper
+    calls it on the deck it runs in. Returns the exit status (0 on success).
+    """
+    deck = deck.resolve()
     if not deck.is_dir():
         print(f"Error: deck directory not found: {deck}", file=sys.stderr)
         return 1
@@ -300,7 +308,7 @@ def main() -> int:
         after_title = _translate_string(before_title, dictionary, title_counter)
         if after_title != before_title:
             total_changes += 1
-            if args.dry_run:
+            if dry_run:
                 print("deck.json: 1 change(s)")
                 print(f"  - title {before_title!r} → {after_title!r}")
             else:
@@ -322,7 +330,7 @@ def main() -> int:
         after = json.loads(data_text)
         _apply(after, dictionary, counter)
 
-        if args.dry_run:
+        if dry_run:
             diffs = _diff_summary(data, after)
             if diffs:
                 print(f"{slide_file.name}: {len(diffs)} change(s)")
@@ -342,7 +350,7 @@ def main() -> int:
             if counter.get("replaced"):
                 total_changes += counter["replaced"]
 
-    if args.dry_run:
+    if dry_run:
         print(f"\n[dry-run] {total_changes} replacement(s) — no files modified.")
     else:
         print(f"Applied {total_changes} replacement(s) in-place.")
