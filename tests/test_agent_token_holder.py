@@ -121,13 +121,21 @@ def _server(calls: list, entered: threading.Event | None = None) -> MCPServer:
     return server
 
 
-def _reconnecting(server: MCPServer):
+def _reconnecting(server: MCPServer, transport=None):
+    """A connected client held by the session handle, as session_handle.pm_client makes it."""
     from test_agent_tool_exposure import _in_memory_transport
 
     mcp_clients = load("mcp_clients")
-    client = mcp_clients.ReconnectingMCPClient(lambda: _in_memory_transport(server))
+    client = mcp_clients.ReconnectingMCPClient(transport or (lambda: _in_memory_transport(server)))
     asyncio.run(client.load_tools())
+    client.add_consumer("session-handle")
     return client
+
+
+def _end_session(client) -> None:
+    """The MCP session ends (401, dropped connection); MCPClient forgets its consumers."""
+    client.stop(None, None, None)
+    assert not client.alive()
 
 
 def test_an_ended_session_is_restarted_and_the_call_sent_once():
@@ -198,4 +206,111 @@ def test_a_restart_from_inside_a_running_loop_works():
         assert asyncio.run(inside_loop())["status"] == "success"
         assert calls == ["x"]
     finally:
+        client.stop(None, None, None)
+
+
+def test_a_failed_reconnect_keeps_the_consumers(monkeypatch):
+    """SDPM-110: the handle's hold survives a restart whose reconnect fails."""
+    mcp_clients = load("mcp_clients")
+    client = _reconnecting(_server([]))
+    try:
+        _end_session(client)
+        client.add_consumer("session-handle")  # the handle's hold, as before the session ended
+
+        def unreachable(make):
+            raise ConnectionError("runtime unreachable")
+
+        monkeypatch.setattr(mcp_clients, "_run_blocking", unreachable)
+        with pytest.raises(ConnectionError):
+            client.restart()
+
+        assert "session-handle" in client._consumers
+    finally:
+        client.stop(None, None, None)
+
+
+def test_a_consumer_removed_during_a_restart_stays_removed(monkeypatch):
+    """SDPM-045: the handle is closed while a call reconnects; the client then stops."""
+    mcp_clients = load("mcp_clients")
+    client = _reconnecting(_server([]))
+    reconnecting, release = threading.Event(), threading.Event()
+    real = mcp_clients._run_blocking
+
+    def gated(make):
+        reconnecting.set()
+        assert release.wait(5)
+        return real(make)
+
+    monkeypatch.setattr(mcp_clients, "_run_blocking", gated)
+    worker = threading.Thread(target=client.restart)
+    try:
+        _end_session(client)
+        client.add_consumer("session-handle")
+        worker.start()
+        assert reconnecting.wait(5)
+
+        client.remove_consumer("session-handle")  # SessionHandle.close() during the reconnect
+        release.set()
+        worker.join(10)
+
+        assert not client._consumers
+        assert not client.alive(), "a client nobody holds is stopped"
+    finally:
+        release.set()
+        client.stop(None, None, None)
+
+
+def _gated_transport(server: MCPServer, gate: threading.Event, entered: threading.Event):
+    from contextlib import asynccontextmanager
+
+    from test_agent_tool_exposure import _in_memory_transport
+
+    @asynccontextmanager
+    async def transport():
+        entered.set()
+        await anyio.to_thread.run_sync(lambda: gate.wait(5))
+        async with _in_memory_transport(server) as streams:
+            yield streams
+
+    return transport()
+
+
+def test_a_call_during_another_calls_restart_waits_for_it():
+    """SDPM-055: while a restart connects, the session looks active; a call then is sent after it."""
+    from test_agent_tool_exposure import _in_memory_transport
+
+    calls: list = []
+    server = _server(calls)
+    gate, entered = threading.Event(), threading.Event()
+    connects: list = []
+
+    def transport():
+        connects.append(1)
+        return _in_memory_transport(server) if len(connects) == 1 else _gated_transport(server, gate, entered)
+
+    client = _reconnecting(server, transport)
+    results: dict = {}
+
+    def call(name):
+        results[name] = client.call_tool_sync(tool_use_id=name, name="echo", arguments={"text": name})
+
+    first = threading.Thread(target=call, args=("a",))
+    second = threading.Thread(target=call, args=("c",))
+    try:
+        _end_session(client)
+        client.add_consumer("session-handle")
+        first.start()
+        assert entered.wait(5)  # a's restart is connecting
+
+        second.start()
+        second.join(0.5)
+        gate.set()
+        first.join(10)
+        second.join(10)
+
+        assert results["a"]["status"] == "success"
+        assert results["c"]["status"] == "success", results["c"]
+        assert sorted(calls) == ["a", "c"]
+    finally:
+        gate.set()
         client.stop(None, None, None)

@@ -306,6 +306,18 @@ rebuild.
 
 ### Fixed
 
+- **The agent's MCP clients start and stop when they should around a reconnect or a close.**
+  Five races in the AWS stack's agent (redeploy SdpmAgent):
+  - A Presentation Maker client whose reconnect fails keeps its holders, and one whose
+    holders all left during the reconnect stops instead of running on with none.
+  - A tool call made while another call reconnects the client waits for it and is sent,
+    instead of failing with "the client session was not initialized".
+  - One failed liveness check (a server error) no longer stops the AWS Knowledge or AWS
+    Pricing client that the session's Agent and its composers still use; it is tried once
+    more first.
+  - SIGTERM's close stops an AWS Pricing or AWS Knowledge client that was still connecting.
+  - A session closed (evicted, SIGTERM) while it prepares or starts a turn stops the client
+    and Agent built after the close, and that turn fails.
 - **Choosing a slide in the deck viewer no longer takes the chat to full screen.** The first
   click on a slide in the list asked the host for full screen, and a flag then suppressed it
   for the rest of the session once the reader had left full screen by hand — so the same
