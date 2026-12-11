@@ -7,7 +7,7 @@ Client messages (JSON, field ``type``):
   steer {id, text}                                          routed the same way; becoming a
                                                             turn, it keeps the latest turn's
                                                             mode and models
-  cancel {id}  ·  resume {from_seq}  ·  prepare {mode?, chatModelId?, createModelId?}  ·  ping
+  cancel {id}  ·  resume {from_seq, ring?}  ·  prepare {mode?, chatModelId?, createModelId?}  ·  ping
 
 Server frames: control messages ``{"ctl": ...}`` (accepted, cancelAck, resumeAck,
 prepareAck, ready, pong, keepalive, error) and the session's events ``{"seq", "ev"}``,
@@ -163,10 +163,10 @@ class Connection:
             return registry.get_or_create(self.session_id, self.sub)
         return registry.get(self.session_id, self.sub)
 
-    def _subscribe(self, session, from_seq: int | None) -> None:
+    def _subscribe(self, session, from_seq: int | None, ring: str | None = None) -> None:
         if self.subscribed is not None:
             self.subscribed.unsubscribe(self.key)
-        session.subscribe(self.key, self.loop, self.queue, from_seq)
+        session.subscribe(self.key, self.loop, self.queue, from_seq, ring)
         self.subscribed = session
 
     def _unsubscribe(self) -> None:
@@ -231,6 +231,11 @@ class Connection:
             if not isinstance(from_seq, int) or isinstance(from_seq, bool) or from_seq < 0:
                 self.send(_error(BAD_INPUT, "Invalid field: from_seq"))
                 return
+            # The ring from_seq counts in (an ack's ``ring``): another one numbers from 1 again.
+            ring = message.get("ring")
+            if ring is not None and not isinstance(ring, str):
+                self.send(_error(BAD_INPUT, "Invalid field: ring"))
+                return
             session = self._session(create=False)
             if session is None:
                 # Not in this process (reclaimed, or after StopRuntimeSession): the
@@ -238,7 +243,7 @@ class Connection:
                 self.send({"ctl": "resumeAck", "working": False, "head": 0, "period_start": 1,
                            "replay_from": 1, "complete": True})
                 return
-            self._subscribe(session, from_seq)
+            self._subscribe(session, from_seq, ring)
         elif kind == "prepare":
             mode = message.get("mode") or "spec"
             if mode not in MODES:
@@ -267,7 +272,8 @@ class Connection:
             text, "ws", self.token, mode, message.get("chatModelId"), message.get("createModelId"),
             item_id=_item_id(message.get("id")), inherit=steer,
         )
-        self.send({"ctl": "accepted", "id": item_id, "as": routed, "head": session.ring.head})
+        self.send({"ctl": "accepted", "id": item_id, "as": routed, "head": session.ring.head,
+                   "ring": session.ring.id})
 
     async def _ready(self, future) -> None:
         try:

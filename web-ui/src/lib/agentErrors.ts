@@ -20,6 +20,9 @@ export type AgentErrorCode =
   | "session_reload_required"
   | "content_filtered"
 
+/** The page's own code (not the agent's): a reconnect's resumeAck said `complete: false`. */
+export const REPLAY_INCOMPLETE = "replay_incomplete"
+
 const MESSAGES: Record<AgentErrorCode, string> = {
   conversation_too_long: "This conversation is too long for the model to process. Please start a new chat to continue.",
   throttled: "The model's usage quota or rate limit was reached. Wait a minute and try again, or choose another model in Settings.",
