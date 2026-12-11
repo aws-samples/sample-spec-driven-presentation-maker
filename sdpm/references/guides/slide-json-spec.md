@@ -109,7 +109,7 @@ Specify `"0": ""` in placeholders to delete the title placeholder.
 ## Placeholders
 
 All placeholder content is specified via the `placeholders` dict, keyed by placeholder index (as string).
-Call `analyze_template(template, layout="<name>")` to see available indices and their descriptions for each layout.
+Each layout in `analyze_template(template)` lists its placeholders: the index, position, size and description of each.
 
 ```json
 "placeholders": {

@@ -51,6 +51,24 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   from its `_chartXml`. New `chart-scatter` guide, and scatter in `chart-choice`. Local mode
   and the AWS stack (SdpmRuntime and SdpmData).
 
+### Changed
+
+- **Breaking: `analyze_template` returns every listed layout's placeholders and takes no
+  `layout` argument.** Each entry in `layouts` (the layouts the template's own slides use)
+  now carries `placeholders`: `idx`, `x`, `y`, `width`, `height` in px, plus `fontSize` (pt)
+  and `description` where the layout sets them. That is what `layout=<name>` used to return
+  one layout at a time under `layout_detail.placeholders`; `layout_detail` and
+  `layout_detail_error` are gone. `start_composing`'s `template_analysis` is the same
+  analysis, so a slide-JSON composer has the positions from its first call. Before this, a
+  composer that called `analyze_template` without `layout` found no positions and went
+  looking for the .pptx itself, and the cloud's `analyze_template`, which never took
+  `layout`, had no way to return them at all. The cloud server returns the same shape and
+  re-analyzes a template whose cached analysis predates it. The CLI's
+  `pptx_builder.py analyze_template` prints each layout's placeholders and drops `--layout`.
+  Migration: read `layouts[i].placeholders` instead of calling with `layout=` and reading
+  `layout_detail.placeholders`. The `grid`, `slide-json-spec` and `style-from-pptx` guides
+  say so. Local mode (`sdpm update`) and the AWS stack (SdpmRuntime and SdpmData).
+
 ### Fixed
 
 - **Translating a deck no longer needs a shell** (local installs). The translate role ran
