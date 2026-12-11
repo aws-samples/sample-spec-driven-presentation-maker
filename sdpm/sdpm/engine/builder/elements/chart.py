@@ -97,7 +97,7 @@ class ChartMixin:
         from lxml import etree
         from pptx.oxml.ns import qn
         from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION, XL_MARKER_STYLE, XL_TICK_MARK
-        from pptx.chart.data import CategoryChartData
+        from pptx.chart.data import CategoryChartData, XyChartData
     
         chart_type = elem.get("chartType", "bar")
         categories = elem.get("categories", [])
@@ -148,20 +148,30 @@ class ChartMixin:
             ("radar", False, False): XL_CHART_TYPE.RADAR_MARKERS if markers else XL_CHART_TYPE.RADAR,
             ("area", False, False): XL_CHART_TYPE.AREA,
             ("area", True, False): XL_CHART_TYPE.AREA_STACKED,
+            ("scatter", False, False): XL_CHART_TYPE.XY_SCATTER,
         }
         xl_type = type_map.get((chart_type, stacked, horizontal))
         if xl_type is None:
             xl_type = type_map.get((chart_type, False, False), XL_CHART_TYPE.COLUMN_CLUSTERED)
     
         # Build chart data
-        chart_data = CategoryChartData()
-        # Generate dummy categories if missing (e.g. donut charts)
-        if not categories and series_defs:
-            max_vals = max(len(s.get("values", [])) for s in series_defs)
-            categories = [f"Cat{i+1}" for i in range(max_vals)]
-        chart_data.categories = categories
-        for s in series_defs:
-            chart_data.add_series(s.get("name", ""), s.get("values", []))
+        if chart_type == "scatter":
+            # A scatter series is [x, y] points; it has no categories
+            chart_data = XyChartData()
+            for s in series_defs:
+                xy_series = chart_data.add_series(s.get("name", ""))
+                for pt in s.get("points", []):
+                    if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+                        xy_series.add_data_point(pt[0], pt[1])
+        else:
+            chart_data = CategoryChartData()
+            # Generate dummy categories if missing (e.g. donut charts)
+            if not categories and series_defs:
+                max_vals = max(len(s.get("values", [])) for s in series_defs)
+                categories = [f"Cat{i+1}" for i in range(max_vals)]
+            chart_data.categories = categories
+            for s in series_defs:
+                chart_data.add_series(s.get("name", ""), s.get("values", []))
     
         # Add chart to slide
         x = self._px_to_emu(elem.get("x", 192))
@@ -259,7 +269,7 @@ class ChartMixin:
                 pa_sp_pr.remove(child)
             etree.SubElement(pa_sp_pr, qn('a:noFill'))
     
-        # --- Axis & gridline styling (bar/line/area/radar: every chart with axes) ---
+        # --- Axis & gridline styling (bar/line/area/radar/scatter: every chart with axes) ---
         if chart_type not in ("pie", "donut"):
             val_axis_def = elem.get("valueAxis", {})
             cat_axis_def = elem.get("categoryAxis", {})
@@ -279,8 +289,9 @@ class ChartMixin:
             if val_axis_def.get("majorUnit") is not None:
                 chart.value_axis.major_unit = val_axis_def["majorUnit"]
             
-            # Gridlines
-            val_axis_el = chart._chartSpace.find(f'.//{qn("c:valAx")}')
+            # Gridlines. A scatter chart's X axis is a c:valAx too, so the
+            # Y axis is taken from python-pptx rather than the first c:valAx.
+            val_axis_el = chart.value_axis._element
             if val_axis_def.get("gridlines") is False:
                 # Remove gridlines
                 if val_axis_el is not None:
@@ -303,10 +314,7 @@ class ChartMixin:
     
             # Axis lines: subtle solid (kept from the extracted XML for a round trip)
             if theme_axis_style:
-                for ax_tag in ['c:valAx', 'c:catAx']:
-                    ax_el = chart._chartSpace.find(f'.//{qn(ax_tag)}')
-                    if ax_el is None:
-                        continue
+                for ax_el in (val_axis_el, chart.category_axis._element):
                     ax_sp_pr = _insert_in_order(ax_el, 'c:spPr', _AXIS_AFTER_SPPR)
                     for old_ln in ax_sp_pr.findall(qn('a:ln')):
                         ax_sp_pr.remove(old_ln)
@@ -317,13 +325,11 @@ class ChartMixin:
                     srgb.set('val', axis_line_color)
             # Explicit "no value-axis line" always wins (independent of theming)
             if val_axis_def.get("line") == "none":
-                ax_el = chart._chartSpace.find(f'.//{qn("c:valAx")}')
-                if ax_el is not None:
-                    ax_sp_pr = _insert_in_order(ax_el, 'c:spPr', _AXIS_AFTER_SPPR)
-                    for old_ln in ax_sp_pr.findall(qn('a:ln')):
-                        ax_sp_pr.remove(old_ln)
-                    ln = etree.SubElement(ax_sp_pr, qn('a:ln'))
-                    etree.SubElement(ln, qn('a:noFill'))
+                ax_sp_pr = _insert_in_order(val_axis_el, 'c:spPr', _AXIS_AFTER_SPPR)
+                for old_ln in ax_sp_pr.findall(qn('a:ln')):
+                    ax_sp_pr.remove(old_ln)
+                ln = etree.SubElement(ax_sp_pr, qn('a:ln'))
+                etree.SubElement(ln, qn('a:noFill'))
 
             # Tick labels: brand font, muted color (kept from extracted XML for a round trip)
             if theme_axis_style:
@@ -410,6 +416,14 @@ class ChartMixin:
                     c = c.lstrip("#") if c else default_series_colors[j % len(default_series_colors)]
                     point.format.fill.solid()
                     point.format.fill.fore_color.rgb = RGBColor.from_string(c)
+            elif chart_type == "scatter":
+                # Markers only: the series keeps python-pptx's no-fill line
+                series.marker.style = XL_MARKER_STYLE.CIRCLE
+                series.marker.size = style_marker_size or 8
+                series.marker.format.fill.solid()
+                series.marker.format.fill.fore_color.rgb = rgb
+                series.marker.format.line.color.rgb = rgb
+                series.marker.format.line.width = Pt(1.5)
             elif chart_type in ("line", "radar"):
                 series.format.line.color.rgb = rgb
                 series.format.line.width = Pt(style_line_width or 2.5)
@@ -460,8 +474,8 @@ class ChartMixin:
                         except Exception:
                             pass
     
-        # --- Data labels ---
-        if show_data_labels:
+        # --- Data labels (a scatter plot has no c:dLbls of its own) ---
+        if show_data_labels and chart_type != "scatter":
             plot.has_data_labels = True
             dl = plot.data_labels
             chart_font_sz = elem.get("_chartFontSize")

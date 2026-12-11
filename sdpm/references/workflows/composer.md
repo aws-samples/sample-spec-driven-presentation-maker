@@ -69,8 +69,8 @@ those are not preferences, and no guide makes an invalid slide valid.
 - Guides exist for specific needs, load only when a slide calls for one:
   `grid`, `design-rules`, `table`, `freeform`,
   `chart-choice` then that type's `chart-bar` / `chart-line` / `chart-pie` / `chart-radar` /
-  `chart-area`, `arch-layout-engine` + `arch-elements` (architecture diagrams via
-  `arch_diagram`).
+  `chart-area` / `chart-scatter`, `arch-layout-engine` + `arch-elements` (architecture
+  diagrams via `arch_diagram`).
 - Slugs sharing a prefix (`demo-1`, `demo-2`) are one override group: later slides inherit
   from the first via `override` (`slide-json-elements`) — use it for progressive builds.
 - If `slides/<slug>.json` already exists, the recurring elements pass wrote it: keep the
