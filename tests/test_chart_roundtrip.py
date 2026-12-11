@@ -150,6 +150,32 @@ class TestChartTypes:
         size_el = chart._chartSpace.find(f".//{_C}ser/{_C}marker/{_C}size")
         assert size_el is not None and size_el.get("val") == "10"
 
+    def test_scatter_blank_point_keeps_the_other_pairs(self, tmp_path):
+        # A blank Y cell leaves no c:pt at its idx; pairing X and Y by position
+        # would give every later point the next point's Y.
+        deck = _make_deck(tmp_path / "a", [_chart(
+            chartType="scatter",
+            series=[{"name": "s", "points": [[1, 10], [2, 20], [3, 30], [4, 40]]}],
+        )])
+        source = tmp_path / "a" / "out.pptx"
+        generate(deck, output_path=source)
+        prs = Presentation(str(source))
+        [frame] = [s for s in prs.slides[0].shapes if s.has_chart]
+        y_cache = frame.chart._chartSpace.find(f".//{_C}ser/{_C}yVal//{_C}numCache")
+        [blank] = [pt for pt in y_cache.findall(f"{_C}pt") if pt.get("idx") == "1"]
+        y_cache.remove(blank)
+        prs.save(str(source))
+
+        [ch] = _charts(pptx_to_json(source, tmp_path / "a" / "x")["slides"][-1])
+        assert ch["series"][0]["points"] == [[1, 10], [3, 30], [4, 40]]
+
+        # Built again from that JSON, the three points come back as they are
+        ch["series"][0]["points"].append([5, 50])
+        deck = _make_deck(tmp_path / "b", [ch])
+        generate(deck, output_path=tmp_path / "b" / "out.pptx")
+        [again] = _charts(pptx_to_json(tmp_path / "b" / "out.pptx", tmp_path / "c")["slides"][-1])
+        assert again["series"][0]["points"] == [[1, 10], [3, 30], [4, 40], [5, 50]]
+
     def test_pie(self, tmp_path):
         ch = _one_chart(tmp_path, chartType="pie", categories=["A", "B", "C"],
                         series=[{"name": "share", "values": [20, 30, 50]}])

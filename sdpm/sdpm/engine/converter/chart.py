@@ -1,12 +1,41 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
 """Chart extraction."""
+import math
+
 from pptx.enum.chart import XL_CHART_TYPE
 
 from sdpm.engine.schema.chart import chart_fingerprint
 
 from .constants import _base_element, _hex
 from .color import _resolve_scheme_color
+
+def _xy_values(ser_el, tag_name: str) -> dict[int, float | int]:
+    """The numbers of a scatter series' ``c:xVal`` or ``c:yVal``, keyed by ``c:pt`` idx.
+
+    A cache lists only the points that hold a value, so a blank cell leaves a gap in
+    the idx sequence rather than an empty ``c:pt``.
+    """
+    ns_num = {'c': 'http://schemas.openxmlformats.org/drawingml/2006/chart'}
+    val_el = ser_el.find(f'c:{tag_name}', ns_num)
+    if val_el is None:
+        return {}
+    values: dict[int, float | int] = {}
+    for pt in val_el.findall('.//c:pt', ns_num):
+        v_el = pt.find('c:v', ns_num)
+        idx_attr = pt.get('idx')
+        if v_el is None or v_el.text is None or idx_attr is None:
+            continue
+        try:
+            raw = float(v_el.text)
+            idx = int(idx_attr)
+        except ValueError:
+            continue
+        if not math.isfinite(raw):
+            continue
+        values[idx] = int(raw) if raw.is_integer() else raw
+    return values
+
 
 def extract_chart_element(shape, theme_colors=None, color_mapping=None):
     """Extract chart element from a GraphicFrame containing a chart."""
@@ -83,28 +112,6 @@ def extract_chart_element(shape, theme_colors=None, color_mapping=None):
         except Exception:
             elem["categories"] = []
 
-    def _read_num_pts(parent, tag_name: str) -> list[float | int | None]:
-        ns_num = {'c': 'http://schemas.openxmlformats.org/drawingml/2006/chart'}
-        val_el = parent.find(f'c:{tag_name}', ns_num)
-        if val_el is None:
-            return []
-        pts = val_el.findall('.//c:pt', ns_num)
-        indexed: list[tuple[int, float | int]] = []
-        for fallback_idx, pt in enumerate(pts):
-            v_el = pt.find('c:v', ns_num)
-            if v_el is None or v_el.text is None:
-                continue
-            try:
-                raw = float(v_el.text)
-                num: float | int = int(raw) if raw.is_integer() else raw
-            except ValueError:
-                continue
-            idx_attr = pt.get('idx')
-            idx = int(idx_attr) if idx_attr is not None else fallback_idx
-            indexed.append((idx, num))
-        indexed.sort(key=lambda pair: pair[0])
-        return [val for _, val in indexed]
-
     series_list = []
     for series in plot.series:
         s = {"name": ""}
@@ -119,9 +126,11 @@ def extract_chart_element(shape, theme_colors=None, color_mapping=None):
         except Exception:
             pass
         if chart_type == "scatter":
-            xs = _read_num_pts(series._element, 'xVal')
-            ys = _read_num_pts(series._element, 'yVal')
-            s["points"] = [[x, y] for x, y in zip(xs, ys)]
+            # A point is the X and Y of one c:pt idx; a blank or non-numeric
+            # value on either side drops that point and no other.
+            xs = _xy_values(series._element, 'xVal')
+            ys = _xy_values(series._element, 'yVal')
+            s["points"] = [[xs[i], ys[i]] for i in sorted(xs.keys() & ys.keys())]
         else:
             try:
                 s["values"] = list(series.values)
