@@ -32,6 +32,7 @@ from sdpm.engine.html import browser, browser_check
 from sdpm.engine.html.browser import find_browser
 from sdpm.engine.html.browser_check import shoot_document
 from sdpm.engine.html.cdp import CdpConnection
+from sdpm.engine.interactive import poster
 from sdpm.engine.interactive.document import build_document
 from sdpm.engine.interactive.poster import take_poster
 
@@ -75,6 +76,7 @@ def use_browser(monkeypatch, tmp_path):
     else:
         monkeypatch.delenv("SDPM_BROWSER", raising=False)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(poster, "_GIVEN_UP", {})  # what one test gave up on is not the next one's
     if find_browser() is None:
         pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
 
@@ -344,7 +346,8 @@ class TestPicture:
         again = take_poster(html, width=640, height=360, where="page02(a) includes/a.html")
         assert time.monotonic() - started < 1
         assert not first.taken and not again.taken
-        assert "not tried again until the file changes" in again.warnings[0]
+        assert "not tried again until the file changes or sdpm is started again" in again.warnings[0]
+        assert not list((tmp_path / "cache").rglob("*.stuck"))  # remembered, not written down
 
     def test_a_block_that_reloads_itself_gets_no_picture_of_an_empty_page(self, tmp_path):
         """Here a reload leaves an empty page, and an empty page is ready at once: the

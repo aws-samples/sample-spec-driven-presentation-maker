@@ -11,8 +11,11 @@ over a plain picture in the slide's ground colour, and the build says so.
 Taking the picture is also the one time the build sees the block run, so what it did is
 reported with it: script errors, requests to the network, dialogs, frames. A document that
 never reaches a first state is given up on after ``FIRST_STATE_TIMEOUT`` and not tried again
-until it changes: a deck is rebuilt on every edit to any of its slides, and one such block
-would otherwise make each of those builds wait.
+by this process until it changes: a deck is rebuilt on every edit to any of its slides, and
+one such block would otherwise make each of those builds wait. That is remembered in
+memory only. From outside, a script that never returns and a machine that was slow for a
+moment both look like time running out, and a note on disk would leave the second without
+a picture in every later build.
 """
 
 from __future__ import annotations
@@ -27,7 +30,12 @@ from sdpm.engine.html.browser_check import shoot_document
 from sdpm.engine.interactive.document import frame_warning
 
 POSTER_LONG_EDGE = 1920
-_VERSION = "1"
+# Part of the cache's folder and of every key in it. Raise it when what was kept under the
+# old one should not be served again: "1" kept the white picture of a block that reloads
+# itself, taken before the build knew to refuse it.
+_VERSION = "2"
+# Documents this process gave up on, by key, with the reason. Never written to disk.
+_GIVEN_UP: dict[str, str] = {}
 
 
 @dataclass
@@ -85,24 +93,23 @@ def take_poster(html: str, *, width: int, height: int, where: str, background: s
 
     ``where`` names the block in warnings (``page03(latency) element[2]``).
 
-    Two things are kept by the hash of the document and its box: a picture that was taken
-    with nothing to report, and the reason no picture could be taken when the document
-    itself is that reason (a script that never returns, a document that leaves its page).
-    Without the second, every build of the deck, an edit to another slide included, would
-    wait out the same document again. Both are dropped by changing the block's file.
+    Two things are kept by the hash of the document and its box. A picture that was taken
+    with nothing to report is kept on disk. The reason no picture could be taken, when the
+    document's own time ran out or it left its page, is kept by this process only: without
+    it every build of the deck, an edit to another slide included, would wait out the same
+    document again, and on disk it would outlast a machine that was only slow that once.
+    Both are dropped by changing the block's file, the second by a new process as well.
     """
     key = _key(html, width, height)
     path = cache_dir() / f"{key}.png"
-    stuck_path = cache_dir() / f"{key}.stuck"
     try:
         if path.is_file():
             return Poster(path.read_bytes(), taken=True)
-        if stuck_path.is_file():
-            reason = stuck_path.read_text(encoding="utf-8").strip()
-            return Poster(plain_picture(width, height, background), taken=False,
-                          warnings=[_no_picture(where, f"{reason}; not tried again until the file changes")])
     except OSError:
         pass
+    if key in _GIVEN_UP:
+        return Poster(plain_picture(width, height, background), taken=False, warnings=[_no_picture(
+            where, f"{_GIVEN_UP[key]}; not tried again until the file changes or sdpm is started again")])
     shot = shoot_document(html, size=(width, height),
                           long_edge=min(POSTER_LONG_EDGE, 2 * max(width, height)))
     # The first line of an error is what went wrong; the rest is a stack through the
@@ -128,7 +135,7 @@ def take_poster(html: str, *, width: int, height: int, where: str, background: s
         reason = ("no Chrome or Edge is available here" if shot["status"] == "skipped"
                   else shot.get("note") or shot["status"])
         if shot.get("stuck"):
-            _write(stuck_path, reason.encode("utf-8"))
+            _GIVEN_UP[key] = reason
         warnings.append(_no_picture(where, reason))
         return Poster(plain_picture(width, height, background), taken=False, warnings=warnings)
     if not warnings and shot["status"] == "ok":  # otherwise taken again, so it is said again

@@ -238,13 +238,19 @@ def frame_warning(where: str) -> str:
 
 
 def has_policy(text: str) -> bool:
-    """True when a complete document carries a ``Content-Security-Policy`` meta of its own."""
+    """True when a complete document carries a ``Content-Security-Policy`` meta of its own.
+
+    Only one in ``<head>`` counts: a browser ignores the policy of a meta anywhere else.
+    """
     try:
         root = lxml_html.document_fromstring(text)
     except (etree.ParserError, ValueError):
         return False
+    head = root.find("head")
+    if head is None:
+        return False
     return any((meta.get("http-equiv") or "").strip().lower() == "content-security-policy"
-               and (meta.get("content") or "").strip() for meta in root.iter("meta"))
+               and (meta.get("content") or "").strip() for meta in head.iter("meta"))
 
 
 def build_document(text: str, *, deck_dir: Path, where: str, width: int, height: int,

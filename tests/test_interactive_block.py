@@ -251,10 +251,22 @@ class TestDocument:
         own = ('<!doctype html><html><head><meta http-equiv="content-security-policy" '
                "content=\"default-src 'none'\"></head><body>x</body></html>")
         assert document.has_policy(own) and _built(own, tmp_path).warnings == []
+        # no <head> written: the parser puts a meta that comes before any content in one
+        assert document.has_policy("<!doctype html><meta http-equiv=\"Content-Security-Policy\" "
+                                   "content=\"default-src 'none'\"><p>x")
         for text in (DOCUMENT, "<!doctype html><!-- Content-Security-Policy --><p>x",
                      '<!doctype html><meta http-equiv="Content-Security-Policy" content=" ">',
                      '<!doctype html><meta name="Content-Security-Policy" content="default-src *">'):
             assert not document.has_policy(text), text
+
+    def test_a_policy_outside_the_head_is_no_policy(self, tmp_path):
+        """A browser ignores a Content-Security-Policy meta that is not in ``<head>``, so a
+        document that carries one in its body and fetches is as unchecked as one with none."""
+        in_body = ('<!doctype html><html><head></head><body><meta http-equiv="Content-Security-Policy" '
+                   "content=\"default-src 'none'\"><script>fetch('https://example.com/')</script></body></html>")
+        assert not document.has_policy(in_body)
+        [line] = _built(in_body, tmp_path).warnings
+        assert "a complete document is used as written, with no policy of sdpm's" in line
 
     def test_a_document_out_of_an_imported_deck_is_not_warned_about(self, tmp_path):
         """It was in the deck before sdpm saw it and it has to stay as it was; none of the 14
@@ -664,6 +676,7 @@ class TestPoster:
     @pytest.fixture(autouse=True)
     def _cache(self, tmp_path, monkeypatch):
         monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+        monkeypatch.setattr(poster, "_GIVEN_UP", {})  # each test is a process of its own
 
     def _shoot(self, monkeypatch, result: dict) -> list[dict]:
         calls: list[dict] = []
@@ -728,9 +741,40 @@ class TestPoster:
         # said again, for the slide that is asking, and why nothing was tried
         [line] = again.warnings
         assert line.startswith("page03(b) includes/a.html: no picture of the block was taken")
-        assert reason in line and "not tried again until the file changes" in line
+        assert reason in line and "not tried again until the file changes or sdpm is started again" in line
         poster.take_poster("<p>fixed</p>", width=880, height=660, where="page02(a) includes/a.html")
         assert len(calls) == 2
+
+    def test_time_that_ran_out_once_is_not_remembered_by_the_next_process(self, monkeypatch, tmp_path):
+        """From outside, a script that never returns and a machine that was slow for a moment
+        are the same timeout. Kept on disk, the second left the block without a picture in
+        every later build until its file changed, with a browser that was fast again."""
+        slow = {"status": "timeout", "png": None, "errors": [], "note": "ran out of time", "stuck": True}
+        calls = self._shoot(monkeypatch, slow)
+        assert not poster.take_poster("<p>x</p>", width=880, height=660, where="w").taken
+        assert not [p for p in (tmp_path / "cache").rglob("*") if p.is_file()]  # nothing kept on disk
+
+        monkeypatch.setattr(poster, "_GIVEN_UP", {})  # what a new process starts with
+        calls = self._shoot(monkeypatch, {"status": "ok", "png": b"PNG", "errors": []})
+        taken = poster.take_poster("<p>x</p>", width=880, height=660, where="w")
+        assert len(calls) == 1 and taken.taken and taken.png == b"PNG" and taken.warnings == []
+
+    def test_what_an_earlier_version_kept_is_not_used(self, monkeypatch, tmp_path):
+        """Version 1 of the cache kept the white picture of a block that reloads itself, and
+        a ``.stuck`` note for a document it gave up on. Neither is read any more."""
+        import hashlib
+
+        html, here = "<p>x</p>", poster.cache_dir()
+        assert here == tmp_path / "cache" / "sdpm" / "interactive" / "v2"
+        v1_key = hashlib.sha256(b"1|880x660|" + html.encode("utf-8")).hexdigest()
+        (here.parent / "v1").mkdir(parents=True)
+        (here.parent / "v1" / f"{v1_key}.png").write_bytes(b"WHITE")
+        (here.parent / "v1" / f"{v1_key}.stuck").write_text("gave up", encoding="utf-8")
+        here.mkdir()
+        (here / f"{poster._key(html, 880, 660)}.stuck").write_text("gave up", encoding="utf-8")
+        calls = self._shoot(monkeypatch, {"status": "ok", "png": b"NEW", "errors": []})
+        taken = poster.take_poster(html, width=880, height=660, where="w")
+        assert len(calls) == 1 and taken.png == b"NEW" and taken.warnings == []
 
     def test_what_the_block_did_while_its_picture_was_taken_is_said(self, monkeypatch):
         error = {"slug": None, "rule": "js-error",

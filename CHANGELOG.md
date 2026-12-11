@@ -35,7 +35,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   a complete HTML document is used as written, with a warning that the build did not check
   it. Taking the picture is the one time the build runs a block, so what it did then is
   reported: script errors, dialogs, frames, and a script that never returns, which is given
-  up on after 15 s and not tried again until the file changes. A shape with content that
+  up on after 15 s and not tried again by the running sdpm until the file changes (kept in
+  memory only, so a machine that was slow once is not held to it). A shape with content that
   shares a block's place is named, since one of the two hides the other, and the layout
   check counts a block as part of its slide. The title and the line under it stay slide
   text: the block holds what is operated and what changes with it, and a block that lies
