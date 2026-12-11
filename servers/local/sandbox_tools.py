@@ -191,8 +191,10 @@ def run_python(
     pre_snap = _build_snapshot(Path(cwd))
 
     try:
+        from sdpm.config import SCRIPTS_DIR
+
         runner = make_runner(deck_id)
-        args = [sys.executable, "-c", runner, deck_id]
+        args = [sys.executable, "-c", runner, deck_id, str(SCRIPTS_DIR)]
         proc = subprocess.run(
             args, input=code,
             capture_output=True, text=True, timeout=120, cwd=cwd,

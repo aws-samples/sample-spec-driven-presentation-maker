@@ -41,7 +41,13 @@ def plain_notes_text(notes: object) -> str:
 
 def slide_title_text(slide: dict) -> str:
     """Title of a slide dict for the export heading: the ``title`` field (a string or a
-    ``{"text": ...}`` object), else the first placeholder text, else an empty string."""
+    ``{"text": ...}`` object), else placeholder ``"0"``, else an empty string.
+
+    Only ``"0"`` is a title: the builder fills the title placeholder from that index and
+    reads no other one as a title, and ``"0": ""`` deletes the placeholder, so it means
+    the slide has no title. The value may be the object form ``{"text": ...}``, and its
+    Styled Text markup is dropped, as it is everywhere else the presenter reads text.
+    """
     title = slide.get("title")
     if isinstance(title, dict):
         title = title.get("text")
@@ -49,9 +55,11 @@ def slide_title_text(slide: dict) -> str:
         return plain_notes_text(title)
     placeholders = slide.get("placeholders")
     if isinstance(placeholders, dict):
-        for value in placeholders.values():
-            if isinstance(value, str) and value.strip():
-                return plain_notes_text(value)
+        value = placeholders.get("0")
+        if isinstance(value, dict):
+            value = value.get("text")
+        if isinstance(value, str) and value.strip():
+            return plain_notes_text(value)
     return ""
 
 

@@ -193,7 +193,10 @@ def collect_payloads(root: Path) -> dict[str, Any]:
 
     _check_root(sdpm, root)
     items: dict[str, str] = {}
-    with tempfile.TemporaryDirectory() as deck_dir:
+    with tempfile.TemporaryDirectory() as tmp:
+        # A folder inside tmp: start_translation creates the sibling deck next to it.
+        deck_dir = str(Path(tmp, "deck"))
+        Path(deck_dir).mkdir()
         Path(deck_dir, "deck.json").write_text("{}", encoding="utf-8")
         for role, (tool, args, picks) in ROLES.items():
             result = _call_entry(tool, args, deck_dir)
