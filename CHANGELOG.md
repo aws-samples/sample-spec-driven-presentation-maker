@@ -111,6 +111,26 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   (`speakerNotes: "markdown"`) reads a slide the same way, so a slide whose only placeholder is
   a body one now has no heading text where the body text used to be printed as the title. Local
   mode and the AWS stack (SdpmRuntime).
+- **A rebuilt slide no longer puts one shape id on two shapes.** A group or shape the
+  import keeps as verbatim XML (a rotated group, a group with a fill of its own, scaled
+  vector art, WordArt) is written back with the ids it had in the source file, and
+  references inside that XML name shapes by them — a connector's endpoints, preserved
+  animation timing. Every other shape is numbered by python-pptx from the ids the slide
+  holds at that moment, which does not yet include those, and a group is numbered by
+  filling the lowest gap, so a built shape could land on an id the raw XML was about to
+  bring in. Nothing visibly broke, but a reference aimed at one of the two shapes could
+  resolve to the other. The built shapes now move off those ids; the raw XML keeps them,
+  whether it is written on the slide or arrives through an `include`. Rebuilding eight
+  imported decks: 23 of 339 slides carried a repeated id before, with 149 ids in total,
+  and none do now. Two copies of one imported group on a slide still share their ids:
+  neither can give way without the references inside it being renumbered too. Local mode
+  and the AWS stack (SdpmRuntime).
+- **A chart point named in both `pointColors` and `_pointXml` gets one `c:dPt`** (#745).
+  A bar or area series that gave the same point a solid colour in `pointColors` and a
+  gradient in `_pointXml` wrote two `c:dPt` with that point's `c:idx`, so a consumer had no
+  rule for which fill applies. The gradient's `c:dPt` now replaces the solid colour's, so
+  the point keeps the gradient. A point that has only one of the two keys builds as before.
+  Local mode and the AWS stack (SdpmRuntime).
 
 ## [0.21.1] - 2026-12-09
 

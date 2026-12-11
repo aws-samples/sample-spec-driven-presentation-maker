@@ -42,6 +42,9 @@ from sdpm.engine.builder.constants import ARCH_GROUP_DEFS  # noqa: F401
 from sdpm.engine.builder.document_properties import is_bundled_template, reset_document_properties
 from sdpm.engine.builder.formatting import FormattingMixin
 from sdpm.engine.builder.placeholder import PlaceholderMixin
+from sdpm.engine.builder.shape_ids import (  # noqa: F401
+    RAW_XML_KEYS, free_shape_ids, is_raw_xml_element, raw_xml_shape_ids,
+)
 from sdpm.engine.builder.elements.textbox import TextboxMixin
 from sdpm.engine.builder.elements.shape import ShapeMixin
 from sdpm.engine.builder.elements.image import ImageMixin
@@ -277,6 +280,20 @@ class PPTXBuilder(
             write_metadata=self.animations_enabled or self.transitions_enabled,
         )
         self.identity_registries[self._registry_key(slide_slug)] = registry
+
+        # The ids this slide's raw XML will bring with it, which every shape the
+        # build creates has to stay off (free_shape_ids). Read from the elements
+        # as the build will see them: an include is one entry with no XML in it
+        # until it is replaced by what its file holds, and an imported group can
+        # be one of those. The placeholders cloned from the layout are already in
+        # the tree, so they are moved off here — before the registry below reads
+        # their ids. An effect that targets a placeholder is written against the
+        # id the registry recorded, so a placeholder moved after that would leave
+        # the effect on the id it gave up, which is the raw shape's.
+        expanded = expand_includes(slide_def.get("elements", []), self._base_dir)
+        reserved_ids = raw_xml_shape_ids(expanded)
+        free_shape_ids(slide.shapes._spTree, list(slide.shapes._spTree), reserved_ids)
+
         # Placeholders are registered before they are filled, because filling
         # can delete one (an empty title is removed) and a registered-then-
         # detached shape produces the precise "produced no shape" target error
@@ -305,7 +322,6 @@ class PPTXBuilder(
             self.theme_colors["text"] = slide_text_color
 
         # Process elements
-        expanded = expand_includes(slide_def.get("elements", []), self._base_dir)
         # Z-order: OOXML renders spTree children in document order, and
         # placeholders (from the layout) always precede appended elements.
         # sendToBack moves an element BEFORE the placeholders so e.g. a
@@ -326,7 +342,9 @@ class PPTXBuilder(
             n_before = len(sp_tree)
             elem_type = elem.get("type")
             if elem_type == "group":
-                self._add_group(slide, elem, registry, f"elements[{elem_index}]")
+                self._add_group(
+                    slide, elem, registry, f"elements[{elem_index}]", reserved=reserved_ids,
+                )
             elif elem_type == "arch-group":
                 self._add_arch_group(slide, elem)
             elif elem_type == "table":
@@ -413,6 +431,9 @@ class PPTXBuilder(
                 for sp_pr_el in node.iter():
                     if sp_pr_el.tag.split('}')[-1] == 'spPr':
                         normalize_sppr_order(sp_pr_el)
+
+            if not is_raw_xml_element(elem):
+                free_shape_ids(sp_tree, list(sp_tree)[n_before:], reserved_ids)
 
             # alt / decorative belong to the element's own shape (an image
             # label is a second node). A group has its own p:grpSp, so the
