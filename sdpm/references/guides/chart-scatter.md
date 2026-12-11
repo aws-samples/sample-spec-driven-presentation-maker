@@ -10,6 +10,9 @@ to treat it so it stays readable, are in `chart-choice`.
 - Each series carries `points`, a list of `[x, y]` number pairs, in place of `values`; the
   chart takes no `categories`
 - Every point is a marker in the series `color`, with no line between the points
+- The markers carry no labels: `dataLabels` and `numberFormat` have no effect on a scatter
+  chart
+- The axes carry no titles, so the chart `title` names both units
 
 ## Style-adjustable properties
 
