@@ -30,6 +30,15 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   before a folder is created. On the CLI, `start translation` creates the sibling the same
   way, and `scripts/translate_extract.py <deck>-<lang> --dictionary-only` writes its
   dictionary (`--target-lang` without that flag still copies and extracts in one go).
+- **The build summary names a slide by its placeholder title** (#800). A slide whose title is
+  set through `placeholders`, the way the bundled guides build slides, printed as
+  `page01 - (no title)` in the `generate_pptx` summary while the built .pptx carried the text.
+  The summary now reads placeholder `"0"`, the one the builder fills as the title, so a body or
+  subtitle placeholder is never used as one and `"0": ""` means the slide has no title. It
+  accepts the object form `{"text": ...}` and drops Styled Text markup. The speaker-notes heading
+  (`speakerNotes: "markdown"`) reads a slide the same way, so a slide whose only placeholder is
+  a body one now has no heading text where the body text used to be printed as the title. Local
+  mode and the AWS stack (SdpmRuntime).
 
 ## [0.21.1] - 2026-12-09
 
