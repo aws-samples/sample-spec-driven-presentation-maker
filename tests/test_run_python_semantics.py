@@ -431,6 +431,12 @@ class TestRemoteSaveWorkspace:
 
 
 class TestRemoteContractShape:
+    def test_kept_places_come_from_the_core(self):
+        from sdpm.engine.schema import KEPT_DECK_PATHS, READ_ONLY_DECK_PATH
+
+        assert remote_sandbox._WORKSPACE_PREFIXES is KEPT_DECK_PATHS
+        assert remote_sandbox._IMMUTABLE_IMPORT_PREFIX is READ_ONLY_DECK_PATH
+
     def test_execute_in_sandbox_has_no_save_gate(self):
         import inspect
 

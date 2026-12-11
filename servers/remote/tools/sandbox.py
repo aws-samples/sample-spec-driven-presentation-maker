@@ -25,6 +25,7 @@ import boto3
 from botocore.exceptions import ClientError, ReadTimeoutError
 
 from boto_config import LONG_CALL, SHORT_API, USER_CODE_TIMEOUT_S
+from sdpm.engine.schema import KEPT_DECK_PATHS, READ_ONLY_DECK_PATH
 
 from storage import Storage
 
@@ -36,9 +37,9 @@ TIMED_OUT = (
     "nothing it wrote was saved. Split the work into shorter steps."
 )
 
-# Files managed by the deck workspace — only these are synced back to S3.
-_WORKSPACE_PREFIXES = ("deck.json", "deck.css", "slides/", "specs/", "includes/", "attachments/", "reviews/")
-_IMMUTABLE_IMPORT_PREFIX = "attachments/imports/"
+# The places a deck keeps (sdpm): only these are loaded into the sandbox and synced back to S3.
+_WORKSPACE_PREFIXES = KEPT_DECK_PATHS
+_IMMUTABLE_IMPORT_PREFIX = READ_ONLY_DECK_PATH
 
 
 # Helpers injected into every sandbox session so agent code can be written once

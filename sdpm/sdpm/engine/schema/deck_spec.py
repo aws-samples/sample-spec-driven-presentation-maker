@@ -65,6 +65,24 @@ def new_deck_json(output_format: str = "pptx") -> dict[str, Any]:
     return deck
 
 
+# The places a deck keeps: deck-relative files and folders ("/") that belong to the deck
+# and are stored with it. The cloud server stores only these; anything else a run writes
+# in the deck workspace is a working file of that run.
+KEPT_DECK_PATHS: tuple[str, ...] = (
+    "deck.json", "deck.css", "slides/", "specs/", "includes/", "attachments/", "reviews/",
+)
+# Committed import bundles (attachment import): inside a kept place, and read-only.
+READ_ONLY_DECK_PATH = "attachments/imports/"
+
+
+def is_kept_deck_path(rel: str) -> bool:
+    """True when a deck-relative path lies in one of KEPT_DECK_PATHS (prefix match)."""
+    rel = (rel or "").replace("\\", "/")
+    if rel.startswith("./"):
+        rel = rel[2:]
+    return rel.startswith(KEPT_DECK_PATHS)
+
+
 _HTML_BUILD_FILES = frozenset({"deck.json", "specs/outline.md", "specs/art-direction.html", "deck.css"})
 _HTML_SLIDE_RE = re.compile(r"^slides/[^/]+\.html$")
 
