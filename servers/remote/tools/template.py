@@ -9,6 +9,7 @@ Public access is blocked at the bucket level. See infra/ CDK stacks for bucket p
 import json
 from typing import Any
 
+from shared.user_library import parse_analysis
 from storage import Storage
 
 
@@ -57,8 +58,33 @@ def list_templates(storage: Storage, user_id: str = "") -> dict[str, Any]:
     return {"templates": templates}
 
 
+def _is_current(analysis: dict) -> bool:
+    """True when a cached analysis has every field the core analysis returns today.
+
+    Rows cached before slide_size or the per-layout placeholders existed are re-analyzed.
+    """
+    return "slide_size" in analysis and all(
+        "placeholders" in layout for layout in analysis.get("layouts", [])
+    )
+
+
+def _analyze_bytes(data: bytes) -> dict[str, Any]:
+    """Run the core template analysis on .pptx bytes downloaded from S3."""
+    import tempfile
+    from pathlib import Path
+
+    from sdpm.engine.analyzer import analyze_template as _analyze
+
+    # TemporaryDirectory (not mkdtemp): the server is long-running and the analysis
+    # dict holds no file references, so cleanup on exit is safe.
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tpl_path = Path(tmpdir) / "template.pptx"
+        tpl_path.write_bytes(data)
+        return _analyze(tpl_path)
+
+
 def analyze_template(template_name: str, storage: Storage, user_id: str = "") -> dict[str, Any]:
-    """Return pre-analyzed template information from DDB.
+    """Return the template analysis, from the DDB cache when it is current.
 
     Searches user templates first, then builtin.
 
@@ -68,7 +94,7 @@ def analyze_template(template_name: str, storage: Storage, user_id: str = "") ->
         user_id: User identifier (for user template lookup).
 
     Returns:
-        Dict with layouts, theme_colors, fonts from pre-analysis.
+        Dict with layouts (each with its placeholders), theme_colors, fonts, slide_size.
 
     Raises:
         ValueError: If template not found or analysis not available.
@@ -79,29 +105,9 @@ def analyze_template(template_name: str, storage: Storage, user_id: str = "") ->
     if user_id:
         user_meta = storage.get_user_template_metadata(user_id, normalized)
         if user_meta:
-            analysis_raw = user_meta.get("analysisJson", "")
-            if analysis_raw and analysis_raw != "{}":
-                analysis = json.loads(analysis_raw) if isinstance(analysis_raw, str) else analysis_raw
-                # Fallback for old cached entries missing slide_size
-                if "slide_size" not in analysis:
-                    import tempfile
-                    from pathlib import Path
-                    from sdpm.engine.analyzer import analyze_template as _analyze
-                    data = storage.download_user_template(user_id, normalized)
-                    tmp = Path(tempfile.mkdtemp())
-                    tpl_path = tmp / "template.pptx"
-                    tpl_path.write_bytes(data)
-                    analysis = _analyze(tpl_path)
-            else:
-                # Analyze on the fly
-                import tempfile
-                from pathlib import Path
-                from sdpm.engine.analyzer import analyze_template as _analyze
-                data = storage.download_user_template(user_id, normalized)
-                tmp = Path(tempfile.mkdtemp())
-                tpl_path = tmp / "template.pptx"
-                tpl_path.write_bytes(data)
-                analysis = _analyze(tpl_path)
+            analysis = parse_analysis(user_meta.get("analysisJson", ""))
+            if not _is_current(analysis):
+                analysis = _analyze_bytes(storage.download_user_template(user_id, normalized))
             analysis["fonts"] = user_meta.get("fonts", {})
             analysis["templateName"] = template_name
             return analysis
@@ -122,35 +128,14 @@ def analyze_template(template_name: str, storage: Storage, user_id: str = "") ->
             f"Template '{template_name}' not found. Available: {', '.join(available)}"
         )
 
-    analysis_raw = tmpl.get("analysisJson", "")
-    if not analysis_raw or analysis_raw == "{}":
-        import tempfile
-        from pathlib import Path
-        from sdpm.engine.analyzer import analyze_template as _analyze
-
+    analysis = parse_analysis(tmpl.get("analysisJson", ""))
+    if not _is_current(analysis):
         s3_key = tmpl.get("s3Key", "")
-        if not s3_key:
+        if s3_key:
+            analysis = _analyze_bytes(storage.download_file(key=s3_key))
+        elif not analysis:
             raise ValueError(f"Template '{template_name}' has no s3Key.")
-        data = storage.download_file(key=s3_key)
-        tmp = Path(tempfile.mkdtemp())
-        tpl_path = tmp / "template.pptx"
-        tpl_path.write_bytes(data)
-        analysis = _analyze(tpl_path)
-    else:
-        analysis = json.loads(analysis_raw) if isinstance(analysis_raw, str) else analysis_raw
-        # Fallback for old cached entries missing slide_size
-        if "slide_size" not in analysis:
-            import tempfile
-            from pathlib import Path
-            from sdpm.engine.analyzer import analyze_template as _analyze
-
-            s3_key = tmpl.get("s3Key", "")
-            if s3_key:
-                data = storage.download_file(key=s3_key)
-                tmp = Path(tempfile.mkdtemp())
-                tpl_path = tmp / "template.pptx"
-                tpl_path.write_bytes(data)
-                analysis = _analyze(tpl_path)
     analysis["fonts"] = tmpl.get("fonts", {})
     analysis["templateName"] = template_name
     return analysis
+

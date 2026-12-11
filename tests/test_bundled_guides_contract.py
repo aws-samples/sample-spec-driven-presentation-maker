@@ -1205,12 +1205,12 @@ class TestTheFullSlideAreaRowIsTrueOnBothSurfaces:
     call for the maintainer (#716); the row has to be true either way.
     """
 
-    def test_the_local_tool_takes_layout_and_the_remote_one_does_not(self) -> None:
+    def test_neither_tool_takes_layout(self) -> None:
         import inspect
 
         from sdpm.tools import analyze_template
 
-        assert "layout" in inspect.signature(analyze_template).parameters
+        assert "layout" not in inspect.signature(analyze_template).parameters
         remote = (Path(__file__).parents[1] / "servers" / "remote" / "server.py").read_text(encoding="utf-8")
         signature = remote.split("def analyze_template(")[1].split(") -> ")[0]
         assert "template:" in signature and "deck_id:" in signature

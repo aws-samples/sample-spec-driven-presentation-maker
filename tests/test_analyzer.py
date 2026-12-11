@@ -4,7 +4,12 @@
 
 from pathlib import Path
 
-from sdpm.engine.analyzer import analyze_template, get_layout_placeholders
+from sdpm.engine.analyzer import analyze_template
+
+
+def _layout(template: Path, name: str) -> dict:
+    """The analyze_template entry for one layout."""
+    return next(layout for layout in analyze_template(template)["layouts"] if layout["name"] == name)
 
 
 # ── Phase 0: Pin 16:9 behavior (must pass BEFORE and AFTER the fix) ──────────
@@ -44,8 +49,7 @@ class TestAnalyzerPin16x9:
         EMU_PER_PX = 12192000 / 1920 = 6350.0
         Title placeholder (idx=0): left=682625 → int(682625/6350) = 107
         """
-        ph = get_layout_placeholders(template_16x9, "Title Slide")
-        assert ph is not None
+        ph = _layout(template_16x9, "Title Slide")
         assert len(ph["placeholders"]) >= 2
 
         title = ph["placeholders"][0]
@@ -62,16 +66,24 @@ class TestAnalyzerPin16x9:
         assert subtitle["width"] == 1537
         assert subtitle["height"] == 122
 
-    def test_get_layout_placeholders_not_found(self, template_16x9: Path):
-        """Non-existent layout returns None."""
-        result = get_layout_placeholders(template_16x9, "NonExistentLayout")
-        assert result is None
+    def test_every_layout_carries_its_placeholders(self, template_16x9: Path):
+        """Each listed layout has its placeholder boxes, with no `layout` argument."""
+        for layout in analyze_template(template_16x9)["layouts"]:
+            assert layout["placeholders"], layout["name"]
+            for ph in layout["placeholders"]:
+                assert {"idx", "x", "y", "width", "height"} <= ph.keys()
 
-    def test_blank_layout_empty_placeholders(self, template_16x9: Path):
-        """Blank layout has no content placeholders (types 13,15,16 are filtered)."""
-        ph = get_layout_placeholders(template_16x9, "Blank")
-        assert ph is not None
-        assert ph["placeholders"] == []
+    def test_font_size_where_the_layout_sets_one(self, template_16x9: Path):
+        """Title Only sets its title size; fontSize is in pt."""
+        title = _layout(template_16x9, "Title Only")["placeholders"][0]
+        assert title["idx"] == 0
+        assert title["fontSize"] == 40.0
+        assert title["description"] == "Title"
+
+    def test_date_footer_and_slide_number_are_left_out(self, template_16x9: Path):
+        """Placeholder types 13, 15, 16 are filtered."""
+        idxs = [ph["idx"] for ph in _layout(template_16x9, "Title Slide")["placeholders"]]
+        assert idxs == [0, 1]
 
 
 # ── Phase 1-2: Verify 4:3 uses correct D1-normalized values ─────────────────
@@ -96,8 +108,7 @@ class TestAnalyzer4x3:
         Title placeholder left=682625 EMU → int(682625/4762.5) = 143
         The coordinates are LARGER because the pixel grid is finer.
         """
-        ph = get_layout_placeholders(template_4x3, "Title Slide")
-        assert ph is not None
+        ph = _layout(template_4x3, "Title Slide")
         assert len(ph["placeholders"]) >= 2
 
         title = ph["placeholders"][0]
