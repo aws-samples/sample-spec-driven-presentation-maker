@@ -15,7 +15,8 @@ The contract (decided 2026-08-01, see the run-python-unified-semantics SPEC):
 4. The legacy ``save`` argument is removed from every public surface.
 5. Committed ``attachments/imports/`` bundles are readable but never writable or persisted.
 6. Only the places a deck keeps (``sdpm.engine.schema.KEPT_DECK_PATHS``) are stored on
-   the cloud. A file a call writes anywhere else is reported under ``notSaved``.
+   the cloud. A file a call writes anywhere else is reported under ``notSaved``: on the
+   cloud it is not saved; locally it stays, and the report says the cloud would not save it.
 
 These tests pin the semantics so an adapter cannot silently diverge again
 (the v0.5.1 cloud E2E regression was exactly such a divergence).
@@ -182,6 +183,42 @@ class TestLocalRunPython:
         assert "read-only" in out["output"]
         assert json.loads(bundle_file.read_text()) == {"name": "original"}
         assert calls == []
+
+
+class TestLocalNotSaved:
+    """A local run keeps every file, and reports those the cloud server would not save."""
+
+    def _run(self, deck_dir: Path, code: str) -> dict:
+        return json.loads(sandbox_tools.run_python(purpose="t", code=code, deck_id=str(deck_dir)))
+
+    def test_write_outside_the_kept_places_is_reported_and_kept(self, deck_dir: Path):
+        out = self._run(deck_dir, 'write_text("data/x.csv", "a,b\\n")')
+        assert (deck_dir / "data" / "x.csv").read_text() == "a,b\n"
+        assert "data/x.csv" in out["notSaved"] and "cloud" in out["notSaved"]
+        assert "attachments/" in out["notSaved"]
+
+    def test_writes_under_the_kept_places_and_the_build_are_not_reported(self, deck_dir: Path, monkeypatch):
+        TestLocalRunPython()._patch_generate(monkeypatch)
+        out = self._run(deck_dir, 'write_json("slides/added.json", {"elements": []})\n'
+                                  'write_text("attachments/x.csv", "a,b\\n")')
+        assert "pptx" in out and (deck_dir / "output.pptx").exists()
+        assert "notSaved" not in out
+
+    def test_files_from_before_the_call_are_not_reported(self, deck_dir: Path):
+        (deck_dir / "data").mkdir()
+        (deck_dir / "data" / "old.csv").write_text("a,b\n")
+        out = self._run(deck_dir, 'print(read_text("data/old.csv"))')
+        assert "notSaved" not in out
+
+    def test_snapshot_leaves_out_what_the_system_writes(self, deck_dir: Path):
+        for rel in ("output.pptx", "output.notes.md", "output.html", "preview/title.png", "compose/defs_1.json",
+                    "_work/rev/1", "translate/translation_map.json", ".chat.json", "__pycache__/x.pyc",
+                    "specs/brief.md", "attachments/x.csv", "reviews/r.json"):
+            (deck_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+            (deck_dir / rel).write_text("x")
+        (deck_dir / "data").mkdir()
+        (deck_dir / "data" / "x.csv").write_text("x")
+        assert set(sandbox_tools._unkept_snapshot(deck_dir)) == {"data/x.csv"}
 
 
 class TestLocalLintRewriteGuard:
