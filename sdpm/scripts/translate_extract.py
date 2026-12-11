@@ -192,10 +192,90 @@ def _copy_deck(src: Path, dst: Path) -> None:
         if entry.name in _SKIP_COPY:
             continue
         target = dst / entry.name
-        if entry.is_dir():
-            shutil.copytree(entry, target)
+        # Symlinks stay symlinks: copying what they point at would put a file from outside
+        # the deck into the copy, where run_python could then read it.
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.copytree(entry, target, symlinks=True)
         else:
-            shutil.copy2(entry, target)
+            shutil.copy2(entry, target, follow_symlinks=False)
+
+
+def create_sibling(src: Path, dst: Path, target_lang: str) -> None:
+    """Copy the source deck to ``dst`` and set the copy's deck.json ``language``.
+
+    Called by this CLI and by ``start_translation`` (MCP), which creates the sibling so
+    that extraction and application then run inside it.
+    """
+    _copy_deck(src, dst)
+    deck_json_path = dst / "deck.json"
+    if deck_json_path.is_symlink():
+        print("Warning: deck.json is a symlink; its language was not set", file=sys.stderr)
+        return
+    try:
+        deck_json = json.loads(deck_json_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"Warning: failed to parse deck.json: {e}", file=sys.stderr)
+        return
+    if isinstance(deck_json, dict):
+        deck_json["language"] = target_lang
+        deck_json_path.write_text(
+            json.dumps(deck_json, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+
+def write_dictionary(deck: Path, skip_short: int = 0) -> int:
+    """Write ``deck/translate/translation_map.json`` (empty values) and ``texts.tsv``.
+
+    Reads and writes inside ``deck`` only: run_python's ``translate_extract()`` helper
+    calls it on the deck it runs in. Returns the number of entries; raises
+    FileExistsError when ``translate/`` is already there (a filled dictionary is never
+    overwritten).
+    """
+    collected: dict[str, None] = {}
+    # The deck.json document title is translatable text.
+    try:
+        deck_json = json.loads((deck / "deck.json").read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"Warning: failed to parse deck.json: {e}", file=sys.stderr)
+        deck_json = None
+    if isinstance(deck_json, dict):
+        title = deck_json.get("title")
+        if _is_translatable_string(title, skip_short):
+            collected.setdefault(title, None)
+
+    slides_dir = deck / "slides"
+    if slides_dir.is_dir():
+        for slide_file in sorted(slides_dir.glob("*.json")):
+            try:
+                data = json.loads(slide_file.read_text(encoding="utf-8"))
+            except Exception as e:
+                print(f"Warning: failed to parse {slide_file.name}: {e}", file=sys.stderr)
+                continue
+            _collect(data, collected, skip_short)
+            for joined in _raw_xml_split_paragraphs(data):
+                print(
+                    f"Warning: {slide_file.name}: a paragraph inside raw group XML is "
+                    f"split across runs, so it is in the dictionary as separate pieces "
+                    f"rather than one entry: {joined!r}",
+                    file=sys.stderr,
+                )
+
+    translate_dir = deck / "translate"
+    translate_dir.mkdir()
+    dictionary = {text: "" for text in collected}
+    (translate_dir / "translation_map.json").write_text(
+        json.dumps(dictionary, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    with (translate_dir / "texts.tsv").open("w", encoding="utf-8") as tsv:
+        tsv.write("text\n")
+        for text in collected:
+            # TSV: single column, preserve tabs/newlines as literal escapes for review.
+            tsv.write(
+                text.replace("\t", "\\t").replace("\n", "\\n").replace("\x0b", "\\v") + "\n"
+            )
+    return len(dictionary)
 
 
 def main() -> int:
@@ -205,9 +285,14 @@ def main() -> int:
     parser.add_argument("deck_dir", help="Path to the source deck directory")
     parser.add_argument(
         "--target-lang",
-        required=True,
         help="Target language code (BCP 47, e.g. ja); appended to the derived-deck name "
         "and written as its deck.json language",
+    )
+    parser.add_argument(
+        "--dictionary-only",
+        action="store_true",
+        help="deck_dir is the derived deck already (`start translation` created it): only "
+        "write its translate/ dictionary",
     )
     parser.add_argument(
         "--skip-short",
@@ -230,6 +315,16 @@ def main() -> int:
         print(f"Error: {src}/deck.json not found — is this a deck directory?", file=sys.stderr)
         return 1
 
+    if args.dictionary_only:
+        if (src / "translate").exists():
+            print(f"Error: {src}/translate already exists — fill translation_map.json there.", file=sys.stderr)
+            return 1
+        count = write_dictionary(src, args.skip_short)
+        print(f"translate/translation_map.json ({count} entries) written in {src}")
+        return 0
+    if not args.target_lang:
+        parser.error("--target-lang is required unless --dictionary-only is given")
+
     if args.output_dir:
         dst = Path(args.output_dir).resolve()
     else:
@@ -243,63 +338,11 @@ def main() -> int:
         )
         return 1
 
-    _copy_deck(src, dst)
-
-    # The derived deck's deck.json: its document title is translatable text, and its
-    # document language is the target language.
-    collected: dict[str, None] = {}
-    deck_json_path = dst / "deck.json"
-    try:
-        deck_json = json.loads(deck_json_path.read_text(encoding="utf-8"))
-    except Exception as e:
-        print(f"Warning: failed to parse deck.json: {e}", file=sys.stderr)
-        deck_json = None
-    if isinstance(deck_json, dict):
-        title = deck_json.get("title")
-        if _is_translatable_string(title, args.skip_short):
-            collected.setdefault(title, None)
-        deck_json["language"] = args.target_lang
-        deck_json_path.write_text(
-            json.dumps(deck_json, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
-
-    # Walk slides/*.json in the derived deck and collect translatable text.
-    slides_dir = dst / "slides"
-    if slides_dir.is_dir():
-        for slide_file in sorted(slides_dir.glob("*.json")):
-            try:
-                data = json.loads(slide_file.read_text(encoding="utf-8"))
-            except Exception as e:
-                print(f"Warning: failed to parse {slide_file.name}: {e}", file=sys.stderr)
-                continue
-            _collect(data, collected, args.skip_short)
-            for joined in _raw_xml_split_paragraphs(data):
-                print(
-                    f"Warning: {slide_file.name}: a paragraph inside raw group XML is "
-                    f"split across runs, so it is in the dictionary as separate pieces "
-                    f"rather than one entry: {joined!r}",
-                    file=sys.stderr,
-                )
-
-    # Write translate/translation_map.json (empty values) + texts.tsv.
-    translate_dir = dst / "translate"
-    translate_dir.mkdir()
-    dictionary = {text: "" for text in collected}
-    (translate_dir / "translation_map.json").write_text(
-        json.dumps(dictionary, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    with (translate_dir / "texts.tsv").open("w", encoding="utf-8") as tsv:
-        tsv.write("text\n")
-        for text in collected:
-            # TSV: single column, preserve tabs/newlines as literal escapes for review.
-            tsv.write(
-                text.replace("\t", "\\t").replace("\n", "\\n").replace("\x0b", "\\v") + "\n"
-            )
+    create_sibling(src, dst, args.target_lang)
+    count = write_dictionary(dst, args.skip_short)
 
     print(f"Derived deck created: {dst}")
-    print(f"  translate/translation_map.json ({len(dictionary)} entries)")
+    print(f"  translate/translation_map.json ({count} entries)")
     print("  translate/texts.tsv (review copy)")
     print()
     print("Next steps:")

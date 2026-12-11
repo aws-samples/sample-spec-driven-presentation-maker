@@ -102,7 +102,7 @@ Differences from Layer 2:
 - `get_preview` — returns the preview images of a deck's slides (remote only; the local server returns previews from `run_python` as `preview_files`)
 - `run_python` — runs in an Amazon Bedrock AgentCore Code Interpreter sandbox instead of a local process
 - `search_slides` — semantic slide search through an Amazon Bedrock Knowledge Base, registered only when one is configured
-- `start_translation` is not bound: the translate workflow runs scripts from a checkout
+- `start_translation` is not bound: it creates the translated deck beside the source, which the remote server has no counterpart for yet ([#821](https://github.com/aws-samples/sample-spec-driven-presentation-maker/issues/821))
 
 HTML decks (`deck.json` `outputFormat: "html"`) use the same tools with these differences:
 
@@ -387,7 +387,7 @@ To add custom roles (e.g., team-based access), modify the `resolve_role` functio
 | Workflow | `init_deck_workspace`, `check_specs`, `apply_style`, `analyze_template`, `show_deck` | Create deck workspace (`output_format="pptx"\|"html"`), validate specs, apply style, analyze template. In MCP Apps clients `check_specs` also shows the deck viewer on its Outline tab with the check results, and `show_deck` (listed to MCP Apps clients only) shows it on the Slides tab. The local stdio server adds `note_for_user`, a sentence for the user that names `sdpm open <deck>`, to the `init_deck_workspace` result when the Web UI is installed and the client did not declare MCP Apps |
 | Generation | `generate_pptx` | Generate PPTX (local `generate_pptx` refuses HTML decks; `run_python` builds them). Carries `note_for_user` under the same conditions |
 | Attachments | `read_attachment`, `import_attachment` | Read an attached file (PDF, DOCX, XLSX, PPTX, text, images) with byte-offset paging; import it into the deck workspace |
-| Sandbox | `run_python`, `run_style_python` | Run Python against the deck workspace in a local process (edits, measuring, previews returned as `preview_files`); the style variant for the style workflow |
+| Sandbox | `run_python`, `run_style_python` | Run Python against the deck workspace in a local process (edits, measuring, previews returned as `preview_files`); the style variant for the style workflow. In the sibling `start_translation` created, `run_python`'s `translate_extract()` / `translate_apply()` run the translate scripts on that deck, so translating needs no shell |
 | Assets | `search_assets`, `list_templates` | Search icons (empty query = discovery), list templates |
 | References | `list_styles` | Bundled and user styles. For a client that declares MCP Apps, the result shows as a style gallery in the chat; the user's pick comes back as their message |
 | References | `list_guides` | Which guides exist for a role and what each one decides. Bundled and user guides in one list, with any invalid entry named and any shadowing loss warned. What a role *must* read is not here: each role document declares it on its own **Read first** line |
@@ -450,7 +450,7 @@ names and descriptions, a "Previews could not be loaded" line, and a working **U
 | `get_preview` | Preview images of a deck's slides (remote only) |
 | `run_python` | Runs in an Amazon Bedrock AgentCore Code Interpreter sandbox |
 | `search_slides` | Semantic slide search; registered only when an Amazon Bedrock Knowledge Base is configured |
-| `start_translation` | Not bound: the translate workflow needs a checkout |
+| `start_translation` | Not bound: no server-side copy of a deck yet ([#821](https://github.com/aws-samples/sample-spec-driven-presentation-maker/issues/821)) |
 
 ### Agent-Level Tools (Layer 4)
 

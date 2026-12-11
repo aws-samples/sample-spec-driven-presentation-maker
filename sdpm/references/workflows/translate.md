@@ -3,8 +3,7 @@
 ## Role
 
 You produce a translated sibling deck, leaving the source deck untouched. Work in the user's
-language. This workflow runs scripts from the sdpm checkout, so it needs an environment with
-shell access to it (CLI, or an agent whose tools include a shell).
+language. After `start_translation`, every step runs through `run_python`.
 
 ## What the variant keeps
 
@@ -30,24 +29,24 @@ those are not preferences, and no guide makes an invalid slide valid.
 
 - The source must be an sdpm deck (`deck.json` + `slides/*.json`); if the user only has a PPTX,
   import it first (`read_guides(["import-pptx"])`). `start_translation(deck_id, language)`
-  returned the source's `deck`, `slides_present` and the `sibling` path the variant will use
-  (and whether it already exists).
+  returned the source's `deck` and `slides_present`, and created the variant: a copy of the
+  source at the `sibling` path with its deck.json `language` set to `language` (a BCP 47
+  tag). `sibling_exists: true` means the copy was already there and was left as it is; ask the
+  user whether to continue in it, or translate into another tag for another variant.
 - The variant lives next to the source as `<deck>-<lang>` and reuses the source template.
-- Extraction and application are scripts in the sdpm checkout:
-  `scripts/translate_extract.py <deck> --target-lang <lang>` creates the sibling and writes
+  Everything from here runs in the sibling: pass its path as `run_python`'s `deck_id`.
+- Extraction and application are two `run_python` helpers. `translate_extract()` writes
   `translate/translation_map.json` — a dictionary of every translatable string with empty
-  values. `scripts/translate_apply.py <deck>-<lang>` (`--dry-run` to preview) writes the
-  filled values into the sibling's slides. How to invoke scripts depends on your
-  environment — see `SKILL.md`.
+  values — and refuses when `translate/` is already there. Fill the dictionary with
+  `write_json`, then `translate_apply()` (`translate_apply(dry_run=True)` to preview)
+  writes the filled values into the slides; that write rebuilds the sibling like any other
+  slide edit.
 - The dictionary also holds the deck.json `title` (the PPTX document title), and apply
-  writes its translation into the sibling's deck.json. Extraction sets the sibling's
-  `language` to `--target-lang`, so pass the target language as a BCP 47 tag.
+  writes its translation into the sibling's deck.json.
 - Fill the dictionary, never its keys, and take keys from `translation_map.json` only —
   the `texts.tsv` next to it is an escaped review copy. An empty value keeps the source text.
   Styled-text tags
   and control characters in a value pass through verbatim, so keep them balanced.
-  Extraction refuses to overwrite an existing sibling; another `--target-lang` creates
-  another variant.
 - Text inside images and `specs/` are not translated unless the user asks.
 - Apply syncs text gradients only when one gradient run covered the whole paragraph; partial
   gradients need a manual fix in the slide JSON.

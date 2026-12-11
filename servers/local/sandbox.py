@@ -99,6 +99,46 @@ def list_files(subdir="."):
     # Folders end with "/" (slides/), so an empty listing never hides them.
     return sorted(f.name + "/" if f.is_dir() else f.name for f in d.iterdir() if f.is_dir() or f.is_file())
 
+# The translate role's two steps, run by the same scripts the CLI runs (sdpm/scripts/).
+scripts_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+# The deck folder (the cwd) leaves the import path: user code can write a .py file there,
+# and an import made by a helper would otherwise run it outside the sandbox.
+sys.path[:] = [p for p in sys.path if p not in ("", ".") and Path(p).resolve() != deck_dir]
+
+def _translate_script(name):
+    import importlib.util
+    if scripts_dir is None:
+        raise RuntimeError("the translate scripts are not available in this run_python")
+    spec = importlib.util.spec_from_file_location(name, scripts_dir / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+def _check_helper_paths():
+    # The scripts open these paths directly; a symlink among them must not lead out of the deck.
+    paths = ["deck.json", "slides", "translate", "translate/translation_map.json", "translate/texts.tsv"]
+    slides = deck_dir / "slides"
+    if slides.is_dir():
+        paths += ["slides/" + p.name for p in slides.glob("*.json")]
+    for rel in paths:
+        if (deck_dir / rel).exists() or (deck_dir / rel).is_symlink():
+            _resolve(rel, for_write=True)
+
+def translate_extract():
+    # Writes translate/ in this deck (the sibling start_translation created) and nothing else.
+    _check_helper_paths()
+    if (deck_dir / "translate").exists() or (deck_dir / "translate").is_symlink():
+        raise FileExistsError("translate/ already exists in this deck: fill translate/translation_map.json")
+    count = _translate_script("translate_extract").write_dictionary(deck_dir)
+    print(f"translate/translation_map.json: {count} entries")
+    return count
+
+def translate_apply(dry_run=False):
+    # Rewrites this deck's slides/*.json and deck.json title from its translate/ dictionary.
+    _check_helper_paths()
+    if _translate_script("translate_apply").apply_deck(deck_dir, dry_run=bool(dry_run)):
+        raise RuntimeError("translate_apply failed: the message above says why")
+
 _safe_builtins = {
     "print": print, "len": len, "range": range, "enumerate": enumerate,
     "sorted": sorted, "isinstance": isinstance, "type": type,
@@ -114,7 +154,8 @@ code = sys.stdin.read()
 exec(code, {"__builtins__": _safe_builtins, "__name__": "__main__",
      "read_json": read_json, "write_json": write_json,
      "read_text": read_text, "write_text": write_text,
-     "list_files": list_files})
+     "list_files": list_files,
+     "translate_extract": translate_extract, "translate_apply": translate_apply})
 '''
 
 

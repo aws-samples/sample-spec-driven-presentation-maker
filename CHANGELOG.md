@@ -35,6 +35,33 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   meant them to and its position kept them from doing, and the row holds down to 320 px.
   Local mode and the AWS stack (SdpmRuntime).
 
+### Fixed
+
+- **Translating a deck no longer needs a shell** (local installs). The translate role ran
+  `scripts/translate_extract.py` and `scripts/translate_apply.py` from a shell, which the
+  Kiro CLI agent `sdpm register` writes, the Web UI's translate agent and Claude Desktop do
+  not have: an agent there reported it could not run the scripts and rewrote the slide JSON
+  by hand. `start_translation(deck_id, language)` now creates the sibling `<deck>-<language>`
+  (a copy with its deck.json `language` set), and the two steps after it are `run_python`
+  helpers in the sibling: `translate_extract()` writes `translate/translation_map.json`,
+  `translate_apply()` (`dry_run=True` to preview) writes the filled values into the slides
+  and rebuilds the deck. They run the same scripts the CLI runs, and `run_python` keeps its
+  limits: user code still cannot import, and both helpers read and write inside the deck
+  folder only (a symlink leading out of it is refused, and the sibling keeps symlinks as
+  symlinks instead of copying what they point at). `language` must be a BCP 47 tag (`ja`, `pt-BR`); anything else is refused
+  before a folder is created. On the CLI, `start translation` creates the sibling the same
+  way, and `scripts/translate_extract.py <deck>-<lang> --dictionary-only` writes its
+  dictionary (`--target-lang` without that flag still copies and extracts in one go).
+- **The build summary names a slide by its placeholder title** (#800). A slide whose title is
+  set through `placeholders`, the way the bundled guides build slides, printed as
+  `page01 - (no title)` in the `generate_pptx` summary while the built .pptx carried the text.
+  The summary now reads placeholder `"0"`, the one the builder fills as the title, so a body or
+  subtitle placeholder is never used as one and `"0": ""` means the slide has no title. It
+  accepts the object form `{"text": ...}` and drops Styled Text markup. The speaker-notes heading
+  (`speakerNotes: "markdown"`) reads a slide the same way, so a slide whose only placeholder is
+  a body one now has no heading text where the body text used to be printed as the title. Local
+  mode and the AWS stack (SdpmRuntime).
+
 ## [0.21.1] - 2026-12-09
 
 ### Fixed

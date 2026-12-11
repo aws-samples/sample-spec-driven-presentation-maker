@@ -31,8 +31,8 @@ CLI-only operations without a contract name:
 | Measure text bounding boxes | `scripts/pptx_builder.py measure` |
 | Build output.html for an HTML deck | `scripts/pptx_builder.py generate_html <deck>` |
 | Import an existing PPTX to JSON | `scripts/pptx_to_json.py` |
-| Start a deck translation | `scripts/translate_extract.py <deck> --target-lang <lang>` |
-| Apply filled translations | `scripts/translate_apply.py <deck>-<lang>` |
+| Translation dictionary (`run_python`'s `translate_extract()`) | `scripts/translate_extract.py <deck>-<lang> --dictionary-only` |
+| Apply filled translations (`run_python`'s `translate_apply()`) | `scripts/translate_apply.py <deck>-<lang>` (`--dry-run`) |
 
 ## Files, not tool calls
 
