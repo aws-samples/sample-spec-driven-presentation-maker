@@ -224,6 +224,13 @@ def test_plain_notes_text_handles_styles_links_and_non_strings() -> None:
     assert plain_notes_text("   ") == ""
 
 
+def test_speaker_notes_heading_ignores_a_body_placeholder() -> None:
+    """Only placeholder "0" is a title, so a body placeholder does not become the heading."""
+    text = speaker_notes_markdown([{"id": "intro", "placeholders": {"1": "body only"}, "notes": "n1"}])
+    assert "## page01 — body only" not in text
+    assert "## page01 <!-- intro -->\n\nn1\n" in text
+
+
 def test_speaker_notes_markdown_without_title_or_slugs() -> None:
     text = speaker_notes_markdown([{"placeholders": {"0": "From placeholder"}, "notes": "n1"}, {"elements": []}])
     assert text.splitlines()[0] == "# Speaker notes"
