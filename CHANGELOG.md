@@ -22,8 +22,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   some offer only controls that make the frame larger. Each view now has a
   button in its header that hides everything under the header, and the size the view
   reports to the host becomes the header's, so a host that sizes the frame from that report
-  draws one row: 58 px for the deck viewer and 53 px for the gallery, where an open deck
-  viewer is 669 px in a 770 px panel. On a host whose frame is fixed, or only ever grows,
+  draws one row: 58 px for either view, where an open deck viewer is 669 px in a 770 px
+  panel. On a host whose frame is fixed, or only ever grows,
   folding leaves that space empty rather than giving it back. What stays is enough to tell
   the views in a conversation apart and to open the right one: the deck viewer keeps its
   tabs, the deck's name and its toolbar, and pressing a tab opens the view on that tab; the
@@ -53,6 +53,26 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Changed
 
+- **The style gallery looks like the deck viewer, and is the size of one.** The two views a
+  server draws in a conversation had parted. The gallery had a stylesheet of its own,
+  written before the deck viewer's settled: its header held two bordered drop-downs where
+  the deck viewer has icons, its buttons were another button, and its frame was as tall as
+  every card it held — 3,697 px for 37 styles in a 770 px panel, beside a deck viewer of
+  669 px. Both views now start from one stylesheet and one set of icons, and the gallery's
+  header is the deck viewer's row: its heading and the count of styles, then language and
+  colour theme behind one settings button, the fold button, and a full-screen button, which
+  it did not have. The row is 34 px in both. The cards scroll inside a slide's height, as
+  the brief and the outline do in the deck viewer, so the gallery is 546 px in that panel
+  whatever number of styles it holds; **Show all** under the list lifts the cap, and the
+  frame then grows to every card as it used to. In a panel narrow enough that a card is
+  taller than a slide, the room is one card and the top of the next. **All slides** opens a
+  style's slides where the cards were, one slide to the room, and no longer asks the host
+  for the whole screen: the full-screen button is the one thing in a view that changes the
+  host's layout, as in the deck viewer, and **Back** no longer ends a full screen the reader
+  had chosen themselves. In full screen a slide is as wide as lets all of it show, where a
+  slide as wide as the screen ran past the bottom of it. The deck viewer draws exactly as
+  it did. A view is served by the MCP server, so an existing install shows this once that
+  server is updated and the view is drawn again. Local mode and the AWS stack (SdpmRuntime).
 - **Breaking: `analyze_template` returns every listed layout's placeholders and takes no
   `layout` argument.** Each entry in `layouts` (the layouts the template's own slides use)
   now carries `placeholders`: `idx`, `x`, `y`, `width`, `height` in px, plus `fontSize` (pt)

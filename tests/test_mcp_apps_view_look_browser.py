@@ -1,0 +1,267 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: MIT-0
+"""The two views look like one server's, in a real browser: the header, the controls, the size.
+
+Run by the browser job (``SDPM_TEST_BROWSER=1``). The style gallery had a stylesheet of its
+own, written before the deck viewer's settled, and the two parted: bordered drop-downs in
+one header and icons in the other, another button, and a gallery as tall as every card it
+held (3,697 px for 37 styles, beside a deck viewer of 669 px). They start from one
+stylesheet now (``views/base.css``), and what is checked here is what a reader sees of
+that: the same row at the top of both, the same controls in it drawn the same way, and a
+gallery whose height does not follow the number of styles.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+from pathlib import Path
+
+import pytest
+from mcp_app_host import FULLSCREEN_HEIGHT, mounted
+
+from sdpm.engine.html.browser import find_browser
+from sdpm.tools import apps
+
+#: Every check here lays a view out, so the whole module belongs to the browser job.
+pytestmark = pytest.mark.skipif(
+    os.environ.get("SDPM_TEST_BROWSER") != "1",
+    reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed")
+
+_ENV_BROWSER = os.environ.get("SDPM_BROWSER")
+VIEWS = [apps.DECK_VIEWER, apps.GALLERY]
+
+#: A panel's widths: a chat panel, the width under which the tabs drop their words, a narrow one.
+WIDTHS = [770, 480, 300]
+#: What both headers hold, and what a stylesheet could draw differently about each.
+SHARED = ["#settings", "#fold", "#fullscreen", "#settings-panel", "#lang", "#theme",
+          "#lang-label", "#status"]
+DRAWN = ["fontSize", "fontFamily", "fontWeight", "lineHeight", "color", "backgroundColor",
+         "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+         "borderTopWidth", "borderTopStyle", "borderTopColor", "borderTopLeftRadius",
+         "marginTop", "minHeight", "cursor"]
+
+
+@pytest.fixture(autouse=True)
+def use_browser(monkeypatch):
+    """Undo conftest's SDPM_BROWSER=none. Fails (not skips) without a browser, so a CI run
+    that lost its browser is red."""
+    if _ENV_BROWSER:
+        monkeypatch.setenv("SDPM_BROWSER", _ENV_BROWSER)
+    else:
+        monkeypatch.delenv("SDPM_BROWSER", raising=False)
+    if os.environ.get("SDPM_TEST_BROWSER") == "1" and find_browser() is None:
+        pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
+
+
+def _slide(text: str) -> str:
+    return f"<!DOCTYPE html><html><body>{text}</body></html>"
+
+
+@contextlib.contextmanager
+def _gallery(tmp_path: Path, count: int, *, width: int = 770, slides: int = 3):
+    """The gallery holding ``count`` styles, each with its preview, in a panel ``width`` wide."""
+    names = [f"style-{n:02d}" for n in range(count)]
+    listing = {"styles": [{"name": name, "description": "What this style is for."} for name in names]}
+    previews = {"previews": {name: {"whole": True, "slides": [_slide(f"{name} {i}") for i in range(slides)]}
+                             for name in names},
+                "missing": []}
+    with mounted(apps.view_html(apps.GALLERY), tmp_path, answers={"style_previews": previews}) as host:
+        host.set_width(width)
+        host.tool_result({"structuredContent": listing})
+        assert host.wait(f'window.viewCount("#grid .card") === {count}'), "the gallery drew no cards"
+        assert host.wait(f'window.viewCount("#grid .thumb iframe") === {count}'), "previews did not arrive"
+        host.settle(0.6)
+        yield host
+
+
+def _height(host, selector: str) -> float:
+    return host.rect(selector)[1]
+
+
+def _fits(host) -> None:
+    """The frame is as tall as what the view holds. To the px above: a slide's height is a
+    fraction of a px at most widths (746 px across is 419.625 down), the view reports the
+    whole px that holds it, and the page's own count of its height rounds to the nearest."""
+    assert 0 <= host.frame_height() - host.content_height() <= 1, \
+        f"a frame of {host.frame_height()} px for {host.content_height()} px: {host.log()}"
+
+
+class TestTheHeader:
+    @pytest.mark.parametrize("width", WIDTHS)
+    def test_it_is_the_same_row_in_both_views(self, tmp_path: Path, width) -> None:
+        tall = {}
+        for view in VIEWS:
+            with mounted(apps.view_html(view), tmp_path) as host:
+                host.set_width(width)
+                host.settle(0.4)
+                tall[view] = _height(host, "header")
+                assert host.overflow("html") == 0, f"{view} runs off the side at {width} px"
+        assert tall[apps.GALLERY] == tall[apps.DECK_VIEWER], tall
+
+    def test_the_controls_both_views_have_are_drawn_alike(self, tmp_path: Path) -> None:
+        """Read off the laid-out page, so a rule that never applies cannot pass: each
+        control's size, and everything a stylesheet says about how it is drawn."""
+        seen = {}
+        for view in VIEWS:
+            with mounted(apps.view_html(view), tmp_path) as host:
+                host.set_width(770)
+                host.settle(0.4)
+                assert host.click("#settings"), f"{view} has no settings button"
+                host.settle(0.3)
+                seen[view] = {
+                    selector: {"size": host.rect(selector),
+                               **{prop: host.style(selector, prop) for prop in DRAWN}}
+                    for selector in SHARED}
+        for selector in SHARED:
+            assert seen[apps.GALLERY][selector]["size"], f"the gallery draws no {selector}"
+            assert seen[apps.GALLERY][selector] == seen[apps.DECK_VIEWER][selector], \
+                f"{selector} is drawn differently: {json.dumps(seen, indent=1)}"
+
+    def test_the_controls_sit_at_the_same_distance_from_the_edge(self, tmp_path: Path) -> None:
+        """The last control of the row ends where the row does, in both: a header that is
+        the same height and holds its buttons somewhere else is still another header."""
+        gaps = {}
+        for view in VIEWS:
+            with mounted(apps.view_html(view), tmp_path) as host:
+                host.set_width(770)
+                host.settle(0.4)
+                header, last = host.box("header"), host.box("#fullscreen")
+                gaps[view] = (round(header[2] - last[2]), round(last[1] - header[1]))
+        assert gaps[apps.GALLERY] == gaps[apps.DECK_VIEWER], gaps
+
+    def test_a_folded_view_is_the_same_height_in_both(self, tmp_path: Path) -> None:
+        folded = {}
+        for view in VIEWS:
+            with mounted(apps.view_html(view), tmp_path) as host:
+                host.set_width(770)
+                assert host.click("#fold")
+                host.settle(0.4)
+                folded[view] = host.frame_height()
+        assert folded[apps.GALLERY] == folded[apps.DECK_VIEWER], folded
+
+    def test_the_gallery_keeps_its_settings_behind_one_button(self, tmp_path: Path) -> None:
+        with mounted(apps.view_html(apps.GALLERY), tmp_path) as host:
+            assert host.style("#settings-panel", "display") == "none"
+            assert host.attr("#settings", "aria-label") == "Settings"
+            assert host.click("#settings")
+            host.settle(0.3)
+            assert host.style("#settings-panel", "display") != "none"
+            assert host.attr("#settings", "aria-expanded") == "true"
+            assert host.text("#lang-label") == "Language"
+            assert host.text("#theme-label") == "Colour theme"
+            host.press("Escape")
+            host.settle(0.3)
+            assert host.style("#settings-panel", "display") == "none"
+
+
+class TestHowTallTheGalleryIs:
+    def test_a_long_list_is_as_tall_as_a_slide_and_scrolls_inside_it(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 12) as host:
+            slide = host.rect("header")[0] * 9 / 16
+            assert abs(_height(host, "#list") - slide) <= 1, \
+                f'the list is {_height(host, "#list")} px and a slide here is {slide} px'
+            assert host.scrolls("#list"), "twelve cards and nothing to scroll"
+            _fits(host)
+            assert host.overflow("html") == 0
+
+    def test_the_frame_is_no_taller_for_more_styles(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 6) as host:
+            six = host.frame_height()
+        with _gallery(tmp_path, 30) as host:
+            assert host.frame_height() == six
+
+    def test_show_all_lifts_the_cap_and_gives_it_back(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 12) as host:
+            capped = host.frame_height()
+            assert host.text("#list-open") == "Show all"
+            assert host.attr("#list-open", "aria-expanded") == "false"
+            assert host.click("#list-open")
+            host.settle(0.6)
+            assert not host.scrolls("#list"), "the cap is lifted and the list still scrolls"
+            assert host.frame_height() > capped + 300, host.log()
+            _fits(host)
+            assert host.attr("#list-open", "aria-expanded") == "true"
+            assert host.text("#list-open") == "Fit to a slide's height"
+            assert host.click("#list-open")
+            host.settle(0.6)
+            assert host.scrolls("#list")
+            # A slide's height again, at the width the view has now: this browser draws a
+            # scrollbar beside a view whose frame is catching up, 15 px that a slide's
+            # height follows, so the frame is compared with a slide and not with before.
+            assert abs(_height(host, "#list") - host.rect("header")[0] * 9 / 16) <= 1
+            assert abs(host.frame_height() - capped) <= 15, \
+                f"{host.frame_height()} px after, {capped} px before: {host.log()}"
+
+    def test_a_list_that_fits_offers_nothing_to_show(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 2) as host:
+            assert not host.scrolls("#list")
+            assert host.style("#foot", "display") == "none", "two cards, and an offer to show all"
+
+    @pytest.mark.parametrize("width", [480, 300])
+    def test_in_a_narrow_panel_the_room_is_one_card_and_the_top_of_the_next(
+            self, tmp_path: Path, width) -> None:
+        """A slide's height there is less than a card's: 155 px in a 300 px panel, which
+        showed a thumbnail and nothing under it."""
+        with _gallery(tmp_path, 12, width=width) as host:
+            card, room = _height(host, "#grid .card"), _height(host, "#list")
+            assert room > host.rect("header")[0] * 9 / 16, "no taller than a slide"
+            assert card < room <= card + 60, f"a card is {card} px and the room {room} px"
+            assert host.scrolls("#list")
+
+    @pytest.mark.parametrize("width", [770, 300])
+    def test_all_slides_of_a_style_are_read_one_at_a_time(self, tmp_path: Path, width) -> None:
+        """The room is one slide there, also where the cards had more than that: the floor
+        that keeps a whole card in a narrow panel is the cards' and goes with them."""
+        with _gallery(tmp_path, 12, width=width) as host:
+            assert host.click('#grid button[data-action="all"]')
+            assert host.wait('window.viewCount("#detail .thumb iframe") === 3'), host.log()
+            host.settle(0.5)
+            assert host.text("#detail-name") == "style-00"
+            assert host.text("#detail-count") == "3 slides"
+            room, slide = _height(host, "#list"), _height(host, "#detail .thumb")
+            assert slide <= room <= slide + 12, f"a slide is {slide} px and the room {room} px"
+            assert host.scrolls("#list"), "three slides and nothing to scroll"
+            _fits(host)
+
+    def test_back_returns_to_where_the_reader_was_in_the_list(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 12) as host:
+            at = host.eval(
+                "(function(){var l=document.getElementById('frame').contentDocument"
+                ".getElementById('list');l.scrollTop=200;return l.scrollTop})()")
+            assert at == 200
+            assert host.click('#grid button[data-action="all"]')
+            host.settle(0.4)
+            assert host.click("#back")
+            host.settle(0.4)
+            assert host.eval("document.getElementById('frame').contentDocument"
+                             ".getElementById('list').scrollTop") == 200
+
+
+class TestTheGalleryInFullScreen:
+    def test_the_list_ends_inside_the_frame_and_scrolls_there(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 12) as host:
+            assert host.click("#fullscreen"), host.log()
+            assert host.wait('window.hostLog.join("|").indexOf("display mode fullscreen") >= 0'), host.log()
+            host.settle(0.5)
+            assert host.attr("#fullscreen", "aria-label") == "Exit full screen"
+            top, bottom = host.box("#list")[1], host.box("#list")[3]
+            assert bottom <= FULLSCREEN_HEIGHT, f"the list ends at {bottom} in a frame of {FULLSCREEN_HEIGHT}"
+            assert bottom - top > FULLSCREEN_HEIGHT * 0.7, "the list does not take the room it has"
+            assert host.scrolls("#list")
+            assert host.overflow("html") == 0, "the page scrolls under a list that scrolls"
+            assert host.style("#foot", "display") == "none", "nothing to lift where the host owns the height"
+
+    def test_a_slide_is_no_taller_than_the_room_on_a_wide_screen(self, tmp_path: Path) -> None:
+        """A screen is wider than it is tall, and a slide as wide as one is taller than it:
+        830 px in a frame of 700 at 1500 px across, so no slide was ever whole."""
+        with _gallery(tmp_path, 3, width=1500) as host:
+            host.context(displayMode="fullscreen")
+            host.settle(0.5)
+            assert host.click('#grid button[data-action="all"]')
+            assert host.wait('window.viewCount("#detail .thumb iframe") === 3'), host.log()
+            host.settle(0.5)
+            room, slide = _height(host, "#list"), _height(host, "#detail .thumb")
+            assert slide <= room + 1, f"a slide is {slide} px in a room of {room} px"
+            assert slide > room * 0.9, "the slide is smaller than the room it has"

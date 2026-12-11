@@ -5,84 +5,101 @@
 <meta name="color-scheme" content="light dark">
 <title>sdpm styles</title>
 <style>
-:root{color-scheme:light dark;--bg:var(--color-background-primary,#fff);--fg:var(--color-text-primary,#1d1d1f);--muted:var(--color-text-secondary,#666);--line:var(--color-border-primary,#ddd);--thumb:var(--color-background-secondary,#eee);--accent:#2f6fed}
-/* The host's palette arrives as the --color-* variables and wins over these fallbacks
-   (bridge.js sets them on the root element, unless the reader chose a theme). Each fallback
-   is a light/dark pair resolved against color-scheme: the OS by default, the host's theme
-   while it says one, or the reader's choice. An engine without light-dark() (before Chrome
-   123, Safari 17.5, Firefox 120) keeps the light fallbacks of the line above. */
-@supports (color:light-dark(#000,#fff)){
-:root{--bg:var(--color-background-primary,light-dark(#fff,#161b22));--fg:var(--color-text-primary,light-dark(#1d1d1f,#e6edf3));--muted:var(--color-text-secondary,light-dark(#666,#8b949e));--line:var(--color-border-primary,light-dark(#ddd,#30363d));--thumb:var(--color-background-secondary,light-dark(#eee,#21262d));--accent:light-dark(#2f6fed,#539bf5)}
-}
-*{box-sizing:border-box}
-/* Painted with the host's PRIMARY background, the one the host's own page uses, so the view
-   sits on the same ground as the conversation. Leaving it unpainted shows whatever the host
-   puts behind the frame: Kiro Crew's panel draws the frame as a card, so the view came out
-   lighter than the chat around it and lighter than the slide inside it, which reads as a
-   raised box. Where the host sends no palette this is the view's own light/dark pair. */
-html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI",sans-serif)}
-/* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
-#app{padding:calc(12px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) calc(12px + var(--safe-bottom,0px)) calc(12px + var(--safe-left,0px))}
-header{display:flex;align-items:baseline;gap:8px;margin-bottom:10px;flex-wrap:wrap}
-header h1{font-size:14px;margin:0}
-header span{font-size:12px;color:var(--muted)}
-header .spacer{flex:1}
-/* Folded away, the view is its header: what it is and how many styles it holds, so the
-   reader can tell it from the other views in the conversation. Everything under the header
-   goes, and the frame becomes as tall as what is left (bridge.foldable). The button is an
-   icon in a row of text set on its baseline, so it centres itself. */
-/* The status line stays while folded, for the same reason as in the deck
-   viewer: a button in the header still answers there, and an empty one is
-   hidden so a folded view with nothing to say is still one row. */
-#app[data-folded="true"] > :not(header):not(#status){display:none}
-#app[data-folded="true"] #status:empty{display:none}
-#app[data-folded="true"] header{margin-bottom:0}
-#fold{display:inline-flex;align-items:center;align-self:center;padding:5px 6px;color:var(--muted)}
-#fold[hidden]{display:none}
-#fold svg{display:block}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-.card{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-lg,8px);overflow:hidden;display:flex;flex-direction:column}
+/*__SDPM_BASE_CSS__*/
+/* Everything above is base.css, which the deck viewer starts from too: the palette, the
+   header row, the buttons, the settings panel, the fold and the scrolling document. What
+   follows is only what a gallery has and a deck viewer does not — cards. This view had a
+   stylesheet of its own once, and showed it: bordered 29 px drop-downs in the header where
+   the deck viewer has icons, another button, and a frame as tall as every card it held
+   (3,697 px for 37 styles, beside a deck viewer of 669 px). */
+#title{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap}
+header h1{font-size:14px;font-weight:600;margin:0}
+/* The cards scroll inside a slide's height (.doc), as the brief and the outline do in the
+   deck viewer, so a gallery in a conversation is the size of a deck viewer whatever number
+   of styles it holds. Showing them all at once is the reader's choice (#list-open), and so
+   is the whole screen (#fullscreen). The room is never less than one card and the top of
+   the next (--doc-min, which the script sets on #app from the card it measures): a slide's
+   height in a 300 px panel is 155 px, which showed a thumbnail and nothing under it. While
+   one style's slides are shown the floor goes, so the room is one slide. */
+#app[data-detail="true"] #list{--doc-min:0px}
+#grid,#more-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.card{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px);
+  overflow:hidden;display:flex;flex-direction:column}
 .thumb{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--thumb)}
 .thumb iframe{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
-.meta{padding:8px 10px;display:flex;flex-direction:column;gap:4px;flex:1}
-.name{font-weight:600;font-size:14px;display:flex;gap:6px;align-items:center}
-.badge{font-size:11px;border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-sm,4px);padding:0 4px;color:var(--muted);font-weight:400}
+.meta{padding:8px 10px 4px;display:flex;flex-direction:column;gap:3px;flex:1}
+.name{font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
+.badge{font-size:11px;line-height:1.6;font-weight:400;color:var(--muted);padding:0 7px;border-radius:999px;
+  border:var(--border-width-regular,1px) solid var(--line)}
 .desc{font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.actions{display:flex;gap:6px;padding:0 10px 10px}
-button,select{font:inherit;font-size:12px;padding:4px 10px;border-radius:var(--border-radius-md,6px);border:var(--border-width-regular,1px) solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-button:disabled{opacity:.5;cursor:default}
-#detail{display:none}
-#detail.open{display:block}
-#detail .bar{display:flex;gap:6px;align-items:center}
-#detail .bar strong{font-size:14px;margin-left:4px}
-#detail .slides{display:flex;flex-direction:column;gap:8px;margin-top:8px}
-#status{font-size:12px;color:var(--muted);margin-top:8px;min-height:18px}
+.actions{display:flex;align-items:center;gap:4px;padding:4px 10px 10px}
 #more{margin-top:12px}
-#more summary{cursor:pointer;font-size:13px;color:var(--muted);margin-bottom:8px}
-#more-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+#more summary{cursor:pointer;font-size:12px;color:var(--muted);margin-bottom:8px}
+/* One style, every slide of it, where the cards were: the bar names it, and the slides
+   scroll in the same room. A slide is as wide as the view, which makes it as tall as that
+   room, so they are read one at a time. */
+#detail-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#detail .slides{display:flex;flex-direction:column;gap:8px}
+#detail .thumb{flex:none;margin:0 auto;border-radius:var(--border-radius-md,8px)}
+#foot{display:flex;margin-top:6px}
+/* In full screen the host owns the frame's height, so the room is what is left of it under
+   the header, and there is no frame to grow: the cap and the control that lifts it go. A
+   screen is wider than it is tall, and a slide as wide as one would be taller than it, so a
+   slide there is as wide as lets all of it show. */
+#app[data-full="true"]{display:flex;flex-direction:column;height:100vh}
+#app[data-full="true"] > *{flex:none}
+#app[data-full="true"] .doc{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto}
+#app[data-full="true"] #foot{display:none}
+@supports (container-type:size){
+  #app[data-full="true"] .doc{container-type:size}
+  #app[data-full="true"] #detail .thumb{width:min(100%,calc(100cqh * 16 / 9))}
+}
 </style>
 </head>
 <body>
+<!--__SDPM_ICONS__-->
 <div id="app">
-  <header><h1 id="heading"></h1><span id="count"></span><span class="spacer"></span>
-    <select id="lang">
-      <option value="default"></option>
-      <option value="en">English</option>
-      <option value="ja">日本語</option>
-    </select>
-    <select id="theme">
-      <option value="default"></option>
-      <option value="dark"></option>
-      <option value="light"></option>
-    </select>
-    <button id="fold"><svg id="fold-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 15l-7-7-7 7"/></svg></button>
+  <header>
+    <div id="title"><h1 id="heading"></h1><span class="sub" id="count"></span></div>
+    <span class="spacer"></span>
+    <div id="controls">
+    <span class="menu">
+      <button class="icon-only quiet" id="settings" aria-expanded="false" aria-controls="settings-panel"><svg class="icon"><use href="#i-settings"/></svg></button>
+      <div id="settings-panel" hidden>
+        <label><span id="lang-label"></span>
+          <select id="lang">
+            <option value="default"></option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+          </select></label>
+        <label><span id="theme-label"></span>
+          <select id="theme">
+            <option value="default"></option>
+            <option value="dark"></option>
+            <option value="light"></option>
+          </select></label>
+      </div>
+    </span>
+    <button class="icon-only quiet" id="fold"><svg class="icon" id="fold-icon"><use href="#i-chev-up"/></svg></button>
+    <button class="icon-only" id="fullscreen" hidden><svg class="icon" id="fullscreen-icon"><use href="#i-expand"/></svg></button>
+    </div>
   </header>
-  <div id="grid"></div>
-  <details id="more" hidden><summary></summary><div id="more-grid"></div></details>
-  <div id="detail">
-    <div class="bar"><button id="back"></button><button class="primary" id="use-detail" data-action="use"></button><strong id="detail-name"></strong></div>
-    <div class="slides"></div>
+  <div class="doc-bar" id="detail-bar" hidden>
+    <button class="quiet" id="back"><svg class="icon"><use href="#i-prev"/></svg><span id="back-label"></span></button>
+    <span id="detail-name"></span>
+    <span class="count" id="detail-count"></span>
+    <span class="spacer"></span>
+    <button class="primary" id="use-detail" data-action="use"></button>
+  </div>
+  <div class="doc" id="list">
+    <div id="cards">
+      <div id="grid"></div>
+      <details id="more" hidden><summary></summary><div id="more-grid"></div></details>
+    </div>
+    <div id="detail" hidden><div class="slides"></div></div>
+  </div>
+  <div id="foot" hidden>
+    <button class="quiet" id="list-open" aria-expanded="false" aria-controls="list"><svg class="icon"><use href="#i-unfold"/></svg><span id="list-open-label"></span></button>
   </div>
   <div id="status" role="status"></div>
 </div>
@@ -112,13 +129,18 @@ button:disabled{opacity:.5;cursor:default}
     heading: ["Styles", "スタイル"],
     foldView: ["Fold this view away", "このビューを畳む"],
     unfoldView: ["Open this view", "このビューを開く"],
+    fullScreen: ["Full screen", "全画面にする"],
+    exitFullScreen: ["Exit full screen", "全画面をやめる"],
+    showWholeList: ["Show all", "すべて表示する"],
+    fitList: ["Fit to a slide's height", "スライドの高さに収める"],
+    slides: [function (n) { return n + (n === 1 ? " slide" : " slides"); },
+             function (n) { return n + " 枚"; }],
     styles: [function (n) { return n === 1 ? "1 style" : n + " styles"; },
              function (n) { return n + " 件"; }],
+    settings: ["Settings", "設定"],
     langLabel: ["Language", "言語"],
-    langTitle: ["Language (default follows your own)", "言語（Default は読み手の設定に合わせる）"],
     langDefault: ["Default", "自動"],
     themeLabel: ["Colour theme", "配色"],
-    themeTitle: ["Colour theme (default follows the host)", "配色（Default はホストに合わせる）"],
     themeDefault: ["Default", "自動"],
     themeDark: ["Dark", "ダーク"],
     themeLight: ["Light", "ライト"],
@@ -224,6 +246,7 @@ button:disabled{opacity:.5;cursor:default}
     use.dataset.action = "use";
     use.onclick = function () { useStyle(s.name); };
     var all = document.createElement("button");
+    all.className = "quiet";
     all.textContent = t("allSlides");
     all.dataset.action = "all";
     all.disabled = true;
@@ -279,28 +302,46 @@ button:disabled{opacity:.5;cursor:default}
     });
   }
 
+  // --- one style, every slide of it ----------------------------------------------------
+  // The slides take the place of the cards, in the same room, and the bar above names the
+  // style. Opening one asks the host for nothing: this used to ask for the whole screen, and
+  // "Back" then gave the screen back even where the reader had taken it themselves. The
+  // full-screen control in the header is the one thing here that changes the host's layout,
+  // as in the deck viewer.
+  var list = $("#list");
+  var listAt = 0;
+
+  function sayDetail() {
+    if (!shownName) return;
+    $("#detail-name").textContent = shownName;
+    $("#detail-count").textContent = t("slides", previews[shownName].slides.length);
+  }
+
   function openDetail(name) {
     var p = previews[name];
     if (!p) return;
     shownName = name;
-    $("#grid").style.display = "none";
-    $("#more").style.display = "none";
-    $("#detail").className = "open";
-    $("#detail-name").textContent = name;
-    var list = $("#detail .slides");
-    list.textContent = "";
-    p.slides.forEach(function (_, i) { list.appendChild(thumb(slideDoc(p, i))); });
-    bridge.requestDisplayMode("fullscreen").catch(function () { /* stays inline */ });
+    listAt = list.scrollTop;
+    $("#app").dataset.detail = "true";
+    $("#cards").hidden = true;
+    $("#detail").hidden = false;
+    $("#detail-bar").hidden = false;
+    sayDetail();
+    var slides = $("#detail .slides");
+    slides.textContent = "";
+    p.slides.forEach(function (_, i) { slides.appendChild(thumb(slideDoc(p, i))); });
+    list.scrollTop = 0;
     bridge.reportSize();
   }
 
   $("#back").onclick = function () {
     shownName = null;
-    $("#detail").className = "";
+    $("#detail").hidden = true;
+    $("#detail-bar").hidden = true;
     $("#detail .slides").textContent = "";
-    $("#grid").style.display = "";
-    $("#more").style.display = "";
-    if (bridge.hostContext.displayMode === "fullscreen") bridge.requestDisplayMode("inline").catch(function () {});
+    $("#app").dataset.detail = "false";
+    $("#cards").hidden = false;
+    list.scrollTop = listAt;
     bridge.reportSize();
   };
   $("#use-detail").onclick = function () { if (shownName) useStyle(shownName); };
@@ -363,29 +404,79 @@ button:disabled{opacity:.5;cursor:default}
   // single source and no language can be left out of it.
   var SAYS = [
     ["#heading", "text", "heading"],
+    ["#settings", "label", "settings"],
+    ["#lang-label", "text", "langLabel"],
     ["#lang", "label", "langLabel"],
-    ["#lang", "title", "langTitle"],
     ['#lang option[value="default"]', "text", "langDefault"],
+    ["#theme-label", "text", "themeLabel"],
     ["#theme", "label", "themeLabel"],
-    ["#theme", "title", "themeTitle"],
     ['#theme option[value="default"]', "text", "themeDefault"],
     ['#theme option[value="dark"]', "text", "themeDark"],
     ['#theme option[value="light"]', "text", "themeLight"],
-    ["#back", "text", "back"],
+    ["#back-label", "text", "back"],
     ["#use-detail", "text", "useThisStyle"]
   ];
+
+  // Language and colour theme sit behind one button, as in the deck viewer.
+  bridge.menu($("#settings"), $("#settings-panel"));
 
   // --- folding the view away ---------------------------------------------------------
   // bridge.foldable owns the state and keeps it in step with the display mode. What is here
   // is this view's own: the words on the button and its arrow, which points the way the
   // view will go.
-  var ARROW = { up: "M19 15l-7-7-7 7", down: "M5 9l7 7 7-7" };
   var fold = bridge.foldable($("#app"), $("#fold"), function (folded) {
     var b = $("#fold");
     b.title = t(folded ? "unfoldView" : "foldView");
     b.setAttribute("aria-label", b.title);
-    $("#fold-icon").firstElementChild.setAttribute("d", folded ? ARROW.down : ARROW.up);
+    $("#fold-icon").firstElementChild.setAttribute("href", folded ? "#i-chev-down" : "#i-chev-up");
   });
+
+  // --- full screen -------------------------------------------------------------------
+  // bridge.fullScreen owns the mode and follows the host when it ends full screen itself.
+  // What is here is this view's own: the words on the button and its icon.
+  var wholeScreen = bridge.fullScreen($("#app"), $("#fullscreen"), function (full) {
+    var b = $("#fullscreen");
+    b.title = t(full ? "exitFullScreen" : "fullScreen");
+    b.setAttribute("aria-label", b.title);
+    $("#fullscreen-icon").firstElementChild.setAttribute("href", full ? "#i-shrink" : "#i-expand");
+  });
+
+  // --- how tall the list may be ------------------------------------------------------
+  // The cards are as tall as a slide and scroll inside that (.doc in the stylesheet), so a
+  // gallery of 37 styles is no taller in the conversation than a gallery of three. The
+  // reader can lift the cap, and then the frame grows to every card: a choice, not what a
+  // long list does by itself. The control is only there while there is more than fits, or
+  // while the cap is lifted and it is the way back.
+  function listOpen(on) {
+    $("#app").dataset.docOpen = on ? "true" : "false";
+    var b = $("#list-open");
+    b.setAttribute("aria-expanded", on ? "true" : "false");
+    $("#list-open-label").textContent = t(on ? "fitList" : "showWholeList");
+    b.firstElementChild.firstElementChild.setAttribute("href", on ? "#i-fold" : "#i-unfold");
+    offerWhole();
+    bridge.reportSize();
+  }
+  function offerWhole() {
+    var open = $("#app").dataset.docOpen === "true";
+    $("#foot").hidden = !(open || list.scrollHeight > list.clientHeight + 1);
+  }
+  $("#list-open").onclick = function () { listOpen($("#app").dataset.docOpen !== "true"); };
+
+  // A slide's height is less than a card's in a narrow panel, where the cards are one
+  // column and each is as wide as the panel. So the room is at least one card, and enough
+  // of the next that it reads as a list with more in it — where scrollbars only show while
+  // scrolling, the card cut off at the bottom is the one sign of that.
+  //: How much of the next row shows under the first, in px: the gap and a strip of thumbnail.
+  var PEEK = 48;
+  function fit() {
+    var first = $("#grid .card") || $("#more-grid .card");
+    var tall = first ? Math.ceil(first.getBoundingClientRect().height) : 0;
+    // A card measures 0 while the slides of one style are shown; the floor it had stays.
+    if (tall) $("#app").style.setProperty("--doc-min", (tall + PEEK) + "px");
+    offerWhole();
+  }
+  var watched = new ResizeObserver(fit);
+  [list, $("#cards"), $("#detail")].forEach(function (node) { watched.observe(node); });
 
   function applyText() {
     document.documentElement.lang = bridge.language();
@@ -398,6 +489,9 @@ button:disabled{opacity:.5;cursor:default}
       else { node.title = said; node.setAttribute("aria-label", said); }
     });
     fold.refresh();
+    wholeScreen.refresh();
+    listOpen($("#app").dataset.docOpen === "true");
+    sayDetail();
     if (lastResult) render(null);
   }
 
@@ -409,6 +503,8 @@ button:disabled{opacity:.5;cursor:default}
     bridge.reportSize();
   };
   applyText();
+  // Again once the host has answered: its language is known then, and so is whether it
+  // offers full screen, which is what puts that button in the header.
   bridge.ready.then(applyText, function () {});
   bridge.onHostContext(function () { if (bridge.languageChoice() === "default") applyText(); });
 
