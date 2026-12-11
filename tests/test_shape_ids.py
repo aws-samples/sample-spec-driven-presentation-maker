@@ -340,3 +340,101 @@ class TestTheMoveItself:
         inner = [props.get("id") for props in group.iter(f"{P}cNvPr")][1:]
         free_shape_ids(tree, [group], {int(group.find(f"{P}nvGrpSpPr/{P}cNvPr").get("id"))})
         assert [props.get("id") for props in group.iter(f"{P}cNvPr")][1:] == inner
+
+
+def _video_slide(tmp_path: Path, *elements: dict):
+    """A slide built in a deck folder that holds a video file. Returns ``p:sld``."""
+    (tmp_path / "clip.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64)
+    builder = PPTXBuilder(
+        str(TEMPLATE), fonts={"fullwidth": "Meiryo", "halfwidth": "Arial"},
+        default_text_color="#000000", auto_spacing=False, base_dir=tmp_path,
+    )
+    return builder.add_slide({"layout": "Blank", "elements": list(elements)})._element
+
+
+def _video(x: int = 100) -> dict:
+    return {"type": "video", "src": "clip.mp4", "x": x, "y": 100, "width": 320, "height": 180}
+
+
+def _play_nodes(slide) -> list[str]:
+    """The shape id each video play node in the slide's timing names."""
+    return [target.get("spid") for target in slide.iter(f"{P}spTgt")]
+
+
+def _video_ids(slide) -> list[str]:
+    return [pic.find(f"{P}nvPicPr/{P}cNvPr").get("id") for pic in slide.iter(f"{P}pic")]
+
+
+class TestAVideoTakesItsPlayNodeWithIt:
+    """A video's play node names the video by its shape id, and is written first.
+
+    python-pptx's ``add_movie`` puts the node into ``p:timing`` when it creates the
+    picture. A picture then moved off an id the raw XML brings left the node on the
+    old id — which is the raw shape's — so the play control belonged to a rectangle
+    inside an imported group and the video had none. No two shapes shared an id, so
+    nothing that only looks for duplicates could see it.
+    """
+
+    def test_the_fixture_puts_the_video_on_an_id_the_kept_group_brings(self, tmp_path: Path):
+        """Without this the tests below would pass by never moving anything."""
+        alone = _video_slide(tmp_path, _video())
+        assert _video_ids(alone) == ["2"] and _play_nodes(alone) == ["2"]
+
+    def test_a_moved_video_is_still_what_its_play_node_names(self, tmp_path: Path):
+        slide = _video_slide(tmp_path, _video(), {"type": "group", "_groupXml": _group_xml(2, 3)})
+        (video,) = _video_ids(slide)
+        assert video not in {"2", "3", "90"}, "the video stayed on an id the kept group brings"
+        assert _play_nodes(slide) == [video]
+        ids = _ids(slide)
+        assert len(ids) == len(set(ids)), ids
+
+    def test_two_videos_each_keep_their_own(self, tmp_path: Path):
+        slide = _video_slide(
+            tmp_path, _video(), _video(500), {"type": "group", "_groupXml": _group_xml(2, 3)},
+        )
+        videos = _video_ids(slide)
+        assert len(set(videos)) == 2 and not {"2", "3", "90"} & set(videos), videos
+        assert _play_nodes(slide) == videos, "each play node names its own video, in order"
+
+    def test_the_second_video_moves_while_the_first_stays(self, tmp_path: Path):
+        """The node to follow is not always the first one in the timing.
+
+        The first video is on 2, which nothing reserves. The second is on 3, which
+        the kept group brings, so it is the second play node that has to follow.
+        """
+        slide = _video_slide(
+            tmp_path, _video(), _video(500), {"type": "group", "_groupXml": _group_xml(3, 4)},
+        )
+        first, second = _video_ids(slide)
+        assert first == "2" and second not in {"3", "4", "90"}, (first, second)
+        assert _play_nodes(slide) == [first, second]
+
+    def test_a_video_inside_a_built_group_too(self, tmp_path: Path):
+        slide = _video_slide(
+            tmp_path,
+            {"type": "group", "elements": [_video(), _shape(500)]},
+            {"type": "group", "_groupXml": _group_xml(2, 3, 4)},
+        )
+        (video,) = _video_ids(slide)
+        assert video not in {"2", "3", "4", "90"}
+        assert _play_nodes(slide) == [video]
+
+    def test_a_video_that_did_not_move_is_left_as_it_was(self, tmp_path: Path):
+        slide = _video_slide(tmp_path, _video(), {"type": "group", "_groupXml": _group_xml(7, 8)})
+        assert _video_ids(slide) == ["2"] and _play_nodes(slide) == ["2"]
+
+    def test_only_the_moved_shapes_node_is_retargeted(self, tmp_path: Path):
+        """A node that names another shape keeps naming it.
+
+        The second video is on an id nothing reserves, so it stays, and its play
+        node must not be touched when the first one moves.
+        """
+        slide = _video_slide(tmp_path, _video(), _video(500))
+        tree = slide.find(f"{P}cSld/{P}spTree")
+        first, second = list(tree.iter(f"{P}pic"))
+        assert _video_ids(slide) == ["2", "3"] and _play_nodes(slide) == ["2", "3"]
+        free_shape_ids(tree, [first], {2})
+        moved = first.find(f"{P}nvPicPr/{P}cNvPr").get("id")
+        assert moved not in {"2", "3"}
+        assert _play_nodes(slide) == [moved, "3"]
+        assert second.find(f"{P}nvPicPr/{P}cNvPr").get("id") == "3"
