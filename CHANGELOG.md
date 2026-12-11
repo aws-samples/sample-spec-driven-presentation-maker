@@ -40,6 +40,16 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   A view is served by the MCP server, so an existing install shows the button once that
   server is updated and the view is drawn again; a view already on screen keeps the markup
   it was opened with. Local mode and the AWS stack (SdpmRuntime).
+- **Scatter charts** (`chartType: "scatter"`, #622; from #654 by @kushaldave002). A scatter
+  chart takes no categories: each series carries `points: [[x, y], ...]` and is drawn as
+  markers in its `color`, with `style.markerSize`; `valueAxis` sets the Y axis and the X axis
+  scales to the points. `dataLabels` has no effect on it. A point that is not two numbers gets
+  a `chart-invalid-point` lint diagnostic and the build skips it. `pptx_to_json` reads a
+  marker-only scatter chart back as `scatter`, pairing each point's X and Y by its index, so a
+  blank cell drops that point and no other, and an edited one is rebuilt from its JSON. A
+  scatter chart with lines, which `pptx_to_json` used to leave out of the slide, is now kept
+  from its `_chartXml`. New `chart-scatter` guide, and scatter in `chart-choice`. Local mode
+  and the AWS stack (SdpmRuntime and SdpmData).
 
 ### Fixed
 
