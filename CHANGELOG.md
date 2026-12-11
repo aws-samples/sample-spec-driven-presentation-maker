@@ -13,6 +13,28 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ## [Unreleased]
 
+### Added
+
+- **The deck viewer and the style gallery fold away to one row.** A view sits in the
+  conversation at the height of its content, a slide's worth for the deck viewer, and stays
+  there, one for every tool call that drew one. MCP Apps has display modes for more room
+  (fullscreen, pip) and none for less, and a host need not offer a way to put a view away:
+  the two controls Kiro Crew draws on the frame both make it larger. Each view now has a
+  button in its header that hides everything under the header, and the size the view
+  reports to the host becomes the header's, so a host that sizes the frame from that report
+  draws one row: 58 px for the deck viewer and 53 px for the gallery, where an open deck
+  viewer is 669 px in a 770 px panel. What stays is enough to tell the views in a
+  conversation apart and to open the right one: the deck viewer keeps its tabs, the deck's
+  name and its toolbar, and pressing a tab opens the view on that tab; the gallery keeps its
+  heading and the count of styles. The arrow keys move no slide while the deck viewer is
+  folded. In full screen the host owns the frame's height, so the button is not offered
+  there and a view that was folded opens. The state lasts as long as the view is mounted: a
+  view's frame has no origin, so there is nowhere to remember it. With one more button the
+  deck viewer's toolbar on a local server would have dropped under the tabs below 344 px
+  instead of 312; the tabs now close up under 480 px, as a rule already in the stylesheet
+  meant them to and its position kept them from doing, and the row holds down to 320 px.
+  Local mode and the AWS stack (SdpmRuntime).
+
 ## [0.21.1] - 2026-12-09
 
 ### Fixed

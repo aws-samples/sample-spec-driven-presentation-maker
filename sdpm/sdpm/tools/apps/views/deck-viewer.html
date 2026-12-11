@@ -44,7 +44,12 @@ header > [role="tablist"],#controls{flex:none}
 @media (max-width:480px){
   header{gap:4px}
   #controls{gap:4px}
-  [role="tablist"] button{padding:5px 7px}
+  /* Named from the header so it outranks the tabs' own rule further down, which comes later
+     in this sheet and was winning: the tabs kept their 11 px and this rule did nothing. It
+     did not show while the toolbar was one button shorter. With the fold button, a local
+     server's toolbar (which adds the two "open" buttons) held one row only down to 344 px;
+     the 24 px this gives back is what makes it 320 again. */
+  header [role="tablist"] button{padding:5px 7px}
   .tab-label{display:none}
 }
 /* Language and colour theme are settings, not things to reach for while reading a deck: two
@@ -59,6 +64,11 @@ header > [role="tablist"],#controls{flex:none}
 #settings-panel label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted)}
 #settings-panel select{border:var(--border-width-regular,1px) solid var(--line);
   border-radius:var(--border-radius-sm,5px);padding:4px 6px;font-size:12.5px;color:var(--fg)}
+/* Folded away, the view is its header: the tabs, the deck's name and the controls, so the
+   reader can still tell which deck it is and open it where they want it. Everything under
+   the header goes, and the frame becomes as tall as what is left (bridge.foldable). */
+#app[data-folded="true"] > :not(header){display:none}
+#app[data-folded="true"] header{margin-bottom:0}
 .icon{width:16px;height:16px;flex:none;display:block}
 button{font:inherit;font-size:12.5px;line-height:1;color:var(--fg);background:transparent;border:0;
   cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:5px 9px;
@@ -428,6 +438,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
           </select></label>
       </div>
     </span>
+    <button class="icon-only quiet" id="fold"><svg class="icon" id="fold-icon"><use href="#i-chev-up"/></svg></button>
     <button class="icon-only" id="fullscreen" hidden><svg class="icon" id="fullscreen-icon"><use href="#i-expand"/></svg></button>
     </div>
   </header>
@@ -586,6 +597,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     langDefault: ["Default", "自動"],
     fullScreen: ["Full screen", "全画面にする"],
     exitFullScreen: ["Exit full screen", "全画面をやめる"],
+    foldView: ["Fold this view away", "このビューを畳む"],
+    unfoldView: ["Open this view", "このビューを開く"],
 
     lines: [function (n) { return n + (n === 1 ? " line" : " lines"); },
             function (n) { return n + " 行"; }],
@@ -802,8 +815,10 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     if (name === "slides" && data && !current && data.slides.length) select(firstShown());
     bridge.reportSize();
   }
+  // A tab pressed while the view is folded away opens the view on that tab: the tabs are
+  // still on screen then, and pressing one says which part the reader wants to see.
   document.querySelectorAll('button[role="tab"]').forEach(function (b) {
-    b.onclick = function () { showTab(b.dataset.tab); };
+    b.onclick = function () { fold.set(false); showTab(b.dataset.tab); };
   });
 
   // --- the outline as a document ------------------------------------------------------
@@ -1134,6 +1149,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     // decides which: a redraw puts them all back in the language now in force.
     stripOpen($("#strip").dataset.collapsed !== "true");
     fullscreenButton();
+    fold.refresh();
     renderOpen();
     docOpen($("#app").dataset.docOpen === "true");
     if (data) render();
@@ -1839,6 +1855,17 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     setDisplay(bridge.hostContext.displayMode === "fullscreen" ? "inline" : "fullscreen");
   };
 
+  // --- folding the view away ---------------------------------------------------------
+  // bridge.foldable owns the state and keeps it in step with the display mode. What is here
+  // is this view's own: the words on the button and its arrow, which points the way the
+  // view will go.
+  var fold = bridge.foldable($("#app"), $("#fold"), function (folded) {
+    var b = $("#fold");
+    b.title = t(folded ? "unfoldView" : "foldView");
+    b.setAttribute("aria-label", b.title);
+    $("#fold-icon").firstElementChild.setAttribute("href", folded ? "#i-chev-down" : "#i-chev-up");
+  });
+
   // --- frames and comments -----------------------------------------------------------
 
   function frameName(i) {
@@ -2364,7 +2391,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     }
     // The arrows only where the slides are: on Brief or Outline they would move a slide nobody
     // can see, and fetch its preview — a tool call for a change with nothing on screen to show.
-    if (tab !== "slides") return;
+    // The same holds for a view folded away on its Slides tab.
+    if (tab !== "slides" || fold.folded()) return;
     if (ev.key === "ArrowLeft") { ev.preventDefault(); step(-1); }
     else if (ev.key === "ArrowRight") { ev.preventDefault(); step(1); }
   });

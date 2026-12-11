@@ -429,6 +429,13 @@ rather than typed into the markup; `tests/test_mcp_apps_view_text.py` holds the 
 languages and checks that no key is asked for without existing and none sits unused. What the deck
 holds is never translated.
 
+Both views fold away to their header (`bridge.foldable`). MCP Apps has display modes for more room
+and none for less, and a host need not offer a way to put a view away, so the view hides everything
+under its header and the size it reports (`ui/notifications/size-changed`) becomes the header's: a
+host that sizes the frame from that report draws one row. The state lasts as long as the view is
+mounted. In `fullscreen` the host owns the frame's height, so the button is not offered and a folded
+view opens.
+
 The remote server runs stateless HTTP and keeps no initialize params, so it lists `app_action` and
 `show_deck` only to a client that declares MCP Apps in each request's `_meta`
 (`io.modelcontextprotocol/clientCapabilities`), which no host in use today sends.
