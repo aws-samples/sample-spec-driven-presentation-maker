@@ -457,8 +457,9 @@ def _check_deck_access(deck_id: str, action: str = "read") -> None:
 # The payloads come from sdpm.entry (same code as the local server). What differs
 # here is where things live: styles/templates are per user on S3, and a deck has
 # to be materialised into a temporary directory before the core can read it.
-# start_translation is not bound — the translate workflow runs scripts from a
-# checkout and has no cloud path (hand-edit sync is CLI-only for the same reason).
+# start_translation is not bound — it creates the translated deck beside the source,
+# which needs a server-side deck copy this server does not have yet (issue #821).
+# Hand-edit sync is CLI-only because it runs from a checkout.
 
 
 _MATERIALIZE_FILES = {"deck.json", "deck.css", "specs/brief.md", "specs/outline.md", "specs/art-direction.html"}

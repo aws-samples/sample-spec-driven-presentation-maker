@@ -1160,12 +1160,13 @@ def generate(
             config.warnings.append(f"page{a['slide']:02d} ({a['layout']}) offset: {a['offset']} ({a['direction']})")
 
     # Summary
+    from sdpm.utils.deck_summary import extract_slide_title
+
     summary = []
     for i, s in enumerate(config.slides, 1):
-        title = s.get("title", "(no title)")
-        if isinstance(title, dict):
-            title = title.get("text", "(no title)")
-        summary.append(f"page{i:02d} - {title}")
+        # A title set through ``placeholders`` is still a title: the guides build
+        # slides that way, and the .pptx carries it.
+        summary.append(f"page{i:02d} - {extract_slide_title(s) or '(no title)'}")
 
     # Slides whose motion actually reached the package. The ordinary preview
     # draws every element where it is authored, so it cannot show build order:
