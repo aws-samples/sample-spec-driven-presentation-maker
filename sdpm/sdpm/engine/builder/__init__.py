@@ -235,12 +235,6 @@ class PPTXBuilder(
         if slide_def.get("hideMasterShapes"):
             slide._element.set("showMasterSp", "0")
 
-        # The ids this slide's raw XML will bring with it, which every shape the
-        # build creates has to stay off (free_shape_ids). The placeholders cloned
-        # from the layout are already in the tree, so they are moved off first.
-        reserved_ids = raw_xml_shape_ids(slide_def.get("elements"))
-        free_shape_ids(slide.shapes._spTree, list(slide.shapes._spTree), reserved_ids)
-
         self._fill_placeholders(slide, slide_def)
 
         # Per-slide theme override (save/restore around element processing)
@@ -284,6 +278,15 @@ class PPTXBuilder(
                     expanded.extend(inc_elements)
             else:
                 expanded.append(elem)
+
+        # The ids this slide's raw XML will bring with it, which every shape the
+        # build creates has to stay off (free_shape_ids). Read from the elements
+        # as the build will see them: an include is one entry with no XML in it
+        # until it is replaced by what its file holds, and an imported group can
+        # be one of those. The placeholders cloned from the layout are already in
+        # the tree, so they are moved off here; nothing reads their ids before.
+        reserved_ids = raw_xml_shape_ids(expanded)
+        free_shape_ids(slide.shapes._spTree, list(slide.shapes._spTree), reserved_ids)
         # Z-order: OOXML renders spTree children in document order, and
         # placeholders (from the layout) always precede appended elements.
         # sendToBack moves an element BEFORE the placeholders so e.g. a

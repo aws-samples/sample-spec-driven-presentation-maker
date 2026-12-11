@@ -60,11 +60,23 @@ def is_raw_xml_element(elem) -> bool:
     return any(isinstance(elem.get(key), str) and elem.get(key) for key in RAW_XML_KEYS)
 
 
-def _own_shape_props(shape_el):
-    """A shape node's own ``p:cNvPr``, the one that carries its shape id."""
+_ALTERNATE_CONTENT = "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent"
+
+
+def _own_shape_props(node) -> list:
+    """Every ``p:cNvPr`` that carries a node's own shape id.
+
+    One for a shape. An ``mc:AlternateContent`` is not a shape: it holds the same shape
+    twice, once for a reader that knows the content (``mc:Choice``) and once as what a
+    reader that does not is shown instead (``mc:Fallback``), both under one id. Its ids
+    are therefore one level further down, and there are two of each.
+    """
     from pptx.oxml.ns import qn
 
-    return shape_el.find(f"./*/{qn('p:cNvPr')}")
+    if node.tag == _ALTERNATE_CONTENT:
+        return node.findall(f"./*/*/*/{qn('p:cNvPr')}")
+    props = node.find(f"./*/{qn('p:cNvPr')}")
+    return [] if props is None else [props]
 
 
 def free_shape_ids(sp_tree, nodes, reserved) -> None:
@@ -80,13 +92,23 @@ def free_shape_ids(sp_tree, nodes, reserved) -> None:
     Only each node's own id is looked at. Its descendants are either shapes the
     build created, each already moved off by the call for the element that made it,
     or shapes inside raw XML, whose ids are the reserved ones and have to stay.
+
+    The two branches of an ``mc:AlternateContent`` are one shape and move together,
+    to one new id.
+
+    Not resolved here: two raw fragments that bring the same id, such as an imported
+    group duplicated in the slide's JSON. Neither can give way without the references
+    inside its XML being renumbered with it.
     """
     if not reserved:
         return
     for node in nodes:
-        props = _own_shape_props(node)
-        current = props.get("id") if props is not None else None
-        if not (current and current.isdigit() and int(current) in reserved):
-            continue
-        used = {int(value) for value in sp_tree.xpath("//@id") if value.isdigit()}
-        props.set("id", str(max(used | set(reserved)) + 1))
+        moved: dict[str, str] = {}
+        for props in _own_shape_props(node):
+            current = props.get("id")
+            if not (current and current.isdigit() and int(current) in reserved):
+                continue
+            if current not in moved:
+                used = {int(value) for value in sp_tree.xpath("//@id") if value.isdigit()}
+                moved[current] = str(max(used | set(reserved)) + 1)
+            props.set("id", moved[current])

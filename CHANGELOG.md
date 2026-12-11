@@ -23,9 +23,12 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   holds at that moment, which does not yet include those, and a group is numbered by
   filling the lowest gap, so a built shape could land on an id the raw XML was about to
   bring in. Nothing visibly broke, but a reference aimed at one of the two shapes could
-  resolve to the other. The built shapes now move off those ids; the raw XML keeps them.
-  Rebuilding eight imported decks: 23 of 339 slides carried a repeated id before, with
-  149 ids in total, and none do now. Local mode and the AWS stack (SdpmRuntime).
+  resolve to the other. The built shapes now move off those ids; the raw XML keeps them,
+  whether it is written on the slide or arrives through an `include`. Rebuilding eight
+  imported decks: 23 of 339 slides carried a repeated id before, with 149 ids in total,
+  and none do now. Two copies of one imported group on a slide still share their ids:
+  neither can give way without the references inside it being renumbered too. Local mode
+  and the AWS stack (SdpmRuntime).
 
 ## [0.21.1] - 2026-12-09
 

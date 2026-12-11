@@ -15,6 +15,7 @@ shape takes one past the highest id in the slide, a group fills the lowest gap.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -29,6 +30,7 @@ from sdpm.engine.builder.shape_ids import (
 
 _NS_P = "http://schemas.openxmlformats.org/presentationml/2006/main"
 _NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+_NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 P = f"{{{_NS_P}}}"
 A = f"{{{_NS_A}}}"
 TEMPLATE = Path(__file__).resolve().parent.parent / "sdpm" / "templates" / "blank-light.pptx"
@@ -199,6 +201,121 @@ class TestABuiltSlide:
         tree = _built(_shape(), _shape(300), {"type": "group", "elements": [_shape(500)]})
         ids = _ids(tree)
         assert sorted(ids, key=int) == [str(n) for n in range(1, len(ids) + 1)], ids
+
+
+class TestRawXmlThatArrivesThroughAnInclude:
+    """An ``include`` is replaced by the elements of the file it names, and an imported
+    group can be one of them. The ids were collected from the slide as written, where the
+    include is still one entry with no XML in it, so nothing of that group was reserved
+    and built shapes landed on its ids as they did before any of this."""
+
+    def _built(self, tmp_path: Path, included, shapes: int = 8):
+        (tmp_path / "inc.json").write_text(json.dumps(included), encoding="utf-8")
+        builder = PPTXBuilder(
+            str(TEMPLATE), fonts={"fullwidth": "Meiryo", "halfwidth": "Arial"},
+            default_text_color="#000000", auto_spacing=False, base_dir=tmp_path,
+        )
+        elements = [_shape(100 + 20 * n) for n in range(shapes)]
+        elements.append({"type": "include", "src": "inc.json"})
+        slide = builder.add_slide({"layout": "Blank", "elements": elements})
+        return slide._element.find(f"{P}cSld/{P}spTree")
+
+    def test_a_kept_group_in_an_included_file_keeps_its_ids_to_itself(self, tmp_path: Path):
+        tree = self._built(tmp_path, [{"type": "group", "_groupXml": _group_xml(4, 5, 6, 7)}])
+        ids = _ids(tree)
+        assert len(ids) == len(set(ids)), ids
+        assert {_named(tree, f"kept-{n}").get("id") for n in (4, 5, 6, 7)} == {"4", "5", "6", "7"}
+
+    def test_the_same_when_the_file_holds_its_elements_under_a_key(self, tmp_path: Path):
+        included = {"elements": [{"type": "group", "_groupXml": _group_xml(4, 5, 6, 7)}]}
+        tree = self._built(tmp_path, included)
+        ids = _ids(tree)
+        assert len(ids) == len(set(ids)), ids
+        assert {_named(tree, f"kept-{n}").get("id") for n in (4, 5, 6, 7)} == {"4", "5", "6", "7"}
+
+    def test_a_raw_shape_in_an_included_file_too(self, tmp_path: Path):
+        xml = (f'<p:sp xmlns:p="{_NS_P}" xmlns:a="{_NS_A}"><p:nvSpPr><p:cNvPr id="3" name="kept-3"/>'
+               "<p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp>")
+        tree = self._built(tmp_path, [{"type": "rawShape", "_shapeXml": xml}])
+        ids = _ids(tree)
+        assert len(ids) == len(set(ids)), ids
+        assert _named(tree, "kept-3").get("id") == "3"
+
+    def test_a_placeholder_gives_way_to_an_included_group_as_well(self, tmp_path: Path):
+        (tmp_path / "inc.json").write_text(
+            json.dumps([{"type": "group", "_groupXml": _group_xml(2, 3, 4)}]), encoding="utf-8")
+        builder = PPTXBuilder(
+            str(TEMPLATE), fonts={"fullwidth": "Meiryo", "halfwidth": "Arial"},
+            default_text_color="#000000", auto_spacing=False, base_dir=tmp_path,
+            keep_empty_placeholders=True,
+        )
+        slide = builder.add_slide({"layout": "Title and Content",
+                                   "placeholders": {"0": "The title"},
+                                   "elements": [{"type": "include", "src": "inc.json"}]})
+        tree = slide._element.find(f"{P}cSld/{P}spTree")
+        ids = _ids(tree)
+        assert len(ids) == len(set(ids)), ids
+        assert {_named(tree, f"kept-{n}").get("id") for n in (2, 3, 4)} == {"2", "3", "4"}
+        # The placeholders move after they are filled, and what was written stays: the
+        # title is still the title, under another number.
+        title = _named(tree, "Title 1")
+        assert int(title.get("id")) not in {2, 3, 4}, title.get("id")
+        assert title.getparent().getparent().find(f".//{A}t").text == "The title"
+
+
+def _alternate_content(shape_id: int, *, second: int | None = None) -> etree._Element:
+    """An ``mc:AlternateContent`` as a slide holds one: the same shape twice, once for a
+    reader that knows the content and once as a plain picture for one that does not, both
+    under one id. ``second`` adds another pair in the same node."""
+    def pair(sid: int) -> tuple[str, str]:
+        return (
+            f'<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{sid}" name="block-{sid}"/>'
+            "<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr></p:graphicFrame>",
+            f'<p:pic><p:nvPicPr><p:cNvPr id="{sid}" name="block-{sid}"/><p:cNvPicPr/><p:nvPr/>'
+            "</p:nvPicPr><p:blipFill/><p:spPr/></p:pic>",
+        )
+    pairs = [pair(shape_id)] + ([pair(second)] if second is not None else [])
+    return etree.fromstring(
+        f'<mc:AlternateContent xmlns:mc="{_NS_MC}" xmlns:p="{_NS_P}" xmlns:a="{_NS_A}">'
+        f'<mc:Choice Requires="we">{"".join(one[0] for one in pairs)}</mc:Choice>'
+        f'<mc:Fallback>{"".join(one[1] for one in pairs)}</mc:Fallback>'
+        "</mc:AlternateContent>")
+
+
+class TestAShapeHeldTwice:
+    """An ``mc:AlternateContent`` is not a shape, and its ids sit one level further down
+    than a shape's. Looked for where a shape keeps its own, there was nothing to move, and
+    a block that had taken a reserved id kept it."""
+
+    def _in_a_slide(self, node):
+        tree = _built(_shape())
+        tree.append(node)
+        return tree
+
+    def test_both_branches_move_and_to_the_same_id(self):
+        node = _alternate_content(5)
+        tree = self._in_a_slide(node)
+        free_shape_ids(tree, [node], {5})
+        ids = [props.get("id") for props in node.iter(f"{P}cNvPr")]
+        assert len(set(ids)) == 1, f"the two branches no longer share an id: {ids}"
+        assert ids[0] != "5", "the block kept the id that was reserved"
+        others = [props.get("id") for props in tree.iter(f"{P}cNvPr") if props.getparent().getparent().getparent() is tree]
+        assert ids[0] not in others, f"{ids[0]} is already another shape's id"
+
+    def test_an_id_that_is_not_reserved_stays(self):
+        node = _alternate_content(5)
+        tree = self._in_a_slide(node)
+        free_shape_ids(tree, [node], {6})
+        assert [props.get("id") for props in node.iter(f"{P}cNvPr")] == ["5", "5"]
+
+    def test_two_shapes_in_one_node_move_as_two_pairs(self):
+        node = _alternate_content(5, second=6)
+        tree = self._in_a_slide(node)
+        free_shape_ids(tree, [node], {5, 6})
+        choice = [props.get("id") for props in node[0].iter(f"{P}cNvPr")]
+        fallback = [props.get("id") for props in node[1].iter(f"{P}cNvPr")]
+        assert choice == fallback, f"{choice} against {fallback}"
+        assert len(set(choice)) == 2 and not {"5", "6"} & set(choice), choice
 
 
 class TestTheMoveItself:
