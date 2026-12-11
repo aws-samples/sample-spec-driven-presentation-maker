@@ -231,6 +231,26 @@ def _slide(elements=None, **patch):
     return slide
 
 
+#: A chart, for the effects that only make sense on one. Kept out of the default
+#: slide: most tests count that slide's shapes and ids.
+PLOT = {
+    "id": "plot", "type": "chart", "chartType": "bar", "x": 10, "y": 240, "width": 600,
+    "height": 300, "categories": ["a", "b"], "series": [{"name": "s", "values": [1, 2]}],
+}
+
+
+def _slide_with_chart(**patch):
+    """The default slide plus a chart whose id is ``plot``."""
+    return _slide(
+        elements=[
+            {"id": "hero", "type": "textbox", "text": "Hero", "x": 10, "y": 10, "width": 300, "height": 60},
+            {"id": "aside", "type": "shape", "shape": "rect", "x": 10, "y": 120, "width": 200, "height": 80},
+            dict(PLOT),
+        ],
+        **patch,
+    )
+
+
 def _build(slide_def, *, animations=True, transitions=False):
     builder = PPTXBuilder(
         TEMPLATE,
@@ -2110,9 +2130,9 @@ def test_paragraph_range_targets_use_a_text_element_target():
 
 def test_chart_build_writes_bld_graphic_with_its_chart_child():
     _, slide = _build(
-        _slide(
+        _slide_with_chart(
             animations={
-                "mainSequence": [_effect("fx", "hero", chart={"build": "chartByCategory"})],
+                "mainSequence": [_effect("fx", "plot", chart={"build": "chartByCategory"})],
                 "interactiveSequences": [],
             }
         )
@@ -2193,6 +2213,57 @@ def test_no_smart_art_build_is_offered_as_a_value(index, catalog):
     assert index.build_values("animation.smartArt.build", element="p:bldDgm") == ()
 
 
+#: What each build attribute may hold, from ECMA-376 Part 1. Written out here
+#: rather than read from the schema files, which are not in the repository.
+#:
+#: - ``p:bldP/@build`` is ST_TLParaBuildType, and ``@bldLvl`` an unsigned int.
+#: - ``a:bldChart/@bld`` is ST_AnimationChartBuildType: the one value of
+#:   ST_AnimationBuildType (``allAtOnce``) plus ST_AnimationChartOnlyBuildType.
+SCHEMA_PARAGRAPH_BUILDS = frozenset({"allAtOnce", "p", "cust", "whole"})
+SCHEMA_CHART_BUILDS = frozenset({"allAtOnce", "series", "category", "seriesEl", "categoryEl"})
+
+
+def test_every_build_token_the_writer_can_write_is_one_the_schema_allows(index, catalog):
+    """A build token is an enumerated value, and a misspelt one is not caught anywhere else.
+
+    The catalog recorded ``catElem`` for the chart-by-category-element build,
+    which is not a value ``a:bldChart/@bld`` may hold (it is ``categoryEl``).
+    Every other test agreed with it: they compare what the writer wrote with
+    what the catalog records, and both said ``catElem``. The check that would
+    have caught it regenerates the catalog and needs PowerPoint's scripting
+    definition, so it runs on neither this machine nor CI.
+
+    Every writable build entry is checked, and an entry on an element this test
+    does not know fails it, so a new build element cannot arrive unexamined.
+    """
+    checked = {"p:bldP": 0, "p:bldGraphic": 0}
+    for group in ("guiItems", "candidates"):
+        for raw in catalog[group]:
+            ooxml = raw.get("ooxml") or {}
+            if ooxml.get("strategy") != "build" or not index.entry(raw["key"]).writable:
+                continue
+            element = ooxml.get("element")
+            if element == "p:bldP":
+                attributes = ooxml.get("attributes")
+                assert isinstance(attributes, dict), raw["key"]
+                assert set(attributes) <= {"build", "bldLvl"}, (raw["key"], attributes)
+                if "build" in attributes:
+                    assert attributes["build"] in SCHEMA_PARAGRAPH_BUILDS, (raw["key"], attributes)
+                if "bldLvl" in attributes:
+                    assert str(attributes["bldLvl"]).isdigit(), (raw["key"], attributes)
+            elif element == "p:bldGraphic":
+                assert ooxml.get("child") == "p:bldSub/a:bldChart", raw["key"]
+                assert ooxml.get("attribute") == "bld", raw["key"]
+                assert ooxml.get("value") in SCHEMA_CHART_BUILDS, (raw["key"], ooxml.get("value"))
+            else:
+                raise AssertionError(
+                    f"{raw['key']} is a writable build on {element!r}, which this test has no "
+                    "enumeration for; add the schema's values before the writer emits it"
+                )
+            checked[element] += 1
+    assert checked["p:bldP"] >= 10 and checked["p:bldGraphic"] >= 5, checked
+
+
 def _with_a_gap(key):
     """A catalog change that marks ``key`` capture-required and keeps its form."""
 
@@ -2264,9 +2335,9 @@ def test_a_gap_on_another_elements_value_is_not_quoted_for_this_build(registry, 
 def test_one_build_per_shape_and_group_is_enforced():
     builds = _timing(
         _build(
-            _slide(
+            _slide_with_chart(
                 animations={
-                    "mainSequence": [_effect("fx", "hero", chart={"build": "chartByCategory"})],
+                    "mainSequence": [_effect("fx", "plot", chart={"build": "chartByCategory"})],
                     "interactiveSequences": [],
                 }
             )
@@ -2352,13 +2423,104 @@ def test_the_catalog_separates_chart_builds_from_paragraph_levels(index):
     assert index.build_entry(family, "byParagraphLevel2", element="p:bldGraphic") is None
 
 
-def _chart_slide(value):
-    return _slide(
+def _chart_slide(value, target="plot"):
+    return _slide_with_chart(
         animations={
-            "mainSequence": [_effect("fx", "hero", chart={"build": value})],
+            "mainSequence": [_effect("fx", target, chart={"build": value})],
             "interactiveSequences": [],
         }
     )
+
+
+@pytest.mark.parametrize(
+    "target,what",
+    [("hero", "a textbox"), ("aside", "a shape")],
+)
+def test_a_chart_build_on_something_that_is_not_a_chart_is_refused(target, what):
+    """A chart build says how a chart's series and categories arrive.
+
+    The value was checked against the catalog and the shape it was going on was
+    never looked at, so ``chart.build`` on a rectangle wrote
+    ``<p:bldGraphic spid="3"><p:bldSub><a:bldChart bld="series"/>`` against the
+    rectangle. Nothing in that describes a rectangle.
+    """
+    with pytest.raises(TimingWriteError) as error:
+        _build(_chart_slide("chartBySeries", target))
+    message = str(error.value)
+    assert f"mainSequence[0].chart.build goes on a chart, and its target {target!r} is {what}" in message
+    assert "put the effect on a `chart` element or drop chart.build" in message
+    assert not isinstance(error.value, CapabilityGapError), "this is a wrong target, not a gap"
+
+
+def test_a_table_is_a_graphic_frame_and_still_not_a_chart():
+    """A table is held in the same kind of frame a chart is.
+
+    What makes the frame a chart is what it holds, so looking at the frame alone
+    would let a chart build onto a table.
+    """
+    slide_def = _slide(
+        elements=[{
+            "id": "grid", "type": "table", "x": 10, "y": 10, "width": 400, "height": 120,
+            "headers": ["a", "b"], "rows": [["1", "2"]],
+        }],
+        animations={
+            "mainSequence": [_effect("fx", "grid", chart={"build": "chartBySeries"})],
+            "interactiveSequences": [],
+        },
+    )
+    with pytest.raises(TimingWriteError, match="its target 'grid' is a table"):
+        _build(slide_def)
+
+
+def test_a_chart_build_on_a_placeholder_is_refused():
+    slide_def = {
+        "id": "animated", "layout": "Title Only",
+        "placeholders": {"0": {"text": "Agenda", "id": "title"}}, "elements": [],
+        "animations": {
+            "mainSequence": [_effect("fx", "title", chart={"build": "chartBySeries"})],
+            "interactiveSequences": [],
+        },
+    }
+    with pytest.raises(TimingWriteError, match="its target 'title' is a placeholder"):
+        _build(slide_def)
+
+
+def test_a_chart_inside_a_built_group_takes_a_chart_build():
+    """What decides is the shape, wherever it sits."""
+    slide_def = _slide(
+        elements=[{"type": "group", "elements": [dict(PLOT)]}],
+        animations={
+            "mainSequence": [_effect("fx", "plot", chart={"build": "chartBySeries"})],
+            "interactiveSequences": [],
+        },
+    )
+    _, slide = _build(slide_def)
+    assert _timing(slide).xpath(".//p:bldLst/p:bldGraphic/p:bldSub/a:bldChart/@bld",
+                                namespaces=NS) == ["series"]
+
+
+def test_a_value_that_is_not_a_chart_build_keeps_its_own_message_on_a_wrong_target():
+    """The value is checked first. Two things are wrong and the nearer one is said."""
+    with pytest.raises(TimingWriteError, match="is not a catalogued p:bldGraphic build value"):
+        _build(_chart_slide("byParagraphLevel2", "hero"))
+
+
+def test_a_registry_made_around_one_stand_in_shape_is_not_asked(registry):
+    """The catalog's coverage pass writes every entry against a single shape.
+
+    That shape is recorded with no kind of its own, which is what tells the
+    writer it stands for whatever the entry animates. Without this the pass
+    could not write a chart build at all, and the five chart entries would
+    count as writer errors.
+    """
+    assert registry.target("catalogTarget").kind == "element"
+    node = TimingWriter(registry, slide_slug="catalog").build(
+        {
+            "mainSequence": [_effect("fx", "catalogTarget", chart={"build": "chartBySeries"})],
+            "interactiveSequences": [],
+        }
+    )
+    assert node.xpath(".//p:bldLst/p:bldGraphic", namespaces=NS)
 
 
 @pytest.mark.parametrize("value", PARAGRAPH_LEVELS)
@@ -2705,10 +2867,10 @@ def test_every_ctn_id_is_unique_and_the_root_is_the_time_root():
 
 def test_every_generated_node_uses_a_declared_ooxml_namespace():
     _, slide = _build(
-        _slide(
+        _slide_with_chart(
             animations={
                 "mainSequence": [
-                    _effect("chart", "hero", chart={"build": "chartByCategory"}),
+                    _effect("chart", "plot", chart={"build": "chartByCategory"}),
                     _effect(
                         "text",
                         "aside",

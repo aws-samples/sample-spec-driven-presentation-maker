@@ -273,11 +273,17 @@ class PPTXBuilder(
         from sdpm.engine.timing.identity import ShapeIdentityRegistry
 
         slide_slug = str(slide_def.get("id") or "")
+        motion_on = self.animations_enabled or self.transitions_enabled
         registry = ShapeIdentityRegistry(
             slide_slug,
             # Ordinary decks get no extra shape metadata at all: identity is
             # only recorded when a motion feature is switched on.
-            write_metadata=self.animations_enabled or self.transitions_enabled,
+            write_metadata=motion_on,
+            # ...and with both switches off an `id` or `morphId` the registry
+            # would refuse does not stop the build, which read neither key
+            # before this feature. The shapes are still recorded: a video's
+            # play node is restored by its `id` even with animations off.
+            enforce=motion_on,
         )
         self.identity_registries[self._registry_key(slide_slug)] = registry
 

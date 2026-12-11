@@ -3360,7 +3360,12 @@ def drop_absent_targets(
                 spid: morph_id for spid, morph_id in motion.morph_ids.items() if spid not in absent
             },
         ),
-        tuple(notes),
+        # One warning is one line. Part of a warning comes from outside — the
+        # text of an exception a shape failed with, a reason quoted from the
+        # timing — and the hand-edit comparison reads these back line by line
+        # from the converter's output, where a line break would cut one in two
+        # and lose the second half.
+        tuple(" ".join(note.split()) for note in notes),
     )
 
 

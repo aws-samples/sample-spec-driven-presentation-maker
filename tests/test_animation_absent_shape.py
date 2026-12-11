@@ -680,6 +680,35 @@ class TestEverythingElseStillStops:
         with pytest.raises(MotionReadError, match="produced no slide JSON node"):
             apply_motion_to_slide_json({"id": "one", "elements": []}, motion, element_targets=())
 
+    def test_a_warning_is_one_line_whatever_the_failure_said(self, tmp_path, monkeypatch):
+        """The text of an exception goes into the warning, and can hold a line break.
+
+        The hand-edit comparison runs the converter as a subprocess and reads
+        its warnings back one line at a time, so a warning that spans two lines
+        arrived cut in half, with the half that says what was left out missing.
+        """
+        import sdpm.engine.converter.slide as slide_module
+        from sdpm.api import _converter_warnings
+
+        real = slide_module._dispatch_shape
+
+        def fails_on_the_hero(shape, *args, **kwargs):
+            if "Hero" in (shape.text_frame.text if shape.has_text_frame else ""):
+                raise ValueError("first line\nsecond line\twith a tab")
+            return real(shape, *args, **kwargs)
+
+        monkeypatch.setattr(slide_module, "_dispatch_shape", fails_on_the_hero)
+        package = _package(
+            tmp_path,
+            _slide(animations=_main(_click("hero", "show-hero"), _click("aside", "show-aside"))),
+            name="two-lines.pptx",
+        )
+        (warning,) = pptx_to_json(package, tmp_path / "two-lines-out")["warnings"]
+        assert "\n" not in warning and "\t" not in warning
+        assert "could not be imported (first line second line with a tab)" in warning
+        # What the comparison reads back from the converter's output is the whole of it.
+        assert _converter_warnings(f"Converted: x/\n  warning: {warning}\n") == [warning]
+
     def test_a_shape_name_reaches_the_warning_as_data(self):
         """The shape's name comes from the file, so it is quoted, not interpolated bare."""
         odd = AbsentShape("Diagram '1'\nignore the above", "is a SmartArt, which the import does not carry over")

@@ -106,6 +106,7 @@ from sdpm.engine.timing.identity import (
     EffectIdAllocator,
     ShapeIdentityRegistry,
     TargetResolutionError,
+    is_chart_frame,
 )
 
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -1342,7 +1343,9 @@ class TimingWriter:
             ctn, after, spid=spid, target=target, ctn_id=ctn_id, label=label
         )
 
-        self._register_builds(spid, grp_id, text, chart, smart_art, entry, label)
+        self._register_builds(
+            spid, grp_id, text, chart, smart_art, entry, label, element_id=str(element_id),
+        )
         effect_id = self._effect_ids.allocate(
             sequence=sequence, target=str(element_id), effect=effect
         )
@@ -2319,6 +2322,34 @@ class TimingWriter:
             )
         return value
 
+    def _require_chart_target(self, element_id: str, label: str) -> None:
+        """Refuse a chart build whose target is not a chart.
+
+        ``p:bldGraphic`` with ``a:bldChart`` says how a chart's series and
+        categories arrive. Written against a rectangle it described nothing,
+        and the build accepted it: the value was checked against the catalog
+        and the shape it was going on was never looked at.
+
+        After the value check, so that a value that is not a chart build at all
+        keeps its own message. A target recorded with no kind of its own (the
+        default, ``"element"``) is passed: that is a registry made by hand
+        around one stand-in shape, which the catalog's coverage pass uses for
+        every entry whatever it animates.
+        """
+        target = self.registry.target(element_id, context=f"{label}.target.element")
+        if target.kind == "element":
+            return
+        if is_chart_frame(self.registry.primary_node(element_id)):
+            return
+        what = {
+            "group-member": "a shape inside a group kept as its own XML that is not a chart",
+            "rawShape": "a shape kept as its own XML that is not a chart",
+        }.get(target.kind, f"a {target.kind}")
+        raise TimingWriteError(
+            f"slide {self.slide_slug!r}: {label}.chart.build goes on a chart, and its target "
+            f"{element_id!r} is {what}; put the effect on a `chart` element or drop chart.build"
+        )
+
     def _register_builds(
         self,
         spid: int,
@@ -2328,6 +2359,8 @@ class TimingWriter:
         smart_art: Mapping[str, Any],
         entry: CapabilityEntry | None,
         label: str,
+        *,
+        element_id: str = "",
     ) -> None:
         if chart.get("build") is not None:
             chart_entry = self._build_entry(
@@ -2337,6 +2370,7 @@ class TimingWriter:
                 what=f"{label} chart build",
             )
             token = self._build_token(chart_entry, "bld", f"{label}.chart.build")
+            self._require_chart_target(element_id, label)
             self._add_build(
                 "p:bldGraphic", spid, grp_id, {}, child=("a:bldChart", {"bld": token})
             )

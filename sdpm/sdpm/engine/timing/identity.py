@@ -34,6 +34,8 @@ from lxml import etree
 
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
+#: ``a:graphicData/@uri`` of a chart frame.
+CHART_URI = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 SDPM_NS = "https://sdpm.dev/2026/identity"
 
 #: GUID-keyed extension slot that carries the recoverable logical element ID.
@@ -187,6 +189,19 @@ def _own_cNvPr(node: etree._Element) -> etree._Element | None:
     return None
 
 
+def is_chart_frame(node: etree._Element | None) -> bool:
+    """Whether ``node`` is a ``p:graphicFrame`` that holds a chart.
+
+    A chart build (``p:bldGraphic`` with ``a:bldChart``) says how a chart's
+    series and categories arrive. On any other shape it describes nothing, so
+    the writer asks this before it writes one.
+    """
+    if node is None or node.tag != _qn("p:graphicFrame"):
+        return False
+    data = node.find(f"{_qn('a:graphic')}/{_qn('a:graphicData')}")
+    return data is not None and data.get("uri") == CHART_URI
+
+
 def write_identity_extension(node: etree._Element, logical_id: str, morph_id: str | None = None) -> None:
     """Record the logical element ID in non-accessibility shape metadata.
 
@@ -256,6 +271,15 @@ class ShapeIdentityRegistry:
 
     slide_slug: str = ""
     write_metadata: bool = True
+    #: False for a build with both motion switches off. ``register`` then
+    #: refuses nothing: a repeated ``id`` keeps its first shape, and an ``id``
+    #: or ``morphId`` it could not use is passed over. Before this feature
+    #: both were keys the build did not read, so a deck that repeats one, or
+    #: carries an empty ``morphId`` or a number for an ``id``, has to go on
+    #: building as it did. The record is still kept, because one thing reads
+    #: it even then: a slide whose preserved timing holds a video gets that
+    #: video's play node back with animations off, by the video's ``id``.
+    enforce: bool = True
     _targets: dict[str, ShapeTarget] = field(default_factory=dict)
     _morph_names: dict[str, str] = field(default_factory=dict)
     _nodes: dict[str, tuple[etree._Element, ...]] = field(default_factory=dict)
@@ -274,15 +298,28 @@ class ShapeIdentityRegistry:
 
         Returns None when the element carries no logical ID (the common case
         for decks that do not animate). Raises :class:`IdentityError` on a
-        duplicate logical ID or duplicate ``morphId`` within the slide.
+        duplicate logical ID or duplicate ``morphId`` within the slide, unless
+        the registry does not :attr:`enforce`.
         """
         root_nodes = tuple(nodes)
         if morph_id is not None:
             self._register_morph(morph_id, root_nodes, source_path)
         if logical_id is None:
             return None
+        if not isinstance(logical_id, str):
+            if not self.enforce:
+                return None
+            # Lint reports this as `invalid-element-id`; a build that gets here
+            # anyway must say the same thing, not fail on the dictionary lookup
+            # below with "unhashable type".
+            raise IdentityError(
+                f"slide {self.slide_slug!r}: element id {logical_id!r} "
+                f"({source_path or 'unknown'}) must be a string"
+            )
         if logical_id in self._targets:
             previous = self._targets[logical_id]
+            if not self.enforce:
+                return previous
             raise IdentityError(
                 f"slide {self.slide_slug!r}: duplicate element id {logical_id!r} after include/override "
                 f"expansion ({previous.source_path or 'unknown'} and {source_path or 'unknown'})"
@@ -310,8 +347,15 @@ class ShapeIdentityRegistry:
         return target
 
     def _register_morph(self, morph_id: str, nodes: tuple[etree._Element, ...], source_path: str) -> None:
-        name = morph_shape_name(morph_id)
+        try:
+            name = morph_shape_name(morph_id)
+        except IdentityError:
+            if not self.enforce:
+                return
+            raise
         if name in self._morph_names:
+            if not self.enforce:
+                return
             raise IdentityError(
                 f"slide {self.slide_slug!r}: duplicate morphId {morph_id!r} on one slide "
                 f"({self._morph_names[name]} and {source_path or 'unknown'}); PowerPoint object "
@@ -374,6 +418,11 @@ class ShapeIdentityRegistry:
 
     def __len__(self) -> int:
         return len(self._targets)
+
+    def primary_node(self, logical_id: str) -> etree._Element | None:
+        """The first shape a logical element produced, or None when it made none."""
+        nodes = self._nodes.get(logical_id) or ()
+        return nodes[0] if nodes else None
 
     # -- helpers ----------------------------------------------------------
     def _spid(self, node: etree._Element, logical_id: str) -> int:

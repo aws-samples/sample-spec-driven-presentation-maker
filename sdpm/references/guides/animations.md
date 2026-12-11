@@ -311,7 +311,8 @@ colour there is rejected rather than quietly dropped.
 ### Builds — text and chart
 
 One shape and effect group carries exactly one build, so an effect may ask for text options or a
-chart build — never both. Asking for both names them and tells you to split the effect.
+chart build — never both. Asking for both names them and tells you to split the effect. A chart
+build goes on a `chart` element; on any other target it is refused.
 
 ```json
 {"text": {"sequence": "byParagraph", "unit": "byWord", "interItemDelayPercent": 10}}
@@ -375,16 +376,18 @@ from an imported PPTX, but sdpm refuses to *write* them from semantic JSON:
 `animation.timing.smoothStart` and `animation.timing.smoothEnd`. So is every gallery preset
 outside the preset table above (`animation.gallery.`), every
 `animation.effectOptions.direction.` scripting name, a `media` command other than
-`mediaPlay`, and a custom motion path. Every SmartArt build (`animation.smartArt.build.`) is
-refused as well, and is the one thing here an import does not preserve: sdpm cannot place a
-SmartArt on a slide, so an import leaves out the animation on one and returns a warning
-naming it. The refusal is deliberate and unconditional, because a silent default substitution
-would lose the user's setting, and it names the key, the recorded gap and the slide:
+`mediaPlay`, a custom motion path, and every SmartArt build (`animation.smartArt.build.`).
+The refusal is deliberate and unconditional, because a silent default substitution would lose
+the user's setting, and it names the key, the recorded gap and the slide:
 
 ```
 slide 'intro': mainSequence[0].timing.smoothStart cannot be generated: catalog entry
 'animation.timing.smoothStart' is semantic-preservation-only (<recorded gap>).
 ```
+
+A SmartArt build is the one thing above an import does not preserve: sdpm cannot place a
+SmartArt on a slide, so an import leaves out the animation on one and returns a warning naming
+it.
 
 `sound` must stay `null`: a sound needs an audio part plus a package relationship the writer
 does not create. Its shape is still validated when present — `src` a safe workspace-relative

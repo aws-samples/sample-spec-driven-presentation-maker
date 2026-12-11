@@ -227,5 +227,88 @@ class TestAnimationOffKeepsMedia:
         assert "video" in _locals(root), "REQ-1.4: media timing is not collateral damage"
 
 
+# --- with both switches off, no `id` or `morphId` stops the build ----------
+
+
+def _box(x: int, **keys) -> dict:
+    return {"type": "shape", "shape": "rectangle", "x": x, "y": 100, "width": 200,
+            "height": 100, "fill": "#333333", **keys}
+
+
+#: Values the registry refuses when it records them. Before this feature the
+#: build read neither key, so a deck could carry any of these and build.
+REFUSED_WHEN_RECORDED = {
+    "the same id on two elements": [_box(100, id="a"), _box(400, id="a")],
+    "the same morphId on two elements": [_box(100, morphId="m"), _box(400, morphId="m")],
+    "an empty morphId": [_box(100, morphId="")],
+    "a morphId with PowerPoint's own prefix": [_box(100, morphId="!!hero")],
+    "an id that is a number": [_box(100, id=7), _box(400, id=7)],
+    "an id that is a list": [_box(100, id=["a"])],
+}
+
+
+@pytest.mark.parametrize("label", sorted(REFUSED_WHEN_RECORDED))
+class TestAStillDeckIsNotStoppedByItsIds:
+    """A deck with both switches off builds whatever its ``id`` keys hold.
+
+    Recording a shape's ``id`` is what lets an effect be written against it, and
+    recording refuses a repeated or malformed one. With both switches off no
+    effect is written, and the refusal stopped a build that the release before
+    this feature completed: ``id`` was a key it did not read.
+
+    The record itself is still kept with the switches off — a preserved video's
+    play node is restored through it, which ``TestAnimationOffKeepsMedia`` and
+    the raw round-trip tests hold — so this is about refusing, not recording.
+    """
+
+    def _slide(self, label: str) -> dict:
+        return {"layout": "Blank", "elements": REFUSED_WHEN_RECORDED[label]}
+
+    def test_it_builds_with_both_switches_off(self, tmp_path: Path, label):
+        deck = _deck(tmp_path, animations=False, transitions=False, slide=self._slide(label))
+        out = tmp_path / "still.pptx"
+        assert generate(deck, output_path=out)["slide_count"] == 1
+        shapes = [node for node in _slide_xml(out).iter(f"{{{P}}}sp")]
+        assert len(shapes) == len(REFUSED_WHEN_RECORDED[label])
+
+    def test_and_with_no_switch_in_the_deck_at_all(self, tmp_path: Path, label):
+        deck = _deck(tmp_path, animations=None, transitions=None, slide=self._slide(label))
+        assert generate(deck, output_path=tmp_path / "legacy.pptx")["slide_count"] == 1
+
+    def test_the_package_is_the_one_the_same_slide_gives_without_the_keys(
+        self, tmp_path: Path, label
+    ):
+        """Nothing is written for the keys, so the slide XML cannot depend on them."""
+        with_keys = _deck(tmp_path, animations=False, transitions=False,
+                          slide=self._slide(label), name="with")
+        bare = {"layout": "Blank", "elements": [
+            {k: v for k, v in element.items() if k not in ("id", "morphId")}
+            for element in REFUSED_WHEN_RECORDED[label]
+        ]}
+        without = _deck(tmp_path, animations=False, transitions=False, slide=bare, name="without")
+        generate(with_keys, output_path=tmp_path / "with.pptx")
+        generate(without, output_path=tmp_path / "without.pptx")
+        assert etree.tostring(_slide_xml(tmp_path / "with.pptx")) == etree.tostring(
+            _slide_xml(tmp_path / "without.pptx")
+        )
+
+    @pytest.mark.parametrize("switch", ["animations", "transitions"])
+    def test_one_switch_on_is_enough_to_refuse_it_by_name(self, tmp_path: Path, label, switch):
+        """The refusal is unchanged where the record is used, and it is a named one.
+
+        ``IdentityError`` says which key and where. A number or a list as an
+        ``id`` used to surface here as a bare ``TypeError`` from a dictionary
+        lookup, which names nothing.
+        """
+        from sdpm.engine.timing.identity import IdentityError
+
+        deck = _deck(
+            tmp_path, animations=switch == "animations", transitions=switch == "transitions",
+            slide=self._slide(label),
+        )
+        with pytest.raises(IdentityError):
+            generate(deck, output_path=tmp_path / "refused.pptx")
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
