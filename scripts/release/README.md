@@ -19,6 +19,27 @@ the Claude Desktop bundle `sdpm.mcpb` and, for stable tags, six release manifest
 - `__version__` in `sdpm/sdpm/__init__.py` must equal the tag (without `v`); the manifest
   step fails otherwise.
 
+## Changelog
+
+Pull requests add their entries as fragments in `changelog.d/` ([how](../../changelog.d/README.md)).
+Cutting a release turns them into the version's section of `CHANGELOG.md`, in the commit
+that bumps `__version__`:
+
+1. Preview: `uv run towncrier build --draft --version X.Y.Z`.
+2. Build: `uv run towncrier build --yes --version X.Y.Z`. It writes `## [X.Y.Z] - YYYY-MM-DD`
+   (today; `--date` sets another) with its `### Added` … `### Security` blocks right after
+   the `<!-- towncrier release notes start -->` marker that closes `## [Unreleased]`, so
+   above the previous release, and `git rm`s the fragments.
+3. By hand, under the new heading: the summary paragraph, and `### Upgrading from X.Y`
+   with the bullets after **Local installs (`sdpm update`).** that `manifest.py` reads.
+4. Once, at the first release after the switch to fragments: move the entries still
+   written under `## [Unreleased]` into the matching `###` blocks of the new section, and
+   delete them and the sentence about them, so `## [Unreleased]` keeps only its line
+   pointing to `changelog.d/` and is followed by the marker.
+
+The release workflow publishes the section between `## [X.Y.Z]` and the next `## [` as
+the release notes.
+
 ## Release manifests
 
 `manifest.py` writes `release-{macos,linux,windows}-{install,update}.json` from

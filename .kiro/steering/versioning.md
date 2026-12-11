@@ -31,6 +31,15 @@
 - Git tag format: `v{MAJOR}.{MINOR}.{PATCH}` (e.g., `v0.1.0`)
 
 ## Changelog
-- `CHANGELOG.md` (Keep a Changelog format) — update the `[Unreleased]` section
-  as user-facing changes land; move entries under a version heading when tagging
+- `CHANGELOG.md` (Keep a Changelog format) is assembled from fragments: a PR with a
+  user-facing change adds `changelog.d/+<slug>.<type>.md` (types `added` / `changed` /
+  `removed` / `fixed` / `security`, the body is the entry's Markdown bullet as it should
+  read; `changelog.d/README.md`) and does not edit `CHANGELOG.md`, so parallel PRs do not
+  conflict there
+- At release time `uv run towncrier build --version X.Y.Z` writes `## [X.Y.Z] - date`
+  after `## [Unreleased]` and deletes the fragments; the summary paragraph and the
+  "Upgrading from …" section are written by hand (`scripts/release/README.md#changelog`)
+- CI (`.github/workflows/changelog.yml`) fails a PR without a fragment; the
+  `skip-changelog` label and Dependabot PRs pass without one
 - Internal-only refactoring does not need an entry unless it breaks consumers
+  (label the PR `skip-changelog`)

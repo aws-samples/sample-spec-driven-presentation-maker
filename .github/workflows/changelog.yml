@@ -1,0 +1,35 @@
+name: Changelog
+
+# A pull request adds a changelog.d/ fragment instead of editing CHANGELOG.md
+# (changelog.d/README.md). Passes without one for the `skip-changelog` label and for
+# Dependabot. Adding or removing a label runs the check again.
+
+on:
+  pull_request:
+    branches: [main, 'dev/**']
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  # Reports in the merge queue too, so the check can be made required; the pull request
+  # was checked already, so the job is skipped there (a skipped job counts as passing).
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  fragment:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      # The merge commit and its first parent (main): their diff is what the pull request adds.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: The pull request adds a changelog fragment
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: >-
+          uv run --no-project --python ">=3.11" python scripts/ci/changelog_fragment.py
+          --base HEAD^1 --author "$PR_AUTHOR" --labels "$PR_LABELS"
