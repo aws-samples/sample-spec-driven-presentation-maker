@@ -67,6 +67,24 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   (`speakerNotes: "markdown"`) reads a slide the same way, so a slide whose only placeholder is
   a body one now has no heading text where the body text used to be printed as the title. Local
   mode and the AWS stack (SdpmRuntime).
+- **The deck viewer's Brief tab reads a brief as it is actually written.** A brief for a
+  real deck is wrapped at a column, its marks straddle those wraps, and its tables carry the
+  deck-relative path of every asset. Four things went wrong with that, all of them visible
+  only once the view is laid out. Every line of a wrapped paragraph became a paragraph of its
+  own and every continuation line of a numbered item became a new item, so a list of four read
+  1, 2, 3 and then 1, 2, 3 again; a list that resumes after a table started over at 1 rather
+  than at the number it is written with. A mark the wrap split in two was left as its
+  characters, and `code` inside a bold phrase showed its backticks. An asset path has nowhere
+  to break, so the table holding one was as wide as the path: it ran 800 px past the text and
+  under the list of headings, and the whole document scrolled sideways — as did the brief at
+  any width under 760 px, where the text was sized to its own content rather than to the
+  panel, 593 px of it in a 262 px panel. The deck's name in the header is the whole path of
+  its folder for a local deck, and asking for that width sent the toolbar to a second row
+  under the tabs, which in turn opened the settings panel partly outside the view. The
+  folders of a path now give way before the deck's own name, the toolbar keeps its row, a
+  table too wide for the column scrolls inside its own box, and the settings panel is moved
+  back inside however narrow the panel is. Writing indented under a bullet stays inside that
+  bullet instead of ending the list. Local mode and the AWS stack (SdpmRuntime).
 - **A rebuilt slide no longer puts one shape id on two shapes.** A group or shape the
   import keeps as verbatim XML (a rotated group, a group with a fill of its own, scaled
   vector art, WordArt) is written back with the ids it had in the source file, and
