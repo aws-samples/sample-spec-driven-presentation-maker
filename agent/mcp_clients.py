@@ -132,14 +132,18 @@ class ReconnectingMCPClient(MCPClient):
     MCP session has ended (a dropped connection).
 
     The restart keeps the object, so the Agent's MCP tools (which hold it) keep working,
-    and keeps its consumers. A call made on an ended session is sent after the restart
-    (nothing reached the server); a call that fails in flight returns its error result
-    as before, so a write is never sent twice.
+    and keeps its consumers: the ones it has when the restart ends, also when the
+    reconnect fails. A client left with none stops. A call made on an ended session, or
+    while a restart runs, is sent after the restart (nothing reached the server); a call
+    that fails in flight returns its error result as before, so a write is never sent twice.
     """
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._restart_lock = threading.Lock()
+        # The consumers, kept here too: stop() (in a restart) resets MCPClient's own set.
+        self._held: set = set()
+        self._held_lock = threading.Lock()
 
     def alive(self) -> bool:
         """True while the MCP session runs.
@@ -149,24 +153,49 @@ class ReconnectingMCPClient(MCPClient):
         """
         return self._is_session_active()
 
+    def add_consumer(self, consumer_id, **kwargs) -> None:
+        with self._held_lock:
+            self._held.add(consumer_id)
+        super().add_consumer(consumer_id, **kwargs)
+
+    def remove_consumer(self, consumer_id, **kwargs) -> None:
+        with self._held_lock:
+            self._held.discard(consumer_id)
+        super().remove_consumer(consumer_id, **kwargs)
+
+    def _restore_consumers(self) -> None:
+        with self._held_lock:
+            self._consumers = set(self._held)
+
     def restart(self) -> None:
         """Start a new MCP session in place if the current one has ended."""
         with self._restart_lock:
             if self.alive():
                 return
-            consumers = set(self._consumers)
             logger.warning("Presentation Maker MCP session ended; reconnecting")
             try:
                 self.stop(None, None, None)
             except Exception as e:  # noqa: BLE001 - the old session is gone either way
                 logger.warning("Closing the ended MCP session failed: %s", e)
+            self._restore_consumers()
+            if not self._consumers:  # released: nothing uses it any more
+                return
             # load_tools starts the session and lists the tools again (Strands' own
-            # bookkeeping); stop() reset both.
-            _run_blocking(self.load_tools)
-            self._consumers.update(consumers)
+            # bookkeeping); stop() reset both. A failed start calls stop() again.
+            try:
+                _run_blocking(self.load_tools)
+            finally:
+                self._restore_consumers()
+            if not self._consumers:  # the last consumer left during the reconnect
+                self.stop(None, None, None)
+
+    def _restarting(self) -> bool:
+        # During a restart the session looks active before it is initialized; a call
+        # sent then fails with an error result, so it waits for the restart instead.
+        return self._restart_lock.locked() or not self.alive()
 
     def call_tool_sync(self, *args, **kwargs):
-        if not self.alive():
+        if self._restarting():
             self.restart()
         try:
             return super().call_tool_sync(*args, **kwargs)
@@ -175,7 +204,7 @@ class ReconnectingMCPClient(MCPClient):
             return super().call_tool_sync(*args, **kwargs)
 
     async def call_tool_async(self, *args, **kwargs):
-        if not self.alive():
+        if self._restarting():
             await asyncio.to_thread(self.restart)
         try:
             return await super().call_tool_async(*args, **kwargs)
@@ -242,6 +271,7 @@ class ResidentClient:
         self._lock = threading.Lock()
         self._client: MCPClient | None = None
         self._pending: Future | None = None
+        self._closed = False
 
     @property
     def connected(self) -> MCPClient | None:
@@ -251,23 +281,29 @@ class ResidentClient:
     def connect(self) -> MCPClient:
         """Return a connected client, connecting (or joining a connection in progress) if needed.
 
-        A connected client is checked with one tools/list call first. When the stdio
+        A connected client is checked with a tools/list call first. When the stdio
         server has died the call fails at once with ClosedResourceError (measured
-        2026-11-03), while MCPClient still reports its session as active; the client is
-        then closed and a new one connects.
+        2026-11-03), while MCPClient still reports its session as active. Agents of
+        earlier turns may still use the client, so one failure (a server error) is
+        tried again; when the second call fails too, the client is closed and a new
+        one connects.
         """
         client = self._client
         if client is not None:
-            try:
-                client.list_tools_sync()
-                return client
-            except Exception as e:  # noqa: BLE001 - any failure means the session is gone
-                logger.warning("MCP server %r: resident client is gone (%r); reconnecting", self.name, e)
-                self._drop(client)
+            for attempt in (1, 2):
+                try:
+                    client.list_tools_sync()
+                    return client
+                except Exception as e:  # noqa: BLE001 - two failures mean the session is gone
+                    if attempt == 2:
+                        logger.warning("MCP server %r: resident client is gone (%r); reconnecting", self.name, e)
+            self._drop(client)
         return self._join_or_start()
 
     def close(self) -> None:
-        """Close the connected client (best effort)."""
+        """Close the connected client (best effort); one still connecting closes once it connects."""
+        with self._lock:
+            self._closed = True
         client = self._client
         if client is not None:
             self._drop(client)
@@ -283,6 +319,8 @@ class ResidentClient:
 
     def _join_or_start(self) -> MCPClient:
         with self._lock:
+            if self._closed:
+                raise RuntimeError(f"MCP server {self.name!r}: the resident client is closed")
             if self._client is not None:  # another turn reconnected meanwhile
                 return self._client
             pending = self._pending
@@ -309,7 +347,15 @@ class ResidentClient:
             pending.set_exception(e)
             raise
         with self._lock:
-            self._client, self._pending = client, None
+            closed = self._closed
+            self._pending = None
+            if not closed:
+                self._client = client
+        if closed:  # close() ran while it connected (SIGTERM): nothing else will stop it
+            error = RuntimeError(f"MCP server {self.name!r}: the resident client is closed")
+            self._drop(client)
+            pending.set_exception(error)
+            raise error
         pending.set_result(client)
         return client
 

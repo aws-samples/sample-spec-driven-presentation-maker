@@ -148,9 +148,49 @@
     return bridge.request("ui/request-display-mode", { mode: mode }).then(function (r) {
       var now = (r && r.mode) || mode;
       bridge.hostContext.displayMode = now;
+      // A host that answers the request need not also announce the change, so the fold is
+      // told here as well as on host-context-changed.
+      if (syncFold) syncFold();
       if (now !== "fullscreen") remeasure();
       return now;
     });
+  };
+
+  // --- folding a view away -----------------------------------------------------------------
+  // A view sits in the conversation at the height of its content — a slide's worth, for the
+  // deck viewer — and stays there for as long as the conversation does, one for every tool
+  // call that drew one. MCP Apps has display modes for more room (fullscreen, pip) and none
+  // for less, and a host need not offer a way to put a view away — some offer only controls
+  // that make the frame larger. What a host that sizes the frame from
+  // ui/notifications/size-changed does honour is a smaller size, so a folded view hides
+  // everything but its header, and the size reported for it is the height of that. On a host
+  // with a fixed or grow-only frame nothing breaks: folding leaves the space under the header
+  // empty instead of giving it back.
+  //
+  // ``root`` takes data-folded, which the view's stylesheet reads. ``button`` toggles it and
+  // carries aria-expanded. ``say(folded)`` puts the view's own words and icon on the button.
+  // In full screen the host owns the frame's height, so there is nothing to fold into: the
+  // button goes, and a view that was folded when the host took it full screen opens.
+  var syncFold = null;
+  bridge.foldable = function (root, button, say) {
+    function folded() { return root.dataset.folded === "true"; }
+    // Nothing is reported from here: the body's own size changes when what is under the
+    // header goes or comes back, and the observer at the foot of this file reports that.
+    function apply(on) {
+      var full = bridge.hostContext.displayMode === "fullscreen";
+      on = !!on && !full;
+      root.dataset.folded = on ? "true" : "false";
+      button.hidden = full;
+      button.setAttribute("aria-expanded", on ? "false" : "true");
+      say(on);
+    }
+    syncFold = function () { apply(folded()); };
+    button.onclick = function () { apply(!folded()); };
+    bridge.onHostContext(syncFold);
+    apply(false);
+    // set(on) folds or opens; folded() reads it; refresh() says the words again, for a view
+    // whose language changed.
+    return { set: apply, folded: folded, refresh: syncFold };
   };
 
   bridge.onToolResult = function (fn) {

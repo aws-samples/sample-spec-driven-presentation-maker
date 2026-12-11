@@ -149,6 +149,15 @@ _HOST_HTML = """<!DOCTYPE html>
     var box = node.getBoundingClientRect();
     return JSON.stringify([box.width, box.height]);
   };
+  // Where one of the view's elements sits, in the host page's own coordinates: the four
+  // edges, so a test can see that two things share a row, or that one of them reaches
+  // outside the view.
+  window.viewBox = function (selector) {
+    var node = frame.contentDocument.querySelector(selector);
+    if (!node) return null;
+    var box = node.getBoundingClientRect();
+    return JSON.stringify([box.left, box.top, box.right, box.bottom]);
+  };
   window.viewCount = function (selector) {
     return frame.contentDocument.querySelectorAll(selector).length;
   };
@@ -311,6 +320,11 @@ class Host:
     def rect(self, selector: str) -> tuple[float, float] | None:
         """``(width, height)`` of one of the view's elements as laid out, in CSS px."""
         out = self.eval(f"window.viewRect({json.dumps(selector)})")
+        return tuple(json.loads(out)) if out else None
+
+    def box(self, selector: str) -> tuple[float, float, float, float] | None:
+        """``(left, top, right, bottom)`` of one of the view's elements, as laid out."""
+        out = self.eval(f"window.viewBox({json.dumps(selector)})")
         return tuple(json.loads(out)) if out else None
 
     def count(self, selector: str) -> int:

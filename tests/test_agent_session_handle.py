@@ -39,8 +39,13 @@ class _PM:
         self.consumers: set = set()
 
     async def load_tools(self, **kwargs):
+        gate = self.state.get("pm_gate")
+        if gate is not None:
+            self.state["pm_connecting"].set()
+            assert gate.wait(5)
         if not self.started:
             self.started = True
+            self.stopped = False
             self.connects += 1
         return []
 
@@ -55,12 +60,14 @@ class _PM:
         self.consumers.add(consumer_id)
 
     def remove_consumer(self, consumer_id, **kwargs):
+        # Strands stops a client when its last consumer leaves, if it has started.
         self.consumers.discard(consumer_id)
-        if not self.consumers:
-            self.stopped = True
+        if not self.consumers and self.started:
+            self.stop()
 
     def stop(self, *exc):
         self.stopped = True
+        self.started = False
 
     def call_tool_sync(self, tool_use_id, name, arguments, **kwargs):
         self.state["calls"].append((self.token.token if self.token else "", name))
@@ -371,6 +378,53 @@ def test_close_releases_the_presentation_maker_client_and_keeps_residents(env):
     assert not any(r.stopped for r in env["residents"])
     with pytest.raises(RuntimeError):
         handle.begin_turn(_jwt("user-1"))
+
+
+def _close_while_connecting(env, start):
+    """Close the handle while ``start`` (prepare or a turn) connects its Presentation Maker client."""
+    handle = env["handle"]()
+    env["pm_gate"], env["pm_connecting"] = threading.Event(), threading.Event()
+    outcome: list = []
+
+    def run():
+        try:
+            outcome.append(start(handle))
+        except BaseException as e:  # noqa: BLE001 - checked below
+            outcome.append(e)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    assert env["pm_connecting"].wait(5)
+    handle.close()
+    env["pm_gate"].set()
+    worker.join(5)
+    return handle, outcome
+
+
+def test_a_handle_closed_during_prepare_stops_the_client_it_connected(env):
+    """SDPM-098: close() while prepare connects; the client connected afterwards is stopped."""
+    handle, outcome = _close_while_connecting(env, lambda h: h.prepare(_jwt("user-1")).exception(5))
+
+    assert isinstance(outcome[0], RuntimeError)
+    assert env["pm"][0].connects == 1 and not env["pm"][0].started
+
+
+def test_a_handle_closed_during_begin_turn_keeps_no_agent(env, monkeypatch):
+    """SDPM-098: close() while begin_turn connects; the turn fails and its Agent is cleaned up."""
+    agents: list = []
+
+    def agent(**kwargs):
+        built = _Agent(**kwargs)
+        agents.append(built)
+        return built
+
+    monkeypatch.setattr(env["factory"], "Agent", agent)
+    handle, outcome = _close_while_connecting(env, lambda h: h.begin_turn(_jwt("user-1")))
+
+    assert isinstance(outcome[0], RuntimeError)
+    assert handle.agent is None
+    assert all(a.cleaned for a in agents)
+    assert not env["pm"][0].started
 
 
 # --- background compose ------------------------------------------------------------

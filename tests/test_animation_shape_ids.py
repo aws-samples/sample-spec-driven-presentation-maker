@@ -141,3 +141,51 @@ class TestAnEffectFollowsItsShape:
         on = _built(_slide(elements, "a", "b"), motion=True)
         other = _built(_slide(elements, "a", "b"), motion=motion)
         assert _all_ids(other) == _all_ids(on)
+
+
+class TestAVideoOnASlideThatAlsoAnimates:
+    """A video has two things that name it by shape id, written at two moments.
+
+    Its play node is written by python-pptx when the picture is created, and an
+    effect on the video is written from the registry once the slide exists. Both
+    have to follow the picture when it is moved off an id a kept group brings.
+    """
+
+    def _slide(self, tmp_path, *targets: str) -> dict:
+        (tmp_path / "clip.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64)
+        video = {"type": "video", "id": "clip", "src": "clip.mp4", "x": 100, "y": 100,
+                 "width": 320, "height": 180}
+        return _slide([video, _box(600, id="a"), _kept(2, 3, 4, 5)], *targets)
+
+    def _media_targets(self, slide_el) -> list[str]:
+        timing = slide_el.find(f"{P}timing")
+        return [t.get("spid") for node in timing.iter(f"{P}cMediaNode")
+                for t in node.iter(f"{P}spTgt")]
+
+    def _effect_targets(self, slide_el) -> list[str]:
+        """The shapes the effects name. ``_targets`` cannot say this here: it takes
+        the play node's shape out of the answer, and the video is both."""
+        timing = slide_el.find(f"{P}timing")
+        return sorted({
+            t.get("spid") for t in timing.iter(f"{P}spTgt")
+            if not any(parent.tag == f"{P}cMediaNode" for parent in t.iterancestors())
+        })
+
+    def test_the_play_node_and_the_effect_both_name_the_video(self, tmp_path):
+        slide = _built(self._slide(tmp_path, "clip"), tmp_path)
+        video = _shape_id(_named(slide, "clip"))
+        assert video not in {"2", "3", "4", "5", "90"}
+        assert self._media_targets(slide) == [video], "the play control is on another shape"
+        assert self._effect_targets(slide) == [video], "the effect is on another shape"
+
+    def test_an_effect_on_another_shape_leaves_the_play_node_on_the_video(self, tmp_path):
+        slide = _built(self._slide(tmp_path, "a"), tmp_path)
+        video = _shape_id(_named(slide, "clip"))
+        assert self._media_targets(slide) == [video]
+        assert self._effect_targets(slide) == [_shape_id(_named(slide, "a"))]
+
+    def test_with_motion_off_the_play_node_still_follows(self, tmp_path):
+        slide = _built(self._slide(tmp_path), tmp_path, motion=False)
+        (video,) = [pic.find(f"{P}nvPicPr/{P}cNvPr").get("id") for pic in slide.iter(f"{P}pic")]
+        assert video not in {"2", "3", "4", "5", "90"}
+        assert self._media_targets(slide) == [video]

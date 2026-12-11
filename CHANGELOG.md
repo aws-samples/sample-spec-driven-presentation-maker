@@ -15,6 +15,31 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 
 ### Added
 
+- **The deck viewer and the style gallery fold away to one row.** A view sits in the
+  conversation at the height of its content, a slide's worth for the deck viewer, and stays
+  there, one for every tool call that drew one. MCP Apps has display modes for more room
+  (fullscreen, pip) and none for less, and a host need not offer a way to put a view away —
+  some offer only controls that make the frame larger. Each view now has a
+  button in its header that hides everything under the header, and the size the view
+  reports to the host becomes the header's, so a host that sizes the frame from that report
+  draws one row: 58 px for the deck viewer and 53 px for the gallery, where an open deck
+  viewer is 669 px in a 770 px panel. On a host whose frame is fixed, or only ever grows,
+  folding leaves that space empty rather than giving it back. What stays is enough to tell
+  the views in a conversation apart and to open the right one: the deck viewer keeps its
+  tabs, the deck's name and its toolbar, and pressing a tab opens the view on that tab; the
+  gallery keeps its heading and the count of styles. The status line is kept too, because
+  the header's buttons still work while folded and their answer has to land somewhere
+  visible; with nothing to report it is hidden and the view is still one row. The arrow keys
+  move no slide while the deck viewer is
+  folded. In full screen the host owns the frame's height, so the button is not offered
+  there and a view that was folded opens. The state lasts as long as the view is mounted: a
+  view's frame has no origin, so there is nowhere to remember it. With one more button the
+  deck viewer's toolbar on a local server would have dropped under the tabs below 344 px
+  instead of 312; the tabs now close up under 480 px, as a rule already in the stylesheet
+  meant them to and its position kept them from doing, and the row holds down to 320 px.
+  A view is served by the MCP server, so an existing install shows the button once that
+  server is updated and the view is drawn again; a view already on screen keeps the markup
+  it was opened with. Local mode and the AWS stack (SdpmRuntime).
 - **Object animations and slide transitions, opt-in per deck.** A slide JSON file can now
   carry `transition` (how that slide enters, including Morph by object / word / character)
   and `animations` (a main sequence plus one interactive sequence per trigger shape), and
@@ -111,6 +136,24 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   (`speakerNotes: "markdown"`) reads a slide the same way, so a slide whose only placeholder is
   a body one now has no heading text where the body text used to be printed as the title. Local
   mode and the AWS stack (SdpmRuntime).
+- **The deck viewer's Brief tab reads a brief as it is actually written.** A brief for a
+  real deck is wrapped at a column, its marks straddle those wraps, and its tables carry the
+  deck-relative path of every asset. Four things went wrong with that, all of them visible
+  only once the view is laid out. Every line of a wrapped paragraph became a paragraph of its
+  own and every continuation line of a numbered item became a new item, so a list of four read
+  1, 2, 3 and then 1, 2, 3 again; a list that resumes after a table started over at 1 rather
+  than at the number it is written with. A mark the wrap split in two was left as its
+  characters, and `code` inside a bold phrase showed its backticks. An asset path has nowhere
+  to break, so the table holding one was as wide as the path: it ran 800 px past the text and
+  under the list of headings, and the whole document scrolled sideways — as did the brief at
+  any width under 760 px, where the text was sized to its own content rather than to the
+  panel, 593 px of it in a 262 px panel. The deck's name in the header is the whole path of
+  its folder for a local deck, and asking for that width sent the toolbar to a second row
+  under the tabs, which in turn opened the settings panel partly outside the view. The
+  folders of a path now give way before the deck's own name, the toolbar keeps its row, a
+  table too wide for the column scrolls inside its own box, and the settings panel is moved
+  back inside however narrow the panel is. Writing indented under a bullet stays inside that
+  bullet instead of ending the list. Local mode and the AWS stack (SdpmRuntime).
 - **A rebuilt slide no longer puts one shape id on two shapes.** A group or shape the
   import keeps as verbatim XML (a rotated group, a group with a fill of its own, scaled
   vector art, WordArt) is written back with the ids it had in the source file, and
@@ -120,7 +163,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   filling the lowest gap, so a built shape could land on an id the raw XML was about to
   bring in. Nothing visibly broke, but a reference aimed at one of the two shapes could
   resolve to the other. The built shapes now move off those ids; the raw XML keeps them,
-  whether it is written on the slide or arrives through an `include`. Rebuilding eight
+  whether it is written on the slide or arrives through an `include`. A video that moves
+  takes its play control with it, which names the video by that id. Rebuilding eight
   imported decks: 23 of 339 slides carried a repeated id before, with 149 ids in total,
   and none do now. Two copies of one imported group on a slide still share their ids:
   neither can give way without the references inside it being renumbered too. Local mode
@@ -332,6 +376,18 @@ rebuild.
 
 ### Fixed
 
+- **The agent's MCP clients start and stop when they should around a reconnect or a close.**
+  Five races in the AWS stack's agent (redeploy SdpmAgent):
+  - A Presentation Maker client whose reconnect fails keeps its holders, and one whose
+    holders all left during the reconnect stops instead of running on with none.
+  - A tool call made while another call reconnects the client waits for it and is sent,
+    instead of failing with "the client session was not initialized".
+  - One failed liveness check (a server error) no longer stops the AWS Knowledge or AWS
+    Pricing client that the session's Agent and its composers still use; it is tried once
+    more first.
+  - SIGTERM's close stops an AWS Pricing or AWS Knowledge client that was still connecting.
+  - A session closed (evicted, SIGTERM) while it prepares or starts a turn stops the client
+    and Agent built after the close, and that turn fails.
 - **Choosing a slide in the deck viewer no longer takes the chat to full screen.** The first
   click on a slide in the list asked the host for full screen, and a flag then suppressed it
   for the rest of the session once the reader had left full screen by hand — so the same
