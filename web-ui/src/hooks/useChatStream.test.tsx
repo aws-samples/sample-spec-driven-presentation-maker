@@ -74,6 +74,17 @@ describe("useChatStream session conflicts", () => {
     expect(reply.blocks?.map((b) => b.type === "text" ? b.text : b.tool.toolUseId))
       .toEqual(["t1", "Sorry, something went wrong. Please try again."])
   })
+
+  it("keeps the reply's text and adds the reload notice when a reconnect missed part of it", async () => {
+    invokeAgentCore.mockImplementationOnce(async (...args: unknown[]) => {
+      const onStreamUpdate = args[2] as (text: string) => void
+      onStreamUpdate("PART-1")
+      throw Object.assign(new Error("Part of the reply was missed"), { code: "replay_incomplete" })
+    })
+    const { result } = renderHook(() => useChatStream({ sessionId: "K1", mode: "vibe", deckId: "d1" }), { wrapper })
+    await act(async () => { await result.current.sendMessage("hi") })
+    expect(result.current.messages.at(-1)?.content).toBe(`PART-1\n\n⚠ ${en.chat.errorReplayIncomplete}`)
+  })
 })
 
 describe("useChatStream local notice", () => {

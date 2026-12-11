@@ -307,6 +307,17 @@ rebuild.
 
 ### Fixed
 
+- **A chat tab that reconnects no longer shows another tab's work as the rest of its reply.**
+  A tab that lost its connection asked to resume from the last event number it had. Those
+  numbers start at 1 again when the session is made again (a new agent instance, or the
+  session reopened), and the server only keeps the current work period. So a tab that came
+  back after another tab started a new period, or after a restart, was told it had
+  everything: it lost the end of its reply and took the other tab's answer into it. The
+  server also said `complete: false` when it had dropped events over its size limit, and the
+  page ignored it. Now each session's events carry a ring id, the tab resumes from (ring id,
+  number), and the server says `complete: false` when the tab missed events it cannot send
+  again. The tab then keeps what it showed and adds a note to reload the page.
+  AWS stack: redeploy SdpmAgent, then the Web UI (`scripts/deploy_webui.sh`).
 - **The agent's MCP clients start and stop when they should around a reconnect or a close.**
   Five races in the AWS stack's agent (redeploy SdpmAgent):
   - A Presentation Maker client whose reconnect fails keeps its holders, and one whose

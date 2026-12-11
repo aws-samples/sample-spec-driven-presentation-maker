@@ -244,15 +244,16 @@ class Session:
             self._broadcast(self.ring.flush())
 
     def subscribe(self, key: str, loop: asyncio.AbstractEventLoop, queue: asyncio.Queue,
-                  from_seq: int | None = None) -> dict:
-        """Register a subscriber. With ``from_seq`` (resume) the queue first gets a
-        ``resumeAck`` and the items after it; without, only live items. Returns the
-        resume information."""
+                  from_seq: int | None = None, ring: str | None = None) -> dict:
+        """Register a subscriber. With ``from_seq`` (resume, counted in ``ring``) the queue
+        first gets a ``resumeAck`` and the items after it; without, only live items.
+        Returns the resume information."""
         with self.lock:
             self.last_active = time.monotonic()
-            info = {"working": self.working, "head": self.ring.head, "period_start": self.ring.period_start}
+            info = {"working": self.working, "head": self.ring.head, "period_start": self.ring.period_start,
+                    "ring": self.ring.id}
             if from_seq is not None:
-                items, replay_from, complete = self.ring.replay(from_seq)
+                items, replay_from, complete = self.ring.replay(from_seq, ring)
                 info.update(replay_from=replay_from, complete=complete)
                 loop.call_soon_threadsafe(queue.put_nowait, ("ctl", {"ctl": "resumeAck", **info}))
                 if items:

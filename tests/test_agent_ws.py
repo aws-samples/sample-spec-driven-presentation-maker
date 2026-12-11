@@ -239,6 +239,61 @@ def test_a_reconnected_client_can_resume_the_live_tail_and_cancel(ctx):
     assert evs[-1]["work"]["how"] == "cancelled"
 
 
+def test_a_resume_after_another_tab_started_the_next_period_is_not_complete(ctx):
+    """SDPM-047 / 114, stepped: tab A leaves mid-reply, its period ends, tab B starts the
+    next one, then A resumes from its cursor."""
+    turns = ctx.fake_turns()
+    tab_a = ctx.connect()
+    tab_a.send(type="prompt", id="pa", prompt="a-work")
+    tab_a.until(lambda ev: "event" in ev)
+    ring = next(c for c in tab_a.ctl if c["ctl"] == "accepted").get("ring")
+    last = tab_a.items[-1]["seq"]
+    tab_a.close()
+    turns.release("a-work")  # the rest of A's reply, then work idle, with A away
+    session = ctx.registry.get(OWNED, "user-1")
+    assert _wait_for(lambda: not session.working)
+
+    tab_b = ctx.connect()
+    tab_b.send(type="prompt", id="pb", prompt="b-work")
+    tab_b.until(lambda ev: ev.get("event", {}).get("contentBlockDelta", {}).get("delta", {}).get("text") == "re:b-work")
+    assert session.ring.period_start > last + 1
+
+    back = ctx.connect()
+    back.send(type="resume", from_seq=last, ring=ring)
+    back.until(_ctl("resumeAck")).until(lambda ev: "event" in ev)
+    ack = next(c for c in back.ctl if c["ctl"] == "resumeAck")
+    assert ack["complete"] is False, "A's reply tail (period 1) is not in the ring any more"
+    assert ack.get("ring") == ring and ack["replay_from"] == session.ring.period_start
+
+
+def test_a_resume_into_a_new_ring_is_not_complete(ctx):
+    """SDPM-036, stepped: the process that held the session is replaced; another tab starts
+    a period in the new one (seq from 1 again); the first tab resumes from its old cursor."""
+    turns = ctx.fake_turns()
+    tab_a = ctx.connect()
+    tab_a.send(type="prompt", id="pa", prompt="a-work")
+    tab_a.until(lambda ev: "event" in ev)
+    old_ring = next(c for c in tab_a.ctl if c["ctl"] == "accepted").get("ring")
+    last = tab_a.items[-1]["seq"]
+    tab_a.close()
+    turns.release("a-work")
+    assert _wait_for(lambda: not ctx.registry.get(OWNED, "user-1").working)
+    ctx.monkeypatch.setattr(ctx.runtime, "registry", ctx.runtime.Registry(busy=ctx.busy))  # a new process
+
+    tab_b = ctx.connect()
+    tab_b.send(type="prompt", id="pb", prompt="b-work")
+    tab_b.until(lambda ev: "event" in ev)
+    session = ctx.runtime.registry.get(OWNED, "user-1")
+
+    back = ctx.connect()
+    back.send(type="resume", from_seq=last, ring=old_ring)
+    back.until(_ctl("resumeAck")).until(lambda ev: "event" in ev)
+    ack = next(c for c in back.ctl if c["ctl"] == "resumeAck")
+    assert ack["complete"] is False and ack.get("ring") == session.ring.id != old_ring
+    assert ack["replay_from"] == 1
+    assert back.items[0]["ev"] == {"work": {"state": "busy"}}, "the new ring's period from its start"
+
+
 def test_resume_of_a_session_this_process_does_not_have(ctx):
     client = ctx.connect()
     client.send(type="resume", from_seq=12)
@@ -320,10 +375,11 @@ def test_bad_messages_get_bad_input(ctx):
     client.send(type="dance")
     client.send(type="prompt", prompt=["blocks"])
     client.send(type="resume", from_seq=-1)
+    client.send(type="resume", from_seq=1, ring=7)
     client.send(type="prompt", prompt="hi", mode="nope")
-    client.until(lambda c: sum(1 for x in client.ctl if x.get("ctl") == "error") >= 5)
+    client.until(lambda c: sum(1 for x in client.ctl if x.get("ctl") == "error") >= 6)
 
-    assert [c["code"] for c in client.ctl if c.get("ctl") == "error"] == ["bad_input"] * 5
+    assert [c["code"] for c in client.ctl if c.get("ctl") == "error"] == ["bad_input"] * 6
     assert ctx.registry._sessions == {}
 
 
