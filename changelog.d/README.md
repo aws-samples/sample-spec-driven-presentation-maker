@@ -48,6 +48,9 @@ uv run towncrier build --draft --version 0.0.0
 
 ## The check
 
-CI (`.github/workflows/changelog.yml`) fails a pull request that adds no fragment. An
+CI (`.github/workflows/changelog.yml`) fails a pull request that adds no fragment, and one
+that adds a list item to CHANGELOG.md. Editing an existing fragment does not count as
+adding one. An
 internal-only change (tests, CI, refactoring, docs) needs no entry: a maintainer adds the
-`skip-changelog` label and the check passes. Dependabot's pull requests are not checked.
+`skip-changelog` label and the check passes. The release pull request carries the same
+label. Dependabot's pull requests are not checked.

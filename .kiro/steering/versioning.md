@@ -39,7 +39,9 @@
 - At release time `uv run towncrier build --version X.Y.Z` writes `## [X.Y.Z] - date`
   after `## [Unreleased]` and deletes the fragments; the summary paragraph and the
   "Upgrading from …" section are written by hand (`scripts/release/README.md#changelog`)
-- CI (`.github/workflows/changelog.yml`) fails a PR without a fragment; the
-  `skip-changelog` label and Dependabot PRs pass without one
+- CI (`.github/workflows/changelog.yml`) fails a PR without a fragment and a PR that
+  adds a list item to `CHANGELOG.md`; the `skip-changelog` label and Dependabot PRs pass
+  without one. The release PR (it adds the built entries and removes the fragments)
+  carries the label
 - Internal-only refactoring does not need an entry unless it breaks consumers
   (label the PR `skip-changelog`)

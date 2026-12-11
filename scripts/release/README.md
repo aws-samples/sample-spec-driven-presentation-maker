@@ -32,7 +32,9 @@ that bumps `__version__`:
    above the previous release, and `git rm`s the fragments.
 3. By hand, under the new heading: the summary paragraph, and `### Upgrading from X.Y`
    with the bullets after **Local installs (`sdpm update`).** that `manifest.py` reads.
-4. Once, at the first release after the switch to fragments: move the entries still
+4. Label the release pull request `skip-changelog`: it adds entries to `CHANGELOG.md` and
+   removes the fragments, so the Changelog check fails it otherwise.
+5. Once, at the first release after the switch to fragments: move the entries still
    written under `## [Unreleased]` into the matching `###` blocks of the new section, and
    delete them and the sentence about them, so `## [Unreleased]` keeps only its line
    pointing to `changelog.d/` and is followed by the marker.

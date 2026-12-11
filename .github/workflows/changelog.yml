@@ -1,8 +1,9 @@
 name: Changelog
 
 # A pull request adds a changelog.d/ fragment instead of editing CHANGELOG.md
-# (changelog.d/README.md). Passes without one for the `skip-changelog` label and for
-# Dependabot. Adding or removing a label runs the check again.
+# (changelog.d/README.md); one that adds a list item to CHANGELOG.md fails. Passes without a fragment
+# for the `skip-changelog` label (the release pull request carries it) and for Dependabot.
+# Adding or removing a label runs the check again.
 
 on:
   pull_request:
