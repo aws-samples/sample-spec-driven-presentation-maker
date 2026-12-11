@@ -33,9 +33,18 @@ header > [role="tablist"],#controls{flex:none}
 #controls{display:flex;align-items:center;gap:6px}
 /* The path is the one thing that gives way: it shrinks, then truncates, then goes. The
    controls keep their row, because a button that drops to a second line lands under the
-   tabs and reads as belonging to them. */
-#deck-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;
-  white-space:nowrap;flex:0 1 auto;min-width:0}
+   tabs and reads as belonging to them. Its basis is 0 for that: a wrapping row decides
+   where to break from each item's basis, before anything shrinks, so a path that asked for
+   its full width took the row and sent the controls under the tabs. That is what a local
+   deck did, whose name here is the whole path of its folder. It grows into what is left
+   and is set against the controls, so where it fits it reads as it did. Of a path the
+   folders give way first and the deck's own name last: cut at the end, a local deck's
+   name was the one part that went. */
+#deck-name{font-size:12px;color:var(--muted);white-space:nowrap;flex:1000 1 0;min-width:0;
+  display:flex;justify-content:flex-end}
+#deck-name span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+#deck-name .dir{flex:0 1000 auto}
+#deck-name .base{flex:0 1 auto}
 @media (max-width:720px){#deck-name{display:none}}
 /* Under 480px the controls no longer fit beside the tabs' words and the row ran off the side
    of the panel: 158px of it at 300px, with the theme and full-screen controls cut off. The tabs
@@ -51,6 +60,10 @@ header > [role="tablist"],#controls{flex:none}
    drop-downs sitting in the header competed with the tabs for attention and ran 47 px off
    the side of a 300 px panel. They live behind one button now, and the row holds four icons
    at any width. */
+/* The panel hangs from the right edge of its button and opens leftwards, which keeps it
+   inside the view wherever the button sits — except in a panel narrow enough that the
+   toolbar wraps to a row of its own, where it ran off the left side, cut off mid-word.
+   settingsOpen measures what is outside and moves it in by that much. */
 .menu{position:relative;flex:none}
 #settings-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:5;
   display:flex;flex-direction:column;gap:8px;padding:10px 11px;min-width:168px;
@@ -120,7 +133,13 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
 /* specs/brief.md as the document it is written as: it is markdown, and a <pre> of it was
    102 lines of monospace with the headings, lists and tables still spelled out. */
 #brief-wrap{display:flex;gap:18px;align-items:flex-start}
-#brief{flex:1 1 auto;min-width:0;max-width:74ch}
+/* Nothing in the brief is wider than its column. An asset path or a URL has nowhere to
+   break, and one in a table held its column at the path's full width: the table ran 800 px
+   past the text, under the list of headings, and the whole document scrolled sideways —
+   Such a string now breaks where the line ends, and a table that cannot fit the column
+   whatever its cells do — six headings that do not wrap — scrolls inside its own box
+   (.tbl) instead of setting the width of the document. */
+#brief{flex:1 1 auto;min-width:0;max-width:74ch;overflow-wrap:break-word}
 #toc{flex:none;width:190px;position:sticky;top:0;font-size:12px;
   border-left:var(--border-width-regular,1px) solid var(--line);padding-left:10px}
 #toc .t{color:var(--muted);margin-bottom:6px;font-size:11px}
@@ -128,9 +147,12 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
   line-height:1.35;font-size:12px}
 #toc button:hover{color:var(--fg);background:transparent}
 #toc button.lv3{padding-left:10px;font-size:11px}
-/* Under 760px there is no room beside the text, so the list of headings goes above it. */
+/* Under 760px there is no room beside the text, so the list of headings goes above it.
+   Stacked it is also the panel's width: the row above aligns its two columns to the top,
+   and that same rule read down a column sizes the text to its own content — which the
+   Assets table, six headings wide, made 564 px of in a 262 px panel. */
 @media (max-width:760px){
-  #brief-wrap{flex-direction:column}
+  #brief-wrap{flex-direction:column;align-items:stretch}
   #toc{width:auto;border-left:0;border-top:var(--border-width-regular,1px) solid var(--line);
     padding:8px 0 0;position:static;order:-1}
 }
@@ -149,8 +171,13 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
   border-radius:50%;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent);
   font:600 11px/18px var(--font-sans, system-ui,sans-serif);text-align:center}
 .md li ul,.md li ol{margin:6px 0 0}
+.md li p{margin:6px 0 0}
 .md code{font:12px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
-  background:color-mix(in srgb,var(--fg) 9%,transparent);border-radius:4px;padding:1px 5px}
+  background:color-mix(in srgb,var(--fg) 9%,transparent);border-radius:4px;padding:1px 5px;
+  /* An asset path is written as code, and a table column holding one is as wide as the
+     path unless it may break inside: ``anywhere``, not the ``break-word`` the brief has,
+     because only that lets the column be narrower than the path to begin with. */
+  overflow-wrap:anywhere}
 .md pre{background:var(--thumb);border:var(--border-width-regular,1px) solid var(--line);
   border-radius:var(--border-radius-md,8px);padding:10px 12px;overflow-x:auto;margin:0 0 11px;
   font:12px/1.6 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);white-space:pre}
@@ -161,7 +188,8 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
    a link is its label with its address beside it — readable, and nothing to click in vain. */
 .md .lnk{color:var(--accent)}
 .md .url{color:var(--muted);font-size:11px;margin-left:4px;word-break:break-all}
-.md table{border-collapse:collapse;margin:0 0 12px;font-size:13px;width:100%}
+.md .tbl{overflow-x:auto;margin:0 0 12px;scrollbar-width:thin}
+.md table{border-collapse:collapse;font-size:13px;width:100%}
 .md th,.md td{text-align:left;padding:6px 10px;vertical-align:top;
   border-bottom:var(--border-width-regular,1px) solid var(--line)}
 .md th{color:var(--muted);font-weight:600;font-size:12px;white-space:nowrap}
@@ -887,15 +915,17 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   var LATIN_END = /[A-Za-z0-9,.;:!?)\]"']$/;
   var LATIN_START = /^[A-Za-z0-9(["']/;
 
+  // What sits inside **bold**, ~~struck~~ and a link's label is read the same way, so
+  // `code` in a bold phrase is code and not two backticks spelled out in bold.
   function inline(parent, text) {
     String(text).split(INLINE).forEach(function (part) {
       if (!part) return;
-      if (part.indexOf("**") === 0 && part.length > 4) { parent.appendChild(el("strong", null, part.slice(2, -2))); return; }
+      if (part.indexOf("**") === 0 && part.length > 4) { parent.appendChild(inline(el("strong"), part.slice(2, -2))); return; }
       if (part.charAt(0) === "`" && part.length > 2) { parent.appendChild(el("code", null, part.slice(1, -1))); return; }
-      if (part.indexOf("~~") === 0 && part.length > 4) { parent.appendChild(el("s", null, part.slice(2, -2))); return; }
+      if (part.indexOf("~~") === 0 && part.length > 4) { parent.appendChild(inline(el("s"), part.slice(2, -2))); return; }
       var link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
       if (link) {
-        parent.appendChild(el("span", "lnk", link[1]));
+        parent.appendChild(inline(el("span", "lnk"), link[1]));
         parent.appendChild(el("span", "url", link[2]));
         return;
       }
@@ -904,13 +934,39 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     return parent;
   }
 
+  // One run of text that an editor may have wrapped over several lines: a paragraph, a list
+  // item, a quote. The lines are joined before they are read, so a mark that the wrap split
+  // in two (a bold phrase, a link) is still one mark.
+  function run(node, line) { return more({ node: node, text: "" }, line); }
+  function more(flow, line) {
+    line = line.trim();
+    flow.text += (flow.text && LATIN_END.test(flow.text) && LATIN_START.test(line) ? " " : "") + line;
+    flow.node.textContent = "";
+    inline(flow.node, flow.text);
+    return flow;
+  }
+
   function markdown(text) {
     var out = document.createDocumentFragment();
     var lines = String(text).replace(/\r\n?/g, "\n").split("\n");
-    var i = 0, para = null, list = null, quote = null;
-    function closeAll() { para = null; list = null; quote = null; }
+    // ``list`` is the list being written and ``item`` the text of its last item. ``gap`` says
+    // a blank line came since: the list is not over until the line after it says so, because
+    // a blank line also sits between two items of one list.
+    var i = 0, para = null, list = null, item = null, itemNode = null, gap = false, quote = null;
+    function closeAll() { para = null; list = null; item = null; itemNode = null; gap = false; quote = null; }
     function cells(row) {
       return row.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|").map(function (c) { return c.trim(); });
+    }
+    // A numbered list starts at the number it is written with. The numbers are drawn from a
+    // CSS counter, which starts at 1 unless told, so a list that resumes at 3 after a table
+    // read 1, 2.
+    function listNode(ordered, marker) {
+      var node = el(ordered ? "ol" : "ul"), first = ordered ? parseInt(marker, 10) : 1;
+      if (ordered && first !== 1) {
+        node.setAttribute("start", String(first));
+        node.style.counterReset = "n " + (first - 1);
+      }
+      return node;
     }
     while (i < lines.length) {
       var line = lines[i], m;
@@ -922,7 +978,10 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
         out.appendChild(el("pre", null, code.join("\n")));
         continue;
       }
-      if (/^\s*$/.test(line)) { closeAll(); i++; continue; }
+      if (/^\s*$/.test(line)) {
+        if (list) { gap = true; para = null; quote = null; } else closeAll();
+        i++; continue;
+      }
       if (/^(-{3,}|\*{3,})\s*$/.test(line)) { closeAll(); out.appendChild(el("hr")); i++; continue; }
       if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) {
         closeAll();
@@ -939,10 +998,11 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
           cells(lines[i]).forEach(function (c) { tr.appendChild(inline(el("td"), c)); });
           table.appendChild(tr);
         }
-        out.appendChild(table);
+        // A table wider than the column scrolls inside this box, not the whole document.
+        out.appendChild(el("div", "tbl")).appendChild(table);
         continue;
       }
-      if ((m = /^(\s*)([-*]|\d+\.)\s+(.*)$/.exec(line))) {
+      if ((m = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line))) {
         var ordered = /\d/.test(m[2]), depth = Math.floor(m[1].length / 2), body = m[3];
         // A bullet an agent opened with a warning sign is the warning, not an item in a list.
         if (depth === 0 && /^[\u26a0\uff01!]/.test(body)) {
@@ -954,29 +1014,46 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
           i++; continue;
         }
         if (!list) {
-          list = { node: el(ordered ? "ol" : "ul"), depth: depth, parent: null };
+          list = { node: listNode(ordered, m[2]), depth: depth, ordered: ordered, parent: null };
           out.appendChild(list.node);
         }
         if (depth > list.depth) {
-          var nested = { node: el(ordered ? "ol" : "ul"), depth: depth, parent: list };
+          var nested = { node: listNode(ordered, m[2]), depth: depth, ordered: ordered, parent: list };
           (list.node.lastChild || list.node).appendChild(nested.node);
           list = nested;
-        } else while (depth < list.depth && list.parent) list = list.parent;
-        list.node.appendChild(inline(el("li"), body));
-        para = null;
+        } else {
+          while (depth < list.depth && list.parent) list = list.parent;
+          // Bullets after numbers, or numbers after bullets, are a second list where the
+          // first one stood.
+          if (list.ordered !== ordered) {
+            var holder = list.node.parentNode;
+            list = { node: listNode(ordered, m[2]), depth: list.depth, ordered: ordered, parent: list.parent };
+            holder.appendChild(list.node);
+          }
+        }
+        itemNode = list.node.appendChild(el("li"));
+        item = run(itemNode, body);
+        para = null; quote = null; gap = false;
         i++; continue;
       }
       if ((m = /^>\s?(.*)$/.exec(line))) {
-        if (!quote) { quote = el("blockquote"); out.appendChild(quote); para = null; }
-        quote.appendChild(inline(el("p"), m[1]));
+        if (!quote) { closeAll(); quote = { node: out.appendChild(el("blockquote")), flow: null }; }
+        if (!m[1].trim()) quote.flow = null;
+        else if (quote.flow) more(quote.flow, m[1]);
+        else quote.flow = run(quote.node.appendChild(el("p")), m[1]);
         i++; continue;
       }
-      list = null; quote = null;
-      if (!para) { para = el("p"); out.appendChild(para); }
-      else if (LATIN_END.test(para.textContent) && LATIN_START.test(line)) {
-        para.appendChild(document.createTextNode(" "));
+      // Text under a list item belongs to that item: the rest of a sentence the editor
+      // wrapped, or, after a blank line and indented, a second paragraph of it. Read as a
+      // paragraph of its own it ended the list, and the item after it was numbered 1 again.
+      if (list && item && (!gap || /^\s/.test(line))) {
+        if (gap) { item = run(itemNode.appendChild(el("p")), line); gap = false; }
+        else more(item, line);
+        i++; continue;
       }
-      inline(para, line);
+      list = null; item = null; itemNode = null; gap = false; quote = null;
+      if (!para) para = run(out.appendChild(el("p")), line);
+      else more(para, line);
       i++;
     }
     return out;
@@ -1146,9 +1223,20 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   };
 
   // Language and colour theme sit behind one button, so neither competes with the tabs.
+  //: How close the settings panel may come to the edge of the view, in px.
+  var PANEL_EDGE = 8;
+
   function settingsOpen(on) {
-    $("#settings-panel").hidden = !on;
+    var panel = $("#settings-panel");
+    panel.hidden = !on;
+    panel.style.transform = "";
     $("#settings").setAttribute("aria-expanded", on ? "true" : "false");
+    if (on) {
+      // Hung from its button, the panel can reach outside a narrow view on either side.
+      var box = panel.getBoundingClientRect(), room = document.documentElement.clientWidth;
+      var shift = Math.max(0, PANEL_EDGE - box.left) - Math.max(0, box.right - (room - PANEL_EDGE));
+      if (shift) panel.style.transform = "translateX(" + Math.round(shift) + "px)";
+    }
     bridge.reportSize();
   }
 
@@ -1459,8 +1547,13 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   }
 
   function render() {
-    $("#deck-name").textContent = data.deck_id;
-    $("#deck-name").title = data.deck_id;
+    // A local deck is named by the path of its folder. The two parts are separate so the
+    // folders can give way before the deck's own name does (#deck-name in the stylesheet).
+    var name = String(data.deck_id), cut = Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\")) + 1;
+    $("#deck-name").textContent = "";
+    $("#deck-name").appendChild(el("span", "dir", name.slice(0, cut)));
+    $("#deck-name").appendChild(el("span", "base", name.slice(cut)));
+    $("#deck-name").title = name;
     var shape = slideShape();
     $("#stage").style.aspectRatio = shape[0] + " / " + shape[1];
     renderOpen();
