@@ -37,11 +37,14 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   slide transitions and Morph pairing, and `read_guides(["import-animations"])` for what an
   imported deck's motion becomes — loaded only when a switch is on or a slide already
   carries those fields, so ordinary still decks pay no context for any of them. Authoring
-  coverage is deliberately partial and the guide says exactly where — 12 entrance and 12
-  exit effects, media play, all 53 transition effects and all three Morph variants are
-  generated today, while effect directions, emphasis and motion-path galleries,
-  after-animation effects, sounds and four timing options are preserved on import but
-  refused at generation by their catalog key rather than approximated.
+  coverage is deliberately partial and the guide says exactly where — the Animations
+  ribbon's 35 entrance, 36 exit and 24 emphasis effects and 12 motion paths, media play, all
+  53 transition effects and all three Morph variants are generated today, while sounds, a
+  bookmark as a start trigger, media commands other than play and SmartArt builds are
+  refused at generation by their catalog key rather than approximated. All of those but a
+  SmartArt build are preserved when they arrive in an imported file. sdpm cannot place a
+  SmartArt on a slide, so there is nothing for its build to apply to, and a deck that
+  animates one stops at import, naming the shape, rather than importing without it.
   `read_guides(["effect:flyIn"])` answers what a gallery
   animation actually does — measured from
   PowerPoint rather than guessed: a bare `effect:` returns the routing table (which effects

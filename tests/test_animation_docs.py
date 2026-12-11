@@ -54,13 +54,15 @@ _SPEC_MAY_NAME = frozenset(
     {"animations", "transitions", "transition", "enabled", "id", "morphId", "elements", "placeholders"}
 )
 
-#: Catalog key prefixes that name a gallery tile or an effect direction. Those are
-#: enumerated as tables/prose in the guide rather than key by key.
+#: Catalog key prefixes that name a gallery tile, an effect direction or a
+#: SmartArt build. Those are enumerated as tables/prose in the guide rather than
+#: key by key: the six SmartArt builds are one dropdown, refused for one reason.
 _BULK_KEY_PREFIXES = (
     "animation.gallery.",
     "transition.gallery.",
     "transition.standardElement.",
     "animation.effectOptions.direction.",
+    "animation.smartArt.build.",
 )
 
 
@@ -241,8 +243,10 @@ class TestCompleteAgainstTheEngine:
         assert refused, "the catalog records no refused control keys; this test needs rethinking"
         missing = [key for key in refused if key not in guide]
         assert not missing, f"refused capabilities not disclosed in the guide: {missing}"
-        # The 45 directions are disclosed as a family rather than key by key.
+        # The 45 directions are disclosed as a family rather than key by key,
+        # and so are the six SmartArt builds.
         assert "animation.effectOptions.direction." in guide
+        assert "animation.smartArt.build." in guide
 
 
 # --- the rules the requirements put on the guide ----------------------------

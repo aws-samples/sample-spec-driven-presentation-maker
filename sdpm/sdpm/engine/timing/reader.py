@@ -2619,6 +2619,10 @@ class _TimingReader:
         timing to the raw fallback on an unexpected element or attribute, and
         the builds it did accept came back as no JSON at all.
 
+        A SmartArt build still ends in the raw fallback, now on purpose: the
+        element is recognised, but the catalog establishes no form for any of
+        its values, so there is nothing to read it as.
+
         Decoding happens here, before the sequences, and the fields are merged
         into the effect in :meth:`_read_effect`. ``@animBg`` cannot be resolved
         yet, because whether it is a JSON request or the preset's own
@@ -2708,8 +2712,12 @@ class _TimingReader:
             "animation.smartArt.build", "p:bldDgm", None, {"bld": attrs.get("bld", "")}
         )
         if value is None:
+            # Every value takes this path today: the catalog establishes no
+            # form for a SmartArt build, so none is indexed and the slide's
+            # timing is kept raw rather than read into JSON the writer refuses.
             raise _Unsupported(
-                f"{tag}/@bld {attrs.get('bld')!r} is not a catalogued SmartArt build"
+                f"{tag}/@bld {attrs.get('bld')!r} is not a SmartArt build the catalog "
+                "establishes a form for"
             )
         return {"build": value}
 

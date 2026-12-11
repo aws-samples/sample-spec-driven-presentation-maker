@@ -77,7 +77,9 @@ the paragraph levels and the chart builds share the
 different elements, and a value belonging to one must never reach the other.
 A paragraph build is written when the slide JSON asks for text options, or
 when the preset's own catalog capture records one (``ooxml.buildList``). The
-media and motion-path tiles record no build list, so they get none.
+media and motion-path tiles record no build list, so they get none. No
+``p:bldDgm`` is written today: every SmartArt build is capture-required, and
+asking for one is refused with the catalog's recorded gap.
 
 Stable effect IDs
 -----------------
@@ -466,8 +468,15 @@ class CapabilityIndex:
         the values the catalog records for *that* build element: the chart
         builds and the paragraph levels share the ``animation.textOptions.level``
         family but write different attributes in different elements.
+
+        A build the catalog records without an established form is left out,
+        for the reason ``reverse_index`` leaves a capture-required preset out:
+        the reader resolves an imported build against this index, and reading
+        one semantically would produce JSON the writer then refuses. Left out,
+        it falls to the raw sidecar and stays replayable. The SmartArt builds
+        are the case today — all six are capture-required.
         """
-        if entry.status != "accepted" or entry.ooxml.get("strategy") != "build":
+        if not entry.writable or entry.ooxml.get("strategy") != "build":
             return
         family, _, value = entry.key.rpartition(".")
         if not family or not value:
@@ -2258,6 +2267,22 @@ class TimingWriter:
         name, element_name, child = family
         allowed = self.index.build_values(name, element=element_name, child=child)
         if not isinstance(value, str) or value not in allowed:
+            # A value the catalog knows but cannot write is not "uncatalogued":
+            # saying so would send the author looking for a spelling mistake.
+            # Its entry records why, so that is what is raised — the same
+            # refusal every other capture-required setting gets. An entry that
+            # records a different element is not this build at all (a paragraph
+            # level asked for as a chart build), so it keeps the message below.
+            recorded = self.index.entry(f"{name}.{value}") if isinstance(value, str) else None
+            if (
+                recorded is not None
+                and recorded.gap is not None
+                and recorded.ooxml.get("element") in (None, element_name)
+            ):
+                raise CapabilityGapError(
+                    recorded.key, recorded.gap, what=what,
+                    elements=recorded.unresolved_payloads,
+                )
             raise TimingWriteError(
                 f"slide {self.slide_slug!r}: {path} {value!r} is not a catalogued "
                 f"{element_name} build value; allowed: {', '.join(allowed) or 'none'}"
@@ -2317,6 +2342,13 @@ class TimingWriter:
             )
             return
         if smart_art.get("build") is not None:
+            # Refused for every value today: all six SmartArt builds are
+            # capture-required, so ``_build_entry`` raises the catalog's gap.
+            # What follows runs only once an entry records an established
+            # ``p:bldDgm`` token, and is kept so that closing the gap is a
+            # catalog change. Should the capture show the build lives on
+            # ``a:bldDgm`` under ``p:bldSub`` instead, the entry will record
+            # that element and this lookup will keep refusing it.
             diagram_entry = self._build_entry(
                 SMARTART_BUILD,
                 smart_art["build"],

@@ -36,6 +36,12 @@ The converter recovers motion as well as content. What it does, in order:
    whole closure and a SHA-256 per file. The slide keeps a four-field reference whose
    `reason` says why. On regeneration the replay remaps shape and relationship IDs; if a
    part or target cannot be rebuilt, generation fails instead of emitting a dangling `rId`.
+
+   Both paths need the animated shape to exist in the slide JSON. A shape the converter
+   does not carry over, a SmartArt for one, has no node to hang an animation on, so a source
+   that animates it stops the import (`the imported timing targets shapes that produced no
+   slide JSON node`, naming the shape) rather than dropping the animation. Report it; the
+   same SmartArt without an animation imports, though the SmartArt itself is lost.
 4. **Verification.** After the Step 4 build, check the deck actually kept its motion: the
    bundle `deck.json` switches are in the active `deck.json`; every slide that had a
    `transition` / `animations` field still has it; `generate_pptx` returns without a

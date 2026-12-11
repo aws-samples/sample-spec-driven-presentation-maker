@@ -142,7 +142,7 @@ A deck-wide `morphId` is a different field with a different owner —
 | `sound` | Must be `null`. Refused — see *Not authorable today*. |
 | `text` | Paragraph/word/character build options. See *Builds*. |
 | `chart.build` | Chart build. See *Builds*. |
-| `smartArt.build` | SmartArt / diagram build. See *Builds*. |
+| `smartArt.build` | Refused — see *Not authorable today*. |
 
 ### Presets
 
@@ -308,11 +308,10 @@ the fullest form.
 writes, **not** `accent1`. On the other three types there is nowhere for a colour to go, so a
 colour there is rejected rather than quietly dropped.
 
-### Builds — text, chart, SmartArt
+### Builds — text and chart
 
-One shape and effect group carries exactly one build, so an effect may ask for text options, a
-chart build or a SmartArt build — never two. Asking for two names both and tells you to split
-the effect.
+One shape and effect group carries exactly one build, so an effect may ask for text options or a
+chart build — never both. Asking for both names them and tells you to split the effect.
 
 ```json
 {"text": {"sequence": "byParagraph", "unit": "byWord", "interItemDelayPercent": 10}}
@@ -327,7 +326,6 @@ the effect.
 | `text.reverseOrder` | Boolean — animate items in reverse. |
 | `text.animateBackground` | Boolean — animate the shape together with its text. Defaults to whatever the preset's own capture records. |
 | `chart.build` | `chartAllAtOnce`, `chartByCategory`, `chartByCategoryElement`, `chartBySeries`, `chartBySeriesElement` |
-| `smartArt.build` | `allAtOnce`, `asOneObject`, `byBranchOneByOne`, `byLevelAtOnce`, `byLevelOneByOne`, `oneByOne` |
 
 **Set `sequence` or `level`, not both.** Both write into the one `p:bldP` this effect has, so
 a package carries only one and a round trip returns whichever the bytes resolve to; each
@@ -377,9 +375,11 @@ from an imported PPTX, but sdpm refuses to *write* them from semantic JSON:
 `animation.timing.smoothStart` and `animation.timing.smoothEnd`. So is every gallery preset
 outside the preset table above (`animation.gallery.`), every
 `animation.effectOptions.direction.` scripting name, a `media` command other than
-`mediaPlay`, and a custom motion path. The refusal is deliberate and unconditional, because a
-silent default substitution would lose the user's setting, and it names the key, the recorded
-gap and the slide:
+`mediaPlay`, and a custom motion path. Every SmartArt build (`animation.smartArt.build.`) is
+refused as well, and is the one thing here an import does not preserve: sdpm cannot place a
+SmartArt on a slide, so a deck that animates one stops at import, naming the shape. The
+refusal is deliberate and unconditional, because a silent default substitution would lose the
+user's setting, and it names the key, the recorded gap and the slide:
 
 ```
 slide 'intro': mainSequence[0].timing.smoothStart cannot be generated: catalog entry

@@ -30,6 +30,7 @@ from sdpm.engine.timing.reader import read_slide_motion, reverse_index
 from sdpm.engine.timing.transition import build_transition
 from sdpm.engine.timing.writer import (
     CATALOG_TARGET_ID,
+    CapabilityIndex,
     TimingWriter,
     load_capability_index,
 )
@@ -576,10 +577,6 @@ BUILD_CASES = {
         {"chart": {"build": "chartBySeriesElement"}},
         b'<a:bldChart bld="seriesEl"/>',
     ),
-    "smartArt build": (
-        {"smartArt": {"build": "byLevelOneByOne"}},
-        b'<p:bldDgm spid="2" grpId="0" bld="lvlOne"/>',
-    ),
     "text unit": (
         {"text": {"unit": "byWord", "interItemDelayPercent": 10}},
         b'<p:iterate type="wd"',
@@ -593,9 +590,12 @@ def test_every_build_family_round_trips(name):
 
     The reader used to accept ``p:bldP`` alone, allow only the three attributes
     a preset's own build list carries, and read nothing into the JSON. So a
-    chart build, a SmartArt build, a paragraph level and a by-word text unit
-    each sent the whole slide's timing to the raw fallback — on the element or
-    the attribute, before any value was even looked at.
+    chart build, a paragraph level and a by-word text unit each sent the whole
+    slide's timing to the raw fallback — on the element or the attribute,
+    before any value was even looked at.
+
+    A SmartArt build is not here: no form is established for one, so it is
+    neither written nor read (see the SmartArt test below).
 
     The expected OOXML is asserted as well as the JSON, because a reader that
     agrees with a *wrong* writer would pass a JSON-only comparison.
@@ -639,16 +639,111 @@ def test_a_build_list_value_outside_the_catalog_falls_back_to_raw():
             "preset": {"category": "entrance", "effect": "fade"},
             "start": {"type": "onPageClick", "delayMs": 0},
             "timing": {"durationMs": 500},
-            "smartArt": {"build": "byLevelOneByOne"},
+            "chart": {"build": "chartBySeries"},
         }
     )
+    changed = 0
     for node in written.iter():
-        if etree.QName(node).localname == "bldDgm":
-            node.set("bld", "lvlSeventeen")
+        if etree.QName(node).localname == "bldChart":
+            node.set("bld", "seriesSeventeen")
+            changed += 1
+    assert changed == 1, "the fixture must carry the chart build this test corrupts"
     motion = read_slide_motion(slide, slide_slug="behaviors", index=index)
     assert motion.animations is None
     assert motion.raw_timing is not None
-    assert any("lvlSeventeen" in reason for reason in motion.reasons), motion.reasons
+    assert any("seriesSeventeen" in reason for reason in motion.reasons), motion.reasons
+
+
+def test_a_build_the_catalog_withdrew_is_read_raw_even_with_its_form_recorded():
+    """What the reader will read follows what the writer will write.
+
+    The SmartArt entries record no token, so nothing in a file could match
+    them anyway. The rule has to hold without that accident: give a chart build
+    a gap, leave its recorded ``bld="series"`` exactly as it is, and a file
+    carrying that token must stop importing as JSON. Otherwise an imported deck
+    gains a field its own rebuild refuses.
+    """
+    catalog_path = REPO_ROOT / "sdpm/references/catalogs/powerpoint-animation-catalog.json"
+    slide, _written = _behavior_slide(
+        {
+            "preset": {"category": "entrance", "effect": "fade"},
+            "start": {"type": "onPageClick", "delayMs": 0},
+            "timing": {"durationMs": 500},
+            "chart": {"build": "chartBySeries"},
+        }
+    )
+    as_written = read_slide_motion(
+        slide, slide_slug="behaviors", index=load_capability_index(catalog_path)
+    )
+    assert as_written.animations is not None
+    assert as_written.animations["mainSequence"][0]["chart"] == {"build": "chartBySeries"}
+
+    withdrawn = json.loads(catalog_path.read_text(encoding="utf-8"))
+    changed = 0
+    for group in ("guiItems", "candidates"):
+        for entry in withdrawn[group]:
+            ooxml = entry.get("ooxml") or {}
+            if ooxml.get("child") == "p:bldSub/a:bldChart" and ooxml.get("value") == "series":
+                ooxml["requiresCapture"] = True
+                ooxml["gap"] = "this form was withdrawn"
+                changed += 1
+    assert changed, "no catalog entry records the chart build this test withdraws"
+
+    motion = read_slide_motion(slide, slide_slug="behaviors", index=CapabilityIndex(withdrawn))
+    assert motion.animations is None, "a withdrawn build came back as JSON the writer refuses"
+    assert motion.raw_timing is not None
+    assert any("'series'" in reason for reason in motion.reasons), motion.reasons
+
+
+#: Every token the catalog once recorded for a SmartArt build on ``p:bldDgm``.
+#: Three are legal there by the schema and three are not; none was measured.
+FORMER_SMART_ART_TOKENS = ("whole", "allAtOnce", "cust", "one", "lvlOne", "lvlAtOnce")
+
+
+@pytest.mark.parametrize("token", FORMER_SMART_ART_TOKENS)
+def test_a_smart_art_build_in_a_file_is_kept_raw(token):
+    """A ``p:bldDgm`` is recognised and read as nothing.
+
+    The writer refuses every SmartArt build, so reading one into JSON would
+    hand back a deck that cannot be rebuilt. The raw fallback keeps the timing
+    replayable instead. This holds for the three tokens the schema allows on
+    ``p:bldDgm`` as much as for the three it does not: which of them PowerPoint
+    writes, and on which element, was never measured.
+
+    The build is put in by hand because nothing in sdpm writes one any more.
+    It replaces the preset's own ``p:bldP`` for the same shape and group — a
+    build list holds one build per pair, and two would send the timing raw for
+    that reason instead of this one.
+    """
+    index = load_capability_index(
+        REPO_ROOT / "sdpm/references/catalogs/powerpoint-animation-catalog.json"
+    )
+    slide, written = _behavior_slide(
+        {
+            "preset": {"category": "entrance", "effect": "fade"},
+            "start": {"type": "onPageClick", "delayMs": 0},
+            "timing": {"durationMs": 500},
+        }
+    )
+    as_written = read_slide_motion(slide, slide_slug="behaviors", index=index)
+    assert as_written.animations is not None, "the fixture must import before it is changed"
+
+    namespace = etree.QName(written).namespace
+    build_list = written.find(f"{{{namespace}}}bldLst")
+    assert build_list is not None and len(build_list) == 1, etree.tostring(written).decode()
+    paragraph = build_list[0]
+    diagram = etree.SubElement(build_list, f"{{{namespace}}}bldDgm")
+    diagram.set("spid", paragraph.get("spid"))
+    diagram.set("grpId", paragraph.get("grpId"))
+    diagram.set("bld", token)
+    build_list.remove(paragraph)
+
+    motion = read_slide_motion(slide, slide_slug="behaviors", index=index)
+    assert motion.animations is None, f"bld={token!r} came back as JSON the writer refuses"
+    assert motion.raw_timing is not None
+    assert any(
+        "SmartArt build" in reason and repr(token) in reason for reason in motion.reasons
+    ), motion.reasons
 
 
 def test_a_presets_own_animate_background_is_not_restated_on_import():

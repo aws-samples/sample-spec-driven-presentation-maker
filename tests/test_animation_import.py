@@ -22,7 +22,7 @@ from pptx import Presentation
 
 from sdpm.engine.builder import PPTXBuilder
 from sdpm.engine.converter.pipeline import pptx_to_json
-from sdpm.engine.timing import SDPM_EFFECT_EXT_URI, effect_fingerprint
+from sdpm.engine.timing import effect_fingerprint
 from sdpm.engine.timing.reader import (
     P14_NS,
     MotionReadError,

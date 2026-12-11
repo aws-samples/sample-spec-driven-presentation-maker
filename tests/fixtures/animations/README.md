@@ -95,9 +95,9 @@ The dashboard sandbox answers PowerPoint's static properties (`get version` retu
 
 `--all` exits non-zero, and that is the intended behavior of a release gate with open gaps. As of the catalog digest recorded in `coverage-matrix.json`:
 
-- **262 capture-required refusals** — accepted mappings whose OOXML element form PowerPoint has not been asked for. The writer refuses them by name instead of guessing.
-- **71 unresolved behavior payloads** — gallery tiles whose behavior children were captured but whose payload values (coordinates, colour, scale, angle, animated attribute) were not. 50 further enum candidates mirror the same tiles.
-- **166 one-way-only entries** — the writer emits them, but the catalog records no inverse mapping, so `PPTX → JSON` keeps them raw rather than semantic.
-- **2 partial round-trips** — `animation.gallery.entrance.appear` and `animation.gallery.exit.disappear` declare `durationMs: 500` in their `semanticJson` while their own `ooxml.observedChildDurationMs` is `null`. PowerPoint's Appear and Disappear are instantaneous, so the writer emits a discrete `p:set` with no duration and the reader correctly reports none. The catalog's semantic JSON is what disagrees with its own capture.
+- **13 capture-required refusals** — accepted mappings whose OOXML form PowerPoint has not been asked for. The writer refuses them by name instead of guessing. Seven are the sound and media keys (effect and transition sounds, Pause and Stop, a bookmark as a start trigger). Six are the SmartArt builds, `animation.smartArt.build.*`: they were written as `p:bldDgm/@bld` until validating the output against the ECMA-376 schemas showed three of the tokens are `a:bldDgm` values and not legal there, and none of the six was ever measured.
+- **0 unresolved behavior payloads** among the gallery tiles. 11 enum candidates whose own mapping is open still resolve to no measured tile.
+- **8 one-way-only entries** — the writer emits them, but the bytes they write are also another spelling's, or what the preset writes with no option at all, so `PPTX → JSON` returns that instead.
+- **0 partial round-trips.**
 
 Every count is printed with its stable catalog key, so the list is a work queue. The gate passes when all four reach zero and a `--powerpoint` run completes with no repair prompt and matching read-back values.

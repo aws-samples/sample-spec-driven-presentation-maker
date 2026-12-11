@@ -49761,7 +49761,7 @@
     {
       "key": "animation.smartArt.build.allAtOnce",
       "status": "accepted",
-      "capabilityLevel": "presetMapping",
+      "capabilityLevel": "semanticPreservationOnly",
       "semanticJson": {
         "animations": {
           "mainSequence": [
@@ -49805,13 +49805,14 @@
       },
       "ooxml": {
         "strategy": "build",
-        "element": "p:bldDgm",
+        "element": null,
         "attribute": "bld",
-        "value": "allAtOnce",
-        "note": "CT_TLBuildDiagram carries the diagram build type in @bld (ECMA-376 Part 1); the token still needs Task 8 read-back."
+        "value": null,
+        "requiresCapture": true,
+        "gap": "no PowerPoint capture of a SmartArt build exists, so neither the element nor the token is established. ECMA-376 gives a diagram build two homes with different vocabularies: p:bldDgm/@bld is ST_TLDiagramBuildType (whole, depthByNode, depthByBranch, breadthByNode, breadthByLvl, cw, cwIn, cwOut, ccw, ccwIn, ccwOut, inByRing, outByRing, up, down, allAtOnce, cust), and a:bldDgm/@bld under p:bldGraphic/p:bldSub is ST_AnimationDgmBuildType (allAtOnce, one, lvlOne, lvlAtOnce). The mapping recorded here before wrote all six on p:bldDgm, where one, lvlOne and lvlAtOnce are not legal values. sdpm also has no SmartArt element for a build to apply to: the builder creates none and the import keeps none"
       },
       "evidence": {
-        "source": "ECMA-376 ST_AnimationDgmBuildType",
+        "source": "PowerPoint 16.113.1 ribbon/dialog surface",
         "commit": null
       },
       "verification": "powerPointReadBackRequired"
@@ -49819,7 +49820,7 @@
     {
       "key": "animation.smartArt.build.asOneObject",
       "status": "accepted",
-      "capabilityLevel": "presetMapping",
+      "capabilityLevel": "semanticPreservationOnly",
       "semanticJson": {
         "animations": {
           "mainSequence": [
@@ -49863,13 +49864,14 @@
       },
       "ooxml": {
         "strategy": "build",
-        "element": "p:bldDgm",
+        "element": null,
         "attribute": "bld",
-        "value": "whole",
-        "note": "CT_TLBuildDiagram carries the diagram build type in @bld (ECMA-376 Part 1); the token still needs Task 8 read-back."
+        "value": null,
+        "requiresCapture": true,
+        "gap": "no PowerPoint capture of a SmartArt build exists, so neither the element nor the token is established. ECMA-376 gives a diagram build two homes with different vocabularies: p:bldDgm/@bld is ST_TLDiagramBuildType (whole, depthByNode, depthByBranch, breadthByNode, breadthByLvl, cw, cwIn, cwOut, ccw, ccwIn, ccwOut, inByRing, outByRing, up, down, allAtOnce, cust), and a:bldDgm/@bld under p:bldGraphic/p:bldSub is ST_AnimationDgmBuildType (allAtOnce, one, lvlOne, lvlAtOnce). The mapping recorded here before wrote all six on p:bldDgm, where one, lvlOne and lvlAtOnce are not legal values. sdpm also has no SmartArt element for a build to apply to: the builder creates none and the import keeps none"
       },
       "evidence": {
-        "source": "ECMA-376 ST_AnimationDgmBuildType",
+        "source": "PowerPoint 16.113.1 ribbon/dialog surface",
         "commit": null
       },
       "verification": "powerPointReadBackRequired"
@@ -49877,7 +49879,7 @@
     {
       "key": "animation.smartArt.build.byBranchOneByOne",
       "status": "accepted",
-      "capabilityLevel": "presetMapping",
+      "capabilityLevel": "semanticPreservationOnly",
       "semanticJson": {
         "animations": {
           "mainSequence": [
@@ -49921,13 +49923,14 @@
       },
       "ooxml": {
         "strategy": "build",
-        "element": "p:bldDgm",
+        "element": null,
         "attribute": "bld",
-        "value": "cust",
-        "note": "CT_TLBuildDiagram carries the diagram build type in @bld (ECMA-376 Part 1); the token still needs Task 8 read-back."
+        "value": null,
+        "requiresCapture": true,
+        "gap": "no PowerPoint capture of a SmartArt build exists, so neither the element nor the token is established. ECMA-376 gives a diagram build two homes with different vocabularies: p:bldDgm/@bld is ST_TLDiagramBuildType (whole, depthByNode, depthByBranch, breadthByNode, breadthByLvl, cw, cwIn, cwOut, ccw, ccwIn, ccwOut, inByRing, outByRing, up, down, allAtOnce, cust), and a:bldDgm/@bld under p:bldGraphic/p:bldSub is ST_AnimationDgmBuildType (allAtOnce, one, lvlOne, lvlAtOnce). The mapping recorded here before wrote all six on p:bldDgm, where one, lvlOne and lvlAtOnce are not legal values. sdpm also has no SmartArt element for a build to apply to: the builder creates none and the import keeps none"
       },
       "evidence": {
-        "source": "ECMA-376 ST_AnimationDgmBuildType",
+        "source": "PowerPoint 16.113.1 ribbon/dialog surface",
         "commit": null
       },
       "verification": "powerPointReadBackRequired"
@@ -49935,7 +49938,7 @@
     {
       "key": "animation.smartArt.build.byLevelAtOnce",
       "status": "accepted",
-      "capabilityLevel": "presetMapping",
+      "capabilityLevel": "semanticPreservationOnly",
       "semanticJson": {
         "animations": {
           "mainSequence": [
@@ -49979,13 +49982,14 @@
       },
       "ooxml": {
         "strategy": "build",
-        "element": "p:bldDgm",
+        "element": null,
         "attribute": "bld",
-        "value": "lvlAtOnce",
-        "note": "CT_TLBuildDiagram carries the diagram build type in @bld (ECMA-376 Part 1); the token still needs Task 8 read-back."
+        "value": null,
+        "requiresCapture": true,
+        "gap": "no PowerPoint capture of a SmartArt build exists, so neither the element nor the token is established. ECMA-376 gives a diagram build two homes with different vocabularies: p:bldDgm/@bld is ST_TLDiagramBuildType (whole, depthByNode, depthByBranch, breadthByNode, breadthByLvl, cw, cwIn, cwOut, ccw, ccwIn, ccwOut, inByRing, outByRing, up, down, allAtOnce, cust), and a:bldDgm/@bld under p:bldGraphic/p:bldSub is ST_AnimationDgmBuildType (allAtOnce, one, lvlOne, lvlAtOnce). The mapping recorded here before wrote all six on p:bldDgm, where one, lvlOne and lvlAtOnce are not legal values. sdpm also has no SmartArt element for a build to apply to: the builder creates none and the import keeps none"
       },
       "evidence": {
-        "source": "ECMA-376 ST_AnimationDgmBuildType",
+        "source": "PowerPoint 16.113.1 ribbon/dialog surface",
         "commit": null
       },
       "verification": "powerPointReadBackRequired"
@@ -49993,7 +49997,7 @@
     {
       "key": "animation.smartArt.build.byLevelOneByOne",
       "status": "accepted",
-      "capabilityLevel": "presetMapping",
+      "capabilityLevel": "semanticPreservationOnly",
       "semanticJson": {
         "animations": {
           "mainSequence": [
@@ -50037,13 +50041,14 @@
       },
       "ooxml": {
         "strategy": "build",
-        "element": "p:bldDgm",
+        "element": null,
         "attribute": "bld",
-        "value": "lvlOne",
-        "note": "CT_TLBuildDiagram carries the diagram build type in @bld (ECMA-376 Part 1); the token still needs Task 8 read-back."
+        "value": null,
+        "requiresCapture": true,
+        "gap": "no PowerPoint capture of a SmartArt build exists, so neither the element nor the token is established. ECMA-376 gives a diagram build two homes with different vocabularies: p:bldDgm/@bld is ST_TLDiagramBuildType (whole, depthByNode, depthByBranch, breadthByNode, breadthByLvl, cw, cwIn, cwOut, ccw, ccwIn, ccwOut, inByRing, outByRing, up, down, allAtOnce, cust), and a:bldDgm/@bld under p:bldGraphic/p:bldSub is ST_AnimationDgmBuildType (allAtOnce, one, lvlOne, lvlAtOnce). The mapping recorded here before wrote all six on p:bldDgm, where one, lvlOne and lvlAtOnce are not legal values. sdpm also has no SmartArt element for a build to apply to: the builder creates none and the import keeps none"
       },
       "evidence": {
-        "source": "ECMA-376 ST_AnimationDgmBuildType",
+        "source": "PowerPoint 16.113.1 ribbon/dialog surface",
         "commit": null
       },
       "verification": "powerPointReadBackRequired"
@@ -50051,7 +50056,7 @@
     {
       "key": "animation.smartArt.build.oneByOne",
       "status": "accepted",
-      "capabilityLevel": "presetMapping",
+      "capabilityLevel": "semanticPreservationOnly",
       "semanticJson": {
         "animations": {
           "mainSequence": [
@@ -50095,13 +50100,14 @@
       },
       "ooxml": {
         "strategy": "build",
-        "element": "p:bldDgm",
+        "element": null,
         "attribute": "bld",
-        "value": "one",
-        "note": "CT_TLBuildDiagram carries the diagram build type in @bld (ECMA-376 Part 1); the token still needs Task 8 read-back."
+        "value": null,
+        "requiresCapture": true,
+        "gap": "no PowerPoint capture of a SmartArt build exists, so neither the element nor the token is established. ECMA-376 gives a diagram build two homes with different vocabularies: p:bldDgm/@bld is ST_TLDiagramBuildType (whole, depthByNode, depthByBranch, breadthByNode, breadthByLvl, cw, cwIn, cwOut, ccw, ccwIn, ccwOut, inByRing, outByRing, up, down, allAtOnce, cust), and a:bldDgm/@bld under p:bldGraphic/p:bldSub is ST_AnimationDgmBuildType (allAtOnce, one, lvlOne, lvlAtOnce). The mapping recorded here before wrote all six on p:bldDgm, where one, lvlOne and lvlAtOnce are not legal values. sdpm also has no SmartArt element for a build to apply to: the builder creates none and the import keeps none"
       },
       "evidence": {
-        "source": "ECMA-376 ST_AnimationDgmBuildType",
+        "source": "PowerPoint 16.113.1 ribbon/dialog surface",
         "commit": null
       },
       "verification": "powerPointReadBackRequired"

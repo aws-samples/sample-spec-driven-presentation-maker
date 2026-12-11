@@ -13,7 +13,7 @@
   },
   "source": {
     "catalog": "sdpm/references/catalogs/powerpoint-animation-catalog.json",
-    "catalogDigest": "sha256:52878ccb87b018e672ba8680e0bb3f6bcc4aa6188665afa664228c7f4bcf16b9",
+    "catalogDigest": "sha256:52e81ded481d22509c57f3f8d53f20316c226d3dd3aa275bc7a4e028a528c15e",
     "catalogGeneratedAt": "2026-10-30T00:00:00Z",
     "guiManifest": "powerpoint-gui-surface-16.113.1.json@2026-11-02.1",
     "baseline": {
@@ -77,7 +77,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "nativeCapture",
       "members": 252,
-      "formEstablishedMembers": 120,
+      "formEstablishedMembers": 114,
       "formEstablishedCatalogKey": "animation.gallery.entrance.appear"
     },
     {
@@ -412,11 +412,11 @@
       "catalogKey": "animation.smartArt.build.allAtOnce",
       "catalogGroup": "guiItems",
       "status": "accepted",
-      "capabilityLevel": "presetMapping",
+      "capabilityLevel": "semanticPreservationOnly",
       "verification": "powerPointReadBackRequired",
       "members": 6,
-      "formEstablishedMembers": 6,
-      "formEstablishedCatalogKey": "animation.smartArt.build.allAtOnce"
+      "formEstablishedMembers": 0,
+      "formEstablishedCatalogKey": null
     },
     {
       "id": "animationFamily:animation.sound",
@@ -1143,7 +1143,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 336,
-      "formEstablishedMembers": 195,
+      "formEstablishedMembers": 189,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.blink"
     },
     {
@@ -1590,7 +1590,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 444,
-      "formEstablishedMembers": 213,
+      "formEstablishedMembers": 207,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.blink",
       "note": "catalog-pinned value 0; the catalog establishes 2 distinct value(s) for this path"
     },
@@ -1604,7 +1604,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 444,
-      "formEstablishedMembers": 213,
+      "formEstablishedMembers": 207,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.blink",
       "note": "catalog-pinned value 0; the catalog establishes 2 distinct value(s) for this path"
     },
@@ -1758,7 +1758,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 444,
-      "formEstablishedMembers": 213,
+      "formEstablishedMembers": 207,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.blink",
       "note": "catalog-pinned value 0; the catalog establishes 2 distinct value(s) for this path"
     },
@@ -1772,7 +1772,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 444,
-      "formEstablishedMembers": 213,
+      "formEstablishedMembers": 207,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.blink",
       "note": "catalog-pinned value 0; the catalog establishes 2 distinct value(s) for this path"
     },
@@ -1800,7 +1800,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 444,
-      "formEstablishedMembers": 213,
+      "formEstablishedMembers": 207,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.blink",
       "note": "catalog-pinned value 0; the catalog establishes 2 distinct value(s) for this path"
     },
@@ -1814,7 +1814,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 444,
-      "formEstablishedMembers": 213,
+      "formEstablishedMembers": 207,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.blink",
       "note": "catalog-pinned value 0; the catalog establishes 2 distinct value(s) for this path"
     },
@@ -1842,7 +1842,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 444,
-      "formEstablishedMembers": 213,
+      "formEstablishedMembers": 207,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.blink",
       "note": "catalog-pinned value 0; the catalog establishes 2 distinct value(s) for this path"
     },
@@ -1856,7 +1856,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 444,
-      "formEstablishedMembers": 213,
+      "formEstablishedMembers": 207,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.blink",
       "note": "catalog-pinned value 0; the catalog establishes 2 distinct value(s) for this path"
     },
@@ -1884,7 +1884,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 381,
-      "formEstablishedMembers": 152,
+      "formEstablishedMembers": 146,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.brushColor",
       "note": "catalog-pinned value 500; the catalog establishes 5 distinct value(s) for this path"
     },
@@ -1898,7 +1898,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 381,
-      "formEstablishedMembers": 152,
+      "formEstablishedMembers": 146,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.brushColor",
       "note": "catalog-pinned value 500; the catalog establishes 5 distinct value(s) for this path"
     },
@@ -1926,7 +1926,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 444,
-      "formEstablishedMembers": 213,
+      "formEstablishedMembers": 207,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.blink",
       "note": "catalog-pinned value 1; the catalog establishes 2 distinct value(s) for this path"
     },
@@ -1940,7 +1940,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 444,
-      "formEstablishedMembers": 213,
+      "formEstablishedMembers": 207,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.blink",
       "note": "catalog-pinned value 1; the catalog establishes 2 distinct value(s) for this path"
     },
@@ -2142,11 +2142,11 @@
       "catalogKey": "animation.smartArt.build.allAtOnce",
       "catalogGroup": "guiItems",
       "status": "accepted",
-      "capabilityLevel": "presetMapping",
+      "capabilityLevel": "semanticPreservationOnly",
       "verification": "powerPointReadBackRequired",
       "members": 33,
-      "formEstablishedMembers": 33,
-      "formEstablishedCatalogKey": "animation.smartArt.build.allAtOnce"
+      "formEstablishedMembers": 27,
+      "formEstablishedCatalogKey": "animation.textOptions.level.allParagraphLevels"
     },
     {
       "id": "mapping:documentOrder",
@@ -2366,7 +2366,7 @@
       "capabilityLevel": "nativeTemplate",
       "verification": "guiCapture",
       "members": 514,
-      "formEstablishedMembers": 281,
+      "formEstablishedMembers": 275,
       "formEstablishedCatalogKey": "animation.gallery.emphasis.blink"
     },
     {
@@ -2510,11 +2510,11 @@
       "catalogKey": "animation.smartArt.build.allAtOnce",
       "catalogGroup": "guiItems",
       "status": "accepted",
-      "capabilityLevel": "presetMapping",
+      "capabilityLevel": "semanticPreservationOnly",
       "verification": "powerPointReadBackRequired",
       "members": 6,
-      "formEstablishedMembers": 6,
-      "formEstablishedCatalogKey": "animation.smartArt.build.allAtOnce"
+      "formEstablishedMembers": 0,
+      "formEstablishedCatalogKey": null
     },
     {
       "id": "transitionEffect:airplane",

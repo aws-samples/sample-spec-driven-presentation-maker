@@ -128,18 +128,27 @@ CATALOG_COVERAGE = {
         # `mc:AlternateContent`: its two `p14` attributes are extensions, and
         # PowerPoint pairs them with a fallback branch carrying the same timing
         # without them.
-        "total": 477,
-        "guiItems": 231,
+        #
+        # The -6 is the SmartArt builds, and it is the same six keys that
+        # joined `refused` below. They generated because the catalog recorded a
+        # ``p:bldDgm/@bld`` token for each, and validating the output against
+        # the ECMA-376 schemas showed three of those tokens are not legal on
+        # that element; none of the six was ever measured, and sdpm has no
+        # SmartArt for a build to apply to. All six are guiItems, so the
+        # candidates count does not move.
+        "total": 471,
+        "guiItems": 225,
         "candidates": 246,
-        "animation": 259,
+        "animation": 253,
         "transition": 218,
     },
     "refused": {
         # 192, not 201: the nine keys named above are written now.
-        "total": 192,
-        "guiItems": 52,
+        # 198, not 192: the six SmartArt builds.
+        "total": 198,
+        "guiItems": 58,
         "candidates": 140,
-        "animation": 190,
+        "animation": 196,
         "transition": 2,
     },
     "generatedDespiteGap": [
@@ -163,9 +172,11 @@ CATALOG_COVERAGE = {
     #: 181, not 190: the nine Animation Pane keys. Note that this number counts
     #: every mapping refusal, including the ones no capture can close — the 45
     #: MsoAnimDirection names and the Windows-only effects — so the harness's own
-    #: `captureRequired` figure is smaller — seven, and all seven are the
-    #: deferred sound and media keys.
-    "captureRequiredRefusals": 181,
+    #: `captureRequired` figure is smaller — thirteen: the seven deferred sound
+    #: and media keys, and the six SmartArt builds.
+    #:
+    #: 187, not 181: those six.
+    "captureRequiredRefusals": 187,
     "payloadRefusals": {"total": 11, "guiItems": 0, "candidates": 11},
 }
 
@@ -2114,18 +2125,140 @@ def test_chart_build_writes_bld_graphic_with_its_chart_child():
     )
 
 
-def test_smart_art_build_writes_bld_dgm():
-    _, slide = _build(
-        _slide(
-            animations={
-                "mainSequence": [_effect("fx", "hero", smartArt={"build": "oneByOne"})],
+#: The six values of Effect Options ▸ SmartArt Animation ▸ Group graphic.
+SMART_ART_BUILDS = (
+    "allAtOnce",
+    "asOneObject",
+    "byBranchOneByOne",
+    "byLevelAtOnce",
+    "byLevelOneByOne",
+    "oneByOne",
+)
+
+
+def _smart_art_slide(value):
+    return _slide(
+        animations={
+            "mainSequence": [_effect("fx", "hero", smartArt={"build": value})],
+            "interactiveSequences": [],
+        }
+    )
+
+
+@pytest.mark.parametrize("value", SMART_ART_BUILDS)
+def test_a_smart_art_build_is_refused_with_its_recorded_gap(value):
+    """No SmartArt build is written, and the refusal says why.
+
+    These six used to write ``p:bldDgm/@bld``. Validating the output against
+    the ECMA-376 schemas showed that ``one``, ``lvlOne`` and ``lvlAtOnce`` are
+    not legal there — they are ``a:bldDgm`` values — and none of the six was
+    ever measured from PowerPoint. sdpm also has no SmartArt for a build to
+    apply to. So all six are capture-required, including the three whose token
+    happened to validate.
+
+    The refusal is the capability gap, not "not a catalogued value": the value
+    is one the dialog offers, and an author told it is uncatalogued goes
+    looking for a spelling mistake.
+    """
+    with pytest.raises(CapabilityGapError) as error:
+        _build(_smart_art_slide(value))
+    assert error.value.key == f"animation.smartArt.build.{value}"
+    message = str(error.value)
+    assert "mainSequence[0] SmartArt build cannot be generated" in message
+    assert "semantic-preservation-only" in message
+    assert "neither the element nor the token is established" in message
+    assert "is not a catalogued" not in message
+
+
+def test_no_smart_art_build_is_offered_as_a_value(index, catalog):
+    """The six stay in the catalog and leave the list of writable values.
+
+    Both halves matter. Dropping the entries would lose the record that
+    PowerPoint has this control, and the next regeneration would not know to
+    refuse it; leaving them in the value list would have the reader import a
+    ``p:bldDgm`` as JSON the writer then refuses.
+    """
+    recorded = sorted(
+        entry["key"].rsplit(".", 1)[1]
+        for entry in catalog["guiItems"]
+        if entry["key"].startswith("animation.smartArt.build.")
+    )
+    assert recorded == sorted(SMART_ART_BUILDS)
+    for value in SMART_ART_BUILDS:
+        entry = index.entry(f"animation.smartArt.build.{value}")
+        assert entry.status == "accepted" and not entry.writable
+        assert entry.ooxml["element"] is None and entry.ooxml["value"] is None, (
+            "an unmeasured element or token must not be recorded as if it were known"
+        )
+    assert index.build_values("animation.smartArt.build", element="p:bldDgm") == ()
+
+
+def _with_a_gap(key):
+    """A catalog change that marks ``key`` capture-required and keeps its form."""
+
+    def mutate(catalog):
+        changed = 0
+        for entry in _entries(catalog, key):
+            entry["ooxml"]["requiresCapture"] = True
+            entry["ooxml"]["gap"] = "this form was withdrawn"
+            changed += 1
+        assert changed, f"{key} is not in the catalog"
+
+    return mutate
+
+
+def test_a_capture_required_build_leaves_the_value_list_with_its_form_recorded(
+    registry, patched_index
+):
+    """The gap decides, not the absence of a recorded token.
+
+    The SmartArt entries record neither element nor token, so they could not be
+    matched or written even if they were still offered. That is not the rule:
+    an entry that keeps a perfectly usable form and gains a gap must leave the
+    value list too, or the reader goes on importing it as JSON the writer
+    refuses. A chart build stands in, because its form is real.
+    """
+    family, element, child = (
+        "animation.textOptions.level", "p:bldGraphic", "p:bldSub/a:bldChart"
+    )
+    index = patched_index(_with_a_gap("animation.textOptions.level.chartBySeries"))
+    values = index.build_values(family, element=element, child=child)
+    assert "chartBySeries" not in values and "chartByCategory" in values
+    assert index.build_entry(family, "chartBySeries", element=element, child=child) is None
+
+    writer = TimingWriter(registry, index=index, slide_slug="catalog")
+    with pytest.raises(CapabilityGapError) as error:
+        writer.build(
+            {
+                "mainSequence": [_effect("fx", "catalogTarget", chart={"build": "chartBySeries"})],
                 "interactiveSequences": [],
             }
         )
-    )
-    timing = _timing(slide)
-    assert timing.xpath(".//p:bldLst/p:bldDgm/@bld", namespaces=NS) == ["one"]
-    assert timing.xpath(".//p:bldLst/p:bldP", namespaces=NS) == []
+    assert error.value.key == "animation.textOptions.level.chartBySeries"
+    assert "this form was withdrawn" in str(error.value)
+
+
+def test_a_gap_on_another_elements_value_is_not_quoted_for_this_build(registry, patched_index):
+    """The gap is quoted only for a value that is this build's own.
+
+    The chart builds and the paragraph levels share one catalog family. A
+    paragraph level asked for as a chart build is the wrong value for the
+    field, whether or not that level can be written, and quoting the level's
+    gap would tell the author to wait for a capture that would not help.
+    """
+    index = patched_index(_with_a_gap("animation.textOptions.level.byParagraphLevel2"))
+    writer = TimingWriter(registry, index=index, slide_slug="catalog")
+    with pytest.raises(TimingWriteError) as error:
+        writer.build(
+            {
+                "mainSequence": [
+                    _effect("fx", "catalogTarget", chart={"build": "byParagraphLevel2"})
+                ],
+                "interactiveSequences": [],
+            }
+        )
+    assert not isinstance(error.value, CapabilityGapError)
+    assert "is not a catalogued p:bldGraphic build value" in str(error.value)
 
 
 def test_one_build_per_shape_and_group_is_enforced():
@@ -2216,14 +2349,6 @@ def test_the_catalog_separates_chart_builds_from_paragraph_levels(index):
     family = "animation.textOptions.level"
     assert index.build_values(family, element="p:bldGraphic", child="p:bldSub/a:bldChart") == CHART_BUILDS
     assert index.build_values(family, element="p:bldP") == PARAGRAPH_LEVELS
-    assert index.build_values("animation.smartArt.build", element="p:bldDgm") == (
-        "allAtOnce",
-        "asOneObject",
-        "byBranchOneByOne",
-        "byLevelAtOnce",
-        "byLevelOneByOne",
-        "oneByOne",
-    )
     assert index.build_entry(family, "byParagraphLevel2", element="p:bldGraphic") is None
 
 
@@ -2265,19 +2390,16 @@ def test_every_catalogued_chart_build_writes_its_recorded_token(value, index):
 
 @pytest.mark.parametrize(
     "value",
-    # ``asOneObject`` is a catalogued SmartArt build in its own right, so only
-    # the values that belong to another element are rejected here.
+    # ``asOneObject`` is also one of the six SmartArt values, so it is refused
+    # for its recorded gap instead (see the SmartArt tests above). Everything
+    # here names a value of another control, or of none, and that is a
+    # different mistake from asking for a SmartArt build sdpm cannot write.
     [*CHART_BUILDS, *(level for level in PARAGRAPH_LEVELS if level != "asOneObject"), "", "unknown"],
 )
 def test_a_chart_or_paragraph_value_is_not_a_smart_art_build(value):
-    slide_def = _slide(
-        animations={
-            "mainSequence": [_effect("fx", "hero", smartArt={"build": value})],
-            "interactiveSequences": [],
-        }
-    )
-    with pytest.raises(TimingWriteError, match="is not a catalogued p:bldDgm build value"):
-        _build(slide_def)
+    with pytest.raises(TimingWriteError, match="is not a catalogued p:bldDgm build value") as error:
+        _build(_smart_art_slide(value))
+    assert not isinstance(error.value, CapabilityGapError)
 
 
 def test_a_blank_catalog_build_token_is_refused_instead_of_written(registry, patched_index):
@@ -2309,7 +2431,7 @@ def test_a_build_value_resolving_to_another_element_is_refused(registry, patched
 
     def mutate(catalog):
         duplicate = copy.deepcopy(
-            next(_entries(catalog, "animation.smartArt.build.oneByOne"))
+            next(_entries(catalog, "animation.textOptions.level.chartBySeries"))
         )
         duplicate["ooxml"]["element"] = "p:bldP"
         catalog["guiItems"].append(duplicate)
@@ -2319,12 +2441,12 @@ def test_a_build_value_resolving_to_another_element_is_refused(registry, patched
     with pytest.raises(TimingWriteError) as error:
         writer.build(
             {
-                "mainSequence": [_effect("fx", "catalogTarget", smartArt={"build": "oneByOne"})],
+                "mainSequence": [_effect("fx", "catalogTarget", chart={"build": "chartBySeries"})],
                 "interactiveSequences": [],
             }
         )
     message = str(error.value)
-    assert "records 'p:bldP'" in message and "rather than 'p:bldDgm'" in message
+    assert "records 'p:bldP'" in message and "rather than 'p:bldGraphic'" in message
     assert "will not write one build element's value into another" in message
 
 

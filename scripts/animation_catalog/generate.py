@@ -738,8 +738,8 @@ TEXT_UNIT_MAP: dict[str, tuple[str, str | None, str]] = {
 #: whole enumeration *this platform exposes*: 5 chart levels and 7 text levels.
 #:
 #: SmartArt build values therefore do not arrive through this enumeration at
-#: all. They are the six ``animation.smartArt.build.*`` entries, mapped from the
-#: OOXML side (``p:bldDgm/@build``) instead.
+#: all. They are the six ``animation.smartArt.build.*`` entries, which record
+#: the dialog's values and no OOXML form — see ``SMARTART_GAP``.
 LEVEL_MAP: dict[str, tuple[str, str, dict[str, str], str]] = {
     "text by no levels": ("asOneObject", "bldP", {}, NATIVE),
     "text by all levels": ("allParagraphLevels", "bldP", {"build": "allAtOnce"}, NATIVE),
@@ -757,7 +757,13 @@ LEVEL_MAP: dict[str, tuple[str, str, dict[str, str], str]] = {
     # VBA documentation spells the Windows constant correctly
     # (msoAnimateChartByCategoryElements), which is what makes this look wrong.
     # Correcting it here would break the oracle; see the test that guards it.
-    "chart by ctageory elements": ("chartByCategoryElement", "bldGraphic", {"build": "catElem"}, PRESET),
+    #
+    # The token is another matter, and it was wrong: this row recorded
+    # ``catElem``, which ST_AnimationChartBuildType does not contain. The
+    # enumeration is ``allAtOnce`` plus ``series``, ``category``, ``seriesEl``
+    # and ``categoryEl``, so the element half of the category pair is spelled
+    # the way the row below spells the series half.
+    "chart by ctageory elements": ("chartByCategoryElement", "bldGraphic", {"build": "categoryEl"}, PRESET),
     "chart by series": ("chartBySeries", "bldGraphic", {"build": "series"}, PRESET),
     "chart by series elements": ("chartBySeriesElement", "bldGraphic", {"build": "seriesEl"}, PRESET),
 }
@@ -1556,15 +1562,40 @@ MOTION_PATH_GROUPS = (
     "waves",
 )
 
-#: SmartArt/diagram build values (normative ST_AnimationDgmBuildType).
-SMARTART_BUILDS = {
-    "asOneObject": "whole",
-    "allAtOnce": "allAtOnce",
-    "oneByOne": "one",
-    "byBranchOneByOne": "cust",
-    "byLevelAtOnce": "lvlAtOnce",
-    "byLevelOneByOne": "lvlOne",
-}
+#: The six values of Effect Options ▸ SmartArt Animation ▸ Group graphic.
+#:
+#: Only the names: there is no OOXML form to put beside them. This used to be
+#: a mapping onto ``p:bldDgm/@bld`` tokens, headed "normative
+#: ST_AnimationDgmBuildType", and that heading was the mistake — see
+#: ``SMARTART_GAP``.
+SMARTART_BUILDS = (
+    "asOneObject",
+    "allAtOnce",
+    "oneByOne",
+    "byBranchOneByOne",
+    "byLevelAtOnce",
+    "byLevelOneByOne",
+)
+
+#: Why no SmartArt build is written.
+#:
+#: Validating the writer's output against the ECMA-376 schemas is what found
+#: this: three of the six tokens were not legal on the element they were
+#: written to. The cause is two vocabularies read as one. Nothing in the
+#: repository — no PowerPoint-saved fixture, no imported deck — carries a
+#: diagram build, so there is no measurement to settle it with, and the entries
+#: go back to capture-required rather than keep the three that happened to
+#: validate: those were never measured either.
+SMARTART_GAP = (
+    "no PowerPoint capture of a SmartArt build exists, so neither the element nor the token is "
+    "established. ECMA-376 gives a diagram build two homes with different vocabularies: "
+    "p:bldDgm/@bld is ST_TLDiagramBuildType (whole, depthByNode, depthByBranch, breadthByNode, "
+    "breadthByLvl, cw, cwIn, cwOut, ccw, ccwIn, ccwOut, inByRing, outByRing, up, down, allAtOnce, "
+    "cust), and a:bldDgm/@bld under p:bldGraphic/p:bldSub is ST_AnimationDgmBuildType (allAtOnce, "
+    "one, lvlOne, lvlAtOnce). The mapping recorded here before wrote all six on p:bldDgm, where "
+    "one, lvlOne and lvlAtOnce are not legal values. sdpm also has no SmartArt element for a build "
+    "to apply to: the builder creates none and the import keeps none"
+)
 
 #: Text sequence options, all three captured natively.
 TEXT_SEQUENCES = {
@@ -1776,8 +1807,12 @@ def build_template(element: str, attrs: dict[str, str]) -> dict[str, Any]:
 
     ``p:bldP`` carries the paragraph build in its own attributes. A chart build
     does not: ``CT_TLGraphicalObjectBuild`` has no build attribute, so the
-    value lives on the ``a:bldChart`` child of ``p:bldSub``. A diagram build
-    uses ``p:bldDgm/@bld``.
+    value lives on the ``a:bldChart`` child of ``p:bldSub``.
+
+    There is no diagram branch. One existed and wrote ``p:bldDgm/@bld``, with
+    tokens that are not legal there; the form of a SmartArt build is not
+    established (``SMARTART_GAP``), so asking for one here is an error rather
+    than a third guess.
     """
     if element == "bldP":
         return {"strategy": "build", "element": "p:bldP", "attributes": dict(attrs)}
@@ -1795,16 +1830,7 @@ def build_template(element: str, attrs: dict[str, str]) -> dict[str, Any]:
                 "CT_AnimationChartBuildProperties). The bld token still needs Task 8 read-back."
             ),
         }
-    return {
-        "strategy": "build",
-        "element": f"p:{element}",
-        "attribute": "bld",
-        "value": value,
-        "note": (
-            "CT_TLBuildDiagram carries the diagram build type in @bld (ECMA-376 Part 1); the token "
-            "still needs Task 8 read-back."
-        ),
-    }
+    raise ValueError(f"no build template is established for p:{element}")
 
 
 def _accepted(key: str, level: str, ooxml: dict[str, Any], semantic: dict[str, Any], evidence: dict[str, Any],
@@ -2129,12 +2155,15 @@ def enum_value_items(sdef_enums: dict[str, list[tuple[str, str]]]) -> list[dict[
             native_evidence(fixture, "animations/text"),
         ))
 
-    for value, build in SMARTART_BUILDS.items():
+    for value in SMARTART_BUILDS:
+        # Neither the element nor the token is recorded: both are what the gap
+        # says is unknown, and a recorded guess is what a later reader trusts.
         items.append(_accepted(
-            f"animation.smartArt.build.{value}", PRESET,
-            build_template("bldDgm", {"build": build}),
+            f"animation.smartArt.build.{value}", SEMANTIC,
+            {"strategy": "build", "element": None, "attribute": "bld", "value": None,
+             "requiresCapture": True, "gap": SMARTART_GAP},
             effect_semantic(smartArt={"build": value}),
-            {"source": "ECMA-376 ST_AnimationDgmBuildType", "commit": None},
+            {"source": "PowerPoint 16.113.1 ribbon/dialog surface", "commit": None},
         ))
 
     for key, status, level, ooxml, semantic, reason in CONTROL_ITEMS:
