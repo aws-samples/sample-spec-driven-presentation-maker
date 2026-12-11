@@ -120,6 +120,23 @@ def _arrow(host) -> str:
     return host.attr("#fold-icon use", "href") or host.attr("#fold-icon path", "d")
 
 
+def _visible_under_header(host) -> str:
+    """The ids of everything still drawn below the header, comma-separated."""
+    return host.eval(
+        "(function(){var d=document.getElementById('frame').contentDocument;"
+        "return Array.prototype.filter.call(d.querySelectorAll('#app > :not(header)'),"
+        "function(n){return getComputedStyle(n).display!=='none'})"
+        ".map(function(n){return n.id||n.tagName}).join(',')})()")
+
+
+def _say(host, text: str) -> str:
+    """Put ``text`` in the view's status line and return what it reads."""
+    return host.eval(
+        "(function(){var d=document.getElementById('frame').contentDocument;"
+        f"d.querySelector('#status').textContent={text!r};"
+        "return d.querySelector('#status').textContent})()")
+
+
 def _bottom(host, selector: str) -> float:
     """How far down the frame one of the view's elements reaches, in CSS px."""
     return host.eval(
@@ -142,14 +159,46 @@ class TestFoldingAViewAway:
             assert host.sizes()[-1] == host.frame_height(), host.log()
 
     def test_nothing_under_the_header_is_left_on_screen(self, tmp_path: Path, name) -> None:
+        """With nothing to report, a folded view is its header and no more.
+
+        The status line is exempt from the rule that hides everything under the header, so
+        this also pins that an empty one is still hidden — otherwise a folded view would
+        carry a blank line it has no use for.
+        """
         with _shown(name, tmp_path) as host:
             _fold(host)
-            left = host.eval(
-                "(function(){var d=document.getElementById('frame').contentDocument;"
-                "return Array.prototype.filter.call(d.querySelectorAll('#app > :not(header)'),"
-                "function(n){return getComputedStyle(n).display!=='none'})"
-                ".map(function(n){return n.id||n.tagName}).join(',')})()")
-            assert left == "", f"still drawn under the header: {left}"
+            assert _visible_under_header(host) == "", \
+                f"still drawn under the header: {_visible_under_header(host)}"
+
+    def test_a_message_stays_readable_while_the_view_is_folded(
+        self, tmp_path: Path, name
+    ) -> None:
+        """The header's buttons still work folded, so their answer has to be visible.
+
+        `open-file`, `open-folder` and `refresh` all report what happened through the
+        status line, and `display:none` would both hide the text and take the live region
+        out of the accessibility tree, so a screen reader would not hear it either. The
+        text is put there directly rather than through a button, because the rule under
+        test is about the folded view, not about which button wrote the message.
+        """
+        with _shown(name, tmp_path) as host:
+            _fold(host)
+            quiet = host.frame_height()
+            assert _say(host, "Opened the deck folder") == "Opened the deck folder"
+            host.settle(0.4)
+            assert _folded(host), "writing a message opened the view"
+            assert host.style("#status", "display") != "none", \
+                "the answer to a button that still works is invisible"
+            assert _visible_under_header(host) == "status", _visible_under_header(host)
+            assert host.frame_height() > quiet, (
+                f"the message is drawn but the frame stayed {host.frame_height()} px, "
+                f"so the host has nowhere to show it: {host.log()}")
+            assert host.frame_height() == host.content_height()
+            assert _say(host, "") == ""
+            host.settle(0.4)
+            assert host.style("#status", "display") == "none"
+            assert host.frame_height() == quiet, \
+                f"back to nothing to report, but {host.frame_height()} px not {quiet} px"
 
     def test_opening_it_again_gives_back_the_height_it_had(self, tmp_path: Path, name) -> None:
         with _shown(name, tmp_path) as host:

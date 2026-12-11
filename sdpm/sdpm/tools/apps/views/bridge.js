@@ -160,10 +160,12 @@
   // A view sits in the conversation at the height of its content — a slide's worth, for the
   // deck viewer — and stays there for as long as the conversation does, one for every tool
   // call that drew one. MCP Apps has display modes for more room (fullscreen, pip) and none
-  // for less, and a host need not offer a way to put a view away: the two controls Kiro Crew
-  // draws on the frame both make it larger. What a host that sizes the frame from
+  // for less, and a host need not offer a way to put a view away — some offer only controls
+  // that make the frame larger. What a host that sizes the frame from
   // ui/notifications/size-changed does honour is a smaller size, so a folded view hides
-  // everything but its header, and the size reported for it is the height of that.
+  // everything but its header, and the size reported for it is the height of that. On a host
+  // with a fixed or grow-only frame nothing breaks: folding leaves the space under the header
+  // empty instead of giving it back.
   //
   // ``root`` takes data-folded, which the view's stylesheet reads. ``button`` toggles it and
   // carries aria-expanded. ``say(folded)`` puts the view's own words and icon on the button.

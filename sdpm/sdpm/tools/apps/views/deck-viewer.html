@@ -67,7 +67,14 @@ header > [role="tablist"],#controls{flex:none}
 /* Folded away, the view is its header: the tabs, the deck's name and the controls, so the
    reader can still tell which deck it is and open it where they want it. Everything under
    the header goes, and the frame becomes as tall as what is left (bridge.foldable). */
-#app[data-folded="true"] > :not(header){display:none}
+/* The status line stays: the header's open-file, open-folder and refresh
+   buttons still work while folded, and their answer — "Opened …", "Couldn't
+   open …", a load error — is what the reader gets back. Hiding it also stops
+   a screen reader announcing the live region, because display:none takes it
+   out of the accessibility tree. With nothing to say it is hidden again, so
+   a folded view with no message is still one row. */
+#app[data-folded="true"] > :not(header):not(#status){display:none}
+#app[data-folded="true"] #status:empty{display:none}
 #app[data-folded="true"] header{margin-bottom:0}
 .icon{width:16px;height:16px;flex:none;display:block}
 button{font:inherit;font-size:12.5px;line-height:1;color:var(--fg);background:transparent;border:0;

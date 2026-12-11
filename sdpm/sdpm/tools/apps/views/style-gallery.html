@@ -31,7 +31,11 @@ header .spacer{flex:1}
    reader can tell it from the other views in the conversation. Everything under the header
    goes, and the frame becomes as tall as what is left (bridge.foldable). The button is an
    icon in a row of text set on its baseline, so it centres itself. */
-#app[data-folded="true"] > :not(header){display:none}
+/* The status line stays while folded, for the same reason as in the deck
+   viewer: a button in the header still answers there, and an empty one is
+   hidden so a folded view with nothing to say is still one row. */
+#app[data-folded="true"] > :not(header):not(#status){display:none}
+#app[data-folded="true"] #status:empty{display:none}
 #app[data-folded="true"] header{margin-bottom:0}
 #fold{display:inline-flex;align-items:center;align-self:center;padding:5px 6px;color:var(--muted)}
 #fold[hidden]{display:none}
