@@ -863,18 +863,23 @@ class TestAStyleFromAPptx:
     def test_it_states_the_return_schema_analyze_template_really_has(self) -> None:
         """The keys a reader looks up, against sdpm.engine.analyzer.
 
-        It described a canonical theme (`lt1`, `dk1`, `hlink`), `fonts.latin/eastAsian/complex`
-        and placeholder boxes in `layouts[]`. The tool returns clrMap-resolved roles, two font
-        keys, and layout names only — so the whole of Lens B was keys that do not exist, and
-        three token families had no derivable source.
+        It described a canonical theme (`lt1`, `dk1`, `hlink`) and `fonts.latin/eastAsian/complex`.
+        The tool returns clrMap-resolved roles, two font keys, and each layout with its
+        placeholders — and no longer takes `layout` or returns `layout_detail`.
         """
+        from sdpm.engine.analyzer import analyze_template
+
         text = body("style-from-pptx")
         for real in ("theme_colors", "background", "accent1", "fonts.halfwidth",
-                     "fonts.fullwidth", "layout_detail", "slide_size"):
+                     "fonts.fullwidth", "layouts[].placeholders", "slide_size"):
             assert real in text, real
         for absent in ("`lt1`", "`dk1`", "hlink", "fonts.latin", "eastAsian",
-                       "`fonts.complex`"):
+                       "`fonts.complex`", "layout_detail", "layout="):
             assert absent not in text, absent
+        template = Path(__file__).parents[1] / "sdpm" / "templates" / "blank-dark.pptx"
+        layout = analyze_template(template)["layouts"][0]
+        assert {"name", "placeholders"} <= layout.keys()
+        assert {"idx", "x", "y", "width", "height", "description"} <= layout["placeholders"][0].keys()
 
     def test_lens_c_says_what_to_do_when_the_field_comes_back_empty(self) -> None:
         # The MCP tool reads the colour-usage cache and never fills it, so `color_usage` is
@@ -1195,14 +1200,12 @@ class TestTheCodeBlockRecipeUsesThePathTheToolReturns:
 
 
 class TestTheFullSlideAreaRowIsTrueOnBothSurfaces:
-    """`grid` prescribed `analyze_template(template, layout="Title Only")` to every
-    slide-JSON composer. Only the local tool takes `layout`.
+    """`grid` once told every slide-JSON composer to pass a layout name to
+    `analyze_template`, an argument only the local tool took, so a cloud composer had
+    nowhere to get the top edge.
 
-    The remote tool exposes `template` and `deck_id` only, and its analysis is
-    `sdpm.engine.analyzer.analyze_template`, which returns layout *names* — no placeholder
-    boxes and no `layout_detail`. So a cloud slide-JSON composer could not make the call and
-    had nowhere else to get the top edge. Giving the remote tool the argument is a design
-    call for the maintainer (#716); the row has to be true either way.
+    Both tools now return every listed layout with its placeholders and take no `layout`,
+    and `start_composing` hands the same analysis over as `template_analysis`.
     """
 
     def test_neither_tool_takes_layout(self) -> None:
@@ -1216,11 +1219,11 @@ class TestTheFullSlideAreaRowIsTrueOnBothSurfaces:
         assert "template:" in signature and "deck_id:" in signature
         assert "layout" not in signature
 
-    def test_the_row_says_what_to_do_without_it(self) -> None:
+    def test_the_row_points_at_the_placeholders_already_handed_over(self) -> None:
         row = [line for line in body("grid").splitlines()
                if line.startswith("| a slide-JSON composer |")]
         assert len(row) == 1, row
         text = row[0]
-        assert 'layout="Title Only"' in text
-        for stated in ("no `layout`", "slide_size", "geometry tokens"):
+        assert "layout=" not in text
+        for stated in ("template_analysis", "placeholders", "slide_size"):
             assert stated in text, stated
