@@ -223,7 +223,7 @@ Each element type's fields are in a guide that `read_guides` returns:
   (`code_to_slide`), `chart`, `freeform`, `video`
 - `slide-json-effects` — shadow, glow, soft edge, reflection, bevel and 3D rotation on shapes,
   textboxes and images
-- `table`, `chart-bar` / `chart-line` / `chart-pie` / `chart-radar` / `chart-area`, `freeform` — the full references of those
+- `table`, `chart-bar` / `chart-line` / `chart-pie` / `chart-radar` / `chart-area` / `chart-scatter`, `freeform` — the full references of those
   elements
 
 What to draw out of those elements is a separate question, and not every reader of this guide

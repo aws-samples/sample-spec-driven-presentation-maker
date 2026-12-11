@@ -92,7 +92,7 @@ Native PPTX chart (editable in PowerPoint).
 ```json
 {
   "type": "chart",
-  "chartType": "bar|line|pie|donut|radar|area",
+  "chartType": "bar|line|pie|donut|radar|area|scatter",
   "x": 192, "y": 216, "width": 1536, "height": 700,
   "categories": ["A", "B", "C"],
   "series": [{"name": "Series 1", "values": [10, 20, 30], "color": "#FF9900"}],
@@ -108,9 +108,10 @@ Native PPTX chart (editable in PowerPoint).
 }
 ```
 
-- `chartType`: `bar`, `line`, `pie`, `donut`, `radar`, `area`
+- `chartType`: `bar`, `line`, `pie`, `donut`, `radar`, `area`, `scatter`
 - Colors, gridlines, and fonts are auto-adjusted from the theme
-- `stacked`: bar and area variations. `horizontal`: bar only. `smooth`/`markers`: line variations (`markers` also for radar). `holeSize`: donut only
+- `stacked`: bar and area variations. `horizontal`: bar only. `smooth`/`markers`: line variations (`markers` also for radar). `holeSize`: donut only.
+  `scatter` takes `points: [[x, y], ...]` on each series in place of `categories` and `values`
 - Which chart the data calls for, and the series and category limits past which one stops
   being readable, are in `chart-choice` — they hold for an HTML deck's charts too
 
@@ -141,7 +142,7 @@ On the element rather than in `style`, and likewise read for every type: `title`
 `"0%"` for a share, `"#,##0"` or `"$#,##0"` for an amount.
 
 Type-specific overrides — `gapWidth` and `overlap` on bar, `lineWidth` and `markerSize` on
-line and radar — are in that type's guide, and are read only for that type.
+line and radar, `markerSize` on scatter — are in that type's guide, and are read only for that type.
 
 - For variations, axis control and the type-specific fields, read the relevant guide:
   - `read_guides(["chart-bar"])` — bar/column charts
@@ -149,6 +150,7 @@ line and radar — are in that type's guide, and are read only for that type.
   - `read_guides(["chart-pie"])` — pie/donut charts
   - `read_guides(["chart-radar"])` — radar/spider charts
   - `read_guides(["chart-area"])` — area/stacked area charts
+  - `read_guides(["chart-scatter"])` — XY scatter charts
 
 ## freeform
 ```json

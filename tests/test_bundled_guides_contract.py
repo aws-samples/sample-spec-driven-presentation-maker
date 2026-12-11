@@ -67,6 +67,7 @@ BUNDLED = {
     "chart-line": ["composer-pptx", "translate"],
     "chart-pie": ["composer-pptx", "translate"],
     "chart-radar": ["composer-pptx", "translate"],
+    "chart-scatter": ["composer-pptx", "translate"],
     "deck-json-spec": ["orchestrator"],
     "design-review-guide": ["orchestrator"],
     "design-rules": ["composer", "style"],
@@ -944,7 +945,8 @@ class TestTheTasteEngineLine:
     """
 
     PPTX_CONTRACTS = ("arch-elements", "arch-layout-engine", "table",
-                      "chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar")
+                      "chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar",
+                      "chart-scatter")
 
     @pytest.mark.parametrize("name", PPTX_CONTRACTS)
     def test_a_slide_json_contract_is_not_listed_for_the_html_composer(self, metas, name) -> None:
@@ -965,7 +967,8 @@ class TestTheTasteEngineLine:
 
     def test_no_type_guide_still_states_a_readable_limit(self) -> None:
         # Left in both places they would drift, and only one of the two readers sees each.
-        for name in ("chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar"):
+        for name in ("chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar",
+                     "chart-scatter"):
             text = body(name)
             assert "chart-choice" in text, name
             for moved in ("6 or fewer", "2–5 series", "3–8 categories", "vastly different scales"):
@@ -978,7 +981,7 @@ class TestTheTasteEngineLine:
         section = body("slide-json-media").split("### The `style` object")[1]
         for field in ("gridlineColor", "axisColor", "fontColor", "legendPosition", "titleFontSize"):
             assert field in section, field
-        for name in ("chart-area", "chart-line", "chart-pie", "chart-radar"):
+        for name in ("chart-area", "chart-line", "chart-pie", "chart-radar", "chart-scatter"):
             assert "gridlineColor" not in body(name), name
         # What stays is what the engine guards by type.
         assert "gapWidth" in body("chart-bar")
@@ -1101,7 +1104,8 @@ class TestTheTasteEngineLine:
     def test_no_type_guide_still_chooses_the_chart(self, metas) -> None:
         # Each opener still made the choice `chart-choice` owns, for a reader that has just
         # made it, and the per-type treatment decisions stayed behind where HTML cannot see.
-        for name in ("chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar"):
+        for name in ("chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar",
+                     "chart-scatter"):
             text = body(name)
             assert metas[name]["body"].lstrip().startswith("Fields for `chartType:"), name
             for chose in ("for comparison data", "for time-series and trend data",
@@ -1126,7 +1130,7 @@ class TestTheTasteEngineLine:
         # title/titleFontSize/titleFontColor/numberFormat are read with no chart_type guard
         # (chart.py:86,217-218), and had been copied into all five type guides.
         assert "`titleFontSize` (default 14)" in body("slide-json-media")
-        for name in ("chart-area", "chart-line", "chart-radar"):
+        for name in ("chart-area", "chart-line", "chart-radar", "chart-scatter"):
             assert "titleFontColor" not in body(name), name
 
 

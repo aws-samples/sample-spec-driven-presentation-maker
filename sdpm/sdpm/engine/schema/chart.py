@@ -11,6 +11,7 @@ which keeps its ``_chartXml`` and gets a lint diagnostic instead.
 """
 import hashlib
 import json
+import math
 
 # Element keys that describe chart content (geometry lives on the graphic frame
 # and is applied either way, so it is not part of the fingerprint).
@@ -20,6 +21,17 @@ CHART_CONTENT_KEYS = (
     "categoryAxis", "legend", "gapWidth", "overlap", "dataLabels",
     "numberFormat", "holeSize", "style", "_chartFontSize",
 )
+
+
+def is_xy_point(point) -> bool:
+    """True for a scatter point the builder plots: ``[x, y]``, two finite numbers.
+
+    Lint reports every other entry of a scatter series' ``points`` and the
+    builder skips it, so both use this one rule.
+    """
+    return (isinstance(point, (list, tuple)) and len(point) == 2
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+                    for v in point))
 
 
 def _canonical(value):

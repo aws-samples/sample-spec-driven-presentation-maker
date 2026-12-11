@@ -117,6 +117,77 @@ class TestChartTypes:
         assert chart._chartSpace.find(f".//{_C}areaChart") is not None
         assert chart._chartSpace.find(f".//{_C}barChart") is None
 
+    def test_scatter_roundtrip(self, tmp_path):
+        pts_a = [[128, 45], [256, 30.5], [512, 22]]
+        pts_b = [[128, 60], [512, 35]]
+        ch = _one_chart(
+            tmp_path,
+            chartType="scatter",
+            series=[
+                {"name": "Lambda", "points": pts_a, "color": "#FF9900"},
+                {"name": "Fargate", "points": pts_b, "color": "#41B3FF"},
+            ],
+            valueAxis={"min": 0},
+        )
+        assert ch["chartType"] == "scatter"
+        assert "categories" not in ch
+        assert [s["name"] for s in ch["series"]] == ["Lambda", "Fargate"]
+        assert [s["points"] for s in ch["series"]] == [pts_a, pts_b]
+        assert all("values" not in s for s in ch["series"])
+        assert [s["color"] for s in ch["series"]] == ["#FF9900", "#41B3FF"]
+        assert ch["valueAxis"]["min"] == 0
+        assert "_chartRebuildable" not in ch
+
+    def test_scatter_builds_a_scatter_chart(self, tmp_path):
+        chart = _built_chart(
+            tmp_path,
+            chartType="scatter",
+            series=[{"name": "s", "points": [[1, 2], [3, 4]]}],
+            style={"markerSize": 10},
+        )
+        assert chart._chartSpace.find(f".//{_C}scatterChart") is not None
+        assert chart._chartSpace.find(f".//{_C}barChart") is None
+        size_el = chart._chartSpace.find(f".//{_C}ser/{_C}marker/{_C}size")
+        assert size_el is not None and size_el.get("val") == "10"
+
+    def test_scatter_blank_point_keeps_the_other_pairs(self, tmp_path):
+        # A blank Y cell leaves no c:pt at its idx; pairing X and Y by position
+        # would give every later point the next point's Y.
+        deck = _make_deck(tmp_path / "a", [_chart(
+            chartType="scatter",
+            series=[{"name": "s", "points": [[1, 10], [2, 20], [3, 30], [4, 40]]}],
+        )])
+        source = tmp_path / "a" / "out.pptx"
+        generate(deck, output_path=source)
+        prs = Presentation(str(source))
+        [frame] = [s for s in prs.slides[0].shapes if s.has_chart]
+        y_cache = frame.chart._chartSpace.find(f".//{_C}ser/{_C}yVal//{_C}numCache")
+        [blank] = [pt for pt in y_cache.findall(f"{_C}pt") if pt.get("idx") == "1"]
+        y_cache.remove(blank)
+        prs.save(str(source))
+
+        [ch] = _charts(pptx_to_json(source, tmp_path / "a" / "x")["slides"][-1])
+        assert ch["series"][0]["points"] == [[1, 10], [3, 30], [4, 40]]
+
+        # Built again from that JSON, the three points come back as they are
+        ch["series"][0]["points"].append([5, 50])
+        deck = _make_deck(tmp_path / "b", [ch])
+        generate(deck, output_path=tmp_path / "b" / "out.pptx")
+        [again] = _charts(pptx_to_json(tmp_path / "b" / "out.pptx", tmp_path / "c")["slides"][-1])
+        assert again["series"][0]["points"] == [[1, 10], [3, 30], [4, 40], [5, 50]]
+
+    def test_scatter_build_skips_invalid_points(self, tmp_path):
+        deck = _make_deck(tmp_path, [_chart(
+            chartType="scatter",
+            series=[{"name": "s", "points": [[1, 10], [None, 20], [3], [4, "40"], [5, 50]]}],
+        )])
+        result = generate(deck, output_path=tmp_path / "out.pptx")
+        assert "output_path" in result
+        rules = [d["rule"] for d in result.get("errors", {}).get("lintDiagnostics", [])]
+        assert rules == ["chart-invalid-point"] * 3
+        [ch] = _charts(pptx_to_json(tmp_path / "out.pptx", tmp_path / "x")["slides"][-1])
+        assert ch["series"][0]["points"] == [[1, 10], [5, 50]]
+
     def test_pie(self, tmp_path):
         ch = _one_chart(tmp_path, chartType="pie", categories=["A", "B", "C"],
                         series=[{"name": "share", "values": [20, 30, 50]}])
@@ -619,6 +690,20 @@ class TestRebuildFromExtracted:
         [again] = _charts(pptx_to_json(tmp_path / "b" / "out.pptx", tmp_path / "c")["slides"][-1])
         assert again["series"][0]["values"] == [5, 6]
 
+    def test_edited_scatter_is_built_from_json(self, tmp_path):
+        ch = _one_chart(
+            tmp_path / "a",
+            chartType="scatter",
+            series=[{"name": "s", "points": [[1, 10], [2, 20]], "color": "#FF9900"}],
+        )
+        ch["series"][0]["points"] = [[1, 10], [2, 99]]
+        deck = _make_deck(tmp_path / "b", [ch])
+        result = generate(deck, output_path=tmp_path / "b" / "out.pptx")
+        assert "errors" not in result
+        assert _plot_tags(tmp_path / "b" / "out.pptx") == ["scatterChart"]
+        [again] = _charts(pptx_to_json(tmp_path / "b" / "out.pptx", tmp_path / "c")["slides"][-1])
+        assert again["series"][0]["points"] == [[1, 10], [2, 99]]
+
 
 _USER_SHAPES = ('<c:userShapes xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" '
                 'xmlns:cdr="http://schemas.openxmlformats.org/drawingml/2006/chartDrawing"/>')
@@ -656,6 +741,15 @@ def _foreign_chart_pptx(path: Path, kind: str) -> Path:
         for mine, theirs in zip(line.findall(f"{_C}axId"), bar.findall(f"{_C}axId")):
             mine.set("val", theirs.get("val"))
         bar.addnext(line)
+    elif kind == "scatter_lines":
+        # PowerPoint's scatter with lines, which chartType "scatter" does not describe
+        from pptx.chart.data import XyChartData
+        data = XyChartData()
+        xy = data.add_series("s")
+        xy.add_data_point(1, 1)
+        xy.add_data_point(2, 2)
+        slide = prs.slides.add_slide(prs.slide_layouts[-1])
+        slide.shapes.add_chart(XL_CHART_TYPE.XY_SCATTER_LINES, Inches(1), Inches(1), Inches(6), Inches(4), data)
     else:
         add(prs, {"area": XL_CHART_TYPE.AREA, "radar": XL_CHART_TYPE.RADAR,
                   "stacked100": XL_CHART_TYPE.COLUMN_STACKED_100}[kind])
@@ -679,7 +773,7 @@ class TestChartsTheJsonCannotDescribe:
         result = generate(deck, output_path=tmp_path / "out.pptx")
         return result, _plot_tags(tmp_path / "out.pptx")
 
-    @pytest.mark.parametrize("kind", ["stacked100", "combo"])
+    @pytest.mark.parametrize("kind", ["stacked100", "combo", "scatter_lines"])
     def test_edited_chart_keeps_its_type(self, tmp_path, kind):
         ch, original = self._extract(tmp_path / "a", kind)
         assert ch["_chartRebuildable"] is False
@@ -715,7 +809,7 @@ class TestChartsTheJsonCannotDescribe:
 
 class TestInvalidInput:
     def test_unknown_chart_type_degrades_to_bar(self, tmp_path):
-        ch = _one_chart(tmp_path, chartType="scatter", categories=["A"], series=[{"name": "s", "values": [1]}])
+        ch = _one_chart(tmp_path, chartType="funnel", categories=["A"], series=[{"name": "s", "values": [1]}])
         assert ch["chartType"] == "bar"
 
     def test_unsupported_combination_drops_flag(self, tmp_path):

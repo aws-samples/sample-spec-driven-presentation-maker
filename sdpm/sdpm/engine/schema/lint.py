@@ -4,11 +4,12 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Sequence
 
 from sdpm.engine.builder.formatting import TEXT_WARPS
-from sdpm.engine.schema.chart import chart_edit_ignored
+from sdpm.engine.schema.chart import chart_edit_ignored, is_xy_point
 from sdpm.engine.schema.comments import is_comment_element
 from sdpm.engine.timing.model import IDENTITY_KEYS
 from sdpm.utils.text import unescaped_brace_in_styled_text
@@ -353,7 +354,7 @@ def _lint_image(si: int, ei: int, elem: dict) -> list[dict]:
 # chart
 # ===================================================================
 
-_CHART_TYPES = {"bar", "line", "pie", "donut", "radar", "area"}
+_CHART_TYPES = {"bar", "line", "pie", "donut", "radar", "area", "scatter"}
 
 
 def _lint_point_keys(
@@ -394,7 +395,7 @@ def _lint_chart(si: int, ei: int, elem: dict) -> list[dict]:
     ct = elem.get("chartType")
     if ct is None:
         results.append(_diag(si, ei, "chart-missing-chartType",
-                             "chart element has no 'chartType'. Specify bar, line, pie, donut, radar, or area."))
+                             "chart element has no 'chartType'. Specify bar, line, pie, donut, radar, area, or scatter."))
     elif ct not in _CHART_TYPES:
         results.append(_diag(si, ei, "chart-invalid-chartType",
                              f"chartType '{ct}' is not valid. Allowed: {sorted(_CHART_TYPES)}"))
@@ -406,6 +407,26 @@ def _lint_chart(si: int, ei: int, elem: dict) -> list[dict]:
     elif not isinstance(series, list):
         results.append(_diag(si, ei, "chart-series-not-object",
                              f"chart 'series' must be a list of objects, got {type(series).__name__}."))
+    elif ct == "scatter":
+        for i, s in enumerate(series):
+            if not isinstance(s, dict):
+                results.append(_diag(
+                    si, ei, "chart-series-not-object",
+                    f"series[{i}] must be an object with 'points', got {type(s).__name__}."))
+                continue
+            points = s.get("points")
+            if not points or not isinstance(points, list):
+                results.append(_diag(
+                    si, ei, "chart-missing-points",
+                    f"scatter series[{i}] has no 'points' (expected a list of [x, y] pairs)."))
+            else:
+                for j, pt in enumerate(points):
+                    if not is_xy_point(pt):
+                        results.append(_diag(
+                            si, ei, "chart-invalid-point",
+                            f"scatter series[{i}] points[{j}] is {json.dumps(pt, default=str)}, "
+                            "not [x, y] with two numbers; the build skips it."))
+            results.extend(_lint_point_keys(si, ei, i, s, None))
     else:
         cats = elem.get("categories", [])
         n_categories = len(cats) if "categories" in elem and isinstance(cats, list) else None

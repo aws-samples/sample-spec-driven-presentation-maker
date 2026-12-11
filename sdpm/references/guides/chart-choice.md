@@ -22,6 +22,7 @@ is written is the format's: `slide-json-media` and the per-type guides for slide
 | Volume over time, or a stacked share of a total over time | area | The filled area says magnitude as well as direction |
 | Parts of one whole, at one moment | pie / donut | The whole is the circle, and that is the claim |
 | A few options scored on several criteria | radar | One closed outline per option, compared as a shape |
+| Two measures of the same things, and how they move together | scatter | Each thing sits where its two values put it, so a trend, a cluster or an outlier reads as a shape |
 | One figure that is the claim | not a chart | A big number, per `visual-forms` |
 | Exact values a reader will compare row by row | not a chart | A table: its treatment is in `design-rules`, its slide-JSON fields in `table`, and an HTML deck builds it as table markup and CSS |
 
@@ -36,6 +37,8 @@ Two charts of the same kind side by side beat one chart carrying two kinds of th
 - **Unstacked area: 2 series.** A front series hides the one behind it. Use lines instead.
 - **Radar: 3 to 8 categories, 2 to 3 series.** Fewer than three spokes is not a shape; more
   than eight is a crowd. Overlapping outlines stop being separable past three.
+- **Scatter: up to 4 series.** Past that the marker colours stop being separable where the
+  clusters overlap.
 - **One scale per chart.** Two series whose magnitudes differ by an order crush the smaller
   one into the axis. Split them into two charts, or plot an index or a ratio instead.
 - **Radar categories share one scale**, or the outline's shape is an artefact of the units.
@@ -59,6 +62,8 @@ Renderer-independent, like the limits above. Which field does it is the format's
   total the slices add up to, which is the one number a pie cannot show.
 - **Radar.** Set the rings to the scoring scale, not to the data's range — a 1-to-5 assessment
   drawn on a 2.8-to-4.1 axis reads as a far bigger spread than it is.
+- **Scatter.** Both axes are measures, so the chart names both units. Plot one series per
+  group the claim compares; a single series is the usual case.
 
 ## What the chart still owes
 
