@@ -51329,7 +51329,7 @@
         "element": "p:bldGraphic",
         "child": "p:bldSub/a:bldChart",
         "attribute": "bld",
-        "value": "catElem",
+        "value": "categoryEl",
         "note": "CT_TLGraphicalObjectBuild has no build attribute: the chart build type lives on the a:bldChart child of p:bldSub (ECMA-376 Part 1 DrawingML CT_AnimationChartBuildProperties). The bld token still needs Task 8 read-back."
       },
       "evidence": {
@@ -85710,7 +85710,7 @@
         "element": "p:bldGraphic",
         "child": "p:bldSub/a:bldChart",
         "attribute": "bld",
-        "value": "catElem",
+        "value": "categoryEl",
         "note": "CT_TLGraphicalObjectBuild has no build attribute: the chart build type lives on the a:bldChart child of p:bldSub (ECMA-376 Part 1 DrawingML CT_AnimationChartBuildProperties). The bld token still needs Task 8 read-back."
       },
       "evidence": {
