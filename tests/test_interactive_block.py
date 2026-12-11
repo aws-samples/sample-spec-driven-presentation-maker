@@ -102,8 +102,11 @@ def deck(tmp_path):
 
 
 def _slide(*elements: dict, title: str = "") -> dict:
-    """A slide of these elements. No title unless one is asked for: ``BLOCK`` fills the slide,
-    and a title under it is what ``TestWhatABlockCovers`` is about."""
+    """A slide of these elements, on the layout without a title unless a title is asked for:
+    ``BLOCK`` fills the slide, which is for a slide that has none. A block where a title
+    belongs, or over one, is what ``TestWhatABlockCovers`` is about."""
+    if not title:
+        return {"layout": "Blank", "elements": list(elements)}
     return {"layout": "Title Only", "placeholders": {"0": title}, "elements": list(elements)}
 
 
@@ -558,12 +561,58 @@ class TestWhatABlockCovers:
     def _said(self, warnings: list[str]) -> list[str]:
         return [w for w in warnings if "share the block's place" in w]
 
+    def _title_place(self, warnings: list[str]) -> list[str]:
+        return [w for w in warnings if "lies over the place of the slide's title" in w]
+
+    @staticmethod
+    def _untitled(*elements: dict) -> dict:
+        """A slide whose layout has a title and whose own title is left empty."""
+        return {"layout": "Title Only", "placeholders": {"0": ""}, "elements": list(elements)}
+
     def test_a_title_under_a_block_that_fills_the_slide_is_named(self, deck):
         _, warnings = deck(_slide(), _slide(BLOCK, title="A title nobody will see"))
         [line] = self._said(warnings)
         assert line.startswith('page02(s02) includes/latency.html: 1 shape(s) share the block\'s place '
                                '("A title nobody will see")')
         assert "move them off the block's box" in line
+        assert self._title_place(warnings) == []  # said once, by the line above
+
+    def test_a_title_written_as_a_textbox_under_the_block_is_named_the_same_way(self, deck):
+        heading = {"type": "textbox", "x": 120, "y": 48, "width": 1680, "height": 96, "text": "A title in a textbox"}
+        _, warnings = deck(self._untitled(heading, BLOCK))
+        [line] = self._said(warnings)
+        assert '"A title in a textbox"' in line
+        assert self._title_place(warnings) == []
+
+    def test_a_block_where_the_title_belongs_is_said_when_the_slide_has_none(self, deck):
+        """A deck of four slides came back with the title and the line under it inside the
+        block on two of them, the block filling the slide, and as slide text on the other two."""
+        nearly_all = {**BLOCK, "x": 0, "y": 0, "width": 1920, "height": 972}
+        _, warnings = deck(self._untitled(BLOCK), self._untitled(nearly_all))
+        said = self._title_place(warnings)
+        assert [w.split(": ")[0] for w in said] == ["page01(s01) includes/latency.html",
+                                                    "page02(s02) includes/latency.html"]
+        assert all("give the block a box below them" in w for w in said)
+
+    def test_a_block_below_the_title_is_not_said(self, deck):
+        heading = {"type": "textbox", "x": 120, "y": 48, "width": 1680, "height": 96, "text": "A title in a textbox"}
+        below = {**BLOCK, "x": 120, "y": 280, "width": 1000, "height": 670}
+        a_little_high = {**BLOCK, "x": 100, "y": 150, "width": 800, "height": 450}
+        _, warnings = deck(self._untitled(heading, below), _slide(below, title="A title in its place"),
+                           self._untitled(a_little_high))
+        assert self._title_place(warnings) == []
+
+    def test_a_slide_that_is_all_block_has_a_layout_without_a_title(self, deck):
+        _, warnings = deck(_slide(BLOCK))
+        assert self._title_place(warnings) == []
+
+    def test_a_block_an_import_brought_is_not_said_to_be_in_the_titles_place(self, deck):
+        bundle = deck.root / "attachments" / "imports" / "b1" / "deck" / "includes"
+        bundle.mkdir(parents=True)
+        (bundle / "whole.html").write_text(DOCUMENT, encoding="utf-8", newline="")
+        brought = {**BLOCK, "src": "attachments/imports/b1/deck/includes/whole.html"}
+        _, warnings = deck(self._untitled(brought))
+        assert self._title_place(warnings) == []
 
     def test_a_shape_added_after_the_block_counts_too(self, deck):
         _, warnings = deck(_slide(BLOCK, self.TEXT))

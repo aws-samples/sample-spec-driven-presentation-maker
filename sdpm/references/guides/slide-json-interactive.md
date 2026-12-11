@@ -12,43 +12,51 @@ in its place: iPhone and Android, a PDF, a print, and the previews and measureme
 makes.
 
 **Experimental.** The block is written the way PowerPoint's own *Create interactive slide*
-feature writes it, read from files it made; Microsoft has not published that form. A deck
-built this way opened and ran in PowerPoint for the web (2026-12-10). PowerPoint for
-Windows, Mac and iPad are said by Microsoft to run such blocks and were not tried. Tell the
-user both when you hand over a deck that has one.
+feature writes it, read from files it made; Microsoft has not published that form.
+Microsoft describes blocks as made for the full slide; a deck built this way, with one
+block that size and one smaller, opened and ran in PowerPoint for the web (2026-12-10).
+PowerPoint for Windows, Mac and iPad are said by Microsoft to run such blocks and were not
+tried. Tell the user both when you hand over a deck that has one.
 
 ## When it is the right element
 
 When operating the figure is the point: the audience asks "what if", and the answer is a
 state of the same figure. A sequence that only plays is not this (use `override` slides).
-Everything else on the slide stays native — the title, the takeaway, the source — because
-what is inside a block cannot be edited in PowerPoint, is not found by its search, and is
-not measured, spell-checked or translated by sdpm. Translating a deck means translating the
-text in each block's HTML file as well.
 
-Use the whole slide for the block unless the slide needs native text beside it. Microsoft
-describes blocks as made for the full slide; on Mac and iPad a block is drawn above
-everything else on its slide, so nothing may overlap it.
+## What goes in the block
 
-In the outline, `visual` names the control and what it changes on screen. How to operate
-it, and what the presenter says while doing so, goes in the speaker notes.
+Only what is operated and what changes when it is: the controls, the figure, the values
+and labels that follow them. Everything that reads the same in every state is slide text,
+written and placed as on the deck's other slides: always the title and the line under it,
+and with them a takeaway, a caption beside the figure, a source line. What is inside a
+block cannot be edited in PowerPoint, is not found by its search, and is not measured,
+spell-checked or translated by sdpm. Translating a deck means translating the text in each
+block's HTML file as well.
+
+So the block has a box: below the title and the line under it, beside the text that stays,
+the size of the operated part. Nothing may overlap it: on Mac and iPad a block is drawn
+above everything else on its slide. An outline that gives the block the whole slide means
+the whole of what is below those two lines. A slide with no title at all, only a block, is
+for a user who asks for a slide without a title, and goes on a layout without one.
+
+In the outline, `visual` names the control, what it changes on screen and the text that
+stays beside it. How to operate it, and what the presenter says while doing so, goes in
+the speaker notes.
 
 ## The element
 
 ```json
-{"type": "interactive", "src": "includes/latency.html"}
-```
-
-```json
 {"type": "interactive", "src": "includes/latency.html",
- "x": 960, "y": 200, "width": 880, "height": 660,
- "poster": "images/latency.png", "alt": "Delay by segment length, adjustable"}
+ "x": 120, "y": 280, "width": 1080, "height": 670,
+ "alt": "Delay by segment length, adjustable"}
 ```
 
 - `src`: the block's HTML file, relative to the deck folder. Put it in `includes/`.
-- `x`, `y`, `width`, `height`: px, as for any element. Left out, the block fills the slide.
-- `poster`: a PNG or JPEG shown where the block cannot run. Left out, the build takes the
-  picture itself from the block's first state, in Chrome or Edge.
+- `x`, `y`, `width`, `height`: the block's box in px, as for any element. Left out, the
+  block fills the slide, the title's place included.
+- `poster`: a PNG or JPEG of the deck (`"poster": "images/latency.png"`) shown where the
+  block cannot run. Left out, the build takes the picture itself from the block's first
+  state, in Chrome or Edge.
 - `alt`: what the block shows, for a screen reader.
 - Not inside a `group`.
 
@@ -58,12 +66,11 @@ One root element, the stage, with its `<style>` and `<script>` inside it:
 
 ```html
 <div class="stage" data-libs="echarts">
-  <div class="chart"></div>
   <button class="more">+10 ms</button>
+  <div class="chart"></div>
   <style>
-    .stage { padding: 72px 96px; }
-    .chart { position: absolute; left: 96px; top: 220px; width: 1728px; height: 700px; }
     .more  { font: inherit; font-size: 28px; color: var(--sdpm-theme-accent1); }
+    .chart { position: absolute; left: 0; top: 90px; width: 1080px; height: 580px; }
   </style>
   <script>
     var chart = echarts.init(stage.querySelector(".chart"), null, { renderer: "svg" });
@@ -74,9 +81,9 @@ One root element, the stage, with its `<style>` and `<script>` inside it:
 </div>
 ```
 
-The stage is `width` × `height` px, whatever size PowerPoint gives the view: lay it out in px
-as you would the slide (the full slide is 1920 wide). The build makes the file into one
-self-contained document, and gives it:
+The stage is the box, `width` × `height` px, whatever size PowerPoint gives the view: lay
+it out in the slide's px from the box's own corner (the box above is 1080 × 670). The
+build makes the file into one self-contained document, and gives it:
 
 - **`stage`** — the root element, in every script. Find elements with
   `stage.querySelector(…)`; variables are local to the script.
@@ -132,8 +139,9 @@ PowerPoint for the web (2026-12-10); the last three are Microsoft's own descript
 Warnings name the slide and the file: `page03(latency) includes/latency.html: …`. A file
 that is missing, is outside the deck folder or is not one root element leaves the block out
 (`MISSING from the slide`). A shape with content that shares the block's place is named: a
-block and what overlaps it hide one another, so a title does not go on a slide the block
-fills.
+block and what overlaps it hide one another. So is a block that lies where the layout puts
+the title while no text of the slide is there: the title is slide text, and the block
+starts below it.
 
 Taking the picture is the one time the build runs the block, so what it did then comes back
 as well, and the block still goes in: `JS error: …` (a load from outside among them), a

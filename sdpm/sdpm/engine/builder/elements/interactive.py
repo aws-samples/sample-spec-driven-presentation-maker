@@ -14,6 +14,24 @@ _LARGE_DOCUMENT_BYTES = 5 * 1024 * 1024
 _IMPORT_BUNDLES = ("attachments", "imports")
 
 
+def _title_area(slide):
+    """Where the slide's layout puts the title, ``(x, y, w, h)`` in EMU; None when it has none."""
+    from pptx.enum.shapes import PP_PLACEHOLDER
+
+    for placeholder in slide.slide_layout.placeholders:
+        if placeholder.placeholder_format.type in (PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE):
+            box = (placeholder.left, placeholder.top, placeholder.width, placeholder.height)
+            return box if None not in box and placeholder.width and placeholder.height else None
+    return None
+
+
+def _shared(a, b) -> int:
+    """The area two boxes ``(x, y, w, h)`` share; 0 when they only touch."""
+    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    return w * h if w > 0 and h > 0 else 0
+
+
 class InteractiveMixin:
     """Mixin providing the ``interactive`` element."""
 
@@ -117,7 +135,7 @@ class InteractiveMixin:
                   avoid_ids=reserved)
         if not hasattr(self, "_blocks"):
             self._blocks = []
-        self._blocks.append((slide, where, box))  # for check_blocks, once every slide is whole
+        self._blocks.append((slide, where, box, imported))  # for check_blocks, once every slide is whole
 
     def check_blocks(self) -> None:
         """Say which shapes of a slide lie over or under one of its blocks (once per build).
@@ -131,22 +149,36 @@ class InteractiveMixin:
 
         Only shapes that carry something are named: text, a picture, a table, a chart or a
         group. A plain shape with no text under a block is a ground, and is left alone.
+
+        A block that lies where the layout puts the title is named as well when no text of
+        the slide is there: the title then exists only inside the block, where PowerPoint
+        cannot edit or find it and sdpm does not measure or translate it. Seen in a deck of
+        four slides, two of which had the title and the line under it in the block and two
+        as slide text (2026-12-11). A block an import brought is left alone: it is rebuilt
+        as it was read, and its slide is not the author's to rearrange.
         """
         blocks, self._blocks = getattr(self, "_blocks", []), []
-        for slide, where, (bx, by, bw, bh) in blocks:
-            hidden = []
+        for slide, where, block, imported in blocks:
+            area = None if imported else _title_area(slide)
+            titled, hidden = False, []
             for shape in slide.shapes:
                 if None in (shape.left, shape.top, shape.width, shape.height) or not shape.width or not shape.height:
                     continue
                 text = shape.text_frame.text.strip() if shape.has_text_frame else ""
                 if not text and not shape._element.tag.endswith(("}pic", "}graphicFrame", "}grpSp")):
                     continue
-                w = min(shape.left + shape.width, bx + bw) - max(shape.left, bx)
-                h = min(shape.top + shape.height, by + bh) - max(shape.top, by)
+                box = (shape.left, shape.top, shape.width, shape.height)
+                titled = titled or bool(text and area and _shared(box, area))
                 # More than a sliver: a twentieth of the shape, so boxes that only touch pass.
-                if w > 0 and h > 0 and w * h * 20 >= shape.width * shape.height:
+                if _shared(box, block) * 20 >= shape.width * shape.height:
                     label = " ".join(text.split())
                     hidden.append(f'"{label[:24]}{"…" if len(label) > 24 else ""}"' if label else shape.name)
+            # Half of the place or more: a box that only starts a little high has not taken it.
+            if area and not titled and _shared(block, area) * 2 >= area[2] * area[3]:
+                self.build_warnings.append(
+                    f"{where}: the block lies over the place of the slide's title, which is empty; the "
+                    "title and the line under it are slide text, so give the block a box below them (a "
+                    "slide that is all block goes on a layout without a title)")
             if hidden:
                 names = ", ".join(hidden[:4]) + (f" and {len(hidden) - 4} more" if len(hidden) > 4 else "")
                 self.build_warnings.append(

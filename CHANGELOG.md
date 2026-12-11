@@ -16,8 +16,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
 ### Added
 
 - **A PPTX slide can hold a part the presenter operates: the `interactive` element**
-  (experimental). `{"type": "interactive", "src": "includes/latency.html"}` puts a block of
-  HTML on the slide, over the whole of it or in a box beside native shapes; in PowerPoint it
+  (experimental). `{"type": "interactive", "src": "includes/latency.html", "x": …}` puts a
+  block of HTML on the slide, in a box beside the slide's own text; in PowerPoint it
   runs in a web view during the slide show and in the editor, and a reader that has none
   (iPhone, Android, a PDF, a print, sdpm's own preview) shows a picture of its first state.
   The file is written the way PowerPoint's own *Create interactive slide* feature writes one,
@@ -37,7 +37,11 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   reported: script errors, dialogs, frames, and a script that never returns, which is given
   up on after 15 s and not tried again until the file changes. A shape with content that
   shares a block's place is named, since one of the two hides the other, and the layout
-  check counts a block as part of its slide. The wrapper deals once with what PowerPoint's
+  check counts a block as part of its slide. The title and the line under it stay slide
+  text: the block holds what is operated and what changes with it, and a block that lies
+  where the layout puts the title, with no text of the slide there, is named (a block with
+  no box fills the slide, for a slide that is all block on a layout without a title). The
+  wrapper deals once with what PowerPoint's
   web view was measured to
   do that a browser tab does not: it lays a block out smaller than it is and scales it up
   (the stage keeps its px size, `block.ratio` keeps a canvas sharp), it loads no font from a
