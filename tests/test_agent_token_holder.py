@@ -94,6 +94,72 @@ def test_a_token_of_another_user_is_refused(token):
     assert holder.token == _jwt("user-1") and holder.version == 1
 
 
+def _jwt_exp(sub: str, exp, n: int = 0) -> str:
+    body = base64.urlsafe_b64encode(json.dumps({"sub": sub, "n": n, "exp": exp}).encode()).decode().rstrip("=")
+    return f"h.{body}.s"
+
+
+def test_an_older_tabs_token_does_not_replace_a_newer_one():
+    # Tab A opened with t1; tab B signed in later with t2. Each tab hands in its own token
+    # with every steer. Step 1: B's steer; step 2: A's steer, after t1 expired.
+    t1, t2 = _jwt_exp("user-1", 1000), _jwt_exp("user-1", 2000)
+    holder = load("token_holder").TokenHolder("user-1", t1)
+    steps = [threading.Event(), threading.Event()]
+    done = [threading.Event(), threading.Event()]
+
+    def tab(step: int, token: str):
+        steps[step].wait(5)
+        holder.set(token)
+        done[step].set()
+
+    threads = [threading.Thread(target=tab, args=(1, t2)), threading.Thread(target=tab, args=(0, t1))]
+    for thread in threads:
+        thread.start()
+    steps[1].set()
+    assert done[1].wait(5)
+    assert holder.token == t2 and holder.version == 2
+    steps[0].set()
+    assert done[0].wait(5)
+    for thread in threads:
+        thread.join(5)
+
+    assert holder.token == t2, "the older tab's token came back"
+    assert holder.version == 2
+
+
+def test_a_token_that_expires_later_replaces_the_held_one():
+    holder = load("token_holder").TokenHolder("user-1", _jwt_exp("user-1", 1000))
+    holder.unauthorized_at = 1.0
+
+    holder.set(_jwt_exp("user-1", 1000, n=1))  # same exp: the held one stays
+    assert holder.token == _jwt_exp("user-1", 1000) and holder.unauthorized_at == 1.0
+    holder.set(_jwt_exp("user-1", 1000.5))
+
+    assert holder.token == _jwt_exp("user-1", 1000.5) and holder.version == 2
+    assert holder.unauthorized_at is None
+
+
+@pytest.mark.parametrize("exp", [None, "3000", True, float("nan"), float("inf"), "missing"])
+def test_a_token_without_a_readable_exp_does_not_replace_one_with_an_exp(exp):
+    holder = load("token_holder").TokenHolder("user-1", _jwt_exp("user-1", 1000))
+    holder.unauthorized_at = 1.0
+
+    holder.set(_jwt("user-1", 1) if exp == "missing" else _jwt_exp("user-1", exp))
+
+    assert holder.token == _jwt_exp("user-1", 1000) and holder.version == 1
+    assert holder.unauthorized_at == 1.0
+    holder.set(_jwt_exp("user-1", 2000))  # a refresh still lands
+    assert holder.token == _jwt_exp("user-1", 2000) and holder.unauthorized_at is None
+
+
+def test_a_holder_without_an_exp_takes_its_users_next_token():
+    holder = _holder()
+
+    holder.set(_jwt_exp("user-1", 1000))
+
+    assert holder.token == _jwt_exp("user-1", 1000) and holder.version == 2
+
+
 def test_a_holder_needs_its_owners_token():
     with pytest.raises(PermissionError):
         load("token_holder").TokenHolder("user-1", _jwt("user-2"))
