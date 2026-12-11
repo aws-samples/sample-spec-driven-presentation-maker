@@ -141,9 +141,11 @@ def add_block(prs, slide, html: str, picture: bytes, *,
         box: ``(x, y, cx, cy)`` in EMU; the whole slide when omitted.
         alt: alt text, written on the block and on its picture.
         avoid_ids: shape ids the block must not take although the slide does not hold them
-            yet: the ones raw XML appended later brings with it. The block is numbered
-            here and nowhere else, because its two shapes share one id and nothing that
-            renumbers a shape afterwards looks inside an ``mc:AlternateContent``.
+            yet: the ones raw XML appended later brings with it. Numbered off them here,
+            the block has nothing left to be moved for; the build's own pass over new
+            shapes (``free_shape_ids``) would move the two shapes of an
+            ``mc:AlternateContent`` together too, and a caller that is not the build has
+            no such pass.
     """
     box = tuple(int(v) for v in (box or (0, 0, prs.slide_width, prs.slide_height)))
     package = prs.part.package

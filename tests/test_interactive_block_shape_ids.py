@@ -4,19 +4,19 @@
 
 The fix that keeps every shape id on a rebuilt slide unique (``sdpm.engine.builder.shape_ids``,
 PR #826) and the ``interactive`` element were written apart. That fix reserves the ids raw XML
-will bring and moves each shape the build creates off them, finding a shape's id at
-``./*/p:cNvPr``. A block is an ``mc:AlternateContent`` whose two shapes share one id three
-levels down, so it is never moved; it has to be told the reserved ids when it is numbered.
+will bring and keeps each shape the build creates off them. A block is an
+``mc:AlternateContent`` whose two shapes share one id three levels down, and two things now
+keep it off a reserved id:
 
-This test is skipped while that module is not here, and says what is needed when it is: in
-``PPTXBuilder.add_slide`` the block's line passes the slide's reserved ids on, as the
-group's line does::
+- ``PPTXBuilder.add_slide`` passes the slide's reserved ids to the block's line, as it does
+  to the group's, so the block is numbered off them when it is made;
+- ``free_shape_ids`` moves the two shapes of an ``mc:AlternateContent`` together (PR #831,
+  written for a video's picture), so a block numbered onto one would be moved off it.
 
-    elif elem_type == "interactive":
-        self._add_interactive(slide, elem, reserved_ids)
-
-Without it a block takes the id a shape inside the kept group has, and an animation or a
-link aimed at one of them can land on the other.
+Either is enough for this test, which was run with the first taken out as well. What it
+guards is the result: a block that took the id a shape inside the kept group has would let
+an animation or a link aimed at one of them land on the other, and its two shapes have to
+stay one id.
 """
 
 from __future__ import annotations
@@ -24,13 +24,10 @@ from __future__ import annotations
 import io
 from pathlib import Path
 
-import pytest
 from PIL import Image
 
-pytest.importorskip("sdpm.engine.builder.shape_ids", reason="reserved shape ids are not in this tree (PR #826)")
-
-from sdpm.engine.builder import PPTXBuilder  # noqa: E402
-from sdpm.engine.interactive.package import MC_NS, P_NS  # noqa: E402
+from sdpm.engine.builder import PPTXBuilder
+from sdpm.engine.interactive.package import MC_NS, P_NS
 
 _NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 TEMPLATE = Path(__file__).resolve().parent.parent / "sdpm" / "templates" / "blank-light.pptx"
