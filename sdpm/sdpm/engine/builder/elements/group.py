@@ -5,6 +5,7 @@ import sys
 
 from sdpm.engine.accessibility import write_element_metadata
 from sdpm.engine.builder.constants import ARCH_GROUP_DEFS
+from sdpm.engine.builder.shape_ids import free_shape_ids, is_raw_xml_element
 from sdpm.engine.schema.comments import is_comment_element
 from sdpm.utils import xml_safe
 from sdpm.utils.image import resolve_image_path
@@ -98,8 +99,14 @@ class GroupMixin:
             node.set("cy", str(bottom - top))
         return group_el
 
-    def _add_group(self, slide, elem):
-        """Add group element to slide as a real ``p:grpSp``, or inject raw XML."""
+    def _add_group(self, slide, elem, reserved=frozenset()):
+        """Add group element to slide as a real ``p:grpSp``, or inject raw XML.
+
+        ``reserved`` is the slide's set of raw-XML shape ids; a child built here
+        is moved off one of them the way a top-level element is (``free_shape_ids``
+        in ``add_slide``), since python-pptx numbers it from what the slide holds
+        at that moment and the raw XML is appended later.
+        """
         # If raw group XML is available, inject directly for lossless roundtrip
         group_xml = elem.get("_groupXml")
         if group_xml:
@@ -121,7 +128,7 @@ class GroupMixin:
             n_before = len(sp_tree)
             sub_type = sub_elem.get("type")
             if sub_type == "group":
-                self._add_group(slide, sub_elem)
+                self._add_group(slide, sub_elem, reserved)
             elif sub_type == "arch-group":
                 self._add_arch_group(slide, sub_elem)
             elif sub_type == "textbox":
@@ -150,6 +157,11 @@ class GroupMixin:
             # nested group has one of its own now, so it is no exception.
             if len(sp_tree) > n_before and takes_element_metadata(sp_tree[n_before], sub_elem):
                 write_element_metadata(sp_tree[n_before], sub_elem)
+
+            # The group's own p:grpSp is moved off a reserved id by whoever called
+            # this group, the way any other new node is.
+            if not is_raw_xml_element(sub_elem):
+                free_shape_ids(sp_tree, list(sp_tree)[n_before:], reserved)
 
         self._wrap_in_group_shape(slide, list(sp_tree)[group_start:])
 
