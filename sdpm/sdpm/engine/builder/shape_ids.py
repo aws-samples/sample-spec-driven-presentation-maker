@@ -96,6 +96,13 @@ def free_shape_ids(sp_tree, nodes, reserved) -> None:
     The two branches of an ``mc:AlternateContent`` are one shape and move together,
     to one new id.
 
+    A video takes its play node with it. python-pptx's ``add_movie`` writes that
+    node into ``p:timing`` the moment the picture is created, naming the picture by
+    the id it has then, so a picture moved here would leave the node behind — and
+    the id left behind is by definition one the raw XML is about to bring, so the
+    node would name that shape instead and the video would have no play control.
+    Nothing else the build writes names a new shape by its id.
+
     Not resolved here: two raw fragments that bring the same id, such as an imported
     group duplicated in the slide's JSON. Neither can give way without the references
     inside its XML being renumbered with it.
@@ -112,3 +119,22 @@ def free_shape_ids(sp_tree, nodes, reserved) -> None:
                 used = {int(value) for value in sp_tree.xpath("//@id") if value.isdigit()}
                 moved[current] = str(max(used | set(reserved)) + 1)
             props.set("id", moved[current])
+        if moved:
+            _retarget_timing(sp_tree, moved)
+
+
+def _retarget_timing(sp_tree, moved) -> None:
+    """Point the slide's timing at the new id of a shape that was just moved.
+
+    Every ``p:spTgt`` under ``p:timing`` that names an old id is the moved shape's
+    own. The shape was numbered one past every id in the slide when it was created,
+    so nothing in the slide could have named that id before it existed, and the
+    raw XML that will bring the same id is not in the tree yet when this runs.
+    """
+    from pptx.oxml.ns import qn
+
+    for timing in sp_tree.getroottree().getroot().iter(qn("p:timing")):
+        for target in timing.iter(qn("p:spTgt")):
+            new = moved.get(target.get("spid"))
+            if new is not None:
+                target.set("spid", new)
