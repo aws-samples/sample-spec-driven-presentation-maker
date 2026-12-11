@@ -42,7 +42,7 @@ PREVIEWS = {"previews": {"aws-sa-bloom": {
             "missing": []}
 
 #: What each view shows under its header, which is what folding takes away.
-BODY = {apps.DECK_VIEWER: "#panel-slides", apps.GALLERY: "#grid"}
+BODY = {apps.DECK_VIEWER: "#panel-slides", apps.GALLERY: "#list"}
 #: The padding #app puts above and below its content, which a folded view keeps.
 PADDING = 24
 
@@ -286,12 +286,15 @@ class TestInFullScreen:
             _same_height_again(host, open_height)
 
 
-class TestTheDeckViewer:
-    def test_full_screen_from_a_folded_view_opens_it(self, tmp_path: Path) -> None:
+@pytest.mark.parametrize("name", VIEWS)
+class TestTheControlsBesideIt:
+    """The header's other two controls, which every view has: full screen and the settings."""
+
+    def test_full_screen_from_a_folded_view_opens_it(self, tmp_path: Path, name) -> None:
         """Through the view's own button, which asks the host for the mode. A host answers
         that request and need not also announce the change, so the fold cannot wait to be
         told: this host is made one that announces nothing."""
-        with _shown(apps.DECK_VIEWER, tmp_path) as host:
+        with _shown(name, tmp_path) as host:
             _announces_nothing(host)
             open_height = host.frame_height()
             _fold(host)
@@ -300,13 +303,33 @@ class TestTheDeckViewer:
             host.settle(0.4)
             assert not _folded(host)
             assert host.style("#fold", "display") == "none"
-            assert host.style("#panel-slides", "display") != "none"
+            assert host.style(BODY[name], "display") != "none"
             assert host.click("#fullscreen"), host.log()
             assert host.wait('window.hostLog.join("|").indexOf("display mode inline") >= 0'), host.log()
             host.settle(0.5)
             assert host.style("#fold", "display") != "none"
-            assert host.frame_height() == open_height, host.log()
+            if name == apps.GALLERY:
+                _same_height_again(host, open_height)
+            else:
+                assert host.frame_height() == open_height, host.log()
 
+    def test_the_settings_open_in_a_folded_view_without_being_cut_off(self, tmp_path: Path, name) -> None:
+        """The settings hang below the header, where a folded frame ends. The frame grows
+        for them while they are open and goes back when they close."""
+        with _shown(name, tmp_path) as host:
+            _fold(host)
+            folded_height = host.frame_height()
+            assert host.click("#settings")
+            host.settle(0.4)
+            assert _folded(host)
+            assert _bottom(host, "#settings-panel") <= host.frame_height(), \
+                f'the settings end at {_bottom(host, "#settings-panel")} in a frame of {host.frame_height()}'
+            assert host.click("#settings")
+            host.settle(0.4)
+            assert host.frame_height() == folded_height, host.log()
+
+
+class TestTheDeckViewer:
     def test_a_tab_pressed_while_folded_opens_the_view_on_that_tab(self, tmp_path: Path) -> None:
         with _shown(apps.DECK_VIEWER, tmp_path) as host:
             _fold(host)
@@ -355,37 +378,39 @@ class TestTheDeckViewer:
             _fold(host)
             assert host.frame_height() == round(host.rect("header")[1]) + PADDING
 
-    def test_the_settings_open_in_a_folded_view_without_being_cut_off(self, tmp_path: Path) -> None:
-        """The settings hang below the header, where a folded frame ends. The frame grows
-        for them while they are open and goes back when they close."""
-        with _shown(apps.DECK_VIEWER, tmp_path) as host:
-            _fold(host)
-            folded_height = host.frame_height()
-            assert host.click("#settings")
-            host.settle(0.4)
-            assert _folded(host)
-            assert _bottom(host, "#settings-panel") <= host.frame_height(), \
-                f'the settings end at {_bottom(host, "#settings-panel")} in a frame of {host.frame_height()}'
-            assert host.click("#settings")
-            host.settle(0.4)
-            assert host.frame_height() == folded_height, host.log()
-
 
 class TestTheStyleGallery:
-    def test_all_slides_of_a_style_is_full_screen_and_has_no_fold_button(self, tmp_path: Path) -> None:
-        """The gallery asks for full screen itself when a style is opened, so its fold button
-        follows the mode through that request too, from a host that announces nothing."""
+    def test_all_slides_of_a_style_asks_the_host_for_nothing(self, tmp_path: Path) -> None:
+        """They open where the cards were. The gallery used to ask for the whole screen here
+        and to give it back on "Back", also where the reader had taken it themselves; the
+        full-screen control is the one thing in a view that changes the host's layout."""
         with _shown(apps.GALLERY, tmp_path) as host:
-            _announces_nothing(host)
             open_height = host.frame_height()
             assert host.click('#grid button[data-action="all"]'), "the style cannot be opened"
-            assert host.wait('window.hostLog.join("|").indexOf("display mode fullscreen") >= 0'), host.log()
+            assert host.wait('window.viewCount("#detail .thumb iframe") === 2'), host.log()
             host.settle(0.4)
-            assert host.style("#fold", "display") == "none"
+            assert [line for line in host.log() if line.startswith("display mode")] == []
+            assert host.style("#cards", "display") == "none"
+            assert host.style("#fold", "display") != "none", "inline, and the fold button went"
+            assert host.frame_height() == host.content_height(), host.log()
             assert host.click("#back")
-            assert host.wait('window.hostLog.join("|").indexOf("display mode inline") >= 0'), host.log()
             host.settle(0.5)
-            assert host.style("#fold", "display") != "none"
+            assert host.style("#cards", "display") != "none"
+            assert host.count("#detail .thumb") == 0
+            assert [line for line in host.log() if line.startswith("display mode")] == []
             _same_height_again(host, open_height)
             _fold(host)
             assert host.frame_height() < 100, host.log()
+
+    def test_back_leaves_the_reader_in_the_full_screen_they_chose(self, tmp_path: Path) -> None:
+        with _shown(apps.GALLERY, tmp_path) as host:
+            assert host.click("#fullscreen"), host.log()
+            assert host.wait('window.hostLog.join("|").indexOf("display mode fullscreen") >= 0'), host.log()
+            host.settle(0.4)
+            assert host.click('#grid button[data-action="all"]'), "the style cannot be opened"
+            assert host.wait('window.viewCount("#detail .thumb iframe") === 2'), host.log()
+            assert host.click("#back")
+            host.settle(0.5)
+            assert [line for line in host.log() if line.startswith("display mode inline")] == [], \
+                "Back ended a full screen the reader had asked for"
+            assert host.frame_height() == FULLSCREEN_HEIGHT

@@ -72,10 +72,11 @@ def test_the_frame_fits_the_content_again_when_the_host_ends_full_screen(
 
 
 @real_browser
+@pytest.mark.parametrize("view", VIEWS)
 def test_the_frame_fits_the_content_again_when_the_reader_leaves_full_screen(
-        tmp_path: Path, use_browser) -> None:
-    """The same, through the view's own control: the deck viewer asks for the mode itself."""
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path) as host:
+        tmp_path: Path, use_browser, view) -> None:
+    """The same, through the view's own control, which asks the host for the mode itself."""
+    with mounted(apps.view_html(view), tmp_path) as host:
         host.settle()
         inline = host.content_height()
 

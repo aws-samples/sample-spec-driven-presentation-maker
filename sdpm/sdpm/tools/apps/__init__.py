@@ -36,7 +36,21 @@ DECK_TOOL = "show_deck"
 UI_ONLY_TOOLS = frozenset({APP_TOOL, DECK_TOOL})
 
 _VIEWS = Path(__file__).resolve().parent / "views"
-_BRIDGE_PLACEHOLDER = "/*__SDPM_BRIDGE__*/"
+#: What every view shares, and the comment in a view's document each goes in at. A view is
+#: one document and cannot load a file, so the shared parts are files here and are put into
+#: the document when it is served.
+#:
+#: - ``bridge.js``: the MCP Apps protocol, and the controls the views have in common.
+#: - ``base.css``: the look. The style gallery had a stylesheet of its own, written before
+#:   the deck viewer's settled, and the two views of one server did not look like it: other
+#:   buttons, another header, another type scale. One file is what keeps them from parting
+#:   again.
+#: - ``icons.svg``: the icons, as symbols a view draws with ``<use href="#i-…">``.
+_SHARED = (
+    ("/*__SDPM_BRIDGE__*/", "bridge.js"),
+    ("/*__SDPM_BASE_CSS__*/", "base.css"),
+    ("<!--__SDPM_ICONS__-->", "icons.svg"),
+)
 
 
 def _declares_ui(extensions: Any) -> bool:
@@ -107,14 +121,17 @@ def listed(name: Any, tool_meta: Any, declared: bool) -> bool:
 
 @functools.lru_cache(maxsize=None)
 def view_html(name: str) -> str:
-    """The view document ``views/<name>.html`` with the shared bridge script inlined.
+    """The view document ``views/<name>.html`` with the shared parts put in.
 
-    A view is one document (it cannot load files), so ``views/bridge.js`` goes in at the
-    bridge placeholder comment.
+    A view is one document (it cannot load files), so each shared file goes in at its
+    placeholder comment (:data:`_SHARED`). A view that leaves a placeholder out simply does
+    not get that part.
     """
     html = (_VIEWS / f"{name}.html").read_text(encoding="utf-8")
-    bridge = (_VIEWS / "bridge.js").read_text(encoding="utf-8")
-    return html.replace(_BRIDGE_PLACEHOLDER, bridge)
+    for placeholder, shared in _SHARED:
+        if placeholder in html:
+            html = html.replace(placeholder, (_VIEWS / shared).read_text(encoding="utf-8"))
+    return html
 
 
 def view_uri(name: str) -> str:

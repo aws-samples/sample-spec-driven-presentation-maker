@@ -5,32 +5,7 @@
 <meta name="color-scheme" content="light dark">
 <title>sdpm deck</title>
 <style>
-:root{color-scheme:light dark;--bg:var(--color-background-primary,#fff);--fg:var(--color-text-primary,#1d1d1f);--muted:var(--color-text-secondary,#666);--line:var(--color-border-primary,#ddd);--thumb:var(--color-background-secondary,#eee);--accent:#2f6fed;--human:#e8590c;--bad:#c92a2a;--good:#2b8a3e}
-/* The host's palette arrives as the --color-* variables and wins over these fallbacks
-   (bridge.js sets them on the root element, unless the reader chose a theme). Each fallback
-   is a light/dark pair resolved against color-scheme: the OS by default, the host's theme
-   while it says one, or the reader's choice. An engine without light-dark() (before Chrome
-   123, Safari 17.5, Firefox 120) keeps the light fallbacks of the line above. */
-@supports (color:light-dark(#000,#fff)){
-:root{--bg:var(--color-background-primary,light-dark(#fff,#161b22));--fg:var(--color-text-primary,light-dark(#1d1d1f,#e6edf3));--muted:var(--color-text-secondary,light-dark(#666,#8b949e));--line:var(--color-border-primary,light-dark(#ddd,#30363d));--thumb:var(--color-background-secondary,light-dark(#eee,#21262d));--accent:light-dark(#2f6fed,#539bf5);--human:light-dark(#e8590c,#f0883e);--bad:light-dark(#c92a2a,#f85149);--good:light-dark(#2b8a3e,#56d364)}
-}
-*{box-sizing:border-box}
-/* Painted with the host's PRIMARY background, the one its own page uses. A host that draws
-   the frame as a card (Kiro Crew's panel is ``bg-card``) would otherwise show that card
-   through, and the view reads as a raised box in the conversation — lighter than the chat
-   around it and lighter than the slide inside it. Where the host sends no palette this is
-   the view's own light/dark pair, so the frame is never left to the browser's default. */
-html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI",sans-serif)}
-/* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
-#app{padding:calc(12px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) calc(12px + var(--safe-bottom,0px)) calc(12px + var(--safe-left,0px))}
-/* The controls wrap as one block, so the row breaks after the tabs or not at all: a single
-   button on a second line lands under the tabs and reads as belonging to them. There is no
-   width in the rule, because the width the controls need depends on how the platform draws a
-   <select>; flex wraps them exactly when they do not fit, wherever that falls. */
-header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;min-width:0}
-header .spacer{flex:1 1 auto;min-width:0}
-header > [role="tablist"],#controls{flex:none}
-#controls{display:flex;align-items:center;gap:6px}
+/*__SDPM_BASE_CSS__*/
 /* The path is the one thing that gives way: it shrinks, then truncates, then goes. The
    controls keep their row, because a button that drops to a second line lands under the
    tabs and reads as belonging to them. Its basis is 0 for that: a wrapping row decides
@@ -46,106 +21,6 @@ header > [role="tablist"],#controls{flex:none}
 #deck-name .dir{flex:0 1000 auto}
 #deck-name .base{flex:0 1 auto}
 @media (max-width:720px){#deck-name{display:none}}
-/* Under 480px the controls no longer fit beside the tabs' words and the row ran off the side
-   of the panel: 158px of it at 300px, with the theme and full-screen controls cut off. The tabs
-   keep their icons and drop their labels, and the theme's own icon goes, which holds one row
-   down to about 320px. Each tab carries an aria-label, so hiding the word keeps its name. */
-@media (max-width:480px){
-  header{gap:4px}
-  #controls{gap:4px}
-  /* Named from the header so it outranks the tabs' own rule further down, which comes later
-     in this sheet and was winning: the tabs kept their 11 px and this rule did nothing. It
-     did not show while the toolbar was one button shorter. With the fold button, a local
-     server's toolbar (which adds the two "open" buttons) held one row only down to 344 px;
-     the 24 px this gives back is what makes it 320 again. */
-  header [role="tablist"] button{padding:5px 7px}
-  .tab-label{display:none}
-}
-/* Language and colour theme are settings, not things to reach for while reading a deck: two
-   drop-downs sitting in the header competed with the tabs for attention and ran 47 px off
-   the side of a 300 px panel. They live behind one button now, and the row holds four icons
-   at any width. */
-/* The panel hangs from the right edge of its button and opens leftwards, which keeps it
-   inside the view wherever the button sits — except in a panel narrow enough that the
-   toolbar wraps to a row of its own, where it ran off the left side, cut off mid-word.
-   settingsOpen measures what is outside and moves it in by that much. */
-.menu{position:relative;flex:none}
-#settings-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:5;
-  display:flex;flex-direction:column;gap:8px;padding:10px 11px;min-width:168px;
-  background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);
-  border-radius:var(--border-radius-md,8px);box-shadow:0 8px 28px -10px rgba(0,0,0,.45)}
-#settings-panel label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted)}
-#settings-panel select{border:var(--border-width-regular,1px) solid var(--line);
-  border-radius:var(--border-radius-sm,5px);padding:4px 6px;font-size:12.5px;color:var(--fg)}
-/* Folded away, the view is its header: the tabs, the deck's name and the controls, so the
-   reader can still tell which deck it is and open it where they want it. Everything under
-   the header goes, and the frame becomes as tall as what is left (bridge.foldable). */
-/* The status line stays: the header's open-file, open-folder and refresh
-   buttons still work while folded, and their answer — "Opened …", "Couldn't
-   open …", a load error — is what the reader gets back. Hiding it also stops
-   a screen reader announcing the live region, because display:none takes it
-   out of the accessibility tree. With nothing to say it is hidden again, so
-   a folded view with no message is still one row. */
-#app[data-folded="true"] > :not(header):not(#status){display:none}
-#app[data-folded="true"] #status:empty{display:none}
-#app[data-folded="true"] header{margin-bottom:0}
-.icon{width:16px;height:16px;flex:none;display:block}
-button{font:inherit;font-size:12.5px;line-height:1;color:var(--fg);background:transparent;border:0;
-  cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:5px 9px;
-  border-radius:var(--border-radius-sm,5px);
-  transition:background-color .12s ease,color .12s ease}
-button:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
-button:active{background:color-mix(in srgb,var(--fg) 14%,transparent)}
-button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-button:disabled{opacity:.38;cursor:default;background:transparent}
-button.icon-only{padding:6px}
-button.primary{background:var(--accent);color:#fff;font-weight:600;padding:6px 12px}
-button.primary:hover{background:color-mix(in srgb,var(--accent) 86%,#000)}
-button.primary:disabled{background:var(--accent)}
-button.quiet{color:var(--muted)}
-button.quiet:hover{color:var(--fg)}
-select{font:inherit;font-size:12.5px;color:var(--fg);background:transparent;border:0;
-  border-radius:var(--border-radius-sm,5px);padding:5px 4px;cursor:pointer}
-select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-[role="tablist"]{display:flex;gap:2px;padding:2px;background:var(--thumb);
-  border-radius:var(--border-radius-md,8px)}
-[role="tablist"] button{padding:5px 11px;color:var(--muted);font-weight:500}
-button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);font-weight:600;
-  box-shadow:0 1px 2px rgba(0,0,0,.12)}
-.cluster{display:flex;align-items:center;gap:1px;padding:2px;
-  border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px)}
-[hidden]{display:none!important}
-#status{font-size:12px;color:var(--muted);margin-top:8px;min-height:18px}
-.slug{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--muted)}
-.sub{font-size:12px;color:var(--muted)}
-.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 9px;
-  border-radius:999px;border:var(--border-width-regular,1px) solid var(--line);color:var(--muted)}
-.pill.ok{border-color:color-mix(in srgb,var(--good) 55%,var(--line));color:var(--good)}
-.pill.warn{border-color:color-mix(in srgb,var(--human) 55%,var(--line));color:var(--human)}
-.pill.bad{border-color:color-mix(in srgb,var(--bad) 55%,var(--line));color:var(--bad)}
-
-/* Brief and Outline are as tall as a slide of this deck and scroll inside that, so no tab
-   opens taller than the Slides tab: the brief of a real deck is 102 lines and the view grew
-   to 2300 px on it. The stage says the same size as a WIDTH, and its aspect-ratio gives the
-   height; a max-height cannot read that back, so the height is spelled out. Both arms match
-   the stage's: the band binds a deck taller than it is wide, the panel's own width binds
-   every other, and test_brief_and_outline_are_as_tall_as_the_slide holds the pair together.
-   The panel's width is asked for as 100cqi, not 100vw, because a view whose own document
-   scrolls is a scrollbar narrower than its viewport — which the stage's 100% knows and vw
-   does not, and it showed as 8 px. An engine with no container queries keeps the vw form:
-   out by that scrollbar, and still bounded. */
-.doc{max-height:min(var(--band,62vw),calc(100vw * var(--slide-h,9) / var(--slide-w,16)));
-  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
-@supports (container-type:inline-size){
-  #app{container-type:inline-size}
-  .doc{max-height:min(var(--band,62vw),calc(100cqi * var(--slide-h,9) / var(--slide-w,16)))}
-}
-#app[data-doc-open="true"] .doc{max-height:none;overflow-y:visible}
-.doc-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;
-  margin-bottom:10px;border-bottom:var(--border-width-regular,1px) solid var(--line)}
-.doc-bar .name{font:12px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--muted)}
-.doc-bar .count{font-size:12px;color:var(--faint,var(--muted))}
-.doc-bar .spacer{flex:1 1 auto;min-width:0}
 
 /* specs/brief.md as the document it is written as: it is markdown, and a <pre> of it was
    102 lines of monospace with the headings, lists and tables still spelled out. */
@@ -410,38 +285,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-<symbol id="i-brief" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12l4 4v12H4z"/><path d="M16 4v4h4"/><path d="M8 13h8M8 17h5"/></symbol>
-<symbol id="i-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h3M4 12h3M4 18h3"/><path d="M11 6h9M11 12h9M11 18h6"/></symbol>
-<symbol id="i-slides" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/></symbol>
-<symbol id="i-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
-<symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
-<symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5"/></symbol>
-<symbol id="i-shrink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h5V4M20 9h-5V4M20 15h-5v5M4 15h5v5"/></symbol>
-<symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></symbol>
-<symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
-<symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
-<symbol id="i-theme" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></symbol>
-<symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-3-6z"/></symbol>
-<symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h7v7H4z"/><path d="M13 13h7v7h-7z"/></symbol>
-<symbol id="i-strip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="6" height="8" rx="1.4"/><rect x="11" y="8" width="6" height="8" rx="1.4"/><path d="M20 8v8"/></symbol>
-<symbol id="i-chev-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></symbol>
-<symbol id="i-chev-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 15l-7-7-7 7"/></symbol>
-<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-<symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14 6l4 4"/></symbol>
-<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></symbol>
-<symbol id="i-lang" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/></symbol>
-<symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></symbol>
-<symbol id="i-unfold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></symbol>
-<symbol id="i-fold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l4 4 4-4M8 19l4-4 4 4"/></symbol>
-<symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
-<symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></symbol>
-<symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></symbol>
-<symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
-<symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10H9"/></symbol>
-<symbol id="i-redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h6"/></symbol>
-<symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
-</defs></svg>
+<!--__SDPM_ICONS__-->
 <div id="app">
   <header>
     <div role="tablist">
@@ -1254,35 +1098,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   };
 
   // Language and colour theme sit behind one button, so neither competes with the tabs.
-  //: How close the settings panel may come to the edge of the view, in px.
-  var PANEL_EDGE = 8;
-
-  function settingsOpen(on) {
-    var panel = $("#settings-panel");
-    panel.hidden = !on;
-    panel.style.transform = "";
-    $("#settings").setAttribute("aria-expanded", on ? "true" : "false");
-    if (on) {
-      // Hung from its button, the panel can reach outside a narrow view on either side.
-      var box = panel.getBoundingClientRect(), room = document.documentElement.clientWidth;
-      var shift = Math.max(0, PANEL_EDGE - box.left) - Math.max(0, box.right - (room - PANEL_EDGE));
-      if (shift) panel.style.transform = "translateX(" + Math.round(shift) + "px)";
-    }
-    bridge.reportSize();
-  }
-
-  $("#settings").onclick = function (event) {
-    event.stopPropagation();
-    settingsOpen($("#settings-panel").hidden);
-  };
-  $("#settings-panel").onclick = function (event) { event.stopPropagation(); };
-  // Anywhere else in the view, and Escape, closes it.
-  document.addEventListener("click", function () {
-    if (!$("#settings-panel").hidden) settingsOpen(false);
-  });
-  document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && !$("#settings-panel").hidden) settingsOpen(false);
-  });
+  bridge.menu($("#settings"), $("#settings-panel"));
 
   // --- how tall a document may be ----------------------------------------------------
   // Brief and Outline are as tall as this deck's slide and scroll inside that, so opening a
@@ -1938,30 +1754,17 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   // --- full screen -------------------------------------------------------------------
 
-  function fullscreenButton() {
+  // bridge.fullScreen owns the mode and follows the host when it ends full screen itself.
+  // What is here is this view's own: the words on the button and its icon. `data-full` is what
+  // sizes the slide against the frame's height, and leaving it set while inline is the loop
+  // the rule at the top of this file warns about, which showed on any deck that is not 16:9.
+  var wholeScreen = bridge.fullScreen($("#app"), $("#fullscreen"), function (full) {
     var b = $("#fullscreen");
-    var full = bridge.hostContext.displayMode === "fullscreen";
-    b.hidden = !bridge.canDisplay("fullscreen");
-    $("#app").dataset.full = full ? "true" : "false";
     b.title = t(full ? "exitFullScreen" : "fullScreen");
     b.setAttribute("aria-label", b.title);
     $("#fullscreen-icon").firstElementChild.setAttribute("href", full ? "#i-shrink" : "#i-expand");
-  }
-
-  // The host may also end full screen itself, with Esc or its own control, and says so in the
-  // host context rather than in an answer to anything this view asked. Without this the button
-  // kept offering to exit a mode the view had already left, and `data-full` kept sizing the
-  // slide against the frame's height while inline — which is the loop the rule at the top of
-  // this file warns about, and it showed on any deck that is not 16:9.
-  bridge.onHostContext(fullscreenButton);
-
-  function setDisplay(mode) {
-    return bridge.requestDisplayMode(mode).then(fullscreenButton, function () { fullscreenButton(); });
-  }
-
-  $("#fullscreen").onclick = function () {
-    setDisplay(bridge.hostContext.displayMode === "fullscreen" ? "inline" : "fullscreen");
-  };
+  });
+  function fullscreenButton() { wholeScreen.refresh(); }
 
   // --- folding the view away ---------------------------------------------------------
   // bridge.foldable owns the state and keeps it in step with the display mode. What is here

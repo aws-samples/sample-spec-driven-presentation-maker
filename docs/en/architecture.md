@@ -439,6 +439,17 @@ there and their answer belongs somewhere visible; an empty one is hidden, so a f
 nothing to report is still one row. The state lasts as long as the view is mounted. In `fullscreen`
 the host owns the frame's height, so the button is not offered and a folded view opens.
 
+Both views are drawn from one stylesheet. A view is one document and cannot load a file, so what the
+views share are files beside them in `sdpm/tools/apps/views/` that `view_html` puts in at a
+placeholder comment when it serves a view: `bridge.js` (the protocol, and the controls every view
+has: `bridge.foldable`, `bridge.fullScreen`, `bridge.menu` for the settings), `base.css` (the
+palette, the header row, the buttons, the settings panel, the scrolling document) and `icons.svg`.
+A view's own `<style>` holds only what the other view does not have, and
+`tests/test_mcp_apps_view_look_browser.py` reads the header and its controls off both rendered views
+and holds them equal. The full-screen button is the one thing in a view that asks the host for a
+display mode. The gallery's cards scroll inside a slide's height, as the Brief and Outline tabs do
+(`.doc`), so its frame does not follow the number of styles; **Show all** lifts the cap.
+
 The remote server runs stateless HTTP and keeps no initialize params, so it lists `app_action` and
 `show_deck` only to a client that declares MCP Apps in each request's `_meta`
 (`io.modelcontextprotocol/clientCapabilities`), which no host in use today sends.
