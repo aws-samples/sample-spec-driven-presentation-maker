@@ -149,8 +149,9 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
 #toc button.lv3{padding-left:10px;font-size:11px}
 /* Under 760px there is no room beside the text, so the list of headings goes above it.
    Stacked it is also the panel's width: the row above aligns its two columns to the top,
-   and that same rule read down a column sizes the text to its own content — which the
-   Assets table, six headings wide, made 564 px of in a 262 px panel. */
+   and that same rule read down a column sizes the text to its own content. That was
+   593 px of it in a 262 px panel, and with every other rule here in place it is still
+   564 px, which is the Assets table's six headings side by side. */
 @media (max-width:760px){
   #brief-wrap{flex-direction:column;align-items:stretch}
   #toc{width:auto;border-left:0;border-top:var(--border-width-regular,1px) solid var(--line);
@@ -938,9 +939,16 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   // item, a quote. The lines are joined before they are read, so a mark that the wrap split
   // in two (a bold phrase, a link) is still one mark.
   function run(node, line) { return more({ node: node, text: "" }, line); }
+  // Whether the wrap is a space is asked of the words on either side of it, past the marks
+  // around them: a line that ends in `code` or **bold** ends, as the reader sees it, in the
+  // word inside. Asked of the markdown as written it ended in a backtick, and "Use the
+  // `foo`" followed by "tool" read "Use the footool".
+  var MARKS_AT_END = /[*`~]+$/, MARKS_AT_START = /^[*`~]+/;
   function more(flow, line) {
     line = line.trim();
-    flow.text += (flow.text && LATIN_END.test(flow.text) && LATIN_START.test(line) ? " " : "") + line;
+    var words = flow.text && LATIN_END.test(flow.text.replace(MARKS_AT_END, ""))
+      && LATIN_START.test(line.replace(MARKS_AT_START, ""));
+    flow.text += (words ? " " : "") + line;
     flow.node.textContent = "";
     inline(flow.node, flow.text);
     return flow;

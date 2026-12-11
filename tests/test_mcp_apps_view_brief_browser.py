@@ -20,6 +20,7 @@ were wrong, and nothing but a browser shows them:
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -41,7 +42,7 @@ _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 PATH = ("attachments/imports/a34c54eb9dfdcd2b1eefc9ca16862e2192052483b5a62fb1e5155494da88d4b9"
         "/extracted/images/d7db7575_pens-0.jpg")
 #: A deck held in a folder, as a local one is: its name here is that folder's whole path.
-DECK_PATH = "/home/naohitoa/Documents/SDPM-Presentations/20261211-0126-far-1-interactive"
+DECK_PATH = "/home/user/Documents/SDPM-Presentations/20261211-0126-far-1-interactive-demo"
 
 BRIEF = f"""# Brief: FAR-1
 
@@ -97,8 +98,34 @@ def use_browser(monkeypatch):
         pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
 
 
-def _brief_deck() -> tuple[dict, dict]:
-    view, previews = _payloads(SIXTEEN_NINE_BOX, SLUGS, declare_size=True, brief=BRIEF)
+#: Lines wrapped where a mark ends or begins, in English and in Japanese. Two Latin words
+#: that meet across a wrap take a space, and two Japanese ones take none, whatever marks
+#: stand between them: the reader sees the words, not the marks.
+WRAPPED_AT_MARKS = """# Brief
+
+## Latin
+
+Use the `foo`
+tool and **bold**
+text here.
+
+Read it with
+`cat` first, then ~~drop~~
+it.
+
+- Call the `tool`
+  again later.
+
+## Japanese
+
+日本語の文が**強調**
+で終わる。設定は `fast`
+にする。
+"""
+
+
+def _brief_deck(brief: str = BRIEF) -> tuple[dict, dict]:
+    view, previews = _payloads(SIXTEEN_NINE_BOX, SLUGS, declare_size=True, brief=brief)
     view["deck_id"] = DECK_PATH
     return view, previews
 
@@ -177,6 +204,35 @@ class TestTheBriefAsItIsWritten:
             assert host.count("#brief ul > li") == 2, host.count("#brief ul > li")
             assert host.count("#brief ul > li p") == 1
             assert "リハーサルで" in (host.text("#brief ul > li p") or "")
+
+
+class TestWordsThatMeetAcrossAWrap:
+    """Whether a wrap between two lines is a space is decided by the words on either side of
+    it. Read off the markdown as written, a line ending in a mark ended in a backtick or an
+    asterisk, which is no Latin letter, and the space was lost: "Use the footool"."""
+
+    def _paragraphs(self, tmp_path: Path) -> list[str]:
+        view, previews = _brief_deck(WRAPPED_AT_MARKS)
+        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+            _opened(host, view)
+            return json.loads(host.eval(
+                "JSON.stringify(Array.prototype.map.call("
+                "document.getElementById('frame').contentDocument.querySelectorAll('#brief p, #brief li'),"
+                "function(n){return n.textContent}))"))
+
+    def test_a_line_that_ends_in_a_mark_keeps_its_space(self, tmp_path: Path) -> None:
+        assert self._paragraphs(tmp_path)[0] == "Use the foo tool and bold text here."
+
+    def test_a_line_that_starts_with_a_mark_keeps_its_space(self, tmp_path: Path) -> None:
+        assert self._paragraphs(tmp_path)[1] == "Read it with cat first, then drop it."
+
+    def test_a_list_item_wrapped_after_a_mark_keeps_its_space(self, tmp_path: Path) -> None:
+        assert self._paragraphs(tmp_path)[2] == "Call the tool again later."
+
+    def test_japanese_lines_join_with_nothing_between_them(self, tmp_path: Path) -> None:
+        # Not after a bold phrase, and not where the line before ends in Latin code either:
+        # a space there shows as a gap in the middle of a sentence.
+        assert self._paragraphs(tmp_path)[3] == "日本語の文が強調で終わる。設定は fastにする。"
 
 
 class TestNothingReachesOutsideTheView:
