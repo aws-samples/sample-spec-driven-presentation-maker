@@ -15,31 +15,31 @@ from sdpm.utils.io import write_json, read_json
 def analyze_template(template_path: Path):
     """Analyze template and return structured result.
 
-    Returns dict with layouts (name + notes), theme colors, fonts, color usage,
-    table styles, slide size.
+    Returns dict with layouts, theme colors, fonts, color usage and slide size.
+    Each layout the template's slides use is listed once with its name, its notes
+    (from the first slide that uses it) and its placeholders (idx, x, y, width,
+    height in px, plus fontSize in pt and description where the layout sets them).
     Color usage is loaded from cache if available; caller must populate cache via
     cache_color_usage() if missing.
     """
     prs = Presentation(str(template_path))
+    emu = emu_per_px(prs.slide_width)
 
-    # Build layout→notes mapping from slides
-    layout_notes = {}
+    layouts = {}
     for slide in prs.slides:
         name = slide.slide_layout.name or "(unnamed)"
-        if name not in layout_notes:
-            notes = ""
-            try:
-                notes = slide.notes_slide.notes_text_frame.text.strip()
-            except Exception:
-                pass
-            layout_notes[name] = notes
-
-    layouts = []
-    for name, notes in layout_notes.items():
+        if name in layouts:
+            continue
+        notes = ""
+        try:
+            notes = slide.notes_slide.notes_text_frame.text.strip()
+        except Exception:
+            pass
         entry = {"name": name}
         if notes:
             entry["notes"] = notes
-        layouts.append(entry)
+        entry["placeholders"] = _layout_placeholders(slide.slide_layout, emu)
+        layouts[name] = entry
 
     theme_colors = extract_theme_colors(template_path)
     fonts = extract_fonts(template_path)
@@ -50,42 +50,18 @@ def analyze_template(template_path: Path):
 
     return {
         "slide_size": slide_size,
-        "layouts": layouts,
+        "layouts": list(layouts.values()),
         "theme_colors": theme_colors,
         "color_usage": color_usage,
         "fonts": fonts,
     }
 
 
-def get_layout_placeholders(template_path: Path, layout_name: str):
-    """Get placeholder details and notes for a layout directly from pptx."""
-    prs = Presentation(str(template_path))
-    emu = emu_per_px(prs.slide_width)
-
-    # Find layout
-    layout_obj = None
-    for master in prs.slide_masters:
-        for sl in master.slide_layouts:
-            if sl.name == layout_name:
-                layout_obj = sl
-                break
-        if layout_obj:
-            break
-    if not layout_obj:
-        return None
-
-    # Get notes from first slide using this layout
-    notes = ""
-    for slide in prs.slides:
-        if slide.slide_layout.name == layout_name:
-            try:
-                notes = slide.notes_slide.notes_text_frame.text.strip()
-            except Exception:
-                pass
-            break
-
+def _layout_placeholders(layout, emu: float) -> list[dict]:
+    """Placeholder boxes of a slide layout (date, footer and slide number left out)."""
+    ns_a = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
     placeholders = []
-    for ph in layout_obj.placeholders:
+    for ph in layout.placeholders:
         if ph.placeholder_format.type in (13, 15, 16):
             continue
         info = {
@@ -96,7 +72,6 @@ def get_layout_placeholders(template_path: Path, layout_name: str):
             "height": int(ph.height / emu),
         }
         # Font size from first defRPr in placeholder XML
-        ns_a = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
         for defRPr in ph._element.iter(f'{ns_a}defRPr'):
             sz = defRPr.get('sz')
             if sz:
@@ -106,8 +81,7 @@ def get_layout_placeholders(template_path: Path, layout_name: str):
         if desc:
             info["description"] = desc
         placeholders.append(info)
-
-    return {"name": layout_name, "notes": notes, "placeholders": placeholders}
+    return placeholders
 
 
 def extract_fonts(template_path: Path) -> dict:

@@ -130,7 +130,7 @@ def test_analyze_template_cache_hit_with_slide_size() -> None:
 
     cached = json.dumps({
         "slide_size": {"width": 1280, "height": 720},
-        "layouts": [{"name": "Blank"}],
+        "layouts": [{"name": "Blank", "placeholders": []}],
         "theme_colors": {"accent1": "#FF0000"},
     })
     storage = AnalyzeTemplateStorage(cached)
@@ -166,4 +166,26 @@ def test_analyze_template_fallback_when_slide_size_missing() -> None:
     assert "slide_size" in result
     assert result["slide_size"]["width"] > 0
     assert result["slide_size"]["height"] > 0
+    assert result["templateName"] == "blank-dark"
+
+
+def test_analyze_template_fallback_when_placeholders_missing() -> None:
+    """A cached analysis from before layouts carried placeholders is re-analyzed from S3."""
+    import json
+    from pathlib import Path
+    from tools.template import analyze_template
+
+    cached = json.dumps({
+        "slide_size": {"width": 1920, "height": 1080, "ptPerPx": 0.5},
+        "layouts": [{"name": "Title Slide"}, {"name": "Title Only"}],
+        "theme_colors": {"accent1": "#FF0000"},
+    })
+    template_path = Path(__file__).parent.parent / "sdpm" / "templates" / "blank-dark.pptx"
+    storage = AnalyzeTemplateStorage(cached, template_path.read_bytes())
+    result = analyze_template("blank-dark", storage)
+
+    assert [layout["name"] for layout in result["layouts"]] == ["Title Slide", "Title Only"]
+    for layout in result["layouts"]:
+        assert layout["placeholders"], layout["name"]
+        assert all({"idx", "x", "y", "width", "height"} <= ph.keys() for ph in layout["placeholders"])
     assert result["templateName"] == "blank-dark"
