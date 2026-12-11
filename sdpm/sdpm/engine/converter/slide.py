@@ -16,6 +16,9 @@ from .text import _extract_styled_text
 from .elements import (extract_textbox_element, extract_picture_element, _dispatch_shape)
 from .elements.dispatch import collecting_group_children
 
+#: ``a:graphicData/@uri`` of a SmartArt frame.
+_DIAGRAM_URI = "http://schemas.openxmlformats.org/drawingml/2006/diagram"
+
 def detect_layout(slide):
     """Detect slide layout type."""
     # Check layout name first
@@ -172,8 +175,16 @@ def _kept_group_members(kept):
     return members
 
 
+def _why_left_out(shape):
+    """Finish the sentence "<name> ..." for a shape that produced no JSON node."""
+    data = shape._element.find(f'.//{{{_NS["a"]}}}graphicData')
+    if data is not None and data.get("uri") == _DIAGRAM_URI:
+        return "is a SmartArt, which the import does not carry over"
+    return "is a kind of shape the import does not carry over"
+
+
 def _extract_motion(slide, slide_dict, slide_slug, element_targets, placeholder_targets, sidecar_writer,
-                    group_xml_kept=True):
+                    group_xml_kept=True, absent=None, warnings=None):
     """Recover this slide's animations and transition into the slide JSON.
 
     Returns the per-slide detection flags the deck switches are derived from
@@ -181,14 +192,30 @@ def _extract_motion(slide, slide_dict, slide_slug, element_targets, placeholder_
     this extractor tolerates odd packages: an unmappable animation target or an
     uncopyable relationship has to stop the import rather than silently produce
     a deck whose motion is gone (REQ-5.7, REQ-6.4).
+
+    ``absent`` maps the source id of every shape this extractor produced no
+    node for to an :class:`~sdpm.engine.timing.reader.AbsentShape`. Motion
+    addressed to one of those is dropped and described in ``warnings`` instead
+    of stopping the import: the shape is not in the imported deck either way.
     """
     from sdpm.engine.timing.reader import (
         MotionReadError,
         apply_motion_to_slide_json,
+        drop_absent_targets,
         read_slide_motion,
     )
 
-    motion = read_slide_motion(slide._element, slide_slug=slide_slug, part=slide.part)
+    absent = absent or {}
+    motion = read_slide_motion(
+        slide._element, slide_slug=slide_slug, part=slide.part, absent=absent,
+    )
+    # The one exception to "stop rather than lose motion": a shape this
+    # extractor produced no node for. Its animation has nothing to animate in
+    # the imported deck, so it is taken out and reported, and the import goes
+    # on. A target missing for any other reason still stops it below.
+    motion, dropped = drop_absent_targets(motion, absent, slide_slug=slide_slug)
+    if warnings is not None:
+        warnings.extend(dropped)
     references: dict[str, dict] = {}
     for key, fragment in (("_rawTiming", motion.raw_timing), ("_rawTransition", motion.raw_transition)):
         if fragment is None:
@@ -231,7 +258,7 @@ def _extract_motion(slide, slide_dict, slide_slug, element_targets, placeholder_
     }
 
 
-def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=None, master_idx=0, output_dir=None, slide_idx=0, pptx_path=None, use_layout_names=False, builder_text_color=None, sidecar_writer=None, motion_out=None, group_xml_kept=True):
+def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=None, master_idx=0, output_dir=None, slide_idx=0, pptx_path=None, use_layout_names=False, builder_text_color=None, sidecar_writer=None, motion_out=None, group_xml_kept=True, warnings=None):
     """Extract slide content to dict.
 
     ``sidecar_writer`` is a :class:`sdpm.engine.timing.raw.RawSidecarWriter`
@@ -241,9 +268,15 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
     detection flags, which :func:`pptx_to_json` turns into the deck switches.
     ``group_xml_kept`` is False when the caller strips ``_groupXml`` from the result
     (the minimal output): an animated member of such a group is then named on its
-    own child node, which is the node that build reads.
+    own child node, which is the node that build reads. ``warnings`` is a list
+    that receives one line for every piece of motion left out because its shape
+    was (see :func:`_extract_motion`).
     """
+    from sdpm.engine.timing.reader import AbsentShape
+
     emu_per_px = get_emu_per_px()
+    #: source shape id -> why this slide has no JSON node for that shape.
+    absent = {}
     #: (source spid, element dict) for every extracted element, so a recovered
     #: logical animation ID lands on the JSON node that recreates that shape.
     #: A group adds its children to it (collecting_group_children).
@@ -634,13 +667,18 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
                     dx = abs(elem.get("x2", 0) - elem.get("x1", 0))
                     dy = abs(elem.get("y2", 0) - elem.get("y1", 0))
                     if dx <= 30 and dy <= 30:
+                        absent[shape.shape_id] = AbsentShape(
+                            shape.name, "is a connector too short to draw, which the import leaves out")
                         continue
                 if _has_used_placeholder and not _seen_placeholder:
                     elem["sendToBack"] = True
                 elements.append(elem)
                 element_targets.append((shape.shape_id, elem))
+            else:
+                absent[shape.shape_id] = AbsentShape(shape.name, _why_left_out(shape))
         except Exception as e:
             print(f"Warning: Failed to extract shape {shape.name}: {e}", file=sys.stderr)
+            absent[shape.shape_id] = AbsentShape(shape.name, f"could not be imported ({e})")
     
     # Extract mc:AlternateContent fallback images (3D models, etc.)
     _mc_ns = 'http://schemas.openxmlformats.org/markup-compatibility/2006'
@@ -678,6 +716,8 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
         placeholder_targets,
         sidecar_writer,
         group_xml_kept=group_xml_kept,
+        absent=absent,
+        warnings=warnings,
     )
     if motion_out is not None:
         motion_out.update(detected)

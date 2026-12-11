@@ -18,6 +18,15 @@ recognised vocabulary is deliberately narrow and written down in one place
 (:data:`SEMANTIC_VOCABULARY`), because a wide-but-lossy reader is exactly the
 silent data loss the SPEC forbids.
 
+One thing is dropped, and it is not a case of not understanding. A shape the
+converter does not carry over — a SmartArt, a shape it failed on — is not in
+the imported deck, so motion addressed to it has nothing to play on.
+:func:`drop_absent_targets` takes that motion out and returns a warning for
+each piece, naming the shape and why it is absent; the import reports them and
+goes on. The rule above is untouched for everything that *is* in the deck: a
+tree read as JSON loses only the effects on the absent shape, and a tree that
+could only be kept raw is dropped whole rather than cut.
+
 The reader only accepts a preset whose OOXML form the capability catalog
 *establishes* (``CapabilityEntry.writable``). A preset the catalog records as
 capture-required would read back as semantic JSON that the writer then refuses
@@ -1242,11 +1251,20 @@ class _TimingReader:
         index: CapabilityIndex,
         identities: Mapping[int, ShapeIdentity],
         slide_slug: str,
+        absent: Iterable[int] = (),
     ) -> None:
         self.index = index
         self.reverse = reverse_index(index)
         self.identities = identities
         self.slide_slug = slide_slug
+        #: Shapes that are in the source slide and will not be in the imported
+        #: one. Their effects are read like any other and removed afterwards
+        #: (:func:`drop_absent_targets`); their build-list entries are passed
+        #: over here, because those are where such a shape is least readable —
+        #: PowerPoint writes a ``p:bldGraphic`` for an animated SmartArt — and
+        #: an entry nobody will claim would otherwise send the whole slide raw
+        #: over a shape that is not coming along.
+        self.absent = frozenset(absent)
         self.targets: set[int] = set()
         self._effect_ids = EffectIdAllocator()
         #: ``p:cTn/@id`` -> interactive sequence label, from the sdpm extension.
@@ -2637,7 +2655,18 @@ class _TimingReader:
             "bldGraphic": ("spid", "grpId"),
             "bldDgm": ("spid", "grpId", "bld"),
         }
-        for build in _only_children(bld_lst, set(allowed), "p:bldLst"):
+        # An entry for a shape the import leaves out is set aside before the
+        # element and its attributes are checked: the point is that it is not
+        # read at all, whatever it is.
+        entries = [
+            build for build in bld_lst
+            if isinstance(build.tag, str)
+            and not ((build.get("spid") or "").isdigit() and int(build.get("spid")) in self.absent)
+        ]
+        extra = sorted({_local(build) for build in entries} - set(allowed))
+        if extra:
+            raise _Unsupported(f"p:bldLst carries unsupported children {extra}")
+        for build in entries:
             local = _local(build)
             tag = f"p:{local}"
             attrs = _require_attrs(build, allowed[local], tag)
@@ -2998,12 +3027,18 @@ def read_slide_motion(
     slide_slug: str = "",
     part: Any | None = None,
     index: CapabilityIndex | None = None,
+    absent: Iterable[int] = (),
 ) -> SlideMotion:
     """Import one slide's timing and transition.
 
     ``part`` is the python-pptx slide part, used only to resolve the package
     relationships a fragment or a semantic sound names. Parsing never touches
     the network, a process or a path outside the package.
+
+    ``absent`` is the source shape ids the import is leaving out of the slide.
+    Passing them changes one thing here — their build-list entries are not
+    read — and nothing is removed: the caller does that, with
+    :func:`drop_absent_targets`, once it has the result in hand.
     """
     index = index or load_capability_index()
     supported = supported_requires(index)
@@ -3034,7 +3069,9 @@ def read_slide_motion(
                 canonical_xml(timing_selection.container),
                 what=f"slide {slide_slug!r} p:timing",
             )
-            reader = _TimingReader(index=index, identities=identities, slide_slug=slide_slug)
+            reader = _TimingReader(
+                index=index, identities=identities, slide_slug=slide_slug, absent=absent,
+            )
             try:
                 animations = reader.read(timing_selection.node)
                 targets = set(reader.targets)
@@ -3096,6 +3133,234 @@ def read_slide_motion(
         element_ids=element_ids,
         morph_ids=morph_ids,
         reasons=tuple(reasons),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Motion on a shape the import leaves out
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class AbsentShape:
+    """A shape of the source slide that produced no slide JSON node.
+
+    The converter decides this, not the reader: a SmartArt it does not carry
+    over, a shape it failed on. ``why`` finishes the sentence that starts with
+    the shape's name, so a warning reads ``'Diagram 28' is a SmartArt, which
+    the import does not carry over``.
+    """
+
+    name: str
+    why: str
+
+    def sentence(self) -> str:
+        return f"{self.name!r} {self.why}"
+
+
+#: How much of the timeline a start type opens. A click opens a click group,
+#: after-previous opens a step inside one, with-previous opens nothing.
+_START_OPENS = {"withPrevious": 0, "afterPrevious": 1, "onPageClick": 2, "onShapeClick": 2}
+
+
+def _opens(start: Mapping[str, Any]) -> int:
+    return _START_OPENS.get(str(start.get("type")), 0)
+
+
+def _without_effects_on(
+    effects: Sequence[Mapping[str, Any]], gone: Iterable[str]
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Return ``effects`` without those that animate a shape in ``gone``.
+
+    Taking an effect out of the list is not enough, because an effect's start
+    is relative to the one before it. If the click that revealed a SmartArt
+    also carried two captions *with* it, the captions lose their click along
+    with the SmartArt and play as part of whatever came before. So the next
+    effect that stays takes over the start of what was removed, when that
+    start opened more of the timeline than its own: a click outranks
+    after-previous, which outranks with-previous. Its own delay is kept. It was
+    measured from the same moment the removed effect's was.
+
+    The second value counts what was removed, per shape.
+    """
+    gone = set(gone)
+    kept: list[dict[str, Any]] = []
+    removed: dict[str, int] = {}
+    carried: Mapping[str, Any] | None = None
+    for effect in effects:
+        start = effect.get("start") or {}
+        target = (effect.get("target") or {}).get("element")
+        if target in gone:
+            removed[target] = removed.get(target, 0) + 1
+            if carried is None or _opens(start) > _opens(carried):
+                carried = start
+            continue
+        effect = dict(effect)
+        if carried is not None and _opens(carried) > _opens(start):
+            inherited = {**start, "type": carried["type"]}
+            if "target" in carried:
+                # An interactive sequence's click names the shape that starts it.
+                inherited["target"] = carried["target"]
+            effect["start"] = inherited
+        carried = None
+        kept.append(effect)
+    return kept, removed
+
+
+def _referenced_elements(animations: Mapping[str, Any] | None) -> set[str]:
+    """Every element ID an ``animations`` object names: targets and triggers."""
+    found: set[str] = set()
+
+    def effect_refs(effect: Mapping[str, Any]) -> None:
+        for holder, key in ((effect.get("target"), "element"), (effect.get("start"), "target")):
+            value = holder.get(key) if isinstance(holder, Mapping) else None
+            if isinstance(value, str):
+                found.add(value)
+
+    if not animations:
+        return found
+    for effect in animations.get("mainSequence") or ():
+        effect_refs(effect)
+    for sequence in animations.get("interactiveSequences") or ():
+        trigger = (sequence.get("trigger") or {}).get("target")
+        if isinstance(trigger, str):
+            found.add(trigger)
+        for effect in sequence.get("effects") or ():
+            effect_refs(effect)
+    return found
+
+
+def _count(number: int, noun: str) -> str:
+    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
+
+
+def drop_absent_targets(
+    motion: SlideMotion,
+    absent: Mapping[int, AbsentShape],
+    *,
+    slide_slug: str = "",
+) -> tuple[SlideMotion, tuple[str, ...]]:
+    """Take out of ``motion`` what addresses a shape the import leaves out.
+
+    An animation target has to become an ``id`` on a slide JSON node, and a
+    shape the converter does not carry over has none. Stopping the import
+    there made a whole deck unimportable for one animated SmartArt, while the
+    SmartArt was lost either way. So what is addressed to such a shape is
+    dropped, and said: the second value is one warning per thing removed, each
+    naming the shape and why it is not there. Nothing is dropped in silence,
+    and a target that is missing for any other reason is left in place for
+    :func:`apply_motion_to_slide_json` to refuse as before.
+
+    How much goes depends on how the timing was read:
+
+    - Read as editable JSON, only the effects on that shape go, and an
+      interactive sequence goes whole when the shape was what started it. The
+      effects that stay keep their place in the timeline
+      (:func:`_without_effects_on`).
+    - Kept raw, the slide's timing goes whole. Raw XML is replayed as it is
+      or not at all; cutting one shape's effects out of a tree this reader
+      could not read is the trimming it refuses everywhere else.
+    - A ``morphId`` on the shape goes with it.
+    """
+    gone = {spid: logical for spid, logical in motion.element_ids.items() if spid in absent}
+    gone_morph = {spid: morph_id for spid, morph_id in motion.morph_ids.items() if spid in absent}
+    if not gone and not gone_morph:
+        return motion, ()
+
+    where = f"{slide_slug}: " if slide_slug else ""
+    shape_of = {logical: absent[spid] for spid, logical in gone.items()}
+    notes: list[str] = []
+
+    animations = motion.animations
+    if animations is not None and shape_of:
+        main, removed = _without_effects_on(animations.get("mainSequence") or (), shape_of)
+        interactive: list[dict[str, Any]] = []
+        started_by: dict[str, int] = {}
+        for sequence in animations.get("interactiveSequences") or ():
+            trigger = (sequence.get("trigger") or {}).get("target")
+            effects = list(sequence.get("effects") or ())
+            if trigger in shape_of:
+                started_by[trigger] = started_by.get(trigger, 0) + len(effects)
+                continue
+            effects, removed_here = _without_effects_on(effects, shape_of)
+            for logical, number in removed_here.items():
+                removed[logical] = removed.get(logical, 0) + number
+            if effects:
+                interactive.append({**sequence, "effects": effects})
+        for logical, number in removed.items():
+            shape = shape_of[logical]
+            notes.append(
+                f"{where}the animation on {shape.name!r} was not imported "
+                f"({_count(number, 'effect')}): {shape.sentence()}."
+            )
+        for logical, number in started_by.items():
+            shape = shape_of[logical]
+            notes.append(
+                f"{where}the animations that start when {shape.name!r} is clicked were not "
+                f"imported ({_count(number, 'effect')}): {shape.sentence()}."
+            )
+        animations = (
+            {**animations, "mainSequence": main, "interactiveSequences": interactive}
+            if main or interactive
+            else None
+        )
+
+    def addressed(fragment: RawFragment | None) -> list[AbsentShape]:
+        if fragment is None:
+            return []
+        return [
+            absent[int(spid)] for spid in sorted(fragment.shape_mappings, key=int)
+            if int(spid) in absent
+        ]
+
+    raw_timing, raw_transition = motion.raw_timing, motion.raw_transition
+    for fragment, what in ((raw_timing, "animations"), (raw_transition, "transition")):
+        shapes = addressed(fragment)
+        if not shapes:
+            continue
+        reason = "; ".join(fragment.reasons) or "unknown content"
+        names = " and ".join(repr(shape.name) for shape in shapes)
+        because = "; ".join(shape.sentence() for shape in shapes)
+        kept_whole = (
+            f"could only be kept whole, not read as editable JSON ({reason}), and what is kept "
+            "whole cannot have one shape taken out of it"
+        )
+        if what == "animations":
+            notes.append(
+                f"{where}none of this slide's animations were imported. They animate {names}: "
+                f"{because}. The timing {kept_whole}."
+            )
+            raw_timing = None
+        else:
+            notes.append(
+                f"{where}this slide's transition was not imported. It refers to {names}: "
+                f"{because}. The transition {kept_whole}."
+            )
+            raw_transition = None
+
+    for spid, morph_id in gone_morph.items():
+        notes.append(
+            f"{where}the Morph name {morph_id!r} on {absent[spid].name!r} was not imported: "
+            f"{absent[spid].sentence()}."
+        )
+
+    still_named = _referenced_elements(animations)
+    for fragment in (raw_timing, raw_transition):
+        if fragment is not None:
+            still_named.update(fragment.shape_mappings.values())
+    return (
+        replace(
+            motion,
+            animations=animations,
+            raw_timing=raw_timing,
+            raw_transition=raw_transition,
+            element_ids={
+                spid: logical for spid, logical in motion.element_ids.items()
+                if spid not in absent and logical in still_named
+            },
+            morph_ids={
+                spid: morph_id for spid, morph_id in motion.morph_ids.items() if spid not in absent
+            },
+        ),
+        tuple(notes),
     )
 
 

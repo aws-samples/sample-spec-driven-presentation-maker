@@ -88,6 +88,8 @@ The returned JSON includes `importKey`, `bundlePath`, `deckJson`, and
 `files[]`. Keep `importKey` — Step 3 and Step 4 need it to locate the
 imported per-slide files within the bundle.
 
+If it carries `warnings`, the import left that out: tell the user each line.
+
 ---
 
 ## Step 3 — Prepare brief and outline

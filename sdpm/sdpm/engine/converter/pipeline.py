@@ -105,7 +105,11 @@ def pptx_to_json(
             changes for one.
 
     Returns:
-        Dict with {slides, fonts, defaultTextColor} for in-memory consumers.
+        Dict with {slides, fonts, defaultTextColor} for in-memory consumers, and
+        ``warnings`` when the import left something out: one line for each
+        piece of motion that addressed a shape the import does not carry over
+        (a SmartArt, for one). The key is absent when there is nothing to say,
+        so an ordinary import returns what it always did.
 
     On-disk output:
         deck.json  (fonts + defaultTextColor + animation/transition switches)
@@ -163,6 +167,7 @@ def pptx_to_json(
     # whole dependency closure lands in one retainable subtree.
     sidecar_writer = RawSidecarWriter(output_dir, provenance=_source_provenance(actual_path))
     detected = {"animations": False, "transitions": False}
+    warnings: list[str] = []
 
     # Scope the px scale to this deck's actual slide width (restored on exit)
     with conversion_scale(int(prs.slide_width)):
@@ -179,7 +184,7 @@ def pptx_to_json(
                 slide, theme_colors, color_mapping, theme_styles, master_idx, output_dir, slide_idx,
                 pptx_path=actual_path, use_layout_names=use_layout_names, builder_text_color=builder_text_color,
                 sidecar_writer=sidecar_writer, motion_out=motion_out,
-                group_xml_kept=not minimal,
+                group_xml_kept=not minimal, warnings=warnings,
             )
             for feature in detected:
                 detected[feature] = detected[feature] or bool(motion_out.get(feature))
@@ -236,7 +241,11 @@ def pptx_to_json(
     if images_dir.exists():
         count = len(list(images_dir.iterdir()))
         print(f"  images/ ({count} files)")
+    for warning in warnings:
+        print(f"  warning: {warning}")
 
+    if warnings:
+        result["warnings"] = warnings
     return result
 
 

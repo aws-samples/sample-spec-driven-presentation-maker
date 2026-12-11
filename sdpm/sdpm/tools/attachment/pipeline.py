@@ -195,6 +195,7 @@ def import_attachment_core(
             "deckJson": existing.deck_json,
             "templatePath": existing.template_path,
             "bundlePath": f"attachments/imports/{import_key}",
+            **({"warnings": existing.warnings} if existing.warnings else {}),
         }
 
     identity = source_identity or {
@@ -319,6 +320,7 @@ def import_attachment_core(
         image_mapping = _build_image_mapping(staging)
         deck_json_path = _find_deck_json(staging)
         template_path = _find_template(staging)
+        warnings = _read_import_warnings(staging)
         manifest = BundleManifest(
             import_key=import_key,
             source_hash=source_hash,
@@ -328,6 +330,7 @@ def import_attachment_core(
             image_mapping=image_mapping,
             deck_json=deck_json_path,
             template_path=template_path,
+            warnings=warnings,
         )
         committer.commit(request_id, manifest)
         return {
@@ -339,6 +342,7 @@ def import_attachment_core(
             "deckJson": deck_json_path,
             "templatePath": template_path,
             "bundlePath": f"attachments/imports/{import_key}",
+            **({"warnings": warnings} if warnings else {}),
         }
     except _DeadlineExceeded as error:
         committer.cleanup_staging(request_id)
@@ -645,7 +649,7 @@ def _import_pptx(
     if "extract_text" not in completed_stages:
         check_deadline()
         try:
-            _convert(source_path, output_dir=converted)
+            conversion = _convert(source_path, output_dir=converted)
         except TimingLimitExceeded as error:
             # REQ-5.3a: the timing/transition depth and element boundaries are
             # measured on the uncompressed XML and surface with the same
@@ -660,6 +664,10 @@ def _import_pptx(
         deck_dir.mkdir(exist_ok=True)
         shutil.copy2(source_deck_json, deck_dir / "deck.json")
         shutil.copytree(source_slides, deck_dir / "slides", dirs_exist_ok=True)
+        # Written into the bundle rather than held in memory: this stage can be
+        # resumed from its cached output, and a resumed import has no return
+        # value to read the warnings from.
+        _write_import_warnings(staging, (conversion or {}).get("warnings") or [])
         # The slide JSON references animation sidecars and semantic sound
         # assets by deck-relative path, so the whole dependency closure moves
         # into the bundle with the deck — before the conversion scratch
@@ -735,6 +743,36 @@ def _import_document(
     if "convert_deck" not in completed_stages:
         check_deadline()
         complete_stage("convert_deck")  # N/A for documents
+
+
+#: What the import left out, when it left anything out. A bundle file like any
+#: other, so it is listed in ``files`` and survives a resumed or reused import.
+IMPORT_WARNINGS_FILE = "import-warnings.json"
+
+
+def _write_import_warnings(staging: Path, warnings: list[str]) -> None:
+    """Record the converter's warnings in the bundle. No file when there are none."""
+    path = staging / IMPORT_WARNINGS_FILE
+    if not warnings:
+        path.unlink(missing_ok=True)
+        return
+    path.write_text(
+        json.dumps({"warnings": [str(warning) for warning in warnings]},
+                   ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _read_import_warnings(staging: Path) -> list[str]:
+    """Return the warnings a bundle recorded, in the order they were raised."""
+    path = staging / IMPORT_WARNINGS_FILE
+    if not path.is_file():
+        return []
+    try:
+        recorded = json.loads(path.read_text(encoding="utf-8")).get("warnings")
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [str(warning) for warning in recorded] if isinstance(recorded, list) else []
 
 
 def _build_image_mapping(staging: Path) -> dict[str, str]:

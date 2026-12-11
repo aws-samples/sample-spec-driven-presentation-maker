@@ -43,8 +43,14 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   bookmark as a start trigger, media commands other than play and SmartArt builds are
   refused at generation by their catalog key rather than approximated. All of those but a
   SmartArt build are preserved when they arrive in an imported file. sdpm cannot place a
-  SmartArt on a slide, so there is nothing for its build to apply to, and a deck that
-  animates one stops at import, naming the shape, rather than importing without it.
+  SmartArt on a slide, so there is nothing for an animation on one to play on: the import
+  leaves that animation out, goes on, and returns a `warnings` line naming the slide and the
+  shape (the same for any shape the import does not carry over, and for a Morph name on
+  one). Timing read as JSON loses only the effects on that shape, and an effect that played
+  with one of them keeps its click; timing that could only be kept raw is left out whole for
+  that slide. `warnings` is in the `import_attachment` result and in the bundle, so a reused
+  bundle repeats it, and it is absent when nothing was left out. The hand-edit comparison
+  (`diff_pptx`) lists the same lines under "Not compared".
   `read_guides(["effect:flyIn"])` answers what a gallery
   animation actually does — measured from
   PowerPoint rather than guessed: a bare `effect:` returns the routing table (which effects

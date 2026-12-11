@@ -31,6 +31,11 @@ uv run python3 scripts/pptx_builder.py diff_pptx {deck_dir} {edited_pptx}
 The baseline may be a deck directory, slides JSON, or PPTX; the operation builds or
 converts to round-trip JSON internally.
 
+A section headed `=== Not compared: left out when the PPTX was read ===` lists what the
+converter could not carry over from either file, such as an animation on a SmartArt. Those
+edits are not in the diff above, because they never reached the JSON it compares, and they
+cannot be applied to the deck. Tell the user each line.
+
 > Without shell access (Claude Desktop, the cloud Web UI), treat the edited PPTX as
 > an import instead: `import_attachment` commits it and you work from the resulting
 > deck rather than diffing against the old one.

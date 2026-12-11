@@ -2361,6 +2361,14 @@ def code_block(
 # ---------------------------------------------------------------------------
 
 
+def _with_import_warnings(data: dict, stdout: str | None) -> dict:
+    """Attach the converter's left-out lines to a loaded deck, when it printed any."""
+    warnings = _converter_warnings(stdout)
+    if warnings:
+        data["_importWarnings"] = warnings
+    return data
+
+
 def _load_deck_as_roundtrip(deck_dir: Path) -> dict:
     """Load deck-structure output (deck.json + slides/*.json) as a single roundtrip dict.
 
@@ -2397,12 +2405,31 @@ def _load_deck_as_roundtrip(deck_dir: Path) -> dict:
     return data
 
 
+#: How the converter prints, in its status output, a line of something it left
+#: out. The diff runs the converter as a subprocess, so this prefix is the only
+#: way that line gets back here.
+_CONVERTER_WARNING = "  warning: "
+
+
+def _converter_warnings(stdout: str | None) -> list[str]:
+    """Return what a converter run said it left out."""
+    return [
+        line[len(_CONVERTER_WARNING):]
+        for line in (stdout or "").splitlines()
+        if line.startswith(_CONVERTER_WARNING)
+    ]
+
+
 def load_slides_json_or_pptx(path) -> dict:
     """Load roundtrip slides JSON from a deck directory, .json, or .pptx.
 
     Facade orchestration: may build a PPTX (via :func:`generate` or the
     builder) and roundtrip it through ``pptx_to_json.py`` so both sides of
     a diff compare in the same shape.
+
+    When the converter left something out of a PPTX — motion on a shape it
+    does not carry over — its lines come back under ``_importWarnings``, so a
+    comparison can say what it could not see instead of showing nothing.
     """
     import json
     import subprocess
@@ -2435,23 +2462,23 @@ def load_slides_json_or_pptx(path) -> dict:
             tmp_pptx = Path(tmpdir) / "baseline.pptx"
             generate(path_obj, output_path=tmp_pptx)
             rt_dir = Path(tmpdir) / "rt"
-            subprocess.run(  # nosec B603 # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+            converted = subprocess.run(  # nosec B603 # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
                 [*converter_command, str(tmp_pptx), "-o", str(rt_dir)],
                 capture_output=True,
                 text=True,
                 check=True,
             )
-            return _load_deck_as_roundtrip(rt_dir)
+            return _with_import_warnings(_load_deck_as_roundtrip(rt_dir), converted.stdout)
     if str(path).endswith(".pptx"):
         with tempfile.TemporaryDirectory() as tmpdir:
-            subprocess.run(  # nosec B603 # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+            converted = subprocess.run(  # nosec B603 # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
                 [*converter_command, path, "-o", tmpdir],
                 capture_output=True,
                 text=True,
                 check=True,
             )
             # New deck-structure output: deck.json + slides/slide-NN.json
-            return _load_deck_as_roundtrip(Path(tmpdir))
+            return _with_import_warnings(_load_deck_as_roundtrip(Path(tmpdir)), converted.stdout)
     from sdpm.engine.schema import is_comment_element
 
     with open(path) as f:
@@ -2526,4 +2553,20 @@ def diff_report(baseline, edited) -> dict:
 
     base = load_slides_json_or_pptx(str(baseline))
     edit = load_slides_json_or_pptx(str(edited))
-    return diff_slides(base, edit)
+    result = diff_slides(base, edit)
+    # What the converter left out of either side is not a difference the
+    # comparison can find — it is not in the JSON on that side at all — so it
+    # is said here, or a hand-added animation on a SmartArt would simply not
+    # appear and the report would read as if nothing had been added.
+    left_out = [
+        f"{side}: {warning}"
+        for side, loaded in (("baseline", base), ("edited", edit))
+        for warning in loaded.get("_importWarnings") or ()
+    ]
+    if left_out:
+        result["warnings"] = left_out
+        result["report"] = "\n".join(
+            [result.get("report") or "", "", "=== Not compared: left out when the PPTX was read ===",
+             *(f"  {line}" for line in left_out)]
+        ).lstrip("\n")
+    return result

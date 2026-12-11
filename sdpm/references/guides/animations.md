@@ -377,9 +377,9 @@ outside the preset table above (`animation.gallery.`), every
 `animation.effectOptions.direction.` scripting name, a `media` command other than
 `mediaPlay`, and a custom motion path. Every SmartArt build (`animation.smartArt.build.`) is
 refused as well, and is the one thing here an import does not preserve: sdpm cannot place a
-SmartArt on a slide, so a deck that animates one stops at import, naming the shape. The
-refusal is deliberate and unconditional, because a silent default substitution would lose the
-user's setting, and it names the key, the recorded gap and the slide:
+SmartArt on a slide, so an import leaves out the animation on one and returns a warning
+naming it. The refusal is deliberate and unconditional, because a silent default substitution
+would lose the user's setting, and it names the key, the recorded gap and the slide:
 
 ```
 slide 'intro': mainSequence[0].timing.smoothStart cannot be generated: catalog entry
