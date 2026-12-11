@@ -716,3 +716,106 @@ class TestEverythingElseStillStops:
             _motion(morph_ids={2: "x"}), {2: odd}, slide_slug="slide-001",
         )
         assert "\n" not in notes[0], "a line break in a shape name must not split the warning"
+
+
+MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+AM3D = "http://schemas.microsoft.com/office/drawing/2017/model3d"
+
+
+def _hero_gets_a_fallback_picture(slide):
+    """Put the ``hero`` picture where a 3D model keeps one: in ``mc:Fallback``.
+
+    A file holds a shape an older reader cannot draw as ``mc:AlternateContent``:
+    the shape itself in ``mc:Choice`` and a picture of it in ``mc:Fallback``,
+    both under the one shape id that the timing names.
+    """
+    tree = slide.find(f"{{{P}}}cSld/{{{P}}}spTree")
+    picture = tree.find(f"{{{P}}}pic")
+    spid = picture.find(f"{{{P}}}nvPicPr/{{{P}}}cNvPr").get("id")
+    assert any(node.get("spid") == spid for node in slide.iter(f"{{{P}}}spTgt")), (
+        "the fixture must animate the picture"
+    )
+    wrapper = etree.Element(f"{{{MC}}}AlternateContent", nsmap={"mc": MC})
+    choice = etree.SubElement(wrapper, f"{{{MC}}}Choice", nsmap={"am3d": AM3D}, Requires="am3d")
+    choice.append(etree.fromstring(
+        f'<p:graphicFrame xmlns:p="{P}" xmlns:a="{A}">'
+        f'<p:nvGraphicFramePr><p:cNvPr id="{spid}" name="3D Model 1"/>'
+        "<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>"
+        '<p:xfrm><a:off x="914400" y="914400"/><a:ext cx="1828800" cy="1097280"/></p:xfrm>'
+        f'<a:graphic><a:graphicData uri="{AM3D}"/></a:graphic></p:graphicFrame>'
+    ))
+    tree.replace(picture, wrapper)
+    etree.SubElement(wrapper, f"{{{MC}}}Fallback").append(picture)
+    return spid
+
+
+def _pictured(tmp_path, animations):
+    """A slide whose ``hero`` is a picture and whose ``aside`` is a rectangle."""
+    from PIL import Image
+
+    Image.new("RGB", (8, 8), "white").save(tmp_path / "pic.png")
+    slide = _slide(animations=animations)
+    slide["elements"][0] = {"id": "hero", "type": "image", "src": "pic.png",
+                            "x": 10, "y": 10, "width": 200, "height": 120}
+    return _package(tmp_path, slide, name="model.pptx")
+
+
+class TestAPictureThatStandsInForAShape:
+    """A 3D model comes over as the picture the file keeps for readers without one.
+
+    That picture was added to the slide and not to the shapes an animation may
+    name. Its id was then neither a node nor a shape left out, so one animated
+    3D model stopped the import of the whole deck, where ``main`` imports the
+    deck and loses the animation without a word.
+    """
+
+    def test_its_animation_comes_over_on_the_picture(self, tmp_path):
+        package = _pictured(tmp_path, _main(_click("hero", "show-model"), _click("aside", "show-aside")))
+        _mutate(package, _hero_gets_a_fallback_picture)
+        out = tmp_path / "out"
+        result = pptx_to_json(package, out)
+        slide = json.loads((out / "slides" / "slide-001.json").read_text(encoding="utf-8"))
+        pictures = [element for element in slide["elements"] if element["type"] == "image"]
+        assert len(pictures) == 1, "the model's picture is what is carried over"
+        effects = slide["animations"]["mainSequence"]
+        named = [effect["target"]["element"] for effect in effects]
+        assert pictures[0]["id"] in named, "the animation on the model is on its picture"
+        assert len(set(named)) == 2, "and the rectangle keeps its own"
+        assert [effect["preset"] for effect in effects] == [
+            {"category": "entrance", "effect": "fade"}] * 2
+        assert "_rawTiming" not in slide, "the timing was read, not kept whole"
+        assert "warnings" not in result, "nothing was left out, so nothing is reported"
+
+    def test_what_was_imported_builds_with_the_animation_on_the_picture(self, tmp_path):
+        package = _pictured(tmp_path, _main(_click("hero", "show-model")))
+        _mutate(package, _hero_gets_a_fallback_picture)
+        out = tmp_path / "out"
+        pptx_to_json(package, out)
+        slide = json.loads((out / "slides" / "slide-001.json").read_text(encoding="utf-8"))
+        deck = _deck(tmp_path, slide, name="again", switches=True)
+        # The picture was written beside the imported slides; the deck built from them
+        # reads it from the same place.
+        (deck / "images").mkdir()
+        for image in (out / "images").iterdir():
+            (deck / "images" / image.name).write_bytes(image.read_bytes())
+        rebuilt = tmp_path / "again.pptx"
+        assert generate(deck, output_path=rebuilt)["slide_count"] == 1
+        with zipfile.ZipFile(rebuilt) as archive:
+            root = etree.fromstring(archive.read("ppt/slides/slide1.xml"))
+        picture = root.find(f"{{{P}}}cSld/{{{P}}}spTree/{{{P}}}pic")
+        spid = picture.find(f"{{{P}}}nvPicPr/{{{P}}}cNvPr").get("id")
+        assert {node.get("spid") for node in root.iter(f"{{{P}}}spTgt")} == {spid}
+
+    def test_a_shape_with_no_picture_beside_it_is_still_left_out(self, tmp_path):
+        """With nothing in ``mc:Fallback`` there is nothing to carry over, and the id
+        names no node: that still stops the import, as any unknown target does."""
+        package = _pictured(tmp_path, _main(_click("hero", "show-model")))
+
+        def emptied(slide):
+            _hero_gets_a_fallback_picture(slide)
+            fallback = next(slide.iter(f"{{{MC}}}Fallback"))
+            fallback.remove(fallback[0])
+
+        _mutate(package, emptied)
+        with pytest.raises(MotionReadError):
+            pptx_to_json(package, tmp_path / "out")

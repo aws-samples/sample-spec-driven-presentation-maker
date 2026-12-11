@@ -696,6 +696,12 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
             if elem:
                 img_counter += 1
                 elements.append(elem)
+                # The picture stands in for what the file holds beside it (a 3D model,
+                # anything this reader has no element for) and carries that shape's
+                # id, so an animation on the shape is an animation on this picture.
+                # Unrecorded, the id named no node and was not a shape left out
+                # either, which stopped the import of the whole deck.
+                element_targets.append((pic_shape.shape_id, elem))
         except Exception:
             pass
 

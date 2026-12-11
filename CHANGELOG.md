@@ -75,7 +75,9 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   with one of them keeps its click; timing that could only be kept raw is left out whole for
   that slide. `warnings` is in the `import_attachment` result and in the bundle, so a reused
   bundle repeats it, and it is absent when nothing was left out. The hand-edit comparison
-  (`diff_pptx`) lists the same lines under "Not compared".
+  (`diff_pptx`) lists the same lines under "Not compared". A shape the file keeps a picture
+  for beside it (a 3D model, in `mc:Fallback`) comes over as that picture, and an animation
+  on the shape comes over on the picture.
   `read_guides(["effect:flyIn"])` answers what a gallery
   animation actually does — measured from
   PowerPoint rather than guessed: a bare `effect:` returns the routing table (which effects
