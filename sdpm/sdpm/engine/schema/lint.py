@@ -4,10 +4,11 @@
 
 from __future__ import annotations
 
+import json
 import re
 
 from sdpm.engine.builder.formatting import TEXT_WARPS
-from sdpm.engine.schema.chart import chart_edit_ignored
+from sdpm.engine.schema.chart import chart_edit_ignored, is_xy_point
 from sdpm.engine.schema.comments import is_comment_element
 from sdpm.utils.text import unescaped_brace_in_styled_text
 
@@ -363,10 +364,18 @@ def _lint_chart(si: int, ei: int, elem: dict) -> list[dict]:
                     si, ei, "chart-series-not-object",
                     f"series[{i}] must be an object with 'points', got {type(s).__name__}."))
                 continue
-            if not s.get("points"):
+            points = s.get("points")
+            if not points or not isinstance(points, list):
                 results.append(_diag(
                     si, ei, "chart-missing-points",
                     f"scatter series[{i}] has no 'points' (expected a list of [x, y] pairs)."))
+            else:
+                for j, pt in enumerate(points):
+                    if not is_xy_point(pt):
+                        results.append(_diag(
+                            si, ei, "chart-invalid-point",
+                            f"scatter series[{i}] points[{j}] is {json.dumps(pt, default=str)}, "
+                            "not [x, y] with two numbers; the build skips it."))
             results.extend(_lint_point_keys(si, ei, i, s, None))
     else:
         cats = elem.get("categories", [])

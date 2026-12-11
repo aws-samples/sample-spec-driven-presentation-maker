@@ -276,6 +276,20 @@ class TestLintChart:
         diags = lint(slides)
         assert any(d["rule"] == "chart-missing-points" for d in diags)
 
+    def test_scatter_invalid_points(self):
+        slides = self._base(
+            chartType="scatter",
+            series=[{"name": "S1", "points": [
+                [1, 2], [None, 3], [4], [5, "6"], [7, 8, 9], [True, 1], "10,11", [12.5, -3],
+            ]}],
+        )
+        del slides[0]["elements"][0]["categories"]
+        diags = lint(slides)
+        assert all(d["rule"] == "chart-invalid-point" for d in diags)
+        assert [d["message"].split(" is ")[0] for d in diags] == [
+            f"scatter series[0] points[{j}]" for j in range(1, 7)
+        ]
+
     def test_missing_series(self):
         diags = lint(self._base(series=[]))
         assert any(d["rule"] == "chart-missing-series" for d in diags)

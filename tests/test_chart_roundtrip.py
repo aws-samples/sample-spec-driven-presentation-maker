@@ -176,6 +176,18 @@ class TestChartTypes:
         [again] = _charts(pptx_to_json(tmp_path / "b" / "out.pptx", tmp_path / "c")["slides"][-1])
         assert again["series"][0]["points"] == [[1, 10], [3, 30], [4, 40], [5, 50]]
 
+    def test_scatter_build_skips_invalid_points(self, tmp_path):
+        deck = _make_deck(tmp_path, [_chart(
+            chartType="scatter",
+            series=[{"name": "s", "points": [[1, 10], [None, 20], [3], [4, "40"], [5, 50]]}],
+        )])
+        result = generate(deck, output_path=tmp_path / "out.pptx")
+        assert "output_path" in result
+        rules = [d["rule"] for d in result.get("errors", {}).get("lintDiagnostics", [])]
+        assert rules == ["chart-invalid-point"] * 3
+        [ch] = _charts(pptx_to_json(tmp_path / "out.pptx", tmp_path / "x")["slides"][-1])
+        assert ch["series"][0]["points"] == [[1, 10], [5, 50]]
+
     def test_pie(self, tmp_path):
         ch = _one_chart(tmp_path, chartType="pie", categories=["A", "B", "C"],
                         series=[{"name": "share", "values": [20, 30, 50]}])

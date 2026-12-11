@@ -4,7 +4,7 @@
 from pptx.dml.color import RGBColor
 from pptx.util import Pt
 
-from sdpm.engine.schema.chart import restores_chart_xml
+from sdpm.engine.schema.chart import is_xy_point, restores_chart_xml
 from sdpm.utils import xml_safe
 
 # OOXML child elements that follow c:spPr / c:majorGridlines in each parent type.
@@ -156,12 +156,14 @@ class ChartMixin:
     
         # Build chart data
         if chart_type == "scatter":
-            # A scatter series is [x, y] points; it has no categories
+            # A scatter series is [x, y] points; it has no categories.
+            # A point that is not two numbers is skipped (lint reports it).
             chart_data = XyChartData()
             for s in series_defs:
                 xy_series = chart_data.add_series(s.get("name", ""))
-                for pt in s.get("points", []):
-                    if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+                points = s.get("points")
+                for pt in points if isinstance(points, list) else []:
+                    if is_xy_point(pt):
                         xy_series.add_data_point(pt[0], pt[1])
         else:
             chart_data = CategoryChartData()
