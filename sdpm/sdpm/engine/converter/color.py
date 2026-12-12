@@ -86,6 +86,15 @@ def extract_text_color(run, theme_colors=None, color_mapping=None, is_placeholde
         pass
     return None
 
+def builder_background(theme_colors0, color_mapping0) -> str | None:
+    """The background colour the builder gives a slide without its own: the first
+    master's theme ``bg1`` (through its ``clrMap``; ``lt1`` without one), or ``None``
+    when the theme has no colours to read."""
+    if not theme_colors0:
+        return None
+    return theme_colors0.get((color_mapping0 or {}).get('bg1', 'lt1'))
+
+
 def extract_theme_colors_and_mapping(pptx_path, slide_master_idx):
     """Extract actual RGB values from theme file and color mapping."""
     theme_colors = {}

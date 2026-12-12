@@ -120,7 +120,7 @@ def _resolve_inherited_styles(elements, slide, theme_colors, color_mapping):
                         elem["fontFamily"] = run_fonts.pop()
                 break
 
-def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=None, master_idx=0, output_dir=None, slide_idx=0, pptx_path=None, use_layout_names=False, builder_text_color=None):
+def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=None, master_idx=0, output_dir=None, slide_idx=0, pptx_path=None, use_layout_names=False, builder_text_color=None, builder_background=None):
     """Extract slide content to dict."""
     emu_per_px = get_emu_per_px()
     if use_layout_names:
@@ -490,13 +490,16 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
         s.is_placeholder and s.has_text_frame and s.text.strip()
         for s in slide.shapes
     )
+    # The background the builder drew behind this slide (charts default their
+    # muted text and slice borders to it): its own, else the first master's bg1
+    slide_background = slide_dict.get("background") or builder_background
     for shape in slide.shapes:
         if shape.is_placeholder:
             _seen_placeholder = True
             continue
         
         try:
-            elem, img_counter = _dispatch_shape(shape, theme_colors, color_mapping, theme_styles, output_dir, slide_idx, img_counter, builder_text_color=builder_text_color, pptx_path=pptx_path)
+            elem, img_counter = _dispatch_shape(shape, theme_colors, color_mapping, theme_styles, output_dir, slide_idx, img_counter, builder_text_color=builder_text_color, pptx_path=pptx_path, slide_background=slide_background)
             if elem:
                 # Skip tiny invisible connector stubs (e.g. w=20, h=0 decorative connectors)
                 if elem.get("type") == "line":

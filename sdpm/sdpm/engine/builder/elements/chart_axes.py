@@ -9,12 +9,11 @@ bar ``xAxis`` holds the values. The converter finds the axes with the same
 """
 from lxml import etree
 from pptx.chart.axis import CategoryAxis, DateAxis, ValueAxis
-from pptx.dml.color import RGBColor
-from pptx.enum.chart import XL_TICK_MARK
+from pptx.enum.chart import XL_TICK_LABEL_POSITION, XL_TICK_MARK
 from pptx.oxml.ns import qn
-from pptx.util import Pt
 
-from sdpm.engine.schema.chart_model import applies, axis_roles, is_number
+from sdpm.engine.builder.elements.chart_frame import _insert_in_order, apply_run_text, apply_text
+from sdpm.engine.schema.chart_model import TICK_LABEL_POSITIONS, applies, axis_roles, is_number, is_rotation
 from sdpm.utils.text import needs_ja_lang, normalize_spacing
 
 # OOXML child elements that follow c:spPr / c:majorGridlines in each axis type.
@@ -49,22 +48,6 @@ _AXIS_AFTER_MAJOR_GRIDLINES = (
 _AXIS_CLASSES = {qn("c:catAx"): CategoryAxis, qn("c:valAx"): ValueAxis, qn("c:dateAx"): DateAxis}
 
 
-def _insert_in_order(parent, tag_name: str, before_tags: tuple[str, ...]):
-    """Return existing child `tag_name`, or insert a new one before the first tag in `before_tags`."""
-    tag = qn(tag_name)
-    existing = parent.find(tag)
-    if existing is not None:
-        return existing
-    el = etree.Element(tag)
-    before = {qn(t) for t in before_tags}
-    for idx, child in enumerate(parent):
-        if child.tag in before:
-            parent.insert(idx, el)
-            return el
-    parent.append(el)
-    return el
-
-
 def axes_by_position(chart) -> dict:
     """The chart's axes keyed ``xAxis`` (``c:axPos`` b/t) and ``yAxis`` (l/r).
 
@@ -85,16 +68,6 @@ def axes_by_position(chart) -> dict:
         key = "xAxis" if pos is not None and pos.get("val") in ("b", "t") else "yAxis"
         axes.setdefault(key, axis_class(el))
     return axes
-
-
-def write_font(font, spec: dict) -> None:
-    """Write a resolved text object (``size`` pt, ``color`` ``#RRGGBB``, ``family``) to a python-pptx Font."""
-    if "size" in spec:
-        font.size = Pt(spec["size"])
-    if "color" in spec:
-        font.color.rgb = RGBColor.from_string(spec["color"].lstrip("#"))
-    if "family" in spec:
-        font.name = spec["family"]
 
 
 def kind_axis_roles(kind: str) -> dict | None:
@@ -129,18 +102,19 @@ def _numeric_scale(axis_def: dict) -> dict:
     return scale
 
 
-def write_axis_title(axis, name: str, title: str, font: dict) -> None:
-    """Write an axis title: one paragraph per ``\n`` line, ``font`` on every run.
+def write_axis_title(axis, name: str, title: str, text: tuple[dict, str | None]) -> None:
+    """Write an axis title: one paragraph per ``\n`` line, the resolved ``text`` on every run.
 
     A ``yAxis`` title runs up the axis: Japanese text stands upright in a vertical
     line (``vert="eaVert"``), other text is turned 90° (``rot="-5400000"``,
     ``vert="horz"``, the form PowerPoint writes).
     """
+    resolved, ea = text
     text_frame = axis.axis_title.text_frame
     text_frame.text = title
     for paragraph in text_frame.paragraphs:
         for run in paragraph.runs:
-            write_font(run.font, font)
+            apply_run_text(run, resolved, ea=ea)
     if name != "yAxis":
         return
     body_pr = text_frame._txBody.find(qn("a:bodyPr"))
@@ -150,6 +124,33 @@ def write_axis_title(axis, name: str, title: str, font: dict) -> None:
     else:
         body_pr.set("rot", "-5400000")
         body_pr.set("vert", "horz")
+
+
+def write_tick_labels(axis, name: str, kind: str, axis_def: dict, numeric: bool,
+                      text: tuple[dict, str | None]) -> None:
+    """An axis' tick labels: the resolved text, and ``tickLabels`` ``numberFormat``
+    (value axes only, not linked to the source), ``rotation`` (``c:txPr/a:bodyPr@rot``
+    in 60000ths of a degree, ``vert="horz"``) and ``position`` (``c:tickLblPos``)."""
+    resolved, ea = text
+    apply_text(axis.tick_labels.font, resolved, ea=ea)
+    tick_labels = axis_def.get("tickLabels")
+    if not isinstance(tick_labels, dict):
+        return
+    number_format = tick_labels.get("numberFormat")
+    if (numeric and applies(f"{name}.tickLabels.numberFormat", kind)
+            and isinstance(number_format, str) and number_format):
+        axis.tick_labels.number_format = number_format
+        axis.tick_labels.number_format_is_linked = False
+    rotation = tick_labels.get("rotation")
+    if applies(f"{name}.tickLabels.rotation", kind) and is_rotation(rotation):
+        body_pr = axis._element.find(f"{qn('c:txPr')}/{qn('a:bodyPr')}")
+        if body_pr is not None:
+            body_pr.set("rot", str(rotation * 60000))
+            body_pr.set("vert", "horz")
+    position = tick_labels.get("position")
+    if (applies(f"{name}.tickLabels.position", kind) and isinstance(position, str)
+            and position in TICK_LABEL_POSITIONS):
+        axis.tick_label_position = XL_TICK_LABEL_POSITION.from_xml(position)
 
 
 def _set_line(axis_el, build) -> None:
@@ -166,8 +167,8 @@ def write_axes(chart, elem: dict, kind: str, look: dict) -> None:
     ``look`` holds the validated drawing values: ``gridlineColor`` / ``axisColor``
     (``RRGGBB``), ``gridlineWidth`` / ``axisWidth`` (EMU strings), ``gridlineDash``
     (an ``a:prstDash`` value), ``themeAxisLine`` (draw today's subtle axis line),
-    ``tickFont`` (the tick-label text object), ``axisTitleFont`` (axis name → the
-    title's text object) and ``autoSpacing`` (space CJK and Latin in the titles).
+    ``text`` (``text(place, axis=name)`` → the resolved text object and its
+    ``a:ea``) and ``autoSpacing`` (space CJK and Latin in the titles).
     """
     axes = axes_by_position(chart)
     roles = kind_axis_roles(kind)
@@ -221,11 +222,10 @@ def write_axes(chart, elem: dict, kind: str, look: dict) -> None:
         if applies(f"{name}.title", kind) and isinstance(title, str) and title:
             if look.get("autoSpacing"):
                 title = normalize_spacing(title)
-            write_axis_title(axis, name, title, look["axisTitleFont"][name])
+            write_axis_title(axis, name, title, look["text"]("axisTitle", axis=name))
         else:
             axis.has_title = False
-        if look["tickFont"]:
-            write_font(axis.tick_labels.font, look["tickFont"])
+        write_tick_labels(axis, name, kind, axis_def, numeric, look["text"]("tickLabels", axis=name))
 
         if applies(f"{name}.tickMark", kind) and axis_def.get("tickMark") == "none":
             axis.major_tick_mark = XL_TICK_MARK.NONE

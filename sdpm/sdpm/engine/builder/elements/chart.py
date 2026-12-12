@@ -3,12 +3,20 @@
 """Chart element."""
 from pptx.dml.color import RGBColor
 
-from sdpm.engine.builder.elements.chart_axes import _insert_in_order, write_axes, write_font
+from sdpm.engine.builder.elements.chart_axes import write_axes
+from sdpm.engine.builder.elements.chart_frame import (
+    _insert_in_order,
+    apply_text,
+    write_areas,
+    write_center_label,
+    write_title,
+)
 from sdpm.engine.builder.elements.chart_series import (
     write_data_labels,
     write_legend_entries,
     write_point_overrides,
     write_series_look,
+    write_slice_looks,
     write_slice_palette,
 )
 from sdpm.engine.schema.chart import is_xy_point, restores_chart_xml
@@ -16,8 +24,10 @@ from sdpm.engine.schema.chart_model import (
     DASH_STYLES,
     DASH_TO_OOXML,
     LEGEND_POSITIONS,
+    TITLE_POSITIONS,
     chart_kind,
     default_text,
+    east_asian_font,
     is_hex_color,
     is_int,
     is_line_width,
@@ -70,14 +80,16 @@ def _spaced_series(series_def, normalize):
     return out
 
 
-_CHARTSPACE_AFTER_SPPR = (
-    "c:txPr",
-    "c:externalData",
-    "c:printSettings",
-    "c:userShapes",
-    "c:extLst",
-)
-_PLOTAREA_AFTER_SPPR = ("c:extLst",)
+def _spaced_center_label(elem: dict, normalize) -> dict:
+    """A copy of ``elem`` with ``normalize`` applied to its ``centerLabel`` texts."""
+    lines = elem.get("centerLabel")
+    if not isinstance(lines, list):
+        return elem
+    spaced = [{**row, "text": normalize(row["text"])} if isinstance(row, dict) and isinstance(row.get("text"), str)
+              else row for row in lines]
+    return {**elem, "centerLabel": spaced}
+
+
 _BARCHART_AFTER_OVERLAP = ("c:serLines", "c:axId", "c:extLst")
 _BARCHART_AFTER_GAPWIDTH = ("c:overlap", *_BARCHART_AFTER_OVERLAP)
 
@@ -101,6 +113,8 @@ class ChartMixin:
         title = elem.get("title")
         style = elem.get("style")
         style = style if isinstance(style, dict) else {}
+        # The JSON the text is written from (the fingerprint uses elem itself)
+        spaced_elem = elem
         if getattr(self, "auto_spacing", True):
             # Same CJK↔Latin spacing as slide text: title, category and series names.
             from sdpm.utils.text import normalize_spacing
@@ -108,6 +122,7 @@ class ChartMixin:
                 title = normalize_spacing(title)
             categories = [normalize_spacing(c) if isinstance(c, str) else c for c in categories]
             series_defs = [_spaced_series(s, normalize_spacing) for s in series_defs]
+            spaced_elem = _spaced_center_label(elem, normalize_spacing)
 
         xl_type = getattr(XL_CHART_TYPE, _XL_TYPES[kind])
         # A stacked area is the one stacked variant chart_kind does not name.
@@ -143,6 +158,26 @@ class ChartMixin:
         graphic_frame = slide.shapes.add_chart(xl_type, x, y, w, h, chart_data)
         chart = graphic_frame.chart
 
+        # Theme-aware design tokens (from template theme colors)
+        tc = self.theme_colors
+        text_hex = tc["text"]
+        bg_hex = tc["background"]
+        halfwidth = self.fonts["halfwidth"]
+        fullwidth = self.fonts.get("fullwidth")
+
+        def text(place, **instance):
+            """The resolved text object at ``place`` and the ``a:ea`` typeface beside its family."""
+            resolved = {**default_text(place, elem, text_hex, bg_hex, halfwidth),
+                        **resolve_text(place, elem, **instance)}
+            ea = east_asian_font(resolved["family"], fullwidth) if "family" in resolved else None
+            return resolved, ea
+
+        def center_label(user_shapes_xml, rebuild):
+            if kind != "donut":
+                return user_shapes_xml
+            return write_center_label(chart, spaced_elem, user_shapes_xml, size=(w, h), rebuild=rebuild,
+                                      text=lambda line: text("centerLabel", line=line))
+
         # Restore original chart styling for perfect roundtrip, unless the
         # structured fields were edited since extraction (fingerprint differs)
         # and the chart is one its JSON describes (see sdpm.engine.schema.chart).
@@ -177,14 +212,10 @@ class ChartMixin:
                 import sys
                 print(f"Warning: chart XML restore failed: {_chart_err}", file=sys.stderr)
             else:
-                self._attach_chart_user_shapes(chart.part, elem)
+                # The centre label lives outside _chartXml (in the chart's drawing part)
+                self._attach_chart_user_shapes(chart.part, center_label(elem.get("_chartUserShapes"), False))
                 return
 
-        # Theme-aware design tokens (from template theme colors)
-        tc = self.theme_colors
-        text_hex = tc["text"]
-        bg_hex = tc["background"]
-        halfwidth = self.fonts["halfwidth"]
         # Gridline/axis: subtle color between text and background
         default_line = muted_text(text_hex, bg_hex).lstrip("#")
         # Each style key is checked before use; an invalid one takes its default.
@@ -201,38 +232,23 @@ class ChartMixin:
             "themeAxisLine": elem.get("_chartFontSize") is None,
         }
 
-        def text(place, **instance):
-            return {**default_text(place, elem, text_hex, bg_hex, halfwidth),
-                    **resolve_text(place, elem, **instance)}
-
         # Default series colors (neutral palette, overridable per-series via JSON)
         default_series_colors = [tc[f"accent{i}"].lstrip("#") for i in range(1, 7)]
 
         # Title
         chart.has_title = bool(title)
         if title:
-            tf = chart.chart_title.text_frame
-            tf.paragraphs[0].text = title
-            write_font(tf.paragraphs[0].font, text("title"))
+            write_title(chart, title, text("title"),
+                        _style_value(style, "titlePosition", lambda v: isinstance(v, str) and v in TITLE_POSITIONS,
+                                     "top"))
 
-        # Transparent background (chartSpace + plotArea)
-        for target in [chart._chartSpace]:
-            sp_pr = _insert_in_order(target, 'c:spPr', _CHARTSPACE_AFTER_SPPR)
-            for child in list(sp_pr):
-                sp_pr.remove(child)
-            etree.SubElement(sp_pr, qn('a:noFill'))
-
+        # Chart and plot area (transparent unless style fills them)
+        write_areas(chart, style)
         plot_area = chart._chartSpace.find(f'.//{qn("c:plotArea")}')
-        if plot_area is not None:
-            pa_sp_pr = _insert_in_order(plot_area, 'c:spPr', _PLOTAREA_AFTER_SPPR)
-            for child in list(pa_sp_pr):
-                pa_sp_pr.remove(child)
-            etree.SubElement(pa_sp_pr, qn('a:noFill'))
 
         # --- Axes (every chart with axes) ---
         if kind not in ("pie", "donut"):
-            look["tickFont"] = text("tickLabels")
-            look["axisTitleFont"] = {name: text("axisTitle", axis=name) for name in ("xAxis", "yAxis")}
+            look["text"] = text
             look["autoSpacing"] = getattr(self, "auto_spacing", True)
             write_axes(chart, elem, kind, look)
 
@@ -278,11 +294,11 @@ class ChartMixin:
                                            lambda v: isinstance(v, str) and v in LEGEND_POSITIONS, "bottom")
             chart.legend.position = legend_pos_map[legend_position]
             chart.legend.include_in_layout = False
-            write_font(chart.legend.font, text("legend"))
+            resolved, ea = text("legend")
+            apply_text(chart.legend.font, resolved, ea=ea)
             write_legend_entries(chart, kind, series_defs)
 
         # --- Series styling ---
-        label_font = text("dataLabels")
         plot = chart.plots[0]
         for i, series in enumerate(plot.series):
             series_def = series_defs[i] if i < len(series_defs) and isinstance(series_defs[i], dict) else {}
@@ -296,8 +312,10 @@ class ChartMixin:
             if kind in ("pie", "donut"):
                 write_slice_palette(series, default_series_colors)
             write_series_look(series, kind, elem, series_def, rgb)
-            write_data_labels(series, kind, elem, series_def, label_font)
-            write_point_overrides(series, kind, elem, series_def, rgb, label_font)
+            write_data_labels(series, kind, elem, series_def, text("dataLabels", series=i))
+            write_point_overrides(series, kind, elem, series_def, rgb, i, text)
+            if kind in ("pie", "donut"):
+                write_slice_looks(series, series_def, bg_hex)
 
         # Donut hole size (10–90; otherwise python-pptx's 50 stays)
         hole_size = elem.get("holeSize")
@@ -308,18 +326,19 @@ class ChartMixin:
                 if hs is not None:
                     hs.set('val', str(hole_size))
 
-        # Text drawn over the chart (kept when the chart is built from its JSON too)
-        self._attach_chart_user_shapes(chart.part, elem)
+        # Text drawn over the chart (kept when the chart is built from its JSON too),
+        # with the donut's centre label
+        self._attach_chart_user_shapes(chart.part, center_label(elem.get("_chartUserShapes"), True))
 
-    def _attach_chart_user_shapes(self, chart_part, elem):
-        """Attach ``_chartUserShapes`` (a chartDrawing part) to the chart part."""
-        if not elem.get("_chartUserShapes"):
+    def _attach_chart_user_shapes(self, chart_part, drawing_xml):
+        """Attach a chartDrawing part (``_chartUserShapes``, the centre label) to the chart part."""
+        if not drawing_xml:
             return
         from lxml import etree
         from pptx.opc.package import Part
         from pptx.opc.packuri import PackURI
         from pptx.oxml.ns import qn
-        drawing_xml = elem["_chartUserShapes"].encode('utf-8')
+        drawing_xml = drawing_xml.encode('utf-8')
         chart_num = chart_part.partname.split('chart')[-1].replace('.xml', '')
         drawing_pn = PackURI(f'/ppt/drawings/drawing{chart_num}.xml')
         drawing_part = Part(

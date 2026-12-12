@@ -24,6 +24,7 @@ CHART_CONTENT_KEYS = (
     "categoryAxis", "legend", "gapWidth", "overlap", "dataLabels",
     "numberFormat", "holeSize", "style", "_chartFontSize",
     "xAxis", "yAxis", "marker", "lineWidth", "dashStyle",
+    "centerLabel",
 )
 
 
