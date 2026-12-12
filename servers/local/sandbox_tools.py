@@ -7,6 +7,7 @@ deck file I/O via sandbox functions. Not ACP-specific.
 """
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -75,6 +76,55 @@ def _build_snapshot(deck_dir: Path) -> dict[str, tuple[int, int]]:
                 st = p.stat()
                 snap[f"{sub}/{p.name}"] = (st.st_mtime_ns, st.st_size)
     return snap
+
+
+# Deck files the local server and its tools write, not the code: build outputs (this
+# call's or a sibling composer's), the translate helpers' dictionary, build state.
+_SYSTEM_PATHS = ("output.pptx", "output.notes.md", "output.html", "preview/", "compose/", "_work/", "translate/")
+_NOT_SAVED_LISTED = 20
+
+
+def _unkept_snapshot(deck_dir: Path) -> dict[str, tuple[int, int]]:
+    """Snapshot (mtime_ns, size) of the files outside the places a deck keeps.
+
+    Hidden paths, __pycache__ and the files in _SYSTEM_PATHS are left out: the code
+    did not write them. The diff of two snapshots taken around a run is what the run
+    wrote that the cloud server would not save.
+    """
+    from sdpm.engine.schema import is_kept_deck_path
+
+    def skipped(rel: str, name: str) -> bool:
+        return name.startswith(".") or name == "__pycache__" or is_kept_deck_path(rel) or rel.startswith(_SYSTEM_PATHS)
+
+    snap: dict[str, tuple[int, int]] = {}
+    for root, dirs, files in os.walk(deck_dir):
+        base = Path(root).relative_to(deck_dir).as_posix()
+        prefix = "" if base == "." else base + "/"
+        dirs[:] = [d for d in dirs if not skipped(prefix + d + "/", d)]
+        for name in files:
+            rel = prefix + name
+            if skipped(rel, name):
+                continue
+            try:
+                st = os.stat(os.path.join(root, name), follow_symlinks=False)
+            except OSError:
+                continue
+            snap[rel] = (st.st_mtime_ns, st.st_size)
+    return snap
+
+
+def _not_saved_notice(paths: list[str]) -> str:
+    """The run_python result line for files the cloud server would not save."""
+    from sdpm.engine.schema import KEPT_DECK_PATHS, READ_ONLY_DECK_PATH
+
+    listed = ", ".join(paths[:_NOT_SAVED_LISTED])
+    if len(paths) > _NOT_SAVED_LISTED:
+        listed += f" and {len(paths) - _NOT_SAVED_LISTED} more"
+    return (
+        f"Kept here, not saved on the cloud server: {listed}. A deck keeps only "
+        f"{', '.join(KEPT_DECK_PATHS)}; write source data under attachments/ "
+        f"({READ_ONLY_DECK_PATH} is read-only)."
+    )
 
 
 def _refresh_html_deck(
@@ -188,6 +238,7 @@ def run_python(
         return json.dumps(result, ensure_ascii=False)
 
     pre_snap = _build_snapshot(Path(cwd))
+    unkept_before = _unkept_snapshot(Path(cwd))
 
     try:
         from sdpm.config import SCRIPTS_DIR
@@ -211,6 +262,11 @@ def run_python(
         return json.dumps(result, ensure_ascii=False)
 
     deck_dir = Path(cwd)
+
+    unkept_after = _unkept_snapshot(deck_dir)
+    not_saved = sorted(p for p, st in unkept_after.items() if unkept_before.get(p) != st)
+    if not_saved:
+        result["notSaved"] = _not_saved_notice(not_saved)
 
     # Lint outline.md
     outline_path = deck_dir / "specs" / "outline.md"

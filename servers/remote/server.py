@@ -1108,7 +1108,7 @@ def run_python(
         persist_writes = False
         result["readOnly"] = "You have read-only access to this deck: file writes were not persisted."
 
-    output, outline_warnings, lint_diagnostics, changed_paths = sandbox_mod.execute_in_sandbox(
+    output, outline_warnings, lint_diagnostics, changed_paths, not_saved = sandbox_mod.execute_in_sandbox(
         code=code,
         storage=_storage,
         region=_region,
@@ -1117,6 +1117,8 @@ def run_python(
     )
 
     result["output"] = output
+    if not_saved:
+        result["notSaved"] = sandbox_mod.not_saved_notice(not_saved)
     if output == sandbox_mod.TIMED_OUT:
         # Nothing was saved, so measure_slides has nothing new to build.
         return json.dumps(result, ensure_ascii=False)

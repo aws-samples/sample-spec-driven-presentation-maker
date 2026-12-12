@@ -171,7 +171,7 @@ def remote(monkeypatch):
                 body = data if isinstance(data, str) else json.dumps(data)
                 storage.objects[f"decks/{deck_id}/{rel}"] = body.encode()
                 changed.append(rel)
-            return "ok", [{"line": 1}] if outline_warning else [], [], changed
+            return "ok", [{"line": 1}] if outline_warning else [], [], changed, []
 
         monkeypatch.setattr(remote_server.sandbox_mod, "execute_in_sandbox", fake_execute)
         return json.loads(remote_server.run_python(

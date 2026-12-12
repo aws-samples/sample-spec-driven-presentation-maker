@@ -3,12 +3,15 @@
 
 from sdpm.engine.schema.deck_spec import (
     DECK_JSON_SKELETON,
+    KEPT_DECK_PATHS,
     OUTPUT_FORMATS,
+    READ_ONLY_DECK_PATH,
     SPEAKER_NOTES,
     complete_deck_skeleton,
     deck_output_format,
     deck_speaker_notes,
     is_html_build_input,
+    is_kept_deck_path,
     is_pptx_build_input,
     new_deck_json,
     read_deck_format,
@@ -20,8 +23,10 @@ from sdpm.engine.schema.slugs import OUTLINE_SLUG_RE, SLUG_RE, parse_outline_ent
 
 __all__ = [
     "DECK_JSON_SKELETON",
+    "KEPT_DECK_PATHS",
     "OUTLINE_SLUG_RE",
     "OUTPUT_FORMATS",
+    "READ_ONLY_DECK_PATH",
     "SLUG_RE",
     "SPEAKER_NOTES",
     "affected_slugs",
@@ -30,6 +35,7 @@ __all__ = [
     "deck_speaker_notes",
     "is_comment_element",
     "is_html_build_input",
+    "is_kept_deck_path",
     "is_pptx_build_input",
     "new_deck_json",
     "parse_outline_entries",

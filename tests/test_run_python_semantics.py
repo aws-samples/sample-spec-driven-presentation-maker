@@ -14,6 +14,9 @@ The contract (decided 2026-08-01, see the run-python-unified-semantics SPEC):
    ``measure_slides`` slugs (``sdpm.engine.schema.affected_slugs``).
 4. The legacy ``save`` argument is removed from every public surface.
 5. Committed ``attachments/imports/`` bundles are readable but never writable or persisted.
+6. Only the places a deck keeps (``sdpm.engine.schema.KEPT_DECK_PATHS``) are stored on
+   the cloud. A file a call writes anywhere else is reported under ``notSaved``: on the
+   cloud it is not saved; locally it stays, and the report says the cloud would not save it.
 
 These tests pin the semantics so an adapter cannot silently diverge again
 (the v0.5.1 cloud E2E regression was exactly such a divergence).
@@ -180,6 +183,42 @@ class TestLocalRunPython:
         assert "read-only" in out["output"]
         assert json.loads(bundle_file.read_text()) == {"name": "original"}
         assert calls == []
+
+
+class TestLocalNotSaved:
+    """A local run keeps every file, and reports those the cloud server would not save."""
+
+    def _run(self, deck_dir: Path, code: str) -> dict:
+        return json.loads(sandbox_tools.run_python(purpose="t", code=code, deck_id=str(deck_dir)))
+
+    def test_write_outside_the_kept_places_is_reported_and_kept(self, deck_dir: Path):
+        out = self._run(deck_dir, 'write_text("data/x.csv", "a,b\\n")')
+        assert (deck_dir / "data" / "x.csv").read_text() == "a,b\n"
+        assert "data/x.csv" in out["notSaved"] and "cloud" in out["notSaved"]
+        assert "attachments/" in out["notSaved"]
+
+    def test_writes_under_the_kept_places_and_the_build_are_not_reported(self, deck_dir: Path, monkeypatch):
+        TestLocalRunPython()._patch_generate(monkeypatch)
+        out = self._run(deck_dir, 'write_json("slides/added.json", {"elements": []})\n'
+                                  'write_text("attachments/x.csv", "a,b\\n")')
+        assert "pptx" in out and (deck_dir / "output.pptx").exists()
+        assert "notSaved" not in out
+
+    def test_files_from_before_the_call_are_not_reported(self, deck_dir: Path):
+        (deck_dir / "data").mkdir()
+        (deck_dir / "data" / "old.csv").write_text("a,b\n")
+        out = self._run(deck_dir, 'print(read_text("data/old.csv"))')
+        assert "notSaved" not in out
+
+    def test_snapshot_leaves_out_what_the_system_writes(self, deck_dir: Path):
+        for rel in ("output.pptx", "output.notes.md", "output.html", "preview/title.png", "compose/defs_1.json",
+                    "_work/rev/1", "translate/translation_map.json", ".chat.json", "__pycache__/x.pyc",
+                    "specs/brief.md", "attachments/x.csv", "reviews/r.json"):
+            (deck_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+            (deck_dir / rel).write_text("x")
+        (deck_dir / "data").mkdir()
+        (deck_dir / "data" / "x.csv").write_text("x")
+        assert set(sandbox_tools._unkept_snapshot(deck_dir)) == {"data/x.csv"}
 
 
 class TestLocalLintRewriteGuard:
@@ -381,8 +420,9 @@ class TestRemoteSaveWorkspace:
         storage = _FakeStorage()
         # _save_deck_workspace reads the sandbox via _collect_stream(response)
         with pytest.MonkeyPatch.context() as mp:
-            mp.setattr(remote_sandbox, "_collect_stream", lambda _resp: json.dumps(sandbox_files))
-            warnings, lint, changed = remote_sandbox._save_deck_workspace(
+            mp.setattr(remote_sandbox, "_collect_stream",
+                       lambda _resp: json.dumps({"kept": sandbox_files, "other": {}}))
+            warnings, lint, changed, _other = remote_sandbox._save_deck_workspace(
                 client,
                 "session",
                 storage,
@@ -431,6 +471,12 @@ class TestRemoteSaveWorkspace:
 
 
 class TestRemoteContractShape:
+    def test_kept_places_come_from_the_core(self):
+        from sdpm.engine.schema import KEPT_DECK_PATHS, READ_ONLY_DECK_PATH
+
+        assert remote_sandbox._WORKSPACE_PREFIXES is KEPT_DECK_PATHS
+        assert remote_sandbox._IMMUTABLE_IMPORT_PREFIX is READ_ONLY_DECK_PATH
+
     def test_execute_in_sandbox_has_no_save_gate(self):
         import inspect
 
@@ -496,7 +542,7 @@ class TestRemoteUserCodeTimeout:
         exec_mock, api_mock = clients
         exec_mock.invoke_code_interpreter.side_effect = ReadTimeoutError(endpoint_url="https://x")
         out = remote_sandbox.execute_in_sandbox(code="x", storage=_FakeStorage(), region="r", deck_id=None)
-        assert out == (remote_sandbox.TIMED_OUT, [], [], [])
+        assert out == (remote_sandbox.TIMED_OUT, [], [], [], [])
         api_mock.stop_code_interpreter_session.assert_called_once()
 
     def test_timeout_while_reading_the_stream_returns_timed_out(self, clients):
@@ -508,13 +554,13 @@ class TestRemoteUserCodeTimeout:
 
         exec_mock.invoke_code_interpreter.return_value = {"stream": stream()}
         out = remote_sandbox.execute_in_sandbox(code="x", storage=_FakeStorage(), region="r", deck_id=None)
-        assert out == (remote_sandbox.TIMED_OUT, [], [], [])
+        assert out == (remote_sandbox.TIMED_OUT, [], [], [], [])
         api_mock.stop_code_interpreter_session.assert_called_once()
 
     def test_failed_stop_keeps_the_output(self, clients, monkeypatch):
         monkeypatch.setattr(remote_sandbox, "_collect_stream", lambda _resp: "ok")
         out = remote_sandbox.execute_in_sandbox(code="x", storage=_FakeStorage(), region="r", deck_id=None)
-        assert out == ("ok", [], [], [])
+        assert out == ("ok", [], [], [], [])
 
     def test_style_python_timeout_returns_timed_out_without_read_back(self, clients, monkeypatch):
         exec_mock, api_mock = clients
@@ -532,6 +578,81 @@ class TestRemoteUserCodeTimeout:
         monkeypatch.setattr(remote_server, "_get_user_id", lambda: "u" * 8)
         remote_server.run_style_python(purpose="p", code="x")
         assert exec_mock.invoke_code_interpreter.call_args.kwargs["arguments"]["code"] == "x"
+
+
+class _FakeCodeInterpreter:
+    """Code Interpreter on a local directory: writeFiles writes there, executeCode runs
+    the code with Python in it, so the real helper and scan code run."""
+
+    def __init__(self, root: Path):
+        self.root = root
+
+    def start_code_interpreter_session(self, **_kwargs):
+        return {"sessionId": "S1"}
+
+    def stop_code_interpreter_session(self, **_kwargs):
+        return {}
+
+    def invoke_code_interpreter(self, *, name, arguments, **_kwargs):
+        import subprocess
+
+        if name == "writeFiles":
+            for f in arguments["content"]:
+                path = self.root / f["path"]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(f["text"], encoding="utf-8")
+            return {"stream": []}
+        proc = subprocess.run(
+            [sys.executable, "-c", arguments["code"]], cwd=self.root, capture_output=True, text=True,
+        )
+        return {"stream": [{"result": {"content": [{"type": "text", "text": proc.stdout + proc.stderr}]}}]}
+
+
+class _DeckStorage(_FakeStorage):
+    pptx_bucket = "pptx"
+
+    def __init__(self, files: dict[str, str]):
+        super().__init__()
+        self.files = {f"decks/d1/{rel}": text.encode() for rel, text in files.items()}
+
+    def list_files(self, prefix: str, bucket: str = ""):
+        return [k for k in self.files if k.startswith(prefix)]
+
+    def download_file_from_pptx_bucket(self, key: str) -> bytes:
+        return self.files[key]
+
+
+class TestRemoteNotSaved:
+    """A file run_python writes outside the places a deck keeps is reported as not saved
+    (the dev incident: data/stores.csv vanished and the next composer found no data)."""
+
+    @pytest.fixture()
+    def cloud(self, tmp_path, monkeypatch):
+        storage = _DeckStorage({"deck.json": "{}", "specs/brief.md": "# Brief\n"})
+        monkeypatch.setattr(remote_server.sandbox_mod.boto3, "client",
+                            lambda *a, **k: _FakeCodeInterpreter(tmp_path))
+        monkeypatch.setattr(remote_server, "_storage", storage)
+        monkeypatch.setattr(remote_server, "_check_deck_access", lambda *a, **k: None)
+        return storage
+
+    def _run(self, code: str) -> dict:
+        return json.loads(remote_server.run_python(purpose="t", code=code, deck_id="d1"))
+
+    def test_write_outside_the_kept_places_is_reported_and_not_saved(self, cloud):
+        out = self._run('write_text("data/stores.csv", "store,sales\\n")')
+        assert "decks/d1/data/stores.csv" not in cloud.uploads
+        assert "data/stores.csv" in out["notSaved"]
+        assert "attachments/" in out["notSaved"]
+
+    def test_write_under_the_kept_places_is_saved_and_not_reported(self, cloud):
+        out = self._run('write_text("attachments/stores.csv", "store,sales\\n")')
+        assert cloud.uploads["decks/d1/attachments/stores.csv"] == b"store,sales\n"
+        assert "notSaved" not in out
+
+    def test_files_already_in_the_sandbox_are_not_reported(self, cloud, tmp_path):
+        (tmp_path / "preexisting.txt").write_text("x")
+        out = self._run('print(read_text("specs/brief.md"))')
+        assert "notSaved" not in out
 
 
 class TestPostProcessingPlan:
@@ -755,7 +876,7 @@ def remote_rig(monkeypatch, tmp_path):
     calls = _Calls(prepare=0, build=0, measure=0)
 
     def fake_execute(code, storage, region, deck_id=None, persist_writes=True, files=None):
-        return ("ok", [], [], fake_execute.changed_paths)
+        return ("ok", [], [], fake_execute.changed_paths, [])
 
     fake_execute.changed_paths = []
     fake_execute.slides = {"a": {"layout": "Blank", "elements": []}}
@@ -829,7 +950,7 @@ class TestRemoteRunPythonBranching:
         fake_execute, storage, calls = remote_rig
         monkeypatch.setattr(
             remote_server.sandbox_mod, "execute_in_sandbox",
-            lambda *a, **k: (remote_sandbox.TIMED_OUT, [], [], []),
+            lambda *a, **k: (remote_sandbox.TIMED_OUT, [], [], [], []),
         )
         out = self._run(measure_slides=["a"])
         assert out == {"output": remote_sandbox.TIMED_OUT}
