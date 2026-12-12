@@ -128,7 +128,8 @@ class TestMinimalStripNonStrKeys:
             "elements": [{
                 "type": "chart",
                 "chartType": "pie",
-                "series": [{"name": "s", "values": [1, 2], "pointColors": {0: "#FF0000", 1: "#00FF00"}}],
+                "series": [{"name": "s", "values": [1, 2],
+                            "pointOverrides": {0: {"color": "#FF0000"}, 1: {"color": "#00FF00"}}}],
                 "_internal": "dropme",
             }],
         }
@@ -136,7 +137,7 @@ class TestMinimalStripNonStrKeys:
         el = out["elements"][0]
         assert "_internal" not in el
         # int keys survive the strip untouched (previously: AttributeError)
-        assert el["series"][0]["pointColors"] == {0: "#FF0000", 1: "#00FF00"}
+        assert el["series"][0]["pointOverrides"] == {0: {"color": "#FF0000"}, 1: {"color": "#00FF00"}}
 
 
 class TestChartPointColorKeys:
@@ -174,9 +175,9 @@ class TestChartPointColorKeys:
 
         charts = [el for s in result["slides"] for el in s.get("elements", []) if el.get("type") == "chart"]
         assert charts, "chart element not extracted"
-        pc = charts[0]["series"][0].get("pointColors")
-        assert pc, "pointColors not extracted"
-        assert all(isinstance(k, str) for k in pc), f"non-str keys: {pc}"
+        po = charts[0]["series"][0].get("pointOverrides")
+        assert po == {"0": {"color": "#FF0000"}, "1": {"color": "#00FF00"}}, po
+        assert all(isinstance(k, str) for k in po), f"non-str keys: {po}"
 
 
 class TestDuplicatePlaceholderIdx:

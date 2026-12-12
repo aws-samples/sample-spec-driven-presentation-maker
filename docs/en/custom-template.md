@@ -106,11 +106,8 @@ Known limitations for non-16:9 templates:
 ### Layer 1 (CLI)
 
 ```bash
-# List all layouts
+# Layouts with their placeholders, theme colors and fonts
 uv run python3 scripts/pptx_builder.py analyze_template my-template.pptx
-
-# Show specific layout details
-uv run python3 scripts/pptx_builder.py analyze_template my-template.pptx --layout "Content"
 ```
 
 ### Layer 2 (MCP)

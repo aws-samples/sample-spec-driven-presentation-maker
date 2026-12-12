@@ -8,7 +8,9 @@ adds the per-request form.
 
 from __future__ import annotations
 
+import fnmatch
 import re
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -116,8 +118,13 @@ def test_the_gallery_view_carries_the_bridge_and_fetches_nothing() -> None:
     assert not re.search(r"\ssrc\s*=", html)
     assert ".innerHTML" not in html
     for hook in ('data-action="use"', '"all"', 'id="back"', 'id="status"', 'id="count"', "dataset.style",
-                 'id="theme"', 'value="default"', "bridge.setTheme", "light-dark("):
+                 'id="theme"', 'value="default"', "bridge.setTheme", "light-dark(",
+                 'id="settings"', 'id="fold"', 'id="fullscreen"', 'id="list-open"'):
         assert hook in html
+    # Opening a style's slides does not change the host's layout: the full-screen control,
+    # which is the bridge's, is the one place this view asks for a display mode.
+    assert html.count("bridge.fullScreen(") == 1
+    assert html.count("requestDisplayMode(") == 1
 
 
 def test_the_deck_viewer_carries_the_bridge_and_fetches_nothing() -> None:
@@ -155,9 +162,102 @@ def test_the_deck_viewer_carries_the_bridge_and_fetches_nothing() -> None:
     # place this view asks for a display mode. Both names below carried the other path.
     for gone in ("leftFullscreen", "byUser"):
         assert gone not in html, gone
-    # Two occurrences: the function, and the one call the control makes (three on the
-    # version that also changed the mode when a slide was chosen).
-    assert html.count("setDisplay(") == 2
+    # The control is the bridge's, shared with the gallery, and it is the only thing in the
+    # document that asks: the bridge's own function, and the one call the control makes to it
+    # (one more on the version that also changed the mode when a slide was chosen).
+    assert html.count("bridge.fullScreen(") == 1
+    assert html.count("requestDisplayMode(") == 1
+    assert html.count("bridge.requestDisplayMode =") == 1
+
+
+_VIEWS = Path(apps.__file__).resolve().parent / "views"
+
+
+@pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])
+def test_a_view_is_served_with_what_every_view_shares(name: str) -> None:
+    """A view is one document and cannot load a file, so the bridge, the stylesheet and the
+    icons are files beside it that go in when it is served. Each view asks for each once."""
+    written = (_VIEWS / f"{name}.html").read_text(encoding="utf-8")
+    served = apps.view_html(name)
+    for placeholder, shared in apps._SHARED:
+        assert written.count(placeholder) == 1, f"{name} asks for {shared} {written.count(placeholder)} times"
+        assert placeholder not in served
+        assert (_VIEWS / shared).read_text(encoding="utf-8") in served, f"{name} is served without {shared}"
+    assert "__SDPM_" not in served
+
+
+def test_no_shared_file_names_a_placeholder() -> None:
+    """The shared files go in one after another, each into a document that already holds
+    the ones before it. A placeholder written inside one of them, in a comment that names
+    it, would be filled in as well: a stylesheet in the middle of the script."""
+    for _, shared in apps._SHARED:
+        text = (_VIEWS / shared).read_text(encoding="utf-8")
+        for placeholder, _ in apps._SHARED:
+            assert placeholder not in text, f"{shared} names {placeholder}"
+
+
+@pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])
+def test_a_view_does_not_draw_the_shared_things_its_own_way(name: str) -> None:
+    """The gallery had a stylesheet of its own, and its header, buttons and drop-downs were
+    not the deck viewer's. What both views have is in base.css and nowhere else: a view that
+    declares the palette, the page, the header or a button again has parted from the other."""
+    own = (_VIEWS / f"{name}.html").read_text(encoding="utf-8").split("</style>")[0]
+    for rule in (":root{", "html,body{", "\nheader{", "\nbutton{", "\nselect{",
+                 "\n#settings-panel{", "\n#status{", "\n.doc{"):
+        assert rule not in own, f"{name} declares {rule.strip()} itself"
+        assert rule in "\n" + (_VIEWS / "base.css").read_text(encoding="utf-8"), rule
+
+
+def test_every_icon_a_view_draws_is_one_it_carries() -> None:
+    """An icon is a symbol in icons.svg that a view names; a name with no symbol draws
+    nothing, and says nothing about it."""
+    carried = set(re.findall(r'<symbol id="(i-[\w-]+)"', (_VIEWS / "icons.svg").read_text(encoding="utf-8")))
+    assert carried
+    for page in sorted(_VIEWS.glob("*.html")):
+        drawn = set(re.findall(r'["#](i-[a-z][a-z-]*)"', page.read_text(encoding="utf-8")))
+        assert drawn, f"{page.name} draws no icon"
+        assert drawn <= carried, f"{page.name} draws {sorted(drawn - carried)}, which no symbol is"
+
+
+def test_the_views_are_written_in_one_scale_of_sizes() -> None:
+    """Six sizes of type, three weights, one radius for each step of the host's scale.
+
+    The two views had nine sizes between them, with 12, 12.5 and 13 px side by side and one
+    thing each at 10 and at 15; five weights, of which 600, 650 and 700 were all "bold"; and
+    two fallbacks for the same step of the radius scale (4 and 5 px for sm, 6 and 8 for md),
+    so which one a corner got depended on which rule drew it. None of it shows as a fault,
+    and all of it is what makes a view look assembled. A size outside the list is a new
+    size: add it here on purpose or use one that is there.
+    """
+    sizes, weights, corners = set(), set(), {}
+    for file in sorted(_VIEWS.glob("*.css")) + sorted(_VIEWS.glob("*.html")):
+        sheet = file.read_text(encoding="utf-8").split("<script>")[0]
+        sizes |= {float(px) for px in re.findall(r"font-size:([0-9.]+)px", sheet)}
+        sizes |= {float(px) for px in re.findall(r"font:([0-9.]+)px", sheet)}
+        weights |= {int(weight) for weight in re.findall(r"font-weight:([0-9]+)", sheet)}
+        for step, px in re.findall(r"var\(--border-radius-(sm|md|lg),([0-9]+)px\)", sheet):
+            corners.setdefault(step, set()).add(int(px))
+        # A radius written as a number is one the host's scale cannot reach. A pill and a
+        # circle are shapes, not steps of it.
+        own = set(re.findall(r"border-radius:([0-9.]+(?:px|%))", sheet))
+        assert own <= {"999px", "50%"}, f"{file.name} rounds a corner by {sorted(own - {'999px', '50%'})}"
+    assert sizes == {11, 12, 13, 14, 16, 20}, sorted(sizes)
+    assert weights <= {400, 500, 600}, sorted(weights)
+    assert corners == {"sm": {5}, "md": {8}, "lg": {10}}, corners
+
+
+def test_the_package_carries_every_file_a_view_is_made_of() -> None:
+    """An installed package holds only the data files its build names. A file here of a
+    kind the build does not name is in the checkout and missing from the package, where
+    the view cannot be served."""
+    project = tomllib.loads(
+        (Path(__file__).resolve().parents[1] / "sdpm" / "pyproject.toml").read_text(encoding="utf-8"))
+    named = project["tool"]["setuptools"]["package-data"]["sdpm.tools.apps"]
+    files = sorted(f"views/{one.name}" for one in _VIEWS.iterdir() if one.is_file())
+    assert {f"views/{shared}" for _, shared in apps._SHARED} <= set(files)
+    for file in files:
+        assert any(fnmatch.fnmatch(file, pattern) for pattern in named), \
+            f"{file} is not in the package: package-data names {named}"
 
 
 def test_only_the_bridge_posts_messages() -> None:

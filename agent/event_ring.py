@@ -3,8 +3,11 @@
 """A session's numbered events (the ring) and their WebSocket frames. Pure: no I/O.
 
 Every event the session publishes gets the next ``seq`` (monotonic for the life of
-the process). The ring keeps the current work period, so a client that reconnects
+the ring). The ring keeps the current work period, so a client that reconnects
 (reload, sleep, a dropped network) asks for what it missed with ``resume(from_seq)``.
+A ``seq`` counts in one ring only: a session made again (in this process or a new one)
+has a new ring with a new ``id`` that numbers from 1 again, so a client's cursor is
+(ring id, seq).
 
 Text deltas are most of a turn's events (about 2,000 in a 2.5-minute turn on dev),
 and replaying them one frame each got the connection closed with 1008 (frame-rate
@@ -70,6 +73,7 @@ class EventRing:
         self.max_items = max_items
         self.max_bytes = max_bytes
         self.clock = clock
+        self.id = secrets.token_hex(8)  # names this ring in a client's cursor
         self.head = 0  # the last seq given out
         self.period_start = 1  # the first seq of the current work period
         self._items: deque[tuple[dict, int]] = deque()
@@ -141,16 +145,21 @@ class EventRing:
         self.period_start = self.head + 1
         self._dropped_through = 0
 
-    def replay(self, from_seq: int) -> tuple[list[dict], int, bool]:
+    def replay(self, from_seq: int, ring: str | None = None) -> tuple[list[dict], int, bool]:
         """Items after ``from_seq`` in the current period.
 
-        Returns (items, the first seq replayed or head + 1, complete). A ``from_seq``
-        before the period starts replays the whole period; ``complete`` is False when
-        the caps dropped items the client did not have.
+        ``ring`` is the ring ``from_seq`` counts in (None: this one). Returns (items, the
+        first seq replayed or head + 1, complete). A ``from_seq`` of 0, before the period
+        starts, or in another ring replays the whole period. ``complete`` is False when
+        the client lacks items it will not get: another ring's, the tail of an earlier
+        period (``from_seq`` above 0 and below ``period_start - 1``), or ones the caps
+        dropped.
         """
-        first_needed = max(int(from_seq) + 1, self.period_start)
+        other = ring is not None and ring != self.id
+        first_needed = self.period_start if other else max(int(from_seq) + 1, self.period_start)
         items = [item for item, _ in self._items if item["seq"] >= first_needed]
-        complete = self._dropped_through < first_needed
+        earlier_tail = 0 < from_seq < self.period_start - 1
+        complete = not other and not earlier_tail and self._dropped_through < first_needed
         replay_from = items[0]["seq"] if items else self.head + 1
         return items, replay_from, complete
 

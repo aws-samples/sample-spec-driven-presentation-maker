@@ -103,7 +103,7 @@ The starting point of grid is "which region to divide." This decision determines
 
 | You are | The full-slide area comes from |
 |---|---|
-| a slide-JSON composer | `analyze_template(template, layout="Title Only")`. Its title placeholder gives the top edge. Where `analyze_template` takes no `layout` — the cloud's does not — you get no placeholder boxes: take the height from `slide_size` and the margins from the style's own geometry tokens, then check the result against a preview |
+| a slide-JSON composer | the `template_analysis` you were already handed (the same as `analyze_template(template)`). Each of its layouts lists its placeholders; the title placeholder of the layout the slide uses gives the top edge, and `slide_size` the height |
 | an HTML composer | the `template_html` you were already handed — its layouts, placeholders and decorations, whose layout names are the source of truth. Do not call `analyze_template` for this |
 | authoring a style | the style's own 1920×1080 canvas and its geometry tokens. There is no deck template yet |
 

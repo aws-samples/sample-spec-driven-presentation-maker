@@ -690,7 +690,22 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
     
     # Extract mc:AlternateContent fallback images (3D models, etc.)
     _mc_ns = 'http://schemas.openxmlformats.org/markup-compatibility/2006'
+    block_counter = 0
     for ac in slide.element.find(f'.//{{{_NS["p"]}}}spTree').findall(f'{{{_mc_ns}}}AlternateContent'):
+        # An interactive block comes back as one: its document and its picture go into
+        # the deck, so a rebuild puts the same block on the slide, not a still of it.
+        from sdpm.engine.interactive.extract import extract_interactive_block
+        block_elem, _block_shape_id = extract_interactive_block(ac, slide, output_dir, slide_idx, block_counter)
+        if block_elem is not None:
+            block_counter += 1
+            elements.append(block_elem)
+            # A block is two shapes in the file, its web view and the picture shown where
+            # that cannot run, under one id, and that id is what an animation on the block
+            # names. Unrecorded, the id named no node and was not a shape left out, so a
+            # deck sdpm itself built with an animated block could not be imported again.
+            if _block_shape_id is not None:
+                element_targets.append((_block_shape_id, block_elem))
+            continue
         fb = ac.find(f'{{{_mc_ns}}}Fallback')
         pic = fb.find(f'{{{_NS["p"]}}}pic') if fb is not None else None
         why = _NO_PICTURE_BESIDE_IT

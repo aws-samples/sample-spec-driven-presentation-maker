@@ -4,8 +4,8 @@
 
 A session keeps its Presentation Maker clients across turns (session_handle.py), but
 the Cognito access token they send expires after 60 minutes. Each turn (and each steer)
-hands the holder the token of the request that carried it; every HTTP request of the
-clients reads the latest one through HolderAuth.
+hands the holder the token of the request that carried it, and the holder keeps the one
+that expires last; every HTTP request of the clients reads it through HolderAuth.
 """
 
 import hmac
@@ -15,13 +15,13 @@ import time
 
 import httpx2
 
-from shared.session_owner import sub_from_jwt
+from shared.session_owner import exp_from_jwt, sub_from_jwt
 
 logger = logging.getLogger("sdpm.agent")
 
 
 class TokenHolder:
-    """The latest JWT of one user. A token of another user is refused."""
+    """The JWT of one user that expires last. A token of another user is refused."""
 
     def __init__(self, sub: str, token: str):
         if not sub:
@@ -29,6 +29,7 @@ class TokenHolder:
         self._sub = sub
         self._lock = threading.Lock()
         self._token = ""
+        self._exp: float | None = None
         self._version = 0
         # When a request was refused (401) with no newer token to retry with; a turn then
         # ends with the auth error code (session_runtime.py). A newer token clears it.
@@ -51,15 +52,27 @@ class TokenHolder:
             return self._version
 
     def set(self, token: str) -> None:
-        """Use ``token`` from now on. Raises PermissionError when it names another user."""
+        """Use ``token`` from now on, unless the held one expires later.
+
+        Two tabs of one user hand in their own tokens (each turn, each steer), and an
+        older tab's token may already be expired. So a token replaces the held one only
+        when its ``exp`` is later. One whose ``exp`` is missing or unreadable is kept out
+        once the holder holds a token with an ``exp``; a holder whose token has none takes
+        any token of its user. Raises PermissionError when it names another user.
+        """
         sub = sub_from_jwt(token)
         if not sub or not hmac.compare_digest(sub.encode("utf-8"), self._sub.encode("utf-8")):
             raise PermissionError("token of another user")
+        exp = exp_from_jwt(token)
         with self._lock:
-            if token != self._token:
-                self._token = token
-                self._version += 1
-                self.unauthorized_at = None
+            if token == self._token:
+                return
+            if self._exp is not None and (exp is None or exp <= self._exp):
+                return  # the held token lives at least as long
+            self._token = token
+            self._exp = exp
+            self._version += 1
+            self.unauthorized_at = None
 
 
 class HolderAuth(httpx2.Auth):

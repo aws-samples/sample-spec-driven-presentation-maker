@@ -44,12 +44,9 @@ It returns:
   can come back empty, and no third (complex-script) family is reported.
 - `slide_size` — `width`, `height` and `ptPerPx`. Every `NNpt` token derives through that
   factor.
-- `layouts[]` — the layout *names*, each with its author's notes where the source carries
-  any. Placeholder boxes are not in it. Ask for them one layout at a time with
-  `analyze_template(template=…, layout="<name>")`, which adds `layout_detail.placeholders`:
-  `idx`, `x`, `y`, `width`, `height`, a `description`, and `fontSize` where the layout sets
-  one. `layout=` is on the local tool only — the cloud's `analyze_template` does not take it,
-  so a cloud derivation reads margins and type sizes from Lens A instead.
+- `layouts[]` — each layout the source's slides use: its name, its author's notes where the
+  source carries any, and its `placeholders`: `idx`, `x`, `y`, `width`, `height`, a
+  `description`, and `fontSize` where the layout sets one.
 
 **Lens A — the rendered slides, looked at.** What the deck *does*, and what each thing is for.
 Lens C can tell you a hex is on 8% of the pixels; only looking tells you that it is a section
@@ -77,7 +74,7 @@ Write down, per slide:
   coloured), corner radii (sharp, rounded, pill), divider lines (1px, thicker, coloured), card
   backgrounds (filled, bordered, shadowed), bullet markers (round, square, arrow).
 - **Layout grid** — left and right margin, title position, where body content starts, vertical
-  rhythm. Cross-check against Lens B's `layout_detail.placeholders` for the layout the slide
+  rhythm. Cross-check against Lens B's `layouts[].placeholders` for the layout the slide
   uses.
 - **Typography hierarchy** — cover title against slide title against body: relative size,
   weight, italics, how much the font pair contrasts.
@@ -121,9 +118,9 @@ one, because the composer then builds every slide on it.
 | `--accent`, `--accent-2` (one per accent in use) | Lens B `theme_colors.accent1..6`. The hero is Lens C's highest percentage, not necessarily `accent1`. |
 | A brand colour outside the theme | Lens C outliers — high percentage, absent from `theme_colors`. `--color-brand-<name>`, its role from Lens A. |
 | `--font-family` (the HTML's; the PPTX font comes from the template) | Lens B `fonts.halfwidth`, with `fonts.fullwidth` behind it for Japanese, verbatim |
-| `--fs-cover-title` / `--fs-slide-title` / `--fs-body` (`NNpt`) | Lens B `layout_detail.placeholders` — a `fontSize` where the layout sets one, otherwise the text-frame `height` through `slide_size.ptPerPx`; cross-checked against Lens A's hierarchy |
+| `--fs-cover-title` / `--fs-slide-title` / `--fs-body` (`NNpt`) | Lens B `layouts[].placeholders` — a `fontSize` where the layout sets one, otherwise the text-frame `height` through `slide_size.ptPerPx`; cross-checked against Lens A's hierarchy |
 | `--radius-*` / `--shadow-*` / `--border-*`, decoration motifs | Lens A only. Not seen, not declared. |
-| Margin and grid (title position, body x/y) | Lens B `layout_detail.placeholders` `x` / `y` / `width` / `height`, one layout per call |
+| Margin and grid (title position, body x/y) | Lens B `layouts[].placeholders` `x` / `y` / `width` / `height` |
 
 A value only one lens saw is still a value. Lens A gives meaning and Lens C only prevalence,
 so a colour that sits on one slide and ranks twentieth by pixel count is encoded all the same

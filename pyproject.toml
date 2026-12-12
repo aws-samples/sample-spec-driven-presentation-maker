@@ -31,6 +31,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff",
     "tiktoken>=0.12",  # scripts/context_size.py token counts
+    "towncrier>=25.8",  # CHANGELOG.md from changelog.d/ fragments at release time
 ]
 
 [tool.ruff]
@@ -54,3 +55,42 @@ filterwarnings = [
     # security monkey patch (defuse_stdlib) must stay under scrutiny.
     "ignore:defusedxml.cElementTree is deprecated:DeprecationWarning:defusedxml",
 ]
+
+# CHANGELOG.md is assembled from changelog.d/ fragments at release time
+# (scripts/release/README.md). A fragment is `+<slug>.<type>.md` holding the entry's
+# Markdown bullet as-is; `towncrier build --version X.Y.Z` writes `## [X.Y.Z] - date`
+# after the marker that ends `## [Unreleased]` and deletes the fragments.
+[tool.towncrier]
+directory = "changelog.d"
+filename = "CHANGELOG.md"
+start_string = "<!-- towncrier release notes start -->\n"
+title_format = "## [{version}] - {project_date}"
+template = "changelog.d/template.md"
+# Fragments are already bullets (with sub-bullets and wrapped lines); keep them as written.
+all_bullets = false
+
+# Keep a Changelog order. A breaking change is a `changed` fragment that says "Breaking:".
+[[tool.towncrier.type]]
+directory = "added"
+name = "Added"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "changed"
+name = "Changed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "removed"
+name = "Removed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "fixed"
+name = "Fixed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "security"
+name = "Security"
+showcontent = true

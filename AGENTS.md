@@ -101,6 +101,10 @@ See [Architecture](docs/en/architecture.md).
 - Python: always `uv run`, never bare `python`
 - Verify changes: `make lint` (ruff) and `make test` (pytest) before committing
 - Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, ...)
+- Changelog: a user-visible change adds a fragment `changelog.d/+<slug>.<type>.md`
+  (`added` / `changed` / `removed` / `fixed` / `security`; see `changelog.d/README.md`)
+  instead of editing `CHANGELOG.md`; CI fails a PR without one unless it is labelled
+  `skip-changelog`. The release collects them with `uv run towncrier build`
 
 ## Boundaries
 

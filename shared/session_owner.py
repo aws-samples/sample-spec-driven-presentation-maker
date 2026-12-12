@@ -18,6 +18,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import re
 import threading
 
@@ -61,16 +62,30 @@ def owned_mcp_session_id(session_id: str, sub: str) -> str:
     return f"{owner_prefix(sub)}-{session_id}"
 
 
-def sub_from_jwt(token: str) -> str:
-    """Return the ``sub`` claim of a JWT (payload decode only), or ``""``."""
+def _claims(token: str) -> dict:
+    """Return a JWT's payload (decode only), or ``{}``."""
     try:
         payload = token.split(".")[1]
         payload += "=" * (-len(payload) % 4)
         claims = json.loads(base64.urlsafe_b64decode(payload))
-        sub = claims.get("sub", "") if isinstance(claims, dict) else ""
     except (IndexError, ValueError, AttributeError):
-        return ""
+        return {}
+    return claims if isinstance(claims, dict) else {}
+
+
+def sub_from_jwt(token: str) -> str:
+    """Return the ``sub`` claim of a JWT (payload decode only), or ``""``."""
+    sub = _claims(token).get("sub", "")
     return sub if isinstance(sub, str) else ""
+
+
+def exp_from_jwt(token: str) -> float | None:
+    """Return the ``exp`` claim of a JWT (payload decode only), or None when it is
+    missing or not a finite number."""
+    exp = _claims(token).get("exp")
+    if isinstance(exp, bool) or not isinstance(exp, (int, float)) or not math.isfinite(exp):
+        return None
+    return float(exp)
 
 
 class ProcessOwner:

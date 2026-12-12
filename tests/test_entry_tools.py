@@ -277,6 +277,9 @@ class TestStartComposing:
         assert toc["toc"] and all(re.match(r"\d+-\d+: \S", line) for line in toc["toc"])
         assert any("Frame:" in line for line in toc["toc"])
         assert d["template_analysis"] and d["template_analysis"]["layouts"]
+        for layout in d["template_analysis"]["layouts"]:  # positions come with it, no further call
+            assert layout["placeholders"], layout["name"]
+            assert all({"idx", "x", "y", "width", "height"} <= ph.keys() for ph in layout["placeholders"])
         assert d["assigned_slugs"] == ["intro", "closing"]
         assert d["slides_present"] == ["demo-1", "demo-2", "intro"]
         # only assigned slides' JSON, and only those that exist

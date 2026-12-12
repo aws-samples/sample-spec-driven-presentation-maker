@@ -20,6 +20,7 @@ import * as parser from './strandsParser.js';
 import { SessionSocket } from './sessionSocket';
 import { getAllowedModels } from "@/lib/allowedModels";
 import { IS_LOCAL } from "@/lib/mode";
+import { REPLAY_INCOMPLETE } from "@/lib/agentErrors";
 import { newSessionId } from "@/lib/sessionId";
 
 // Read the user's selected chat model from localStorage, validated against the allowed list.
@@ -250,6 +251,10 @@ function sessionListener(entry) {
             follower.wasWorking = ctl.working === true
             follower.handlers.onResumeAck?.(ctl)
             if (!follower.wasWorking) follower.idleSeen = true
+          } else if (follower && ctl.complete === false) {
+            // A reconnect that cannot get everything this reply missed (another ring, a later
+            // period, or the caps): stop following rather than show the rest as this reply.
+            finish(entry, Object.assign(new Error("Part of the reply was missed"), { code: REPLAY_INCOMPLETE }))
           } else if (follower && ctl.working !== true && !(ctl.replay_from <= ctl.head)) {
             // A reconnect found the work over and nothing left to replay (the process is gone).
             follower.idleSeen = true

@@ -118,7 +118,7 @@ mcp.tool()(tools.list_styles)
 mcp.tool()(tools.apply_style)
 mcp.tool()(tools.list_guides)
 mcp.tool()(tools.read_guides)
-mcp.tool()(tools.code_to_slide)
+mcp.tool()(sandbox_tools.code_to_slide)  # the contract tool, rebuilt after its write
 mcp.tool()(tools.grid)
 mcp.tool()(tools.arch_diagram)
 

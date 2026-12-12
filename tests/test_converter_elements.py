@@ -521,7 +521,7 @@ _EXPECTED_CORPUS_ELEMENTS = [
     {"type": "chart", "x": 900, "y": 400, "width": 500, "height": 300,
      "chartType": "bar", "categories": ["c1", "c2"],
      "series": [{"name": "s1", "values": [1.0, 2.0]}],
-     "categoryAxis": {"gridlines": False}, "legend": False},
+     "legend": False},
 ]
 
 

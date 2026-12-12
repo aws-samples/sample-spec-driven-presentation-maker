@@ -129,7 +129,7 @@ S3 (pptx bucket):
   decks/{deckId}/deck.json          — deck metadata (template, fonts, defaultTextColor)
   decks/{deckId}/slides/{slug}.json — per-slide data
   decks/{deckId}/specs/             — brief.md, outline.md, art-direction.html
-  decks/{deckId}/includes/          — code block JSON
+  decks/{deckId}/includes/          — code block JSON, interactive block HTML
   decks/{deckId}/compose/           — per-slide SVG compose JSON (for Web UI animation)
   previews/{deckId}/{slideId}.png   — slide previews
   pptx/{deckId}/{build}.pptx        — built PPTX (DynamoDB pptxS3Key)
@@ -159,7 +159,7 @@ deck.css            — shared slide CSS (HTML decks)
 specs/brief.md          — briefing (audience, purpose, key messages)
 specs/outline.md        — one line per slide: - [slug] message
 specs/art-direction.html — visual design direction (HTML style guide)
-includes/           — code block JSON files
+includes/           — code block JSON files, interactive block HTML files
 ```
 
 ### Authentication
@@ -438,6 +438,38 @@ changes. The status line is the one thing kept while folded, because the header'
 there and their answer belongs somewhere visible; an empty one is hidden, so a folded view with
 nothing to report is still one row. The state lasts as long as the view is mounted. In `fullscreen`
 the host owns the frame's height, so the button is not offered and a folded view opens.
+
+Both views are drawn from one stylesheet. A view is one document and cannot load a file, so what the
+views share are files beside them in `sdpm/tools/apps/views/` that `view_html` puts in at a
+placeholder comment when it serves a view: `bridge.js` (the protocol, and the controls every view
+has: `bridge.foldable`, `bridge.fullScreen`, `bridge.menu` for the settings), `base.css` (the
+palette, the header row, the buttons, the settings panel, the scrolling document) and `icons.svg`.
+A view's own `<style>` holds only what the other view does not have, and
+`tests/test_mcp_apps_view_look_browser.py` reads the header and its controls off both rendered views
+and holds them equal. The full-screen button is the one thing in a view that asks the host for a
+display mode.
+
+A view is one height whatever it holds, and is that height from its first frame. The deck viewer's
+three tabs share one cell of a grid (`#panels`): the Slides tab keeps its place in the cell while
+another tab is shown, drawn but not visible, so the cell is as tall as the Slides tab, and Brief and
+Outline are stretched to it with their document scrolling under their bar. Pressing a tab reports no
+size to the host. A document tab that is not showing takes no part in the cell, so the room a reader
+asks for there (the whole document, the outline editor) is given back when they leave it. The
+gallery's list is a slide's height whatever number of cards it holds (`.doc.tall`), with the row for
+**Show all** under it always in place, and the bar over one style's slides is taken off that room
+(`--doc-less`) rather than added to the view. Until there is content, what stands in its room is a `.blank`:
+a ring and a line while the deck or the styles are on their way, the reason and **Try again** when
+they could not be had, a line when there are none. A reload that fails with a deck on screen leaves
+the deck and says so on the status line, which is drawn in the error colour for what went wrong and
+takes no room while it is empty. A slide on its way keeps the one before it on the stage, dimmed.
+
+Inline, a view's own page does not scroll: the host makes the frame as tall as the size the view
+reports, and where a scrollbar takes room one left behind made the view 15 px narrower and its slide
+8 px shorter. `bridge.js` lets the page scroll only when the frame is still shorter than the content
+300 ms after a size was reported (a host with a fixed frame, or a ceiling on it), and in full screen,
+where the host owns the height. After a resize of the frame a size report waits behind the messages
+already on their way, since a resize is as often as not the host changing the display mode, and the
+size measured before the view has heard so is the inline one.
 
 The remote server runs stateless HTTP and keeps no initialize params, so it lists `app_action` and
 `show_deck` only to a client that declares MCP Apps in each request's `_meta`

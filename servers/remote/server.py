@@ -688,7 +688,7 @@ def analyze_template(
     template: Annotated[str, Field(description='Template name, or attachments/imports/{importKey}/deck/template.pptx from import_attachment (needs deck_id).')],
     deck_id: Annotated[str, Field(description='Deck ID; needed for a deck template.')] = "",
 ) -> str:
-    """Layouts, theme colors, fonts and slide size of a PPTX template."""
+    """Layouts with their placeholders, theme colors, fonts and slide size of a PPTX template."""
     if not template or not template.strip():
         return json.dumps({"error": "template is required"})
 
@@ -1065,20 +1065,30 @@ def code_to_slide(
     """Save code as a syntax-highlighted block in includes/<name>.json. Put it on a slide
     as {"type": "include", "src": "includes/<name>.json"}."""
     _check_deck_access(deck_id, action="edit_slide")
-    return json.dumps(
-        code_block_mod.code_block_to_include(
-            deck_id=deck_id,
-            code=code,
-            name=name,
-            storage=_storage,
-            language=language,
-            theme=theme,
-            x=x,
-            y=y,
-            width=width,
-            height=height,
-        ),
+    result: dict = code_block_mod.code_block_to_include(
+        deck_id=deck_id,
+        code=code,
+        name=name,
+        storage=_storage,
+        language=language,
+        theme=theme,
+        x=x,
+        y=y,
+        width=width,
+        height=height,
     )
+    # An include is a PPTX build input: the PPTX follows it as it follows a run_python write.
+    from sdpm.api import pptx_refresh_plan
+
+    changed = [result["include_path"]]
+    try:
+        is_pptx = _deck_format(deck_id) == "pptx"
+    except ValueError as e:
+        result.setdefault("errors", {})["outputFormat"] = str(e)
+        is_pptx = False
+    if is_pptx:
+        _refresh_pptx_deck(deck_id, changed, None, pptx_refresh_plan(changed, None), result)
+    return json.dumps(result, ensure_ascii=False)
 
 
 # --- Code Execution (Code Interpreter) ---
@@ -1113,7 +1123,7 @@ def run_python(
         persist_writes = False
         result["readOnly"] = "You have read-only access to this deck: file writes were not persisted."
 
-    output, outline_warnings, lint_diagnostics, changed_paths = sandbox_mod.execute_in_sandbox(
+    output, outline_warnings, lint_diagnostics, changed_paths, not_saved = sandbox_mod.execute_in_sandbox(
         code=code,
         storage=_storage,
         region=_region,
@@ -1122,6 +1132,8 @@ def run_python(
     )
 
     result["output"] = output
+    if not_saved:
+        result["notSaved"] = sandbox_mod.not_saved_notice(not_saved)
     if output == sandbox_mod.TIMED_OUT:
         # Nothing was saved, so measure_slides has nothing new to build.
         return json.dumps(result, ensure_ascii=False)

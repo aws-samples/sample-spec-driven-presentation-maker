@@ -151,6 +151,7 @@
       // A host that answers the request need not also announce the change, so the fold is
       // told here as well as on host-context-changed.
       if (syncFold) syncFold();
+      frameChanged();
       if (now !== "fullscreen") remeasure();
       return now;
     });
@@ -193,6 +194,63 @@
     return { set: apply, folded: folded, refresh: syncFold };
   };
 
+  // --- full screen ---------------------------------------------------------------------------
+  // The one place a view asks the host for a display mode: nothing a reader does inside a
+  // view changes the host's layout except pressing this. ``root`` takes data-full, which the
+  // view's stylesheet reads to size itself against the frame, since in full screen the host
+  // owns the frame's height. ``say(full)`` puts the view's own words and icon on the button.
+  // The button is only there on a host that offers the mode.
+  //
+  // The host may also end full screen itself, with Esc or its own control, and says so in the
+  // host context instead of in an answer to anything the view asked. Without following that,
+  // the button kept offering to exit a mode the view had already left, and data-full kept
+  // sizing the view against the frame's height while inline.
+  bridge.fullScreen = function (root, button, say) {
+    function full() { return bridge.hostContext.displayMode === "fullscreen"; }
+    function sync() {
+      button.hidden = !bridge.canDisplay("fullscreen");
+      root.dataset.full = full() ? "true" : "false";
+      say(full());
+    }
+    function set(mode) { return bridge.requestDisplayMode(mode).then(sync, sync); }
+    bridge.onHostContext(sync);
+    button.onclick = function () { set(full() ? "inline" : "fullscreen"); };
+    // refresh() says the words again, and is what a view calls once the host has answered.
+    return { refresh: sync, set: set, full: full };
+  };
+
+  // --- a panel that hangs from a button ------------------------------------------------------
+  // Language and colour theme are settings, not things to reach for while reading, so every
+  // view keeps them behind one button. The panel hangs from the right edge of that button and
+  // opens leftwards, which can still reach outside a narrow view on either side, so it is
+  // measured when it opens and moved in by what is outside. Anywhere else in the view, and
+  // Escape, closes it.
+  //: How close the panel may come to the edge of the view, in px.
+  var PANEL_EDGE = 8;
+  bridge.menu = function (button, panel) {
+    function open(on) {
+      panel.hidden = !on;
+      panel.style.transform = "";
+      button.setAttribute("aria-expanded", on ? "true" : "false");
+      if (on) {
+        var box = panel.getBoundingClientRect(), room = document.documentElement.clientWidth;
+        var shift = Math.max(0, PANEL_EDGE - box.left) - Math.max(0, box.right - (room - PANEL_EDGE));
+        if (shift) panel.style.transform = "translateX(" + Math.round(shift) + "px)";
+      }
+      bridge.reportSize();
+    }
+    button.onclick = function (event) {
+      event.stopPropagation();
+      open(panel.hidden);
+    };
+    panel.onclick = function (event) { event.stopPropagation(); };
+    document.addEventListener("click", function () { if (!panel.hidden) open(false); });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !panel.hidden) open(false);
+    });
+    return { open: open };
+  };
+
   bridge.onToolResult = function (fn) {
     toolResultHandlers.push(fn);
     if (lastToolResult) fn(lastToolResult);
@@ -221,6 +279,7 @@
     // In fullscreen the host owns the frame. A size from here would fight it, and it is also
     // the size we must not remember for when we come back.
     if (bridge.hostContext.displayMode === "fullscreen") return;
+    if (held) { owed = true; return; }
     var box = document.body.getBoundingClientRect();
     var width = Math.ceil(Math.max(box.width, document.body.scrollWidth));
     var height = Math.ceil(Math.max(box.height, document.body.scrollHeight));
@@ -228,7 +287,69 @@
     lastWidth = width;
     lastHeight = height;
     bridge.notify("ui/notifications/size-changed", { width: width, height: height });
+    // The host has a size to apply: give it the time to, before the page scrolls instead.
+    if (!scrolls) waitForFrame();
   };
+
+  // A frame the host has just resized is, as often as not, a host changing the display mode,
+  // and it says which in a message that can reach the view after the resize does. A size
+  // measured in between is the inline one, reported into a frame the host has just taken for
+  // itself. So after a resize a report waits its turn behind the messages already on their
+  // way, and is made then if it is still one to make. A view as tall as its content from the
+  // first frame is resized by its host far more often than one that was 141 px, which is how
+  // this showed: "size 738 in fullscreen", once in a dozen runs.
+  var held = false;
+  var owed = false;
+  window.addEventListener("resize", function () {
+    if (held) return;
+    held = true;
+    setTimeout(function () {
+      held = false;
+      if (owed) { owed = false; bridge.reportSize(); }
+    }, 0);
+  });
+
+  // --- the view's own scrollbar ---------------------------------------------------------------
+  // A view reports its content's height and the host makes the frame that tall, so inline
+  // there is nothing to scroll, and a scrollbar is only ever a moment's: the content grew and
+  // the frame has not caught up. Where a scrollbar takes room (Windows, Linux, a Mac with a
+  // mouse) that moment stuck. The bar narrowed the view by its 15 px, a narrower slide is a
+  // shorter one, the shorter content fitted the frame, and the browser kept the bar it had
+  // added: a scrollbar beside a view with nothing to scroll, and a view 8 px shorter than the
+  // same view reached another way — the Brief tab was 553 px opened first and 561 px after
+  // the Slides tab.
+  //
+  // So the page does not scroll while the frame can be expected to fit, and does once it is
+  // plain that it will not. A host whose frame is fixed, or has a ceiling (Kiro Crew's is
+  // 1200 px), has SCROLL_AFTER ms to apply a size; content still cut off after that scrolls as
+  // any page does. A resize is the host applying a size, and starts that wait again. In full
+  // screen the host owns the height, and the page scrolls.
+  //: How long a host has to apply a reported size before the page scrolls instead, in ms.
+  var SCROLL_AFTER = 300;
+  var scrolls = false;
+  var frameTimer = null;
+  function pageScrolls(on) {
+    scrolls = on;
+    document.documentElement.style.overflowY = on ? "" : "hidden";
+  }
+  function waitForFrame() {
+    clearTimeout(frameTimer);
+    frameTimer = setTimeout(function () {
+      var room = document.documentElement.clientHeight;
+      if (Math.ceil(document.body.getBoundingClientRect().height) > room + 1) pageScrolls(true);
+    }, SCROLL_AFTER);
+  }
+  // The frame is another size, or the display mode is another: start from "it fits" again.
+  function frameChanged() {
+    clearTimeout(frameTimer);
+    if (bridge.hostContext.displayMode === "fullscreen") { pageScrolls(true); return; }
+    pageScrolls(false);
+    waitForFrame();
+  }
+  window.addEventListener("resize", frameChanged);
+  // From the first frame: a view measures itself as its script runs, before the document has
+  // finished loading, and a scrollbar there for that one measurement is a first size 8 px out.
+  pageScrolls(false);
 
   // Measure again having forgotten what fullscreen measured, so the size the host already has
   // is reported to it again even when the content never changed: that report is the only thing
@@ -277,6 +398,8 @@
       // The view restyles itself for the mode first, so what is measured next is the layout
       // it will keep.
       hostContextHandlers.forEach(function (fn) { fn(bridge.hostContext); });
+      // Only a change of mode: a host that says its theme again has not touched the frame.
+      if (wasFullscreen !== (bridge.hostContext.displayMode === "fullscreen")) frameChanged();
       // A host may put the view back inline without the view asking.
       if (wasFullscreen && bridge.hostContext.displayMode !== "fullscreen") remeasure();
       return;
@@ -285,6 +408,7 @@
   });
 
   document.addEventListener("DOMContentLoaded", function () {
+    frameChanged();
     new ResizeObserver(bridge.reportSize).observe(document.body);
   });
 
@@ -296,6 +420,7 @@
     bridge.hostCapabilities = (r && r.hostCapabilities) || {};
     bridge.hostContext = (r && r.hostContext) || {};
     applyHostStyles();
+    frameChanged();
     bridge.notify("ui/notifications/initialized", {});
     return r;
   });

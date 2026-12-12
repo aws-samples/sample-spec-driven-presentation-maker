@@ -50,7 +50,7 @@ import type { McpServerStatus } from "@/components/chat/McpStatusBar"
 import type { UploadedFile } from "@/services/uploadService"
 import { typedText, userMessageFromText } from "@/components/chat/chatHistory"
 import { notifyError } from "@/lib/errors"
-import { agentErrorMessage, classifyAgentError } from "@/lib/agentErrors"
+import { agentErrorMessage, classifyAgentError, REPLAY_INCOMPLETE } from "@/lib/agentErrors"
 import type { SessionOrigin } from "@/lib/local/kiro-sessions.types"
 import { isSessionConflictCode } from "@/lib/local/sessionErrors"
 import { isLocalTurnErrorCode, LOCAL_TURN_ERROR_KEYS } from "@/lib/local/turnErrors"
@@ -248,6 +248,19 @@ const isBlankAssistant = (m: Message | undefined) =>
 
 function blocksFor(content: string, toolUses: ToolUse[], segment: Segment): Block[] {
   return rebuildBlocks(content, new Map(toolUses.map((t) => [t.toolUseId, t])), segment.toolOrder, segment.positions)
+}
+
+/** The last message with `⚠ text` after what it already shows. */
+function withNotice(messages: Message[], text: string): Message[] {
+  const last = messages[messages.length - 1]
+  if (!last) return messages
+  const updated = [...messages]
+  updated[updated.length - 1] = {
+    ...last,
+    content: last.content ? `${last.content}\n\n⚠ ${text}` : `⚠ ${text}`,
+    ...(last.blocks?.length ? { blocks: [...last.blocks, { type: "text" as const, text: `⚠ ${text}` }] } : {}),
+  }
+  return updated
 }
 
 function indexOfTool(messages: Message[], toolUseId: string | undefined): number {
@@ -776,8 +789,11 @@ export function useChatStream({ sessionId, mode, deckId, onToolEvent, onSendComp
         const errorMessage = err instanceof Error ? err.message : String(err)
         const code = classifyAgentError(errorMessage)
         const conflictCode = (err as { code?: unknown }).code
-        // A Local turn that ended without an answer keeps what was already streamed.
-        const turnError = isLocalTurnErrorCode(conflictCode) ? t(LOCAL_TURN_ERROR_KEYS[conflictCode]) : null
+        // A Local turn that ended without an answer, or a reconnect that missed part of the
+        // reply, keeps what was already streamed.
+        const turnError = isLocalTurnErrorCode(conflictCode)
+          ? t(LOCAL_TURN_ERROR_KEYS[conflictCode])
+          : conflictCode === REPLAY_INCOMPLETE ? t("errorReplayIncomplete") : null
         // Transport-level failures don't carry raw model errors worth showing —
         // always use the friendly classified message here.
         const displayMessage = isSessionConflictCode(conflictCode)
@@ -786,22 +802,17 @@ export function useChatStream({ sessionId, mode, deckId, onToolEvent, onSendComp
             ? "Sorry, something went wrong. Please try again."
             : agentErrorMessage(errorMessage, code, translateError)
         setMessages((prev) => {
+          if (turnError) return withNotice(prev, turnError)
           const updated = [...prev]
           const last = updated[updated.length - 1]
-          updated[updated.length - 1] = turnError
-            ? {
-                ...last,
-                content: last.content ? `${last.content}\n\n⚠ ${turnError}` : `⚠ ${turnError}`,
-                ...(last.blocks?.length ? { blocks: [...last.blocks, { type: "text" as const, text: `⚠ ${turnError}` }] } : {}),
-              }
-            : {
-                ...last,
-                content: displayMessage,
-                // The blocks are what the reply renders: replace their text too, keep the tool cards.
-                ...(last.blocks?.length
-                  ? { blocks: [...last.blocks.filter((b) => b.type === "tool"), { type: "text" as const, text: displayMessage }] }
-                  : {}),
-              }
+          updated[updated.length - 1] = {
+            ...last,
+            content: displayMessage,
+            // The blocks are what the reply renders: replace their text too, keep the tool cards.
+            ...(last.blocks?.length
+              ? { blocks: [...last.blocks.filter((b) => b.type === "tool"), { type: "text" as const, text: displayMessage }] }
+              : {}),
+          }
           return updated
         })
       }
@@ -930,6 +941,7 @@ export function useChatStream({ sessionId, mode, deckId, onToolEvent, onSendComp
     } catch (err) {
       // A newer invoke or resume on the session took over (AbortError): nothing failed.
       if (err instanceof DOMException && err.name === "AbortError") aborted = true
+      else if ((err as { code?: unknown }).code === REPLAY_INCOMPLETE) setMessages((prev) => withNotice(prev, t("errorReplayIncomplete")))
       else console.error("Resume failed:", err)
     } finally {
       resumingRef.current = false
@@ -944,7 +956,7 @@ export function useChatStream({ sessionId, mode, deckId, onToolEvent, onSendComp
       if (resumeGateRef.current === gate) resumeGateRef.current = null
       openGate()
     }
-  }, [sessionId, auth.user?.access_token, onToolEvent, onSendComplete, onTurnEnd, translateError, resumeLocal, steerQueueOps, dropUnreadSteers])
+  }, [sessionId, auth.user?.access_token, onToolEvent, onSendComplete, onTurnEnd, t, translateError, resumeLocal, steerQueueOps, dropUnreadSteers])
 
   return {
     messages, setMessages, isLoading, sendMessage, stopGeneration, resume, reconnecting, stopping, turnActive: turnActiveState,

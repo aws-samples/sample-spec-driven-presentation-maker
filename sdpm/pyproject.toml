@@ -22,7 +22,7 @@ dependencies = [
 include = ["sdpm*"]
 
 [tool.setuptools.package-data]
-"sdpm.tools.apps" = ["views/*.html", "views/*.js"]
+"sdpm.tools.apps" = ["views/*.html", "views/*.js", "views/*.css", "views/*.svg"]
 
 [tool.setuptools.dynamic]
 version = {attr = "sdpm.__version__"}

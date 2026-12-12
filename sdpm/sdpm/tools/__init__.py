@@ -95,10 +95,9 @@ def check_specs(
 
 def analyze_template(
     template: Annotated[str, Field(description='Template name or .pptx path.')],
-    layout: Annotated[str, Field(description="Layout name, to also get its placeholders.")] = "",
 ) -> dict[str, Any]:
-    """Layouts, theme colors, fonts and slide size of a PPTX template."""
-    from sdpm.engine.analyzer import analyze_template as _analyze, get_layout_placeholders
+    """Layouts with their placeholders, theme colors, fonts and slide size of a PPTX template."""
+    from sdpm.engine.analyzer import analyze_template as _analyze
     from sdpm.api import _find_template_in_dirs, get_templates_dirs
 
     if not template:
@@ -111,16 +110,7 @@ def analyze_template(
             raise FileNotFoundError(f"Template not found: {template}")
         path = found
 
-    result = _analyze(path)
-
-    if layout:
-        detail = get_layout_placeholders(path, layout)
-        if detail:
-            result["layout_detail"] = detail
-        else:
-            result["layout_detail_error"] = f"Layout not found: {layout}"
-
-    return result
+    return _analyze(path)
 
 
 def _is_html_deck(deck_id: str) -> bool:

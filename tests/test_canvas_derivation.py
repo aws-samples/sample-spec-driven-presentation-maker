@@ -8,10 +8,8 @@ Phase 1-1: slide_size_px() / emu_per_px() derivation functions.
 
 from pathlib import Path
 
-import pytest
-
 from sdpm.engine import emu_per_px, slide_size_px
-from sdpm.engine.analyzer import analyze_template, get_layout_placeholders
+from sdpm.engine.analyzer import analyze_template
 
 
 # ── Standard EMU dimensions ──
@@ -68,20 +66,14 @@ class TestAnalyzerPin16x9:
 
 
 class TestLayoutPlaceholdersPin16x9:
-    """Pin get_layout_placeholders px values for 16:9 template."""
-
-    def test_returns_result(self, template_16x9: Path):
-        result = get_layout_placeholders(template_16x9, "Blank")
-        # Blank layout exists in blank-dark.pptx
-        assert result is not None
-        assert result["name"] == "Blank"
+    """Pin analyze_template's placeholder px values for 16:9 template."""
 
     def test_placeholder_positions_use_6350_basis(self, template_16x9: Path):
         """All px values must be derived at EMU/6350 (16:9 basis)."""
-        result = get_layout_placeholders(template_16x9, "Blank")
-        if not result or not result.get("placeholders"):
-            pytest.skip("Blank layout has no non-media placeholders")
-        for ph in result["placeholders"]:
+        placeholders = [ph for layout in analyze_template(template_16x9)["layouts"]
+                        for ph in layout["placeholders"]]
+        assert placeholders
+        for ph in placeholders:
             # All coordinates must be non-negative integers
             for key in ("x", "y", "width", "height"):
                 assert isinstance(ph[key], int)

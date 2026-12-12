@@ -1,5 +1,5 @@
 ---
-description: "Read when a slide-JSON slide carries a pie or donut chart — its numberFormat and holeSize fields and worked examples. Which chart the data calls for, the six-category limit and what belongs in a donut hole are in chart-choice; the style fields every type shares are in slide-json-media"
+description: "Read when a slide-JSON slide carries a pie or donut chart — its label defaults, slice colours, holeSize and worked examples. Which chart the data calls for, the six-category limit and what belongs in a donut hole are in chart-choice; the style fields every type shares are in slide-json-media"
 tags: [composer-pptx, translate]
 ---
 
@@ -7,19 +7,25 @@ Fields for `chartType: "pie"` and `"donut"`. Whether a pie is what the data call
 to treat it so it stays readable, are in `chart-choice`.
 
 ## Design points
-- `numberFormat` defaults to `"0%"`; the donut's `holeSize` is a percentage of the diameter
+- `dataLabels: true` shows each slice's percentage (`"0%"`); for the values instead, write
+  `dataLabels: {"content": ["value"], "numberFormat": "#,##0"}`. The donut's `holeSize` is a
+  percentage of the diameter, an integer 10–90
 
-## Style-adjustable properties
+## Shared fields only
 
-Nothing of its own: every field this type reads is one of the nine in `slide-json-media`'s
+Nothing of its own: every field this type reads is one of the eight in `slide-json-media`'s
 `style` object, which lists them once for all chart types.
 
 ## Additional properties
 
-Its own; `title`, `titleFontSize`, `titleFontColor` and `numberFormat` are read for every
-type and are in `slide-json-media`.
+Its own; `title`, `dataLabels` and `style.titleFont` are read for every type and are in
+`slide-json-media`.
 
-- `holeSize`: donut hole size in % (donut only)
+- `holeSize`: donut hole size in %, an integer 10–90 (donut only)
+- `pointOverrides` on the series: per-slice fills keyed by slice index, each
+  `{"color": "#FF9900"}` or `{"gradient": {...}}` (the gradient form is in `chart-bar`).
+  A slice without one takes the theme palette; the series `color` is not read
+
 ## JSON: Cost breakdown
 
 (Example coordinates assume 16:9 canvas H=1080. Adjust y/height for other ratios.)
@@ -65,11 +71,12 @@ type and are in `slide-json-media`.
             {
               "name": "Usage",
               "values": [60, 25, 15],
-              "colors": ["#FF9900", "#41B3FF", "#AD5CFF"]
+              "pointOverrides": {
+                "0": {"color": "#FF9900"}, "1": {"color": "#41B3FF"}, "2": {"color": "#AD5CFF"}
+              }
             }
           ],
-          "dataLabels": true,
-          "numberFormat": "#,##0 GB"
+          "dataLabels": {"content": ["value"], "numberFormat": "#,##0 GB"}
         }
       ]
     }

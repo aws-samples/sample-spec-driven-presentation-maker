@@ -7,6 +7,7 @@ deck file I/O via sandbox functions. Not ACP-specific.
 """
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -59,7 +60,8 @@ def _build_snapshot(deck_dir: Path) -> dict[str, tuple[int, int]]:
     except ValueError:
         html_deck = False
     rels = ["deck.json", "presentation.json", "specs/outline.md"]
-    globs = [("slides", "*.json"), ("includes", "*.json")]
+    # includes/*.html: an interactive element's block (sdpm.engine.interactive).
+    globs = [("slides", "*.json"), ("includes", "*.json"), ("includes", "*.html")]
     if html_deck:
         rels += ["specs/art-direction.html", "deck.css"]
         globs.append(("slides", "*.html"))
@@ -75,6 +77,55 @@ def _build_snapshot(deck_dir: Path) -> dict[str, tuple[int, int]]:
                 st = p.stat()
                 snap[f"{sub}/{p.name}"] = (st.st_mtime_ns, st.st_size)
     return snap
+
+
+# Deck files the local server and its tools write, not the code: build outputs (this
+# call's or a sibling composer's), the translate helpers' dictionary, build state.
+_SYSTEM_PATHS = ("output.pptx", "output.notes.md", "output.html", "preview/", "compose/", "_work/", "translate/")
+_NOT_SAVED_LISTED = 20
+
+
+def _unkept_snapshot(deck_dir: Path) -> dict[str, tuple[int, int]]:
+    """Snapshot (mtime_ns, size) of the files outside the places a deck keeps.
+
+    Hidden paths, __pycache__ and the files in _SYSTEM_PATHS are left out: the code
+    did not write them. The diff of two snapshots taken around a run is what the run
+    wrote that the cloud server would not save.
+    """
+    from sdpm.engine.schema import is_kept_deck_path
+
+    def skipped(rel: str, name: str) -> bool:
+        return name.startswith(".") or name == "__pycache__" or is_kept_deck_path(rel) or rel.startswith(_SYSTEM_PATHS)
+
+    snap: dict[str, tuple[int, int]] = {}
+    for root, dirs, files in os.walk(deck_dir):
+        base = Path(root).relative_to(deck_dir).as_posix()
+        prefix = "" if base == "." else base + "/"
+        dirs[:] = [d for d in dirs if not skipped(prefix + d + "/", d)]
+        for name in files:
+            rel = prefix + name
+            if skipped(rel, name):
+                continue
+            try:
+                st = os.stat(os.path.join(root, name), follow_symlinks=False)
+            except OSError:
+                continue
+            snap[rel] = (st.st_mtime_ns, st.st_size)
+    return snap
+
+
+def _not_saved_notice(paths: list[str]) -> str:
+    """The run_python result line for files the cloud server would not save."""
+    from sdpm.engine.schema import KEPT_DECK_PATHS, READ_ONLY_DECK_PATH
+
+    listed = ", ".join(paths[:_NOT_SAVED_LISTED])
+    if len(paths) > _NOT_SAVED_LISTED:
+        listed += f" and {len(paths) - _NOT_SAVED_LISTED} more"
+    return (
+        f"Kept here, not saved on the cloud server: {listed}. A deck keeps only "
+        f"{', '.join(KEPT_DECK_PATHS)}; write source data under attachments/ "
+        f"({READ_ONLY_DECK_PATH} is read-only)."
+    )
 
 
 def _refresh_html_deck(
@@ -188,6 +239,7 @@ def run_python(
         return json.dumps(result, ensure_ascii=False)
 
     pre_snap = _build_snapshot(Path(cwd))
+    unkept_before = _unkept_snapshot(Path(cwd))
 
     try:
         from sdpm.config import SCRIPTS_DIR
@@ -211,6 +263,11 @@ def run_python(
         return json.dumps(result, ensure_ascii=False)
 
     deck_dir = Path(cwd)
+
+    unkept_after = _unkept_snapshot(deck_dir)
+    not_saved = sorted(p for p, st in unkept_after.items() if unkept_before.get(p) != st)
+    if not_saved:
+        result["notSaved"] = _not_saved_notice(not_saved)
 
     # Lint outline.md
     outline_path = deck_dir / "specs" / "outline.md"
@@ -265,42 +322,49 @@ def run_python(
             errs = result.setdefault("errors", {})
             errs["lintDiagnostics"] = lint_diagnostics
 
-    # Post-processing (sdpm.api.refresh_pptx): output.pptx follows deck changes,
-    # and so do live-preview data (compose/) and preview images — every slide the
-    # change can alter is rendered, measured or not. measure_slides adds its slugs
-    # to the render set and is the only trigger for measurement.
+    # Post-processing: output.pptx follows deck changes, and so do live-preview data
+    # (compose/) and preview images. measure_slides is the only trigger for measurement.
     post_snap = _build_snapshot(deck_dir)
     changed_paths = sorted(k for k in pre_snap.keys() | post_snap.keys() if pre_snap.get(k) != post_snap.get(k))
     if changed_paths or measure_slides:
-        import shutil
-
-        from sdpm.api import refresh_pptx
-        from sdpm.engine.publish import build_dir, next_build_rev
-        from sdpm.knowledge.assets import invalidate_manifest_cache
-
-        invalidate_manifest_cache()
-        # After this call's own writes, before the build reads the deck: a build with a
-        # higher rev read them, so publishing by rev keeps the newest slides. The build
-        # goes to a private directory; output.pptx, previews and compose follow by rev.
-        rev = next_build_rev(deck_dir)
-        private = build_dir(deck_dir)
-        try:
-            with refresh_pptx(deck_dir, changed_paths, measure_slides,
-                              output_path=private / "output.pptx") as refresh:
-                refresh.merge_into(result)
-                if refresh.pptx_path is not None:
-                    _publish_pptx(deck_dir, rev, refresh.pptx_path, refresh.notes_path, result)
-                if refresh.render_slugs:
-                    _write_compose(deck_dir, refresh, result, rev)
-                    _write_previews(deck_dir, refresh, result, rev)
-                if refresh.render_error:
-                    # The automatic re-render never fails the tool call: the writes
-                    # are persisted and output.pptx is already rebuilt.
-                    result["render_error"] = refresh.render_error
-        finally:
-            shutil.rmtree(private, ignore_errors=True)
+        _refresh_pptx_deck(deck_dir, changed_paths, measure_slides, result)
 
     return json.dumps(result, ensure_ascii=False)
+
+
+def _refresh_pptx_deck(deck_dir: Path, changed_paths: list[str], measure_slides: list[str] | None,
+                       result: dict[str, Any]) -> None:
+    """PPTX post-processing after a write to a deck (``sdpm.api.refresh_pptx``): output.pptx
+    follows the change, and so do live-preview data (compose/) and preview images — every
+    slide the change can alter is rendered, measured or not. measure_slides adds its slugs
+    to the render set and is the only trigger for measurement. Merges into ``result``."""
+    import shutil
+
+    from sdpm.api import refresh_pptx
+    from sdpm.engine.publish import build_dir, next_build_rev
+    from sdpm.knowledge.assets import invalidate_manifest_cache
+
+    invalidate_manifest_cache()
+    # After this call's own writes, before the build reads the deck: a build with a
+    # higher rev read them, so publishing by rev keeps the newest slides. The build
+    # goes to a private directory; output.pptx, previews and compose follow by rev.
+    rev = next_build_rev(deck_dir)
+    private = build_dir(deck_dir)
+    try:
+        with refresh_pptx(deck_dir, changed_paths, measure_slides,
+                          output_path=private / "output.pptx") as refresh:
+            refresh.merge_into(result)
+            if refresh.pptx_path is not None:
+                _publish_pptx(deck_dir, rev, refresh.pptx_path, refresh.notes_path, result)
+            if refresh.render_slugs:
+                _write_compose(deck_dir, refresh, result, rev)
+                _write_previews(deck_dir, refresh, result, rev)
+            if refresh.render_error:
+                # The automatic re-render never fails the tool call: the writes
+                # are persisted and output.pptx is already rebuilt.
+                result["render_error"] = refresh.render_error
+    finally:
+        shutil.rmtree(private, ignore_errors=True)
 
 
 def _publish_pptx(deck_dir: Path, rev: int, pptx: Path, notes: Path | None, result: dict[str, Any]) -> None:
@@ -425,3 +489,31 @@ def run_style_python(
         result["output"] = f"Error: {e}"
 
     return json.dumps(result, ensure_ascii=False)
+
+
+def _rebuilding_after_write(fn):
+    """``fn``, a contract tool that writes one PPTX build input and reports it as
+    ``include_path``, followed by the post-processing a run_python write gets: the PPTX
+    follows the file as it follows any edit. Same name, docstring and signature, so the
+    tool's schema is the contract's."""
+    import functools
+    import inspect
+
+    signature = inspect.signature(fn)
+
+    @functools.wraps(fn)
+    def bound(*args, **kwargs):
+        result = fn(*args, **kwargs)
+        if not isinstance(result, dict) or "error" in result or not result.get("include_path"):
+            return result
+        deck_dir = Path(signature.bind(*args, **kwargs).arguments["deck_id"])
+        _refresh_pptx_deck(deck_dir, [result["include_path"]], None, result)
+        return result
+
+    return bound
+
+
+# includes/<name>.json is a PPTX build input: a slide that already uses it is rebuilt.
+from sdpm import tools as _contract  # noqa: E402
+
+code_to_slide = _rebuilding_after_write(_contract.code_to_slide)

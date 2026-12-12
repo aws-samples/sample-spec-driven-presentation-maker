@@ -1,0 +1,52 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1a: style.font.color が両軸の目盛り・凡例・データラベル・表題に効く"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "chartType": "bar",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "title": "四半期の来場者",
+      "categories": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ],
+      "series": [
+        {
+          "name": "東京",
+          "color": "#0073BB",
+          "values": [
+            30,
+            45,
+            38,
+            52
+          ]
+        },
+        {
+          "name": "大阪",
+          "color": "#FF9900",
+          "values": [
+            22,
+            28,
+            35,
+            41
+          ]
+        }
+      ],
+      "legend": true,
+      "dataLabels": true,
+      "style": {
+        "font": {
+          "color": "#C7511F"
+        }
+      }
+    }
+  ]
+}
