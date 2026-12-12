@@ -289,6 +289,10 @@ class _Run:
         self.navigated_at: str | None = None
         self.network_blocked: bool | None = None
         self.blocked_requests = 0
+        # shoot_document only: answer alert / confirm / prompt as they open, and say which.
+        # An unanswered dialog stops the page until the deadline.
+        self.dismiss_dialogs = False
+        self.dialogs: list[str] = []
 
     # time
     def left(self) -> float:
@@ -369,6 +373,9 @@ class _Run:
             self.blocked_requests += 1
             self.cdp.post("Fetch.failRequest", {"requestId": params.get("requestId"),
                                                 "errorReason": "BlockedByClient"}, session=event.get("sessionId"))
+        elif method == "Page.javascriptDialogOpening" and self.dismiss_dialogs:
+            self.dialogs.append(str(params.get("type") or "alert"))
+            self.cdp.post("Page.handleJavaScriptDialog", {"accept": False}, session=event.get("sessionId"))
         elif method == "Target.attachedToTarget" and self.session and event.get("sessionId") == self.session:
             # Our own attachToTarget arrives without a sessionId and is not handled here.
             info = params.get("targetInfo") or {}
@@ -453,7 +460,9 @@ def _page_setup(run: _Run, width: int, height: int) -> None:
              {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False})
 
 
-def _load(run: _Run, html: str) -> None:
+def _set_document(run: _Run, html: str) -> None:
+    """Put ``html`` in the page under ``#sdpm-check``: directly up to ``DIRECT_LIMIT``,
+    larger in chunks into a ``blob:`` URL."""
     if len(html.encode("utf-8")) <= DIRECT_LIMIT:
         run.send("Page.navigate", {"url": "about:blank#sdpm-check"})
         time.sleep(0.1)
@@ -466,6 +475,10 @@ def _load(run: _Run, html: str) -> None:
             run.js(f"window.__sdpmChunks.push({json.dumps(html[i:i + CHUNK], ensure_ascii=False)});0", timeout=60)
         run.js("location.href=URL.createObjectURL(new Blob(window.__sdpmChunks,"
                "{type:'text/html;charset=utf-8'}))+'#sdpm-check';0")
+
+
+def _load(run: _Run, html: str) -> None:
+    _set_document(run, html)
     ready_by = time.monotonic() + READY_TIMEOUT
     while True:
         try:
@@ -623,4 +636,128 @@ def check_deck(
     return result
 
 
-__all__ = ["CHUNK", "DIRECT_LIMIT", "PNG_LONG_EDGE", "check_deck", "deadline_for", "errors_from_events"]
+# What a document's first state waits for: its own ready promise when it has one (an
+# interactive block's wrapper sets it once fonts are in and its scripts have run), else the
+# page's fonts. Resolves to "loading" while the document is still being replaced.
+_FIRST_STATE = ("(function(){if(document.readyState==='loading')return 'loading';"
+                "var p=window.__sdpmBlockReady||(document.fonts&&document.fonts.ready);"
+                "return Promise.resolve(p).then(function(){return 'ready';});})()")
+# Whether anything is there to draw (a document that reloaded itself here is an empty page),
+# and how many frames it holds.
+_HOLDS = ("(function(){var b=document.body;"
+          "return {drawn:!!(b&&(b.childElementCount||b.textContent.trim())),"
+          "frames:document.querySelectorAll('iframe,frame').length};})()")
+SHOOT_DEADLINE = 40.0  # the whole call, the browser's start included
+FIRST_STATE_TIMEOUT = 15.0  # of that, what a loaded document may take to reach its first state
+
+
+def shoot_document(html: str, *, size: tuple[int, int], long_edge: int | None = None,
+                   deadline: float = SHOOT_DEADLINE) -> dict[str, Any]:
+    """Load one self-contained HTML document and take a PNG of its first state. Never raises.
+
+    The same browser, the same network block and the same egress guard as ``check_deck``:
+    the document's code runs with nothing reachable. It is loaded under ``#sdpm-check``,
+    which is how a document knows to draw its first state without motion; running CSS
+    animations are finished before the picture is taken.
+
+    Args:
+        size: the viewport ``(width, height)`` in px.
+        long_edge: the PNG's long edge in px (default: the viewport's).
+        deadline: the time budget in seconds, the browser start included.
+
+    Returns:
+        ``{status, png: bytes | None, errors: [diag], blocked_requests?, dialogs?, frames?,
+        stuck?, browser?, seconds?, note?}``; status ``ok`` / ``issues`` (JS errors, the PNG
+        is still there) / ``skipped`` / ``navigated`` / ``timeout`` / ``failed``. Every
+        status but ``ok`` / ``issues`` carries a ``note``. ``blocked_requests`` counts the
+        http(s) / ws(s) requests the document made while it was open; none of them left the
+        machine. ``dialogs`` lists the alert / confirm / prompt dialogs it opened (each was
+        dismissed), ``frames`` counts the frames it holds in its first state, and ``stuck``
+        is True when the document itself is why there is no picture: it never reached a
+        first state within ``FIRST_STATE_TIMEOUT``, or it left its own page.
+    """
+    source, skip_note = resolve_browser()
+    if source is None:
+        return {"status": "skipped", "png": None, "errors": [], "note": skip_note}
+    width, height = int(size[0]), int(size[1])
+    run = _Run([], [], float(deadline))
+    run.dismiss_dialogs = True
+    name = getattr(source, "browser_name", "browser")
+    status, note, png = "ok", None, None
+    stuck, frames = False, 0
+    try:
+        with source(width, height, start_timeout=max(run.left(), 0.1)) as endpoint:
+            name = endpoint.name
+            try:
+                with CdpConnection(endpoint.url, endpoint.headers) as cdp:
+                    run.cdp = cdp
+                    cdp.on_event = run.watch
+                    _page_setup(run, width, height)
+                    # The browser is up. What is left of the time is the document's, and less
+                    # of it: a script that never returns is already running while the
+                    # document is being set, and would otherwise hold the whole deadline.
+                    stuck = True
+                    run.end = min(run.end, time.monotonic() + FIRST_STATE_TIMEOUT)
+                    direct = len(html.encode("utf-8")) <= DIRECT_LIMIT
+                    _set_document(run, html)
+                    # From here on a navigation is the document's own doing: a reload, a
+                    # form, a new location. (A larger document arrives by a blob: URL, a
+                    # navigation of this check's, so it is watched only once it is ready.)
+                    run.loaded = direct
+                    while True:
+                        try:
+                            if run.js(_FIRST_STATE, await_promise=True, timeout=FIRST_STATE_TIMEOUT) == "ready":
+                                break
+                        except CdpTimeout:
+                            raise
+                        except CdpError:
+                            pass  # the document is being replaced
+                        time.sleep(0.05)
+                    run.loaded = True
+                    holds = run.js(_HOLDS) or {}
+                    if not holds.get("drawn"):
+                        raise _Navigated()  # nothing left of what was loaded
+                    frames = int(holds.get("frames") or 0)
+                    reachable = run.js(EGRESS_PROBE, await_promise=True)
+                    if reachable:
+                        raise RuntimeError(f"could not disable WebRTC ({', '.join(map(str, reachable))})")
+                    run.js(RAF1, await_promise=True, timeout=10)
+                    run.js(FINISH)
+                    run.js(RAF2, await_promise=True, timeout=10)
+                    clip = {"x": 0, "y": 0, "width": width, "height": height,
+                            "scale": (long_edge or max(width, height)) / max(width, height)}
+                    data = run.send("Page.captureScreenshot", {"format": "png", "clip": clip}, timeout=30)["data"]
+                    png = base64.b64decode(data)
+                    time.sleep(0.1)
+                    run.send("Runtime.evaluate", {"expression": "0"})  # read the last events
+            except _Navigated:
+                status = "navigated"
+                note = ("the document left its own page (a reload, a new location, a form submit…), so no "
+                        "picture of it was taken; remove the navigation")
+            except (_Deadline, CdpTimeout):
+                status = "timeout"
+                note = (f"the document did not reach its first state within {FIRST_STATE_TIMEOUT:g} s; a script "
+                        "that never returns can cause this" if stuck else
+                        f"the browser was not ready to take the picture within {deadline:g} s")
+            finally:
+                run.cdp = None
+    except Exception as exc:  # acquisition / connection / CDP failure: reported, never raised
+        status = "failed"
+        note = f"the browser could not take the picture ({name}): {type(exc).__name__}: {str(exc)[:300]}"
+    if status == "ok" and run.errors:
+        status = "issues"
+    result: dict[str, Any] = {"status": status, "png": png, "errors": run.errors, "browser": name,
+                              "seconds": round(time.monotonic() - run.started, 1),
+                              # http(s) / ws(s) requests the document made, each one failed here
+                              "blocked_requests": run.blocked_requests,
+                              "dialogs": run.dialogs, "frames": frames,
+                              # the document itself is why there is no picture: the same
+                              # document will not do better next time
+                              "stuck": status == "navigated" or (status == "timeout" and stuck)}
+    if note:
+        result["note"] = note
+    return result
+
+
+__all__ = ["CHUNK", "DIRECT_LIMIT", "PNG_LONG_EDGE", "SHOOT_DEADLINE", "check_deck", "deadline_for",
+           "errors_from_events", "shoot_document"]

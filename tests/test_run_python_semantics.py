@@ -71,6 +71,17 @@ class TestBuildSnapshot:
         (deck_dir / "specs" / "outline.md").write_text("- [title] Changed\n")
         assert sandbox_tools._build_snapshot(deck_dir) != before
 
+    def test_detects_an_interactive_blocks_file(self, deck_dir: Path):
+        """A block's HTML is a build input like a code block's JSON: an edit to it, or a
+        new one, has to rebuild the PPTX."""
+        block = deck_dir / "includes" / "latency.html"
+        before = sandbox_tools._build_snapshot(deck_dir)
+        block.write_text("<div>one</div>")
+        created = sandbox_tools._build_snapshot(deck_dir)
+        assert created != before
+        block.write_text("<div>another, longer</div>")
+        assert sandbox_tools._build_snapshot(deck_dir) != created
+
     def test_ignores_non_build_files(self, deck_dir: Path):
         before = sandbox_tools._build_snapshot(deck_dir)
         (deck_dir / "specs" / "brief.md").write_text("# Brief\n")
