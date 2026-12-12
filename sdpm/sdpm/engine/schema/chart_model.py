@@ -706,8 +706,14 @@ def _hint_point_colors(elem, path, value, kind):
     covered = 0
     if kind in ("pie", "donut") and isinstance(series.get("colors"), list):
         covered = len(series["colors"])
+    # An index pointOverrides already fills keeps it: that is what the build draws, and
+    # it is where the colors hint (or a _pointXml gradient, which won over pointColors)
+    # went when it was applied first.
+    overrides = series.get("pointOverrides")
+    taken = {k for k, v in overrides.items() if isinstance(v, dict) and ("color" in v or "gradient" in v)
+             } if isinstance(overrides, dict) else set()
     sets = [(("series", index, "pointOverrides", k, "color"), c) for k, c in value.items()
-            if _is_point_key(k, limit) and int(k) >= covered and is_hex_color(c)]
+            if _is_point_key(k, limit) and int(k) >= covered and k not in taken and is_hex_color(c)]
     return sets or "none of its entries was a drawn point colour"
 
 

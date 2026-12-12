@@ -638,6 +638,17 @@ class TestRenameHint:
             elem = _apply(elem, cm.rename_hint(elem, path))
         assert elem["style"] == {"font": {"color": "#FF0000", "size": 12}}
 
+    @pytest.mark.parametrize("order", [("colors", "pointColors"), ("pointColors", "colors")])
+    def test_pie_colors_win_over_point_colors_in_either_order(self, order):
+        # The old builder drew colors[j] where it had one, pointColors elsewhere.
+        elem = _elem("pie", categories=["A", "B", "C", "D"],
+                     series=[{"name": "s", "values": [1, 2, 3, 4], "colors": ["#111111", "#222222"],
+                              "pointColors": {"1": "#999999", "3": "#333333"}}])
+        for key in order:
+            elem = _apply(elem, cm.rename_hint(elem, ("series", 0, key)))
+        assert elem["series"][0]["pointOverrides"] == {
+            "0": {"color": "#111111"}, "1": {"color": "#222222"}, "3": {"color": "#333333"}}
+
     def test_a_leaf_under_a_non_object_replaces_it(self):
         elem = _elem("bar", dataLabels=True, numberFormat="0.0")
         assert _apply(elem, cm.rename_hint(elem, ("numberFormat",)))["dataLabels"] == {"numberFormat": "0.0"}
