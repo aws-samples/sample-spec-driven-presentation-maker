@@ -20,8 +20,18 @@ header h1{font-size:14px;font-weight:600;margin:0}
    is the whole screen (#fullscreen). The room is never less than one card and the top of
    the next (--doc-min, which the script sets on #app from the card it measures): a slide's
    height in a 300 px panel is 155 px, which showed a thumbnail and nothing under it. While
-   one style's slides are shown the floor goes, so the room is one slide. */
-#app[data-detail="true"] #list{--doc-min:0px}
+   one style's slides are shown, the bar that names the style is taken off the room under
+   it (--bar, which the script measures), so the view is one height with the cards in it
+   and with the slides in it: it used to grow by the bar, 45 px, each time a style was
+   opened. A slide is as large as lets all of it show in that room. */
+#app[data-detail="true"] #list{--doc-less:var(--bar,0px)}
+/* The room is a size its slides can be measured against only if its height is one it was
+   given, and a height it has from a minimum and a maximum is not: the slides measured 0.
+   So it is given more than any room has, which the maximum then cuts to the room. */
+@supports (container-type:size){
+  #app[data-detail="true"]:not([data-doc-open="true"]) #list{container-type:size;height:9999px}
+  #app[data-detail="true"]:not([data-doc-open="true"]) #detail .thumb{width:min(100%,calc(100cqh * 16 / 9))}
+}
 #grid,#more-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .card{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px);
   overflow:hidden;display:flex;flex-direction:column}
@@ -29,7 +39,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
 .thumb iframe{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
 .meta{padding:8px 10px 4px;display:flex;flex-direction:column;gap:3px;flex:1}
 .name{font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
-.badge{font-size:11px;line-height:1.6;font-weight:400;color:var(--muted);padding:0 7px;border-radius:999px;
+.badge{font-size:11px;line-height:1.6;font-weight:400;color:var(--muted);padding:0 7px;border-radius:999px;white-space:nowrap;
   border:var(--border-width-regular,1px) solid var(--line)}
 .desc{font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .actions{display:flex;align-items:center;gap:4px;padding:4px 10px 10px}
@@ -41,7 +51,17 @@ header h1{font-size:14px;font-weight:600;margin:0}
 #detail-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #detail .slides{display:flex;flex-direction:column;gap:8px}
 #detail .thumb{flex:none;margin:0 auto;border-radius:var(--border-radius-md,8px)}
+/* The row under the list is always there, drawn or not: a list with more than fits offers
+   to show all of it, and the row that offer sits on must not be 32 px the view grows by
+   once the cards are in. */
 #foot{display:flex;margin-top:6px}
+#foot[data-offer="false"]{visibility:hidden}
+/* A card's picture opens the style's slides, as "All slides" does: the picture is the
+   larger target and the one a reader presses first. */
+.card .thumb.opens{cursor:pointer}
+/* What stands in for the cards (.blank): they are on their way, or there are none. The
+   list is its full height from the first frame (.doc.tall), so this is that tall too. */
+#list > .blank{min-height:inherit}
 /* In full screen the host owns the frame's height, so the room is what is left of it under
    the header, and there is no frame to grow: the cap and the control that lifts it go. A
    screen is wider than it is tall, and a slide as wide as one would be taller than it, so a
@@ -91,14 +111,15 @@ header h1{font-size:14px;font-weight:600;margin:0}
     <span class="spacer"></span>
     <button class="primary" id="use-detail" data-action="use"></button>
   </div>
-  <div class="doc" id="list">
-    <div id="cards">
+  <div class="doc tall" id="list">
+    <div class="blank" id="blank" role="status"><span class="spin" id="blank-spin"></span><svg class="icon" id="blank-icon" hidden aria-hidden="true"><use href="#i-alert"/></svg><div class="why" id="blank-text"></div></div>
+    <div id="cards" hidden>
       <div id="grid"></div>
       <details id="more" hidden><summary></summary><div id="more-grid"></div></details>
     </div>
     <div id="detail" hidden><div class="slides"></div></div>
   </div>
-  <div id="foot" hidden>
+  <div id="foot" data-offer="false">
     <button class="quiet" id="list-open" aria-expanded="false" aria-controls="list"><svg class="icon"><use href="#i-unfold"/></svg><span id="list-open-label"></span></button>
   </div>
   <div id="status" role="status"></div>
@@ -120,7 +141,13 @@ header h1{font-size:14px;font-weight:600;margin:0}
   var shownName = null;
   var $ = function (s) { return document.querySelector(s); };
 
-  function status(text) { $("#status").textContent = text; }
+  // What a button is answered with. ``bad`` is something that went wrong, and is drawn as that.
+  function status(text, bad) {
+    var line = $("#status");
+    line.textContent = text || "";
+    if (bad && text) line.dataset.kind = "bad";
+    else delete line.dataset.kind;
+  }
 
   // Every word this view writes, in English and Japanese, as one pair per key: a key with a
   // language missing cannot be written down, so the two can never drift apart. A style's own
@@ -147,6 +174,17 @@ header h1{font-size:14px;font-weight:600;margin:0}
     back: ["Back", "戻る"],
     useThisStyle: ["Use this style", "これを使う"],
     allSlides: ["All slides", "全スライド"],
+    useNamed: [function (name) { return "Use the style " + name; },
+               function (name) { return "スタイル " + name + " を使う"; }],
+    allSlidesOf: [function (name) { return "All slides of " + name; },
+                  function (name) { return name + " の全スライド"; }],
+    pinned: ["pinned", "ピン留め"],
+    yours: ["yours", "自作"],
+    preview: ["preview", "プレビュー"],
+    loadingStyles: ["Loading the styles\u2026", "スタイルを読み込んでいます…"],
+    noStyles: ["There are no styles to show.", "表示できるスタイルがありません。"],
+    couldNotList: [function (why) { return "The styles could not be listed: " + why; },
+                   function (why) { return "スタイルの一覧を取得できませんでした: " + why; }],
     otherStyles: [function (n) { return "Other styles (" + n + ")"; },
                   function (n) { return "ほかのスタイル（" + n + "）"; }],
     sending: [function (text) { return "Sending: " + text; },
@@ -197,7 +235,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
     if (doc == null) return box;
     var frame = document.createElement("iframe");
     frame.setAttribute("sandbox", ""); // a style is static HTML: no scripts, no same-origin
-    frame.setAttribute("title", "preview");
+    frame.setAttribute("title", t("preview"));
     frame.setAttribute("tabindex", "-1");
     frame.srcdoc = doc;
     box.appendChild(frame);
@@ -209,8 +247,9 @@ header h1{font-size:14px;font-weight:600;margin:0}
     var text = 'Use the style "' + name + '" for this deck (apply_style).';
     status(t("sending", text));
     bridge.sendMessage(text).then(function (r) {
-      status(r && r.isError ? t("hostRefusedMessage") : t("sent", text));
-    }, function (e) { status(t("couldNotSendMessage", e.message)); });
+      if (r && r.isError) status(t("hostRefusedMessage"), true);
+      else status(t("sent", text));
+    }, function (e) { status(t("couldNotSendMessage", e.message), true); });
   }
 
   function badge(parent, text) {
@@ -224,14 +263,15 @@ header h1{font-size:14px;font-weight:600;margin:0}
     var el = document.createElement("div");
     el.className = "card";
     el.dataset.style = s.name;
-    el.appendChild(thumb(null));
+    // The picture is on its way until its preview lands or the fetch for it has ended.
+    el.appendChild(thumb(null)).classList.add("wait");
     var meta = document.createElement("div");
     meta.className = "meta";
     var name = document.createElement("div");
     name.className = "name";
     name.textContent = s.name;
-    if (s.pinned) badge(name, "pinned");
-    if (s.source === "user") badge(name, "yours");
+    if (s.pinned) badge(name, t("pinned"));
+    if (s.source === "user") badge(name, t("yours"));
     var desc = document.createElement("div");
     desc.className = "desc";
     meta.appendChild(name);
@@ -244,11 +284,15 @@ header h1{font-size:14px;font-weight:600;margin:0}
     use.className = "primary";
     use.textContent = t("useThisStyle");
     use.dataset.action = "use";
+    // Every card's button reads "Use this style": by name it is thirty-seven of the same
+    // button, so each says which style it is for.
+    use.setAttribute("aria-label", t("useNamed", s.name));
     use.onclick = function () { useStyle(s.name); };
     var all = document.createElement("button");
     all.className = "quiet";
     all.textContent = t("allSlides");
     all.dataset.action = "all";
+    all.setAttribute("aria-label", t("allSlidesOf", s.name));
     all.disabled = true;
     all.onclick = function () { openDetail(s.name); };
     actions.appendChild(use);
@@ -276,14 +320,25 @@ header h1{font-size:14px;font-weight:600;margin:0}
     var el = cards[name];
     var p = previews[name];
     if (!el || !p) return;
-    el.replaceChild(thumb(slideDoc(p, 0)), el.firstChild);
+    var picture = thumb(slideDoc(p, 0));
+    picture.classList.add("opens");
+    picture.onclick = function () { openDetail(name); };
+    el.replaceChild(picture, el.firstChild);
     el.querySelector('button[data-action="all"]').disabled = false;
     if (!el.querySelector(".desc").textContent) describe(el, titleOf(p));
   }
 
+  // The fetch for these styles has ended: a card still without a picture is not getting one.
+  function settled(names) {
+    names.forEach(function (name) {
+      if (cards[name] && !previews[name]) cards[name].firstChild.classList.remove("wait");
+    });
+  }
+
   function loadPreviews(names) {
     if (!bridge.hostCapabilities.serverTools) {
-      status(t("noToolCalls"));
+      settled(names);
+      status(t("noToolCalls"), true);
       return;
     }
     var batches = [];
@@ -297,7 +352,8 @@ header h1{font-size:14px;font-weight:600;margin:0}
         failed += ((r.structuredContent && r.structuredContent.missing) || []).length;
       }, function () { failed += batch.length; });
     })).then(function () {
-      status(failed ? t("previewsFailed", failed) : "");
+      settled(names);
+      status(failed ? t("previewsFailed", failed) : "", true);
       bridge.reportSize();
     });
   }
@@ -317,6 +373,16 @@ header h1{font-size:14px;font-weight:600;margin:0}
     $("#detail-count").textContent = t("slides", previews[shownName].slides.length);
   }
 
+  // The bar over the slides, with the gap under it: what the room for them is less by. It is
+  // measured whenever what the list holds changes size (fit, below), which is when a style
+  // is opened and when the bar wraps to a second row in a narrow panel.
+  function measureBar() {
+    var bar = $("#detail-bar");
+    if (bar.hidden) return;
+    var tall = bar.getBoundingClientRect().height + parseFloat(getComputedStyle(bar).marginBottom);
+    $("#app").style.setProperty("--bar", Math.ceil(tall) + "px");
+  }
+
   function openDetail(name) {
     var p = previews[name];
     if (!p) return;
@@ -324,6 +390,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
     listAt = list.scrollTop;
     $("#app").dataset.detail = "true";
     $("#cards").hidden = true;
+    $("#blank").hidden = true;
     $("#detail").hidden = false;
     $("#detail-bar").hidden = false;
     sayDetail();
@@ -378,15 +445,51 @@ header h1{font-size:14px;font-weight:600;margin:0}
     build();
   }
 
+  // --- what stands in for the cards --------------------------------------------------
+  // The list is its full height from the first frame, and until there are cards in it this
+  // is what it holds: that the styles are on their way, that there are none, or why they
+  // could not be listed. The gallery used to open as a header and nothing, 94 px of it, and
+  // grow twice as the cards and then the row under them arrived; with no styles it stayed a
+  // header and nothing. What it says is kept as how to say it, since a change of language
+  // says it again.
+  var blankSays = function () { return { text: t("loadingStyles"), spin: true }; };
+
+  function drawBlank() {
+    var said = blankSays ? blankSays() : null;
+    $("#blank").hidden = !said;
+    $("#cards").hidden = !!said || !!shownName;
+    if (!said) return;
+    $("#blank").className = said.bad ? "blank bad" : "blank";
+    $("#blank-spin").hidden = !said.spin;
+    $("#blank-icon").hidden = !said.bad;
+    $("#blank-text").textContent = said.text;
+  }
+
+  // What a tool call that failed says of itself, which is the reason to give the reader.
+  function errorText(result) {
+    var first = (result.content || [])[0];
+    return first && first.type === "text" ? first.text : "";
+  }
+
   function render(result) {
     if (result) lastResult = result;
     var data = listing(lastResult || {});
+    var others = data.other_styles || [];
     var grid = $("#grid");
     grid.textContent = "";
     cards = {};
     var missing = addCards(grid, data.styles);
     $("#count").textContent = t("styles", data.styles.length);
-    renderOthers(data.other_styles || []);
+    renderOthers(others);
+    if (lastResult && lastResult.isError) {
+      var why = errorText(lastResult);
+      blankSays = function () { return { bad: true, text: t("couldNotList", why) }; };
+    } else if (!data.styles.length && !others.length) {
+      blankSays = function () { return { text: t("noStyles") }; };
+    } else {
+      blankSays = null;
+    }
+    drawBlank();
     bridge.reportSize();
     bridge.ready.then(function () { if (missing.length) loadPreviews(missing); });
   }
@@ -445,8 +548,9 @@ header h1{font-size:14px;font-weight:600;margin:0}
   // The cards are as tall as a slide and scroll inside that (.doc in the stylesheet), so a
   // gallery of 37 styles is no taller in the conversation than a gallery of three. The
   // reader can lift the cap, and then the frame grows to every card: a choice, not what a
-  // long list does by itself. The control is only there while there is more than fits, or
-  // while the cap is lifted and it is the way back.
+  // long list does by itself. The control is only drawn while there is more than fits, or
+  // while the cap is lifted and it is the way back; its row is there either way, so the
+  // view is not 32 px taller for a list that turned out to be long.
   function listOpen(on) {
     $("#app").dataset.docOpen = on ? "true" : "false";
     var b = $("#list-open");
@@ -458,7 +562,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
   }
   function offerWhole() {
     var open = $("#app").dataset.docOpen === "true";
-    $("#foot").hidden = !(open || list.scrollHeight > list.clientHeight + 1);
+    $("#foot").dataset.offer = open || list.scrollHeight > list.clientHeight + 1 ? "true" : "false";
   }
   $("#list-open").onclick = function () { listOpen($("#app").dataset.docOpen !== "true"); };
 
@@ -473,6 +577,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
     var tall = first ? Math.ceil(first.getBoundingClientRect().height) : 0;
     // A card measures 0 while the slides of one style are shown; the floor it had stays.
     if (tall) $("#app").style.setProperty("--doc-min", (tall + PEEK) + "px");
+    measureBar();
     offerWhole();
   }
   var watched = new ResizeObserver(fit);
@@ -492,6 +597,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
     wholeScreen.refresh();
     listOpen($("#app").dataset.docOpen === "true");
     sayDetail();
+    drawBlank();
     if (lastResult) render(null);
   }
 

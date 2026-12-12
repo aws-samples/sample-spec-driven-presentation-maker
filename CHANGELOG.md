@@ -28,7 +28,7 @@ The entries below were written before fragments; the next release moves them int
   some offer only controls that make the frame larger. Each view now has a
   button in its header that hides everything under the header, and the size the view
   reports to the host becomes the header's, so a host that sizes the frame from that report
-  draws one row: 58 px for either view, where an open deck viewer is 669 px in a 770 px
+  draws one row: 58 px for either view, where an open deck viewer is 593 px in a 770 px
   panel. On a host whose frame is fixed, or only ever grows,
   folding leaves that space empty rather than giving it back. What stays is enough to tell
   the views in a conversation apart and to open the right one: the deck viewer keeps its
@@ -68,7 +68,7 @@ The entries below were written before fragments; the next release moves them int
   header is the deck viewer's row: its heading and the count of styles, then language and
   colour theme behind one settings button, the fold button, and a full-screen button, which
   it did not have. The row is 34 px in both. The cards scroll inside a slide's height, as
-  the brief and the outline do in the deck viewer, so the gallery is 546 px in that panel
+  the brief and the outline do in the deck viewer, so the gallery is 520 px in that panel
   whatever number of styles it holds; **Show all** under the list lifts the cap, and the
   frame then grows to every card as it used to. In a panel narrow enough that a card is
   taller than a slide, the room is one card and the top of the next. **All slides** opens a

@@ -14,12 +14,15 @@
    deck did, whose name here is the whole path of its folder. It grows into what is left
    and is set against the controls, so where it fits it reads as it did. Of a path the
    folders give way first and the deck's own name last: cut at the end, a local deck's
-   name was the one part that went. */
+   name was the one part that went. The name itself does not shrink at all while there are
+   folders left to take from. Shrinking the two in proportion, however lopsided, still took
+   half a px off the name, which is enough to end it in an ellipsis: "…interacti…" with
+   91 px of folders showing beside it. */
 #deck-name{font-size:12px;color:var(--muted);white-space:nowrap;flex:1000 1 0;min-width:0;
   display:flex;justify-content:flex-end}
 #deck-name span{overflow:hidden;text-overflow:ellipsis;min-width:0}
-#deck-name .dir{flex:0 1000 auto}
-#deck-name .base{flex:0 1 auto}
+#deck-name .dir{flex:0 1 auto}
+#deck-name .base{flex:0 0 auto;max-width:100%}
 @media (max-width:720px){#deck-name{display:none}}
 
 /* specs/brief.md as the document it is written as: it is markdown, and a <pre> of it was
@@ -49,10 +52,10 @@
   #toc{width:auto;border-left:0;border-top:var(--border-width-regular,1px) solid var(--line);
     padding:8px 0 0;position:static;order:-1}
 }
-.md h1{font-size:20px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;
+.md h1{font-size:20px;font-weight:600;line-height:1.4;margin:0 0 14px;padding-bottom:8px;
   border-bottom:var(--border-width-regular,1px) solid var(--line)}
-.md h2{font-size:16px;line-height:1.45;margin:24px 0 8px;padding-left:9px;border-left:3px solid var(--accent)}
-.md h3{font-size:14px;margin:18px 0 6px}
+.md h2{font-size:16px;font-weight:600;line-height:1.45;margin:24px 0 8px;padding-left:9px;border-left:3px solid var(--accent)}
+.md h3{font-size:14px;font-weight:600;margin:18px 0 6px}
 .md p{margin:0 0 11px;line-height:1.85}
 .md ul,.md ol{margin:0 0 11px;padding-left:0;list-style:none}
 .md li{position:relative;padding-left:18px;margin:0 0 6px;line-height:1.8}
@@ -66,7 +69,7 @@
 .md li ul,.md li ol{margin:6px 0 0}
 .md li p{margin:6px 0 0}
 .md code{font:12px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
-  background:color-mix(in srgb,var(--fg) 9%,transparent);border-radius:4px;padding:1px 5px;
+  background:color-mix(in srgb,var(--fg) 9%,transparent);border-radius:var(--border-radius-sm,5px);padding:1px 5px;
   /* An asset path is written as code, and a table column holding one is as wide as the
      path unless it may break inside: ``anywhere``, not the ``break-word`` the brief has,
      because only that lets the column be narrower than the path to begin with. */
@@ -76,7 +79,7 @@
   font:12px/1.6 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);white-space:pre}
 .md blockquote{margin:0 0 11px;padding:2px 0 2px 12px;border-left:3px solid var(--line);color:var(--muted)}
 .md hr{border:0;border-top:var(--border-width-regular,1px) solid var(--line);margin:18px 0}
-.md strong{font-weight:650}
+.md strong{font-weight:600}
 /* A view fetches nothing and opens nothing, and the bridge offers no way to open a link, so
    a link is its label with its address beside it — readable, and nothing to click in vain. */
 .md .lnk{color:var(--accent)}
@@ -96,14 +99,14 @@
    deck was planned folds away. Spelled out in full, this deck's three opening paragraphs
    filled the whole band and not one slide was on screen. */
 .ol-lead{margin:0 0 12px}
-.ol-lead .ttl{font-size:15px;font-weight:650;line-height:1.6;margin-bottom:4px;max-width:74ch}
+.ol-lead .ttl{font-size:16px;font-weight:600;line-height:1.6;margin-bottom:4px;max-width:74ch}
 .ol-more{font-size:12px;color:var(--muted);padding:2px 0}
 .ol-more:hover{color:var(--fg);background:transparent}
 .ol-prose{color:var(--muted);line-height:1.8;margin:0 0 9px;max-width:74ch;font-size:13px}
 .ol-lead-body{margin-top:5px;padding-left:10px;border-left:2px solid var(--line)}
 .ol-lead-body .ol-prose:last-child{margin-bottom:0}
 .ol-sec{display:flex;align-items:center;gap:10px;margin:20px 0 9px}
-.ol-sec .ttl{font-size:15px;font-weight:650}
+.ol-sec .ttl{font-size:16px;font-weight:600}
 .ol-sec .n{font-size:11px;color:var(--muted);flex:none}
 .ol-sec .rule{flex:1 1 auto;height:1px;background:var(--line)}
 .ol-slide{position:relative;display:grid;grid-template-columns:26px 1fr;gap:0 10px;
@@ -118,7 +121,7 @@
   color:var(--faint,var(--muted));text-align:right}
 .ol-slide .head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
 .ol-slide .head .slug{background:color-mix(in srgb,var(--fg) 8%,transparent);
-  border-radius:4px;padding:1px 6px;flex:none}
+  border-radius:var(--border-radius-sm,5px);padding:1px 6px;flex:none}
 .ol-slide .msg{line-height:1.6}
 .ol-slide .msg.todo{color:var(--muted)}
 .ol-slide .state{font-size:11px;color:var(--faint,var(--muted));flex:none}
@@ -150,7 +153,7 @@
 .ck-slugs{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
 .ck-slugs button{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
   color:var(--muted);border:var(--border-width-regular,1px) solid var(--line);
-  border-radius:4px;padding:1px 6px}
+  border-radius:var(--border-radius-sm,5px);padding:1px 6px}
 .ck-slugs button:hover{color:var(--human);border-color:var(--human);background:transparent}
 #check .note{color:var(--muted);margin-top:7px;padding-top:6px;
   border-top:var(--border-width-regular,1px) solid var(--line)}
@@ -169,7 +172,7 @@
 .card .tools button{padding:4px}
 .slugfield{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
   color:var(--muted);background:transparent;border:var(--border-width-regular,1px) solid transparent;
-  border-radius:4px;padding:2px 6px;width:12ch;flex:none}
+  border-radius:var(--border-radius-sm,5px);padding:2px 6px;width:12ch;flex:none}
 .slugfield:hover,.slugfield:focus{border-color:var(--line);color:var(--fg);outline:none}
 .slugfield[data-bad="true"]{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
 .f{display:block;width:100%;font:inherit;color:var(--fg);background:transparent;
@@ -178,8 +181,8 @@
 .f:hover{border-color:var(--line)}
 .f:focus{border-color:var(--accent);outline:none;background:var(--bg)}
 .f.msg{font-size:14px}
-.f.sub-f{font-size:12.5px;color:var(--fg)}
-.f.ttl{font-size:15px;font-weight:650}
+.f.sub-f{font-size:13px;color:var(--fg)}
+.f.ttl{font-size:16px;font-weight:600}
 .subrow{display:grid;grid-template-columns:62px 1fr;gap:0 6px;align-items:start;margin-top:4px}
 .subrow .k{font:11px/2.2 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
   color:var(--accent);text-align:right;padding-right:2px}
@@ -192,7 +195,7 @@
 .addsub button[data-asked="true"]{border-style:solid;color:var(--human);
   border-color:color-mix(in srgb,var(--human) 55%,var(--line))}
 .sec-card{display:flex;align-items:center;gap:8px;margin:16px 0 8px}
-.sec-card .f{font-size:15px;font-weight:650;flex:1 1 auto}
+.sec-card .f{font-size:16px;font-weight:600;flex:1 1 auto}
 .prose-card{margin:0 0 6px}
 .prose-card .f{color:var(--muted);font-size:13px}
 .lead-card{margin-bottom:10px;padding-bottom:9px;
@@ -210,16 +213,48 @@
   font:12px/1.65 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace)}
 #raw pre .add{color:var(--good)}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--fg);background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,6px);padding:6px}
+textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--fg);background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px);padding:6px}
+/* --- one height for the three tabs -----------------------------------------------------
+   The tabs share one cell, so the cell is as tall as the tallest thing in it, and that is
+   the Slides tab: it keeps its place in the cell while another tab is shown (drawn, but
+   not visible), and Brief and Outline are stretched to it, with their document scrolling
+   in what is left under their bar. So pressing a tab changes what is in the view and not
+   how tall the view is, and the view is that tall from its first frame, before there is a
+   deck in it.
+   It used to be three heights: 561, 556 and 669 px for one deck in a 770 px panel. The
+   Slides tab has rows under its slide that a document has not; a document was only capped
+   at a slide's height, so an outline 5 px short of that was 5 px shorter and a three-line
+   brief was 229 px; and before any of them there was 141 px of an empty Outline tab, which
+   the conversation under the view then moved down from.
+   A reader who lifts a document's cap, or edits the outline, has asked for more room on
+   that tab, and gets it there: a document tab that is not showing takes no part in the
+   cell, so the room goes back when they leave it. */
+#panels{display:grid;min-width:0}
+#panels > *{grid-area:1/1;min-width:0}
+#panels > #panel-slides[hidden]{display:block!important;visibility:hidden}
+#panel-brief,#panel-outline,#outline-view,#outline-editor{display:flex;flex-direction:column;min-height:0}
+#outline-view,#outline-editor{flex:1 1 auto}
+#panels .doc{flex:1 1 0;min-height:120px;max-height:none}
+#app[data-doc-open="true"] #panels .doc{flex:0 0 auto}
+/* Until there is a deck, what stands in the cell is #blank: that it is on its way, or why it
+   could not be had. The tabs' own contents are not drawn, since a bar that says
+   specs/outline.md over nothing, with a dimmed "Outline looks good" beside it, is the view
+   of a deck that is not there. */
+#app[data-state="ready"] #blank{display:none}
+#app:not([data-state="ready"]) [role="tabpanel"]{visibility:hidden}
+
 /* One column: the slide, then what belongs to it. The list is a strip at the bottom that
    folds to one line, because a slide is the thing being looked at and a sidebar takes a
    third of the width to show what fits in a row of thumbnails. */
 #slides{display:flex;flex-direction:column;gap:8px;min-height:0}
 #stage-bar{display:flex;gap:8px;align-items:baseline;min-height:19px}
 #stage-n{font-size:12px;color:var(--faint,var(--muted));font-variant-numeric:tabular-nums;flex:none}
-#stage-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The title and the slug both give way, the slug first: neither is the reader's only way
+   to tell the slide (the picture is under them), and a slug that kept its whole width, as
+   it did, ran a 300 px panel 106 px off its side. */
+#stage-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;min-width:0}
 #stage-slug{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
-  color:var(--muted);flex:none}
+  color:var(--muted);flex:0 4 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #stage-bar .spacer{flex:1}
 /* The deck's own slide size, not 16:9: a portrait deck is then bound by the height and
    centred, and the ratio is set from slide_size when the deck arrives. */
@@ -237,12 +272,26 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   border-radius:var(--border-radius-lg,10px);overflow:hidden;user-select:none;
   touch-action:none;cursor:crosshair;
   box-shadow:0 1px 2px rgba(0,0,0,.10),0 8px 24px -14px rgba(0,0,0,.35)}
-/* In fullscreen the host owns the frame's height, so the band can measure against it. */
-#app[data-full="true"] #stage{--band:var(--stage-max,calc(100vh - 150px))}
-/* The document tabs take the same room in fullscreen. Their inline cap is a function of the
-   panel's width alone, and a screen is wide: at 1500 px across and 700 px tall the brief ran
-   116 px past the bottom, so its last lines were below the screen. */
-#app[data-full="true"] .doc{max-height:var(--stage-max,calc(100vh - 150px))}
+/* In full screen the host owns the frame's height, so the view is that tall and no taller:
+   the header, then the tab in what is left, with the slide as large as the room between its
+   own rows lets it be. That room is measured, not allowed for. The slide used to be the
+   screen's height less 150 px, a number that stood for the rows around it and was 99 px
+   short of them: on a screen wider than a slide the thumbnail strip and the end of the hint
+   were below the bottom of it, and the page scrolled. An engine with no size container
+   queries (before Chrome 105, Safari 16, Firefox 110) keeps an allowance, now of 260 px. */
+#app[data-full="true"]{display:flex;flex-direction:column;height:100vh}
+#app[data-full="true"] > *{flex:none}
+#app[data-full="true"] > #panels{flex:1 1 0;min-height:0;grid-template-rows:minmax(0,1fr)}
+#app[data-full="true"] #panel-slides{display:flex;flex-direction:column;min-height:0}
+#app[data-full="true"] #slides{flex:1 1 0}
+#app[data-full="true"] #slides > *{flex:none}
+#app[data-full="true"] #stage-box{flex:1 1 0;min-height:0;align-items:center}
+#app[data-full="true"] #stage{--band:calc(100vh - 260px)}
+@supports (container-type:size){
+  #app[data-full="true"] #stage-box{container-type:size}
+  #app[data-full="true"] #stage{min-height:0;
+    width:min(100cqw,calc(100cqh * var(--slide-w,16) / var(--slide-h,9)))}
+}
 #strip{display:flex;flex-direction:column;gap:6px;padding-top:6px;margin-top:2px;
   border-top:var(--border-width-regular,1px) solid var(--line)}
 .strip-head{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
@@ -255,7 +304,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
 .thumb .shot{position:relative;width:100%;aspect-ratio:var(--slide-ar,16/9);background:var(--bg)}
 .thumb .shot iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
-.thumb .cap{display:flex;align-items:center;gap:4px;padding:3px 5px;font-size:10px;
+.thumb .cap{display:flex;align-items:center;gap:4px;padding:3px 5px;font-size:11px;
   color:var(--muted);background:var(--bg)}
 .thumb .cap .i{font-variant-numeric:tabular-nums;color:var(--faint,var(--muted))}
 .thumb .cap .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -263,24 +312,45 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 .thumb .dot.todo{background:var(--muted);opacity:.6}
 .thumb .dot.note{background:var(--human)}
 #strip[data-collapsed="true"] #thumbs{display:none}
-.keys{display:flex;align-items:center;gap:4px;opacity:.5}
+/* What dragging does and what the keys do, on one row under the slide. It was three: the
+   icon is a block and sat on a line of its own, the keys are a flex box and took the next,
+   and the row they were written as never was one. In a panel too narrow for the keys and
+   26 characters of the sentence beside them, the keys go to a row of their own, at its
+   end; squeezed beside them, the sentence was a column five lines tall. */
+#mark{display:flex;align-items:center;gap:2px 6px;flex-wrap:wrap}
+#mark-hint{flex:1 1 26ch;min-width:0}
+.keys{display:flex;align-items:center;gap:4px;opacity:.5;flex:none;margin-left:auto}
 #app[data-focused="true"] .keys{opacity:1}
 .kbd{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
   border:var(--border-width-regular,1px) solid var(--line);border-bottom-width:2px;
-  border-radius:4px;padding:0 4px;color:var(--muted)}
+  border-radius:var(--border-radius-sm,5px);padding:0 4px;color:var(--muted)}
 /* An outline only while there is no slide to show: the stage's fill is the host's secondary
    surface, which a host that draws the frame as a card paints the card with, so an empty
    stage would have no edge at all. A slide fills the stage and needs no frame around it. */
 #stage:has(.none){border:var(--border-width-regular,1px) solid var(--line)}
 #stage img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 #stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;pointer-events:none;background:transparent}
-#stage .none{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:12px;text-align:center;padding:12px}
+#stage .none{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:12px;text-align:center;padding:12px}
+/* A slide on its way. The one that was there stays, dimmed, under a ring, and is replaced
+   when the new one lands: the stage used to be emptied first, so stepping through a deck
+   was a slide, a grey box, a slide. The marks drawn on the slide go while it is not the
+   slide they belong to. */
+#stage[data-busy="true"] > iframe,#stage[data-busy="true"] > img{opacity:.3}
+#stage[data-busy="true"] > .frame{display:none}
+#stage .busy{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+/* A deck with no slides has nothing to step through, mark or list. */
+#slides[data-empty="true"] #mark,#slides[data-empty="true"] #strip{display:none}
+#slides[data-empty="true"] #prev,#slides[data-empty="true"] #next{visibility:hidden}
 .frame{position:absolute;border:2px solid var(--human);background:rgba(232,89,12,.08);pointer-events:none}
-.frame b{position:absolute;top:-2px;left:-2px;background:var(--human);color:#fff;font-size:11px;padding:0 5px}
+.frame b{position:absolute;top:-2px;left:-2px;background:var(--human);color:#fff;font-size:11px;font-weight:600;padding:0 5px}
+/* With no marks on the slide the list of them is not there: empty, it still stood between
+   the hint and the thumbnails as a row of no height with a gap on each side of it, 16 px
+   of nothing more than the rows around it have. */
 #comments{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+#comments:empty{display:none}
 #comments label{display:flex;gap:6px;align-items:center;font-size:12px}
-#comments label b{color:var(--human)}
-#comments input{flex:1;font:inherit;font-size:13px;padding:3px 6px;color:var(--fg);background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-sm,4px)}
+#comments label b{color:var(--human);font-weight:600}
+#comments input{flex:1;font:inherit;font-size:13px;padding:3px 6px;color:var(--fg);background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-sm,5px)}
 .hint{font-size:12px;color:var(--muted)}
 </style>
 </head>
@@ -289,9 +359,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 <div id="app">
   <header>
     <div role="tablist">
-      <button role="tab" data-tab="brief" aria-selected="false" aria-label="Brief (specs/brief.md)"><svg class="icon"><use href="#i-brief"/></svg><span class="tab-label">Brief</span></button>
-      <button role="tab" data-tab="outline" aria-selected="true" aria-label="Outline (specs/outline.md)"><svg class="icon"><use href="#i-outline"/></svg><span class="tab-label">Outline</span></button>
-      <button role="tab" data-tab="slides" aria-selected="false"><svg class="icon"><use href="#i-slides"/></svg><span class="tab-label"></span></button>
+      <button role="tab" id="tab-brief" data-tab="brief" aria-controls="panel-brief" aria-selected="false" aria-label="Brief (specs/brief.md)"><svg class="icon"><use href="#i-brief"/></svg><span class="tab-label">Brief</span></button>
+      <button role="tab" id="tab-outline" data-tab="outline" aria-controls="panel-outline" aria-selected="false"><svg class="icon"><use href="#i-outline"/></svg><span class="tab-label"></span></button>
+      <button role="tab" id="tab-slides" data-tab="slides" aria-controls="panel-slides" aria-selected="false"><svg class="icon"><use href="#i-slides"/></svg><span class="tab-label"></span></button>
     </div>
     <span class="spacer"></span>
     <span id="deck-name"></span>
@@ -325,7 +395,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   <svg class="icon" id="icon-template" hidden aria-hidden="true"><use href="#i-plus"/></svg>
 
-  <section id="panel-brief" role="tabpanel" hidden>
+  <div id="panels">
+  <div class="blank" id="blank"></div>
+  <section id="panel-brief" role="tabpanel" aria-labelledby="tab-brief" hidden>
     <div class="doc-bar">
       <span class="name">specs/brief.md</span>
       <span class="count" id="brief-count"></span>
@@ -340,7 +412,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     </div>
   </section>
 
-  <section id="panel-outline" role="tabpanel">
+  <section id="panel-outline" role="tabpanel" aria-labelledby="tab-outline" hidden>
     <div id="outline-view">
       <div class="doc-bar">
         <span class="name">specs/outline.md</span>
@@ -378,7 +450,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     </div>
   </section>
 
-  <section id="panel-slides" role="tabpanel" hidden>
+  <section id="panel-slides" role="tabpanel" aria-labelledby="tab-slides" hidden>
     <div id="slides">
       <div id="stage-bar">
         <span id="stage-n"></span>
@@ -392,10 +464,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
         <div id="stage"><div class="none"></div></div>
       </div>
       <div class="hint" id="image-note" hidden></div>
-      <div class="hint">
+      <div class="hint" id="mark">
         <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg>
         <span id="mark-hint"></span>
-        <span class="spacer"></span>
         <span class="keys" id="keys">
           <span class="kbd">&#8592;</span><span class="kbd">&#8594;</span> <span id="key-slide"></span>
           <span class="kbd">F</span> <span id="key-full"></span></span>
@@ -417,6 +488,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       </div>
     </div>
   </section>
+  </div>
 
   <div id="status" role="status"></div>
 </div>
@@ -445,9 +517,16 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   var drag = null;
   var editBase = null;
   var loading = false;
+  var blankSays = null;
   var $ = function (s) { return document.querySelector(s); };
 
-  function status(text) { $("#status").textContent = text || ""; }
+  // What a button is answered with. ``bad`` is something that went wrong, and is drawn as that.
+  function status(text, bad) {
+    var line = $("#status");
+    line.textContent = text || "";
+    if (bad && text) line.dataset.kind = "bad";
+    else delete line.dataset.kind;
+  }
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -465,6 +544,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   // Brief and Outline name specs/brief.md and specs/outline.md, so they keep their names.
   var TEXT = {
     tabSlides: ["Slides", "スライド"],
+    tabOutline: ["Outline", "アウトライン"],
+    tabOutlineLabel: ["Outline (specs/outline.md)", "アウトライン（specs/outline.md）"],
+    tryAgain: ["Try again", "もう一度読み込む"],
     openFile: ["Open the built file", "作成したファイルを開く"],
     openFolder: ["Open the deck folder", "デッキのフォルダを開く"],
     refresh: ["Reload the deck", "デッキを読み直す"],
@@ -693,6 +775,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     });
     ["brief", "outline", "slides"].forEach(function (n) { $("#panel-" + n).hidden = n !== name; });
     if (name === "slides" && data && !current && data.slides.length) select(firstShown());
+    if (name === "slides") watchStrip();
     bridge.reportSize();
   }
   // A tab pressed while the view is folded away opens the view on that tab: the tabs are
@@ -1036,7 +1119,12 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   // One place for each fixed word: a selector, which part of the element it is, and its key.
   var SAYS = [
+    ['[role="tab"][data-tab="outline"] .tab-label', "text", "tabOutline"],
+    ["#tab-outline", "label", "tabOutlineLabel"],
     ['[role="tab"][data-tab="slides"] .tab-label', "text", "tabSlides"],
+    // Under 480 px a tab is its icon, and the word that was its name is not drawn. Brief and
+    // Outline carry a label for that; this one had none, and was a button with no name.
+    ["#tab-slides", "label", "tabSlides"],
     ["#refresh", "label", "refresh"],
     ["#settings", "label", "settings"],
     ["#lang-label", "text", "langLabel"],
@@ -1088,6 +1176,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     fold.refresh();
     renderOpen();
     docOpen($("#app").dataset.docOpen === "true");
+    drawBlank();
     if (data) render();
   }
 
@@ -1383,9 +1472,15 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       if (watching) watching.observe(b);
       else queueThumb(s.slug);
     });
-    $("#strip-count").textContent = data.slides.length === 1 ? "1 slide"
-      : t("slides", data.slides.length);
-    if (!data.slides.length) list.appendChild(el("div", "hint", t("noSlidesYet")));
+    $("#strip-count").textContent = t("slides", data.slides.length);
+    // No slides: the stage says so, and what is for stepping through slides, marking one and
+    // listing them is not drawn (#slides[data-empty] in the stylesheet). It used to offer to
+    // "Select a slide" of a deck that has none, over "0 slides" and how to mark one.
+    $("#slides").dataset.empty = data.slides.length ? "false" : "true";
+    if (!data.slides.length) {
+      stageMessage([t("noSlidesYet")]);
+      ["#stage-n", "#stage-title", "#stage-slug"].forEach(function (one) { $(one).textContent = ""; });
+    }
     if (current && !slideOf(current)) current = null;
     frames = frames.filter(function (f) { return slideOf(f.slide); });
     if (current) select(current);
@@ -1408,32 +1503,103 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     if ($("#outline-editor").hidden) renderOutline();
     else showCheck(data.check);
     renderSlides();
+    ready();
     bridge.reportSize();
+  }
+
+  // --- before there is a deck to show ------------------------------------------------
+  // What stands where the tabs' contents will be (#blank): that the deck is on its way, or
+  // why it could not be had, with a way to ask again where asking again can help. The view
+  // is its full height with this in it, so nothing under it in the conversation moves when
+  // the deck lands.
+  // Both used to be one grey line under an empty slide that said "Select a slide": the same
+  // line, in the same grey, for "Loading the deck…" and for "Could not load the deck".
+  // What it says is kept as how to say it, since a change of language draws it again.
+
+  function glyph(name) {
+    var svg = $("#icon-template").cloneNode(true);
+    svg.removeAttribute("id");
+    svg.removeAttribute("hidden");
+    svg.firstChild.setAttribute("href", "#" + name);
+    return svg;
+  }
+
+  function drawBlank() {
+    var box = $("#blank");
+    box.textContent = "";
+    if (!blankSays) return;
+    var said = blankSays();
+    box.className = said.bad ? "blank bad" : "blank";
+    if (!said.bad) {
+      box.appendChild(el("span", "spin"));
+      box.appendChild(el("div", null, said.text));
+      return;
+    }
+    box.appendChild(glyph("i-alert"));
+    box.appendChild(el("div", "why", said.text));
+    if (said.again) {
+      var again = el("button", null, t("tryAgain"));
+      again.id = "again";
+      again.insertBefore(glyph("i-refresh"), again.firstChild);
+      again.onclick = function () { load(false); };
+      box.appendChild(again);
+    }
+  }
+
+  function waiting() {
+    blankSays = function () { return { text: t("loadingDeck") }; };
+    $("#app").dataset.state = "waiting";
+    drawBlank();
+  }
+
+  // ``say`` returns the sentence, in the language now in force. With a deck on screen the
+  // deck stays and the sentence goes on the line under it: a reload that failed has not
+  // made the deck that is there any less the deck.
+  function failed(say, again) {
+    if (data) { status(say(), true); return; }
+    blankSays = function () { return { bad: true, text: say(), again: !!again }; };
+    $("#app").dataset.state = "failed";
+    drawBlank();
+    bridge.reportSize();
+  }
+
+  function ready() {
+    blankSays = null;
+    $("#app").dataset.state = "ready";
+    drawBlank();
   }
 
   // --- loading -----------------------------------------------------------------------
 
   function canCall() {
     if (bridge.hostCapabilities.serverTools) return true;
-    status(t("noToolCalls"));
+    status(t("noToolCalls"), true);
     return false;
   }
 
   function load(quiet) {
-    if (!deckId) { status(t("noDeckPassed")); return; }
-    if (loading || !canCall()) return;
+    if (!deckId) { failed(function () { return t("noDeckPassed"); }); return; }
+    if (loading) return;
+    if (!bridge.hostCapabilities.serverTools) { failed(function () { return t("noToolCalls"); }); return; }
     loading = true;
     $("#refresh").disabled = true;
-    if (!quiet) status(t("loadingDeck"));
+    if (!data) waiting();
+    else if (!quiet) status(t("loadingDeck"));
     bridge.callTool("app_action", { action: "deck", deck_id: deckId }).then(function (r) {
-      if (!r || r.isError) { status(t("couldNotLoadDeck", errorText(r))); return; }
+      if (!r || r.isError) {
+        var why = errorText(r);
+        failed(function () { return t("couldNotLoadDeck", why); }, true);
+        return;
+      }
       data = r.structuredContent || payload(r);
       render();
       status("");
     }, function (e) {
-      status(t("hostRefusedCall", e.message));
+      failed(function () { return t("hostRefusedCall", e.message); }, true);
     }).catch(function (e) {
-      status(t("couldNotShowDeck", e.message));
+      // The deck arrived and could not be drawn: there is no deck on screen to keep.
+      data = null;
+      failed(function () { return t("couldNotShowDeck", e.message); }, true);
     }).then(function () {
       loading = false;
       $("#refresh").disabled = false;
@@ -1462,10 +1628,10 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     var b = $("#open-" + target);
     b.disabled = true;
     bridge.callTool("app_action", { action: "open", deck_id: deckId, target: target }).then(function (r) {
-      if (!r || r.isError) { status(t("couldNotOpen", errorText(r))); return; }
+      if (!r || r.isError) { status(t("couldNotOpen", errorText(r)), true); return; }
       status(t("opened", (r.structuredContent || {}).name || target));
     }, function (e) {
-      status(t("hostRefusedCall", e.message));
+      status(t("hostRefusedCall", e.message), true);
     }).then(renderOpen);
   }
 
@@ -1476,6 +1642,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   function stageClear(blanked) {
     var st = $("#stage");
+    delete st.dataset.busy;
+    st.removeAttribute("aria-busy");
     Array.prototype.slice.call(st.children).forEach(function (c) { if (!c.classList.contains("frame")) c.remove(); });
     var note = $("#image-note");
     note.hidden = !blanked;
@@ -1490,6 +1658,25 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     var box = el("div", "none");
     lines.forEach(function (t) { if (t) box.appendChild(el("div", null, t)); });
     st.insertBefore(box, st.firstChild);
+    return box;
+  }
+
+  // A slide is on its way. The one on the stage stays, dimmed under a ring, until it lands:
+  // emptying the stage first made every step to a slide not seen yet a slide, a grey box
+  // with a line of small print, and a slide. With no slide there yet, the ring and the line
+  // stand where it will be.
+  function stageBusy() {
+    var st = $("#stage");
+    if (!st.querySelector(":scope > iframe, :scope > img")) {
+      var box = stageMessage([t("loadingPreview")]);
+      box.insertBefore(el("span", "spin"), box.firstChild);
+      st.setAttribute("aria-busy", "true");
+      return;
+    }
+    if (st.dataset.busy === "true") return;
+    st.dataset.busy = "true";
+    st.setAttribute("aria-busy", "true");
+    st.appendChild(el("div", "busy")).appendChild(el("span", "spin"));
   }
 
   function stageImage(src, slug) {
@@ -1514,7 +1701,17 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   var DATA_IMAGE = /^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+\/=\s]+$/i;
   var LINKS = ["href", "xlink:href", "src"];
-  var SLIDE_CSS = "html,body{margin:0;height:100%;overflow:hidden;background:transparent}svg{display:block;width:100%;height:100%}";
+  // The frame a slide is drawn in takes the view's colour scheme, and is painted with the
+  // slide's own fill where that is a plain colour. A frame that names no scheme is a light
+  // one, and inside a dark view the browser gives a frame of another scheme an opaque white
+  // backdrop, whatever its "background: transparent" says. A slide's size is a fraction of a
+  // px, so its last column and row are part slide and part backdrop: every slide with a
+  // dark background had a light hairline down its right edge and along its bottom.
+  var SLIDE_CSS = ":root{color-scheme:light dark}html,body{margin:0;height:100%;overflow:hidden;background:transparent}svg{display:block;width:100%;height:100%}";
+  var PLAIN_COLOUR = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,%\s\/]+\))$/i;
+  function backdrop(fill) {
+    return typeof fill === "string" && PLAIN_COLOUR.test(fill) ? "html{background:" + fill + "}" : "";
+  }
 
   // A slide's compose parts as one static SVG in its final state (what the Web UI's live
   // preview ends on), parsed as HTML the way the Web UI parses them. An image whose data the
@@ -1556,7 +1753,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       if (emptied) blanked++;
     });
     return {
-      doc: '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + SLIDE_CSS + "</style></head><body>" + svg.outerHTML + "</body></html>",
+      doc: '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + SLIDE_CSS + backdrop(p.bgFill) + "</style></head><body>" + svg.outerHTML + "</body></html>",
       blanked: blanked
     };
   }
@@ -1621,8 +1818,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     if (!s.preview) return noPreview(s);
     var cached = previews[s.slug];
     if (cached && cached.stamp === s.preview) return showCached(cached, s.slug);
-    stageMessage([t("loadingPreview")]);
-    if (!canCall()) return;
+    if (!canCall()) { stageMessage([t("noToolCalls")]); return; }
+    stageBusy();
     fetchPreview(s).then(function (out) {
       if (current !== s.slug) return;
       if (typeof out === "string") { stageMessage([out]); return; }
@@ -1664,11 +1861,22 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   var watching = typeof IntersectionObserver === "function"
     ? new IntersectionObserver(function (entries) {
+      // Only while the Slides tab is the one showing. The tab keeps its place in the view
+      // under the others, where its thumbnails still meet the strip's box, and a preview
+      // fetched for a strip nobody is looking at is a tool call for nothing.
       entries.forEach(function (entry) {
-        if (entry.isIntersecting) queueThumb(entry.target.dataset.slug);
+        if (entry.isIntersecting && tab === "slides") queueThumb(entry.target.dataset.slug);
       });
     }, { root: $("#thumbs") })
     : null;
+
+  // Looked at again from the start, which is how the thumbnails in view when the tab comes
+  // back are found: an observer says what it sees once, when it starts watching.
+  function watchStrip() {
+    if (!watching) return;
+    watching.disconnect();
+    document.querySelectorAll(".thumb").forEach(function (b) { watching.observe(b); });
+  }
 
   // A thumbnail draws from the same cache the stage uses.
   function thumbPreview(shot, s) {
@@ -1714,8 +1922,6 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     b.setAttribute("aria-label", t(open ? "hideSlides" : "showSlides"));
     $("#strip-word").textContent = t(open ? "hide" : "show");
     $("#strip-chev").firstElementChild.setAttribute("href", open ? "#i-chev-down" : "#i-chev-up");
-    document.documentElement.style.setProperty("--stage-max",
-      open ? "calc(100vh - 260px)" : "calc(100vh - 150px)");
     bridge.reportSize();
   }
 
@@ -1880,10 +2086,10 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   function say(text, done) {
     return bridge.sendMessage(text).then(function (r) {
-      if (r && r.isError) { status(t("hostRefusedMessage")); return; }
+      if (r && r.isError) { status(t("hostRefusedMessage"), true); return; }
       status(done);
       return true;
-    }, function (e) { status(t("couldNotSendMessage", e.message)); });
+    }, function (e) { status(t("couldNotSendMessage", e.message), true); });
   }
 
   $("#send-comments").onclick = function () {
@@ -1898,7 +2104,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     button.disabled = true;
     status(t("savingComments"));
     bridge.callTool("app_action", { action: "submit_review", deck_id: deckId, review: review }).then(function (r) {
-      if (!r || r.isError) { status(t("couldNotSaveComments", errorText(r))); return; }
+      if (!r || r.isError) { status(t("couldNotSaveComments", errorText(r)), true); return; }
       var saved = r.structuredContent || {};
       return say(saved.message, t("sentReview", saved.id)).then(function (ok) {
         if (!ok) return;
@@ -1906,7 +2112,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
         $("#note").value = "";
       });
     }, function (e) {
-      status(t("hostRefusedCall", e.message));
+      status(t("hostRefusedCall", e.message), true);
     }).then(drawComments);
   };
 
@@ -2260,13 +2466,13 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     var button = $("#outline-send");
     button.disabled = true;
     bridge.callTool("app_action", { action: "outline_edit", deck_id: deckId, base: editBase, text: text }).then(function (r) {
-      if (!r || r.isError) { status(t("couldNotPrepareEdit", errorText(r))); return; }
+      if (!r || r.isError) { status(t("couldNotPrepareEdit", errorText(r)), true); return; }
       var edit = r.structuredContent || {};
       return say(edit.message, t("sentEdits", edit.added, edit.deleted)).then(function (ok) {
         if (ok) { editing(false); renderOutline(); }
       });
     }, function (e) {
-      status(t("hostRefusedCall", e.message));
+      status(t("hostRefusedCall", e.message), true);
     }).then(function () { button.disabled = false; });
   };
   $("#outline-ok").onclick = function () {
@@ -2326,7 +2532,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   bridge.onToolResult(function (result) {
     if (result && result.isError) {
       showTab(tab || "outline");
-      status(errorText(result));
+      var why = errorText(result);
+      failed(function () { return why; });
       return;
     }
     var p = payload(result);
@@ -2334,18 +2541,23 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     if (typeof p.ok === "boolean") showCheck(p);
     if (!tab) showTab(p.tab === "slides" || p.tab === "brief" ? p.tab : "outline");
     if (deckId) start();
-    else bridge.ready.then(function () { if (!deckId) status(t("noDeckPassed")); });
+    else bridge.ready.then(function () { if (!deckId) failed(function () { return t("noDeckPassed"); }); });
   });
 
   // The words go in before anything is on screen, and again once the host has said what it
   // knows: "default" follows the reader's own language, and the host's locale arrives with
   // the rest of the host context.
   $("#lang").value = bridge.languageChoice();
+  // The view opens saying the deck is on its way, which it is as soon as the tool that drew
+  // the view has answered.
+  waiting();
   applyText();
   bridge.ready.then(applyText, function () {});
   bridge.onHostContext(function () { if (bridge.languageChoice() === "default") applyText(); });
 
-  bridge.ready.then(fullscreenButton, function (e) { status(t("couldNotStart", e.message)); });
+  bridge.ready.then(fullscreenButton, function (e) {
+    failed(function () { return t("couldNotStart", e.message); });
+  });
 })();
 </script>
 </body>

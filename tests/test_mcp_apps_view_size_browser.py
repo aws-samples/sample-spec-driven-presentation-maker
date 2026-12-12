@@ -106,6 +106,29 @@ def test_a_view_reports_no_size_while_the_host_owns_the_frame(tmp_path: Path, us
 
 @real_browser
 @pytest.mark.parametrize("view", VIEWS)
+def test_a_size_measured_as_the_host_takes_the_frame_is_not_sent(tmp_path: Path, use_browser, view) -> None:
+    """A host that goes to full screen resizes the frame and says so, in that order or the
+    other, and the browser may hand the view the resize first. A size measured then is the
+    inline one, and reporting it tells the host how tall to make a frame it has just taken
+    for itself. The check above met this once in a dozen runs, as "size 738 in fullscreen",
+    once the view was tall enough for this host's own page to gain and lose a scrollbar
+    round it. Here the order is forced: the host has said so (the message is on its way),
+    then the view sees a resize and measures, as its observer does."""
+    with mounted(apps.view_html(view), tmp_path) as host:
+        host.settle()
+        host.eval(
+            "(function(){var f=document.getElementById('frame'),w=f.contentWindow,d=f.contentDocument;"
+            "var tall=d.createElement('div');tall.style.height='300px';d.body.appendChild(tall);"
+            "window.hostContext({displayMode:'fullscreen'});"
+            "w.dispatchEvent(new w.Event('resize'));"
+            "w.sdpmBridge.reportSize();})();0")
+        host.settle()
+        assert [line for line in host.log() if line.startswith("size ") and "fullscreen" in line] == []
+        assert host.frame_height() == FULLSCREEN_HEIGHT
+
+
+@real_browser
+@pytest.mark.parametrize("view", VIEWS)
 def test_a_view_reports_again_when_its_content_grows(tmp_path: Path, use_browser, view) -> None:
     """The guard against repeating a size must not swallow a real change."""
     with mounted(apps.view_html(view), tmp_path) as host:

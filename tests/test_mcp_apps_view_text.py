@@ -24,9 +24,10 @@ from sdpm.tools import apps
 
 VIEWS = sorted(p.name for p in (Path(apps.__file__).resolve().parent / "views").glob("*.html"))
 
-# Words the markup keeps on purpose: Brief and Outline name specs/brief.md and
-# specs/outline.md, so they are those files' names in either language.
-KEPT_IN_MARKUP = {"Brief (specs/brief.md)", "Outline (specs/outline.md)"}
+# Words the markup keeps on purpose: Brief names specs/brief.md, and the view calls that
+# file "brief" in Japanese too. Outline was kept here as well, while the view's own
+# Japanese called it アウトライン everywhere but on its tab.
+KEPT_IN_MARKUP = {"Brief (specs/brief.md)"}
 
 
 def _view(name: str) -> str:

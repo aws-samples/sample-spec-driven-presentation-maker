@@ -151,6 +151,7 @@
       // A host that answers the request need not also announce the change, so the fold is
       // told here as well as on host-context-changed.
       if (syncFold) syncFold();
+      frameChanged();
       if (now !== "fullscreen") remeasure();
       return now;
     });
@@ -278,6 +279,7 @@
     // In fullscreen the host owns the frame. A size from here would fight it, and it is also
     // the size we must not remember for when we come back.
     if (bridge.hostContext.displayMode === "fullscreen") return;
+    if (held) { owed = true; return; }
     var box = document.body.getBoundingClientRect();
     var width = Math.ceil(Math.max(box.width, document.body.scrollWidth));
     var height = Math.ceil(Math.max(box.height, document.body.scrollHeight));
@@ -285,7 +287,69 @@
     lastWidth = width;
     lastHeight = height;
     bridge.notify("ui/notifications/size-changed", { width: width, height: height });
+    // The host has a size to apply: give it the time to, before the page scrolls instead.
+    if (!scrolls) waitForFrame();
   };
+
+  // A frame the host has just resized is, as often as not, a host changing the display mode,
+  // and it says which in a message that can reach the view after the resize does. A size
+  // measured in between is the inline one, reported into a frame the host has just taken for
+  // itself. So after a resize a report waits its turn behind the messages already on their
+  // way, and is made then if it is still one to make. A view as tall as its content from the
+  // first frame is resized by its host far more often than one that was 141 px, which is how
+  // this showed: "size 738 in fullscreen", once in a dozen runs.
+  var held = false;
+  var owed = false;
+  window.addEventListener("resize", function () {
+    if (held) return;
+    held = true;
+    setTimeout(function () {
+      held = false;
+      if (owed) { owed = false; bridge.reportSize(); }
+    }, 0);
+  });
+
+  // --- the view's own scrollbar ---------------------------------------------------------------
+  // A view reports its content's height and the host makes the frame that tall, so inline
+  // there is nothing to scroll, and a scrollbar is only ever a moment's: the content grew and
+  // the frame has not caught up. Where a scrollbar takes room (Windows, Linux, a Mac with a
+  // mouse) that moment stuck. The bar narrowed the view by its 15 px, a narrower slide is a
+  // shorter one, the shorter content fitted the frame, and the browser kept the bar it had
+  // added: a scrollbar beside a view with nothing to scroll, and a view 8 px shorter than the
+  // same view reached another way — the Brief tab was 553 px opened first and 561 px after
+  // the Slides tab.
+  //
+  // So the page does not scroll while the frame can be expected to fit, and does once it is
+  // plain that it will not. A host whose frame is fixed, or has a ceiling (Kiro Crew's is
+  // 1200 px), has SCROLL_AFTER ms to apply a size; content still cut off after that scrolls as
+  // any page does. A resize is the host applying a size, and starts that wait again. In full
+  // screen the host owns the height, and the page scrolls.
+  //: How long a host has to apply a reported size before the page scrolls instead, in ms.
+  var SCROLL_AFTER = 300;
+  var scrolls = false;
+  var frameTimer = null;
+  function pageScrolls(on) {
+    scrolls = on;
+    document.documentElement.style.overflowY = on ? "" : "hidden";
+  }
+  function waitForFrame() {
+    clearTimeout(frameTimer);
+    frameTimer = setTimeout(function () {
+      var room = document.documentElement.clientHeight;
+      if (Math.ceil(document.body.getBoundingClientRect().height) > room + 1) pageScrolls(true);
+    }, SCROLL_AFTER);
+  }
+  // The frame is another size, or the display mode is another: start from "it fits" again.
+  function frameChanged() {
+    clearTimeout(frameTimer);
+    if (bridge.hostContext.displayMode === "fullscreen") { pageScrolls(true); return; }
+    pageScrolls(false);
+    waitForFrame();
+  }
+  window.addEventListener("resize", frameChanged);
+  // From the first frame: a view measures itself as its script runs, before the document has
+  // finished loading, and a scrollbar there for that one measurement is a first size 8 px out.
+  pageScrolls(false);
 
   // Measure again having forgotten what fullscreen measured, so the size the host already has
   // is reported to it again even when the content never changed: that report is the only thing
@@ -334,6 +398,8 @@
       // The view restyles itself for the mode first, so what is measured next is the layout
       // it will keep.
       hostContextHandlers.forEach(function (fn) { fn(bridge.hostContext); });
+      // Only a change of mode: a host that says its theme again has not touched the frame.
+      if (wasFullscreen !== (bridge.hostContext.displayMode === "fullscreen")) frameChanged();
       // A host may put the view back inline without the view asking.
       if (wasFullscreen && bridge.hostContext.displayMode !== "fullscreen") remeasure();
       return;
@@ -342,6 +408,7 @@
   });
 
   document.addEventListener("DOMContentLoaded", function () {
+    frameChanged();
     new ResizeObserver(bridge.reportSize).observe(document.body);
   });
 
@@ -353,6 +420,7 @@
     bridge.hostCapabilities = (r && r.hostCapabilities) || {};
     bridge.hostContext = (r && r.hostContext) || {};
     applyHostStyles();
+    frameChanged();
     bridge.notify("ui/notifications/initialized", {});
     return r;
   });

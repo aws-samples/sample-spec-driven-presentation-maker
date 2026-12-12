@@ -197,7 +197,7 @@ class TestHowTallTheGalleryIs:
     def test_a_list_that_fits_offers_nothing_to_show(self, tmp_path: Path) -> None:
         with _gallery(tmp_path, 2) as host:
             assert not host.scrolls("#list")
-            assert host.style("#foot", "display") == "none", "two cards, and an offer to show all"
+            assert host.style("#foot", "visibility") == "hidden", "two cards, and an offer to show all"
 
     @pytest.mark.parametrize("width", [480, 300])
     def test_in_a_narrow_panel_the_room_is_one_card_and_the_top_of_the_next(
@@ -212,16 +212,21 @@ class TestHowTallTheGalleryIs:
 
     @pytest.mark.parametrize("width", [770, 300])
     def test_all_slides_of_a_style_are_read_one_at_a_time(self, tmp_path: Path, width) -> None:
-        """The room is one slide there, also where the cards had more than that: the floor
-        that keeps a whole card in a narrow panel is the cards' and goes with them."""
+        """A slide is as large as lets all of it show in the room under the bar that names the
+        style. In a wide panel that is the room's height; in a narrow one the panel's width
+        binds first, and the room, which is still the cards' (one card and the top of the
+        next), has the start of the next slide in it."""
         with _gallery(tmp_path, 12, width=width) as host:
             assert host.click('#grid button[data-action="all"]')
             assert host.wait('window.viewCount("#detail .thumb iframe") === 3'), host.log()
             host.settle(0.5)
             assert host.text("#detail-name") == "style-00"
             assert host.text("#detail-count") == "3 slides"
-            room, slide = _height(host, "#list"), _height(host, "#detail .thumb")
-            assert slide <= room <= slide + 12, f"a slide is {slide} px and the room {room} px"
+            room, (wide, slide) = _height(host, "#list"), host.rect("#detail .thumb")
+            assert slide <= room + 1, f"a slide is {slide} px and the room {room} px"
+            assert abs(wide / slide - 16 / 9) < 0.01, "the slide lost its shape"
+            if width == 770:
+                assert room <= slide + 1, f"a slide is {slide} px in a room of {room} px it could fill"
             assert host.scrolls("#list"), "three slides and nothing to scroll"
             _fits(host)
 
