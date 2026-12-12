@@ -6,6 +6,7 @@ from pptx.dml.color import RGBColor
 from sdpm.engine.builder.elements.chart_axes import _insert_in_order, write_axes, write_font
 from sdpm.engine.builder.elements.chart_series import (
     write_data_labels,
+    write_legend_entries,
     write_point_overrides,
     write_series_look,
     write_slice_palette,
@@ -50,6 +51,25 @@ def _style_value(style: dict, key: str, valid, default):
     return value if valid(value) else default
 
 
+def _spaced_series(series_def, normalize):
+    """A copy of a series with ``normalize`` applied to its name and its point label texts."""
+    if not isinstance(series_def, dict):
+        return series_def
+    out = dict(series_def)
+    if isinstance(out.get("name"), str):
+        out["name"] = normalize(out["name"])
+    overrides = out.get("pointOverrides")
+    if isinstance(overrides, dict):
+        spaced = {}
+        for key, override in overrides.items():
+            label = override.get("dataLabel") if isinstance(override, dict) else None
+            if isinstance(label, dict) and isinstance(label.get("text"), str):
+                override = {**override, "dataLabel": {**label, "text": normalize(label["text"])}}
+            spaced[key] = override
+        out["pointOverrides"] = spaced
+    return out
+
+
 _CHARTSPACE_AFTER_SPPR = (
     "c:txPr",
     "c:externalData",
@@ -87,10 +107,7 @@ class ChartMixin:
             if isinstance(title, str):
                 title = normalize_spacing(title)
             categories = [normalize_spacing(c) if isinstance(c, str) else c for c in categories]
-            series_defs = [
-                {**s, "name": normalize_spacing(s["name"])} if isinstance(s.get("name"), str) else s
-                for s in series_defs
-            ]
+            series_defs = [_spaced_series(s, normalize_spacing) for s in series_defs]
 
         xl_type = getattr(XL_CHART_TYPE, _XL_TYPES[kind])
         # A stacked area is the one stacked variant chart_kind does not name.
@@ -184,8 +201,9 @@ class ChartMixin:
             "themeAxisLine": elem.get("_chartFontSize") is None,
         }
 
-        def text(place):
-            return {**default_text(place, elem, text_hex, bg_hex, halfwidth), **resolve_text(place, elem)}
+        def text(place, **instance):
+            return {**default_text(place, elem, text_hex, bg_hex, halfwidth),
+                    **resolve_text(place, elem, **instance)}
 
         # Default series colors (neutral palette, overridable per-series via JSON)
         default_series_colors = [tc[f"accent{i}"].lstrip("#") for i in range(1, 7)]
@@ -214,6 +232,8 @@ class ChartMixin:
         # --- Axes (every chart with axes) ---
         if kind not in ("pie", "donut"):
             look["tickFont"] = text("tickLabels")
+            look["axisTitleFont"] = {name: text("axisTitle", axis=name) for name in ("xAxis", "yAxis")}
+            look["autoSpacing"] = getattr(self, "auto_spacing", True)
             write_axes(chart, elem, kind, look)
 
         # --- Bar-specific: gap width & overlap ---
@@ -259,6 +279,7 @@ class ChartMixin:
             chart.legend.position = legend_pos_map[legend_position]
             chart.legend.include_in_layout = False
             write_font(chart.legend.font, text("legend"))
+            write_legend_entries(chart, kind, series_defs)
 
         # --- Series styling ---
         label_font = text("dataLabels")
@@ -274,9 +295,9 @@ class ChartMixin:
 
             if kind in ("pie", "donut"):
                 write_slice_palette(series, default_series_colors)
-            write_series_look(series, kind, elem, rgb)
-            write_point_overrides(series, kind, elem, series_def)
+            write_series_look(series, kind, elem, series_def, rgb)
             write_data_labels(series, kind, elem, series_def, label_font)
+            write_point_overrides(series, kind, elem, series_def, rgb, label_font)
 
         # Donut hole size (10–90; otherwise python-pptx's 50 stays)
         hole_size = elem.get("holeSize")

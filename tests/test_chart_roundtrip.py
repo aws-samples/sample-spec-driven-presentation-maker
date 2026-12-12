@@ -1013,6 +1013,11 @@ def _gridlines_check(axis: str):
     return check
 
 
+def _labels(ch: dict, series: dict):
+    from sdpm.engine.schema.chart_model import resolve_data_labels
+    return resolve_data_labels(ch, series)
+
+
 def _axis_value(axis: str, key: str, value):
     return (_set(**{axis: {key: value}}), None, lambda ch, kind: ch[axis][key] == value)
 
@@ -1062,6 +1067,28 @@ _ROWS = {
     "point.gradient": (_series0(pointOverrides={"1": {"gradient": _GRADIENT}}), None,
                        lambda ch, k: [s["color"] for s in ch["series"][0]["pointOverrides"]["1"]["gradient"]["stops"]]
                        == ["#FF0000", "#0000FF"]),
+    "xAxis.title": (_set(xAxis={"title": "Across"}), None, lambda ch, k: ch["xAxis"]["title"] == "Across"),
+    "yAxis.title": (_set(yAxis={"title": "Up"}), None, lambda ch, k: ch["yAxis"]["title"] == "Up"),
+    # (a pie or donut keeps one series, whose labels are then the chart's)
+    "series.dataLabels": (_series0(dataLabels={"content": ["series"]}), None,
+                          lambda ch, k: [_labels(ch, s) for s in ch["series"]]
+                          == [{"content": ["series"]}, None][:len(ch["series"])]),
+    "point.dataLabel": (_series0(pointOverrides={"1": {"dataLabel": {"text": "Max"}}}), None,
+                        lambda ch, k: ch["series"][0]["pointOverrides"]["1"]["dataLabel"] == {"text": "Max"}),
+    # center is a position on every kind that takes one
+    "dataLabels.position": (_set(dataLabels={"position": "center"}), _set(dataLabels=True),
+                            lambda ch, k: ch["dataLabels"] == {"position": "center"}),
+    "series.marker": (_series0(marker={"shape": "diamond"}), None,
+                      lambda ch, k: ch["series"][0]["marker"] == {"shape": "diamond"} and "marker" not in ch),
+    "point.marker": (_series0(pointOverrides={"1": {"marker": {"shape": "square"}}}), None,
+                     lambda ch, k: ch["series"][0]["pointOverrides"]["1"] == {"marker": {"shape": "square"}}),
+    "marker.lineWidth": (_set(marker={"lineWidth": 3}), None, lambda ch, k: ch["marker"] == {"lineWidth": 3}),
+    "series.lineWidth": (_series0(lineWidth=4), None,
+                         lambda ch, k: ch["series"][0]["lineWidth"] == 4 and "lineWidth" not in ch),
+    "series.dashStyle": (_series0(dashStyle="dash"), None,
+                         lambda ch, k: ch["series"][0]["dashStyle"] == "dash" and "dashStyle" not in ch),
+    "series.legend": (_series0(legend=False), None,
+                      lambda ch, k: ch["series"][0]["legend"] is False and "legend" not in ch["series"][1]),
 }
 
 
@@ -1163,15 +1190,16 @@ def _all_keys(value) -> set:
     return set()
 
 
-class TestNo1bLookIsRead:
-    """Stage 1a's converter reads only the 1a fields; later looks stay in _chartXml."""
+class TestThe1bLookIsRead:
+    """§17 [1b]: what stage 1a's converter left in _chartXml is read into the model."""
 
     def test_line_with_differing_marker_sizes(self, tmp_path):
         def edit(chart):
             chart._chartSpace.findall(f".//{_C}ser")[1].find(f"{_C}marker/{_C}size").set("val", "12")
         ch = _edited_chart(tmp_path, edit, chartType="line", categories=["A", "B"],
                            series=[{"name": "a", "values": [1, 2]}, {"name": "b", "values": [2, 1]}])
-        assert "marker" not in _all_keys(ch)
+        assert "marker" not in ch and "marker" not in ch["series"][0]
+        assert ch["series"][1]["marker"] == {"size": 12}
         _assert_lints_clean(ch)
 
     def test_bar_with_a_point_label(self, tmp_path):
@@ -1180,8 +1208,7 @@ class TestNo1bLookIsRead:
         ch = _edited_chart(tmp_path, edit, chartType="bar", categories=["A", "B"], dataLabels=True,
                            series=[{"name": "a", "values": [1, 2]}])
         assert ch["dataLabels"] is True
-        assert "pointOverrides" not in ch["series"][0]
-        assert "dataLabel" not in _all_keys(ch)
+        assert ch["series"][0]["pointOverrides"] == {"1": {"dataLabel": {"text": "Max"}}}
         _assert_lints_clean(ch)
 
     def test_vertical_bar_with_axis_titles(self, tmp_path):
@@ -1191,22 +1218,23 @@ class TestNo1bLookIsRead:
                 axis.axis_title.text_frame.text = "Units"
         ch = _edited_chart(tmp_path, edit, chartType="bar", categories=["A", "B"],
                            series=[{"name": "a", "values": [1, 2]}])
-        assert "title" not in ch.get("xAxis", {}) and "title" not in ch.get("yAxis", {})
+        assert ch["xAxis"]["title"] == "Units" and ch["yAxis"]["title"] == "Units"
         _assert_lints_clean(ch)
 
-    def test_scatter_with_series_labels(self, tmp_path):
+    @pytest.mark.parametrize("show_value, expected", [(True, True), (False, None)])
+    def test_scatter_series_labels_without_the_category(self, tmp_path, show_value, expected):
+        # showCatName is not read on a scatter chart (LibreOffice draws no X value)
         from pptx.chart.datalabel import DataLabels
 
         def edit(chart):
             for ser in chart._chartSpace.iter(f"{_C}ser"):
                 labels = DataLabels(ser.get_or_add_dLbls())
-                labels.show_value = True
+                labels.show_value = show_value
                 labels.show_category_name = True
         ch = _edited_chart(tmp_path, edit, chartType="scatter",
                            series=[{"name": "a", "points": [[1, 2], [3, 4]]}])
-        keys = _all_keys(ch)
-        assert not keys & {"marker", "dataLabels", "dataLabel", "pointOverrides"}
-        assert "xAxis" not in ch
+        assert ch.get("dataLabels") is expected
+        assert "dataLabels" not in ch["series"][0]
         _assert_lints_clean(ch)
 
 
@@ -1345,15 +1373,32 @@ def test_solid_dash_style_writes_no_prst_dash(tmp_path):
     assert chart._chartSpace.find(f".//{_C}ser/{_C}spPr/{_A}ln/{_A}prstDash") is None
 
 
-def test_differing_series_dashes_are_not_read(tmp_path):
+def test_differing_series_dashes_stay_on_their_series(tmp_path):
     def edit(chart):
         chart._chartSpace.findall(f".//{_C}ser")[1].find(f"{_C}spPr/{_A}ln/{_A}prstDash").set("val", "sysDot")
     ch = _edited_chart(tmp_path, edit, chartType="line", categories=["A", "B"], series=TWO_SERIES, dashStyle="dash")
-    assert "dashStyle" not in _all_keys(ch)
+    assert "dashStyle" not in ch
+    assert [s["dashStyle"] for s in ch["series"]] == ["dash", "dot"]
 
 
-@pytest.mark.parametrize("symbol", ["diamond", "auto"])
-def test_a_marker_shape_outside_stage_1a_is_not_read(tmp_path, symbol):
+@pytest.mark.parametrize("ooxml, name", [("dot", "dot"), ("sysDashDot", "dash_dot"), ("sysDashDotDot", "dash_dot_dot")])
+def test_an_ooxml_dash_the_builder_never_writes_reads_as_the_nearest_name(tmp_path, ooxml, name):
+    # python-pptx's dash_style raises on these three values (V21); the converter reads a:prstDash
+    def edit(chart):
+        for ser in chart._chartSpace.findall(f".//{_C}ser"):
+            ser.find(f"{_C}spPr/{_A}ln/{_A}prstDash").set("val", ooxml)
+    ch = _edited_chart(tmp_path, edit, chartType="line", categories=["A", "B"], series=TWO_SERIES, dashStyle="dash")
+    assert ch["dashStyle"] == name
+
+
+@pytest.mark.parametrize("shape", ["diamond", "triangle", "square", "x", "plus", "star", "dash", "dot"])
+def test_every_marker_shape_round_trips(tmp_path, shape):
+    ch = _one_chart(tmp_path, chartType="line", categories=["A", "B"], series=TWO_SERIES, marker={"shape": shape})
+    assert ch["marker"] == {"shape": shape}
+
+
+@pytest.mark.parametrize("symbol", ["auto", "picture"])
+def test_a_marker_shape_outside_the_model_is_not_read(tmp_path, symbol):
     def edit(chart):
         for sym in chart._chartSpace.iter(f"{_C}symbol"):
             sym.set("val", symbol)
@@ -1379,7 +1424,7 @@ class TestHoistSeriesDefaults:
         hoist_series_defaults(elem)
         assert (elem["lineWidth"], elem["dataLabels"], elem["series"]) == (3, True, [{"name": "a"}])
 
-    def test_values_the_series_do_not_share_are_written_nowhere(self):
+    def test_values_the_series_do_not_share_stay_on_each_series(self):
         from sdpm.engine.converter.chart import hoist_series_defaults
         elem = {"chartType": "line", "series": [
             {"name": "a", "marker": {"shape": "none", "size": 12}, "lineWidth": 4, "dataLabels": True},
@@ -1388,7 +1433,18 @@ class TestHoistSeriesDefaults:
         hoist_series_defaults(elem)
         assert elem["marker"] == {"shape": "none"}
         assert "lineWidth" not in elem and "dataLabels" not in elem
-        assert elem["series"] == [{"name": "a"}, {"name": "b"}]
+        assert elem["series"] == [{"name": "a", "marker": {"size": 12}, "lineWidth": 4, "dataLabels": True},
+                                  {"name": "b", "marker": {"size": 6}, "lineWidth": 3}]
+
+    def test_a_marker_key_one_series_lacks_stays_on_the_others(self):
+        from sdpm.engine.converter.chart import hoist_series_defaults
+        elem = {"chartType": "scatter", "series": [
+            {"name": "a", "marker": {"shape": "diamond", "size": 10}},
+            {"name": "b", "marker": {"size": 10}},
+        ]}
+        hoist_series_defaults(elem)
+        assert elem["marker"] == {"size": 10}
+        assert elem["series"] == [{"name": "a", "marker": {"shape": "diamond"}}, {"name": "b"}]
 
     @pytest.mark.parametrize("chart_type", ["bar", "area", "pie", "donut", "scatter"])
     def test_border_lines_stay_on_their_series(self, chart_type):
@@ -1397,6 +1453,417 @@ class TestHoistSeriesDefaults:
         hoist_series_defaults(elem)
         assert "lineWidth" not in elem and "dashStyle" not in elem
         assert elem["series"] == [{"name": "a", "lineWidth": 2, "dashStyle": "dash"}]
+
+
+# --- Stage 1b: labels, markers, axis titles, series lines and legend entries ----
+
+_MARKER_KIND_TYPES = ("line", "radar", "scatter")
+
+
+def _effective(elem: dict) -> dict:
+    """The effective look of every series and point of a chart (§6.1): what a round trip keeps.
+
+    Per series: its resolved data labels, legend entry, colour, and on line, radar and
+    scatter its resolved marker (and line width and dash on line and radar). Per point
+    override: its resolved data label, and its resolved marker with its border colour
+    (line, radar, scatter) or its colour and gradient stops (other kinds).
+    """
+    from sdpm.engine.schema import chart_model as cm
+    kind = cm.chart_kind(elem)
+    out = []
+    for s in elem.get("series", []):
+        entry = {"name": s.get("name"), "labels": cm.resolve_data_labels(elem, s),
+                 "legend": s.get("legend", True) if cm.applies("series.legend", kind) else None,
+                 "color": s.get("color") if cm.applies("series.color", kind) else None}
+        if kind in _MARKER_KIND_TYPES:
+            entry["marker"] = cm.resolve_marker(elem, s)
+        if kind in ("line", "radar"):
+            entry["line"] = (cm.resolve_series_value("lineWidth", elem, s, kind),
+                             cm.resolve_series_value("dashStyle", elem, s, kind))
+        points = {}
+        for key, override in sorted((s.get("pointOverrides") or {}).items()):
+            point = {"labels": cm.resolve_data_labels(elem, s, override)}
+            if kind in _MARKER_KIND_TYPES:
+                if "color" in override or "marker" in override:
+                    point["marker"] = cm.resolve_marker(elem, s, override)
+                    point["border"] = override.get("color", s.get("color"))
+            else:
+                point["color"] = override.get("color")
+                gradient = override.get("gradient")
+                point["gradient"] = [st["color"] for st in gradient["stops"]] if gradient else None
+            if point != {"labels": entry["labels"]}:
+                points[key] = point
+        entry["points"] = points
+        out.append(entry)
+    return {"kind": kind, "series": out}
+
+
+def _rebuilt(tmp_path: Path, ch: dict) -> dict:
+    """``ch`` built again from its JSON (without ``_chartXml``) and read back."""
+    props = {k: v for k, v in ch.items() if k != "type" and not k.startswith("_")}
+    return _one_chart(tmp_path, **props)
+
+
+_VISITORS_VS_TICKET = {
+    "chartType": "scatter", "x": 192, "y": 216, "width": 1536, "height": 700,
+    "legend": True,
+    "marker": {"size": 10},
+    "xAxis": {"title": "Visitors per day", "min": 0, "max": 350, "majorUnit": 50},
+    "yAxis": {"title": "Ticket price (k JPY)", "min": 0, "max": 8, "majorUnit": 2},
+    "series": [
+        {"name": "Urban", "color": "#FF9900", "marker": {"shape": "circle"},
+         "points": [[120, 3.2], [150, 3.8], [90, 2.9], [300, 6.5], [130, 3.5]],
+         "pointOverrides": {"3": {"dataLabel": {"text": "Shibuya", "position": "right"}}}},
+        {"name": "Suburban", "color": "#41B3FF", "marker": {"shape": "diamond"},
+         "points": [[60, 2.1], [75, 2.4], [80, 2.2], [70, 2.6]]},
+        {"name": "Rural", "color": "#2E7D32", "marker": {"shape": "triangle"},
+         "points": [[20, 1.1], [30, 1.4], [25, 4.8], [35, 1.2]],
+         "pointOverrides": {"2": {"dataLabel": {"text": "Karuizawa", "position": "right"}}}},
+        {"name": "Urban mean", "color": "#FF9900", "legend": False,
+         "marker": {"shape": "circle", "size": 22, "fill": "none"},
+         "dataLabels": {"content": ["series"], "position": "above"}, "points": [[158, 3.98]]},
+        {"name": "Suburban mean", "color": "#41B3FF", "legend": False,
+         "marker": {"shape": "circle", "size": 22, "fill": "none"},
+         "dataLabels": {"content": ["series"], "position": "above"}, "points": [[71.25, 2.33]]},
+        {"name": "Rural mean", "color": "#2E7D32", "legend": False,
+         "marker": {"shape": "circle", "size": 22, "fill": "none"},
+         "dataLabels": {"content": ["series"], "position": "above"}, "points": [[27.5, 2.13]]},
+    ],
+}
+
+
+class TestVisitorsVsTicket:
+    """§13.1: the dev slide drawn natively in stage 1."""
+
+    def _props(self):
+        return json.loads(json.dumps(_VISITORS_VS_TICKET))
+
+    def test_the_xml_holds_every_item(self, tmp_path):
+        cs = _built_chart(tmp_path, **self._props())._chartSpace
+        sers = cs.findall(f".//{_C}ser")
+        assert [ser.find(f"{_C}marker/{_C}symbol").get("val") for ser in sers] == [
+            "circle", "diamond", "triangle", "circle", "circle", "circle"]
+        for ser in sers[3:]:
+            marker = ser.find(f"{_C}marker")
+            assert marker.find(f"{_C}size").get("val") == "22"
+            assert marker.find(f"{_C}spPr/{_A}noFill") is not None
+            dlbls = ser.find(f"{_C}dLbls")
+            assert dlbls.find(f"{_C}showSerName").get("val") == "1"
+            assert dlbls.find(f"{_C}showVal").get("val") == "0"
+            assert dlbls.find(f"{_C}dLblPos").get("val") == "t"
+        for ser, index, text in ((sers[0], "3", "Shibuya"), (sers[2], "2", "Karuizawa")):
+            [dlbl] = ser.findall(f"{_C}dLbls/{_C}dLbl")
+            assert dlbl.find(f"{_C}idx").get("val") == index
+            assert "".join(t.text for t in dlbl.iter(f"{_A}t")) == text
+            assert dlbl.find(f"{_C}dLblPos").get("val") == "r"
+        entries = cs.findall(f".//{_C}legend/{_C}legendEntry")
+        assert [(e.find(f"{_C}idx").get("val"), e.find(f"{_C}delete").get("val")) for e in entries] == [
+            ("3", "1"), ("4", "1"), ("5", "1")]
+        titles = {}
+        for ax in cs.findall(f".//{_C}valAx"):
+            title = ax.find(f"{_C}title")
+            titles[ax.find(f"{_C}axPos").get("val")] = (
+                "".join(t.text for t in title.iter(f"{_A}t")), dict(title.find(f"{_C}tx/{_C}rich/{_A}bodyPr").attrib))
+        assert titles["b"] == ("Visitors per day", {})
+        assert titles["l"] == ("Ticket price (k JPY)", {"rot": "-5400000", "vert": "horz"})
+
+    def test_the_effective_values_survive_two_round_trips(self, tmp_path):
+        props = self._props()
+        first = _one_chart(tmp_path / "a", **props)
+        assert _effective(first) == _effective(props)
+        means = first["series"][3:]
+        assert [s["color"] for s in means] == ["#FF9900", "#41B3FF", "#2E7D32"]
+        assert all(s["marker"]["fill"] == "none" and s["legend"] is False for s in means)
+        for name in ("xAxis", "yAxis"):
+            assert first[name] == props[name]
+        second = _rebuilt(tmp_path / "b", first)
+        assert _effective(second) == _effective(props)
+        content = ("chartType", "categories", "series", "xAxis", "yAxis", "marker", "dataLabels", "legend")
+        assert {k: second.get(k) for k in content} == {k: first.get(k) for k in content}
+
+    def test_it_lints_clean(self, tmp_path):
+        assert _lint_rules(_chart(**self._props())) == []
+        _assert_lints_clean(_one_chart(tmp_path, **self._props()))
+
+
+# CT_DLbl, CT_Legend, CT_DPt and the axis types (ECMA-376), as far as the builder writes them.
+_DLBL_ORDER = ["idx", "delete", "layout", "tx", "numFmt", "spPr", "txPr", "dLblPos", "showLegendKey", "showVal",
+               "showCatName", "showSerName", "showPercent", "showBubbleSize", "separator", "extLst"]
+_LEGEND_ORDER = ["legendPos", "legendEntry", "layout", "overlay", "spPr", "txPr", "extLst"]
+_DPT_ORDER = ["idx", "invertIfNegative", "marker", "bubble3D", "explosion", "spPr", "pictureOptions", "extLst"]
+_AXIS_ORDER = ["axId", "scaling", "delete", "axPos", "majorGridlines", "minorGridlines", "title", "numFmt",
+               "majorTickMark", "minorTickMark", "tickLblPos", "spPr", "txPr", "crossAx", "crosses", "crossesAt",
+               "auto", "lblAlgn", "lblOffset", "tickLblSkip", "tickMarkSkip", "noMultiLvlLbl", "crossBetween",
+               "majorUnit", "minorUnit", "dispUnits", "extLst"]
+
+
+def _in_order(element, order) -> bool:
+    positions = [order.index(tag) for tag in _children(element)]
+    return positions == sorted(positions)
+
+
+@pytest.mark.parametrize("chart_type", ["bar", "line", "scatter"])
+def test_the_1b_elements_follow_ooxml_schema_order(tmp_path, chart_type):
+    values = ({"points": [[1, 2], [3, 4], [5, 6]]} if chart_type == "scatter" else {"values": [1, 2, 3]})
+    position = "center"
+    series = [
+        {"name": "a", **values, "dataLabels": {"numberFormat": "0.0", "position": position}, "pointOverrides": {
+            "2": {"dataLabel": {"content": ["series"], "numberFormat": "0.00"}, "color": "#FF0000"},
+            "1": {"dataLabel": False},
+            "0": {"dataLabel": {"text": "Max"}, "marker": {"shape": "diamond"}}}},
+        {"name": "b", **values, "legend": False},
+        {"name": "c", **values},
+    ]
+    props = {"chartType": chart_type, "series": series, "xAxis": {"title": "X"}, "yAxis": {"title": "Y"}}
+    if chart_type != "scatter":
+        props["categories"] = ["A", "B", "C"]
+    cs = _built_chart(tmp_path, **props)._chartSpace
+    ser = cs.find(f".//{_C}ser")
+    dlbls = ser.findall(f"{_C}dLbls/{_C}dLbl")
+    assert [d.find(f"{_C}idx").get("val") for d in dlbls] == ["0", "1", "2"]
+    assert all(_in_order(d, _DLBL_ORDER) for d in dlbls)
+    assert _children(dlbls[1]) == ["idx", "delete"]
+    ser_tags = _children(ser)
+    assert ser_tags.index("dLbls") > max(i for i, t in enumerate(ser_tags) if t in ("dPt", "spPr", "marker", "tx"))
+    for dpt in ser.findall(f"{_C}dPt"):
+        assert _in_order(dpt, _DPT_ORDER)
+    legend = cs.find(f".//{_C}legend")
+    assert _in_order(legend, _LEGEND_ORDER)
+    assert len(legend.findall(f"{_C}legendEntry")) == 1
+    for ax in [*cs.findall(f".//{_C}catAx"), *cs.findall(f".//{_C}valAx")]:
+        assert ax.find(f"{_C}title") is not None
+        assert _in_order(ax, _AXIS_ORDER)
+
+
+def _dlbl(ser, index: int):
+    return next(d for d in ser.findall(f"{_C}dLbls/{_C}dLbl") if d.find(f"{_C}idx").get("val") == str(index))
+
+
+class TestPointLabels:
+    def test_a_point_label_carries_the_series_label_font(self, tmp_path):
+        cs = _built_chart(tmp_path, chartType="bar", categories=["A", "B", "C"],
+                          style={"font": {"size": 12, "color": "#FF0000"}},
+                          series=[{"name": "s", "values": [1, 2, 3], "dataLabels": True, "pointOverrides": {
+                              "0": {"dataLabel": {"text": "Max"}}, "1": {"dataLabel": {"position": "insideEnd"}},
+                              "2": {"dataLabel": False}}}])._chartSpace
+        ser = cs.find(f".//{_C}ser")
+        series_rpr = ser.find(f"{_C}dLbls/{_C}txPr/{_A}p/{_A}pPr/{_A}defRPr")
+        point_rpr = _dlbl(ser, 1).find(f"{_C}txPr/{_A}p/{_A}pPr/{_A}defRPr")
+        for rpr in (series_rpr, point_rpr):
+            assert rpr.get("sz") == "1200"
+            assert rpr.find(f"{_A}solidFill/{_A}srgbClr").get("val") == "FF0000"
+        [run_rpr] = _dlbl(ser, 0).findall(f"{_C}tx/{_C}rich/{_A}p/{_A}r/{_A}rPr")
+        assert run_rpr.get("sz") == "1200"
+        assert run_rpr.find(f"{_A}solidFill/{_A}srgbClr").get("val") == "FF0000"
+        assert _dlbl(ser, 2).find(f"{_C}txPr") is None
+
+    def test_point_label_content_and_number_format(self, tmp_path):
+        # V19: content, number format and position-only overrides against a series label
+        props = {"chartType": "bar", "categories": ["c0", "c1", "c2", "c3", "c4"], "series": [
+            {"name": "S1", "values": [1234.5, 2345.6, 3456.7, 4567.8, 5678.9],
+             "dataLabels": {"numberFormat": "#,##0.0", "position": "outsideEnd"},
+             "pointOverrides": {"1": {"dataLabel": {"content": ["category"]}},
+                                "2": {"dataLabel": {"numberFormat": '0.00,"k"'}},
+                                "4": {"dataLabel": {"position": "insideEnd"}}}}]}
+        ser = _built_chart(tmp_path / "a", **props)._chartSpace.find(f".//{_C}ser")
+        assert [d.find(f"{_C}idx").get("val") for d in ser.findall(f"{_C}dLbls/{_C}dLbl")] == ["1", "2", "4"]
+        expected = {1: ("0", "1", "#,##0.0", "outEnd"), 2: ("1", "0", '0.00,"k"', "outEnd"),
+                    4: ("1", "0", "#,##0.0", "inEnd")}
+        for index, (show_val, show_cat, number_format, position) in expected.items():
+            dlbl = _dlbl(ser, index)
+            assert (dlbl.find(f"{_C}showVal").get("val"), dlbl.find(f"{_C}showCatName").get("val")) == (
+                show_val, show_cat)
+            num_fmt = dlbl.find(f"{_C}numFmt")
+            assert (num_fmt.get("formatCode"), num_fmt.get("sourceLinked")) == (number_format, "0")
+            assert _children(dlbl).index("numFmt") < _children(dlbl).index("spPr")
+            assert dlbl.find(f"{_C}dLblPos").get("val") == position
+            assert _in_order(dlbl, _DLBL_ORDER)
+        ch = _one_chart(tmp_path / "b", **props)
+        assert ch["series"][0]["pointOverrides"] == props["series"][0]["pointOverrides"]
+
+    @pytest.mark.parametrize("label", [True, {"position": "insideEnd"}, {"content": ["category"]}, {"text": "Max"},
+                                       {"text": "Two\nlines"}])
+    def test_a_label_on_one_point_of_a_series_without_labels(self, tmp_path, label):
+        # V24: the point label comes back as written (true stays true)
+        ch = _one_chart(tmp_path, chartType="bar", categories=["A", "B", "C"],
+                        series=[{"name": "s", "values": [1, 2, 3], "pointOverrides": {"1": {"dataLabel": label}}}])
+        assert "dataLabels" not in ch and "dataLabels" not in ch["series"][0]
+        assert ch["series"][0]["pointOverrides"] == {"1": {"dataLabel": label}}
+
+    def test_a_point_without_its_series_label(self, tmp_path):
+        ch = _one_chart(tmp_path, chartType="bar", categories=["A", "B", "C"], dataLabels=True,
+                        series=[{"name": "s", "values": [1, 2, 3], "pointOverrides": {"1": {"dataLabel": False}}}])
+        assert ch["dataLabels"] is True
+        assert ch["series"][0]["pointOverrides"] == {"1": {"dataLabel": False}}
+
+    def test_a_foreign_point_label_with_every_show_off_is_hidden(self, tmp_path):
+        # Other software hides a point label by turning every show* off, without c:delete
+        def edit(chart):
+            dlbl = chart.plots[0].series[0]._element.get_or_add_dLbls().get_or_add_dLbl_for_point(0)
+            dlbl.find(f"{_C}showVal").set("val", "0")
+        ch = _edited_chart(tmp_path, edit, chartType="bar", categories=["A", "B"], dataLabels=True,
+                           series=[{"name": "s", "values": [1, 2]}])
+        assert ch["series"][0]["pointOverrides"] == {"0": {"dataLabel": False}}
+
+    @pytest.mark.parametrize("chart_type, position", [("bar", "insideEnd"), ("scatter", "right")])
+    def test_hide_one_point(self, tmp_path, chart_type, position):
+        # V25: the hidden point keeps c:idx and c:delete only, in index order whatever order the JSON uses
+        values = ({"points": [[1, 2], [3, 4], [5, 6]]} if chart_type == "scatter" else {"values": [1, 2, 3]})
+        overrides = {"2": {"dataLabel": {"position": position}}, "1": {"dataLabel": False},
+                     "0": {"dataLabel": {"position": position}}}
+        props = {"chartType": chart_type, "series": [{"name": "s", **values, "dataLabels": True,
+                                                      "pointOverrides": overrides}]}
+        if chart_type != "scatter":
+            props["categories"] = ["A", "B", "C"]
+        ser = _built_chart(tmp_path / "a", **props)._chartSpace.find(f".//{_C}ser")
+        assert [d.find(f"{_C}idx").get("val") for d in ser.findall(f"{_C}dLbls/{_C}dLbl")] == ["0", "1", "2"]
+        assert _children(_dlbl(ser, 1)) == ["idx", "delete"]
+        assert _dlbl(ser, 1).find(f"{_C}delete").get("val") == "1"
+        ch = _one_chart(tmp_path / "b", **props)
+        assert ch["series"][0]["pointOverrides"] == {k: overrides[k] for k in ("0", "1", "2")}
+
+    @pytest.mark.parametrize("order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+    def test_hide_one_point_in_any_processing_order(self, tmp_path, order):
+        from sdpm.engine.builder.elements.chart_series import _write_point_label
+        chart = _built_chart(tmp_path, chartType="bar", categories=["A", "B", "C"], dataLabels=True,
+                             series=[{"name": "s", "values": [1, 2, 3]}])
+        series = chart.plots[0].series[0]
+        shown = {"content": ["value"]}
+        for k in order:
+            label = None if k == 1 else {"content": ["value"], "position": "insideEnd"}
+            _write_point_label(series, k, label, shown, {"size": 10})
+        ser = series._element
+        assert [d.find(f"{_C}idx").get("val") for d in ser.findall(f"{_C}dLbls/{_C}dLbl")] == ["0", "1", "2"]
+        assert _children(_dlbl(ser, 1)) == ["idx", "delete"]
+
+    def test_a_scatter_point_label_follows_the_plotted_point(self, tmp_path):
+        # The point that is not plotted is not counted (plotted_index)
+        ch = _one_chart(tmp_path, chartType="scatter", series=[
+            {"name": "s", "points": [[1, 2], ["x", 3], [5, 6]], "pointOverrides": {"2": {"dataLabel": {"text": "Last"}}}}])
+        assert ch["series"][0]["points"] == [[1, 2], [5, 6]]
+        assert ch["series"][0]["pointOverrides"] == {"1": {"dataLabel": {"text": "Last"}}}
+
+
+class TestMarkers:
+    def test_a_point_on_a_series_without_markers_draws_nothing(self, tmp_path):
+        ser = _built_chart(tmp_path, chartType="line", categories=["A", "B"], series=[
+            {"name": "s", "values": [1, 2], "marker": {"shape": "none"},
+             "pointOverrides": {"0": {"color": "#FF0000"}}}])._chartSpace.find(f".//{_C}ser")
+        assert ser.find(f"{_C}dPt") is None
+
+    def test_a_point_hides_its_marker(self, tmp_path):
+        props = {"chartType": "line", "categories": ["A", "B"], "series": [
+            {"name": "s", "values": [1, 2], "pointOverrides": {"0": {"marker": {"shape": "none"}}}}]}
+        ser = _built_chart(tmp_path / "a", **props)._chartSpace.find(f".//{_C}ser")
+        [dpt] = ser.findall(f"{_C}dPt")
+        assert _children(dpt.find(f"{_C}marker")) == ["symbol"]
+        assert dpt.find(f"{_C}marker/{_C}symbol").get("val") == "none"
+        ch = _one_chart(tmp_path / "b", **props)
+        assert ch["series"][0]["pointOverrides"] == {"0": {"marker": {"shape": "none"}}}
+
+    def test_a_point_marker_is_written_whole(self, tmp_path):
+        ser = _built_chart(tmp_path, chartType="radar", categories=["A", "B", "C"], marker={"size": 10},
+                           series=[{"name": "s", "values": [1, 2, 3], "color": "#2E7D32",
+                                    "marker": {"shape": "diamond", "lineWidth": 2},
+                                    "pointOverrides": {"1": {"color": "#FF0000"}}}])._chartSpace.find(f".//{_C}ser")
+        [dpt] = ser.findall(f"{_C}dPt")
+        assert _children(dpt) == ["idx", "marker"]
+        marker = dpt.find(f"{_C}marker")
+        assert marker.find(f"{_C}symbol").get("val") == "diamond"
+        assert marker.find(f"{_C}size").get("val") == "10"
+        ln = marker.find(f"{_C}spPr/{_A}ln")
+        assert ln.get("w") == "25400" and ln.find(f"{_A}solidFill/{_A}srgbClr").get("val") == "FF0000"
+        assert marker.find(f"{_C}spPr/{_A}solidFill/{_A}srgbClr").get("val") == "FF0000"
+
+    # V20: the marker colour rule and its inverse
+    def test_a_hollow_scatter_series_keeps_its_colour(self, tmp_path):
+        ch = _one_chart(tmp_path, chartType="scatter", series=[
+            {"name": "s", "color": "#FF9900", "marker": {"fill": "none"}, "points": [[1, 2], [3, 4]]}])
+        assert ch["series"][0]["color"] == "#FF9900"
+        assert ch["marker"] == {"fill": "none"}
+
+    def test_a_point_fill_alone_is_not_a_colour(self, tmp_path):
+        ch = _one_chart(tmp_path, chartType="scatter", series=[
+            {"name": "s", "color": "#41B3FF", "points": [[1, 2], [3, 4]],
+             "pointOverrides": {"1": {"marker": {"fill": "#00FF00"}}}}])
+        assert ch["series"][0]["pointOverrides"] == {"1": {"marker": {"fill": "#00FF00"}}}
+
+    def test_a_point_colour_keeps_the_inherited_hollow_fill(self, tmp_path):
+        ch = _one_chart(tmp_path, chartType="scatter", series=[
+            {"name": "s", "color": "#FF9900", "marker": {"fill": "none"}, "points": [[1, 2], [3, 4]],
+             "pointOverrides": {"1": {"color": "#FF0000"}}}])
+        assert ch["series"][0]["pointOverrides"] == {"1": {"color": "#FF0000"}}
+
+    def test_a_line_point_colour_alone(self, tmp_path):
+        ch = _one_chart(tmp_path, chartType="line", categories=["A", "B", "C"], series=[
+            {"name": "s", "color": "#2E7D32", "values": [1, 2, 3], "pointOverrides": {"2": {"color": "#FF0000"}}}])
+        assert ch["series"][0]["pointOverrides"] == {"2": {"color": "#FF0000"}}
+        assert "marker" not in ch and "marker" not in ch["series"][0]
+
+    def test_a_white_filled_marker_and_its_border(self, tmp_path):
+        props = {"chartType": "line", "categories": ["A", "B"], "lineWidth": 2,
+                 "marker": {"fill": "#FFFFFF", "lineWidth": 2.5, "size": 9},
+                 "series": [{"name": "a", "values": [1, 2], "color": "#FF9900"},
+                            {"name": "b", "values": [2, 1], "color": "#41B3FF", "lineWidth": 3}]}
+        ch = _one_chart(tmp_path, **props)
+        assert ch["marker"] == props["marker"]
+        assert [s.get("lineWidth") for s in ch["series"]] == [2, 3]
+        assert _effective(ch) == _effective(props)
+
+
+class TestAxisTitles:
+    @pytest.mark.parametrize("title, body", [
+        ("Sales (USD)", {"rot": "-5400000", "vert": "horz"}),
+        ("売上（億円）", {"vert": "eaVert"}),
+    ])
+    def test_the_vertical_axis_title_runs_up(self, tmp_path, title, body):
+        cs = _built_chart(tmp_path, chartType="bar", categories=["A", "B"], series=TWO_SERIES,
+                          xAxis={"title": "Region"}, yAxis={"title": title})._chartSpace
+        y_body = cs.find(f".//{_C}valAx/{_C}title/{_C}tx/{_C}rich/{_A}bodyPr")
+        assert dict(y_body.attrib) == body
+        assert dict(cs.find(f".//{_C}catAx/{_C}title/{_C}tx/{_C}rich/{_A}bodyPr").attrib) == {}
+
+    def test_a_multi_line_title_has_one_paragraph_a_line_with_the_font_on_every_run(self, tmp_path):
+        props = {"chartType": "bar", "categories": ["A", "B"], "series": TWO_SERIES,
+                 "style": {"font": {"color": "#FF0000"}}, "yAxis": {"title": "Revenue\n(USD)"}}
+        cs = _built_chart(tmp_path / "a", **props)._chartSpace
+        paragraphs = cs.findall(f".//{_C}valAx/{_C}title/{_C}tx/{_C}rich/{_A}p")
+        assert ["".join(t.text for t in p.iter(f"{_A}t")) for p in paragraphs] == ["Revenue", "(USD)"]
+        rprs = [r.find(f"{_A}rPr") for p in paragraphs for r in p.findall(f"{_A}r")]
+        assert [r.find(f"{_A}solidFill/{_A}srgbClr").get("val") for r in rprs] == ["FF0000", "FF0000"]
+        assert _one_chart(tmp_path / "b", **props)["yAxis"] == {"title": "Revenue\n(USD)"}
+
+    def test_a_radar_chart_writes_no_axis_title(self, tmp_path):
+        props = {"chartType": "radar", "categories": ["A", "B", "C"], "series": TWO_SERIES}
+        assert (_chart_xml(tmp_path / "a", {**props, "yAxis": {"title": "Score"}})
+                == _chart_xml(tmp_path / "b", props))
+
+
+def test_a_minimal_round_trip_keeps_the_1b_fields(tmp_path):
+    props = {"chartType": "line", "categories": ["A", "B", "C"], "xAxis": {"title": "Month"},
+             "series": [{"name": "a", "values": [1, 2, 3], "color": "#FF9900", "marker": {"shape": "diamond"},
+                         "lineWidth": 4, "dashStyle": "dash", "dataLabels": {"position": "above"},
+                         "pointOverrides": {"2": {"dataLabel": {"text": "Max"}, "color": "#FF0000"}}},
+                        {"name": "b", "values": [3, 2, 1], "color": "#41B3FF", "legend": False}]}
+    first = _one_chart(tmp_path / "a", **props)
+    [clean] = minimize([first])
+    assert "_chartXml" not in clean
+    again = _one_chart(tmp_path / "b", **{k: v for k, v in clean.items() if k != "type"})
+    assert again["xAxis"] == {"title": "Month"}
+    assert _effective(again) == _effective(props)
+
+
+def test_a_restored_chart_takes_no_1b_field_from_its_json(tmp_path):
+    first = _one_chart(tmp_path / "a", chartType="scatter", yAxis={"title": "Y"},
+                       series=[{"name": "s", "points": [[1, 2], [3, 4]], "marker": {"shape": "diamond"},
+                                "pointOverrides": {"1": {"dataLabel": {"text": "Max"}}}}])
+    props = {k: v for k, v in first.items() if k != "type"}
+    # The XML draws a triangle and another label while the (unedited) JSON says diamond and "Max"
+    props["_chartXml"] = (props["_chartXml"].replace('<c:symbol val="diamond"/>', '<c:symbol val="triangle"/>')
+                          .replace("<a:t>Max</a:t>", "<a:t>Top</a:t>"))
+    again = _one_chart(tmp_path / "b", **props)
+    assert again["marker"] == {"shape": "triangle"}
+    assert again["series"][0]["pointOverrides"] == {"1": {"dataLabel": {"text": "Top"}}}
 
 
 _CHECK_DECK = Path(__file__).parent / "fixtures" / "chart-check"

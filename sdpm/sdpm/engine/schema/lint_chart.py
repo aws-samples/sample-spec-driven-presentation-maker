@@ -6,11 +6,14 @@ The chart rules read the shared model in ``chart_model``, so lint reports a fiel
 exactly where the builder ignores it:
 
 - ``chart-field-no-effect``: a field that has no effect on the chart's kind
-  (``chart_model.APPLIES``), unless its value means "not written" (``NEUTRAL``).
+  (``chart_model.APPLIES``), unless its value means "not written" (``NEUTRAL``);
+  and the colour, fill or size of a line, radar or scatter point whose marker
+  shape resolves to ``none`` (it draws nothing).
 - ``chart-renamed-field``: an old field name (``chart_model.RENAMED``), with the
   rewrite for this chart (``chart_model.rename_hint``).
 - ``chart-unknown-field``: a key the place does not take (axes, series, point
-  overrides, ``dataLabels``, ``marker``, ``style``, ``style.font``, ``style.titleFont``).
+  overrides, ``dataLabels`` / ``dataLabel``, ``marker``, ``style``, ``style.font``,
+  ``style.titleFont``).
 - ``chart-invalid-value``: a value outside its type, range or names, for a field
   that has an effect on the kind.
 
@@ -34,7 +37,10 @@ _RENAMED_SERIES = {p.split(".", 1)[1] for p in cm.RENAMED if p.startswith("serie
 _RENAMED_ELEMENT = [p for p in cm.RENAMED if "." not in p]
 
 _ELEMENT_FIELDS = [p for p in cm.APPLIES if "." not in p]
-_LABELS_HINT = " Data labels are set for the whole chart with the chart's `dataLabels`."
+_SERIES_LABELS_HINT = (" A series' labels are its `dataLabels`; a point's label is `dataLabel` "
+                       "in `pointOverrides`.")
+_POINT_LABEL_HINT = " A point's label is `dataLabel` (singular)."
+_MARKER_KINDS = ("line", "radar", "scatter")
 
 
 def _diag(slide: int, element: int, rule: str, message: str) -> dict:
@@ -231,6 +237,9 @@ class _ChartLint:
             self.axis_values(name, axis)
 
     def axis_values(self, name: str, axis: dict) -> None:
+        if cm.applies(f"{name}.title", self.kind):
+            self.check(f"{name}.title", axis.get("title"), lambda v: isinstance(v, str) and v != "",
+                       "use non-empty text (\\n starts a new line)")
         if cm.applies(f"{name}.min", self.kind):
             for key in ("min", "max"):
                 self.check(f"{name}.{key}", axis.get(key), cm.is_number, "use a finite number")
@@ -253,15 +262,18 @@ class _ChartLint:
 
     def data_labels(self) -> None:
         labels = self.elem.get("dataLabels")
-        if labels is None or self.applies("dataLabels") is False:
-            return
+        if labels is not None and self.applies("dataLabels") is not False:
+            self.label("dataLabels", labels, cm.DATA_LABEL_KEYS, "`dataLabels`")
+
+    def label(self, where: str, labels, keys, place: str, hint: str = "") -> None:
+        """Check a ``dataLabels`` / ``dataLabel`` value at ``where`` (its path already applies)."""
         if isinstance(labels, bool):
             return
         if not isinstance(labels, dict):
             if self.kind is not None:
-                self.invalid("dataLabels", labels, "use true, false or a data label object")
+                self.invalid(where, labels, "use true, false or a data label object")
             return
-        self.unknown("dataLabels", labels, cm.DATA_LABEL_KEYS, "`dataLabels`")
+        self.unknown(where, labels, keys, place, hint=hint)
         if self.kind is None:
             return
         content = labels.get("content")
@@ -270,29 +282,48 @@ class _ChartLint:
             unknown = [c for c in values if not (isinstance(c, str) and c in cm.DATA_LABEL_CONTENT)]
             if (not isinstance(content, list) or not 1 <= len(content) <= len(cm.DATA_LABEL_CONTENT)
                     or unknown or len({_show(c) for c in content}) != len(content)):
-                self.invalid("dataLabels.content", content,
+                self.invalid(f"{where}.content", content,
                              f"use a list of 1 to 4 different values from {_keys(cm.DATA_LABEL_CONTENT)}")
             for c in dict.fromkeys(c for c in values if isinstance(c, str) and c in cm.DATA_LABEL_CONTENT):
                 path = f"dataLabels.content.{c}"
                 if path in cm.APPLIES and not cm.applies(path, self.kind):
-                    self.no_effect(f'dataLabels.content "{c}"', path, c)
-        self.check("dataLabels.numberFormat", labels.get("numberFormat"),
+                    self.no_effect(f'{where}.content "{c}"', path, c)
+        if "position" in labels and not self.no_effect(f"{where}.position", "dataLabels.position",
+                                                       labels["position"]):
+            positions = cm.LABEL_POSITIONS[self.kind]
+            self.check(f"{where}.position", labels.get("position"), lambda v: v in positions,
+                       f"use one of {_keys(positions)} on {cm.kind_label(self.kind)}")
+        self.check(f"{where}.numberFormat", labels.get("numberFormat"),
                    lambda v: isinstance(v, str) and v != "", "use a non-empty Excel number format")
+        if "text" in keys:
+            self.check(f"{where}.text", labels.get("text"), lambda v: isinstance(v, str) and v != "",
+                       "use non-empty text (\\n starts a new line)")
 
     def marker(self) -> None:
         marker = self.elem.get("marker")
-        if marker is None or self.applies("marker") is False:
-            return
+        if marker is not None and self.applies("marker") is not False:
+            self.marker_values("marker", marker)
+
+    def marker_values(self, where: str, marker) -> None:
+        """Check a ``marker`` object at ``where`` (its path already applies)."""
         if not isinstance(marker, dict):
             if self.kind is not None:
-                self.invalid("marker", marker, "use a marker object")
+                self.invalid(where, marker, "use a marker object")
             return
-        self.unknown("marker", marker, cm.MARKER_KEYS, "`marker`")
+        self.unknown(where, marker, cm.MARKER_KEYS, "`marker`")
         if self.kind is None:
             return
-        self.check("marker.shape", marker.get("shape"), lambda v: v in cm.MARKER_SHAPES,
+        self.check(f"{where}.shape", marker.get("shape"), lambda v: v in cm.MARKER_SHAPES,
                    f"use one of {_keys(cm.MARKER_SHAPES)}")
-        self.check("marker.size", marker.get("size"), cm.is_marker_size, "use an integer from 2 to 72 (points)")
+        self.check(f"{where}.size", marker.get("size"), cm.is_marker_size, "use an integer from 2 to 72 (points)")
+        self.check(f"{where}.lineWidth", marker.get("lineWidth"), cm.is_line_width,
+                   "use a number of points above 0, up to 1584")
+        fill = marker.get("fill")
+        if fill is not None and not cm.is_marker_fill(fill):
+            if isinstance(fill, str):
+                self.new("invalid-color", f"`{where}.fill` {_show(fill)} is not valid #RRGGBB.")
+            else:
+                self.invalid(f"{where}.fill", fill, "use #RRGGBB, or \"none\" for a hollow marker")
 
     def style(self) -> None:
         style = self.elem.get("style")
@@ -330,10 +361,11 @@ class _ChartLint:
     def series(self) -> None:
         for i, s in self.series_list():
             where = f"series[{i}]"
-            self.unknown(where, s, cm.SERIES_KEYS, "a series", skip=_RENAMED_SERIES, hint=_LABELS_HINT)
+            self.unknown(where, s, cm.SERIES_KEYS, "a series", skip=_RENAMED_SERIES, hint=_SERIES_LABELS_HINT)
             if "color" in s:
                 self.no_effect(f"{where}.color", "series.color", s["color"],
                                " A slice takes its colour from `pointOverrides`.")
+            self.series_look(where, s)
             overrides = s.get("pointOverrides")
             if overrides is None:
                 continue
@@ -342,6 +374,26 @@ class _ChartLint:
                              "use an object keyed by point index, such as {\"0\": {\"color\": \"#FF9900\"}}")
                 continue
             self.point_overrides(i, s, overrides)
+
+    def series_look(self, where: str, s: dict) -> None:
+        """A series' ``dataLabels``, ``marker``, ``lineWidth``, ``dashStyle`` and ``legend``."""
+        if "dataLabels" in s and s["dataLabels"] is not None and not self.no_effect(
+                f"{where}.dataLabels", "series.dataLabels", s["dataLabels"]):
+            self.label(f"{where}.dataLabels", s["dataLabels"], cm.DATA_LABEL_KEYS, "`dataLabels`")
+        if "marker" in s and s["marker"] is not None and not self.no_effect(
+                f"{where}.marker", "series.marker", s["marker"]):
+            self.marker_values(f"{where}.marker", s["marker"])
+        if self.kind is None:
+            return
+        if "lineWidth" in s and not self.no_effect(f"{where}.lineWidth", "series.lineWidth", s["lineWidth"]):
+            self.check(f"{where}.lineWidth", s["lineWidth"], cm.is_line_width,
+                       "use a number of points above 0, up to 1584")
+        if "dashStyle" in s and not self.no_effect(f"{where}.dashStyle", "series.dashStyle", s["dashStyle"]):
+            self.check(f"{where}.dashStyle", s["dashStyle"], lambda v: v in cm.DASH_STYLES,
+                       f"use one of {_keys(cm.DASH_STYLES)}")
+        if "legend" in s and not self.no_effect(f"{where}.legend", "series.legend", s["legend"]):
+            self.check(f"{where}.legend", s["legend"], lambda v: isinstance(v, bool),
+                       "use false to leave the series out of the legend")
 
     def point_overrides(self, i: int, s: dict, overrides: dict) -> None:
         name = s.get("name", f"series[{i}]")
@@ -358,10 +410,10 @@ class _ChartLint:
             if not isinstance(value, dict):
                 self.invalid(where, value, "use an object such as {\"color\": \"#FF9900\"}")
                 continue
-            self.unknown(where, value, cm.POINT_KEYS, "a point override", hint=_LABELS_HINT)
-            self.point(where, value)
+            self.unknown(where, value, cm.POINT_KEYS, "a point override", hint=_POINT_LABEL_HINT)
+            self.point(where, s, value)
 
-    def point(self, where: str, point: dict) -> None:
+    def point(self, where: str, s: dict, point: dict) -> None:
         color, gradient = point.get("color"), point.get("gradient")
         color_applies = not self.no_effect(f"{where}.color", "point.color", color) if "color" in point else False
         gradient_applies = (not self.no_effect(f"{where}.gradient", "point.gradient", gradient)
@@ -374,6 +426,27 @@ class _ChartLint:
                 self.new("chart-field-no-effect",
                          f"`{where}.color` has no effect: the point's `gradient` wins over its `color`. "
                          "Remove one of them.")
+        if "marker" in point and point["marker"] is not None and not self.no_effect(
+                f"{where}.marker", "point.marker", point["marker"]):
+            self.marker_values(f"{where}.marker", point["marker"])
+        if "dataLabel" in point and point["dataLabel"] is not None and not self.no_effect(
+                f"{where}.dataLabel", "point.dataLabel", point["dataLabel"]):
+            self.label(f"{where}.dataLabel", point["dataLabel"], cm.POINT_LABEL_KEYS, "a point's `dataLabel`")
+        if self.kind in _MARKER_KINDS:
+            self.hidden_marker(where, s, point)
+
+    def hidden_marker(self, where: str, s: dict, point: dict) -> None:
+        """§8 condition 2: a point whose marker shape resolves to ``none`` draws no colour, fill or size."""
+        if cm.resolve_marker(self.elem, s, point)["shape"] != "none":
+            return
+        marker = point.get("marker") if isinstance(point.get("marker"), dict) else {}
+        keys = [("color", point.get("color")), ("marker.fill", marker.get("fill")),
+                ("marker.size", marker.get("size"))]
+        for key, value in keys:
+            if value is not None:
+                self.new("chart-field-no-effect",
+                         f"`{where}.{key}` has no effect: this point's marker has the shape `none`, so it "
+                         "is not drawn. To draw it, also set the point's `marker.shape`.")
 
     def point_gradient(self, where: str, gradient) -> None:
         stops = gradient.get("stops") if isinstance(gradient, dict) else None

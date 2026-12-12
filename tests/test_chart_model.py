@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""Unit tests of the shared chart model (``sdpm.engine.schema.chart_model``), stage 1a.
+"""Unit tests of the shared chart model (``sdpm.engine.schema.chart_model``).
 
 Pure functions only: no PPTX is built here (the round trips are in
 ``test_chart_roundtrip.py``).
@@ -87,8 +87,8 @@ class TestPointIndexLimit:
         assert cm.point_index_limit(elem, elem["series"][1]) == 3
 
 
-# §3.7, the 1a column of §13: path → kinds where it is ✓.
-_APPLIES_1A = {
+# §3.7: path → kinds where it is ✓ (the rows of stage 1a, and those stage 1b adds so far).
+_APPLIES = {
     "categories": _ALL - {"scatter"},
     "stacked": _BARS | {"area"},
     "horizontal": _BARS,
@@ -111,7 +111,7 @@ _APPLIES_1A = {
     "yAxis.line": _BARS | {"line", "area", "radar", "scatter"},
     "xAxis.tickMark": _ALL - {"pie", "donut"},
     "yAxis.tickMark": _ALL - {"pie", "donut"},
-    "dataLabels": _ALL - {"scatter"},
+    "dataLabels": _ALL,
     "dataLabels.content.percent": {"pie", "donut"},
     "dataLabels.content.category": _ALL - {"scatter"},
     "marker": {"line", "radar", "scatter"},
@@ -119,30 +119,32 @@ _APPLIES_1A = {
     "dashStyle": {"line", "radar"},
     "series.color": _ALL - {"pie", "donut"},
     "series.pointOverrides": _ALL,
-    "point.color": _BARS | {"pie", "donut"},
+    "point.color": _ALL - {"area"},
     "point.gradient": _BARS | {"pie", "donut"},
+    "xAxis.title": _ALL - {"pie", "donut", "radar"},
+    "yAxis.title": _ALL - {"pie", "donut", "radar"},
+    "series.dataLabels": _ALL,
+    "point.dataLabel": _ALL,
+    "dataLabels.position": _BARS | {"line", "pie", "scatter"},
+    "series.marker": {"line", "radar", "scatter"},
+    "point.marker": {"line", "radar", "scatter"},
+    "marker.lineWidth": {"line", "radar", "scatter"},
+    "series.lineWidth": {"line", "radar"},
+    "series.dashStyle": {"line", "radar"},
+    "series.legend": _ALL - {"pie", "donut"},
 }
 
 
 class TestAppliesAndNeutral:
-    def test_applies_holds_exactly_the_1a_rows(self):
-        assert {path: set(kinds) for path, kinds in cm.APPLIES.items()} == _APPLIES_1A
-
-    @pytest.mark.parametrize("path", [
-        "xAxis.title", "yAxis.title", "xAxis.titleFont", "xAxis.tickLabels",
-        "dataLabels.position", "dataLabels.font", "dataLabels.separator", "dataLabels.leaderLines",
-        "series.legend", "series.marker", "series.dataLabels", "series.line", "series.opacity",
-        "series.lineWidth", "series.dashStyle", "point.dataLabel", "point.marker", "point.opacity",
-        "point.explosion", "marker.fill", "marker.lineWidth", "centerLabel",
-    ])
-    def test_no_1b_path(self, path):
-        assert path not in cm.APPLIES
+    def test_applies_holds_exactly_these_rows(self):
+        assert {path: set(kinds) for path, kinds in cm.APPLIES.items()} == _APPLIES
 
     def test_applies(self):
         assert cm.applies("holeSize", "donut")
         assert not cm.applies("holeSize", "bar")
         assert cm.applies("yAxis.min", "bar") and not cm.applies("yAxis.min", "barHorizontal")
-        assert not cm.applies("dataLabels", "scatter")
+        assert cm.applies("dataLabels", "scatter") and cm.applies("point.color", "line")
+        assert not cm.applies("point.color", "area") and not cm.applies("yAxis.title", "radar")
 
     def test_neutral_keys_are_1a_paths(self):
         assert set(cm.NEUTRAL) <= set(cm.APPLIES) | {"point"}
@@ -162,6 +164,11 @@ class TestAppliesAndNeutral:
         ("point", {}, "line"),
         ("overlap", 100, "barStacked"),
         ("overlap", 100, "barStackedHorizontal"),
+        ("series.legend", True, "pie"),
+        ("series.dataLabels", False, "bar"),
+        ("point.dataLabel", False, "line"),
+        ("series.marker", {}, "bar"),
+        ("point.marker", {}, "pie"),
     ])
     def test_neutral(self, path, value, kind):
         assert cm.is_neutral(path, value, kind)
@@ -179,6 +186,10 @@ class TestAppliesAndNeutral:
         ("overlap", True, "barStacked"),
         ("lineWidth", 2.5, "bar"),
         ("dashStyle", "solid", "bar"),
+        ("series.legend", False, "pie"),
+        ("series.legend", 1, "pie"),
+        ("series.dataLabels", True, "bar"),
+        ("series.lineWidth", 2.5, "bar"),
     ])
     def test_not_neutral(self, path, value, kind):
         assert not cm.is_neutral(path, value, kind)
@@ -224,7 +235,30 @@ class TestDash:
 
 class TestEnumsAndValidators:
     def test_enums(self):
-        assert cm.MARKER_SHAPES == ("circle", "none")
+        assert cm.MARKER_SHAPES == ("circle", "diamond", "triangle", "square", "x", "plus", "star", "dash",
+                                    "dot", "none")
+        assert cm.LABEL_POSITIONS == {
+            "bar": ("center", "insideEnd", "insideBase", "outsideEnd"),
+            "barHorizontal": ("center", "insideEnd", "insideBase", "outsideEnd"),
+            "barStacked": ("center", "insideEnd", "insideBase"),
+            "barStackedHorizontal": ("center", "insideEnd", "insideBase"),
+            "line": ("center", "left", "right", "above", "below"),
+            "scatter": ("center", "left", "right", "above", "below"),
+            "pie": ("center", "insideEnd", "outsideEnd", "bestFit"),
+            "area": (), "donut": (), "radar": (),
+        }
+        assert set(cm.LABEL_POSITIONS) == set(cm.KINDS)
+        assert cm.LABEL_POSITION_TO_OOXML == {
+            "center": "ctr", "insideEnd": "inEnd", "insideBase": "inBase", "outsideEnd": "outEnd",
+            "bestFit": "bestFit", "above": "t", "below": "b", "left": "l", "right": "r"}
+        assert cm.TEXT_PLACES == ("title", "axisTitle", "tickLabels", "legend", "dataLabels")
+        assert cm.AXIS_KEYS == ("title", "min", "max", "majorUnit", "gridlines", "line", "tickMark")
+        assert cm.SERIES_KEYS == ("name", "values", "points", "color", "dataLabels", "marker", "lineWidth",
+                                  "dashStyle", "legend", "pointOverrides")
+        assert cm.POINT_KEYS == ("color", "gradient", "marker", "dataLabel")
+        assert cm.DATA_LABEL_KEYS == ("content", "position", "numberFormat")
+        assert cm.POINT_LABEL_KEYS == ("content", "position", "numberFormat", "text")
+        assert cm.MARKER_KEYS == ("shape", "size", "fill", "lineWidth")
         assert cm.LEGEND_POSITIONS == ("bottom", "right", "left", "top")
         assert cm.DATA_LABEL_CONTENT == ("value", "category", "series", "percent")
         assert cm.STYLE_KEYS == ("gridlineColor", "gridlineWidth", "gridlineDash", "axisColor",
@@ -291,29 +325,147 @@ class TestResolveDataLabels:
         chart = {"chartType": "bar", "dataLabels": {"content": ["series", "percent"]}}
         assert cm.resolve_data_labels(chart) == {"content": ["series"]}
 
-    def test_series_and_point_levels_change_nothing_in_1a(self):
-        chart = {"chartType": "bar", "dataLabels": True}
-        assert cm.resolve_data_labels(chart, {"dataLabels": False}, {"dataLabel": {"text": "x"}}) == {
-            "content": ["value"]}
+    @pytest.mark.parametrize("chart_value, series_value, point_value, expected", [
+        # every false / true / object combination of the three levels (None = not written)
+        (None, None, None, None),
+        (None, None, False, None),
+        (None, None, True, {"content": ["value"]}),
+        (None, None, {"content": ["category"]}, {"content": ["category"]}),
+        (None, False, None, None),
+        (None, False, True, {"content": ["value"]}),
+        (None, True, None, {"content": ["value"]}),
+        (None, True, False, None),
+        (None, {"numberFormat": "0.0"}, None, {"content": ["value"], "numberFormat": "0.0"}),
+        (None, {"numberFormat": "0.0"}, {"position": "insideEnd"},
+         {"content": ["value"], "numberFormat": "0.0", "position": "insideEnd"}),
+        (True, None, None, {"content": ["value"]}),
+        (True, False, None, None),
+        (True, False, True, {"content": ["value"]}),
+        (True, None, False, None),
+        (True, {"content": ["series"]}, None, {"content": ["series"]}),
+        (False, True, None, {"content": ["value"]}),
+        (False, None, {"text": "Max"}, {"content": ["value"], "text": "Max"}),
+        ({"content": ["category"]}, None, None, {"content": ["category"]}),
+        ({"content": ["category"]}, {"numberFormat": "0.0"}, None, {"content": ["category"], "numberFormat": "0.0"}),
+        ({"content": ["category"]}, False, None, None),
+        ({"content": ["category"]}, False, True, {"content": ["category"]}),
+        ({"content": ["category"]}, True, {"content": ["value", "category"]}, {"content": ["value", "category"]}),
+        ({"numberFormat": "0.0"}, {"numberFormat": "#,##0"}, {"numberFormat": "0%"},
+         {"content": ["value"], "numberFormat": "0%"}),
+    ])
+    def test_the_cascade(self, chart_value, series_value, point_value, expected):
+        chart = {"chartType": "bar"}
+        if chart_value is not None:
+            chart["dataLabels"] = chart_value
+        series = {} if series_value is None else {"dataLabels": series_value}
+        point = {} if point_value is None else {"dataLabel": point_value}
+        assert cm.resolve_data_labels(chart, series, point) == expected
+
+    def test_a_label_on_one_point_only(self):
+        chart, series = {"chartType": "scatter"}, {"name": "s"}
+        assert cm.resolve_data_labels(chart, series) is None
+        point = {"dataLabel": {"text": "Shibuya", "position": "right"}}
+        assert cm.resolve_data_labels(chart, series, point) == {
+            "content": ["value"], "position": "right", "text": "Shibuya"}
+
+    def test_hide_one_point(self):
+        chart, series = {"chartType": "bar"}, {"dataLabels": {"position": "outsideEnd"}}
+        assert cm.resolve_data_labels(chart, series) == {"content": ["value"], "position": "outsideEnd"}
+        assert cm.resolve_data_labels(chart, series, {"dataLabel": False}) is None
+
+    def test_text_comes_from_the_point_only(self):
+        chart = {"chartType": "bar", "dataLabels": {"text": "x"}}
+        assert cm.resolve_data_labels(chart, {"dataLabels": {"text": "y"}}) == {"content": ["value"]}
+        assert cm.resolve_data_labels(chart, {}, {"dataLabel": {"text": ""}}) == {"content": ["value"]}
+
+    @pytest.mark.parametrize("kind_props, position, kept", [
+        ({"chartType": "bar"}, "outsideEnd", True),
+        ({"chartType": "bar", "stacked": True}, "outsideEnd", False),
+        ({"chartType": "pie"}, "bestFit", True),
+        ({"chartType": "line"}, "above", True),
+        ({"chartType": "line"}, "insideEnd", False),
+        ({"chartType": "donut"}, "center", False),
+        ({"chartType": "area"}, "center", False),
+        ({"chartType": "radar"}, "center", False),
+        ({"chartType": "scatter"}, "right", True),
+    ])
+    def test_position_is_kept_where_the_kind_takes_it(self, kind_props, position, kept):
+        chart = {**kind_props, "dataLabels": {"position": position}}
+        assert ("position" in cm.resolve_data_labels(chart)) is kept
+
+    def test_an_invalid_lower_value_inherits(self):
+        chart = {"chartType": "bar", "dataLabels": {"content": ["category"], "numberFormat": "0.0"}}
+        series = {"dataLabels": {"content": ["x"], "numberFormat": "", "position": "middle"}}
+        assert cm.resolve_data_labels(chart, series) == {"content": ["category"], "numberFormat": "0.0"}
+
+    def test_a_percent_label_on_a_pie_point_defaults_to_a_percent_format(self):
+        chart = {"chartType": "pie", "dataLabels": {"content": ["value"]}}
+        assert cm.resolve_data_labels(chart, {}, {"dataLabel": {"content": ["percent"]}}) == {
+            "content": ["percent"], "numberFormat": "0%"}
+
+
+_MARKER_DEFAULT = {"shape": "circle", "size": 8, "lineWidth": 1.5}
 
 
 class TestResolveMarker:
     def test_defaults(self):
-        assert cm.resolve_marker({"chartType": "line"}) == {"shape": "circle", "size": 8}
-        assert cm.resolve_marker({"chartType": "line", "marker": {}}) == {"shape": "circle", "size": 8}
+        assert cm.resolve_marker({"chartType": "line"}) == _MARKER_DEFAULT
+        assert cm.resolve_marker({"chartType": "line", "marker": {}}) == _MARKER_DEFAULT
 
     def test_shape_none(self):
         assert cm.resolve_marker({"chartType": "line", "marker": {"shape": "none"}}) == {
-            "shape": "none", "size": 8}
+            **_MARKER_DEFAULT, "shape": "none"}
 
     def test_size(self):
-        assert cm.resolve_marker({"chartType": "scatter", "marker": {"size": 12}}) == {
-            "shape": "circle", "size": 12}
+        assert cm.resolve_marker({"chartType": "scatter", "marker": {"size": 12}}) == {**_MARKER_DEFAULT, "size": 12}
+
+    @pytest.mark.parametrize("shape", cm.MARKER_SHAPES)
+    def test_every_shape(self, shape):
+        assert cm.resolve_marker({"chartType": "line", "marker": {"shape": shape}})["shape"] == shape
 
     def test_invalid_keys_fall_back(self):
-        chart = {"chartType": "line", "marker": {"shape": "diamond", "size": 8.5}}
-        assert cm.resolve_marker(chart) == {"shape": "circle", "size": 8}
-        assert cm.resolve_marker({"chartType": "line", "marker": True}) == {"shape": "circle", "size": 8}
+        chart = {"chartType": "line", "marker": {"shape": "auto", "size": 8.5, "fill": "red", "lineWidth": 0}}
+        assert cm.resolve_marker(chart) == _MARKER_DEFAULT
+        assert cm.resolve_marker({"chartType": "line", "marker": True}) == _MARKER_DEFAULT
+
+    def test_key_by_key_over_the_three_levels(self):
+        chart = {"chartType": "scatter", "marker": {"size": 10, "lineWidth": 2}}
+        series = {"marker": {"shape": "diamond", "fill": "none"}}
+        assert cm.resolve_marker(chart, series) == {"shape": "diamond", "size": 10, "lineWidth": 2, "fill": "none"}
+        point = {"marker": {"size": 14, "fill": "#00FF00"}}
+        assert cm.resolve_marker(chart, series, point) == {
+            "shape": "diamond", "size": 14, "lineWidth": 2, "fill": "#00FF00"}
+        assert cm.resolve_marker(chart, {"marker": {"size": 1}}, {"marker": "big"})["size"] == 10
+
+    def test_the_fill_is_written_only_when_a_level_sets_it(self):
+        assert "fill" not in cm.resolve_marker({"chartType": "line"}, {"marker": {"size": 9}}, {"color": "#FF0000"})
+
+
+class TestPlottedIndex:
+    def test_every_point_plotted(self):
+        assert cm.plotted_index([[1, 2], [3, 4]]) == {0: 0, 1: 1}
+
+    def test_points_that_are_not_plotted_are_skipped(self):
+        points = [[1, 2], [None, 3], "x", [4, 5], [1, 2, 3], [True, 1], [6, 7]]
+        assert cm.plotted_index(points) == {0: 0, 3: 1, 6: 2}
+
+    def test_not_a_list(self):
+        assert cm.plotted_index(None) == {}
+
+
+class TestLegendEntryIndex:
+    @pytest.mark.parametrize("kind", ["barHorizontal", "barStackedHorizontal"])
+    def test_a_horizontal_bar_counts_from_the_last_series(self, kind):
+        assert [cm.legend_entry_index(kind, i, 4) for i in range(4)] == [3, 2, 1, 0]
+
+    @pytest.mark.parametrize("kind", ["bar", "barStacked", "line", "area", "radar", "scatter"])
+    def test_other_kinds_count_in_series_order(self, kind):
+        assert [cm.legend_entry_index(kind, i, 4) for i in range(4)] == [0, 1, 2, 3]
+
+    @pytest.mark.parametrize("kind", cm.KINDS)
+    def test_it_is_its_own_inverse(self, kind):
+        for n in (1, 2, 5):
+            assert [cm.legend_entry_index(kind, cm.legend_entry_index(kind, i, n), n) for i in range(n)] == list(range(n))
 
 
 class TestResolveSeriesValue:
@@ -335,6 +487,16 @@ class TestResolveSeriesValue:
         chart = {"lineWidth": 4, "dashStyle": "dash"}
         assert cm.resolve_series_value("lineWidth", chart, {}, kind) is None
         assert cm.resolve_series_value("dashStyle", chart, {}, kind) is None
+
+    @pytest.mark.parametrize("kind", ["line", "radar"])
+    def test_the_series_value_wins(self, kind):
+        chart = {"lineWidth": 4, "dashStyle": "dash"}
+        series = {"lineWidth": 1, "dashStyle": "dot"}
+        assert cm.resolve_series_value("lineWidth", chart, series, kind) == 1
+        assert cm.resolve_series_value("dashStyle", chart, series, kind) == "dot"
+        invalid = {"lineWidth": -1, "dashStyle": "sysDot"}
+        assert cm.resolve_series_value("lineWidth", chart, invalid, kind) == 4
+        assert cm.resolve_series_value("dashStyle", {}, invalid, kind) == "solid"
 
 
 _TEXT = "#FFFFFF"
@@ -375,11 +537,20 @@ class TestText:
 
     def test_unknown_place(self):
         with pytest.raises(ValueError):
-            cm.default_text("axisTitle", {}, _TEXT, _BACKGROUND, _FONT)
+            cm.default_text("centerLabel", {}, _TEXT, _BACKGROUND, _FONT)
         with pytest.raises(ValueError):
             cm.resolve_text("centerLabel", {})
 
-    @pytest.mark.parametrize("place", ["title", "tickLabels", "legend", "dataLabels"])
+    def test_axis_title(self):
+        elem = {"chartType": "bar"}
+        assert cm.default_text("axisTitle", elem, _TEXT, _BACKGROUND, _FONT) == {
+            "size": 10, "color": _TEXT, "family": _FONT}
+        assert cm.default_text("axisTitle", {**elem, "_chartFontSize": 1200}, _TEXT, _BACKGROUND, _FONT) == {
+            "size": 12}
+        styled = {**elem, "style": {"font": {"size": 12, "color": "#FF0000"}}}
+        assert cm.resolve_text("axisTitle", styled, axis="yAxis") == {"size": 12, "color": "#FF0000"}
+
+    @pytest.mark.parametrize("place", ["title", "axisTitle", "tickLabels", "legend", "dataLabels"])
     def test_style_font_colour_reaches_every_place(self, place):
         elem = {"chartType": "bar", "style": {"font": {"color": "#FF0000"}}}
         assert _effective(place, elem)["color"] == "#FF0000"

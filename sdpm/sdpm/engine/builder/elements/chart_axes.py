@@ -15,6 +15,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Pt
 
 from sdpm.engine.schema.chart_model import applies, axis_roles, is_number
+from sdpm.utils.text import needs_ja_lang, normalize_spacing
 
 # OOXML child elements that follow c:spPr / c:majorGridlines in each axis type.
 _AXIS_AFTER_SPPR = (
@@ -128,6 +129,29 @@ def _numeric_scale(axis_def: dict) -> dict:
     return scale
 
 
+def write_axis_title(axis, name: str, title: str, font: dict) -> None:
+    """Write an axis title: one paragraph per ``\n`` line, ``font`` on every run.
+
+    A ``yAxis`` title runs up the axis: Japanese text stands upright in a vertical
+    line (``vert="eaVert"``), other text is turned 90° (``rot="-5400000"``,
+    ``vert="horz"``, the form PowerPoint writes).
+    """
+    text_frame = axis.axis_title.text_frame
+    text_frame.text = title
+    for paragraph in text_frame.paragraphs:
+        for run in paragraph.runs:
+            write_font(run.font, font)
+    if name != "yAxis":
+        return
+    body_pr = text_frame._txBody.find(qn("a:bodyPr"))
+    if needs_ja_lang(title):
+        body_pr.attrib.pop("rot", None)
+        body_pr.set("vert", "eaVert")
+    else:
+        body_pr.set("rot", "-5400000")
+        body_pr.set("vert", "horz")
+
+
 def _set_line(axis_el, build) -> None:
     """Replace the axis line (``c:spPr/a:ln``) with a new one filled by ``build(ln)``."""
     sp_pr = _insert_in_order(axis_el, "c:spPr", _AXIS_AFTER_SPPR)
@@ -141,8 +165,9 @@ def write_axes(chart, elem: dict, kind: str, look: dict) -> None:
 
     ``look`` holds the validated drawing values: ``gridlineColor`` / ``axisColor``
     (``RRGGBB``), ``gridlineWidth`` / ``axisWidth`` (EMU strings), ``gridlineDash``
-    (an ``a:prstDash`` value), ``themeAxisLine`` (draw today's subtle axis line) and
-    ``tickFont`` (the tick-label text object).
+    (an ``a:prstDash`` value), ``themeAxisLine`` (draw today's subtle axis line),
+    ``tickFont`` (the tick-label text object), ``axisTitleFont`` (axis name → the
+    title's text object) and ``autoSpacing`` (space CJK and Latin in the titles).
     """
     axes = axes_by_position(chart)
     roles = kind_axis_roles(kind)
@@ -192,7 +217,13 @@ def write_axes(chart, elem: dict, kind: str, look: dict) -> None:
         if applies(f"{name}.line", kind) and axis_def.get("line") == "none":
             _set_line(axis_el, lambda ln: etree.SubElement(ln, qn("a:noFill")))
 
-        axis.has_title = False
+        title = axis_def.get("title")
+        if applies(f"{name}.title", kind) and isinstance(title, str) and title:
+            if look.get("autoSpacing"):
+                title = normalize_spacing(title)
+            write_axis_title(axis, name, title, look["axisTitleFont"][name])
+        else:
+            axis.has_title = False
         if look["tickFont"]:
             write_font(axis.tick_labels.font, look["tickFont"])
 
