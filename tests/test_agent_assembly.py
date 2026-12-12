@@ -540,3 +540,68 @@ def test_a_failed_call_is_not_cached(composition):
     system, _ = composition.resolve_parts(parts, mcp_client=client, enable_cache=False, user_id="u1")
     assert "W" in system
     assert len(client.calls) == 1
+
+
+class _SteppedClient:
+    """Answers each call with the next payload; the call numbered ``hold`` waits on ``gate``.
+
+    The payload is read when the call starts (the MCP read), and the answer is returned
+    only once the gate opens, so a test can make the first fill finish last.
+    """
+
+    def __init__(self, payloads: list, hold: int, gate: threading.Event):
+        self.payloads, self.hold, self.gate = payloads, hold, gate
+        self.calls: list = []
+        self.started = threading.Event()
+
+    def call_tool_sync(self, tool_use_id, name, arguments):
+        n = len(self.calls)
+        self.calls.append((name, arguments))
+        text = json.dumps(self.payloads[n])
+        if n == self.hold:
+            self.started.set()
+            assert self.gate.wait(5)
+        return {"status": "success", "content": [{"text": text}]}
+
+
+def _templates_part(composition):
+    return [composition.Part(composition.Source.mcp("start_presentation", {}, pick="templates"), target="system")]
+
+
+def _fill_in_thread(composition, parts, client) -> threading.Thread:
+    worker = threading.Thread(target=composition.prefetch_sources, args=(parts, client), kwargs={"user_id": "u1"})
+    worker.start()
+    assert client.started.wait(5)
+    return worker
+
+
+def test_a_fill_that_started_first_and_ends_last_keeps_the_newer_value(composition):
+    """SDPM-064: the older template list a slower fill read does not replace the newer one."""
+    parts = _templates_part(composition)
+    gate = threading.Event()
+    client = _SteppedClient([{"templates": ["template-OLD"]}, {"templates": ["template-NEW"]}], hold=0, gate=gate)
+
+    first = _fill_in_thread(composition, parts, client)  # read OLD, now waiting
+    composition.prefetch_sources(parts, client, user_id="u1")  # read NEW, stored
+    gate.set()
+    first.join(5)
+
+    system, _ = composition.resolve_parts(parts, mcp_client=client, enable_cache=False, user_id="u1")
+    assert "template-NEW" in system and "template-OLD" not in system
+    assert len(client.calls) == 2
+
+
+def test_a_fill_that_started_before_a_clear_is_dropped(composition):
+    """A fill in flight across clear_process_cache does not put its value back."""
+    parts = _templates_part(composition)
+    gate = threading.Event()
+    client = _SteppedClient([{"templates": ["template-OLD"]}, {"templates": ["template-NEW"]}], hold=0, gate=gate)
+
+    first = _fill_in_thread(composition, parts, client)
+    composition.clear_process_cache()
+    gate.set()
+    first.join(5)
+
+    system, _ = composition.resolve_parts(parts, mcp_client=client, enable_cache=False, user_id="u1")
+    assert "template-NEW" in system and "template-OLD" not in system
+    assert len(client.calls) == 2
