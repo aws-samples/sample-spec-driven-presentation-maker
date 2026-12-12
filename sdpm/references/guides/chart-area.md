@@ -9,16 +9,18 @@ treat it so it stays readable, are in `chart-choice`.
 ## Design points
 - `stacked: false` (default) overlaps the areas; `stacked: true` stacks them
 
-## Style-adjustable properties
+## Shared fields only
 
-Nothing of its own: every field this type reads is one of the nine in `slide-json-media`'s
+Nothing of its own: every field this type reads is one of the eight in `slide-json-media`'s
 `style` object, which lists them once for all chart types.
 
 ## Axis control
 
+`yAxis` is the value axis; `xAxis` runs along the categories.
+
 ```json
-"valueAxis": {"min": 0, "max": 500, "majorUnit": 100, "gridlines": true, "line": "none", "tickMark": "none"},
-"categoryAxis": {"tickMark": "none"}
+"yAxis": {"min": 0, "max": 500, "majorUnit": 100, "gridlines": true, "line": "none", "tickMark": "none"},
+"xAxis": {"tickMark": "none"}
 ```
 
 ## JSON: Stacked area chart

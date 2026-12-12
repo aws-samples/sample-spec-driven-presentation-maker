@@ -1,0 +1,37 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1a: gridlineDash dot の目盛線が点線（sysDot）で描かれる"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "chartType": "bar",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "categories": [
+        "1月",
+        "2月",
+        "3月",
+        "4月"
+      ],
+      "series": [
+        {
+          "name": "来場者",
+          "color": "#0073BB",
+          "values": [
+            30,
+            45,
+            38,
+            52
+          ]
+        }
+      ],
+      "style": {
+        "gridlineDash": "dot"
+      }
+    }
+  ]
+}

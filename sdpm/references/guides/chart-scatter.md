@@ -1,5 +1,5 @@
 ---
-description: "Read when a slide-JSON slide carries an XY scatter chart — points in place of categories and values, markerSize, setting the Y axis with valueAxis, and a worked example. Which chart the data calls for, and where one stops being readable, are in chart-choice; the shared style fields are in slide-json-media"
+description: "Read when a slide-JSON slide carries an XY scatter chart — points in place of categories and values, the marker size, setting the axes with yAxis and xAxis, and a worked example. Which chart the data calls for, and where one stops being readable, are in chart-choice; the shared style fields are in slide-json-media"
 tags: [composer-pptx, translate]
 ---
 
@@ -10,28 +10,28 @@ to treat it so it stays readable, are in `chart-choice`.
 - Each series carries `points`, a list of `[x, y]` number pairs, in place of `values`; the
   chart takes no `categories`
 - Every point is a marker in the series `color`, with no line between the points
-- The markers carry no labels: `dataLabels` and `numberFormat` have no effect on a scatter
-  chart
+- The markers carry no labels: `dataLabels` has no effect on a scatter chart
 - The axes carry no titles, so the chart `title` names both units
 
-## Style-adjustable properties
+## Fields of its own
 
-Read for scatter, line and radar. The nine every chart shares are in `slide-json-media`.
+Read for scatter, line and radar. An element field. The eight `style` fields every chart
+shares are in `slide-json-media`.
 
-- `markerSize`: marker size (default: 8)
+- `marker`: `size`, an integer 2–72 (default: 8)
 
 ```json
-"style": {"markerSize": 8}
+"marker": {"size": 8}
 ```
 
 ## Axis control
 
-`valueAxis` sets the Y axis. The X axis scales to the points; `categoryAxis` sets its tick
-marks.
+Both axes are numeric. `yAxis` sets the Y axis and `xAxis` the X range; without `min` / `max`
+an axis scales to the points.
 
 ```json
-"valueAxis": {"min": 0, "max": 60, "majorUnit": 10, "gridlines": true, "line": "none", "tickMark": "none"},
-"categoryAxis": {"tickMark": "none"}
+"yAxis": {"min": 0, "max": 60, "majorUnit": 10, "gridlines": true, "line": "none", "tickMark": "none"},
+"xAxis": {"min": 0, "max": 1200, "tickMark": "none"}
 ```
 
 ## JSON: Latency by memory
@@ -54,7 +54,7 @@ marks.
             {"name": "Fargate", "points": [[128, 60], [512, 35], [1024, 25]], "color": "#41B3FF"}
           ],
           "legend": true,
-          "valueAxis": {"min": 0},
+          "yAxis": {"min": 0},
           "title": "Latency (ms) by memory (MB)"
         }
       ]

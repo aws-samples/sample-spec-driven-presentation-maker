@@ -48,8 +48,8 @@ The entries below were written before fragments; the next release moves them int
   it was opened with. Local mode and the AWS stack (SdpmRuntime).
 - **Scatter charts** (`chartType: "scatter"`, #622; from #654 by @kushaldave002). A scatter
   chart takes no categories: each series carries `points: [[x, y], ...]` and is drawn as
-  markers in its `color`, with `style.markerSize`; `valueAxis` sets the Y axis and the X axis
-  scales to the points. `dataLabels` has no effect on it. A point that is not two numbers gets
+  markers in its `color`, with `marker.size`; `yAxis` sets the Y axis and the X axis scales
+  to the points unless `xAxis` sets its range. `dataLabels` has no effect on it. A point that is not two numbers gets
   a `chart-invalid-point` lint diagnostic and the build skips it. `pptx_to_json` reads a
   marker-only scatter chart back as `scatter`, pairing each point's X and Y by its index, so a
   blank cell drops that point and no other, and an edited one is rebuilt from its JSON. A

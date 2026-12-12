@@ -11,15 +11,19 @@ which keeps its ``_chartXml`` and gets a lint diagnostic instead.
 """
 import hashlib
 import json
-import math
+
+from sdpm.engine.schema.chart_model import is_number
 
 # Element keys that describe chart content (geometry lives on the graphic frame
-# and is applied either way, so it is not part of the fingerprint).
+# and is applied either way, so it is not part of the fingerprint). New keys go
+# at the end and old names stay: the hash covers only the keys an element has,
+# so JSON extracted before a key was added still hashes the same.
 CHART_CONTENT_KEYS = (
     "chartType", "stacked", "horizontal", "markers", "smooth", "title",
     "titleFontColor", "titleFontSize", "categories", "series", "valueAxis",
     "categoryAxis", "legend", "gapWidth", "overlap", "dataLabels",
     "numberFormat", "holeSize", "style", "_chartFontSize",
+    "xAxis", "yAxis", "marker", "lineWidth", "dashStyle",
 )
 
 
@@ -30,8 +34,7 @@ def is_xy_point(point) -> bool:
     builder skips it, so both use this one rule.
     """
     return (isinstance(point, (list, tuple)) and len(point) == 2
-            and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-                    for v in point))
+            and all(is_number(v) for v in point))
 
 
 def _canonical(value):

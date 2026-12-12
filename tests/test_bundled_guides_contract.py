@@ -137,6 +137,62 @@ def body(name: str) -> str:
     return (GUIDES_DIR / f"{name}.md").read_text(encoding="utf-8")
 
 
+#: The guides holding slide-JSON chart examples.
+_CHART_GUIDES = ("chart-area", "chart-bar", "chart-choice", "chart-line", "chart-pie", "chart-radar",
+                 "chart-scatter", "slide-json-media")
+
+
+def _chart_guide_blocks():
+    """Every ```json block of the chart guides as ``(guide, index, parsed)``.
+
+    A block is read whole or, failing that, wrapped in ``{}`` as a fragment of chart keys,
+    which is returned as a chart dict (``"type": "chart"`` added). A block neither way reads
+    fails the test, so a new example cannot slip past the checks.
+    """
+    for name in _CHART_GUIDES:
+        for number, text in enumerate(re.findall(r"```json\n(.*?)```", body(name), re.S)):
+            try:
+                yield name, number, json.loads(text)
+                continue
+            except json.JSONDecodeError:
+                pass
+            try:
+                fragment = json.loads("{" + text.strip().rstrip(",") + "}")
+            except json.JSONDecodeError as error:
+                pytest.fail(f"{name} json block {number} reads neither whole nor wrapped in {{}}: {error}")
+            yield name, number, {"type": "chart", **fragment}
+
+
+def _charts_in(obj):
+    """The chart element dicts in a parsed block (element, slide, deck or list)."""
+    if isinstance(obj, dict):
+        if obj.get("type") == "chart":
+            yield obj
+        for value in obj.values():
+            yield from _charts_in(value)
+    elif isinstance(obj, list):
+        for value in obj:
+            yield from _charts_in(value)
+
+
+def _renamed_keys(chart: dict):
+    """The ``chart_model.RENAMED`` keys a chart holds at chart level, in ``style`` or in a series."""
+    from sdpm.engine.schema.chart_model import RENAMED
+
+    for key in chart:
+        if key in RENAMED:
+            yield key
+    style = chart.get("style")
+    for key in style if isinstance(style, dict) else ():
+        if f"style.{key}" in RENAMED:
+            yield f"style.{key}"
+    series = chart.get("series")
+    for index, one in enumerate(series if isinstance(series, list) else ()):
+        for key in one if isinstance(one, dict) else ():
+            if f"series.{key}" in RENAMED:
+                yield f"series[{index}].{key}"
+
+
 def metas_of(name: str) -> dict:
     """One guide's parsed frontmatter, for a test outside the ``metas`` fixture's class."""
     return guide_meta(name, body(name))
@@ -975,11 +1031,11 @@ class TestTheTasteEngineLine:
                 assert moved not in text, (name, moved)
 
     def test_the_shared_chart_style_fields_are_stated_once(self) -> None:
-        # Verified against sdpm/sdpm/engine/builder/elements/chart.py: these nine are read
+        # Verified against sdpm/sdpm/engine/builder/elements/chart.py: these eight are read
         # with no chart_type guard, so an omission in a per-type guide meant nothing. They
         # had already drifted — axisColor was in area and bar but not line or radar.
         section = body("slide-json-media").split("### The `style` object")[1]
-        for field in ("gridlineColor", "axisColor", "fontColor", "legendPosition", "titleFontSize"):
+        for field in ("gridlineColor", "axisColor", "font", "legendPosition", "titleFont"):
             assert field in section, field
         for name in ("chart-area", "chart-line", "chart-pie", "chart-radar", "chart-scatter"):
             assert "gridlineColor" not in body(name), name
@@ -1127,11 +1183,40 @@ class TestTheTasteEngineLine:
         assert "single-series **bar**" in media
 
     def test_the_shared_element_level_chart_fields_are_stated_once(self) -> None:
-        # title/titleFontSize/titleFontColor/numberFormat are read with no chart_type guard
-        # (chart.py:86,217-218), and had been copied into all five type guides.
-        assert "`titleFontSize` (default 14)" in body("slide-json-media")
+        # title, its font (style.titleFont) and dataLabels are read with no chart_type guard,
+        # and had been copied into all five type guides.
+        media = body("slide-json-media")
+        assert "`titleFont`" in media
+        assert "default 14" in media
         for name in ("chart-area", "chart-line", "chart-radar", "chart-scatter"):
-            assert "titleFontColor" not in body(name), name
+            assert "titleFont" not in body(name), name
+
+    def test_no_guide_teaches_an_old_chart_field(self) -> None:
+        # The builder no longer reads the pre-model names (lint's chart-renamed-field names the
+        # replacement), so a guide teaching one writes a chart field that does nothing.
+        old = re.compile(r"`markers`|\"markers\"|\b(valueAxis|categoryAxis|markerSize|pointColors|"
+                         r"_pointXml|titleFontSize|titleFontColor)\b")
+        references = Path(__file__).parents[1] / "sdpm" / "references"
+        for path in [*sorted(references.glob("**/*.md")), references.parent / "SKILL.md"]:
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                assert not old.search(line), f"{path.relative_to(references.parent)}:{number}: {line}"
+        # Keys the prose check cannot tell from a right use (numberFormat, colors) are caught in
+        # the examples: no chart there, its style or a series holds a renamed key.
+        for name, number, block in _chart_guide_blocks():
+            for chart in _charts_in(block):
+                found = sorted(_renamed_keys(chart))
+                assert not found, (name, number, found)
+
+    def test_every_chart_guide_example_lints_clean(self) -> None:
+        from sdpm.engine.schema.lint import lint
+
+        for name, number, block in _chart_guide_blocks():
+            if not isinstance(block, dict) or not any("series" in chart for chart in _charts_in(block)):
+                continue
+            slides = block if "slides" in block else [{"elements": [block]}]
+            rules = sorted({d["rule"] for d in lint(slides)
+                            if d["rule"].startswith("chart-") or d["rule"] == "invalid-color"})
+            assert not rules, (name, number, rules)
 
 
 class TestHumanReviewChecklist:

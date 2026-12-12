@@ -1,5 +1,5 @@
 ---
-description: "Read when a slide-JSON slide carries a line or trend chart — lineWidth, markerSize, smoothing, axis control and worked examples. Which chart the data calls for is in chart-choice; the style fields every type shares are in slide-json-media"
+description: "Read when a slide-JSON slide carries a line or trend chart — lineWidth, the marker, smoothing, axis control and worked examples. Which chart the data calls for is in chart-choice; the style fields every type shares are in slide-json-media"
 tags: [composer-pptx, translate]
 ---
 
@@ -7,25 +7,28 @@ Fields for `chartType: "line"`. Whether a line chart is what the data calls for,
 treat it so it stays readable, are in `chart-choice`.
 
 ## Design points
-- `markers` is on by default; `smooth: true` curves the line between points
+- Each point has a circle marker by default (`marker: {"shape": "none"}` for a plain line);
+  `smooth: true` curves the line between points
 
-## Style-adjustable properties
+## Fields of its own
 
-Line's own, shared with radar and read for no other type. The nine every chart shares are in
-`slide-json-media`.
+Line's own, shared with radar (`marker` also with scatter) and read for no other type. Both
+are element fields. The eight `style` fields every chart shares are in `slide-json-media`.
 
-- `lineWidth`: line thickness (default: 2.5pt)
-- `markerSize`: marker size (default: 8)
+- `lineWidth`: line thickness in pt (default: 2.5)
+- `marker`: `shape` (`circle`, the default, or `none`) and `size` (an integer 2–72, default: 8)
 
 ```json
-"style": {"lineWidth": 2.5, "markerSize": 8}
+"lineWidth": 2.5, "marker": {"size": 8}
 ```
 
 ## Axis control
 
+`yAxis` is the value axis; `xAxis` runs along the categories.
+
 ```json
-"valueAxis": {"min": 0, "max": 1000, "majorUnit": 200, "gridlines": true, "line": "none", "tickMark": "none"},
-"categoryAxis": {"tickMark": "none"}
+"yAxis": {"min": 0, "max": 1000, "majorUnit": 200, "gridlines": true, "line": "none", "tickMark": "none"},
+"xAxis": {"tickMark": "none"}
 ```
 
 ## JSON: Load test trend
@@ -67,7 +70,7 @@ Line's own, shared with radar and read for no other type. The nine every chart s
         {
           "type": "chart",
           "chartType": "line",
-          "markers": false,
+          "marker": {"shape": "none"},
           "smooth": true,
           "x": 58, "y": 173, "width": 1804, "height": 750,
           "categories": ["Q1", "Q2", "Q3", "Q4"],

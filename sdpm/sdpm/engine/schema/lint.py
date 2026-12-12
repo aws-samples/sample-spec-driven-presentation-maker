@@ -4,12 +4,11 @@
 
 from __future__ import annotations
 
-import json
 import re
 
 from sdpm.engine.builder.formatting import TEXT_WARPS
-from sdpm.engine.schema.chart import chart_edit_ignored, is_xy_point
 from sdpm.engine.schema.comments import is_comment_element
+from sdpm.engine.schema.lint_chart import lint_chart
 from sdpm.utils.text import unescaped_brace_in_styled_text
 
 _COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
@@ -301,121 +300,6 @@ def _lint_image(si: int, ei: int, elem: dict) -> list[dict]:
 
 
 # ===================================================================
-# chart
-# ===================================================================
-
-_CHART_TYPES = {"bar", "line", "pie", "donut", "radar", "area", "scatter"}
-
-
-def _lint_point_keys(
-    si: int, ei: int, series_index: int, series_entry: dict, n_categories: int | None,
-) -> list[dict]:
-    """Validate per-point chart metadata keys and colours."""
-    results: list[dict] = []
-    series_name = series_entry.get("name", f"series[{series_index}]")
-
-    for field in ("pointColors", "_pointXml"):
-        entries = series_entry.get(field)
-        if not isinstance(entries, dict):
-            continue
-        for key, value in entries.items():
-            if not isinstance(key, str) or not key.isascii() or not key.isdigit():
-                results.append(_diag(
-                    si, ei, "chart-invalid-point-index",
-                    f"series '{series_name}' {field} key '{key}' is not a non-negative integer index.",
-                ))
-            elif n_categories is not None and int(key) >= n_categories:
-                results.append(_diag(
-                    si, ei, "chart-invalid-point-index",
-                    f"series '{series_name}' {field} index '{key}' is outside the {n_categories} categories.",
-                ))
-
-            if field == "pointColors" and (
-                not isinstance(value, str) or not _COLOR_RE.fullmatch(value)
-            ):
-                results.append(_diag(
-                    si, ei, "invalid-color",
-                    f"series '{series_name}' pointColors value '{value}' at index '{key}' is not valid #RRGGBB.",
-                ))
-    return results
-
-
-def _lint_chart(si: int, ei: int, elem: dict) -> list[dict]:
-    results: list[dict] = []
-    ct = elem.get("chartType")
-    if ct is None:
-        results.append(_diag(si, ei, "chart-missing-chartType",
-                             "chart element has no 'chartType'. Specify bar, line, pie, donut, radar, area, or scatter."))
-    elif ct not in _CHART_TYPES:
-        results.append(_diag(si, ei, "chart-invalid-chartType",
-                             f"chartType '{ct}' is not valid. Allowed: {sorted(_CHART_TYPES)}"))
-
-    series = elem.get("series")
-    if not series:
-        results.append(_diag(si, ei, "chart-missing-series",
-                             "chart element has no 'series' data."))
-    elif not isinstance(series, list):
-        results.append(_diag(si, ei, "chart-series-not-object",
-                             f"chart 'series' must be a list of objects, got {type(series).__name__}."))
-    elif ct == "scatter":
-        for i, s in enumerate(series):
-            if not isinstance(s, dict):
-                results.append(_diag(
-                    si, ei, "chart-series-not-object",
-                    f"series[{i}] must be an object with 'points', got {type(s).__name__}."))
-                continue
-            points = s.get("points")
-            if not points or not isinstance(points, list):
-                results.append(_diag(
-                    si, ei, "chart-missing-points",
-                    f"scatter series[{i}] has no 'points' (expected a list of [x, y] pairs)."))
-            else:
-                for j, pt in enumerate(points):
-                    if not is_xy_point(pt):
-                        results.append(_diag(
-                            si, ei, "chart-invalid-point",
-                            f"scatter series[{i}] points[{j}] is {json.dumps(pt, default=str)}, "
-                            "not [x, y] with two numbers; the build skips it."))
-            results.extend(_lint_point_keys(si, ei, i, s, None))
-    else:
-        cats = elem.get("categories", [])
-        n_categories = len(cats) if "categories" in elem and isinstance(cats, list) else None
-        if cats:
-            n_cats = len(cats)
-            for i, s in enumerate(series):
-                if not isinstance(s, dict):
-                    results.append(_diag(
-                        si, ei, "chart-series-not-object",
-                        f"series[{i}] must be an object with 'values', got {type(s).__name__}."))
-                    continue
-                vals = s.get("values", [])
-                if len(vals) != n_cats:
-                    results.append(_diag(
-                        si, ei, "chart-series-values-mismatch",
-                        f"series[{i}] has {len(vals)} values but categories has {n_cats}."))
-        for i, s in enumerate(series):
-            if isinstance(s, dict):
-                results.extend(_lint_point_keys(si, ei, i, s, n_categories))
-
-    if elem.get("holeSize") is not None and ct != "donut":
-        results.append(_diag(si, ei, "chart-holeSize-wrong-type",
-                             f"holeSize is only valid for chartType 'donut', not '{ct}'."))
-    if elem.get("stacked") and ct not in ("bar", "area", None):
-        results.append(_diag(si, ei, "chart-stacked-wrong-type",
-                             f"stacked is only valid for chartType 'bar' or 'area', not '{ct}'."))
-
-    results.extend(_lint_bbox_required(si, ei, elem, "chart"))
-    if chart_edit_ignored(elem):
-        results.append(_diag(
-            si, ei, "chart-edit-ignored",
-            "this chart was read back from a PPTX as a chart type or combination of plots that "
-            "chartType cannot describe, so the build keeps the original chart from _chartXml and "
-            "the edits to its JSON are not applied. Delete _chartXml to build it from its JSON "
-            f"as a '{ct}' chart instead (the original chart type and styling are then lost)."))
-    return results
-
-
-# ===================================================================
 # table
 # ===================================================================
 
@@ -551,7 +435,7 @@ _TYPE_CHECKERS = {
     "shape": _lint_shape,
     "textbox": _lint_textbox,
     "image": _lint_image,
-    "chart": _lint_chart,
+    "chart": lint_chart,
     "table": _lint_table,
     "freeform": _lint_freeform,
     "include": _lint_include,
