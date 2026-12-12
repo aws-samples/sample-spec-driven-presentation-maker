@@ -140,6 +140,29 @@ describe("SessionSocket", () => {
     expect(s.items.map((i) => i.seq)).toEqual([1, 2, 3, 4])
   })
 
+  // SDPM-036: a seq counts in one ring; the reconnect names it, and a new ring numbers from 1.
+  it("names the ring of its last ack in the reconnect's resume, and starts over in a new ring", () => {
+    const s = setup()
+    s.socket.send({ type: "prompt", id: "p1", prompt: "hi" })
+    const ws = FakeWebSocket.last()
+    ws.open()
+    ws.receive({ ctl: "accepted", id: "p1", as: "turn", head: 2, ring: "r1" })
+    ws.receive({ batch: [busy(1), { seq: 2, ev: { turn: { id: "p1", why: "prompt", text: "hi" } } }, text(3, "a")] })
+    ws.drop()
+    vi.advanceTimersByTime(1000)
+    const ws2 = FakeWebSocket.last()
+    ws2.open()
+    expect(ws2.messages()[0]).toEqual({ type: "resume", from_seq: 3, ring: "r1" })
+    ws2.receive({ ctl: "resumeAck", working: true, head: 4, period_start: 1, ring: "r2", replay_from: 1, complete: false })
+    expect(s.socket.ring).toBe("r2")
+    expect(s.socket.lastSeq).toBe(0)
+    // A process that started over, seen in an accepted: its seqs are new even above the old head.
+    s.socket.send({ type: "steer", id: "s1", text: "more" })
+    ws2.receive({ ctl: "accepted", id: "s1", as: "steer", head: 9, ring: "r3" })
+    expect(s.socket.lastSeq).toBe(0)
+    expect(s.socket.ring).toBe("r3")
+  })
+
   it("delivers the replay of a resume from 0 on an open connection that already saw it", () => {
     const s = setup()
     const ws = startWork(s)

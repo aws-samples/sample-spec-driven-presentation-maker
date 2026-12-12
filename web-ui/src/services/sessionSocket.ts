@@ -15,7 +15,8 @@
  *   Items reach the listener in seq order; one already seen is dropped.
  * - While the session works: an app ping every 30 s (the platform closes a connection after
  *   60 s without a message), and after an unexpected close, reconnects with backoff and
- *   `resume {from_seq: lastSeq}`. A tab coming back (`visibilitychange`) or the network coming
+ *   `resume {from_seq: lastSeq, ring}` (the ring id of the last ack: a session made again
+ *   numbers from 1 again in a new ring). A tab coming back (`visibilitychange`) or the network coming
  *   back (`online`) reconnects at once. No reconnect while idle, or after a refusal (4403).
  * - The last known state and seq are kept in localStorage (lib/sessionState.ts) for a reload.
  */
@@ -72,6 +73,8 @@ export class SessionSocket {
   /** "working" from `work busy` (or a message accepted as a turn) until `work idle`. */
   working = false
   lastSeq = 0
+  /** The ring `lastSeq` counts in (the last `accepted` / `resumeAck` named it). */
+  ring: string | null = null
 
   private readonly url: string
   private readonly getToken: () => string | undefined
@@ -248,7 +251,7 @@ export class SessionSocket {
     if (!pageResume) {
       this.pending = this.pending.filter((key) => key !== "resume")
       this.pending.unshift("resume")
-      this.outbox.push(JSON.stringify({ type: "resume", from_seq: this.lastSeq }))
+      this.outbox.push(JSON.stringify({ type: "resume", from_seq: this.lastSeq, ...(this.ring ? { ring: this.ring } : {}) }))
     }
     this.outbox.push(...queued)
     this.open()
@@ -401,8 +404,10 @@ export class SessionSocket {
         return
       case "accepted": {
         answered = this.answered(String(ctl.id ?? ""))
-        // A process that started over numbers from 1 again.
-        if (typeof ctl.head === "number" && ctl.head < this.lastSeq) this.lastSeq = 0
+        // A process that started over (another ring) numbers from 1 again.
+        if ((typeof ctl.ring === "string" && this.ring !== null && ctl.ring !== this.ring)
+          || (typeof ctl.head === "number" && ctl.head < this.lastSeq)) this.lastSeq = 0
+        if (typeof ctl.ring === "string") this.ring = ctl.ring
         // As a turn or as a steer, the session is working now.
         this.setWorking(true)
         break
@@ -417,6 +422,7 @@ export class SessionSocket {
         } else if (typeof ctl.head === "number" && ctl.head < this.lastSeq) {
           this.lastSeq = 0
         }
+        if (typeof ctl.ring === "string") this.ring = ctl.ring
         this.setReconnecting(false)
         this.attempts = 0
         const working = ctl.working === true

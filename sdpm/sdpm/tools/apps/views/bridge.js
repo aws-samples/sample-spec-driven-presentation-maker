@@ -193,6 +193,63 @@
     return { set: apply, folded: folded, refresh: syncFold };
   };
 
+  // --- full screen ---------------------------------------------------------------------------
+  // The one place a view asks the host for a display mode: nothing a reader does inside a
+  // view changes the host's layout except pressing this. ``root`` takes data-full, which the
+  // view's stylesheet reads to size itself against the frame, since in full screen the host
+  // owns the frame's height. ``say(full)`` puts the view's own words and icon on the button.
+  // The button is only there on a host that offers the mode.
+  //
+  // The host may also end full screen itself, with Esc or its own control, and says so in the
+  // host context instead of in an answer to anything the view asked. Without following that,
+  // the button kept offering to exit a mode the view had already left, and data-full kept
+  // sizing the view against the frame's height while inline.
+  bridge.fullScreen = function (root, button, say) {
+    function full() { return bridge.hostContext.displayMode === "fullscreen"; }
+    function sync() {
+      button.hidden = !bridge.canDisplay("fullscreen");
+      root.dataset.full = full() ? "true" : "false";
+      say(full());
+    }
+    function set(mode) { return bridge.requestDisplayMode(mode).then(sync, sync); }
+    bridge.onHostContext(sync);
+    button.onclick = function () { set(full() ? "inline" : "fullscreen"); };
+    // refresh() says the words again, and is what a view calls once the host has answered.
+    return { refresh: sync, set: set, full: full };
+  };
+
+  // --- a panel that hangs from a button ------------------------------------------------------
+  // Language and colour theme are settings, not things to reach for while reading, so every
+  // view keeps them behind one button. The panel hangs from the right edge of that button and
+  // opens leftwards, which can still reach outside a narrow view on either side, so it is
+  // measured when it opens and moved in by what is outside. Anywhere else in the view, and
+  // Escape, closes it.
+  //: How close the panel may come to the edge of the view, in px.
+  var PANEL_EDGE = 8;
+  bridge.menu = function (button, panel) {
+    function open(on) {
+      panel.hidden = !on;
+      panel.style.transform = "";
+      button.setAttribute("aria-expanded", on ? "true" : "false");
+      if (on) {
+        var box = panel.getBoundingClientRect(), room = document.documentElement.clientWidth;
+        var shift = Math.max(0, PANEL_EDGE - box.left) - Math.max(0, box.right - (room - PANEL_EDGE));
+        if (shift) panel.style.transform = "translateX(" + Math.round(shift) + "px)";
+      }
+      bridge.reportSize();
+    }
+    button.onclick = function (event) {
+      event.stopPropagation();
+      open(panel.hidden);
+    };
+    panel.onclick = function (event) { event.stopPropagation(); };
+    document.addEventListener("click", function () { if (!panel.hidden) open(false); });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !panel.hidden) open(false);
+    });
+    return { open: open };
+  };
+
   bridge.onToolResult = function (fn) {
     toolResultHandlers.push(fn);
     if (lastToolResult) fn(lastToolResult);

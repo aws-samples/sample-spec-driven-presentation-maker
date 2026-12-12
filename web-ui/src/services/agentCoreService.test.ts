@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { FakeWebSocket } from "@/test/fakeWebSocket"
+import { REPLAY_INCOMPLETE } from "@/lib/agentErrors"
 
 const mode = vi.hoisted(() => ({ local: false }))
 vi.mock("@/lib/mode", () => ({
@@ -166,6 +167,26 @@ describe("invokeAgentCore (Cloud)", () => {
     }
     await expect(done).resolves.toBe(expected)
     expect(ws2.closedWith).toBe(1000)
+  })
+
+  // SDPM-047 / 114 (another tab started the next period), 036 (a new ring), 109 (the caps).
+  it("ends with replay_incomplete, keeping its text, when a reconnect cannot get what it missed", async () => {
+    const onUpdate = vi.fn()
+    const done = invokeAgentCore("hi", sid(), onUpdate, "tok", "u1", vi.fn(), undefined, "spec")
+    const ws = FakeWebSocket.last()
+    ws.open()
+    const prompt = ws.ofType("prompt")[0]
+    ws.receive({ ctl: "accepted", id: prompt.id, as: "turn", head: 2, ring: "r1" })
+    ws.receive({ batch: [busy(1), { seq: 2, ev: { turn: { id: prompt.id, why: "prompt", text: "hi" } } }, text(3, "PART-1-OF-A")] })
+    ws.drop()
+    await vi.advanceTimersByTimeAsync(1000)
+    const ws2 = FakeWebSocket.last()
+    ws2.open()
+    expect(ws2.messages()[0]).toEqual({ type: "resume", from_seq: 3, ring: "r1" })
+    ws2.receive({ ctl: "resumeAck", working: true, head: 22, period_start: 20, ring: "r1", replay_from: 20, complete: false })
+    ws2.receive({ batch: [busy(20), { seq: 21, ev: { turn: { id: "b", why: "prompt", text: "B" } } }, text(22, "ANSWER-TO-B")] })
+    await expect(done).rejects.toMatchObject({ code: REPLAY_INCOMPLETE })
+    expect(onUpdate).toHaveBeenLastCalledWith("PART-1-OF-A")
   })
 
   it("uses the Local API route in Local mode", async () => {

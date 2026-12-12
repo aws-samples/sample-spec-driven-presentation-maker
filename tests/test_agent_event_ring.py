@@ -106,6 +106,39 @@ def test_replay_from_inside_returns_only_later_items():
     assert ring.replay(5) == ([], 6, True)
 
 
+def test_a_resume_from_an_earlier_periods_tail_is_not_complete():
+    """SDPM-047 / 114: the client left during period 1; period 2 started before it came back."""
+    ring, _ = _ring()
+    for n in range(5):
+        ring.publish({"p1": n})  # seqs 1..5
+    ring.start_period()
+    for n in range(2):
+        ring.publish({"p2": n})  # seqs 6..7
+
+    items, replay_from, complete = ring.replay(3, ring.id)
+    assert [i["seq"] for i in items] == [6, 7] and replay_from == 6
+    assert complete is False, "seqs 4 and 5 are gone"
+    assert ring.replay(5, ring.id)[2] is True, "the client had all of period 1"
+    assert ring.replay(0)[2] is True, "a resume from 0 asks for the current period only"
+
+
+def test_a_resume_from_another_ring_replays_the_period_and_is_not_complete():
+    """SDPM-036: the session was made again (a new ring numbering from 1)."""
+    old, _ = _ring()
+    for n in range(50):
+        old.publish({"old": n})
+    new, _ = _ring()
+    assert new.id != old.id
+    for n in range(4):
+        new.publish({"new": n})
+
+    items, replay_from, complete = new.replay(50, old.id)
+    assert [i["seq"] for i in items] == [1, 2, 3, 4] and replay_from == 1 and complete is False
+    items, _, complete = new.replay(2, old.id)
+    assert [i["seq"] for i in items] == [1, 2, 3, 4] and complete is False
+    assert new.replay(2, new.id) == (new.replay(2)[0], 3, True)
+
+
 def test_the_caps_drop_the_oldest_and_say_so():
     ring, _ = _ring(max_items=3)
     for n in range(5):

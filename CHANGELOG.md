@@ -11,7 +11,13 @@ Entries before v0.5.0 were written retroactively as summaries.
 Under an Upgrading section, the bullets after **Local installs (`sdpm update`).** are what
 `sdpm update` prints when it brings that version in; each says what to do.
 
+A pull request adds its entry as a fragment file in [`changelog.d/`](changelog.d/README.md)
+rather than editing this file; each release collects the fragments into its section.
+
 ## [Unreleased]
+
+Changes merged since the latest release are the fragments in [`changelog.d/`](changelog.d/).
+The entries below were written before fragments; the next release moves them into its section.
 
 ### Added
 
@@ -22,8 +28,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   some offer only controls that make the frame larger. Each view now has a
   button in its header that hides everything under the header, and the size the view
   reports to the host becomes the header's, so a host that sizes the frame from that report
-  draws one row: 58 px for the deck viewer and 53 px for the gallery, where an open deck
-  viewer is 669 px in a 770 px panel. On a host whose frame is fixed, or only ever grows,
+  draws one row: 58 px for either view, where an open deck viewer is 669 px in a 770 px
+  panel. On a host whose frame is fixed, or only ever grows,
   folding leaves that space empty rather than giving it back. What stays is enough to tell
   the views in a conversation apart and to open the right one: the deck viewer keeps its
   tabs, the deck's name and its toolbar, and pressing a tab opens the view on that tab; the
@@ -40,9 +46,68 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   A view is served by the MCP server, so an existing install shows the button once that
   server is updated and the view is drawn again; a view already on screen keeps the markup
   it was opened with. Local mode and the AWS stack (SdpmRuntime).
+- **Scatter charts** (`chartType: "scatter"`, #622; from #654 by @kushaldave002). A scatter
+  chart takes no categories: each series carries `points: [[x, y], ...]` and is drawn as
+  markers in its `color`, with `style.markerSize`; `valueAxis` sets the Y axis and the X axis
+  scales to the points. `dataLabels` has no effect on it. A point that is not two numbers gets
+  a `chart-invalid-point` lint diagnostic and the build skips it. `pptx_to_json` reads a
+  marker-only scatter chart back as `scatter`, pairing each point's X and Y by its index, so a
+  blank cell drops that point and no other, and an edited one is rebuilt from its JSON. A
+  scatter chart with lines, which `pptx_to_json` used to leave out of the slide, is now kept
+  from its `_chartXml`. New `chart-scatter` guide, and scatter in `chart-choice`. Local mode
+  and the AWS stack (SdpmRuntime and SdpmData).
+
+### Changed
+
+- **The style gallery looks like the deck viewer, and is the size of one.** The two views a
+  server draws in a conversation had parted. The gallery had a stylesheet of its own,
+  written before the deck viewer's settled: its header held two bordered drop-downs where
+  the deck viewer has icons, its buttons were another button, and its frame was as tall as
+  every card it held — 3,697 px for 37 styles in a 770 px panel, beside a deck viewer of
+  669 px. Both views now start from one stylesheet and one set of icons, and the gallery's
+  header is the deck viewer's row: its heading and the count of styles, then language and
+  colour theme behind one settings button, the fold button, and a full-screen button, which
+  it did not have. The row is 34 px in both. The cards scroll inside a slide's height, as
+  the brief and the outline do in the deck viewer, so the gallery is 546 px in that panel
+  whatever number of styles it holds; **Show all** under the list lifts the cap, and the
+  frame then grows to every card as it used to. In a panel narrow enough that a card is
+  taller than a slide, the room is one card and the top of the next. **All slides** opens a
+  style's slides where the cards were, one slide to the room, and no longer asks the host
+  for the whole screen: the full-screen button is the one thing in a view that changes the
+  host's layout, as in the deck viewer, and **Back** no longer ends a full screen the reader
+  had chosen themselves. In full screen a slide is as wide as lets all of it show, where a
+  slide as wide as the screen ran past the bottom of it. The deck viewer draws exactly as
+  it did. A view is served by the MCP server, so an existing install shows this once that
+  server is updated and the view is drawn again. Local mode and the AWS stack (SdpmRuntime).
+- **Breaking: `analyze_template` returns every listed layout's placeholders and takes no
+  `layout` argument.** Each entry in `layouts` (the layouts the template's own slides use)
+  now carries `placeholders`: `idx`, `x`, `y`, `width`, `height` in px, plus `fontSize` (pt)
+  and `description` where the layout sets them. That is what `layout=<name>` used to return
+  one layout at a time under `layout_detail.placeholders`; `layout_detail` and
+  `layout_detail_error` are gone. `start_composing`'s `template_analysis` is the same
+  analysis, so a slide-JSON composer has the positions from its first call. Before this, a
+  composer that called `analyze_template` without `layout` found no positions and went
+  looking for the .pptx itself, and the cloud's `analyze_template`, which never took
+  `layout`, had no way to return them at all. The cloud server returns the same shape and
+  re-analyzes a template whose cached analysis predates it. The CLI's
+  `pptx_builder.py analyze_template` prints each layout's placeholders and drops `--layout`.
+  Migration: read `layouts[i].placeholders` instead of calling with `layout=` and reading
+  `layout_detail.placeholders`. The `grid`, `slide-json-spec` and `style-from-pptx` guides
+  say so. Local mode (`sdpm update`) and the AWS stack (SdpmRuntime and SdpmData).
 
 ### Fixed
 
+- **A chat tab that reconnects no longer shows another tab's work as the rest of its reply.**
+  A tab that lost its connection asked to resume from the last event number it had. Those
+  numbers start at 1 again when the session is made again (a new agent instance, or the
+  session reopened), and the server only keeps the current work period. So a tab that came
+  back after another tab started a new period, or after a restart, was told it had
+  everything: it lost the end of its reply and took the other tab's answer into it. The
+  server also said `complete: false` when it had dropped events over its size limit, and the
+  page ignored it. Now each session's events carry a ring id, the tab resumes from (ring id,
+  number), and the server says `complete: false` when the tab missed events it cannot send
+  again. The tab then keeps what it showed and adds a note to reload the page.
+  AWS stack: redeploy SdpmAgent, then the Web UI (`scripts/deploy_webui.sh`).
 - **Translating a deck no longer needs a shell** (local installs). The translate role ran
   `scripts/translate_extract.py` and `scripts/translate_apply.py` from a shell, which the
   Kiro CLI agent `sdpm register` writes, the Web UI's translate agent and Claude Desktop do
@@ -106,6 +171,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   rule for which fill applies. The gradient's `c:dPt` now replaces the solid colour's, so
   the point keeps the gradient. A point that has only one of the two keys builds as before.
   Local mode and the AWS stack (SdpmRuntime).
+
+<!-- towncrier release notes start -->
 
 ## [0.21.1] - 2026-12-09
 

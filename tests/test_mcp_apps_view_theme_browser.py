@@ -177,14 +177,13 @@ def test_a_view_takes_the_hosts_fonts_radii_and_border_width(tmp_path: Path, use
     variables["--font-sans"] = "Courier New"
     variables["--font-mono"] = "Courier New"
     variables["--border-width-regular"] = "3px"
-    # The radii are a scale, and each view takes the step it needs: the deck viewer's
-    # buttons are sm, the style gallery's are md. A host sends them independently.
-    small = view == apps.DECK_VIEWER
-    variables["--border-radius-sm" if small else "--border-radius-md"] = "15px"
-    # The border width is read where each view draws a border. The deck viewer's buttons
-    # have none — they take a background on hover instead — so its own bordered thing is
-    # the group its header controls sit in.
-    bordered = ".cluster" if small else "button"
+    # The radii are a scale a host sends step by step. A button is the sm step in both
+    # views, which share one stylesheet for it (the gallery's were md while it had its own).
+    variables["--border-radius-sm"] = "15px"
+    # The border width is read where each view draws a border. A button has none — it takes
+    # a background on hover instead — so it is read from the group the deck viewer's header
+    # controls sit in, and from the settings panel in the gallery, which has no such group.
+    bordered = ".cluster" if view == apps.DECK_VIEWER else "#settings-panel"
     with mounted(apps.view_html(view), tmp_path, theme="dark", variables=variables) as host:
         assert host.style("body", "fontFamily") == '"Courier New"'
         button = host.style("button", "borderRadius")
@@ -193,7 +192,7 @@ def test_a_view_takes_the_hosts_fonts_radii_and_border_width(tmp_path: Path, use
 
     with mounted(apps.view_html(view), tmp_path, theme="dark") as host:
         assert "system-ui" in host.style("body", "fontFamily")
-        assert host.style("button", "borderRadius") == ("5px" if small else "6px")
+        assert host.style("button", "borderRadius") == "5px"
         assert host.style(bordered, "borderTopWidth") == "1px"
 
 

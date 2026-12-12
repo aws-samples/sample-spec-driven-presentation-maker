@@ -109,7 +109,7 @@ Specify `"0": ""` in placeholders to delete the title placeholder.
 ## Placeholders
 
 All placeholder content is specified via the `placeholders` dict, keyed by placeholder index (as string).
-Call `analyze_template(template, layout="<name>")` to see available indices and their descriptions for each layout.
+Each layout in `analyze_template(template)` lists its placeholders: the index, position, size and description of each.
 
 ```json
 "placeholders": {
@@ -214,7 +214,7 @@ Each element type's fields are in a guide that `read_guides` returns:
   (`code_to_slide`), `chart`, `freeform`, `video`
 - `slide-json-effects` — shadow, glow, soft edge, reflection, bevel and 3D rotation on shapes,
   textboxes and images
-- `table`, `chart-bar` / `chart-line` / `chart-pie` / `chart-radar` / `chart-area`, `freeform` — the full references of those
+- `table`, `chart-bar` / `chart-line` / `chart-pie` / `chart-radar` / `chart-area` / `chart-scatter`, `freeform` — the full references of those
   elements
 
 What to draw out of those elements is a separate question, and not every reader of this guide

@@ -65,6 +65,7 @@ BUNDLED = {
     "chart-line": ["composer-pptx", "translate"],
     "chart-pie": ["composer-pptx", "translate"],
     "chart-radar": ["composer-pptx", "translate"],
+    "chart-scatter": ["composer-pptx", "translate"],
     "deck-json-spec": ["orchestrator"],
     "design-review-guide": ["orchestrator"],
     "design-rules": ["composer", "style"],
@@ -863,18 +864,23 @@ class TestAStyleFromAPptx:
     def test_it_states_the_return_schema_analyze_template_really_has(self) -> None:
         """The keys a reader looks up, against sdpm.engine.analyzer.
 
-        It described a canonical theme (`lt1`, `dk1`, `hlink`), `fonts.latin/eastAsian/complex`
-        and placeholder boxes in `layouts[]`. The tool returns clrMap-resolved roles, two font
-        keys, and layout names only — so the whole of Lens B was keys that do not exist, and
-        three token families had no derivable source.
+        It described a canonical theme (`lt1`, `dk1`, `hlink`) and `fonts.latin/eastAsian/complex`.
+        The tool returns clrMap-resolved roles, two font keys, and each layout with its
+        placeholders — and no longer takes `layout` or returns `layout_detail`.
         """
+        from sdpm.engine.analyzer import analyze_template
+
         text = body("style-from-pptx")
         for real in ("theme_colors", "background", "accent1", "fonts.halfwidth",
-                     "fonts.fullwidth", "layout_detail", "slide_size"):
+                     "fonts.fullwidth", "layouts[].placeholders", "slide_size"):
             assert real in text, real
         for absent in ("`lt1`", "`dk1`", "hlink", "fonts.latin", "eastAsian",
-                       "`fonts.complex`"):
+                       "`fonts.complex`", "layout_detail", "layout="):
             assert absent not in text, absent
+        template = Path(__file__).parents[1] / "sdpm" / "templates" / "blank-dark.pptx"
+        layout = analyze_template(template)["layouts"][0]
+        assert {"name", "placeholders"} <= layout.keys()
+        assert {"idx", "x", "y", "width", "height", "description"} <= layout["placeholders"][0].keys()
 
     def test_lens_c_says_what_to_do_when_the_field_comes_back_empty(self) -> None:
         # The MCP tool reads the colour-usage cache and never fills it, so `color_usage` is
@@ -940,7 +946,8 @@ class TestTheTasteEngineLine:
     """
 
     PPTX_CONTRACTS = ("arch-elements", "arch-layout-engine", "table",
-                      "chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar")
+                      "chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar",
+                      "chart-scatter")
 
     @pytest.mark.parametrize("name", PPTX_CONTRACTS)
     def test_a_slide_json_contract_is_not_listed_for_the_html_composer(self, metas, name) -> None:
@@ -961,7 +968,8 @@ class TestTheTasteEngineLine:
 
     def test_no_type_guide_still_states_a_readable_limit(self) -> None:
         # Left in both places they would drift, and only one of the two readers sees each.
-        for name in ("chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar"):
+        for name in ("chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar",
+                     "chart-scatter"):
             text = body(name)
             assert "chart-choice" in text, name
             for moved in ("6 or fewer", "2–5 series", "3–8 categories", "vastly different scales"):
@@ -974,7 +982,7 @@ class TestTheTasteEngineLine:
         section = body("slide-json-media").split("### The `style` object")[1]
         for field in ("gridlineColor", "axisColor", "fontColor", "legendPosition", "titleFontSize"):
             assert field in section, field
-        for name in ("chart-area", "chart-line", "chart-pie", "chart-radar"):
+        for name in ("chart-area", "chart-line", "chart-pie", "chart-radar", "chart-scatter"):
             assert "gridlineColor" not in body(name), name
         # What stays is what the engine guards by type.
         assert "gapWidth" in body("chart-bar")
@@ -1097,7 +1105,8 @@ class TestTheTasteEngineLine:
     def test_no_type_guide_still_chooses_the_chart(self, metas) -> None:
         # Each opener still made the choice `chart-choice` owns, for a reader that has just
         # made it, and the per-type treatment decisions stayed behind where HTML cannot see.
-        for name in ("chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar"):
+        for name in ("chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar",
+                     "chart-scatter"):
             text = body(name)
             assert metas[name]["body"].lstrip().startswith("Fields for `chartType:"), name
             for chose in ("for comparison data", "for time-series and trend data",
@@ -1122,7 +1131,7 @@ class TestTheTasteEngineLine:
         # title/titleFontSize/titleFontColor/numberFormat are read with no chart_type guard
         # (chart.py:86,217-218), and had been copied into all five type guides.
         assert "`titleFontSize` (default 14)" in body("slide-json-media")
-        for name in ("chart-area", "chart-line", "chart-radar"):
+        for name in ("chart-area", "chart-line", "chart-radar", "chart-scatter"):
             assert "titleFontColor" not in body(name), name
 
 
@@ -1192,32 +1201,30 @@ class TestTheCodeBlockRecipeUsesThePathTheToolReturns:
 
 
 class TestTheFullSlideAreaRowIsTrueOnBothSurfaces:
-    """`grid` prescribed `analyze_template(template, layout="Title Only")` to every
-    slide-JSON composer. Only the local tool takes `layout`.
+    """`grid` once told every slide-JSON composer to pass a layout name to
+    `analyze_template`, an argument only the local tool took, so a cloud composer had
+    nowhere to get the top edge.
 
-    The remote tool exposes `template` and `deck_id` only, and its analysis is
-    `sdpm.engine.analyzer.analyze_template`, which returns layout *names* — no placeholder
-    boxes and no `layout_detail`. So a cloud slide-JSON composer could not make the call and
-    had nowhere else to get the top edge. Giving the remote tool the argument is a design
-    call for the maintainer (#716); the row has to be true either way.
+    Both tools now return every listed layout with its placeholders and take no `layout`,
+    and `start_composing` hands the same analysis over as `template_analysis`.
     """
 
-    def test_the_local_tool_takes_layout_and_the_remote_one_does_not(self) -> None:
+    def test_neither_tool_takes_layout(self) -> None:
         import inspect
 
         from sdpm.tools import analyze_template
 
-        assert "layout" in inspect.signature(analyze_template).parameters
+        assert "layout" not in inspect.signature(analyze_template).parameters
         remote = (Path(__file__).parents[1] / "servers" / "remote" / "server.py").read_text(encoding="utf-8")
         signature = remote.split("def analyze_template(")[1].split(") -> ")[0]
         assert "template:" in signature and "deck_id:" in signature
         assert "layout" not in signature
 
-    def test_the_row_says_what_to_do_without_it(self) -> None:
+    def test_the_row_points_at_the_placeholders_already_handed_over(self) -> None:
         row = [line for line in body("grid").splitlines()
                if line.startswith("| a slide-JSON composer |")]
         assert len(row) == 1, row
         text = row[0]
-        assert 'layout="Title Only"' in text
-        for stated in ("no `layout`", "slide_size", "geometry tokens"):
+        assert "layout=" not in text
+        for stated in ("template_analysis", "placeholders", "slide_size"):
             assert stated in text, stated

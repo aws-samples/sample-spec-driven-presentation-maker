@@ -249,7 +249,7 @@ class TestLintChart:
         assert any(d["rule"] == "chart-missing-chartType" for d in diags)
 
     def test_invalid_chartType(self):
-        diags = lint(self._base(chartType="scatter"))
+        diags = lint(self._base(chartType="funnel"))
         assert any(d["rule"] == "chart-invalid-chartType" for d in diags)
 
     def test_radar_chartType_ok(self):
@@ -258,6 +258,37 @@ class TestLintChart:
     def test_area_chartType_ok(self):
         assert lint(self._base(chartType="area")) == []
         assert lint(self._base(chartType="area", stacked=True)) == []
+
+    def test_scatter_chartType_ok(self):
+        slides = self._base(
+            chartType="scatter",
+            series=[{"name": "S1", "points": [[1, 2], [3, 4]]}],
+        )
+        del slides[0]["elements"][0]["categories"]
+        assert lint(slides) == []
+
+    def test_scatter_missing_points(self):
+        slides = self._base(
+            chartType="scatter",
+            series=[{"name": "S1", "values": [1, 2]}],
+        )
+        del slides[0]["elements"][0]["categories"]
+        diags = lint(slides)
+        assert any(d["rule"] == "chart-missing-points" for d in diags)
+
+    def test_scatter_invalid_points(self):
+        slides = self._base(
+            chartType="scatter",
+            series=[{"name": "S1", "points": [
+                [1, 2], [None, 3], [4], [5, "6"], [7, 8, 9], [True, 1], "10,11", [12.5, -3],
+            ]}],
+        )
+        del slides[0]["elements"][0]["categories"]
+        diags = lint(slides)
+        assert all(d["rule"] == "chart-invalid-point" for d in diags)
+        assert [d["message"].split(" is ")[0] for d in diags] == [
+            f"scatter series[0] points[{j}]" for j in range(1, 7)
+        ]
 
     def test_missing_series(self):
         diags = lint(self._base(series=[]))

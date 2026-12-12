@@ -538,7 +538,7 @@ def cmd_layout(args):
 
 def cmd_analyze_template(args):
     """Analyze a PPTX template: extract layouts, theme, and placeholder details."""
-    from sdpm.engine.analyzer import analyze_template, get_layout_placeholders
+    from sdpm.engine.analyzer import analyze_template
 
     template_path = Path(args.input).resolve()
     if not template_path.exists():
@@ -550,27 +550,6 @@ def cmd_analyze_template(args):
         else:
             print(f"Error: File not found: {args.input}", file=sys.stderr)
             sys.exit(1)
-
-    # --layout: show placeholder details for a specific layout
-    if args.layout:
-        detail = get_layout_placeholders(template_path, args.layout)
-        if not detail:
-            print(f"Layout not found: {args.layout}", file=sys.stderr)
-            sys.exit(1)
-        print(f"layout: {detail['name']}")
-        if detail.get("notes"):
-            print(f"notes: {detail['notes']}")
-        print()
-        print("placeholders:")
-        for ph in detail["placeholders"]:
-            idx = f'"{ph["idx"]}"'
-            pos = f'({ph["x"]}, {ph["y"]})'
-            size = f'{ph["width"]}x{ph["height"]}'
-            fs = ph.get("fontSize")
-            fs_str = f'{fs:g} pt ({fs * 2:g} px)' if fs else ""
-            desc = ph.get("description", "")
-            print(f"  {idx:<5} {pos:<14} {size:<10} {fs_str:<16} {desc}")
-        return
 
     # Full analysis
     result = analyze_template(template_path)
@@ -628,6 +607,14 @@ def cmd_analyze_template(args):
         print(f'  "layout": "{layout["name"]}"')
         if layout.get("notes"):
             print(f"  {layout['notes']}")
+        for ph in layout.get("placeholders", []):
+            idx = f'"{ph["idx"]}"'
+            pos = f'({ph["x"]}, {ph["y"]})'
+            size = f'{ph["width"]}x{ph["height"]}'
+            fs = ph.get("fontSize")
+            fs_str = f'{fs:g} pt ({fs * 2:g} px)' if fs else ""
+            desc = ph.get("description", "")
+            print(f"    {idx:<5} {pos:<14} {size:<10} {fs_str:<16} {desc}")
         print()
 
     ts = result.get("table_styles", {})
@@ -778,7 +765,6 @@ def main():
 
     p_analyze = subparsers.add_parser("analyze_template", help="Analyze PPTX template: extract layouts and theme")
     p_analyze.add_argument("input", help="Template PPTX file path")
-    p_analyze.add_argument("--layout", help="Show placeholder details for a specific layout name")
 
     p_imgsize = subparsers.add_parser("image-size", help="Calculate image size preserving aspect ratio")
     p_imgsize.add_argument("input", help="Image file path")

@@ -132,3 +132,12 @@ def test_the_style_gallery_takes_the_same_choice(tmp_path: Path) -> None:
         assert "ほかのスタイル" in (host.text("#more summary") or "")
         # A style's own name is the user's word, in either language.
         assert "aws-sa-bloom" in (host.text("#grid") or "")
+        # The header's controls say what they do in the language chosen, each of them:
+        # they are set from the view's own words when it draws itself again.
+        assert host.attr("#settings", "aria-label") == "設定"
+        assert host.text("#lang-label") == "言語"
+        assert host.text("#theme-label") == "配色"
+        assert host.attr("#fold", "aria-label") == "このビューを畳む"
+        assert host.attr("#fullscreen", "aria-label") == "全画面にする"
+        assert host.text("#list-open") == "すべて表示する"
+        assert host.text("#back") == "戻る"

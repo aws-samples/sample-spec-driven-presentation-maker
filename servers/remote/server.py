@@ -688,7 +688,7 @@ def analyze_template(
     template: Annotated[str, Field(description='Template name, or attachments/imports/{importKey}/deck/template.pptx from import_attachment (needs deck_id).')],
     deck_id: Annotated[str, Field(description='Deck ID; needed for a deck template.')] = "",
 ) -> str:
-    """Layouts, theme colors, fonts and slide size of a PPTX template."""
+    """Layouts with their placeholders, theme colors, fonts and slide size of a PPTX template."""
     if not template or not template.strip():
         return json.dumps({"error": "template is required"})
 
