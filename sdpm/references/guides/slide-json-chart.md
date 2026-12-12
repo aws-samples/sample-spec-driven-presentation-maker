@@ -140,7 +140,9 @@ label from a labelled series.
 - `position` — where the label sits; each type's choices are in the table below.
 - `numberFormat` — an Excel format (`"0%"`, `"#,##0"`, `"$#,##0"`). Without it the label
   follows the data, except `"0%"` when `content` has `percent` and not `value`. One format
-  covers every value in the label.
+  covers every value in the label. Its quoted text is written as is, while text you write
+  (a point's `text`, titles, the centre label) gets a space between Japanese and Latin letters
+  or digits; put that space inside the quotes to match (`"#,##0\" 億円\""`).
 - `text` — the point level only: replaces that label's text, `\n` for a line break.
 - `separator` — between the parts of `content` when it has two or more: `" "`, `"\n"`, up
   to 32 characters.
