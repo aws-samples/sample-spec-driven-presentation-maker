@@ -1,5 +1,5 @@
 ---
-description: "Read when a PPTX slide has a part that moves or is operated: the interactive element embeds HTML that runs in PowerPoint. Experimental"
+description: "Read when a PPTX slide has a part the audience's input or the presenter's operation changes, or motion native slides cannot show: the interactive element embeds HTML that runs in PowerPoint. Experimental"
 tags: [composer-pptx, orchestrator, translate]
 ---
 
@@ -18,22 +18,35 @@ over a deck that has one.
 ## When to use one, and what goes in it
 
 This section is the default. What the brief or the user asks for comes first: a block on
-every slide, a deck made to impress, a block that fills a slide with no title, no block
-because the deck is read as a PDF.
+every slide, a talk made to impress, motion as a block, a block that fills a slide with no
+title, no block at all.
 
-Make a block when you can say in a phrase what moving or touching it gives: a difference
-that shows, a mechanism seen working, a space understood by moving through it, an answer
-for the audience's own number. When all it gives is other content in the same place, lay
-that content out in columns or a table. In the outline, `visual` says what can be moved and
-what that gives; the composer chooses the controls. How to operate it goes in the notes.
+A block earns its place where what the audience says changes what is shown: an estimate
+worked out with a customer, a discovery conversation, a design review, a deck sent out for
+people to try. Answering the audience's own number, or comparing conditions over a range,
+needs a block.
 
-The block holds what moves, what is operated and what changes with it. What reads the same
-in every state is slide text, written and placed as on the deck's other slides: always the
-title and the line under it, and a takeaway, a caption, a source, a formula and what it
-assumes. Text in a block cannot be edited or found in PowerPoint and is not measured,
-spell-checked or translated by sdpm; translating a deck means translating each block's HTML
-file too. So the block gets a box below those two lines, beside the text that stays, and
-nothing overlaps it. "The whole slide" in an outline means all of what is below them.
+A talk follows a set path, and its deck is shared as a PDF, where a block is one still.
+There, motion that placing and moving shapes in order can show is built with native slides,
+one `override` slide for each step. A block is for the motion those cannot show: motion
+that is computed, that has more moving things than can be placed one by one, or that
+changes with a choice, a value or the presenter's hand. Fixed texts to switch between, as
+tabs do, go in columns, a table or one slide each, where all of them are seen at once and
+a PDF, a search and a translation keep them. Buttons that set a block's inputs to a
+starting point the audience then moves from belong in the block.
+
+In the outline, `visual` says what can be moved and what that gives; the composer chooses
+the controls. How to operate it goes in the notes.
+
+The block holds what moves, what is operated and what changes with it, and it shows its
+current inputs and its result at all times: the picture PowerPoint retakes when the deck is
+saved is then the record of where a session ended. What reads the same in every state is
+slide text, written and placed as on the deck's other slides: always the title and the line
+under it, and a takeaway, a caption, a source, a formula and what it assumes. As slide text,
+PowerPoint edits and finds them and sdpm measures, spell-checks and translates them;
+translating a deck means translating each block's HTML file too. So the block gets a box
+below those two lines, beside the text that stays and clear of every other shape. "The
+whole slide" in an outline means all of what is below them.
 
 ## What a block can do
 
@@ -46,6 +59,7 @@ It is a browser page. Choose and combine what the subject needs, listed here or 
 - Time: play, stop, step back, change speed.
 
 Answer every operation at once. The look and the pace of motion come from the deck's style.
+To hand a result out, put a "Select all" button beside it with a ⌘C / Ctrl+C hint.
 
 ## The element
 
@@ -56,19 +70,21 @@ Answer every operation at once. The look and the pace of motion come from the de
 
 - `src`: the HTML file, in `includes/`.
 - `x`, `y`, `width`, `height`: the box in px. Left out, the block fills the slide; such a
-  slide goes on a layout without a title. `width` × `height` is also the stage's size: a
-  block can be moved and resized in PowerPoint, and when the hand-edit diff brings back a
-  new size, lay the block out again for it or keep the old one.
+  slide goes on a layout without a title.
+- `stageWidth`, `stageHeight`: the size the HTML is laid out at, when it is not the box's.
+  Left out, it is the box's. In PowerPoint a block can be moved and resized and its ratio
+  changed; PowerPoint scales the stage into the new box, and the hand-edit diff brings back
+  that box and these two together, so the HTML stays as it was laid out.
 - `poster`: a PNG or JPEG of the deck, shown where the block cannot run. Left out, the build
   takes the picture from the block's first state, in Chrome or Edge.
 - `alt`: what the block shows.
-- Not inside a `group`.
+- Put it among the slide's own `elements`.
 
 ## The HTML file
 
-One root element, the stage, holding its `<style>` and `<script>`. The stage is `width` ×
-`height` px whatever size PowerPoint gives the view: lay it out in px from the box's corner.
-The example shows the contract, not what to build.
+One root element, the stage, holding its `<style>` and `<script>`. The stage keeps its size
+in px, the box's or `stageWidth` × `stageHeight`, whatever size PowerPoint gives the view:
+lay it out in px from its own corner. The example shows the contract, not what to build.
 
 ```html
 <div class="stage">
@@ -108,7 +124,7 @@ The example shows the contract, not what to build.
 ```
 
 - `stage`: the root element, in every script. Variables are local to the script.
-- `block.width`, `block.height`: the stage's size in px. Size from these, never `innerWidth`.
+- `block.width`, `block.height`: the stage's size in px. Size everything from these.
 - `block.ratio`: multiply a canvas's `width` and `height` by it and scale the context by it.
 - `block.still`: true while the picture is taken. Draw the first state finished and unmoving.
 - `block.onShow(fn)`: runs when the block starts and when it comes back on screen, until
@@ -126,16 +142,20 @@ already named by its slide inside the bundle: keep both paths when you copy the 
 
 ## What PowerPoint does
 
-- **Nothing loads from outside**: no URL, CDN or web font, so data goes in the script. No
-  `eval`, `new Function` or `<iframe>`; a block that added a frame was replaced by an error.
+- **Everything a block uses is in its file**: data in the script, deck files, `data-libs`.
 - **Pointer only.** The arrow keys always change slides. Tab moves focus into the block.
-- **The picture is the block's first state**, so that state reads on its own: a field a
-  control fills starts filled. Once someone operates a block in PowerPoint and saves,
-  PowerPoint retakes the picture in the state it was left in.
-- **On Mac and iPad a block is drawn above everything else on its slide.** On Mac it cannot
-  be operated in presenter view. In PowerPoint Live in Teams each attendee operates their
-  own copy and does not see the presenter's. Older builds may show only the picture.
-- A block keeps its state while the file is open and starts over when it is reopened.
+- **In a deck sdpm builds, the picture is the block's first state**, so that state reads on
+  its own: a field a control fills starts filled. Once someone operates a block in
+  PowerPoint and saves, PowerPoint retakes the picture in the state it was left in.
+- **A result leaves a block when the presenter selects it and copies.** Writing to the
+  clipboard, a download, a new window and a `mailto:` link do nothing, and storage is empty
+  again when the file is reopened: the block starts over (PowerPoint for Mac, 2026-12-12).
+  While the file is open a block keeps its state.
+- **On Mac and iPad a block is drawn above everything else on its slide.** On Mac it is
+  operated in the slide show, and presenter view shows it without taking input. In
+  PowerPoint Live in Teams each attendee operates their own copy and sees only that one.
+  PowerPoint for Windows or Mac older than the latest Current Channel or Monthly Enterprise
+  Channel release may show only the picture.
 
 ## What the build says
 

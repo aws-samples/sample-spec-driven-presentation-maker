@@ -95,8 +95,22 @@ class InteractiveMixin:
         if width <= 0 or height <= 0:
             self.build_warnings.append(f"{where}: the block's box is empty ({width} x {height} px){missing}")
             return
+        # The stage is what the HTML is laid out at; the box is where PowerPoint shows it.
+        # They are one size until someone gives the block another box in PowerPoint, which
+        # scales the stage and does not lay it out again. The hand-edit diff then brings the
+        # new box and the stage's own size back as two things, and the build keeps them so.
         try:
-            built = build_document(text, deck_dir=Path(self._base_dir), where=where, width=width, height=height,
+            stage_w = int(float(elem.get("stageWidth") or width))
+            stage_h = int(float(elem.get("stageHeight") or height))
+        except (TypeError, ValueError):
+            stage_w = stage_h = 0
+        if stage_w <= 0 or stage_h <= 0:
+            self.build_warnings.append(
+                f"{where}: stageWidth and stageHeight must be numbers of px above 0; leave them out for a "
+                f"stage the size of the box{missing}")
+            return
+        try:
+            built = build_document(text, deck_dir=Path(self._base_dir), where=where, width=stage_w, height=stage_h,
                                    theme=self.theme_colors, fonts=self.fonts, style_root=self._style_root(),
                                    dark=self.is_dark, imported=imported)
         except BlockSourceError as e:
@@ -120,6 +134,8 @@ class InteractiveMixin:
             except (ValueError, OSError) as e:
                 self.build_warnings.append(f"{where}: {e}; the picture is taken from the block instead")
         if png is None:
+            # Taken at the box's size, as PowerPoint shows the block: the stage scaled into
+            # the box, between bands when the two differ in ratio.
             taken = take_poster(built.html, width=width, height=height, where=where,
                                 background=self.theme_colors.get("background"))
             self.build_warnings.extend(w for w in taken.warnings if w not in self.build_warnings)

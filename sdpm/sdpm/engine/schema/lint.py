@@ -532,6 +532,12 @@ def _lint_interactive(si: int, ei: int, elem: dict) -> list[dict]:
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0):
             results.append(_diag(si, ei, "interactive-invalid-box",
                                  f"interactive '{key}' must be a number of px, 0 or more; got {value!r}."))
+    for key in ("stageWidth", "stageHeight"):
+        value = elem.get(key)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0):
+            results.append(_diag(si, ei, "interactive-invalid-stage",
+                                 f"interactive '{key}' must be a number of px above 0; got {value!r}. "
+                                 "Leave it out for a stage the size of the box."))
     return results
 
 

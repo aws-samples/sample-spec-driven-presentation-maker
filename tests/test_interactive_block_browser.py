@@ -168,6 +168,15 @@ def _rect(page: Page) -> list[float]:
 
 
 class TestTheView:
+    def test_a_stage_keeps_its_ratio_in_a_box_of_another(self, tmp_path):
+        """PowerPoint for Mac let a block's ratio change. The stage is then scaled until it
+        fits and stands in the middle, with a band on either side of it."""
+        html = _document(PLATE, tmp_path, width=1080, height=670)
+        with hosted(html, tmp_path, view=(324, 335), zoom=2.0) as page:  # a box of 648 x 670
+            assert page.view("w.block.scale") == pytest.approx(0.3, abs=1e-3)
+            assert _rect(page) == pytest.approx([0, 67, 324, 201], abs=0.5)
+            assert page.view("[w.block.width, w.block.height]") == [1080, 670]
+
     def test_the_stage_fills_a_view_smaller_than_the_block(self, tmp_path):
         with hosted(_document(PLATE, tmp_path), tmp_path) as page:
             assert _rect(page) == pytest.approx([0, 0, 800, 450], abs=0.5)

@@ -23,11 +23,12 @@ Two things are not as Copilot writes them. The name is sdpm's own (``BLOCK_NAME`
 frame is not locked in place: Copilot adds ``noMove`` and ``noResize``, which keep whoever
 receives the deck from placing a block and which PowerPoint does not need.
 
-Written this way on 2026-12-10, a block opened and ran in PowerPoint for the web without a
-repair prompt, in the editor and in the slide show. On 2026-12-11 a block with sdpm's name,
-and one without the two locks, opened and ran in PowerPoint for Mac; the unlocked one was
-moved and resized there, ran at its new box and was saved with both shapes at it. Since
-that change the web was not tried again, and Windows and iPad never were.
+Written as Copilot writes it on 2026-12-10, a block opened and ran in PowerPoint for the
+web without a repair prompt, in the editor and in the slide show. Written as it is now
+(sdpm's name, no ``noMove`` or ``noResize``), a block opened and ran in PowerPoint for Mac
+on 2026-12-12: it was moved and resized there, ran at its new box and was saved with both
+shapes at it and its name kept. PowerPoint let its ratio change as well, ``noChangeAspect``
+or not. Since the change the web was not tried again, and Windows and iPad never were.
 """
 
 from __future__ import annotations
@@ -119,8 +120,11 @@ def _frame_xml(shape_id: int, we_rid: str, img_rid: str, box: tuple[int, int, in
         # Copilot also writes noMove and noResize. PowerPoint does not need them: without
         # them a block was moved and resized in PowerPoint for Mac, ran at its new box and
         # was saved with both shapes at it (2026-12-11). Left out, so that whoever receives
-        # the deck can place a block. The ratio stays locked: the stage keeps its own, and
-        # a box of another ratio shows it between bands.
+        # the deck can place a block. noChangeAspect is kept because Copilot writes it and it
+        # does no harm; it does not hold the ratio. In PowerPoint for Mac the corner handles
+        # and the edge handles both changed it (1.61 : 1 to 1.11 : 1, 2026-12-12), and the
+        # stage, which keeps its own ratio, showed between bands. So the stage's size is
+        # kept apart from the box (the element's stageWidth / stageHeight).
         '<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1" noChangeAspect="1"/>'
         "</p:cNvGraphicFramePr>"
         '<p:nvPr><p:extLst><p:ext uri="{D42A27DB-BD31-4B8C-83A1-F6EECF244321}">'

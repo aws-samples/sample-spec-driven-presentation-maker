@@ -253,6 +253,23 @@ def has_policy(text: str) -> bool:
                and (meta.get("content") or "").strip() for meta in head.iter("meta"))
 
 
+# How the wrapper's runtime opens (``RUNTIME``), with the stage's size as the build wrote it.
+_STAGE_SIZE = re.compile(r"var W=(\d+),H=(\d+),FONTS=")
+
+
+def stage_size(html: str) -> tuple[int, int] | None:
+    """The stage's size in px that a document ``build_document`` wrapped carries, else None.
+
+    The size is in the document and not in the file around it, so it is still there after
+    PowerPoint has given the block another box: what an import reads back to tell the two
+    apart.
+    """
+    if "data-sdpm-stage" not in html:
+        return None
+    found = _STAGE_SIZE.search(html)
+    return (int(found.group(1)), int(found.group(2))) if found else None
+
+
 def build_document(text: str, *, deck_dir: Path, where: str, width: int, height: int,
                    theme: Mapping[str, str], fonts: Mapping[str, str] | None = None,
                    style_root: str = "", dark: bool = False, imported: bool = False) -> BuiltDocument:
@@ -261,7 +278,8 @@ def build_document(text: str, *, deck_dir: Path, where: str, width: int, height:
     Args:
         deck_dir: the deck directory; a path the fragment names is relative to it.
         where: how warnings name the block (``page03(latency) element[2]``).
-        width, height: the element's size in px, which becomes the stage's.
+        width, height: the stage's size in px: what the fragment is laid out at. The view
+            PowerPoint gives the block is another size, and the stage is scaled into it.
         theme: the slide's theme colours by role; each becomes ``--sdpm-theme-<role>``.
         fonts: the deck's ``fonts`` (``halfwidth`` / ``fullwidth``), given as ``--sdpm-font``.
         style_root: the style's own ``:root{…}`` block, so its tokens work in the block.
@@ -377,4 +395,5 @@ def build_document(text: str, *, deck_dir: Path, where: str, width: int, height:
     return BuiltDocument(html, wrapped=True, warnings=warnings)
 
 
-__all__ = ["BlockSourceError", "BuiltDocument", "CSP", "build_document", "has_policy", "is_document"]
+__all__ = ["BlockSourceError", "BuiltDocument", "CSP", "build_document", "has_policy", "is_document",
+           "stage_size"]

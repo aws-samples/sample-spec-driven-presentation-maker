@@ -9,7 +9,11 @@ from pathlib import Path
 
 from sdpm.engine.converter.constants import get_emu_per_px
 from sdpm.engine.interactive import ELEMENT_TYPE, SOURCE_DIR
+from sdpm.engine.interactive.document import stage_size
 from sdpm.engine.interactive.package import read_block
+
+# px two sizes may differ by and still be one size: what sdpm.engine.diff lets pass as rounding.
+_SAME_SIZE = 2
 
 
 def extract_interactive_block(node, slide, output_dir, slide_idx: int, block_idx: int):
@@ -46,6 +50,14 @@ def extract_interactive_block(node, slide, output_dir, slide_idx: int, block_idx
         "width": round(cx / emu_per_px),
         "height": round(cy / emu_per_px),
     }
+    # A block sdpm built says in its document what size it was laid out at. When the box is
+    # another size, someone resized the block in PowerPoint, which scales the stage and does
+    # not lay it out again: both sizes come back, so that a rebuild keeps the stage. Within
+    # what the hand-edit diff itself lets pass as rounding, they are one size and the keys
+    # stay out. A document PowerPoint made carries no such size.
+    stage = stage_size(block.html)
+    if stage and (abs(stage[0] - elem["width"]) > _SAME_SIZE or abs(stage[1] - elem["height"]) > _SAME_SIZE):
+        elem["stageWidth"], elem["stageHeight"] = stage
     if block.picture and block.picture_type in ("image/png", "image/jpeg"):
         ext = "png" if block.picture_type == "image/png" else "jpg"
         images_dir = Path(output_dir) / "images"

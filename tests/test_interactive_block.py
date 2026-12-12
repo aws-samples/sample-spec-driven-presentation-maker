@@ -176,11 +176,12 @@ class TestPackage:
         node = add_block(prs, slide, "<p>x</p>", _png())
         assert [p.get("id") for p in node.iter(f"{{{P_NS}}}cNvPr")] == [str(max(taken) + 1)] * 2
 
-    def test_the_block_can_be_moved_and_resized_and_keeps_its_ratio(self, tmp_path):
+    def test_the_block_can_be_moved_and_resized(self, tmp_path):
         """Copilot locks its blocks in place. PowerPoint does not need that: an unlocked
         block was moved and resized in PowerPoint for Mac and ran at its new box, so whoever
-        receives a deck can place its blocks. The ratio stays locked on both shapes, since
-        the stage keeps its own and another ratio shows it between bands."""
+        receives a deck can place its blocks. ``noChangeAspect`` stays on both shapes as
+        Copilot writes it; PowerPoint for Mac changed the ratio all the same, which is why
+        the stage's size is kept apart from the box (``TestImport``)."""
         prs = Presentation(str(self._saved(tmp_path, "<p>x</p>")))
         _, node = _block_node(prs)
         a = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -451,6 +452,18 @@ class TestBuild:
         assert "width:880px!important;height:660px!important" in block.html
         assert any(shape.has_text_frame and shape.text_frame.text == "Editable" for shape in prs.slides[0].shapes)
 
+    def test_the_stage_is_the_boxs_size_unless_it_is_given_its_own(self, deck):
+        """The box is where PowerPoint shows the block; the stage is what the HTML is laid
+        out at. One size by default, and two once a block has been given another box."""
+        box = {"x": 264, "y": 280, "width": 648, "height": 670}
+        prs, warnings = deck(_slide({**BLOCK, **box}), _slide({**BLOCK, **box, "stageWidth": 1080, "stageHeight": 670}))
+        [(_, as_box), (_, own)] = _blocks(prs)
+        assert as_box.box == own.box
+        assert document.stage_size(as_box.html) == (648, 670)
+        assert document.stage_size(own.html) == (1080, 670)
+        assert "width:1080px!important;height:670px!important" in own.html
+        assert not [w for w in warnings if "latency" in w]
+
     def test_the_slides_colours_reach_the_block(self, deck):
         prs, _ = deck({**_slide(BLOCK), "background": "#102030", "defaultTextColor": "#FFEEDD"})
         html = _blocks(prs)[0][1].html
@@ -509,6 +522,8 @@ class TestBuild:
         ({"type": "interactive", "src": "../outside.html"}, "must not contain '..'"),
         ({**BLOCK, "width": "wide"}, "x, y, width and height must be numbers of px"),
         ({**BLOCK, "x": 1920}, "the block's box is empty (0 x 1080 px)"),
+        ({**BLOCK, "stageWidth": -5}, "stageWidth and stageHeight must be numbers of px above 0"),
+        ({**BLOCK, "stageHeight": "tall"}, "stageWidth and stageHeight must be numbers of px above 0"),
     ])
     def test_a_block_that_cannot_be_built_is_said_and_left_out(self, deck, element, said):
         (deck.out / "outside.html").write_text("<div>x</div>", encoding="utf-8")
@@ -815,6 +830,17 @@ class TestPoster:
         assert _blocks(prs)[0][1].picture == _png("#abcdef")
         assert "page01(s01) includes/latency.html: JS error: boom" in warnings
 
+    def test_the_picture_is_taken_at_the_boxs_size_with_the_stage_scaled_into_it(self, deck, monkeypatch):
+        """PowerPoint shows a block in its box and scales the stage into it, between bands
+        when the two differ in ratio. The picture stands in for that view, so it is the
+        box's size and the document inside it keeps the stage's."""
+        calls = self._shoot(monkeypatch, {"status": "ok", "png": _png(), "errors": []})
+        deck(_slide({"type": "interactive", "src": "includes/latency.html", "x": 264, "y": 280,
+                     "width": 648, "height": 670, "stageWidth": 1080, "stageHeight": 670}))
+        [call] = calls
+        assert call["size"] == (648, 670)
+        assert document.stage_size(call["html"]) == (1080, 670)
+
 
 # ── lint ─────────────────────────────────────────────────────────────────
 
@@ -835,9 +861,15 @@ class TestLint:
         ({"type": "interactive", "src": "a.html", "width": "880"}, "interactive-invalid-box"),
         ({"type": "interactive", "src": "a.html", "x": -1}, "interactive-invalid-box"),
         ({"type": "interactive", "src": "a.html", "x": 1200, "width": 880}, "out-of-bounds"),
+        ({"type": "interactive", "src": "a.html", "stageWidth": 0}, "interactive-invalid-stage"),
+        ({"type": "interactive", "src": "a.html", "stageHeight": "670"}, "interactive-invalid-stage"),
     ])
     def test_what_would_not_build_is_said_before_the_build(self, element, rule):
         assert rule in self._rules(element)
+
+    def test_a_stage_of_its_own_size_is_a_block_like_any_other(self):
+        assert self._rules({**BLOCK, "x": 264, "y": 280, "width": 648, "height": 670,
+                            "stageWidth": 1080, "stageHeight": 670}) == []
 
 
 # ── import, then build again ─────────────────────────────────────────────
@@ -860,6 +892,65 @@ class TestImport:
         imported = deck.out / "imported"
         assert (imported / "includes" / "slide2_block1.html").read_bytes() == built.html.encode("utf-8")
         assert (imported / "images" / "slide2_block1.png").read_bytes() == built.picture
+
+    @staticmethod
+    def _resized(pptx: Path, out: Path, box_px: tuple[int, int, int, int]) -> Path:
+        """A copy of *pptx* in which the block of slide 1 has another box, on both of its
+        shapes, as PowerPoint saves a block that was moved and resized."""
+        emu = 12192000 / 1920
+        x, y, cx, cy = (round(v * emu) for v in box_px)
+        with zipfile.ZipFile(pptx) as z:
+            parts = {name: z.read(name) for name in z.namelist()}
+        xml = parts["ppt/slides/slide1.xml"].decode("utf-8")
+        block = re.search(r"<mc:AlternateContent.*?</mc:AlternateContent>", xml, flags=re.S).group(0)
+        moved, count = re.subn(r'<a:off x="\d+" y="\d+"/><a:ext cx="\d+" cy="\d+"/>',
+                               f'<a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/>', block)
+        assert count == 2  # the web view's frame and the picture
+        parts["ppt/slides/slide1.xml"] = xml.replace(block, moved).encode("utf-8")
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, data in parts.items():
+                z.writestr(name, data)
+        return out
+
+    def test_a_block_resized_in_powerpoint_comes_back_with_its_box_and_its_stage(self, deck):
+        """PowerPoint lets a block be resized, its ratio too, and scales the stage into the
+        new box: the HTML is not laid out again. Read back as one size, a rebuild made the
+        stage the new box's px and a fragment laid out for the old ones no longer fitted."""
+        block = {**BLOCK, "x": 120, "y": 280, "width": 1080, "height": 670}
+        deck(_slide(block))
+        [same] = self._import(deck.out / "out.pptx", deck.out / "same")
+        assert "stageWidth" not in same and "stageHeight" not in same
+
+        edited = self._resized(deck.out / "out.pptx", deck.out / "edited.pptx", (264, 280, 648, 670))
+        [element] = self._import(edited, deck.out / "resized")
+        assert (element["x"], element["y"], element["width"], element["height"]) == (264, 280, 648, 670)
+        assert (element["stageWidth"], element["stageHeight"]) == (1080, 670)
+
+    def test_the_hand_edit_diff_brings_back_both_and_a_rebuild_keeps_the_stage(self, deck):
+        block = {**BLOCK, "x": 120, "y": 280, "width": 1080, "height": 670}
+        deck(_slide(block))
+        edited = self._resized(deck.out / "out.pptx", deck.out / "edited.pptx", (264, 280, 648, 670))
+        report = api.diff_report(deck.root, edited)["report"]
+        for line in ("width: 1080 → 648", "x: 120 → 264", "+stageWidth=1080", "+stageHeight=670"):
+            assert line in report, report
+        assert "height:" not in report
+
+        synced = {**block, "x": 264, "width": 648, "stageWidth": 1080, "stageHeight": 670}
+        prs, warnings = deck(_slide(synced), name="synced.pptx")
+        [(_, built)] = _blocks(prs)
+        emu = prs.slide_width / 1920
+        assert built.box == tuple(round(v * emu) for v in (264, 280, 648, 670))
+        assert document.stage_size(built.html) == (1080, 670)
+        assert not [w for w in warnings if "latency" in w]
+        assert not api.diff_report(deck.root, edited)["has_diff"]
+
+    def test_a_block_powerpoint_made_has_no_stage_to_bring_back(self, deck):
+        """Only a document sdpm wrapped says what size it was laid out at."""
+        (deck.root / "includes" / "whole.html").write_text(DOCUMENT, encoding="utf-8", newline="")
+        deck(_slide({**BLOCK, "src": "includes/whole.html", "x": 120, "y": 280, "width": 1080, "height": 670}))
+        edited = self._resized(deck.out / "out.pptx", deck.out / "edited.pptx", (264, 280, 648, 670))
+        [element] = self._import(edited, deck.out / "resized")
+        assert element["width"] == 648 and "stageWidth" not in element
 
     def test_the_same_block_is_built_again_with_no_browser(self, deck):
         """What an import wrote is a complete document and a poster, so the build changes
@@ -979,7 +1070,7 @@ class TestGuide:
     def test_the_guide_names_what_the_wrapper_gives_a_block(self):
         text = (GUIDES / "slide-json-interactive.md").read_text(encoding="utf-8")
         for name in ("block.still", "block.onShow", "block.ratio", "block.width", "--sdpm-theme-", "--sdpm-font",
-                     "data-libs", "includes/", "poster"):
+                     "data-libs", "includes/", "poster", "stageWidth", "stageHeight"):
             assert name in text, name
         runtime = document.RUNTIME
         for name in ("still:", "onShow:", "ratio:", "width:", "height:", "scale:"):
