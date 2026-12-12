@@ -322,42 +322,49 @@ def run_python(
             errs = result.setdefault("errors", {})
             errs["lintDiagnostics"] = lint_diagnostics
 
-    # Post-processing (sdpm.api.refresh_pptx): output.pptx follows deck changes,
-    # and so do live-preview data (compose/) and preview images — every slide the
-    # change can alter is rendered, measured or not. measure_slides adds its slugs
-    # to the render set and is the only trigger for measurement.
+    # Post-processing: output.pptx follows deck changes, and so do live-preview data
+    # (compose/) and preview images. measure_slides is the only trigger for measurement.
     post_snap = _build_snapshot(deck_dir)
     changed_paths = sorted(k for k in pre_snap.keys() | post_snap.keys() if pre_snap.get(k) != post_snap.get(k))
     if changed_paths or measure_slides:
-        import shutil
-
-        from sdpm.api import refresh_pptx
-        from sdpm.engine.publish import build_dir, next_build_rev
-        from sdpm.knowledge.assets import invalidate_manifest_cache
-
-        invalidate_manifest_cache()
-        # After this call's own writes, before the build reads the deck: a build with a
-        # higher rev read them, so publishing by rev keeps the newest slides. The build
-        # goes to a private directory; output.pptx, previews and compose follow by rev.
-        rev = next_build_rev(deck_dir)
-        private = build_dir(deck_dir)
-        try:
-            with refresh_pptx(deck_dir, changed_paths, measure_slides,
-                              output_path=private / "output.pptx") as refresh:
-                refresh.merge_into(result)
-                if refresh.pptx_path is not None:
-                    _publish_pptx(deck_dir, rev, refresh.pptx_path, refresh.notes_path, result)
-                if refresh.render_slugs:
-                    _write_compose(deck_dir, refresh, result, rev)
-                    _write_previews(deck_dir, refresh, result, rev)
-                if refresh.render_error:
-                    # The automatic re-render never fails the tool call: the writes
-                    # are persisted and output.pptx is already rebuilt.
-                    result["render_error"] = refresh.render_error
-        finally:
-            shutil.rmtree(private, ignore_errors=True)
+        _refresh_pptx_deck(deck_dir, changed_paths, measure_slides, result)
 
     return json.dumps(result, ensure_ascii=False)
+
+
+def _refresh_pptx_deck(deck_dir: Path, changed_paths: list[str], measure_slides: list[str] | None,
+                       result: dict[str, Any]) -> None:
+    """PPTX post-processing after a write to a deck (``sdpm.api.refresh_pptx``): output.pptx
+    follows the change, and so do live-preview data (compose/) and preview images — every
+    slide the change can alter is rendered, measured or not. measure_slides adds its slugs
+    to the render set and is the only trigger for measurement. Merges into ``result``."""
+    import shutil
+
+    from sdpm.api import refresh_pptx
+    from sdpm.engine.publish import build_dir, next_build_rev
+    from sdpm.knowledge.assets import invalidate_manifest_cache
+
+    invalidate_manifest_cache()
+    # After this call's own writes, before the build reads the deck: a build with a
+    # higher rev read them, so publishing by rev keeps the newest slides. The build
+    # goes to a private directory; output.pptx, previews and compose follow by rev.
+    rev = next_build_rev(deck_dir)
+    private = build_dir(deck_dir)
+    try:
+        with refresh_pptx(deck_dir, changed_paths, measure_slides,
+                          output_path=private / "output.pptx") as refresh:
+            refresh.merge_into(result)
+            if refresh.pptx_path is not None:
+                _publish_pptx(deck_dir, rev, refresh.pptx_path, refresh.notes_path, result)
+            if refresh.render_slugs:
+                _write_compose(deck_dir, refresh, result, rev)
+                _write_previews(deck_dir, refresh, result, rev)
+            if refresh.render_error:
+                # The automatic re-render never fails the tool call: the writes
+                # are persisted and output.pptx is already rebuilt.
+                result["render_error"] = refresh.render_error
+    finally:
+        shutil.rmtree(private, ignore_errors=True)
 
 
 def _publish_pptx(deck_dir: Path, rev: int, pptx: Path, notes: Path | None, result: dict[str, Any]) -> None:
@@ -482,3 +489,31 @@ def run_style_python(
         result["output"] = f"Error: {e}"
 
     return json.dumps(result, ensure_ascii=False)
+
+
+def _rebuilding_after_write(fn):
+    """``fn``, a contract tool that writes one PPTX build input and reports it as
+    ``include_path``, followed by the post-processing a run_python write gets: the PPTX
+    follows the file as it follows any edit. Same name, docstring and signature, so the
+    tool's schema is the contract's."""
+    import functools
+    import inspect
+
+    signature = inspect.signature(fn)
+
+    @functools.wraps(fn)
+    def bound(*args, **kwargs):
+        result = fn(*args, **kwargs)
+        if not isinstance(result, dict) or "error" in result or not result.get("include_path"):
+            return result
+        deck_dir = Path(signature.bind(*args, **kwargs).arguments["deck_id"])
+        _refresh_pptx_deck(deck_dir, [result["include_path"]], None, result)
+        return result
+
+    return bound
+
+
+# includes/<name>.json is a PPTX build input: a slide that already uses it is rebuilt.
+from sdpm import tools as _contract  # noqa: E402
+
+code_to_slide = _rebuilding_after_write(_contract.code_to_slide)
