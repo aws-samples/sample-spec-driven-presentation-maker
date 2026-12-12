@@ -862,6 +862,20 @@ class TestAPictureThatStandsInForAShape:
         assert len(result["warnings"]) == 1
         assert "could not be imported (the image part is not an image)" in result["warnings"][0]
 
+    def test_a_picture_beside_it_that_yields_nothing_is_not_called_missing(self, tmp_path, monkeypatch):
+        """The picture is there and the reader made nothing of it, without failing. The
+        warning used to say the shape was "kept without a picture of it", which it was not."""
+        from sdpm.engine.converter import slide as converter
+
+        package = _pictured(tmp_path, _main(_click("hero", "show-model"), _click("aside", "show-aside")))
+        _mutate(package, _hero_gets_a_fallback_picture)
+        monkeypatch.setattr(converter, "extract_picture_element", lambda *_args, **_kwargs: None)
+        result = pptx_to_json(package, tmp_path / "out")
+        assert result["warnings"] == [
+            "slide-001: the animation on '3D Model 1' was not imported (1 effect): '3D Model 1' has a "
+            "picture kept beside it that the import could not carry over."
+        ]
+
     def test_with_no_animation_on_it_such_a_shape_says_nothing(self, tmp_path):
         package = _pictured(tmp_path, _main(_click("aside", "show-aside")))
 

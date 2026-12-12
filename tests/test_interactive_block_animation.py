@@ -82,3 +82,54 @@ def test_the_animation_comes_back_on_the_block(built, tmp_path):
     [block] = [e for e in slide["elements"] if e["type"] == "interactive"]
     [effect] = slide["animations"]["mainSequence"]
     assert block.get("id") and effect["target"] == {"element": block["id"]}
+
+
+MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+
+
+def _morphing(tmp_path) -> Path:
+    """Two slides that each hold the block under one Morph name, with a Morph between them."""
+    deck = tmp_path / "morph"
+    for name in ("slides", "specs", "includes", "images"):
+        (deck / name).mkdir(parents=True)
+    (deck / "deck.json").write_text(json.dumps({
+        "template": str(TEMPLATE), "fonts": {"halfwidth": "Arial", "fullwidth": "Meiryo"},
+        "defaultTextColor": "#FFFFFF", "transitions": {"enabled": True}}), encoding="utf-8")
+    (deck / "includes" / "dial.html").write_text("<div><button>Go</button></div>", encoding="utf-8")
+    picture = io.BytesIO()
+    Image.new("RGB", (320, 180), "#336699").save(picture, "PNG")
+    (deck / "images" / "dial.png").write_bytes(picture.getvalue())
+    block = dict(SLIDE["elements"][0], morphId="dial")
+    for slug, x in (("s01", 960), ("s02", 200)):
+        (deck / "slides" / f"{slug}.json").write_text(json.dumps({
+            "layout": "Title Only", "placeholders": {"0": "A dial"},
+            "elements": [dict(block, x=x)], "transition": {"effect": "morph"}}), encoding="utf-8")
+    (deck / "specs" / "outline.md").write_text("- [s01] here\n- [s02] there\n", encoding="utf-8")
+    api.generate(deck, output_path=tmp_path / "morph.pptx")
+    return tmp_path / "morph.pptx"
+
+
+def test_a_morph_name_is_on_the_block_and_its_picture_alike(tmp_path):
+    """Morph pairs two shapes by name. A reader that cannot run the block shows its picture,
+    and the picture kept the name "Interactive Block" while the web view took the Morph name,
+    so there the block had nothing to be paired by."""
+    for slide in Presentation(str(_morphing(tmp_path))).slides:
+        # Among the shapes: the Morph transition is an mc:AlternateContent of its own.
+        [block] = slide.shapes._spTree.findall(f"{{{MC_NS}}}AlternateContent")
+        names = {branch.tag.rsplit("}", 1)[1]: next(branch.iter(f"{{{P_NS}}}cNvPr")).get("name") for branch in block}
+        assert names == {"Choice": "!!sdpm-morph-dial", "Fallback": "!!sdpm-morph-dial"}
+        # The title beside the block is another shape, with another id, and keeps its own name.
+        inside = set(block.iter(f"{{{P_NS}}}cNvPr"))
+        others = [node.get("name") for node in slide.shapes._spTree.iter(f"{{{P_NS}}}cNvPr") if node not in inside]
+        assert len(others) >= 2 and "!!sdpm-morph-dial" not in others, others
+
+
+def test_the_morph_name_comes_back_on_the_block(tmp_path):
+    from sdpm.engine.converter.pipeline import pptx_to_json
+
+    pptx_to_json(_morphing(tmp_path), tmp_path / "imported")
+    for path in sorted((tmp_path / "imported" / "slides").glob("*.json")):
+        slide = json.loads(path.read_text(encoding="utf-8"))
+        [block] = [e for e in slide["elements"] if e["type"] == "interactive"]
+        assert block["morphId"] == "dial"
+        assert slide["transition"]["effect"] == "morph"

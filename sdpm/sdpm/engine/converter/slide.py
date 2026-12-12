@@ -710,6 +710,9 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
         pic = fb.find(f'{{{_NS["p"]}}}pic') if fb is not None else None
         why = _NO_PICTURE_BESIDE_IT
         if pic is not None:
+            # There is a picture, so "kept without a picture" is not what happened if
+            # nothing comes of it.
+            why = "has a picture kept beside it that the import could not carry over"
             try:
                 from pptx.shapes.picture import Picture
                 pic_shape = Picture(pic, slide.part)

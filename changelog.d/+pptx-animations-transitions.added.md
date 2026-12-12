@@ -36,7 +36,9 @@
   (`diff_pptx`) lists the same lines under "Not compared". A shape the file keeps a picture
   for beside it (a 3D model, in `mc:Fallback`) comes over as that picture, and an animation
   on the shape comes over on the picture; one kept without a picture (an equation, ink) is
-  a shape left out, with that warning for an animation on it.
+  a shape left out, with that warning for an animation on it. An interactive block is a
+  target like any other element, on build and on import, and a `morphId` on one names both
+  the block and the picture shown where it cannot run.
   `read_guides(["effect:flyIn"])` answers what a gallery
   animation actually does — measured from
   PowerPoint rather than guessed: a bare `effect:` returns the routing table (which effects

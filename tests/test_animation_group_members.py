@@ -152,6 +152,16 @@ class TestBuild:
         names = [props.get("name") for props in slide_el.iter(f"{P}cNvPr")]
         assert names.count(morph_shape_name("card")) == 1
 
+    def test_a_morph_id_on_a_group_names_the_group_and_not_what_is_in_it(self):
+        """The Morph name goes on every shape that shares the named shape's id, which is how an
+        interactive block's web view and its picture both get it. A group's members are under
+        the group and have ids of their own: named too, they would be three shapes with one
+        Morph name on a slide."""
+        slide_el = _built(_slide([{"type": "group", "morphId": "figure", "elements": [_box(), _box(500)]}]))
+        named = [props for props in slide_el.iter(f"{P}cNvPr") if props.get("name") == morph_shape_name("figure")]
+        assert len(named) == 1
+        assert named[0].getparent().getparent().tag == f"{P}grpSp"
+
     def test_with_motion_off_an_id_on_a_child_writes_nothing(self):
         # Identity is metadata for motion. A deck that moves nothing gets none of it.
         plain = _built(_slide([{"type": "group", "elements": [_box(), _box(500)]}]), motion=False)

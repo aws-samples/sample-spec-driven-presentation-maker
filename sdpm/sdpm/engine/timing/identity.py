@@ -366,6 +366,16 @@ class ShapeIdentityRegistry:
             props = _own_cNvPr(nodes[0])
             if props is not None:
                 props.set("name", name)
+                # A shape the file holds twice (``mc:AlternateContent``: the shape, and what
+                # stands in for it where it cannot be drawn) is the one object to Morph in
+                # whichever form a reader shows, so both carry the name. The two share the
+                # shape id, which nothing else under this node does: a group's members
+                # have ids of their own. An interactive block is such a shape, and its
+                # picture kept "Interactive Block", so a reader that shows the picture had
+                # nothing to pair it by.
+                for twin in nodes[0].iter(_qn("p:cNvPr")):
+                    if twin is not props and twin.get("id") == props.get("id"):
+                        twin.set("name", name)
 
     def mark_removed(self, node: etree._Element) -> None:
         """Record that a registered shape was removed from the slide."""
