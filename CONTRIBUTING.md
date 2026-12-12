@@ -19,7 +19,7 @@ CI runs ruff, pytest, and ASH (security scan) on PRs. On a PR from a fork, CI do
 
 1. Pick an Issue labeled [`good first issue`](https://github.com/aws-samples/sample-spec-driven-presentation-maker/labels/good%20first%20issue) and comment that you are taking it.
 2. Check locally: `uv sync`, then `make all`.
-3. For a user-visible change, add an entry under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md): a bold one-line summary with the Issue number, a short plain description, and where it applies (for example `Local mode and the AWS stack (SdpmRuntime)`). Internal-only changes need no entry.
+3. For a user-visible change, add a changelog fragment, `changelog.d/+<slug>.<type>.md` ([changelog.d/README.md](changelog.d/README.md)), instead of editing CHANGELOG.md: a bold one-line summary with the Issue number, a short plain description, and where it applies (for example `Local mode and the AWS stack (SdpmRuntime)`). Internal-only changes need no entry; a maintainer labels the PR `skip-changelog`, which the changelog check accepts in place of a fragment.
 
 The `blog:*` label check is for maintainers. You can ignore it if it fails.
 

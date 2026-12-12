@@ -11,7 +11,13 @@ Entries before v0.5.0 were written retroactively as summaries.
 Under an Upgrading section, the bullets after **Local installs (`sdpm update`).** are what
 `sdpm update` prints when it brings that version in; each says what to do.
 
+A pull request adds its entry as a fragment file in [`changelog.d/`](changelog.d/README.md)
+rather than editing this file; each release collects the fragments into its section.
+
 ## [Unreleased]
+
+Changes merged since the latest release are the fragments in [`changelog.d/`](changelog.d/).
+The entries below were written before fragments; the next release moves them into its section.
 
 ### Added
 
@@ -165,6 +171,8 @@ Under an Upgrading section, the bullets after **Local installs (`sdpm update`).*
   rule for which fill applies. The gradient's `c:dPt` now replaces the solid colour's, so
   the point keeps the gradient. A point that has only one of the two keys builds as before.
   Local mode and the AWS stack (SdpmRuntime).
+
+<!-- towncrier release notes start -->
 
 ## [0.21.1] - 2026-12-09
 
