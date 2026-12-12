@@ -598,7 +598,8 @@ def _convert_pptx(file_path: Path, output_dir: Path) -> ConversionResult:
         theme_hints: dict | None = None
         suggested_name: str | None = None
         template_path: str | None = None
-        warnings: list[str] = []
+        # What the converter left out (motion on a shape it does not carry over).
+        warnings: list[str] = list(result.get("warnings") or ()) if isinstance(result, dict) else []
         if deck_structure:
             slide_count = len(list(slides_dir.glob("slide-*.json")))
             try:

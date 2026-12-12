@@ -73,6 +73,15 @@ comment-only and produces nothing (a section marker). On an element that has a `
 - When `background` is set, table auto-colors and icon theme (dark/light) also adapt automatically.
 - Per-element `fontColor` / `iconColor` still takes highest priority.
 
+## Animations and Transitions
+
+A slide may carry `transition` and `animations`; `deck.json` carries only the
+`animations.enabled` / `transitions.enabled` switches; elements carry `id` and `morphId` as
+targets. Write none of it from this section — the contracts are
+`read_guides(["animations"])` for object animations (sequences, presets, triggers, timing,
+builds) and `read_guides(["transitions"])` for slide transitions (effect option sets, Morph,
+`morphId`). A slide must still say everything with motion off.
+
 ## notes and elements
 
 A slide has two layers: `notes` is what the presenter says, `elements` is what is drawn. Both

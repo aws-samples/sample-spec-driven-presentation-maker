@@ -63,6 +63,19 @@ look, follow theirs.** That is what a guide of their own is for. It does not ove
 slide format — a field, a structure, a limit the build enforces — or `verify`'s checks:
 those are not preferences, and no guide makes an invalid slide valid.
 
+Motion is yours to decide, once, in `deck.json`. `animations.enabled` (object animations) and
+`transitions.enabled` (slide transitions) are independent booleans, **both default to off**,
+and an absent switch is off. Leave them off unless the user asks for motion or an imported
+PPTX brought it in. Set them with `run_python` **before you dispatch composers**: `deck.json`
+is frozen once they start, and a composer loads the motion guides only when a switch is on,
+so flipping one later leaves the deck half-animated. A deck must read correctly with both
+switches off, because previews, PDF and print never play motion — so never let a claim live
+only in an animated state. One thing is yours rather than a composer's: a Morph pairing spans
+two slides, so assign the matching identities in the spec before dispatch. The motion guides
+are in `list_guides("orchestrator")` when you need the contract; the generation-time
+`animation_mode` / `transition_mode` overrides (`inherit` / `on` / `off`) can mute either
+feature for one build without editing the deck.
+
 ## Delegation
 
 Spawn composers with your environment's sub-agent mechanism, one per dispatch. Any

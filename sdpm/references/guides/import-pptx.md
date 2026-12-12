@@ -80,10 +80,15 @@ The tool converts the PPTX and commits an immutable bundle into the deck:
 - `attachments/imports/{importKey}/deck/deck.json` — fonts / defaultTextColor
 - `attachments/imports/{importKey}/deck/slides/slide-NN.json` — per-slide JSON
 - `attachments/imports/{importKey}/extracted/images/*` — extracted images
+- `.../deck/animations/*`, `.../deck/media/*` — only when the source carried motion. If
+  either exists, **read `read_guides(["import-animations"])`**: it changes this step, Step 4
+  and the post-build check.
 
 The returned JSON includes `importKey`, `bundlePath`, `deckJson`, and
 `files[]`. Keep `importKey` — Step 3 and Step 4 need it to locate the
 imported per-slide files within the bundle.
+
+If it carries `warnings`, the import left that out: tell the user each line.
 
 ---
 
@@ -184,8 +189,6 @@ Keep Step 4 in one call so Cloud writeback, build, preview, and measurement shar
 same execution. The active slide JSON may reference bundle images, but code must never
 write below `attachments/imports/`. Call `generate_pptx(deck_id=deck_id)` only at final
 handoff.
-
----
 
 ## Step 5 — art-direction.html (deck-specific style)
 

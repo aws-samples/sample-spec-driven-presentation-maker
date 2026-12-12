@@ -99,8 +99,14 @@ class GroupMixin:
             node.set("cy", str(bottom - top))
         return group_el
 
-    def _add_group(self, slide, elem, reserved=frozenset()):
+    def _add_group(self, slide, elem, registry=None, source_path="", reserved=frozenset()):
         """Add group element to slide as a real ``p:grpSp``, or inject raw XML.
+
+        ``registry`` is the slide's :class:`ShapeIdentityRegistry`. With it, an ``id`` or
+        ``morphId`` on a child names the shape that child produced, exactly as one on a
+        top-level element does, so an effect can target a member of the group and not
+        only the group as a whole. ``source_path`` is this group's place in the slide
+        JSON (``elements[3]``), for the messages the registry writes.
 
         ``reserved`` is the slide's set of raw-XML shape ids; a child built here
         is moved off one of them the way a top-level element is (``free_shape_ids``
@@ -119,16 +125,18 @@ class GroupMixin:
             self._apply_text_pipeline_to_injected_xml(grp_el)
             spTree = slide._element.find(qn('p:cSld')).find(qn('p:spTree'))
             spTree.append(grp_el)
+            self._register_kept_group_members(grp_el, elem, registry, source_path)
             return
         sp_tree = slide.shapes._spTree
         group_start = len(sp_tree)
-        for sub_elem in elem.get("elements", []):
+        for sub_index, sub_elem in enumerate(elem.get("elements", [])):
             if is_comment_element(sub_elem):
                 continue
             n_before = len(sp_tree)
             sub_type = sub_elem.get("type")
+            sub_path = f"{source_path}.elements[{sub_index}]"
             if sub_type == "group":
-                self._add_group(slide, sub_elem, reserved)
+                self._add_group(slide, sub_elem, registry, sub_path, reserved)
             elif sub_type == "arch-group":
                 self._add_arch_group(slide, sub_elem)
             elif sub_type == "textbox":
@@ -163,7 +171,57 @@ class GroupMixin:
             if not is_raw_xml_element(sub_elem):
                 free_shape_ids(sp_tree, list(sp_tree)[n_before:], reserved)
 
+            # After the move above, never before: the registry records the shape id
+            # it reads here, and an effect is written against that record.
+            #
+            # The child's shapes are still at the end of the tree here; the wrap below
+            # moves the same nodes into the group, so what is registered stays what it
+            # names. A nested group has wrapped itself by now, and its id names its
+            # own p:grpSp. First node is the target, as for a top-level element.
+            if registry is not None and (
+                sub_elem.get("id") is not None or sub_elem.get("morphId") is not None
+            ):
+                registry.register(
+                    sub_elem.get("id"),
+                    list(sp_tree)[n_before:],
+                    kind=str(sub_type),
+                    source_path=sub_path,
+                    morph_id=sub_elem.get("morphId"),
+                )
+
         self._wrap_in_group_shape(slide, list(sp_tree)[group_start:])
+
+    @staticmethod
+    def _register_kept_group_members(group_el, elem, registry, source_path):
+        """Register the members of a group written back from its own XML.
+
+        The group's children were not built, so nothing registered them. The ids an
+        effect needs are on the group instead (``GROUP_MEMBER_IDS_KEY``), keyed by the
+        shape id each member has inside that XML. A key that names no shape in it is
+        registered as a target that produced no shape, so an effect aimed at it stops
+        the build with that reason and is not written against nothing.
+        """
+        from pptx.oxml.ns import qn
+
+        from sdpm.engine.timing.identity import GROUP_MEMBER_IDS_KEY
+
+        member_ids = elem.get(GROUP_MEMBER_IDS_KEY)
+        if registry is None or not isinstance(member_ids, dict):
+            return
+        shapes = {}
+        for props in group_el.iter(qn("p:cNvPr")):
+            holder = props.getparent()
+            shape = holder.getparent() if holder is not None else None
+            if shape is not None:
+                shapes.setdefault(props.get("id"), shape)
+        for shape_id, logical_id in member_ids.items():
+            shape = shapes.get(str(shape_id))
+            registry.register(
+                logical_id,
+                [shape] if shape is not None else [],
+                kind="group-member",
+                source_path=f"{source_path}.{GROUP_MEMBER_IDS_KEY}[{str(shape_id)!r}]",
+            )
 
     
     def _sanitize_injected_xml(self, xml_el):

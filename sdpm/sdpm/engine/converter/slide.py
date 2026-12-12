@@ -14,6 +14,10 @@ from .constants import _NS, get_emu_per_px, _extract_autofit_props, _position_di
 from .color import _resolve_scheme_color
 from .text import _extract_styled_text
 from .elements import (extract_textbox_element, extract_picture_element, _dispatch_shape)
+from .elements.dispatch import collecting_group_children
+
+#: ``a:graphicData/@uri`` of a SmartArt frame.
+_DIAGRAM_URI = "http://schemas.openxmlformats.org/drawingml/2006/diagram"
 
 def detect_layout(slide):
     """Detect slide layout type."""
@@ -120,9 +124,172 @@ def _resolve_inherited_styles(elements, slide, theme_colors, color_mapping):
                         elem["fontFamily"] = run_fonts.pop()
                 break
 
-def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=None, master_idx=0, output_dir=None, slide_idx=0, pptx_path=None, use_layout_names=False, builder_text_color=None):
-    """Extract slide content to dict."""
+def _kept_groups(elements):
+    """Split a slide's elements by how the build treats them.
+
+    Returns ``(unbuilt, kept)``. ``unbuilt`` holds the ``id()`` of every element dict
+    under a group kept as its own XML (``_groupXml``): the build writes that XML back
+    and reads none of them, so none is a node that recreates a shape. ``kept`` lists
+    those groups, outermost only, which is where the build looks for their members.
+    """
+    unbuilt, kept = set(), []
+
+    def mark(children):
+        for child in children:
+            if isinstance(child, dict):
+                unbuilt.add(id(child))
+                mark(child.get("elements") or ())
+
+    def walk(children):
+        for element in children:
+            if not isinstance(element, dict) or element.get("type") != "group":
+                continue
+            if element.get("_groupXml") is not None:
+                kept.append(element)
+                mark(element.get("elements") or ())
+            else:
+                walk(element.get("elements") or ())
+
+    walk(elements)
+    return unbuilt, kept
+
+
+def _kept_group_members(kept):
+    """Map the id of each shape in a kept group's XML to that group's element.
+
+    The group's own id is in the map too. It is never looked up here: the group is an
+    element of its own, and an element is asked before this map is.
+    """
+    from sdpm.utils import xml_safe
+
+    members = {}
+    for group in kept:
+        try:
+            root = xml_safe.fromstring(group["_groupXml"])
+        except Exception:  # an unreadable string names no member
+            continue
+        for props in root.iter(f'{{{_NS["p"]}}}cNvPr'):
+            shape_id = props.get("id")
+            if shape_id and shape_id.isdigit():
+                members.setdefault(int(shape_id), group)
+    return members
+
+
+#: Why a shape the file holds as ``mc:AlternateContent`` produced no node: the import
+#: carries such a shape over as the picture kept beside it, and this one has none.
+_NO_PICTURE_BESIDE_IT = (
+    "is an equation, ink or another shape kept without a picture of it, "
+    "which the import does not carry over"
+)
+
+
+def _why_left_out(shape):
+    """Finish the sentence "<name> ..." for a shape that produced no JSON node."""
+    data = shape._element.find(f'.//{{{_NS["a"]}}}graphicData')
+    if data is not None and data.get("uri") == _DIAGRAM_URI:
+        return "is a SmartArt, which the import does not carry over"
+    return "is a kind of shape the import does not carry over"
+
+
+def _extract_motion(slide, slide_dict, slide_slug, element_targets, placeholder_targets, sidecar_writer,
+                    group_xml_kept=True, absent=None, warnings=None):
+    """Recover this slide's animations and transition into the slide JSON.
+
+    Returns the per-slide detection flags the deck switches are derived from
+    (REQ-1.2). Failures are deliberately **not** swallowed the way the rest of
+    this extractor tolerates odd packages: an unmappable animation target or an
+    uncopyable relationship has to stop the import rather than silently produce
+    a deck whose motion is gone (REQ-5.7, REQ-6.4).
+
+    ``absent`` maps the source id of every shape this extractor produced no
+    node for to an :class:`~sdpm.engine.timing.reader.AbsentShape`. Motion
+    addressed to one of those is dropped and described in ``warnings`` instead
+    of stopping the import: the shape is not in the imported deck either way.
+    """
+    from sdpm.engine.timing.reader import (
+        MotionReadError,
+        apply_motion_to_slide_json,
+        drop_absent_targets,
+        read_slide_motion,
+    )
+
+    absent = absent or {}
+    motion = read_slide_motion(
+        slide._element, slide_slug=slide_slug, part=slide.part, absent=absent,
+    )
+    # The one exception to "stop rather than lose motion": a shape this
+    # extractor produced no node for. Its animation has nothing to animate in
+    # the imported deck, so it is taken out and reported, and the import goes
+    # on. A target missing for any other reason still stops it below.
+    motion, dropped = drop_absent_targets(motion, absent, slide_slug=slide_slug)
+    if warnings is not None:
+        warnings.extend(dropped)
+    references: dict[str, dict] = {}
+    for key, fragment in (("_rawTiming", motion.raw_timing), ("_rawTransition", motion.raw_transition)):
+        if fragment is None:
+            continue
+        if sidecar_writer is None:
+            raise MotionReadError(
+                f"slide {slide_slug!r} carries {fragment.kind} XML sdpm cannot decode "
+                f"({'; '.join(fragment.reasons) or 'unknown content'}) and no import bundle is "
+                "available to preserve it; converting it would lose the setting"
+            )
+        references[key] = sidecar_writer.add_fragment(slide_slug, fragment)
+    for asset in motion.assets:
+        if sidecar_writer is None:
+            raise MotionReadError(
+                f"slide {slide_slug!r} references the sound asset {asset.path!r} and no import "
+                "bundle is available to copy it into"
+            )
+        sidecar_writer.add_asset(asset)
+    # A child of a group is a node like any other, unless the group is kept as its
+    # own XML: then the XML is what is built, and a name has to go on the group.
+    # A caller that drops that XML afterwards (``group_xml_kept=False``) is left with
+    # the children as the only nodes, so there they take the names themselves.
+    kept_members = {}
+    if group_xml_kept and (motion.element_ids or motion.morph_ids):
+        unbuilt, kept = _kept_groups(slide_dict.get("elements") or ())
+        if kept:
+            element_targets = [pair for pair in element_targets if id(pair[1]) not in unbuilt]
+            kept_members = _kept_group_members(kept)
+    apply_motion_to_slide_json(
+        slide_dict,
+        motion,
+        element_targets=element_targets,
+        placeholder_targets=placeholder_targets,
+        kept_group_members=kept_members,
+        raw_references=references,
+    )
+    return {
+        "animations": motion.has_object_animation,
+        "transitions": motion.has_transition,
+    }
+
+
+def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=None, master_idx=0, output_dir=None, slide_idx=0, pptx_path=None, use_layout_names=False, builder_text_color=None, sidecar_writer=None, motion_out=None, group_xml_kept=True, warnings=None):
+    """Extract slide content to dict.
+
+    ``sidecar_writer`` is a :class:`sdpm.engine.timing.raw.RawSidecarWriter`
+    for the deck being converted; it receives any timing/transition XML that
+    cannot be decoded semantically plus the semantic sound assets. When
+    ``motion_out`` is a dict it collects this slide's animation/transition
+    detection flags, which :func:`pptx_to_json` turns into the deck switches.
+    ``group_xml_kept`` is False when the caller strips ``_groupXml`` from the result
+    (the minimal output): an animated member of such a group is then named on its
+    own child node, which is the node that build reads. ``warnings`` is a list
+    that receives one line for every piece of motion left out because its shape
+    was (see :func:`_extract_motion`).
+    """
+    from sdpm.engine.timing.reader import AbsentShape
+
     emu_per_px = get_emu_per_px()
+    #: source shape id -> why this slide has no JSON node for that shape.
+    absent = {}
+    #: (source spid, element dict) for every extracted element, so a recovered
+    #: logical animation ID lands on the JSON node that recreates that shape.
+    #: A group adds its children to it (collecting_group_children).
+    element_targets = []
+    placeholder_targets = {}
     if use_layout_names:
         layout_name = slide.slide_layout.name if slide.slide_layout.name else f"layout-{master_idx+1:02d}"
     else:
@@ -339,6 +506,7 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
         except Exception:
             pass
         placeholders[str_idx] = val
+        placeholder_targets[shape.shape_id] = str_idx
     if placeholders:
         slide_dict["placeholders"] = placeholders
     
@@ -419,6 +587,7 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
                         except Exception:
                             pass
                     elem.update(_extract_autofit_props(shape))
+                    element_targets.append((shape.shape_id, elem))
                     # Resolve bodyPr margins from master placeholder
                     if not elem.get("marginLeft") and not elem.get("marginRight"):
                         try:
@@ -450,6 +619,7 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
                 elem["width"] = round(shape.width / emu_per_px)
                 elem["height"] = round(shape.height / emu_per_px)
                 elements.append(elem)
+                element_targets.append((shape.shape_id, elem))
         except Exception:
             pass
 
@@ -474,6 +644,7 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
                     "height": round(shape.height / emu_per_px),
                 }
                 elements.append(elem)
+                element_targets.append((shape.shape_id, elem))
                 img_counter += 1
             except Exception:
                 pass
@@ -496,43 +667,82 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
             continue
         
         try:
-            elem, img_counter = _dispatch_shape(shape, theme_colors, color_mapping, theme_styles, output_dir, slide_idx, img_counter, builder_text_color=builder_text_color, pptx_path=pptx_path)
+            with collecting_group_children(element_targets):
+                elem, img_counter = _dispatch_shape(shape, theme_colors, color_mapping, theme_styles, output_dir, slide_idx, img_counter, builder_text_color=builder_text_color, pptx_path=pptx_path)
             if elem:
                 # Skip tiny invisible connector stubs (e.g. w=20, h=0 decorative connectors)
                 if elem.get("type") == "line":
                     dx = abs(elem.get("x2", 0) - elem.get("x1", 0))
                     dy = abs(elem.get("y2", 0) - elem.get("y1", 0))
                     if dx <= 30 and dy <= 30:
+                        absent[shape.shape_id] = AbsentShape(
+                            shape.name, "is a connector too short to draw, which the import leaves out")
                         continue
                 if _has_used_placeholder and not _seen_placeholder:
                     elem["sendToBack"] = True
                 elements.append(elem)
+                element_targets.append((shape.shape_id, elem))
+            else:
+                absent[shape.shape_id] = AbsentShape(shape.name, _why_left_out(shape))
         except Exception as e:
             print(f"Warning: Failed to extract shape {shape.name}: {e}", file=sys.stderr)
+            absent[shape.shape_id] = AbsentShape(shape.name, f"could not be imported ({e})")
     
     # Extract mc:AlternateContent fallback images (3D models, etc.)
     _mc_ns = 'http://schemas.openxmlformats.org/markup-compatibility/2006'
     for ac in slide.element.find(f'.//{{{_NS["p"]}}}spTree').findall(f'{{{_mc_ns}}}AlternateContent'):
         fb = ac.find(f'{{{_mc_ns}}}Fallback')
-        if fb is None:
-            continue
-        pic = fb.find(f'{{{_NS["p"]}}}pic')
-        if pic is None:
-            continue
-        try:
-            from pptx.shapes.picture import Picture
-            pic_shape = Picture(pic, slide.part)
-            elem = extract_picture_element(pic_shape, output_dir, slide_idx, img_counter, theme_colors, color_mapping)
-            if elem:
-                img_counter += 1
-                elements.append(elem)
-        except Exception:
-            pass
+        pic = fb.find(f'{{{_NS["p"]}}}pic') if fb is not None else None
+        why = _NO_PICTURE_BESIDE_IT
+        if pic is not None:
+            try:
+                from pptx.shapes.picture import Picture
+                pic_shape = Picture(pic, slide.part)
+                elem = extract_picture_element(pic_shape, output_dir, slide_idx, img_counter, theme_colors, color_mapping)
+                if elem:
+                    img_counter += 1
+                    elements.append(elem)
+                    # The picture stands in for what the file holds beside it (a 3D model,
+                    # anything this reader has no element for) and carries that shape's
+                    # id, so an animation on the shape is an animation on this picture.
+                    # Unrecorded, the id named no node and was not a shape left out
+                    # either, which stopped the import of the whole deck.
+                    element_targets.append((pic_shape.shape_id, elem))
+                    continue
+            except Exception as e:
+                why = f"could not be imported ({e})"
+        # Nothing came over for this shape: there is no picture beside it (an equation
+        # keeps a shape with a picture fill there, not a picture; ink keeps nothing this
+        # reader has an element for), or the picture could not be read. It is a shape
+        # left out, by every id it goes by in the file, so an animation on it is dropped
+        # with a warning like any other's instead of stopping the import as a target
+        # that names nothing does.
+        for named in ac.iter(f'{{{_NS["p"]}}}cNvPr'):
+            ident = named.get("id") or ""
+            if ident.isdigit():
+                absent.setdefault(int(ident), AbsentShape(named.get("name") or "", why))
 
     # Resolve inherited text color and fontSize from shape's lstStyle/defRPr
     _resolve_inherited_styles(elements, slide, theme_colors, color_mapping)
 
     if elements:
         slide_dict["elements"] = elements
-    
+
+    # Animations and transitions are read last: every element and placeholder
+    # the slide produced is now known, so a recovered animation target can be
+    # mapped onto the JSON node that will recreate its shape.
+    detected = _extract_motion(
+        slide,
+        slide_dict,
+        f"slide-{slide_idx + 1:03d}",
+        element_targets,
+        placeholder_targets,
+        sidecar_writer,
+        group_xml_kept=group_xml_kept,
+        absent=absent,
+        warnings=warnings,
+    )
+    if motion_out is not None:
+        motion_out.update(detected)
+
     return slide_dict
