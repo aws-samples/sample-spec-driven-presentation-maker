@@ -846,6 +846,23 @@ class TestChart1bTextFrameLint:
     def test_no_effect(self, chart_type, props):
         assert _chart_rules(chart_type, **props) == ["chart-field-no-effect"]
 
+    @pytest.mark.parametrize("props", [
+        {"dataLabels": {"lineWidth": 2},
+         "series": [{"name": "s", "values": [1, 2], "dataLabels": {"line": "#333333"}}]},
+        {"dataLabels": {"dashStyle": "dash"},
+         "series": [{"name": "s", "values": [1, 2], "pointOverrides": {"1": {"dataLabel": {"line": "#333333"}}}}]},
+        {"series": [{"name": "s", "values": [1, 2], "dataLabels": {"lineWidth": 2},
+                     "pointOverrides": {"0": {"dataLabel": {"line": "#333333"}}}}]},
+    ])
+    def test_condition_3_counts_a_line_set_lower_down(self, props):
+        """A border width or dash is drawn where a lower level sets the box ``line``."""
+        assert _chart_rules("bar", **props) == []
+
+    def test_condition_3_lower_line_none_still_reports(self):
+        assert _chart_rules("bar", dataLabels={"lineWidth": 2},
+                            series=[{"name": "s", "values": [1, 2], "dataLabels": {"line": "none"}}]) == [
+            "chart-field-no-effect"]
+
     def test_condition_3_reports_each_key(self):
         assert _chart_rules("bar", dataLabels={"lineWidth": 2, "dashStyle": "dash"}) == ["chart-field-no-effect"] * 2
 

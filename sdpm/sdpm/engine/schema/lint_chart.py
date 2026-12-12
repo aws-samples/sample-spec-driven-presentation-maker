@@ -362,7 +362,7 @@ class _ChartLint:
     def data_labels(self) -> None:
         labels = self.elem.get("dataLabels")
         if labels is not None and self.applies("dataLabels") is not False:
-            self.label("dataLabels", labels, cm.DATA_LABEL_KEYS, "`dataLabels`")
+            self.label("dataLabels", labels, cm.DATA_LABEL_KEYS, "`dataLabels`", lower_line=self.lower_box_line())
 
     @staticmethod
     def box_line(labels, inherited=None):
@@ -370,10 +370,33 @@ class _ChartLint:
         line = labels.get("line") if isinstance(labels, dict) else None
         return line if cm.is_fill(line) else inherited
 
-    def label(self, where: str, labels, keys, place: str, hint: str = "", inherited_line=None) -> None:
+    @staticmethod
+    def draws_box_line(labels) -> bool:
+        """Whether a ``dataLabels`` / ``dataLabel`` value sets a label box border colour of its own."""
+        return isinstance(labels, dict) and cm.is_hex_color(labels.get("line"))
+
+    def lower_box_line(self, series=None) -> bool:
+        """Whether a level below sets a label box ``line``: a series' ``dataLabels`` or a point's ``dataLabel``.
+
+        ``series`` limits the search to that series' points; without it every series and point counts.
+        """
+        for s in [series] if series is not None else (self.elem.get("series") or []):
+            if not isinstance(s, dict):
+                continue
+            if series is None and self.draws_box_line(s.get("dataLabels")):
+                return True
+            overrides = s.get("pointOverrides")
+            if isinstance(overrides, dict) and any(
+                    isinstance(p, dict) and self.draws_box_line(p.get("dataLabel")) for p in overrides.values()):
+                return True
+        return False
+
+    def label(self, where: str, labels, keys, place: str, hint: str = "", inherited_line=None,
+              lower_line: bool = False) -> None:
         """Check a ``dataLabels`` / ``dataLabel`` value at ``where`` (its path already applies).
 
-        ``inherited_line`` is the label box ``line`` the upper levels resolve to.
+        ``inherited_line`` is the label box ``line`` the upper levels resolve to; ``lower_line`` says a level
+        below sets its own ``line``, which draws this level's ``lineWidth`` / ``dashStyle`` there.
         """
         if isinstance(labels, bool):
             return
@@ -422,7 +445,7 @@ class _ChartLint:
                 self.area_value(where, key, value)
         # §8 condition 3: a box border without a colour is not drawn
         line = self.box_line(labels, inherited_line)
-        if line is None or line == "none":
+        if (line is None or line == "none") and not lower_line:
             for key in ("lineWidth", "dashStyle"):
                 if labels.get(key) is not None:
                     self.new("chart-field-no-effect",
@@ -505,7 +528,8 @@ class _ChartLint:
         if "dataLabels" in s and s["dataLabels"] is not None and not self.no_effect(
                 f"{where}.dataLabels", "series.dataLabels", s["dataLabels"]):
             self.label(f"{where}.dataLabels", s["dataLabels"], cm.DATA_LABEL_KEYS, "`dataLabels`",
-                       inherited_line=self.box_line(self.elem.get("dataLabels")))
+                       inherited_line=self.box_line(self.elem.get("dataLabels")),
+                       lower_line=self.lower_box_line(s))
         if "marker" in s and s["marker"] is not None and not self.no_effect(
                 f"{where}.marker", "series.marker", s["marker"]):
             self.marker_values(f"{where}.marker", s["marker"])
