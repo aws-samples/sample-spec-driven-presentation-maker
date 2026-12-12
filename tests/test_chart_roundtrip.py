@@ -1397,3 +1397,33 @@ class TestHoistSeriesDefaults:
         hoist_series_defaults(elem)
         assert "lineWidth" not in elem and "dashStyle" not in elem
         assert elem["series"] == [{"name": "a", "lineWidth": 2, "dashStyle": "dash"}]
+
+
+_CHECK_DECK = Path(__file__).parent / "fixtures" / "chart-check"
+
+
+def _check_slide(slug: str) -> dict:
+    return json.loads((_CHECK_DECK / "slides" / f"{slug}.json").read_text(encoding="utf-8"))
+
+
+def _chart_rules(slide: dict) -> list[str]:
+    from sdpm.engine.schema.lint import lint
+    return [d["rule"] for d in lint([slide]) if d["rule"].startswith("chart-") or d["rule"] == "invalid-color"]
+
+
+class TestCheckDeck:
+    """The PowerPoint check deck (tests/fixtures/chart-check) builds as its slides say."""
+
+    def test_the_a5_slide_is_an_unedited_imported_chart(self):
+        # Built and read back with the code before stage 1a, so it still carries pointColors;
+        # the 1a builder restores it from _chartXml and lint stays silent on it.
+        from sdpm.engine.schema.chart import restores_chart_xml
+        slide = _check_slide("1a-a5-area-point-colour")
+        elem = slide["elements"][0]
+        assert elem["series"][0]["pointColors"] == {"1": "#FF9900", "3": "#2E7D32"}
+        assert restores_chart_xml(elem)
+        assert not [r for r in _chart_rules(slide) if r.startswith("chart-")]
+
+    @pytest.mark.parametrize("slug", ["1a-style-gridline-dot", "1a-style-font-colour"])
+    def test_the_json_slides_lint_clean(self, slug):
+        assert _chart_rules(_check_slide(slug)) == []

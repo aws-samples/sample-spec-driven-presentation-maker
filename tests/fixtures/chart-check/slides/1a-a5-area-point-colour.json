@@ -1,0 +1,46 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1a A5: area の点 1・3 が別の色で描かれない（系列の色のまま）"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "area",
+      "categories": [
+        "1 月",
+        "2 月",
+        "3 月",
+        "4 月"
+      ],
+      "series": [
+        {
+          "name": "来場者",
+          "values": [
+            30.0,
+            45.0,
+            38.0,
+            52.0
+          ],
+          "color": "#0073BB",
+          "pointColors": {
+            "1": "#FF9900",
+            "3": "#2E7D32"
+          }
+        }
+      ],
+      "categoryAxis": {
+        "gridlines": false
+      },
+      "legend": true,
+      "_chartFontSize": 1000,
+      "numberFormat": "General",
+      "_chartXml": "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><c:date1904 val=\"0\"/><c:roundedCorners val=\"0\"/><c:chart><c:autoTitleDeleted val=\"1\"/><c:plotArea><c:layout/><c:areaChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/><c:ser><c:idx val=\"0\"/><c:order val=\"0\"/><c:tx><c:strRef><c:f>Sheet1!$B$1</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>来場者</c:v></c:pt></c:strCache></c:strRef></c:tx><c:spPr><a:solidFill><a:srgbClr val=\"0073BB\"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val=\"0073BB\"/></a:solidFill></a:ln></c:spPr><c:dPt><c:idx val=\"1\"/><c:spPr><a:solidFill><a:srgbClr val=\"FF9900\"/></a:solidFill></c:spPr></c:dPt><c:dPt><c:idx val=\"3\"/><c:spPr><a:solidFill><a:srgbClr val=\"2E7D32\"/></a:solidFill></c:spPr></c:dPt><c:cat><c:strRef><c:f>Sheet1!$A$2:$A$5</c:f><c:strCache><c:ptCount val=\"4\"/><c:pt idx=\"0\"><c:v>1 月</c:v></c:pt><c:pt idx=\"1\"><c:v>2 月</c:v></c:pt><c:pt idx=\"2\"><c:v>3 月</c:v></c:pt><c:pt idx=\"3\"><c:v>4 月</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>Sheet1!$B$2:$B$5</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"4\"/><c:pt idx=\"0\"><c:v>30</c:v></c:pt><c:pt idx=\"1\"><c:v>45</c:v></c:pt><c:pt idx=\"2\"><c:v>38</c:v></c:pt><c:pt idx=\"3\"><c:v>52</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser><c:dLbls><c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/></c:dLbls><c:axId val=\"-2101159928\"/><c:axId val=\"-2100718248\"/></c:areaChart><c:catAx><c:axId val=\"-2101159928\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"b\"/><c:numFmt formatCode=\"General\" sourceLinked=\"1\"/><c:majorTickMark val=\"out\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:spPr><a:ln w=\"6350\"><a:solidFill><a:srgbClr val=\"91979E\"/></a:solidFill></a:ln></c:spPr><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"1000\"><a:solidFill><a:srgbClr val=\"91979E\"/></a:solidFill><a:latin typeface=\"Arial\"/></a:defRPr></a:pPr></a:p></c:txPr><c:crossAx val=\"-2100718248\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"-2100718248\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"l\"/><c:majorGridlines><c:spPr><a:ln w=\"3175\"><a:solidFill><a:srgbClr val=\"91979E\"/></a:solidFill><a:prstDash val=\"dash\"/></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode=\"General\" sourceLinked=\"1\"/><c:majorTickMark val=\"out\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:spPr><a:ln w=\"6350\"><a:solidFill><a:srgbClr val=\"91979E\"/></a:solidFill></a:ln></c:spPr><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"1000\"><a:solidFill><a:srgbClr val=\"91979E\"/></a:solidFill><a:latin typeface=\"Arial\"/></a:defRPr></a:pPr></a:p></c:txPr><c:crossAx val=\"-2101159928\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"midCat\"/></c:valAx><c:spPr><a:noFill/></c:spPr></c:plotArea><c:legend><c:legendPos val=\"b\"/><c:layout/><c:overlay val=\"0\"/><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"1000\"><a:solidFill><a:srgbClr val=\"91979E\"/></a:solidFill><a:latin typeface=\"Arial\"/></a:defRPr></a:pPr></a:p></c:txPr></c:legend><c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"zero\"/><c:showDLblsOverMax val=\"0\"/></c:chart><c:spPr><a:noFill/></c:spPr><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"1800\"/></a:pPr><a:endParaRPr/></a:p></c:txPr><c:externalData r:id=\"rId1\"><c:autoUpdate val=\"0\"/></c:externalData></c:chartSpace>",
+      "_chartFingerprint": "ce48011c2e5e24e6"
+    }
+  ]
+}
