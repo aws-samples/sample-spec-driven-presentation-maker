@@ -129,7 +129,7 @@ S3 (pptx bucket):
   decks/{deckId}/deck.json          — deck metadata (template, fonts, defaultTextColor)
   decks/{deckId}/slides/{slug}.json — per-slide data
   decks/{deckId}/specs/             — brief.md, outline.md, art-direction.html
-  decks/{deckId}/includes/          — code block JSON
+  decks/{deckId}/includes/          — code block JSON, interactive block HTML
   decks/{deckId}/compose/           — per-slide SVG compose JSON (for Web UI animation)
   previews/{deckId}/{slideId}.png   — slide previews
   pptx/{deckId}/{build}.pptx        — built PPTX (DynamoDB pptxS3Key)
@@ -159,7 +159,7 @@ deck.css            — shared slide CSS (HTML decks)
 specs/brief.md          — briefing (audience, purpose, key messages)
 specs/outline.md        — one line per slide: - [slug] message
 specs/art-direction.html — visual design direction (HTML style guide)
-includes/           — code block JSON files
+includes/           — code block JSON files, interactive block HTML files
 ```
 
 ### Authentication

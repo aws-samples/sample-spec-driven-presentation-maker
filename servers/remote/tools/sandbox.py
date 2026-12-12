@@ -13,7 +13,7 @@ Deck workspace layout (when deck_id is provided):
     slides/             — per-slide JSON files (new format)
     presentation.json   — slide data (legacy format)
     specs/              — brief.md, art-direction.html, outline.md
-    includes/           — code block JSON files
+    includes/           — code block JSON files, interactive block HTML files
 """
 
 import json

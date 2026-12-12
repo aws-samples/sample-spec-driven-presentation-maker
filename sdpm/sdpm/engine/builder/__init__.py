@@ -50,6 +50,7 @@ from sdpm.engine.builder.elements.line import LineMixin
 from sdpm.engine.builder.elements.chart import ChartMixin
 from sdpm.engine.builder.elements.table import TableMixin
 from sdpm.engine.builder.elements.group import GroupMixin, takes_element_metadata
+from sdpm.engine.builder.elements.interactive import InteractiveMixin
 from sdpm.engine.schema.comments import is_comment_element
 
 # Re-export effect presets for backward compatibility
@@ -69,6 +70,7 @@ class PPTXBuilder(
     ChartMixin,
     TableMixin,
     GroupMixin,
+    InteractiveMixin,
 ):
     """Generate PowerPoint presentations from JSON definitions."""
 
@@ -122,6 +124,9 @@ class PPTXBuilder(
             # icon theme) must judge dark/light against it, not the template.
             self.theme_colors["background"] = default_background
             self.is_dark = self._is_dark_hex(default_background)
+        # What an element could not do as written, for the caller to pass on with the
+        # build's other warnings ("page03(slug) includes/x.html: …").
+        self.build_warnings: list[str] = []
         self.master_idx = 0
         from sdpm.engine import emu_per_px as _emu_per_px
         self.EMU_PER_PX = _emu_per_px(int(self.prs.slide_width))
@@ -201,6 +206,7 @@ class PPTXBuilder(
         if not layout_name:
             raise ValueError(f"'layout' is required. Available layouts: {list(self.layouts.keys())}")
         master_idx = slide_def.get("masterIndex", self.master_idx)
+        self._slide_slug = str(slide_def.get("id") or "")  # for warnings that name the slide
 
         # Search layout in specified master, fallback to default master
         layout = None
@@ -379,6 +385,8 @@ class PPTXBuilder(
                 self._add_chart(slide, elem)
             elif elem_type == "video":
                 self._add_video(slide, elem)
+            elif elem_type == "interactive":
+                self._add_interactive(slide, elem)
             elif elem_type == "rawShape":
                 self._add_raw_shape(slide, elem)
             else:

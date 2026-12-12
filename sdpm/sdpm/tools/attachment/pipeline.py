@@ -298,7 +298,8 @@ def import_attachment_core(
                     _complete_stage("extract_images")
                 _complete_stage("convert_deck")
             elif kind == "pptx":
-                _import_pptx(source_copy, staging, completed_stages, _complete_stage, _check_deadline)
+                _import_pptx(source_copy, staging, completed_stages, _complete_stage, _check_deadline,
+                             bundle_path=f"attachments/imports/{import_key}")
             else:
                 _import_document(
                     source_copy,
@@ -620,14 +621,67 @@ def _convert_webp_to_png(src: Path, dest: Path) -> None:
         raise ImportConversionFailed(f"WebP to PNG conversion failed: {error}")
 
 
+def _carry_blocks(converted: Path, deck_dir: Path, bundle_path: str) -> None:
+    """Move the interactive blocks' documents into the bundle with the deck.
+
+    A block's document is a file its slide names by path, and the conversion's own folder
+    is deleted once the bundle is made. The converted slides are pointed at the bundle
+    before they are copied into it. A deck without a block is left as converted.
+    """
+    from sdpm.engine.interactive import SOURCE_DIR
+
+    if not (converted / SOURCE_DIR).is_dir():
+        return
+    shutil.copytree(converted / SOURCE_DIR, deck_dir / SOURCE_DIR, dirs_exist_ok=True)
+    _point_blocks_at_bundle(converted / "slides", bundle_path)
+
+
+def _point_blocks_at_bundle(slides_dir: Path, bundle_path: str) -> None:
+    """Make every interactive element of the converted slides name the bundle's own files.
+
+    The converter names a block's document and picture relative to its output folder
+    (``includes/…``, ``images/…``). A slide copied out of the bundle is built from the active
+    deck, where those paths name nothing, and the block would be left out. The bundle's path
+    is the same in every deck that imports this file (the import key is of the source and the
+    pipeline), so the element can say where its files are once, here: no step of the import
+    guide has to rewrite it, and none can forget to.
+    """
+    from sdpm.engine.interactive import ELEMENT_TYPE
+    from sdpm.utils.io import read_json, write_json
+
+    def point(node: Any) -> bool:
+        changed = False
+        if isinstance(node, dict):
+            if node.get("type") == ELEMENT_TYPE and isinstance(node.get("src"), str):
+                node["src"] = f"{bundle_path}/deck/{node['src']}"
+                if isinstance(node.get("poster"), str):
+                    node["poster"] = f"{bundle_path}/extracted/{node['poster']}"
+                changed = True
+            for value in node.values():
+                changed = point(value) or changed
+        elif isinstance(node, list):
+            for value in node:
+                changed = point(value) or changed
+        return changed
+
+    for path in sorted(slides_dir.glob("*.json")):
+        slide = read_json(path)
+        if point(slide):
+            write_json(path, slide)
+
+
 def _import_pptx(
     source_path: Path,
     staging: Path,
     completed_stages: list[str],
     complete_stage: Any,
     check_deadline: Any,
+    bundle_path: str = "",
 ) -> None:
-    """Convert a PPTX, resuming from the latest verified cached stage."""
+    """Convert a PPTX, resuming from the latest verified cached stage.
+
+    ``bundle_path`` is where the bundle will be in the deck (``attachments/imports/<key>``).
+    """
     from sdpm.engine.converter import pptx_to_json as _convert
     from sdpm.engine.converter.template import extract_placeholder_template
 
@@ -643,6 +697,7 @@ def _import_pptx(
         source_slides = converted / "slides"
         if not source_deck_json.is_file() or not source_slides.is_dir():
             raise ImportConversionFailed("PPTX converter did not produce deck.json and slides/")
+        _carry_blocks(converted, deck_dir, bundle_path)
         deck_dir.mkdir(exist_ok=True)
         shutil.copy2(source_deck_json, deck_dir / "deck.json")
         shutil.copytree(source_slides, deck_dir / "slides", dirs_exist_ok=True)

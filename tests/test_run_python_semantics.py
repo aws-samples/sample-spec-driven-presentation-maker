@@ -71,6 +71,17 @@ class TestBuildSnapshot:
         (deck_dir / "specs" / "outline.md").write_text("- [title] Changed\n")
         assert sandbox_tools._build_snapshot(deck_dir) != before
 
+    def test_detects_an_interactive_blocks_file(self, deck_dir: Path):
+        """A block's HTML is a build input like a code block's JSON: an edit to it, or a
+        new one, has to rebuild the PPTX."""
+        block = deck_dir / "includes" / "latency.html"
+        before = sandbox_tools._build_snapshot(deck_dir)
+        block.write_text("<div>one</div>")
+        created = sandbox_tools._build_snapshot(deck_dir)
+        assert created != before
+        block.write_text("<div>another, longer</div>")
+        assert sandbox_tools._build_snapshot(deck_dir) != created
+
     def test_ignores_non_build_files(self, deck_dir: Path):
         before = sandbox_tools._build_snapshot(deck_dir)
         (deck_dir / "specs" / "brief.md").write_text("# Brief\n")
@@ -653,6 +664,84 @@ class TestRemoteNotSaved:
         (tmp_path / "preexisting.txt").write_text("x")
         out = self._run('print(read_text("specs/brief.md"))')
         assert "notSaved" not in out
+
+
+class TestLocalCodeToSlideRebuild:
+    """The local code_to_slide is the contract tool followed by run_python's post-processing:
+    includes/<name>.json is a PPTX build input (bug 065 on both servers)."""
+
+    @pytest.fixture()
+    def builds(self, monkeypatch):
+        calls: list[dict] = []
+
+        def fake_generate(json_path=None, output_path=None, **kw):
+            calls.append({"json_path": json_path, "output_path": output_path, **kw})
+            Path(output_path).write_bytes(b"pptx")
+            return {"output_path": str(output_path), "warnings": [], "errors": {}}
+
+        import sdpm.api
+
+        monkeypatch.setattr(sdpm.api, "generate", fake_generate)
+        return calls
+
+    def test_include_write_rebuilds_the_pptx(self, deck_dir: Path, builds):
+        out = sandbox_tools.code_to_slide(deck_id=str(deck_dir), code="print(1)", name="snippet")
+        assert (deck_dir / "includes" / "snippet.json").is_file()
+        assert len(builds) == 1
+        assert out["include_path"] == "includes/snippet.json"
+        assert out["pptx"] == str(deck_dir / "output.pptx")
+        assert (deck_dir / "output.pptx").read_bytes() == b"pptx"
+
+    def test_html_deck_is_refused_and_builds_nothing(self, html_deck: Path, builds):
+        out = sandbox_tools.code_to_slide(deck_id=str(html_deck), code="print(1)", name="snippet")
+        assert "error" in out
+        assert builds == []
+
+    def test_the_tool_keeps_the_contract_schema(self):
+        import inspect
+
+        from sdpm import tools
+
+        assert sandbox_tools.code_to_slide.__name__ == "code_to_slide"
+        assert sandbox_tools.code_to_slide.__doc__ == tools.code_to_slide.__doc__
+        assert inspect.signature(sandbox_tools.code_to_slide) == inspect.signature(tools.code_to_slide)
+
+
+class TestRemoteCodeToSlideRebuild:
+    """code_to_slide writes includes/<name>.json, a PPTX build input: the PPTX follows it
+    as it follows a run_python write (bug 065: it stayed on the old include)."""
+
+    @pytest.fixture()
+    def builds(self, monkeypatch):
+        calls: list[tuple] = []
+
+        def fake_refresh(deck_id, changed_paths, measure_slides, plan, result):
+            calls.append((deck_id, changed_paths, measure_slides, plan))
+            result["pptx"] = "rebuilt"
+
+        monkeypatch.setattr(remote_server, "_refresh_pptx_deck", fake_refresh)
+        monkeypatch.setattr(remote_server, "_check_deck_access", lambda *a, **k: None)
+        return calls
+
+    def _deck(self, monkeypatch, deck_json: dict) -> _DeckStorage:
+        storage = _DeckStorage({})
+        storage.get_deck_json = lambda _deck_id: deck_json
+        monkeypatch.setattr(remote_server, "_storage", storage)
+        return storage
+
+    def test_include_write_rebuilds_the_pptx(self, builds, monkeypatch):
+        storage = self._deck(monkeypatch, {})
+        out = json.loads(remote_server.code_to_slide(deck_id="d1", code="print(1)", name="snippet"))
+        assert "decks/d1/includes/snippet.json" in storage.uploads
+        assert builds == [("d1", ["includes/snippet.json"], None,
+                           {"build": True, "artifact": True, "verify": False})]
+        assert out["include_path"] == "includes/snippet.json"
+        assert out["pptx"] == "rebuilt"
+
+    def test_html_deck_builds_no_pptx(self, builds, monkeypatch):
+        self._deck(monkeypatch, {"outputFormat": "html"})
+        remote_server.code_to_slide(deck_id="d1", code="print(1)", name="snippet")
+        assert builds == []
 
 
 class TestPostProcessingPlan:
