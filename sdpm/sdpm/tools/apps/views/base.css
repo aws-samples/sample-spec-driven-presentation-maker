@@ -103,11 +103,15 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
   border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px)}
 [hidden]{display:none!important}
 /* The line a view answers a button on: "Opened …", "Sent …", what went wrong. It takes no
-   room while it has nothing to say. It used to keep a line's height for itself, always, and
-   a view ended in 39 px of nothing where its other three sides have 12. What went wrong is
-   said in the colour of an error, so it does not read as one more grey caption. */
+   room while it has nothing to say: no line and no margin, so nothing of it is drawn. It
+   used to keep a line's height for itself, always, and a view ended in 39 px of nothing
+   where its other three sides have 12. It is not taken out with display:none, which also
+   takes a live region out of the accessibility tree: a message would then arrive in the
+   same moment as the region it is announced by, and a screen reader that has not seen the
+   region may say nothing. What went wrong is said in the colour of an error, so it does
+   not read as one more grey caption. */
 #status{font-size:12px;color:var(--muted);margin-top:8px}
-#status:empty{display:none}
+#status:empty{margin-top:0}
 #status[data-kind="bad"]{color:var(--bad)}
 
 /* --- nothing to show yet, or nothing to show --------------------------------------------

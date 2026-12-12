@@ -92,6 +92,13 @@ _HOST_HTML = """<!DOCTYPE html>
   // once, what a view shows while something is on its way lasts no time at all.
   var delay = 0;
   window.hostDelay = function (ms) { delay = ms; };
+  // The tallest this host makes the frame, in px (0: as tall as the view says). A host panel
+  // has one: a view that asks for more is cut off at it, and has to scroll what is under it.
+  var ceiling = 0;
+  window.hostCeiling = function (px) {
+    ceiling = px;
+    if (ceiling && Number(frame.height) > ceiling) frame.height = ceiling;
+  };
 
   window.hostContext = function (patch) {
     Object.keys(patch).forEach(function (k) { context[k] = patch[k]; });
@@ -249,7 +256,9 @@ _HOST_HTML = """<!DOCTYPE html>
     if (m.method === "ui/notifications/size-changed") {
       window.hostSizes.push(m.params.height);
       log("size " + m.params.height + " in " + (context.displayMode || "inline"));
-      if (context.displayMode !== "fullscreen") frame.height = m.params.height;
+      if (context.displayMode !== "fullscreen") {
+        frame.height = ceiling ? Math.min(m.params.height, ceiling) : m.params.height;
+      }
       return;
     }
     if (m.method === "ui/message") { log("message"); reply(m.id, {}); return; }
@@ -390,6 +399,11 @@ class Host:
         """Change what this host answers a ``tools/call`` with from here on, keyed as
         ``mounted(answers=...)`` is. ``None`` takes an answer away, so the call errors."""
         self.eval(f"window.hostAnswers({json.dumps(patch)});0")
+
+    def ceiling(self, px: int) -> None:
+        """Make the frame at most ``px`` tall from here on, whatever size the view reports
+        (0: no ceiling, as at first). A frame already taller is cut down to it."""
+        self.eval(f"window.hostCeiling({int(px)});0")
 
     def slow(self, ms: int) -> None:
         """Answer every ``tools/call`` ``ms`` later from here on (0: at once, as at first)."""
