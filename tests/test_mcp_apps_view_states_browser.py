@@ -1,0 +1,853 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: MIT-0
+"""A view is one height whatever it holds, and says what it is waiting for, in a real browser.
+
+Run by the browser job (``SDPM_TEST_BROWSER=1``). What is checked here is what a reader of a
+conversation sees of a view that is not simply showing its content: how tall it is on each
+tab and before there is anything in it, what stands where the content will be while it is on
+its way, when it could not be had and when there is none, and the scrollbar a view has no
+use for.
+
+The numbers these replace, for one deck in a 770 px panel: the deck viewer was 561 px on
+Brief, 556 on Outline and 669 on Slides, 141 px before the deck arrived, and 8 px shorter on
+a tab reached after another one wherever a scrollbar takes room. The gallery opened at 94 px
+and grew twice.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import copy
+import json
+import os
+from pathlib import Path
+
+import pytest
+from mcp_app_host import FULLSCREEN_HEIGHT, mounted
+from test_mcp_apps_view_deck_browser import SIXTEEN_NINE_BOX, _answers, _payloads
+from test_mcp_apps_view_specs_browser import SLUGS, _specs
+
+from sdpm.engine.html.browser import find_browser
+from sdpm.tools import apps
+
+#: Every check here lays a view out, so the whole module belongs to the browser job.
+pytestmark = pytest.mark.skipif(
+    os.environ.get("SDPM_TEST_BROWSER") != "1",
+    reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed")
+
+_ENV_BROWSER = os.environ.get("SDPM_BROWSER")
+VIEWS = [apps.DECK_VIEWER, apps.GALLERY]
+TABS = ["brief", "outline", "slides"]
+#: The padding #app puts round its content.
+PADDING = 12
+#: How long the slow host of these tests takes to answer, in ms, and how long to wait for it.
+SLOW = 1200
+LANDED = SLOW / 1000 + 0.8
+
+FRAME = "document.getElementById('frame')"
+DOC = FRAME + ".contentDocument"
+
+
+@pytest.fixture(autouse=True)
+def use_browser(monkeypatch):
+    """Undo conftest's SDPM_BROWSER=none. Fails (not skips) without a browser, so a CI run
+    that lost its browser is red."""
+    if _ENV_BROWSER:
+        monkeypatch.setenv("SDPM_BROWSER", _ENV_BROWSER)
+    else:
+        monkeypatch.delenv("SDPM_BROWSER", raising=False)
+    if os.environ.get("SDPM_TEST_BROWSER") == "1" and find_browser() is None:
+        pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
+
+
+@contextlib.contextmanager
+def _deck(tmp_path: Path, view: dict, previews: dict, *, width: int = 770, theme: str = "dark",
+          tab: str | None = "slides", answers: dict | None = None):
+    """The deck viewer in a panel ``width`` wide, handed ``view`` on ``tab`` (None: not yet)."""
+    served = _answers(view, previews) if answers is None else answers
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, theme=theme, answers=served) as host:
+        host.set_width(width)
+        host.settle(0.4)
+        if tab:
+            _open(host, view, tab)
+        yield host
+
+
+def _open(host, view: dict, tab: str) -> None:
+    host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": tab}})
+    assert host.wait('window.viewAttr("#app","data-state") === "ready"'), host.log()
+    if tab == "slides" and view["slides"]:
+        assert host.wait("window.viewCount('#stage > iframe, #stage > img') > 0"), "no slide was drawn"
+    host.settle(0.4)
+
+
+def _press(host, tab: str) -> None:
+    assert host.click(f'[role="tab"][data-tab="{tab}"]'), f"there is no {tab} tab"
+    host.settle(0.35)
+
+
+def _fits(host) -> None:
+    """The frame is as tall as what the view holds, to the px above it: a slide's height is a
+    fraction of a px at most widths, and the view reports the whole px that holds it."""
+    assert 0 <= host.frame_height() - host.content_height() <= 1, \
+        f"a frame of {host.frame_height()} px for {host.content_height()} px: {host.log()}"
+
+
+def _state(host) -> str:
+    return host.attr("#app", "data-state")
+
+
+def _styles(count: int, *, slides: int = 2) -> tuple[dict, dict]:
+    names = [f"style-{n:02d}" for n in range(count)]
+    page = "<!DOCTYPE html><html><body>{}</body></html>"
+    listing = {"styles": [{"name": name, "description": "What this style is for."} for name in names]}
+    previews = {"previews": {name: {"whole": True, "slides": [page.format(f"{name} {i}") for i in range(slides)]}
+                             for name in names}, "missing": []}
+    return listing, previews
+
+
+@contextlib.contextmanager
+def _gallery(tmp_path: Path, count: int | None, *, width: int = 770, answers: dict | None = None):
+    """The gallery in a panel ``width`` wide, handed ``count`` styles (None: not yet)."""
+    listing, previews = _styles(count or 0)
+    served = {"style_previews": previews} if answers is None else answers
+    with mounted(apps.view_html(apps.GALLERY), tmp_path, answers=served) as host:
+        host.set_width(width)
+        host.settle(0.4)
+        if count is not None:
+            host.tool_result({"structuredContent": listing})
+            host.settle(0.6)
+        yield host
+
+
+class TestOneHeightForTheTabs:
+    @pytest.mark.parametrize("width", [300, 480, 770])
+    def test_pressing_a_tab_does_not_change_how_tall_the_view_is(self, tmp_path: Path, width) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, width=width) as host:
+            tall = host.frame_height()
+            _fits(host)
+            reported = len(host.sizes())
+            for tab in ("brief", "outline", "slides", "outline", "brief"):
+                _press(host, tab)
+                assert host.frame_height() == tall, f"{tab} is {host.frame_height()} px, Slides was {tall}"
+                _fits(host)
+            assert host.sizes()[reported:] == [], "pressing a tab reported another size to the host"
+            assert host.overflow("html") == 0, "the view scrolls sideways"
+
+    def test_a_document_longer_than_the_tab_scrolls_inside_it(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews) as host:
+            for tab, document in (("brief", "#brief-scroll"), ("outline", "#outline")):
+                _press(host, tab)
+                assert host.scrolls(document), f"the {tab} is not scrolling what it cannot show"
+                bottom = host.box(document)[3]
+                assert bottom <= host.frame_height() - PADDING + 1, f"the {tab} runs under the bottom of the view"
+                # It has the whole of the tab under its bar, not a slide's height of it with
+                # the rest of the tab left empty below.
+                assert bottom >= host.frame_height() - PADDING - 1, \
+                    f"the {tab} ends at {bottom} in a view of {host.frame_height()}"
+
+    def test_a_document_of_one_line_leaves_its_tab_as_tall(self, tmp_path: Path) -> None:
+        """The cap alone made a tab as tall as what it held up to a slide's height: a brief of
+        three lines was a view of 229 px, between two of 556 and 669."""
+        view, previews = _payloads(SIXTEEN_NINE_BOX, ["cover"], declare_size=True)
+        with _deck(tmp_path, view, previews) as host:
+            tall = host.frame_height()
+            for tab in ("brief", "outline"):
+                _press(host, tab)
+                assert host.frame_height() == tall, f"{tab} is {host.frame_height()} px, Slides was {tall}"
+            assert not host.scrolls("#brief-scroll")
+
+    @pytest.mark.parametrize("first", ["outline", "brief"])
+    def test_a_tab_is_the_same_height_however_it_was_reached(self, tmp_path: Path, first) -> None:
+        """Where a scrollbar takes room the Brief tab was 553 px opened first and 561 px after
+        the Slides tab: the view kept a scrollbar it had no use for, 15 px narrower for it."""
+        view, previews = _specs()
+        seen = {}
+        for opened in (first, "slides"):
+            with _deck(tmp_path, view, previews, tab=opened) as host:
+                heights = []
+                for tab in (opened, "slides", "brief", "outline", "slides"):
+                    _press(host, tab)
+                    heights.append(host.frame_height())
+                    assert host.view_width() == 770, \
+                        f"on {tab} the view is laid out {host.view_width()} px wide in a 770 px frame"
+                seen[opened] = heights
+        assert len({h for heights in seen.values() for h in heights}) == 1, seen
+
+    def test_the_view_is_that_tall_before_a_deck_is_in_it(self, tmp_path: Path) -> None:
+        """It was 141 px of an empty Outline tab, and everything under it in the conversation
+        moved down by the rest when the deck landed."""
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, tab=None) as host:
+            empty = host.frame_height()
+            _fits(host)
+            reported = len(host.sizes())
+            _open(host, view, "slides")
+            assert host.frame_height() == empty, f"{empty} px before the deck, {host.frame_height()} px with it"
+            assert host.sizes()[reported:] == [], host.log()
+
+    def test_a_reader_who_lifts_the_cap_gets_the_room_on_that_tab_only(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews) as host:
+            tall = host.frame_height()
+            _press(host, "brief")
+            assert host.click("#brief-open")
+            host.settle(0.5)
+            whole = host.frame_height()
+            assert whole > tall + 100, f"the whole brief is {whole} px and the capped one {tall}"
+            assert not host.scrolls("#brief-scroll")
+            _fits(host)
+            _press(host, "slides")
+            assert host.frame_height() == tall, "the room the brief asked for stayed on the Slides tab"
+            _press(host, "brief")
+            assert host.frame_height() == whole, "the cap came back by itself"
+            assert host.click("#brief-open")
+            host.settle(0.5)
+            assert host.frame_height() == tall
+
+    def test_the_editor_is_in_the_same_room_and_gives_back_what_it_took(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, tab="outline") as host:
+            tall = host.frame_height()
+            assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
+            assert host.click("#outline-edit")
+            assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}')
+            host.settle(0.4)
+            assert host.frame_height() >= tall
+            assert host.scrolls("#ed-list"), "eight slides in the editor and nothing to scroll"
+            assert host.box("#outline-send")[3] <= host.frame_height() - PADDING + 1
+            _fits(host)
+            assert host.click("#outline-cancel")
+            host.settle(0.4)
+            assert host.frame_height() == tall
+
+    def test_what_is_added_under_the_slide_is_added_to_every_tab(self, tmp_path: Path) -> None:
+        """The thumbnails are the reader's to show, and the view grows for them. A tab pressed
+        after that is the height the view has now, not the one it had."""
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews) as host:
+            tall = host.frame_height()
+            assert host.click("#strip-toggle")
+            host.settle(0.6)
+            grown = host.frame_height()
+            assert grown > tall + 40
+            for tab in ("outline", "brief", "slides"):
+                _press(host, tab)
+                assert host.frame_height() == grown
+
+    def test_thumbnails_are_not_fetched_for_a_strip_nobody_is_looking_at(self, tmp_path: Path) -> None:
+        """The Slides tab keeps its place under the others, so its thumbnails still meet the
+        strip's box there. A preview is a tool call, and one for a hidden strip is for nothing."""
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews) as host:
+            assert host.click("#strip-toggle")
+            host.settle(1.2)
+            asked = len(host.calls("slide_preview"))
+            assert asked >= 2, "the strip on screen asked for no thumbnails"
+            _press(host, "outline")
+            # The deck is built again while the reader is on Outline: every preview is new.
+            rebuilt, redrawn = copy.deepcopy(view), copy.deepcopy(previews)
+            for slide in rebuilt["slides"]:
+                slide["preview"] = redrawn[slide["slug"]]["stamp"] = slide["preview"] + "-again"
+            host.answers(_answers(rebuilt, redrawn))
+            assert host.click("#refresh")
+            host.settle(1.2)
+            # The slide on the stage is asked for again, so it is there when the reader comes
+            # back; the thumbnails beside it are not.
+            assert set(host.calls("slide_preview")[asked:]) <= {SLUGS[0]}, \
+                f"fetched for a strip that is not on screen: {host.calls('slide_preview')[asked:]}"
+            # Back on the tab, the strip in view is filled.
+            _press(host, "slides")
+            host.settle(1.2)
+            assert len(host.calls("slide_preview")) >= asked + 2, host.calls("slide_preview")[asked:]
+
+
+class TestBeforeThereIsADeck:
+    def test_the_view_says_the_deck_is_on_its_way_and_draws_no_tab(self, tmp_path: Path) -> None:
+        """It drew the Outline tab over nothing: the bar's "specs/outline.md", a dimmed Edit
+        and a dimmed "Outline looks good", for a deck that was not there."""
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, tab=None) as host:
+            assert _state(host) == "waiting"
+            assert host.count("#blank .spin") == 1
+            assert host.text("#blank") == "Loading the deck…"
+            assert host.count('[role="tab"][aria-selected="true"]') == 0, "a tab is chosen before the host said which"
+            for part in ("#outline-ok", "#outline-edit", "#stage", "#brief-scroll"):
+                shown = host.rect(part)
+                assert not shown or shown == (0, 0) or host.style(part, "visibility") == "hidden", \
+                    f"{part} is drawn before there is a deck"
+
+    def test_it_goes_on_saying_so_until_the_deck_is_here(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, tab=None) as host:
+            host.slow(SLOW)
+            host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "slides"}})
+            host.settle(0.4)
+            assert _state(host) == "waiting"
+            assert host.attr('[role="tab"][data-tab="slides"]', "aria-selected") == "true"
+            assert host.text("#blank") == "Loading the deck…"
+            assert host.style("#status", "display") == "none", "the same thing is said twice"
+            assert host.wait('window.viewAttr("#app","data-state") === "ready"', LANDED + 2)
+            assert host.style("#blank", "display") == "none"
+
+    def test_it_says_so_in_the_readers_language(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, tab=None) as host:
+            assert host.choose("#lang", "ja") == "ja"
+            host.settle(0.3)
+            assert host.text("#blank") == "デッキを読み込んでいます…"
+
+    def test_a_deck_that_cannot_be_loaded_says_why_and_offers_to_ask_again(self, tmp_path: Path) -> None:
+        """It was one grey line under an empty slide that said "Select a slide": the line and
+        the grey a view uses for "Loading the deck…"."""
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, tab=None, answers={}) as host:
+            waiting = host.frame_height()
+            host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "slides"}})
+            assert host.wait('window.viewAttr("#app","data-state") === "failed"'), host.log()
+            host.settle(0.3)
+            assert host.text("#blank .why") == "Could not load the deck: no data in this host"
+            assert host.style("#blank .why", "color") == host.token("--bad")
+            assert host.count("#blank .spin") == 0
+            assert host.style("#stage", "visibility") == "hidden", "an empty slide is drawn under the reason"
+            assert host.frame_height() == waiting
+            # The host answers now, and asking again is one press where the reason is.
+            host.answers(_answers(view, previews))
+            assert host.click("#again"), "there is nothing to press to ask again"
+            assert host.wait('window.viewAttr("#app","data-state") === "ready"'), host.log()
+            assert host.wait("window.viewCount('#stage > iframe') > 0")
+            assert host.style("#blank", "display") == "none"
+
+    def test_the_reason_is_said_again_in_another_language(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, tab=None, answers={}) as host:
+            host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "slides"}})
+            assert host.wait('window.viewAttr("#app","data-state") === "failed"')
+            assert host.choose("#lang", "ja") == "ja"
+            host.settle(0.3)
+            assert host.text("#blank .why") == "デッキを読み込めませんでした: no data in this host"
+            assert host.text("#again") == "もう一度読み込む"
+
+    def test_a_view_handed_no_deck_says_so_and_has_nothing_to_ask_again(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, tab=None) as host:
+            host.tool_result({"structuredContent": {}})
+            assert host.wait('window.viewAttr("#app","data-state") === "failed"'), host.log()
+            assert host.text("#blank .why") == "This host did not pass the deck to the view."
+            assert host.count("#again") == 0
+
+    def test_a_reload_that_fails_keeps_the_deck_and_says_so_under_it(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews) as host:
+            host.answers({"deck": None})
+            assert host.click("#refresh")
+            assert host.wait('window.viewText("#status") !== ""'), host.log()
+            host.settle(0.3)
+            assert host.text("#status") == "Could not load the deck: no data in this host"
+            assert host.attr("#status", "data-kind") == "bad"
+            assert host.style("#status", "color") == host.token("--bad")
+            assert _state(host) == "ready", "the deck on screen went away"
+            assert host.count("#stage > iframe") == 1
+
+    def test_a_deck_with_no_slides_says_so_where_the_slide_would_be(self, tmp_path: Path) -> None:
+        """It offered to "Select a slide" of a deck with none, over "0 slides" and how to mark
+        a part of one."""
+        view, previews = _specs()
+        bare = copy.deepcopy(view)
+        bare.update(slides=[], outline=[], outline_text="")
+        with _deck(tmp_path, bare, {}) as host:
+            assert host.text("#stage") == "The outline has no slides yet."
+            for part in ("#mark", "#strip"):
+                assert host.style(part, "display") == "none", f"{part} is drawn for a deck with no slides"
+            assert host.style("#next", "visibility") == "hidden"
+            tall = host.frame_height()
+            for tab in ("outline", "brief"):
+                _press(host, tab)
+                assert host.frame_height() == tall
+
+
+class TestASlideOnItsWay:
+    def test_the_first_slide_has_a_ring_where_it_will_be(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, tab=None) as host:
+            host.slow(SLOW)
+            host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "slides"}})
+            assert host.wait('window.viewAttr("#app","data-state") === "ready"', LANDED + 2)
+            host.settle(0.2)
+            assert host.count("#stage > iframe") == 0, "this host answered before it was asked"
+            assert host.count("#stage .none .spin") == 1
+            assert host.text("#stage") == "Loading the preview…"
+            assert host.attr("#stage", "aria-busy") == "true"
+            assert host.wait("window.viewCount('#stage > iframe') > 0", LANDED + 2)
+            assert host.attr("#stage", "aria-busy") is None
+            assert host.count("#stage .spin") == 0
+
+    def test_the_slide_on_the_stage_stays_until_the_next_one_lands(self, tmp_path: Path) -> None:
+        """The stage was emptied first, so stepping to a slide not seen yet was a slide, a grey
+        box with a line of small print, and a slide."""
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews) as host:
+            first = host.attr("#stage > iframe", "title")
+            host.slow(SLOW)
+            assert host.click("#next")
+            host.settle(0.3)
+            assert host.text("#stage-n") == f"2 / {len(SLUGS)}"
+            assert host.attr("#stage", "data-busy") == "true"
+            assert host.attr("#stage > iframe", "title") == first, "the slide that was there is gone"
+            assert float(host.style("#stage > iframe", "opacity")) < 0.6, "it is drawn as if it were the new one"
+            assert host.count("#stage .busy .spin") == 1
+            assert host.wait(f'window.viewAttr("#stage > iframe","title") === {json.dumps(SLUGS[1])}', LANDED + 2)
+            assert host.attr("#stage", "data-busy") is None
+            assert host.count("#stage .busy") == 0
+            assert host.style("#stage > iframe", "opacity") == "1"
+
+    def test_a_slide_seen_before_is_drawn_at_once(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews) as host:
+            assert host.click("#next")
+            assert host.wait(f'window.viewAttr("#stage > iframe","title") === {json.dumps(SLUGS[1])}')
+            host.slow(SLOW)
+            assert host.click("#prev")
+            host.settle(0.2)
+            assert host.attr("#stage > iframe", "title") == SLUGS[0]
+            assert host.attr("#stage", "data-busy") is None
+
+
+class TestTheRowsOfTheSlidesTab:
+    @pytest.mark.parametrize("language", ["en", "ja"])
+    def test_what_dragging_does_and_the_keys_are_one_row(self, tmp_path: Path, language) -> None:
+        """They were three: the icon on a line of its own, the sentence, then the keys."""
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews) as host:
+            assert host.choose("#lang", language) == language
+            host.settle(0.4)
+            tops = [host.box(part)[1] for part in ("#mark .icon", "#mark-hint", "#keys")]
+            assert max(tops) - min(tops) <= 4, f"the icon, the sentence and the keys start at {tops}"
+            assert host.rect("#mark")[1] <= 24, f'the row is {host.rect("#mark")[1]} px tall'
+            assert host.box("#keys")[2] >= host.box("#mark")[2] - 1, "the keys are not at the end of the row"
+
+    def test_a_long_slug_does_not_push_a_narrow_view_sideways(self, tmp_path: Path) -> None:
+        slugs = ["a-rather-long-slug-for-the-first-slide-of-the-deck", "second"]
+        view, previews = _payloads(SIXTEEN_NINE_BOX, slugs, declare_size=True)
+        with _deck(tmp_path, view, previews, width=320) as host:
+            assert host.text("#stage-slug") == slugs[0]
+            assert host.overflow("html") == 0, f'the view is {host.overflow("html")} px wider than its panel'
+            assert host.box("#next")[2] <= 320
+
+    def test_the_decks_own_name_is_whole_while_any_of_its_folders_show(self, tmp_path: Path) -> None:
+        """Both parts shrank, in proportion, and half a px off the name ended it in an
+        ellipsis: "…interacti…" with 91 px of folders beside it."""
+        view, previews = _specs()
+        named = copy.deepcopy(view)
+        named["deck_id"] = "/home/someone/Documents/SDPM-Presentations/20261211-0126-far-1-interactive"
+        with _deck(tmp_path, named, previews, width=770) as host:
+            got = json.loads(host.eval(
+                "(function(){var d=" + DOC + ",b=d.querySelector('#deck-name .base'),a=d.querySelector('#deck-name .dir');"
+                "var c=b.cloneNode(true);c.style.cssText='position:absolute;visibility:hidden;flex:none;overflow:visible';"
+                "b.parentNode.appendChild(c);var natural=c.getBoundingClientRect().width;c.remove();"
+                "return JSON.stringify({name:b.getBoundingClientRect().width,natural:natural,"
+                "folders:a.getBoundingClientRect().width,foldersNatural:a.scrollWidth})})()"))
+            assert got["folders"] < got["foldersNatural"], "this panel has room for the whole path"
+            assert got["folders"] > 0, "this panel has no room for any folder"
+            assert got["name"] >= got["natural"] - 0.05, \
+                f'the name is {got["name"]} px of its {got["natural"]} with {got["folders"]} px of folders showing'
+
+    def test_a_dark_slide_has_no_light_line_down_its_edge(self, tmp_path: Path) -> None:
+        """A frame that names no colour scheme is a light one, and in a dark view the browser
+        gives it a white backdrop. A slide is a fraction of a px short of its box, so its last
+        column was part white: a hairline down the right of every dark slide."""
+        view, previews = _specs()
+        dark = copy.deepcopy(previews)
+        # A background that stops half a px short of the slide's edge at this width, as the
+        # one LibreOffice writes does.
+        for preview in dark.values():
+            preview.update(bgFill="rgb(0,0,0)", components=[],
+                           bgSvg='<rect x="0" y="0" width="33844" height="19050" fill="#000"/>')
+        with _deck(tmp_path, view, dark, theme="dark") as host:
+            # Either would do in the dark: the frame takes the view's scheme, and is painted
+            # with the slide's own fill. The fill is what holds in any theme.
+            drawn = host.attr("#stage > iframe", "srcdoc")
+            assert ":root{color-scheme:light dark}" in drawn
+            assert "html{background:rgb(0,0,0)}" in drawn
+            left, top, right, bottom = (round(v) for v in host.box("#stage"))
+            image = host.screenshot()
+            scale = image.width / host.eval("window.innerWidth")
+            middle = round((top + bottom) / 2 * scale)
+            edge = [sum(image.getpixel((round((right - back) * scale), middle))) / 3 for back in (1, 2, 3)]
+            assert max(edge) < 40, f"the slide's last columns are {edge} bright on a black slide"
+
+
+class TestInFullScreen:
+    def test_the_slides_tab_ends_inside_the_screen(self, tmp_path: Path) -> None:
+        """The slide was the screen's height less 150 px, which stood for the rows around it
+        and was 99 px short of them: on a screen wider than a slide the strip and the end of
+        the hint were under the bottom of it."""
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, width=1500) as host:
+            host.context(displayMode="fullscreen")
+            host.settle(0.6)
+            assert host.frame_height() == FULLSCREEN_HEIGHT
+            assert host.box("#strip")[3] <= FULLSCREEN_HEIGHT - PADDING + 1, \
+                f'the strip ends at {host.box("#strip")[3]} on a screen of {FULLSCREEN_HEIGHT}'
+            assert host.content_height() <= FULLSCREEN_HEIGHT, "the page scrolls under the slide"
+            width, height = host.rect("#stage")
+            assert height > FULLSCREEN_HEIGHT * 0.6, f"the slide is {height} px of a {FULLSCREEN_HEIGHT} px screen"
+            assert abs(width / height - 16 / 9) < 0.01, "the slide lost its shape"
+            # With the thumbnails shown the slide gives up the room for them.
+            assert host.click("#strip-toggle")
+            host.settle(0.6)
+            assert host.box("#thumbs")[3] <= FULLSCREEN_HEIGHT - PADDING + 1
+            assert host.rect("#stage")[1] < height
+            assert host.content_height() <= FULLSCREEN_HEIGHT
+
+    @pytest.mark.parametrize("tab,document", [("brief", "#brief-scroll"), ("outline", "#outline")])
+    def test_a_document_takes_what_is_left_of_the_screen(self, tmp_path: Path, tab, document) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, width=1500, tab=tab) as host:
+            host.context(displayMode="fullscreen")
+            host.settle(0.6)
+            top, bottom = host.box(document)[1], host.box(document)[3]
+            assert bottom <= FULLSCREEN_HEIGHT - PADDING + 1
+            assert bottom - top > FULLSCREEN_HEIGHT * 0.7, "the document does not take the room it has"
+            assert host.content_height() <= FULLSCREEN_HEIGHT
+
+    def test_the_view_is_its_inline_height_again_afterwards(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews) as host:
+            tall = host.frame_height()
+            host.context(displayMode="fullscreen")
+            host.settle(0.5)
+            host.context(displayMode="inline")
+            host.settle(0.6)
+            assert host.frame_height() == tall, host.log()
+            assert host.view_width() == 770
+
+
+@pytest.mark.parametrize("name", VIEWS)
+class TestTheLineAViewAnswersOn:
+    def test_it_takes_no_room_while_it_has_nothing_to_say(self, tmp_path: Path, name) -> None:
+        """It kept a line's height for itself, always, and a view ended in 39 px of nothing
+        where its other three sides have 12."""
+        with mounted(apps.view_html(name), tmp_path) as host:
+            host.set_width(770)
+            host.settle(0.5)
+            assert host.style("#status", "display") == "none"
+            last = "#panels" if name == apps.DECK_VIEWER else "#foot"
+            under = host.frame_height() - host.box(last)[3]
+            assert abs(under - PADDING) <= 1, f"{under} px under the last thing in the view, {PADDING} beside it"
+
+
+class TestWhatWentWrongIsDrawnAsThat:
+    def test_in_the_deck_viewer(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        opens = copy.deepcopy(view)
+        opens["open"] = {"file": True, "folder": True}
+        with _deck(tmp_path, opens, previews, tab="outline") as host:
+            assert host.click("#open-file"), "this deck offers no file to open"
+            assert host.wait('window.viewText("#status") !== ""')
+            assert host.text("#status").startswith("Could not open it")
+            assert host.style("#status", "color") == host.token("--bad")
+            # Something that went as asked is said in the grey of a caption, as before.
+            assert host.wait('window.viewAttr("#outline-ok","disabled") === null')
+            assert host.click("#outline-ok")
+            assert host.wait('window.viewText("#status").indexOf("Sent") === 0'), host.text("#status")
+            assert host.attr("#status", "data-kind") is None
+            assert host.style("#status", "color") == host.token("--muted")
+
+    def test_in_the_gallery(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 3, answers={}) as host:
+            assert host.wait('window.viewText("#status") !== ""')
+            assert host.text("#status") == "Previews could not be loaded for 3 styles."
+            assert host.style("#status", "color") == host.token("--bad")
+            assert host.click('#grid .card button[data-action="use"]')
+            assert host.wait('window.viewText("#status").indexOf("Sent") === 0'), host.text("#status")
+            assert host.style("#status", "color") == host.token("--muted")
+
+
+@pytest.mark.parametrize("name", VIEWS)
+class TestTheViewsOwnScrollbar:
+    """A view reports its height and the host makes the frame that tall, so there is nothing
+    to scroll; where a scrollbar takes room, one that stayed made the view 15 px narrower."""
+
+    def test_there_is_none_while_the_frame_fits_the_view(self, tmp_path: Path, name) -> None:
+        with mounted(apps.view_html(name), tmp_path) as host:
+            host.set_width(770)
+            host.settle(0.6)
+            _fits(host)
+            assert host.view_width() == 770
+            # The view grows, the frame follows, and no scrollbar is left behind.
+            host.eval("(function(){var d=" + DOC + ";var tall=d.createElement('div');"
+                      "tall.style.height='400px';d.body.appendChild(tall);})();0")
+            host.settle(0.8)
+            _fits(host)
+            assert host.view_width() == 770
+
+    def test_the_page_scrolls_in_a_frame_the_host_does_not_make_tall_enough(self, tmp_path: Path, name) -> None:
+        """A host whose frame is fixed, or has a ceiling: what does not fit has to be reachable."""
+        with mounted(apps.view_html(name), tmp_path) as host:
+            host.set_width(770)
+            host.settle(0.6)
+            tall = host.frame_height()
+            assert tall > 300, "this view is too short to be cut off at 300 px"
+            host.eval(FRAME + ".style.height='300px';0")
+            host.settle(1.0)
+            scroll = host.eval("getComputedStyle(" + DOC + ".documentElement).overflowY")
+            assert scroll != "hidden", "300 px of a taller view, and no way to the rest of it"
+            assert host.eval(DOC + ".documentElement.scrollHeight") > 300
+            # The host makes the frame fit again, and the scrollbar goes with the need for it.
+            host.eval(FRAME + ".style.height='';0")
+            host.settle(1.0)
+            assert host.view_width() == 770
+            assert host.frame_height() == tall
+            assert host.eval("getComputedStyle(" + DOC + ".documentElement).overflowY") == "hidden", \
+                "the page went on scrolling in a frame that fits it, which is how a scrollbar gets left behind"
+
+    def test_a_view_that_outgrows_a_frame_the_host_leaves_alone_can_be_scrolled(self, tmp_path: Path, name) -> None:
+        """Nothing resizes the frame here, so nothing but the view's own report says to look
+        again: a host that ignores the size it is sent."""
+        with mounted(apps.view_html(name), tmp_path) as host:
+            host.set_width(770)
+            host.settle(0.6)
+            host.eval(FRAME + ".style.height='" + str(host.frame_height() + 40) + "px';0")
+            host.settle(0.8)
+            assert host.eval("getComputedStyle(" + DOC + ".documentElement).overflowY") == "hidden"
+            host.eval("(function(){var d=" + DOC + ";var tall=d.createElement('div');"
+                      "tall.style.height='400px';d.body.appendChild(tall);})();0")
+            host.settle(1.0)
+            assert host.eval("getComputedStyle(" + DOC + ".documentElement).overflowY") != "hidden", \
+                "400 px more than the frame holds, and no way to it"
+
+    def test_in_full_screen_the_page_scrolls_and_inline_again_it_does_not(self, tmp_path: Path, name) -> None:
+        """The host owns the height there, and what a reader adds to a view can outgrow it."""
+        with mounted(apps.view_html(name), tmp_path) as host:
+            host.set_width(770)
+            host.settle(0.6)
+            scroll = "getComputedStyle(" + DOC + ".documentElement).overflowY"
+            assert host.eval(scroll) == "hidden"
+            assert host.click("#fullscreen"), host.log()
+            assert host.wait('window.hostLog.join("|").indexOf("display mode fullscreen") >= 0'), host.log()
+            host.settle(0.5)
+            assert host.eval(scroll) != "hidden"
+            host.context(displayMode="inline")
+            host.settle(0.6)
+            assert host.eval(scroll) == "hidden"
+
+    @pytest.mark.parametrize("by", ["the view's own button", "the host"])
+    def test_the_mode_is_followed_where_the_frame_does_not_change_size(self, tmp_path: Path, name, by) -> None:
+        """A resize is one sign that the mode changed, and not one to wait for: a host need
+        not resize the frame for full screen, and may resize it before or after it says so."""
+        with mounted(apps.view_html(name), tmp_path) as host:
+            host.set_width(770)
+            host.settle(0.6)
+            # A frame already as tall as this host's full screen: the change of mode moves nothing.
+            host.eval(FRAME + ".style.height='" + str(FULLSCREEN_HEIGHT) + "px';0")
+            host.settle(0.8)
+            scroll = "getComputedStyle(" + DOC + ".documentElement).overflowY"
+            assert host.eval(scroll) == "hidden"
+            if by == "the host":
+                host.context(displayMode="fullscreen")
+            else:
+                assert host.click("#fullscreen"), host.log()
+                assert host.wait('window.hostLog.join("|").indexOf("display mode fullscreen") >= 0'), host.log()
+            host.settle(0.5)
+            assert host.eval(scroll) != "hidden", "full screen, and the page still does not scroll"
+
+
+def test_the_first_size_a_view_reports_is_the_one_it_keeps(tmp_path: Path) -> None:
+    """A view measures itself as its script runs, before its document has finished loading.
+    With a scrollbar there for that one measurement the gallery said 641 px and then 649."""
+    with mounted(apps.view_html(apps.GALLERY), tmp_path) as host:
+        host.settle(0.8)
+        assert len(set(host.sizes())) == 1, host.sizes()
+
+
+class TestTheGallery:
+    def test_it_is_its_full_height_before_the_styles_are_in_it(self, tmp_path: Path) -> None:
+        """It opened as a header and nothing, 94 px, and grew twice: for the cards, then for
+        the row under them."""
+        listing, previews = _styles(12)
+        with _gallery(tmp_path, None, answers={"style_previews": previews}) as host:
+            assert host.text("#blank") == "Loading the styles…"
+            assert host.count("#blank .spin") == 1
+            empty = host.frame_height()
+            _fits(host)
+            reported = len(host.sizes())
+            host.tool_result({"structuredContent": listing})
+            assert host.wait('window.viewCount("#grid .thumb iframe") === 12'), host.log()
+            host.settle(0.6)
+            assert host.style("#blank", "display") == "none"
+            assert host.frame_height() == empty, f"{empty} px before the styles, {host.frame_height()} px with them"
+            assert host.sizes()[reported:] == [], host.log()
+
+    @pytest.mark.parametrize("count", [1, 2])
+    def test_it_is_that_tall_with_a_few_styles_and_offers_nothing_to_show(self, tmp_path: Path, count) -> None:
+        with _gallery(tmp_path, None) as host:
+            empty = host.frame_height()
+        with _gallery(tmp_path, count) as host:
+            assert host.wait(f'window.viewCount("#grid .thumb iframe") === {count}')
+            host.settle(0.5)
+            assert host.frame_height() == empty
+            assert host.style("#foot", "visibility") == "hidden", f"{count} cards, and an offer to show all"
+            assert host.rect("#foot")[1] > 0, "the row the offer sits on is gone, and the view with it"
+
+    def test_a_long_list_offers_to_show_all_of_it(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 12) as host:
+            assert host.wait('window.viewCount("#grid .thumb iframe") === 12')
+            host.settle(0.5)
+            assert host.style("#foot", "visibility") == "visible"
+            assert host.text("#list-open") == "Show all"
+
+    @pytest.mark.parametrize("width", [300, 480, 770])
+    def test_opening_a_styles_slides_leaves_the_view_the_height_it_was(self, tmp_path: Path, width) -> None:
+        """The bar that names the style was added above the room for the slides, and the view
+        grew by it, 45 px, each time a style was opened and shrank again on Back."""
+        with _gallery(tmp_path, 12, width=width) as host:
+            assert host.wait('window.viewCount("#grid .thumb iframe") === 12')
+            host.settle(0.6)
+            tall = host.frame_height()
+            assert host.click('#grid button[data-action="all"]')
+            assert host.wait('window.viewCount("#detail .thumb iframe") === 2'), host.log()
+            host.settle(0.6)
+            assert host.frame_height() == tall, f"{tall} px with the cards, {host.frame_height()} px with the slides"
+            assert host.box("#list")[3] <= host.box("#foot")[1] + 1
+            _fits(host)
+            assert host.click("#back")
+            host.settle(0.6)
+            assert host.frame_height() == tall
+
+    def test_no_styles_is_said_and_not_left_as_a_header_over_nothing(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, None) as host:
+            empty = host.frame_height()
+            host.tool_result({"structuredContent": {"styles": [], "other_styles": []}})
+            host.settle(0.5)
+            assert host.text("#blank") == "There are no styles to show."
+            assert host.count("#blank .spin") == 0 or host.style("#blank .spin", "display") == "none"
+            assert host.text("#count") == "0 styles"
+            assert host.frame_height() == empty
+
+    def test_a_listing_that_failed_says_why(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, None) as host:
+            host.tool_result({"isError": True, "content": [{"type": "text", "text": "no styles directory"}]})
+            host.settle(0.5)
+            assert host.text("#blank .why") == "The styles could not be listed: no styles directory"
+            assert host.style("#blank .why", "color") == host.token("--bad")
+            assert host.style("#blank .spin", "display") == "none"
+
+    def test_a_picture_on_its_way_is_drawn_as_that_and_stops_when_it_is_not_coming(self, tmp_path: Path) -> None:
+        listing, previews = _styles(3)
+        with _gallery(tmp_path, None, answers={"style_previews": previews}) as host:
+            host.slow(SLOW)
+            host.tool_result({"structuredContent": listing})
+            host.settle(0.4)
+            assert host.count("#grid .thumb.wait") == 3, "nothing says the pictures are on their way"
+            assert host.style("#grid .thumb.wait", "animationName") == "sheen"
+            assert host.wait('window.viewCount("#grid .thumb iframe") === 3', LANDED + 2)
+            assert host.count("#grid .thumb.wait") == 0
+        with _gallery(tmp_path, 3, answers={}) as host:
+            assert host.wait('window.viewText("#status") !== ""')
+            assert host.count("#grid .thumb.wait") == 0, "a picture that is not coming is still on its way"
+
+    def test_a_cards_picture_opens_the_styles_slides(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 3) as host:
+            assert host.wait('window.viewCount("#grid .thumb iframe") === 3')
+            assert host.style("#grid .card .thumb", "cursor") == "pointer"
+            assert host.click("#grid .card .thumb")
+            assert host.wait('window.viewCount("#detail .thumb iframe") === 2'), host.log()
+            assert host.text("#detail-name") == "style-00"
+            assert host.style("#detail .thumb", "cursor") != "pointer", "a slide of the style is not a button"
+
+    def test_each_cards_buttons_say_which_style_they_are_for(self, tmp_path: Path) -> None:
+        """Thirty-seven buttons that all read "Use this style" are one button to a reader who
+        hears them."""
+        with _gallery(tmp_path, 3) as host:
+            names = json.loads(host.eval(
+                "JSON.stringify(Array.prototype.map.call(" + DOC + ".querySelectorAll('#grid .card button'),"
+                "function(b){return b.getAttribute('aria-label')}))"))
+            assert names[:4] == ["Use the style style-00", "All slides of style-00",
+                                 "Use the style style-01", "All slides of style-01"]
+            assert len(set(names)) == 6
+            assert host.text("#grid .card button") == "Use this style"
+
+    def test_the_marks_on_a_card_are_in_the_readers_language(self, tmp_path: Path) -> None:
+        listing, previews = _styles(2)
+        listing["styles"][0].update(pinned=True, source="user")
+        with _gallery(tmp_path, None, answers={"style_previews": previews}) as host:
+            host.tool_result({"structuredContent": listing})
+            assert host.wait('window.viewCount("#grid .thumb iframe") === 2')
+            marks = "JSON.stringify(Array.prototype.map.call(" + DOC + ".querySelectorAll('.badge'),function(b){return b.textContent}))"
+            assert json.loads(host.eval(marks)) == ["pinned", "yours"]
+            assert host.choose("#lang", "ja") == "ja"
+            assert host.wait('window.viewCount("#grid .thumb iframe") === 2')
+            host.settle(0.3)
+            assert json.loads(host.eval(marks)) == ["ピン留め", "自作"]
+            assert host.attr("#grid .thumb iframe", "title") == "プレビュー"
+            assert host.attr("#grid .card button", "aria-label") == "スタイル style-00 を使う"
+
+
+class TestTheDeckViewersTabs:
+    def test_each_tab_names_its_panel_and_each_panel_its_tab(self, tmp_path: Path) -> None:
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews) as host:
+            for tab in TABS:
+                assert host.attr(f"#tab-{tab}", "aria-controls") == f"panel-{tab}"
+                assert host.attr(f"#panel-{tab}", "aria-labelledby") == f"tab-{tab}"
+
+    def test_a_tab_that_is_only_its_icon_still_has_a_name(self, tmp_path: Path) -> None:
+        """Under 480 px the word is not drawn, and a word that is not drawn names nothing. The
+        Slides tab carried no label and was a button with no name there."""
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews, width=400) as host:
+            assert host.style("#tab-slides .tab-label", "display") == "none"
+            assert host.attr("#tab-brief", "aria-label") == "Brief (specs/brief.md)"
+            assert host.attr("#tab-outline", "aria-label") == "Outline (specs/outline.md)"
+            assert host.attr("#tab-slides", "aria-label") == "Slides"
+
+    def test_the_outline_tab_is_named_as_the_rest_of_the_view_names_it(self, tmp_path: Path) -> None:
+        """In Japanese the view says アウトライン everywhere but on its tab, which said Outline."""
+        view, previews = _specs()
+        with _deck(tmp_path, view, previews) as host:
+            assert host.text("#tab-outline") == "Outline"
+            assert host.choose("#lang", "ja") == "ja"
+            host.settle(0.4)
+            assert host.text("#tab-outline") == "アウトライン"
+            assert host.attr("#tab-outline", "aria-label") == "アウトライン（specs/outline.md）"
+            assert host.text("#tab-slides") == "スライド"
+
+    def test_one_slide_is_counted_in_the_readers_language(self, tmp_path: Path) -> None:
+        view, previews = _payloads(SIXTEEN_NINE_BOX, ["cover"], declare_size=True)
+        with _deck(tmp_path, view, previews) as host:
+            assert host.text("#strip-count") == "1 slide"
+            assert host.choose("#lang", "ja") == "ja"
+            host.settle(0.4)
+            assert host.text("#strip-count") == "1 枚"
+
+
+def _contrast(host, selector: str) -> float:
+    """WCAG contrast of an element's own colour on its own background, as drawn."""
+    return host.eval(
+        "(function(){var n=" + DOC + ".querySelector(" + json.dumps(selector) + "),s=getComputedStyle(n);"
+        "function rgb(c){var m=c.match(/[0-9.]+/g).map(Number);if(/^color/.test(c))m=m.map(function(v){return v*255});return m}"
+        "function lum(c){var v=c.slice(0,3).map(function(x){x/=255;return x<=0.03928?x/12.92:Math.pow((x+0.055)/1.055,2.4)});"
+        "return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2]}"
+        "var a=lum(rgb(s.color)),b=lum(rgb(s.backgroundColor));return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)})()")
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+@pytest.mark.parametrize("palette", ["the host's", "the view's own"])
+def test_a_filled_button_can_be_read(tmp_path: Path, theme, palette) -> None:
+    """White words on the accent were 2.85:1 in the dark, where the accent is a light blue so
+    it shows on the page; WCAG AA asks 4.5:1 of text this size."""
+    listing, previews = _styles(1)
+    variables = None if palette == "the host's" else {}
+    with mounted(apps.view_html(apps.GALLERY), tmp_path, theme=theme, variables=variables,
+                 answers={"style_previews": previews}) as host:
+        host.tool_result({"structuredContent": listing})
+        assert host.wait('window.viewCount("#grid .card button.primary") === 1')
+        ratio = _contrast(host, "#grid .card button.primary")
+        assert ratio >= 4.5, f"{ratio:.2f}:1"
+        # The accent itself stays the light blue it is in the dark, for what is drawn on the
+        # page: a focus ring, the edge of the slide that is selected.
+        if theme == "dark":
+            assert host.token("--accent") != host.token("--fill")

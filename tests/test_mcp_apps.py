@@ -219,6 +219,33 @@ def test_every_icon_a_view_draws_is_one_it_carries() -> None:
         assert drawn <= carried, f"{page.name} draws {sorted(drawn - carried)}, which no symbol is"
 
 
+def test_the_views_are_written_in_one_scale_of_sizes() -> None:
+    """Six sizes of type, three weights, one radius for each step of the host's scale.
+
+    The two views had nine sizes between them, with 12, 12.5 and 13 px side by side and one
+    thing each at 10 and at 15; five weights, of which 600, 650 and 700 were all "bold"; and
+    two fallbacks for the same step of the radius scale (4 and 5 px for sm, 6 and 8 for md),
+    so which one a corner got depended on which rule drew it. None of it shows as a fault,
+    and all of it is what makes a view look assembled. A size outside the list is a new
+    size: add it here on purpose or use one that is there.
+    """
+    sizes, weights, corners = set(), set(), {}
+    for file in sorted(_VIEWS.glob("*.css")) + sorted(_VIEWS.glob("*.html")):
+        sheet = file.read_text(encoding="utf-8").split("<script>")[0]
+        sizes |= {float(px) for px in re.findall(r"font-size:([0-9.]+)px", sheet)}
+        sizes |= {float(px) for px in re.findall(r"font:([0-9.]+)px", sheet)}
+        weights |= {int(weight) for weight in re.findall(r"font-weight:([0-9]+)", sheet)}
+        for step, px in re.findall(r"var\(--border-radius-(sm|md|lg),([0-9]+)px\)", sheet):
+            corners.setdefault(step, set()).add(int(px))
+        # A radius written as a number is one the host's scale cannot reach. A pill and a
+        # circle are shapes, not steps of it.
+        own = set(re.findall(r"border-radius:([0-9.]+(?:px|%))", sheet))
+        assert own <= {"999px", "50%"}, f"{file.name} rounds a corner by {sorted(own - {'999px', '50%'})}"
+    assert sizes == {11, 12, 13, 14, 16, 20}, sorted(sizes)
+    assert weights <= {400, 500, 600}, sorted(weights)
+    assert corners == {"sm": {5}, "md": {8}, "lg": {10}}, corners
+
+
 def test_the_package_carries_every_file_a_view_is_made_of() -> None:
     """An installed package holds only the data files its build names. A file here of a
     kind the build does not name is in the checkout and missing from the package, where

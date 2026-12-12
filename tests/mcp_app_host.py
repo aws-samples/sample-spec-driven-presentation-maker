@@ -80,6 +80,19 @@ _HOST_HTML = """<!DOCTYPE html>
     post({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: context });
   }
 
+  // What this host answers a tools/call with can change while the view is up: a reload that
+  // fails after a load that worked, a server that comes back. null takes an answer away.
+  window.hostAnswers = function (patch) {
+    Object.keys(patch).forEach(function (k) {
+      if (patch[k] === null) delete answers[k];
+      else answers[k] = patch[k];
+    });
+  };
+  // How long this host takes to answer a tools/call, in ms. Against a host that answers at
+  // once, what a view shows while something is on its way lasts no time at all.
+  var delay = 0;
+  window.hostDelay = function (ms) { delay = ms; };
+
   window.hostContext = function (patch) {
     Object.keys(patch).forEach(function (k) { context[k] = patch[k]; });
     // A host that takes the view into fullscreen sizes the frame itself. Coming back it
@@ -250,11 +263,11 @@ _HOST_HTML = """<!DOCTYPE html>
       window.hostArgs.push(args);
       var answer = answers[args.action + ":" + args.slug];
       if (answer === undefined) answer = answers[args.action];
-      if (answer === undefined) {
-        reply(m.id, { isError: true, content: [{ type: "text", text: "no data in this host" }] });
-      } else {
-        reply(m.id, { structuredContent: answer, content: [{ type: "text", text: "ok" }] });
-      }
+      var result = answer === undefined
+        ? { isError: true, content: [{ type: "text", text: "no data in this host" }] }
+        : { structuredContent: answer, content: [{ type: "text", text: "ok" }] };
+      if (delay) setTimeout(function () { reply(m.id, result); }, delay);
+      else reply(m.id, result);
       return;
     }
     if (m.id != null) reply(m.id, {});
@@ -372,6 +385,29 @@ class Host:
 
     def context(self, **patch) -> None:
         self.eval(f"window.hostContext({json.dumps(patch)});0")
+
+    def answers(self, patch: dict) -> None:
+        """Change what this host answers a ``tools/call`` with from here on, keyed as
+        ``mounted(answers=...)`` is. ``None`` takes an answer away, so the call errors."""
+        self.eval(f"window.hostAnswers({json.dumps(patch)});0")
+
+    def slow(self, ms: int) -> None:
+        """Answer every ``tools/call`` ``ms`` later from here on (0: at once, as at first)."""
+        self.eval(f"window.hostDelay({int(ms)});0")
+
+    def view_width(self) -> int:
+        """How wide the view's own document is laid out: the frame's width, less a scrollbar
+        of the view's own where one is drawn and takes room."""
+        return self.eval("document.getElementById('frame').contentDocument.documentElement.clientWidth")
+
+    def screenshot(self):
+        """The host page as drawn, as a PIL image in device px."""
+        from io import BytesIO
+
+        from PIL import Image
+
+        shot = self._cdp.send("Page.captureScreenshot", {"format": "png"}, session=self._session)
+        return Image.open(BytesIO(base64.b64decode(shot["data"]))).convert("RGB")
 
     def surface_pixel(self, colour: str = "rgb(1, 2, 3)") -> tuple[tuple[int, int, int], str]:
         """Paint the page behind the frame ``colour``, then read the screen where the frame's

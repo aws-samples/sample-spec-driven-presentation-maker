@@ -152,19 +152,17 @@ def test_the_brief_is_the_document_it_is_written_as(tmp_path: Path) -> None:
 @real_browser
 @pytest.mark.parametrize("tab", ["brief", "outline"])
 @pytest.mark.parametrize("width", [380, 560, 820])
-def test_a_document_tab_is_no_taller_than_the_slide_and_scrolls_inside_it(
+def test_a_document_tab_is_as_tall_as_the_slides_tab_and_scrolls_inside_it(
         tmp_path: Path, tab, width) -> None:
-    """A tab is about as tall as this deck's slide, and a document longer than that scrolls
+    """A tab is exactly as tall as the Slides tab, and a document longer than that scrolls
     inside the panel rather than growing the view.
 
     The Brief tab grew with its file: a 102-line brief made the view 2300 px tall, and the
-    reader scrolled the whole conversation to get past it. The stage says that size as a
-    width and takes its height from the slide's shape; the panels say it as a height, so the
-    two are written separately and would drift apart in silence.
-
-    The slack is a scrollbar's width. The two measurements are taken on different tabs, and
-    the view's own document scrolls on one and not the other, which moves the panel's width
-    by that much; a drift in either formula is far larger.
+    reader scrolled the whole conversation to get past it. It was then capped at a slide's
+    height, which left three heights for three tabs (the Slides tab has rows under its slide,
+    and a document shorter than the cap was a shorter tab). The tabs now share one cell of a
+    grid that the Slides tab sets the height of; tests/test_mcp_apps_view_states_browser.py
+    holds the rest of that.
     """
     view, previews = _specs()
     with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
@@ -172,17 +170,15 @@ def test_a_document_tab_is_no_taller_than_the_slide_and_scrolls_inside_it(
         _on(host, view, "slides")
         assert host.wait("window.viewCount('#stage iframe, #stage img') > 0"), "no slide was drawn"
         host.settle(0.4)
-        slide = host.rect("#stage")[1]
         slides_tall = host.frame_height()
         assert host.click(f'[role="tab"][data-tab="{tab}"]')
         host.settle(0.4)
         panel = "#brief-scroll" if tab == "brief" else "#outline"
-        doc = host.rect(panel)[1]
-        assert abs(doc - slide) < 20, f"the {tab} is {doc:.0f} px against a {slide:.0f} px slide"
-        # What the reader sees: opening this tab did not make the view taller than the slide's.
-        assert host.frame_height() <= slides_tall + 2, \
+        # What the reader sees: this tab is the height the Slides tab was.
+        assert host.frame_height() == slides_tall, \
             f"the view is {host.frame_height()} px on {tab} against {slides_tall} px on Slides"
         assert host.scrolls(panel), f"the {tab} is not scrolling what it cannot show"
+        assert host.box(panel)[3] <= host.frame_height(), f"the {tab} runs under the bottom of the view"
         assert host.overflow("body") == 0, "the view scrolls sideways"
 
 

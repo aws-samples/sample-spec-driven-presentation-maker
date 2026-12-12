@@ -1,11 +1,11 @@
-:root{color-scheme:light dark;--bg:var(--color-background-primary,#fff);--fg:var(--color-text-primary,#1d1d1f);--muted:var(--color-text-secondary,#666);--line:var(--color-border-primary,#ddd);--thumb:var(--color-background-secondary,#eee);--accent:#2f6fed;--human:#e8590c;--bad:#c92a2a;--good:#2b8a3e}
+:root{color-scheme:light dark;--bg:var(--color-background-primary,#fff);--fg:var(--color-text-primary,#1d1d1f);--muted:var(--color-text-secondary,#666);--line:var(--color-border-primary,#ddd);--thumb:var(--color-background-secondary,#eee);--accent:#2f6fed;--fill:#2f6fed;--human:#e8590c;--bad:#c92a2a;--good:#2b8a3e}
 /* The host's palette arrives as the --color-* variables and wins over these fallbacks
    (bridge.js sets them on the root element, unless the reader chose a theme). Each fallback
    is a light/dark pair resolved against color-scheme: the OS by default, the host's theme
    while it says one, or the reader's choice. An engine without light-dark() (before Chrome
    123, Safari 17.5, Firefox 120) keeps the light fallbacks of the line above. */
 @supports (color:light-dark(#000,#fff)){
-:root{--bg:var(--color-background-primary,light-dark(#fff,#161b22));--fg:var(--color-text-primary,light-dark(#1d1d1f,#e6edf3));--muted:var(--color-text-secondary,light-dark(#666,#8b949e));--line:var(--color-border-primary,light-dark(#ddd,#30363d));--thumb:var(--color-background-secondary,light-dark(#eee,#21262d));--accent:light-dark(#2f6fed,#539bf5);--human:light-dark(#e8590c,#f0883e);--bad:light-dark(#c92a2a,#f85149);--good:light-dark(#2b8a3e,#56d364)}
+:root{--bg:var(--color-background-primary,light-dark(#fff,#161b22));--fg:var(--color-text-primary,light-dark(#1d1d1f,#e6edf3));--muted:var(--color-text-secondary,light-dark(#666,#8b949e));--line:var(--color-border-primary,light-dark(#ddd,#30363d));--thumb:var(--color-background-secondary,light-dark(#eee,#21262d));--accent:light-dark(#2f6fed,#539bf5);--fill:light-dark(#2f6fed,#1f6feb);--human:light-dark(#e8590c,#f0883e);--bad:light-dark(#c92a2a,#f85149);--good:light-dark(#2b8a3e,#56d364)}
 }
 *{box-sizing:border-box}
 /* Painted with the host's PRIMARY background, the one its own page uses. A host that draws
@@ -59,7 +59,7 @@ header > [role="tablist"],#controls{flex:none}
   border-radius:var(--border-radius-md,8px);box-shadow:0 8px 28px -10px rgba(0,0,0,.45)}
 #settings-panel label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted)}
 #settings-panel select{border:var(--border-width-regular,1px) solid var(--line);
-  border-radius:var(--border-radius-sm,5px);padding:4px 6px;font-size:12.5px;color:var(--fg)}
+  border-radius:var(--border-radius-sm,5px);padding:4px 6px;font-size:12px;color:var(--fg)}
 /* Folded away, a view is its header: what it is and its controls (the deck viewer's tabs
    and the deck's name, the gallery's heading and count), so the reader can still tell the
    views in a conversation apart and open the one they want. Everything under the header
@@ -71,10 +71,9 @@ header > [role="tablist"],#controls{flex:none}
    out of the accessibility tree. With nothing to say it is hidden again, so
    a folded view with no message is still one row. */
 #app[data-folded="true"] > :not(header):not(#status){display:none}
-#app[data-folded="true"] #status:empty{display:none}
 #app[data-folded="true"] header{margin-bottom:0}
 .icon{width:16px;height:16px;flex:none;display:block}
-button{font:inherit;font-size:12.5px;line-height:1;color:var(--fg);background:transparent;border:0;
+button{font:inherit;font-size:12px;line-height:1;color:var(--fg);background:transparent;border:0;
   cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:5px 9px;
   border-radius:var(--border-radius-sm,5px);
   transition:background-color .12s ease,color .12s ease}
@@ -83,12 +82,16 @@ button:active{background:color-mix(in srgb,var(--fg) 14%,transparent)}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 button:disabled{opacity:.38;cursor:default;background:transparent}
 button.icon-only{padding:6px}
-button.primary{background:var(--accent);color:#fff;font-weight:600;padding:6px 12px}
-button.primary:hover{background:color-mix(in srgb,var(--accent) 86%,#000)}
-button.primary:disabled{background:var(--accent)}
+/* A filled button is white words on --fill, not on --accent. The accent is drawn on the
+   page (a focus ring, a selected edge), so in the dark it is a light blue, and white words
+   on that were 2.85:1 where WCAG AA asks 4.5:1 of text this size. --fill is a blue white
+   reads on in either scheme: 4.55:1 in the light, 4.63:1 in the dark. */
+button.primary{background:var(--fill);color:#fff;font-weight:600;padding:6px 12px}
+button.primary:hover{background:color-mix(in srgb,var(--fill) 86%,#000)}
+button.primary:disabled{background:var(--fill)}
 button.quiet{color:var(--muted)}
 button.quiet:hover{color:var(--fg)}
-select{font:inherit;font-size:12.5px;color:var(--fg);background:transparent;border:0;
+select{font:inherit;font-size:12px;color:var(--fg);background:transparent;border:0;
   border-radius:var(--border-radius-sm,5px);padding:5px 4px;cursor:pointer}
 select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 [role="tablist"]{display:flex;gap:2px;padding:2px;background:var(--thumb);
@@ -99,7 +102,37 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
 .cluster{display:flex;align-items:center;gap:1px;padding:2px;
   border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px)}
 [hidden]{display:none!important}
-#status{font-size:12px;color:var(--muted);margin-top:8px;min-height:18px}
+/* The line a view answers a button on: "Opened …", "Sent …", what went wrong. It takes no
+   room while it has nothing to say. It used to keep a line's height for itself, always, and
+   a view ended in 39 px of nothing where its other three sides have 12. What went wrong is
+   said in the colour of an error, so it does not read as one more grey caption. */
+#status{font-size:12px;color:var(--muted);margin-top:8px}
+#status:empty{display:none}
+#status[data-kind="bad"]{color:var(--bad)}
+
+/* --- nothing to show yet, or nothing to show --------------------------------------------
+   What stands where a view's content will be: while it is on its way (.blank with a .spin),
+   when it could not be had (.blank.bad, with the reason and a way to ask again), and when
+   there is none (.blank alone). It is as large as the content's own room, so a view is its
+   full size from the first frame and does not grow under the reader when the content
+   lands. */
+.blank{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  min-height:120px;padding:16px;text-align:center;color:var(--muted);font-size:12px;line-height:1.6}
+.blank .icon{width:20px;height:20px}
+.blank.bad > .icon,.blank.bad .why{color:var(--bad)}
+.blank .why{max-width:60ch;overflow-wrap:anywhere}
+.spin{width:18px;height:18px;flex:none;border-radius:50%;
+  border:2px solid var(--line);border-top-color:var(--muted);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* A picture on its way: its box, with a light passing over it. */
+.wait{background:linear-gradient(100deg,var(--thumb) 40%,color-mix(in srgb,var(--fg) 7%,var(--thumb)) 50%,var(--thumb) 60%);
+  background-size:300% 100%;animation:sheen 1.4s ease-in-out infinite}
+@keyframes sheen{from{background-position:100% 0}to{background-position:0 0}}
+/* A reader who asked their system for less motion gets the still form of both: the ring
+   stays a ring and the box a box, and what they mean is said in words beside them. */
+@media (prefers-reduced-motion:reduce){
+  .spin,.wait{animation:none}
+}
 .slug{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--muted)}
 .sub{font-size:12px;color:var(--muted)}
 .pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 9px;
@@ -108,25 +141,38 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
 .pill.warn{border-color:color-mix(in srgb,var(--human) 55%,var(--line));color:var(--human)}
 .pill.bad{border-color:color-mix(in srgb,var(--bad) 55%,var(--line));color:var(--bad)}
 
-/* Brief and Outline are as tall as a slide of this deck and scroll inside that, so no tab
-   opens taller than the Slides tab: the brief of a real deck is 102 lines and the view grew
-   to 2300 px on it. The stage says the same size as a WIDTH, and its aspect-ratio gives the
-   height; a max-height cannot read that back, so the height is spelled out. Both arms match
-   the stage's: the band binds a deck taller than it is wide, the panel's own width binds
-   every other, and test_a_document_tab_is_no_taller_than_the_slide_and_scrolls_inside_it
-   holds the pair together.
+/* A document's room: what is longer than it scrolls inside it, so a view is not as tall as
+   what it holds. The brief of a real deck is 102 lines, and the view grew to 2300 px on it.
+   The room is a slide's height at most. The gallery's list is this, and .tall, so exactly
+   this. The deck viewer's Brief and Outline were this, and are now stretched to the Slides
+   tab instead (#panels in its own stylesheet), since a cap left three heights for three
+   tabs. The stage says a slide's size as a WIDTH, and its aspect-ratio gives the height; a
+   max-height cannot read that back, so the height is spelled out. Both arms match the
+   stage's: the band binds a deck taller than it is wide, the panel's own width binds every
+   other, and test_a_long_list_is_as_tall_as_a_slide_and_scrolls_inside_it holds the
+   arithmetic to a slide's.
    The panel's width is asked for as 100cqi, not 100vw, because a view whose own document
    scrolls is a scrollbar narrower than its viewport — which the stage's 100% knows and vw
    does not, and it showed as 8 px. An engine with no container queries keeps the vw form:
    out by that scrollbar, and still bounded.
    --doc-min is a floor for a view whose document is not text: a slide's height is 155 px in
    a 300 px panel, which is less than one card of the style gallery. The deck viewer sets
-   none, and max() of nothing and the cap is the cap. */
-.doc{max-height:max(var(--doc-min,0px),min(var(--band,62vw),calc(100vw * var(--slide-h,9) / var(--slide-w,16))));
+   none, and max() of nothing and the cap is the cap.
+   --doc-less is what a view puts above its document some of the time and wants the whole to
+   stay one height through: the gallery's bar over one style's slides is that much taken off
+   the room under it. */
+.doc{max-height:calc(max(var(--doc-min,0px),min(var(--band,62vw),calc(100vw * var(--slide-h,9) / var(--slide-w,16)))) - var(--doc-less,0px));
   overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
 @supports (container-type:inline-size){
   #app{container-type:inline-size}
-  .doc{max-height:max(var(--doc-min,0px),min(var(--band,62vw),calc(100cqi * var(--slide-h,9) / var(--slide-w,16))))}
+  .doc{max-height:calc(max(var(--doc-min,0px),min(var(--band,62vw),calc(100cqi * var(--slide-h,9) / var(--slide-w,16)))) - var(--doc-less,0px))}
+}
+/* .doc.tall is that tall whatever it holds, where .doc alone is that tall at most: a list
+   that is as high as a slide before anything is in it does not change height when it
+   fills, or when it holds two things and when it holds forty. */
+.doc.tall{min-height:calc(max(var(--doc-min,0px),min(var(--band,62vw),calc(100vw * var(--slide-h,9) / var(--slide-w,16)))) - var(--doc-less,0px))}
+@supports (container-type:inline-size){
+  .doc.tall{min-height:calc(max(var(--doc-min,0px),min(var(--band,62vw),calc(100cqi * var(--slide-h,9) / var(--slide-w,16)))) - var(--doc-less,0px))}
 }
 #app[data-doc-open="true"] .doc{max-height:none;overflow-y:visible}
 .doc-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;
