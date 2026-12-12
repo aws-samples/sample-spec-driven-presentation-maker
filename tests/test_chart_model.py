@@ -457,3 +457,194 @@ class TestFingerprint:
         assert chart_edited(elem) is False
         elem["yAxis"] = {"min": 0}
         assert chart_edited(elem) is True
+
+
+# --- rename_hint (§4) --------------------------------------------------------------
+
+def _elem(chart_type="bar", **props) -> dict:
+    elem = {"type": "chart", "chartType": chart_type, "x": 0, "y": 0, "width": 800, "height": 400}
+    if chart_type == "scatter":
+        elem["series"] = [{"name": "s", "points": [[1, 2], [3, 4], [5, 6]]}]
+    else:
+        elem["categories"] = ["A", "B", "C"]
+        elem["series"] = [{"name": "s", "values": [1, 2, 3]}]
+    elem.update(props)
+    return elem
+
+
+def _apply(elem: dict, hint: dict) -> dict:
+    """Apply a hint the way an agent would: remove the old key, then set each leaf."""
+    import copy
+    out = copy.deepcopy(elem)
+    node = out
+    for step in hint["remove"][:-1]:
+        node = node[step]
+    del node[hint["remove"][-1]]
+    for leaf, value in hint["set"]:
+        node = out
+        for i, step in enumerate(leaf[:-1]):
+            if isinstance(step, int) or isinstance(leaf[i + 1], int):
+                node = node[step]
+            else:
+                if not isinstance(node.get(step), dict):
+                    node[step] = {}
+                node = node[step]
+        node[leaf[-1]] = value
+    return out
+
+
+_POINT_XML = {"0": "<c:spPr/>"}
+
+# (chart type, element fields, old path, expected "set" — [] means remove)
+_HINT_CASES = [
+    # valueAxis: the value axis by position, gridlines: true dropped
+    ("bar", {"horizontal": True, "valueAxis": {"min": 0, "max": 100, "gridlines": True}}, ("valueAxis",),
+     [(("xAxis", "min"), 0), (("xAxis", "max"), 100)]),
+    ("bar", {"stacked": True, "horizontal": True, "valueAxis": {"majorUnit": 5}}, ("valueAxis",),
+     [(("xAxis", "majorUnit"), 5)]),
+    ("scatter", {"valueAxis": {"min": 0.0, "max": 10.0}}, ("valueAxis",),
+     [(("yAxis", "min"), 0.0), (("yAxis", "max"), 10.0)]),
+    ("radar", {"valueAxis": {"gridlines": False, "line": "none", "tickMark": "none"}}, ("valueAxis",),
+     [(("yAxis", "gridlines"), False), (("yAxis", "line"), "none"), (("yAxis", "tickMark"), "none")]),
+    ("bar", {"valueAxis": {"gridlines": True}}, ("valueAxis",), []),
+    ("pie", {"valueAxis": {"min": 0}}, ("valueAxis",), []),
+    # categoryAxis: only tickMark "none" moves
+    ("bar", {"categoryAxis": {"tickMark": "none", "gridlines": False, "min": 3}}, ("categoryAxis",),
+     [(("xAxis", "tickMark"), "none")]),
+    ("bar", {"horizontal": True, "categoryAxis": {"tickMark": "none"}}, ("categoryAxis",),
+     [(("yAxis", "tickMark"), "none")]),
+    ("scatter", {"categoryAxis": {"tickMark": "none", "gridlines": False}}, ("categoryAxis",),
+     [(("xAxis", "tickMark"), "none")]),
+    ("line", {"categoryAxis": {"gridlines": False}}, ("categoryAxis",), []),
+    # markers
+    ("line", {"markers": False}, ("markers",), [(("marker", "shape"), "none")]),
+    ("radar", {"markers": False}, ("markers",), [(("marker", "shape"), "none")]),
+    ("line", {"markers": True}, ("markers",), []),
+    ("bar", {"markers": False}, ("markers",), []),
+    # numberFormat
+    ("bar", {"dataLabels": True, "numberFormat": "#,##0"}, ("numberFormat",),
+     [(("dataLabels", "numberFormat"), "#,##0")]),
+    ("pie", {"dataLabels": True, "numberFormat": "#,##0 GB"}, ("numberFormat",),
+     [(("dataLabels", "content"), ["value"]), (("dataLabels", "numberFormat"), "#,##0 GB")]),
+    ("donut", {"dataLabels": True, "numberFormat": "0.0%"}, ("numberFormat",),
+     [(("dataLabels", "numberFormat"), "0.0%")]),
+    ("pie", {"dataLabels": True, "numberFormat": "0%"}, ("numberFormat",), []),
+    ("bar", {"numberFormat": "General"}, ("numberFormat",), []),
+    ("area", {"dataLabels": False, "numberFormat": "General"}, ("numberFormat",), []),
+    ("scatter", {"numberFormat": "0.0"}, ("numberFormat",), []),
+    # style.markerSize
+    ("scatter", {"style": {"markerSize": 8.5}}, ("style", "markerSize"), [(("marker", "size"), 9)]),
+    ("line", {"style": {"markerSize": 12}}, ("style", "markerSize"), [(("marker", "size"), 12)]),
+    ("radar", {"style": {"markerSize": 100}}, ("style", "markerSize"), [(("marker", "size"), 72)]),
+    ("scatter", {"style": {"markerSize": 1}}, ("style", "markerSize"), [(("marker", "size"), 2)]),
+    ("line", {"style": {"markerSize": 7.6}}, ("style", "markerSize"), []),
+    ("line", {"markers": False, "style": {"markerSize": 12}}, ("style", "markerSize"), []),
+    ("bar", {"style": {"markerSize": 12}}, ("style", "markerSize"), []),
+    # style.lineWidth
+    ("line", {"style": {"lineWidth": 3}}, ("style", "lineWidth"), [(("lineWidth",), 3)]),
+    ("line", {"style": {"lineWidth": 2.5}}, ("style", "lineWidth"), []),
+    ("scatter", {"style": {"lineWidth": 3}}, ("style", "lineWidth"), []),
+    # style.gapWidth
+    ("bar", {"style": {"gapWidth": 120}}, ("style", "gapWidth"), [(("gapWidth",), 120)]),
+    ("bar", {"gapWidth": 0, "style": {"gapWidth": 120}}, ("style", "gapWidth"), [(("gapWidth",), 120)]),
+    ("bar", {"gapWidth": 100, "style": {"gapWidth": 120}}, ("style", "gapWidth"), []),
+    ("bar", {"style": {"gapWidth": 80}}, ("style", "gapWidth"), []),
+    ("bar", {"stacked": True, "style": {"gapWidth": 60}}, ("style", "gapWidth"), []),
+    ("line", {"style": {"gapWidth": 120}}, ("style", "gapWidth"), []),
+    # style.fontColor / fontSize
+    ("bar", {"style": {"fontColor": "#FF0000"}}, ("style", "fontColor"), [(("style", "font", "color"), "#FF0000")]),
+    ("pie", {"style": {"fontSize": 12}}, ("style", "fontSize"), [(("style", "font", "size"), 12)]),
+    ("bar", {"style": {"fontSize": 10}}, ("style", "fontSize"), []),
+    # titleFontSize / titleFontColor
+    ("bar", {"title": "T", "titleFontSize": 20}, ("titleFontSize",), [(("style", "titleFont", "size"), 20)]),
+    ("line", {"title": "T", "titleFontColor": "#00FF00"}, ("titleFontColor",),
+     [(("style", "titleFont", "color"), "#00FF00")]),
+    ("bar", {"title": "T", "titleFontSize": 14}, ("titleFontSize",), []),
+    ("bar", {"titleFontSize": 20}, ("titleFontSize",), []),
+    ("bar", {"title": "", "titleFontColor": "#00FF00"}, ("titleFontColor",), []),
+    # pointColors / colors / _pointXml
+    ("bar", {"series": [{"name": "s", "values": [1, 2, 3], "pointColors": {"1": "#FF0000", "9": "#00FF00"}}]},
+     ("series", 0, "pointColors"), [(("series", 0, "pointOverrides", "1", "color"), "#FF0000")]),
+    ("pie", {"series": [{"name": "s", "values": [1, 2, 3], "colors": ["#111111"],
+                         "pointColors": {"0": "#222222", "2": "#333333"}}]},
+     ("series", 0, "pointColors"), [(("series", 0, "pointOverrides", "2", "color"), "#333333")]),
+    ("donut", {"series": [{"name": "s", "values": [1, 2, 3], "colors": ["#111111", "#222222"]}]},
+     ("series", 0, "colors"), [(("series", 0, "pointOverrides", "0", "color"), "#111111"),
+                               (("series", 0, "pointOverrides", "1", "color"), "#222222")]),
+    ("pie", {"series": [{"name": "s", "values": [1, 2, 3]}, {"name": "t", "values": [1, 2, 3],
+                                                             "pointColors": {"0": "#222222"}}]},
+     ("series", 1, "pointColors"), []),
+    ("bar", {"series": [{"name": "s", "values": [1, 2, 3], "colors": ["#111111"]}]}, ("series", 0, "colors"), []),
+    ("area", {"series": [{"name": "s", "values": [1, 2, 3], "pointColors": {"0": "#00FF00"}}]},
+     ("series", 0, "pointColors"), []),
+    ("line", {"series": [{"name": "s", "values": [1, 2, 3], "pointColors": {"0": "#00FF00"}}]},
+     ("series", 0, "pointColors"), []),
+    ("area", {"series": [{"name": "s", "values": [1, 2, 3], "_pointXml": _POINT_XML}]},
+     ("series", 0, "_pointXml"), []),
+]
+
+
+class TestRenameHint:
+    def test_renamed_holds_every_old_field(self):
+        assert set(cm.RENAMED) == {
+            "valueAxis", "categoryAxis", "markers", "numberFormat", "titleFontSize", "titleFontColor",
+            "style.markerSize", "style.lineWidth", "style.gapWidth", "style.fontColor", "style.fontSize",
+            "series.pointColors", "series.colors", "series._pointXml",
+        }
+
+    def test_a_path_that_is_not_old(self):
+        with pytest.raises(KeyError):
+            cm.rename_hint(_elem(yAxis={"min": 0}), ("yAxis",))
+
+    @pytest.mark.parametrize("chart_type, props, path, expected", _HINT_CASES)
+    def test_hint(self, chart_type, props, path, expected):
+        hint = cm.rename_hint(_elem(chart_type, **props), path)
+        assert hint["remove"] == path
+        assert hint["set"] == expected
+        assert "the build does not read the old name" in hint["message"]
+        if expected:
+            assert "instead and remove" in hint["message"]
+        else:
+            assert "remove it" in hint["message"]
+
+    @pytest.mark.parametrize("chart_type, props, path, expected", _HINT_CASES)
+    def test_the_applied_hint_lints_clean(self, chart_type, props, path, expected):
+        from sdpm.engine.schema.lint import lint
+        elem = _apply(_elem(chart_type, **props), cm.rename_hint(_elem(chart_type, **props), path))
+        rules = [d["rule"] for d in lint([{"elements": [elem]}])]
+        assert "chart-field-no-effect" not in rules
+        assert path not in _old_paths(elem)
+        assert rules.count("chart-renamed-field") == len(_old_paths(elem))
+
+    def test_the_message_shows_the_rewritten_json(self):
+        hint = cm.rename_hint(_elem("pie", dataLabels=True, numberFormat="#,##0 GB"), ("numberFormat",))
+        assert '`dataLabels: {"content": ["value"], "numberFormat": "#,##0 GB"}`' in hint["message"]
+        hint = cm.rename_hint(_elem("bar", style={"fontColor": "#FF0000", "font": {"size": 12}}),
+                              ("style", "fontColor"))
+        assert '`style.font: {"size": 12, "color": "#FF0000"}`' in hint["message"]
+        hint = cm.rename_hint(_elem("bar", series=[{"name": "s", "values": [1, 2, 3], "pointColors": {"1": "#FF0000"}}]),
+                              ("series", 0, "pointColors"))
+        assert '`series[0].pointOverrides: {"1": {"color": "#FF0000"}}`' in hint["message"]
+
+    def test_point_xml_on_a_bar_asks_for_a_gradient(self):
+        elem = _elem("bar", series=[{"name": "s", "values": [1, 2, 3], "_pointXml": _POINT_XML}])
+        hint = cm.rename_hint(elem, ("series", 0, "_pointXml"))
+        assert hint["set"] == []
+        assert "pointOverrides[\"<index>\"].gradient" in hint["message"]
+
+    def test_hints_apply_in_sequence(self):
+        elem = _elem("bar", style={"fontColor": "#FF0000", "fontSize": 12})
+        for path in (("style", "fontColor"), ("style", "fontSize")):
+            elem = _apply(elem, cm.rename_hint(elem, path))
+        assert elem["style"] == {"font": {"color": "#FF0000", "size": 12}}
+
+    def test_a_leaf_under_a_non_object_replaces_it(self):
+        elem = _elem("bar", dataLabels=True, numberFormat="0.0")
+        assert _apply(elem, cm.rename_hint(elem, ("numberFormat",)))["dataLabels"] == {"numberFormat": "0.0"}
+
+
+def _old_paths(elem: dict) -> list:
+    paths = [(k,) for k in cm.RENAMED if "." not in k and k in elem]
+    paths += [("style", k) for k in elem.get("style", {}) if f"style.{k}" in cm.RENAMED]
+    paths += [("series", i, k) for i, s in enumerate(elem["series"]) for k in s if f"series.{k}" in cm.RENAMED]
+    return paths

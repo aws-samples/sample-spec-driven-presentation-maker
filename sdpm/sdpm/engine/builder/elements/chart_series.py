@@ -14,6 +14,7 @@ from sdpm.engine.builder.formatting import _build_grad_fill_element
 from sdpm.engine.schema.chart_model import (
     DASH_TO_OOXML,
     applies,
+    is_gradient,
     is_hex_color,
     point_index_limit,
     resolve_data_labels,
@@ -104,15 +105,6 @@ def write_data_labels(series, kind: str, elem: dict, series_def: dict, font: dic
         write_font(data_labels.font, font)
 
 
-def _valid_gradient(gradient) -> bool:
-    """A gradient object with at least two stops, each with a ``#RRGGBB`` colour."""
-    if not isinstance(gradient, dict):
-        return False
-    stops = gradient.get("stops")
-    return (isinstance(stops, list) and len(stops) >= 2
-            and all(isinstance(s, dict) and is_hex_color(s.get("color")) for s in stops))
-
-
 def _point_keys(overrides: dict, limit: int) -> list[tuple[int, dict]]:
     """The ``pointOverrides`` entries the builder draws, in index order.
 
@@ -142,7 +134,7 @@ def write_point_overrides(series, kind: str, elem: dict, series_def: dict) -> No
     ser_el = series._element
     for index, override in _point_keys(overrides, point_index_limit(elem, series_def)):
         gradient = override.get("gradient")
-        if applies("point.gradient", kind) and _valid_gradient(gradient):
+        if applies("point.gradient", kind) and is_gradient(gradient):
             try:
                 dpt = _gradient_point(index, gradient)
             except Exception:  # a stop or angle _build_grad_fill_element cannot write

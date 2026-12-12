@@ -1104,6 +1104,9 @@ def test_a_field_works_exactly_where_applies_says(tmp_path, built_xml, path, kin
         assert check(_one_chart(tmp_path, **props), kind)
     else:
         assert built_xml(props) == built_xml(reference)
+    # Lint reports a field (with a value other than "not written") exactly where it has no effect
+    no_effect = "chart-field-no-effect" in _lint_rules(_chart(**props))
+    assert no_effect is (not chart_model.applies(path, kind))
 
 
 @pytest.mark.parametrize("chart_type", ["bar", "line", "area", "pie", "donut", "radar"])
@@ -1140,6 +1143,18 @@ def _edited_chart(tmp_path: Path, edit, **props) -> dict:
     return ch
 
 
+def _lint_rules(elem: dict) -> list[str]:
+    from sdpm.engine.schema.lint import lint
+    return [d["rule"] for d in lint([{"elements": [elem]}])]
+
+
+def _assert_lints_clean(ch: dict) -> None:
+    """The chart read back, and the same JSON built without _chartXml, get no chart rule."""
+    for elem in (ch, {k: v for k, v in ch.items() if k != "_chartXml"}):
+        rules = _lint_rules(elem)
+        assert [r for r in rules if r.startswith("chart-") or r == "invalid-color"] == []
+
+
 def _all_keys(value) -> set:
     if isinstance(value, dict):
         return set(value) | {k for v in value.values() for k in _all_keys(v)}
@@ -1157,6 +1172,7 @@ class TestNo1bLookIsRead:
         ch = _edited_chart(tmp_path, edit, chartType="line", categories=["A", "B"],
                            series=[{"name": "a", "values": [1, 2]}, {"name": "b", "values": [2, 1]}])
         assert "marker" not in _all_keys(ch)
+        _assert_lints_clean(ch)
 
     def test_bar_with_a_point_label(self, tmp_path):
         def edit(chart):
@@ -1166,6 +1182,7 @@ class TestNo1bLookIsRead:
         assert ch["dataLabels"] is True
         assert "pointOverrides" not in ch["series"][0]
         assert "dataLabel" not in _all_keys(ch)
+        _assert_lints_clean(ch)
 
     def test_vertical_bar_with_axis_titles(self, tmp_path):
         def edit(chart):
@@ -1175,6 +1192,7 @@ class TestNo1bLookIsRead:
         ch = _edited_chart(tmp_path, edit, chartType="bar", categories=["A", "B"],
                            series=[{"name": "a", "values": [1, 2]}])
         assert "title" not in ch.get("xAxis", {}) and "title" not in ch.get("yAxis", {})
+        _assert_lints_clean(ch)
 
     def test_scatter_with_series_labels(self, tmp_path):
         from pptx.chart.datalabel import DataLabels
@@ -1189,6 +1207,7 @@ class TestNo1bLookIsRead:
         keys = _all_keys(ch)
         assert not keys & {"marker", "dataLabels", "dataLabel", "pointOverrides"}
         assert "xAxis" not in ch
+        _assert_lints_clean(ch)
 
 
 @pytest.mark.parametrize("horizontal", [False, True])
