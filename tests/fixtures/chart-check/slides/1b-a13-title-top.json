@@ -1,0 +1,38 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A13: 表題が上の中央（top、既定）"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "title": "Visitors",
+      "categories": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ],
+      "series": [
+        {
+          "name": "Visitors",
+          "color": "#0073BB",
+          "values": [
+            30,
+            45,
+            38,
+            52
+          ]
+        }
+      ],
+      "style": {
+        "titlePosition": "top"
+      }
+    }
+  ]
+}

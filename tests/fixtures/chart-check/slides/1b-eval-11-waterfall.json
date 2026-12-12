@@ -1,0 +1,109 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b 評価 11: 営業利益の前期から当期への増減要因をウォーターフォールで。増加・減少・合計を色で分け、各棒に増減の値を示す"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "chartType": "bar",
+      "stacked": true,
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "categories": [
+        "前期",
+        "売上増",
+        "原価増",
+        "販管費減",
+        "為替影響",
+        "当期"
+      ],
+      "gapWidth": 50,
+      "legend": false,
+      "style": {
+        "font": {
+          "size": 14,
+          "color": "#6B7280"
+        }
+      },
+      "xAxis": {
+        "tickMark": "none",
+        "tickLabels": {
+          "font": {
+            "color": "#232F3E"
+          }
+        }
+      },
+      "yAxis": {
+        "min": 0,
+        "gridlines": false,
+        "line": "none",
+        "tickMark": "none",
+        "tickLabels": {
+          "position": "none"
+        }
+      },
+      "series": [
+        {
+          "name": "offset",
+          "color": "#FFFFFF",
+          "opacity": 0,
+          "line": "none",
+          "legend": false,
+          "dataLabels": false,
+          "values": [
+            0,
+            120,
+            135,
+            135,
+            140,
+            0
+          ]
+        },
+        {
+          "name": "増減",
+          "color": "#2E7D32",
+          "values": [
+            120,
+            45,
+            30,
+            15,
+            10,
+            140
+          ],
+          "dataLabels": {
+            "position": "center",
+            "numberFormat": "#,##0\" 億円\"",
+            "font": {
+              "size": 14,
+              "bold": true,
+              "color": "#FFFFFF"
+            }
+          },
+          "pointOverrides": {
+            "0": {
+              "color": "#232F3E"
+            },
+            "2": {
+              "color": "#C62828",
+              "dataLabel": {
+                "text": "-30 億円"
+              }
+            },
+            "4": {
+              "color": "#C62828",
+              "dataLabel": {
+                "text": "-10 億円"
+              }
+            },
+            "5": {
+              "color": "#232F3E"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

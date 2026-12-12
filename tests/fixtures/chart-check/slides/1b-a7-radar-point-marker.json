@@ -1,0 +1,49 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A7・A4: レーダーの 3 つ目の点だけ赤いひし形の大きなマーカー（軸タイトルなし）"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 560,
+      "y": 216,
+      "width": 800,
+      "height": 700,
+      "chartType": "radar",
+      "categories": [
+        "Speed",
+        "Cost",
+        "Quality",
+        "Scale",
+        "Support"
+      ],
+      "marker": {
+        "shape": "circle",
+        "size": 8
+      },
+      "series": [
+        {
+          "name": "Product",
+          "color": "#0073BB",
+          "values": [
+            4,
+            3,
+            5,
+            2,
+            4
+          ],
+          "pointOverrides": {
+            "2": {
+              "color": "#C62828",
+              "marker": {
+                "shape": "diamond",
+                "size": 16
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

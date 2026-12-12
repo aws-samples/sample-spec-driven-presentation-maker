@@ -1,0 +1,61 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A6: 縦棒の凡例から Bravo だけが消え、Alpha・Charlie・Delta が残る"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "categories": [
+        "Q1",
+        "Q2",
+        "Q3"
+      ],
+      "legend": true,
+      "series": [
+        {
+          "name": "Alpha",
+          "color": "#0073BB",
+          "values": [
+            20,
+            30,
+            25
+          ]
+        },
+        {
+          "name": "Bravo",
+          "color": "#FF9900",
+          "values": [
+            25,
+            35,
+            30
+          ],
+          "legend": false
+        },
+        {
+          "name": "Charlie",
+          "color": "#2E7D32",
+          "values": [
+            30,
+            40,
+            35
+          ]
+        },
+        {
+          "name": "Delta",
+          "color": "#8E44AD",
+          "values": [
+            35,
+            45,
+            40
+          ]
+        }
+      ],
+      "chartType": "bar"
+    }
+  ]
+}

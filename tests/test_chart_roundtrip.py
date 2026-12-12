@@ -1527,22 +1527,24 @@ class TestHoistSeriesDefaults:
 _MARKER_KIND_TYPES = ("line", "radar", "scatter")
 
 
-def _effective(elem: dict, background: str = "#000000") -> dict:
+def _effective(elem: dict, background: str = "#000000", text_hex: str = "#FFFFFF") -> dict:
     """The effective look of every series and point of a chart (§6.1): what a round trip keeps.
 
-    Per series: its resolved data labels and their text, legend entry, colour and
-    opacity; on line, radar and scatter its resolved marker (and line width, dash and
-    hidden line on line and radar); on bar and area its resolved border. Per point
+    Per series: its resolved data labels and their text, legend entry (when the chart
+    has a legend), colour and opacity; on line, radar and scatter its resolved marker
+    (and line width, dash and hidden line on line and radar); on bar and area its
+    resolved border. Per point
     override: its resolved data label and text, and its resolved marker with its border
     colour and opacity (line, radar, scatter) or its colour, gradient stops, border,
     opacity and explosion (other kinds). A pie or donut slice's border and opacity are
     resolved for every slice (``background`` is the slices' default border colour).
+    ``text_hex`` is the deck text colour the label text defaults to.
     """
     from sdpm.engine.schema import chart_model as cm
     kind = cm.chart_kind(elem)
 
     def text(**where):
-        return {**cm.default_text("dataLabels", elem, "#FFFFFF", "#000000", "Arial"),
+        return {**cm.default_text("dataLabels", elem, text_hex, "#000000", "Arial"),
                 **cm.resolve_text("dataLabels", elem, **where)}
 
     def border_keys(*levels):
@@ -1551,11 +1553,15 @@ def _effective(elem: dict, background: str = "#000000") -> dict:
     def opacity(*levels):
         return next((lv["opacity"] for lv in levels if cm.is_opacity(lv.get("opacity"))), 1)
 
+    # A series' legend entry counts only where the chart draws a legend (the builder's rule)
+    single_bar = kind in ("bar", "barHorizontal", "barStacked", "barStackedHorizontal") and len(
+        elem.get("series", [])) <= 1
+    legend_shown = elem.get("legend", not single_bar) is not False
     out = []
     for i, s in enumerate(elem.get("series", [])):
         labels = cm.resolve_data_labels(elem, s)
         entry = {"name": s.get("name"), "labels": labels, "text": text(series=i) if labels else None,
-                 "legend": s.get("legend", True) if cm.applies("series.legend", kind) else None,
+                 "legend": s.get("legend", True) if cm.applies("series.legend", kind) and legend_shown else None,
                  "color": s.get("color") if cm.applies("series.color", kind) else None,
                  "opacity": opacity(s)}
         if kind in _MARKER_KIND_TYPES:
@@ -1994,6 +2000,19 @@ class TestCheckDeck:
     @pytest.mark.parametrize("slug", ["1a-style-gridline-dot", "1a-style-font-colour"])
     def test_the_json_slides_lint_clean(self, slug):
         assert _chart_rules(_check_slide(slug)) == []
+
+    def test_every_outline_slug_has_a_slide_and_every_slide_a_slug(self):
+        from sdpm.api import parse_outline_slugs
+        slugs = parse_outline_slugs(_CHECK_DECK / "specs" / "outline.md")
+        assert len(slugs) == len(set(slugs))
+        assert set(slugs) == {p.stem for p in (_CHECK_DECK / "slides").glob("*.json")}
+
+    @pytest.mark.parametrize("slug", sorted(p.stem for p in (_CHECK_DECK / "slides").glob("1b-*.json")))
+    def test_the_1b_slides_lint_clean(self, slug):
+        slide = _check_slide(slug)
+        assert slide["layout"] == "Title Only" and list(slide["placeholders"]) == ["0"]
+        assert [e["type"] for e in slide["elements"]] == ["chart"]
+        assert _chart_rules(slide) == []
 
 
 # --- Stage 1b: text, frame, borders and opacity, tick labels, centre label ---------

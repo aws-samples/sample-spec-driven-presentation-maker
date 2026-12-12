@@ -1,0 +1,119 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A9: 9 か所の文字がそれぞれの書体・大きさ・色・太字・斜体（表題・軸タイトルは太字でない）"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "title": "Title Georgia 20",
+      "categories": [
+        "A",
+        "B",
+        "C"
+      ],
+      "legend": true,
+      "style": {
+        "titleFont": {
+          "family": "Georgia",
+          "size": 20,
+          "color": "#0073BB"
+        },
+        "legendFont": {
+          "family": "Courier New",
+          "size": 12,
+          "italic": true,
+          "color": "#8E44AD"
+        }
+      },
+      "xAxis": {
+        "title": "X title Verdana italic",
+        "titleFont": {
+          "family": "Verdana",
+          "size": 12,
+          "italic": true,
+          "color": "#2E7D32"
+        },
+        "tickLabels": {
+          "font": {
+            "family": "Times New Roman",
+            "size": 14,
+            "color": "#C62828"
+          }
+        }
+      },
+      "yAxis": {
+        "title": "Y title Trebuchet bold",
+        "titleFont": {
+          "family": "Trebuchet MS",
+          "size": 12,
+          "bold": true,
+          "color": "#B85C00"
+        },
+        "tickLabels": {
+          "font": {
+            "family": "Impact",
+            "size": 11,
+            "color": "#6B7280"
+          }
+        }
+      },
+      "series": [
+        {
+          "name": "Series one",
+          "color": "#41B3FF",
+          "values": [
+            30,
+            45,
+            38
+          ],
+          "dataLabels": {
+            "position": "outsideEnd",
+            "font": {
+              "family": "Arial Black",
+              "size": 12,
+              "color": "#232F3E"
+            }
+          },
+          "pointOverrides": {
+            "1": {
+              "dataLabel": {
+                "font": {
+                  "family": "Comic Sans MS",
+                  "size": 16,
+                  "italic": true,
+                  "color": "#C62828"
+                }
+              }
+            },
+            "2": {
+              "dataLabel": {
+                "text": "Text label",
+                "font": {
+                  "family": "Courier New",
+                  "size": 14,
+                  "bold": true,
+                  "color": "#2E7D32"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Series two",
+          "color": "#FF9900",
+          "values": [
+            20,
+            25,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

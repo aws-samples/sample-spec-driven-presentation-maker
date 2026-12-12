@@ -1,0 +1,44 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A10: 縦棒の項目の目盛りが下端（low、負の棒の下）、数値の目盛りが右（high）"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "categories": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ],
+      "xAxis": {
+        "tickLabels": {
+          "position": "low"
+        }
+      },
+      "yAxis": {
+        "tickLabels": {
+          "position": "high"
+        }
+      },
+      "series": [
+        {
+          "name": "Profit",
+          "color": "#0073BB",
+          "values": [
+            12,
+            -8,
+            15,
+            -4
+          ]
+        }
+      ]
+    }
+  ]
+}

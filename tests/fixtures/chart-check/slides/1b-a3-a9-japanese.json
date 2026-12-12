@@ -1,0 +1,60 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A3・A9: 日本語の文字が Hiragino Sans（a:ea）、日本語の Y 軸タイトルが縦書き（eaVert）"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "title": "地域別の来場者数",
+      "categories": [
+        "東京",
+        "大阪",
+        "名古屋",
+        "福岡"
+      ],
+      "legend": true,
+      "xAxis": {
+        "title": "地域"
+      },
+      "yAxis": {
+        "title": "来場者数（千人）"
+      },
+      "dataLabels": true,
+      "series": [
+        {
+          "name": "今年",
+          "color": "#0073BB",
+          "values": [
+            52,
+            41,
+            30,
+            24
+          ],
+          "pointOverrides": {
+            "0": {
+              "dataLabel": {
+                "text": "最多 52"
+              }
+            }
+          }
+        },
+        {
+          "name": "昨年",
+          "color": "#9CA3AF",
+          "values": [
+            47,
+            39,
+            31,
+            20
+          ]
+        }
+      ]
+    }
+  ]
+}

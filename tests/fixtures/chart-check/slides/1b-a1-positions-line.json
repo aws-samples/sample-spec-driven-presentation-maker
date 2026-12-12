@@ -1,0 +1,85 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A1: 折れ線のラベルの位置 center・left・right・above・below（系列名が位置）"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "line",
+      "categories": [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr"
+      ],
+      "legend": true,
+      "series": [
+        {
+          "name": "center",
+          "values": [
+            10,
+            14,
+            12,
+            16
+          ],
+          "dataLabels": {
+            "position": "center"
+          }
+        },
+        {
+          "name": "left",
+          "values": [
+            30,
+            34,
+            32,
+            36
+          ],
+          "dataLabels": {
+            "position": "left"
+          }
+        },
+        {
+          "name": "right",
+          "values": [
+            50,
+            54,
+            52,
+            56
+          ],
+          "dataLabels": {
+            "position": "right"
+          }
+        },
+        {
+          "name": "above",
+          "values": [
+            70,
+            74,
+            72,
+            76
+          ],
+          "dataLabels": {
+            "position": "above"
+          }
+        },
+        {
+          "name": "below",
+          "values": [
+            90,
+            94,
+            92,
+            96
+          ],
+          "dataLabels": {
+            "position": "below"
+          }
+        }
+      ]
+    }
+  ]
+}
