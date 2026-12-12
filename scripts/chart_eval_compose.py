@@ -21,6 +21,7 @@ Run: uv run python scripts/chart_eval_compose.py prepare 1 --run 1
 import argparse
 import csv
 import json
+import shlex
 import shutil
 import sys
 from pathlib import Path
@@ -353,10 +354,12 @@ def prepare(number: str, run: int) -> Path:
 
 
 def compose_lines(deck: Path) -> list[str]:
-    prompt = (f'You are a composer. Call start_composing(deck_id=\\"{deck}\\", assigned_slugs=[\\"chart\\"], '
-              f'mode=\\"pptx\\") and follow the workflow it returns.')
-    return [f"cd {deck}",
-            f'kiro-cli chat --agent sdpm-dev --no-interactive --trust-workspace --trust-tools=@sdpm "{prompt}"']
+    """The two shell lines that start the composer on ``deck``, quoted for a POSIX shell."""
+    prompt = (f'You are a composer. Call start_composing(deck_id="{deck}", assigned_slugs=["chart"], '
+              'mode="pptx") and follow the workflow it returns.')
+    return [f"cd {shlex.quote(str(deck))}",
+            "kiro-cli chat --agent sdpm-dev --no-interactive --trust-workspace --trust-tools=@sdpm "
+            f"{shlex.quote(prompt)}"]
 
 
 def _box(elem: dict) -> tuple[float, float, float, float] | None:
