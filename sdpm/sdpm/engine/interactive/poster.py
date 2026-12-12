@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: MIT-0
 """The picture shown where a block cannot run: a PDF, a print, a phone, sdpm's own preview.
 
-It is the block's first state, taken in the browser the HTML deck check uses
-(``sdpm.engine.html.browser_check.shoot_document``: no network, the same guard). A picture
-is kept by the hash of the document and the box it was taken at, so a build takes one only
-for a block that changed. Where no picture can be had the block still goes into the deck,
-over a plain picture in the slide's ground colour, and the build says so.
+In a deck sdpm builds it is the block's first state, taken in the browser the HTML deck
+check uses (``sdpm.engine.html.browser_check.shoot_document``: no network, the same guard).
+It does not stay that: once someone operates a block in PowerPoint and saves, PowerPoint
+puts a picture of the state the block was left in in its place (seen in PowerPoint for Mac,
+2026-12-11), and that picture is what an import then brings back as the ``poster``. A
+picture is kept by the hash of the document and the box it was taken at, so a build takes
+one only for a block that changed. Where no picture can be had the block still goes into
+the deck, over a plain picture in the slide's ground colour, and the build says so.
 
 Taking the picture is also the one time the build sees the block run, so what it did is
 reported with it: script errors, requests to the network, dialogs, frames. A document that

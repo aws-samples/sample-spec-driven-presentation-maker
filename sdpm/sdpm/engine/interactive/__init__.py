@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""The ``interactive`` element: a part of a PPTX slide the presenter operates.
+"""The ``interactive`` element: a part of a PPTX slide that moves or is operated.
 
 - ``package``  — the block as PowerPoint stores it (write one, read one back);
 - ``document`` — a source file → the self-contained document the block runs;

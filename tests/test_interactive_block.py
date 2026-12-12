@@ -166,26 +166,35 @@ class TestPackage:
         others = [p.get("id") for p in tree.iter(f"{{{P_NS}}}cNvPr") if p not in props]
         assert props[0].get("id") not in others
 
-    def test_the_block_stays_off_the_ids_it_is_told_are_taken(self, tmp_path):
-        """Raw XML appended after the block brings its own shape ids, which the slide does
-        not hold yet. Nothing renumbers a block afterwards (its two shapes are inside an
-        ``mc:AlternateContent``), so it is told them when it is numbered."""
+    def test_the_block_is_numbered_one_past_every_id_of_its_slide(self, tmp_path):
+        """One way of numbering, the slide's own. Ids that raw XML brings later are the
+        build's to keep free (``free_shape_ids``, which moves both shapes of a block
+        together): ``tests/test_interactive_block_shape_ids.py``."""
         prs = Presentation(str(TEMPLATE))
         slide = prs.slides.add_slide(prs.slide_layouts[0])
         taken = {int(i) for i in slide.shapes._spTree.xpath("//@id") if str(i).isdigit()}
-        node = add_block(prs, slide, "<p>x</p>", _png(), avoid_ids={max(taken) + 1, 40})
-        assert [p.get("id") for p in node.iter(f"{{{P_NS}}}cNvPr")] == ["41", "41"]
+        node = add_block(prs, slide, "<p>x</p>", _png())
+        assert [p.get("id") for p in node.iter(f"{{{P_NS}}}cNvPr")] == [str(max(taken) + 1)] * 2
 
-    def test_the_builder_hands_the_block_the_slides_reserved_ids(self, deck):
-        from sdpm.engine.builder import PPTXBuilder
+    def test_the_block_can_be_moved_and_resized_and_keeps_its_ratio(self, tmp_path):
+        """Copilot locks its blocks in place. PowerPoint does not need that: an unlocked
+        block was moved and resized in PowerPoint for Mac and ran at its new box, so whoever
+        receives a deck can place its blocks. The ratio stays locked on both shapes, since
+        the stage keeps its own and another ratio shows it between bands."""
+        prs = Presentation(str(self._saved(tmp_path, "<p>x</p>")))
+        _, node = _block_node(prs)
+        a = "http://schemas.openxmlformats.org/drawingml/2006/main"
+        [frame] = node.iter(f"{{{a}}}graphicFrameLocks")
+        [picture] = node.iter(f"{{{a}}}picLocks")
+        for locks in (frame, picture):
+            assert locks.get("noChangeAspect") == "1"
+            assert locks.get("noMove") is None and locks.get("noResize") is None
 
-        builder = PPTXBuilder(str(TEMPLATE), fonts={"fullwidth": "Meiryo", "halfwidth": "Arial"},
-                              default_text_color="#FFFFFF", base_dir=deck.root)
-        slide = builder.add_slide({"layout": "Title Only", "placeholders": {"0": "A slide"}, "elements": []})
-        builder._add_interactive(slide, BLOCK, {2, 3, 90})
-        _, node = _block_node(builder.prs)
-        assert [p.get("id") for p in node.iter(f"{{{P_NS}}}cNvPr")] == ["91", "91"]
-        assert builder.build_warnings == []
+    def test_the_block_is_not_named_after_another_product(self, tmp_path):
+        prs = Presentation(str(self._saved(tmp_path, "<p>x</p>")))
+        _, node = _block_node(prs)
+        props = list(node.iter(f"{{{P_NS}}}cNvPr"))
+        assert {p.get("name") for p in props} == {p.get("title") for p in props} == {"Interactive Block"}
 
     def test_the_part_is_declared_the_way_powerpoint_reads_it(self, tmp_path):
         path = self._saved(tmp_path, "<p>日本語</p>")
@@ -952,6 +961,21 @@ class TestImport:
 # ── the guide says what the build does ───────────────────────────────────
 
 class TestGuide:
+    def test_the_guides_example_is_a_fragment_the_build_takes_as_it_stands(self, tmp_path):
+        """Run for real in ``tests/test_interactive_block_browser.py``; here, that it is one
+        root element the build makes into a document with nothing to say about it."""
+        text = (GUIDES / "slide-json-interactive.md").read_text(encoding="utf-8")
+        [example] = re.findall(r"```html\n(.*?)```", text, flags=re.S)
+        built = _built(example, tmp_path)
+        assert built.warnings == [] and not is_document(example)
+
+    def test_what_the_guide_decides_gives_way_to_what_is_asked(self):
+        """When to make a block and what goes in it are defaults; a brief or a user that
+        asks for something else is followed. The guide has to say so where it decides."""
+        text = (GUIDES / "slide-json-interactive.md").read_text(encoding="utf-8")
+        section = text.split("## When to use one, and what goes in it")[1].split("\n## ")[0]
+        assert "What the brief or the user asks for comes first" in section
+
     def test_the_guide_names_what_the_wrapper_gives_a_block(self):
         text = (GUIDES / "slide-json-interactive.md").read_text(encoding="utf-8")
         for name in ("block.still", "block.onShow", "block.ratio", "block.width", "--sdpm-theme-", "--sdpm-font",

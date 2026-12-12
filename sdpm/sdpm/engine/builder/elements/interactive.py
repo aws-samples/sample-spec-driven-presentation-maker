@@ -56,12 +56,8 @@ class InteractiveMixin:
         name = src if isinstance(src, str) and src else "interactive"
         return f"{page}({slug}) {name}" if slug else f"{page} {name}"
 
-    def _add_interactive(self, slide, elem, reserved=frozenset()):
-        """Add an interactive block; what goes wrong is said in ``self.build_warnings``.
-
-        ``reserved`` is the slide's set of shape ids that raw XML appended later will bring
-        with it; the block stays off them (``add_block``).
-        """
+    def _add_interactive(self, slide, elem):
+        """Add an interactive block; what goes wrong is said in ``self.build_warnings``."""
         from sdpm.engine.interactive.document import BlockSourceError, build_document
         from sdpm.engine.interactive.package import add_block
         from sdpm.engine.interactive.poster import take_poster
@@ -131,8 +127,7 @@ class InteractiveMixin:
 
         box = (self._px_to_emu(x), self._px_to_emu(y), self._px_to_emu(width), self._px_to_emu(height))
         alt = elem.get("alt")
-        add_block(self.prs, slide, built.html, png, box=box, alt=alt if isinstance(alt, str) else None,
-                  avoid_ids=reserved)
+        add_block(self.prs, slide, built.html, png, box=box, alt=alt if isinstance(alt, str) else None)
         if not hasattr(self, "_blocks"):
             self._blocks = []
         self._blocks.append((slide, where, box, imported))  # for check_blocks, once every slide is whole

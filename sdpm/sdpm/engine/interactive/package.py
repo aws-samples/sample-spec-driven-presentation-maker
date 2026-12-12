@@ -19,9 +19,15 @@ Both branches of the ``mc:AlternateContent`` carry the same shape id and name, a
 writes them, so anything that points at the shape by id (an animation target, a hyperlink)
 means the block and its picture alike.
 
+Two things are not as Copilot writes them. The name is sdpm's own (``BLOCK_NAME``), and the
+frame is not locked in place: Copilot adds ``noMove`` and ``noResize``, which keep whoever
+receives the deck from placing a block and which PowerPoint does not need.
+
 Written this way on 2026-12-10, a block opened and ran in PowerPoint for the web without a
-repair prompt, in the editor and in the slide show. PowerPoint for Windows, Mac and iPad
-were not tried.
+repair prompt, in the editor and in the slide show. On 2026-12-11 a block with sdpm's name,
+and one without the two locks, opened and ran in PowerPoint for Mac; the unlocked one was
+moved and resized there, ran at its new box and was saved with both shapes at it. Since
+that change the web was not tried again, and Windows and iPad never were.
 """
 
 from __future__ import annotations
@@ -30,7 +36,6 @@ import io
 import json
 import random
 import uuid
-from collections.abc import Iterable
 from dataclasses import dataclass
 from xml.sax.saxutils import escape
 
@@ -56,8 +61,10 @@ ADDIN_VERSION = "1.0.0.0"
 ADDIN_STORE = "en-US"
 ADDIN_STORE_TYPE = "sdxcatalog"
 HTML_PROPERTY = "contentBlockHtml"
-# The name PowerPoint gives the object in its Selection Pane.
-BLOCK_NAME = "Copilot Content Block"
+# The object's name in PowerPoint's Selection Pane. Copilot writes "Copilot Content Block";
+# PowerPoint does not go by the name (a block named this way opened and ran in PowerPoint
+# for Mac), and a deck sdpm made should not carry another product's name on every block.
+BLOCK_NAME = "Interactive Block"
 
 _ATTR = {'"': "&quot;"}
 
@@ -109,7 +116,12 @@ def _frame_xml(shape_id: int, we_rid: str, img_rid: str, box: tuple[int, int, in
         f'<mc:Choice xmlns:we="{WE_NS}" xmlns:pca="{PCA_NS}" Requires="we pca">'
         "<p:graphicFrame><p:nvGraphicFramePr>"
         f"{nv}"
-        '<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1" noChangeAspect="1" noMove="1" noResize="1"/>'
+        # Copilot also writes noMove and noResize. PowerPoint does not need them: without
+        # them a block was moved and resized in PowerPoint for Mac, ran at its new box and
+        # was saved with both shapes at it (2026-12-11). Left out, so that whoever receives
+        # the deck can place a block. The ratio stays locked: the stage keeps its own, and
+        # a box of another ratio shows it between bands.
+        '<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1" noChangeAspect="1"/>'
         "</p:cNvGraphicFramePr>"
         '<p:nvPr><p:extLst><p:ext uri="{D42A27DB-BD31-4B8C-83A1-F6EECF244321}">'
         f'<p14:modId xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" val="{mod_id}"/>'
@@ -120,7 +132,7 @@ def _frame_xml(shape_id: int, we_rid: str, img_rid: str, box: tuple[int, int, in
         "</a:graphicData></a:graphic></p:graphicFrame></mc:Choice>"
         "<mc:Fallback><p:pic><p:nvPicPr>"
         f"{nv}"
-        '<p:cNvPicPr><a:picLocks noGrp="1" noRot="1" noChangeAspect="1" noMove="1" noResize="1" '
+        '<p:cNvPicPr><a:picLocks noGrp="1" noRot="1" noChangeAspect="1" '
         'noEditPoints="1" noAdjustHandles="1" noChangeArrowheads="1" noChangeShapeType="1"/></p:cNvPicPr>'
         "<p:nvPr/></p:nvPicPr>"
         f'<p:blipFill><a:blip r:embed="{img_rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
@@ -131,21 +143,19 @@ def _frame_xml(shape_id: int, we_rid: str, img_rid: str, box: tuple[int, int, in
 
 
 def add_block(prs, slide, html: str, picture: bytes, *,
-              box: tuple[int, int, int, int] | None = None, alt: str | None = None,
-              avoid_ids: Iterable[int] = ()):
+              box: tuple[int, int, int, int] | None = None, alt: str | None = None):
     """Put an interactive block on *slide* and return the node appended to its shape tree.
+
+    The block's two shapes share one id, one past every id the slide holds. In a build the
+    slide may later receive raw XML that brings that id with it; the build's pass over each
+    new element (``sdpm.engine.builder.shape_ids.free_shape_ids``) then moves both shapes of
+    the ``mc:AlternateContent`` together to a free one.
 
     Args:
         html: the whole document the block runs, self-contained.
         picture: what a reader that cannot run the block shows in its place (PNG or JPEG).
         box: ``(x, y, cx, cy)`` in EMU; the whole slide when omitted.
         alt: alt text, written on the block and on its picture.
-        avoid_ids: shape ids the block must not take although the slide does not hold them
-            yet: the ones raw XML appended later brings with it. Numbered off them here,
-            the block has nothing left to be moved for; the build's own pass over new
-            shapes (``free_shape_ids``) would move the two shapes of an
-            ``mc:AlternateContent`` together too, and a caller that is not the build has
-            no such pass.
     """
     box = tuple(int(v) for v in (box or (0, 0, prs.slide_width, prs.slide_height)))
     package = prs.part.package
@@ -158,7 +168,7 @@ def add_block(prs, slide, html: str, picture: bytes, *,
     we_rid = slide.part.relate_to(we_part, RT_WEBEXTENSION)
 
     sp_tree = slide.shapes._spTree
-    ids = {int(i) for i in sp_tree.xpath("//@id") if str(i).isdigit()} | {int(i) for i in avoid_ids}
+    ids = {int(i) for i in sp_tree.xpath("//@id") if str(i).isdigit()}
     node = parse_xml(_frame_xml(max(ids, default=1) + 1, we_rid, img_rid, box, alt))
     sp_tree.append(node)
     return node

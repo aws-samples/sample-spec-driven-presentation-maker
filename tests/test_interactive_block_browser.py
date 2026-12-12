@@ -117,6 +117,14 @@ class Page:
                            {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1},
                            session=self._session)
 
+    def drag(self, start: tuple[float, float], end: tuple[float, float]) -> None:
+        """Press at ``start``, move to ``end`` with the button held, release."""
+        for kind, (x, y), held in (("mousePressed", start, 1), ("mouseMoved", end, 1), ("mouseReleased", end, 0)):
+            self._cdp.send("Input.dispatchMouseEvent",
+                           {"type": kind, "x": x, "y": y, "button": "left", "buttons": held,
+                            "clickCount": 0 if kind == "mouseMoved" else 1},
+                           session=self._session)
+
 
 @contextlib.contextmanager
 def hosted(html: str, root: Path, *, view: tuple[int, int] = (800, 450), zoom: float = 2.0,
@@ -381,3 +389,41 @@ class TestPicture:
         started = time.monotonic()
         again = take_poster(html, width=1920, height=1080, where="block")
         assert again.png == first.png and time.monotonic() - started < 0.5
+
+
+# ── the guide's own example ───────────────────────────────────────────────
+
+class TestTheGuidesExample:
+    """The example in ``slide-json-interactive`` is what a composer starts from: a canvas
+    drawn every frame, a drag, an opening movement. It is run here as it stands in the
+    guide, so that it cannot stop working while the guide still shows it."""
+
+    GUIDE = Path(__file__).resolve().parent.parent / "sdpm" / "references" / "guides" / "slide-json-interactive.md"
+    SIZE = (1080, 670)  # the box of the guide's element
+    # The colour of the canvas where the mark stands when it has arrived, as [r, g, b, a].
+    ARRIVED = ("(function(){var c=w.document.querySelector('canvas'),r=w.block.ratio;"
+               "var d=c.getContext('2d').getImageData(Math.round(982*r),Math.round(335*r),1,1).data;"
+               "return [d[0],d[1],d[2],d[3]];})()")
+    MARK = [255, 0, 0, 255]  # THEME's accent1
+
+    def _html(self, tmp_path) -> str:
+        [example] = re.findall(r"```html\n(.*?)```", self.GUIDE.read_text(encoding="utf-8"), flags=re.S)
+        return _document(example, tmp_path, width=self.SIZE[0], height=self.SIZE[1])
+
+    def test_its_picture_is_the_finished_state_and_does_not_move(self, tmp_path):
+        with hosted(self._html(tmp_path), tmp_path, still=True) as page:
+            assert page.view(self.ARRIVED) == self.MARK
+            time.sleep(0.4)
+            assert page.view(self.ARRIVED) == self.MARK
+
+    def test_it_moves_when_it_comes_on_screen_and_answers_a_drag(self, tmp_path):
+        """Laid out at half its size and drawn twice that, as PowerPoint does, so a point of
+        the page is the same point of the stage."""
+        with hosted(self._html(tmp_path), tmp_path, view=(540, 335), zoom=2.0) as page:
+            time.sleep(0.3)
+            assert page.view(self.ARRIVED) != self.MARK  # on its way: the opening movement
+            page.drag((60, 335), (20, 335))  # far left: the shortest delay, about 1.2 s
+            time.sleep(0.2)
+            assert page.view(self.ARRIVED) != self.MARK  # it set off again
+            time.sleep(1.8)
+            assert page.view(self.ARRIVED) == self.MARK

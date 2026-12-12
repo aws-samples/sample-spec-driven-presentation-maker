@@ -1,153 +1,146 @@
 ---
-description: "Read when a PPTX slide has a part the presenter operates: the interactive element embeds HTML that runs in PowerPoint. Experimental"
+description: "Read when a PPTX slide has a part that moves or is operated: the interactive element embeds HTML that runs in PowerPoint. Experimental"
 tags: [composer-pptx, orchestrator, translate]
 ---
 
 # Slide JSON Interactive
 
-An `interactive` element is a block of HTML that runs on a PPTX slide: the presenter clicks,
-drags and types in it during the slide show, and in PowerPoint's editor. PowerPoint draws it
-in a web view of its own. A reader that has none shows a picture of the block's first state
-in its place: iPhone and Android, a PDF, a print, and the previews and measurements sdpm
-makes.
+An `interactive` element is a block of HTML that runs on a PPTX slide, in the slide show and
+in PowerPoint's editor. Where it cannot run, a picture of it shows instead: iPhone and
+Android, a PDF, a print, and sdpm's previews and measurements.
 
-**Experimental.** The block is written the way PowerPoint's own *Create interactive slide*
-feature writes it, read from files it made; Microsoft has not published that form.
-Microsoft describes blocks as made for the full slide; a deck built this way, with one
-block that size and one smaller, opened and ran in PowerPoint for the web (2026-12-10).
-PowerPoint for Windows, Mac and iPad are said by Microsoft to run such blocks and were not
-tried. Tell the user both when you hand over a deck that has one.
+**Experimental.** The form was read from files PowerPoint's *Create interactive slide*
+feature made; Microsoft has not published it, and it may stop running, leaving the picture.
+Decks built this way ran in PowerPoint for the web (2026-12-10) and for Mac (2026-12-11);
+Windows, iPad and a build on the AWS stack were not tried. Tell the user both when you hand
+over a deck that has one.
 
-## When it is the right element
+## When to use one, and what goes in it
 
-When operating the figure is the point: the audience asks "what if", and the answer is a
-state of the same figure. A sequence that only plays is not this (use `override` slides).
+This section is the default. What the brief or the user asks for comes first: a block on
+every slide, a deck made to impress, a block that fills a slide with no title, no block
+because the deck is read as a PDF.
 
-## What goes in the block
+Make a block when you can say in a phrase what moving or touching it gives: a difference
+that shows, a mechanism seen working, a space understood by moving through it, an answer
+for the audience's own number. When all it gives is other content in the same place, lay
+that content out in columns or a table. In the outline, `visual` says what can be moved and
+what that gives; the composer chooses the controls. How to operate it goes in the notes.
 
-Only what is operated and what changes when it is: the controls, the figure, the values
-and labels that follow them. Everything that reads the same in every state is slide text,
-written and placed as on the deck's other slides: always the title and the line under it,
-and with them a takeaway, a caption beside the figure, a source line. What is inside a
-block cannot be edited in PowerPoint, is not found by its search, and is not measured,
-spell-checked or translated by sdpm. Translating a deck means translating the text in each
-block's HTML file as well.
+The block holds what moves, what is operated and what changes with it. What reads the same
+in every state is slide text, written and placed as on the deck's other slides: always the
+title and the line under it, and a takeaway, a caption, a source, a formula and what it
+assumes. Text in a block cannot be edited or found in PowerPoint and is not measured,
+spell-checked or translated by sdpm; translating a deck means translating each block's HTML
+file too. So the block gets a box below those two lines, beside the text that stays, and
+nothing overlaps it. "The whole slide" in an outline means all of what is below them.
 
-So the block has a box: below the title and the line under it, beside the text that stays,
-the size of the operated part. Nothing may overlap it: on Mac and iPad a block is drawn
-above everything else on its slide. An outline that gives the block the whole slide means
-the whole of what is below those two lines. A slide with no title at all, only a block, is
-for a user who asks for a slide without a title, and goes on a layout without one.
+## What a block can do
 
-In the outline, `visual` names the control, what it changes on screen and the text that
-stays beside it. How to operate it, and what the presenter says while doing so, goes in
-the speaker notes.
+It is a browser page. Choose and combine what the subject needs, listed here or not:
+
+- Input: press, slide, drag the figure itself, type a number.
+- Drawing: every frame, on a canvas or in SVG, many things moving at once.
+- Computing: a formula, a simulation.
+- Viewpoint: a space with depth to move into, turn and follow.
+- Time: play, stop, step back, change speed.
+
+Answer every operation at once. The look and the pace of motion come from the deck's style.
 
 ## The element
 
 ```json
 {"type": "interactive", "src": "includes/latency.html",
- "x": 120, "y": 280, "width": 1080, "height": 670,
- "alt": "Delay by segment length, adjustable"}
+ "x": 120, "y": 280, "width": 1080, "height": 670, "alt": "Delay by segment length, adjustable"}
 ```
 
-- `src`: the block's HTML file, relative to the deck folder. Put it in `includes/`.
-- `x`, `y`, `width`, `height`: the block's box in px, as for any element. Left out, the
-  block fills the slide, the title's place included.
-- `poster`: a PNG or JPEG of the deck (`"poster": "images/latency.png"`) shown where the
-  block cannot run. Left out, the build takes the picture itself from the block's first
-  state, in Chrome or Edge.
-- `alt`: what the block shows, for a screen reader.
+- `src`: the HTML file, in `includes/`.
+- `x`, `y`, `width`, `height`: the box in px. Left out, the block fills the slide; such a
+  slide goes on a layout without a title. `width` × `height` is also the stage's size: a
+  block can be moved and resized in PowerPoint, and when the hand-edit diff brings back a
+  new size, lay the block out again for it or keep the old one.
+- `poster`: a PNG or JPEG of the deck, shown where the block cannot run. Left out, the build
+  takes the picture from the block's first state, in Chrome or Edge.
+- `alt`: what the block shows.
 - Not inside a `group`.
 
 ## The HTML file
 
-One root element, the stage, with its `<style>` and `<script>` inside it:
+One root element, the stage, holding its `<style>` and `<script>`. The stage is `width` ×
+`height` px whatever size PowerPoint gives the view: lay it out in px from the box's corner.
+The example shows the contract, not what to build.
 
 ```html
-<div class="stage" data-libs="echarts">
-  <button class="more">+10 ms</button>
-  <div class="chart"></div>
-  <style>
-    .more  { font: inherit; font-size: 28px; color: var(--sdpm-theme-accent1); }
-    .chart { position: absolute; left: 0; top: 90px; width: 1080px; height: 580px; }
-  </style>
+<div class="stage">
+  <canvas></canvas>
+  <style>canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }</style>
   <script>
-    var chart = echarts.init(stage.querySelector(".chart"), null, { renderer: "svg" });
-    function draw(ms) { chart.setOption({ animation: !block.still /* … */ }); }
-    stage.querySelector(".more").addEventListener("click", function () { draw(10); });
-    draw(0);
+    var canvas = stage.querySelector("canvas"), pen = canvas.getContext("2d");
+    canvas.width = block.width * block.ratio;
+    canvas.height = block.height * block.ratio;
+    pen.scale(block.ratio, block.ratio);
+    var seconds = 4, at = 1, turn = 0;
+
+    function draw() {
+      pen.clearRect(0, 0, block.width, block.height);
+      pen.fillStyle = getComputedStyle(stage).getPropertyValue("--sdpm-theme-accent1");
+      pen.fillRect(80 + (block.width - 196) * at, block.height / 2 - 18, 36, 36);
+    }
+    function run() {
+      var mine = ++turn, start = performance.now();
+      (function step(now) {
+        if (mine !== turn) return;
+        at = Math.min(1, (now - start) / (seconds * 1000));
+        draw();
+        if (at < 1) requestAnimationFrame(step);
+      })(start);
+    }
+    canvas.addEventListener("pointermove", function (e) {
+      if (!e.buttons) return;
+      var box = canvas.getBoundingClientRect();
+      seconds = 1 + 9 * (e.clientX - box.left) / box.width;
+      run();
+    });
+    block.onShow(function () { if (!block.still) run(); });
+    draw();
   </script>
 </div>
 ```
 
-The stage is the box, `width` × `height` px, whatever size PowerPoint gives the view: lay
-it out in the slide's px from the box's own corner (the box above is 1080 × 670). The
-build makes the file into one self-contained document, and gives it:
+- `stage`: the root element, in every script. Variables are local to the script.
+- `block.width`, `block.height`: the stage's size in px. Size from these, never `innerWidth`.
+- `block.ratio`: multiply a canvas's `width` and `height` by it and scale the context by it.
+- `block.still`: true while the picture is taken. Draw the first state finished and unmoving.
+- `block.onShow(fn)`: runs when the block starts and when it comes back on screen, until
+  somebody has operated it. Start an opening movement here: a block runs for minutes before
+  its slide is shown, and what plays at load is over before anyone sees it.
+- Colours and fonts: `--sdpm-theme-<role>` (`text`, `background`, `accent1`–`accent6`),
+  `--sdpm-font`, and the `:root` tokens of `specs/art-direction.html`.
+- Libraries: `data-libs="echarts d3"` on the stage (about 1.1 MB and 280 KB in the block).
+- Deck files: an image, stylesheet, script or `@font-face` font named by a deck-relative path
+  goes into the document whole. Subset a font, and use one whose licence allows embedding.
 
-- **`stage`** — the root element, in every script. Find elements with
-  `stage.querySelector(…)`; variables are local to the script.
-- **`block.width`, `block.height`** — the stage's size in px.
-- **`block.still`** — true while the picture is taken. Draw the first state complete and
-  unmoving then, as `Reveal.isPrintView()` does in an HTML deck.
-- **`block.onShow(fn)`** — `fn` runs when the block starts and again when it comes on
-  screen after a pause, until somebody has operated it. Start an opening movement here.
-- **`block.ratio`** — multiply a `<canvas>`'s `width` and `height` by it and scale the
-  context by it. It never falls below 1.
-- **Colours and fonts** — `--sdpm-theme-<role>` for the slide's theme colours
-  (`text`, `background`, `accent1` … `accent6`), `--sdpm-font` for the deck's fonts, and the
-  style's own `:root` tokens from `specs/art-direction.html`. The stage starts in
-  `--sdpm-font` and `--sdpm-theme-text`, on `--sdpm-theme-background`.
-- **Libraries** — `data-libs="echarts d3"` on the stage (globals `echarts`, `d3`), the ones
-  an HTML deck bundles. ECharts adds about 1.1 MB to the block, D3 about 280 KB.
-- **Deck files** — an image, a stylesheet or a script the file names by a deck-relative
-  path goes into the document. An `@font-face` rule that names a font file of the deck
-  loads; the file goes in whole, so give it only the characters the block uses and only a
-  font whose licence allows embedding.
+A file that starts with `<!doctype html>` or `<html>` is used exactly as written, with none
+of the above, and the build warns. Write a fragment. An imported block is such a document,
+already named by its slide inside the bundle: keep both paths when you copy the slide.
 
-A file that starts with `<!doctype html>` or `<html>` is a complete document instead and is
-used exactly as written, with none of the above and no check by the build of what it loads:
-the build warns that it is one. Write a fragment. An import writes blocks as complete
-documents: the bundle's slide already names the block's document and its picture inside
-the bundle (`attachments/imports/…/deck/includes/…`), so an imported block is rebuilt
-unchanged and needs no browser. Keep both paths as they are when you copy the slide.
+## What PowerPoint does
 
-## What PowerPoint does with a block
-
-Each line is something a browser tab does not do. The first four were measured in
-PowerPoint for the web (2026-12-10); the last three are Microsoft's own description.
-
-- **Nothing loads from outside.** A `fetch`, an image and a script from another host were
-  each refused, so no URL, CDN or web font: data goes in the script. The build holds a
-  fragment to the same rule while it takes the picture and reports each attempt as a
-  warning; it refuses `eval` and `new Function` there as well, so do not use them.
-- **An `<iframe>` ends the block.** A block that added one was replaced by an error text.
-- **A block is running before its slide is shown**, sometimes for minutes, in a view
-  0 px wide, and nothing tells it when the slide appears. Whatever plays once at load has
-  finished before anyone sees it: start it in `block.onShow`, or from a control.
-- **The view is not the block's size.** A full-slide block was laid out about 800 px wide
-  and scaled up. Size from `block.width` / `block.height`, never from `innerWidth`; a
-  canvas without `block.ratio` is drawn small and stretched.
-- **The arrow keys belong to PowerPoint** and always change slides. Operate with the
-  pointer; Tab moves focus into the block.
-- **The first state is the picture** in a PDF, a print and sdpm's preview, so it must read
-  on its own: a field a control fills starts with content.
-- **A block keeps its state** while the file is open, and starts over when it is reopened.
+- **Nothing loads from outside**: no URL, CDN or web font, so data goes in the script. No
+  `eval`, `new Function` or `<iframe>`; a block that added a frame was replaced by an error.
+- **Pointer only.** The arrow keys always change slides. Tab moves focus into the block.
+- **The picture is the block's first state**, so that state reads on its own: a field a
+  control fills starts filled. Once someone operates a block in PowerPoint and saves,
+  PowerPoint retakes the picture in the state it was left in.
+- **On Mac and iPad a block is drawn above everything else on its slide.** On Mac it cannot
+  be operated in presenter view. In PowerPoint Live in Teams each attendee operates their
+  own copy and does not see the presenter's. Older builds may show only the picture.
+- A block keeps its state while the file is open and starts over when it is reopened.
 
 ## What the build says
 
-Warnings name the slide and the file: `page03(latency) includes/latency.html: …`. A file
-that is missing, is outside the deck folder or is not one root element leaves the block out
-(`MISSING from the slide`). A shape with content that shares the block's place is named: a
-block and what overlaps it hide one another. So is a block that lies where the layout puts
-the title while no text of the slide is there: the title is slide text, and the block
-starts below it.
-
-Taking the picture is the one time the build runs the block, so what it did then comes back
-as well, and the block still goes in: `JS error: …` (a load from outside among them), a
-dialog it opened, a frame it holds. A script that never returns is given up on after 15 s
-and not tried again in this session until the file changes. Without Chrome or Edge and
-without a `poster` the block goes in over an empty picture, and the warning says so.
-`measure_slides` and the preview go through LibreOffice, which shows the picture in the
-block's place: they tell you where the block sits and what its first state looks like, and
-nothing about what is in it.
+Warnings name the slide and the file (`page03(latency) includes/latency.html: …`) and say
+what to change. A block whose file is missing, outside the deck or not one root element is
+left out (`MISSING from the slide`). The build runs a block once, to take its picture, and
+reports what it did then: a script error, a load from outside, a dialog. `measure_slides`
+and the preview show the picture in the block's place and nothing of what is in it.

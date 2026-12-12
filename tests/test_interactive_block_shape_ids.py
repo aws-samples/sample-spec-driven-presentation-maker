@@ -2,21 +2,15 @@
 # SPDX-License-Identifier: MIT-0
 """A block next to a group the import kept as raw XML, once both are in the tree.
 
-The fix that keeps every shape id on a rebuilt slide unique (``sdpm.engine.builder.shape_ids``,
-PR #826) and the ``interactive`` element were written apart. That fix reserves the ids raw XML
-will bring and keeps each shape the build creates off them. A block is an
-``mc:AlternateContent`` whose two shapes share one id three levels down, and two things now
-keep it off a reserved id:
+The build keeps every shape id on a rebuilt slide unique (``sdpm.engine.builder.shape_ids``):
+it reserves the ids raw XML will bring and moves each shape it creates off them. A block is
+an ``mc:AlternateContent`` whose two shapes share one id three levels down; ``free_shape_ids``
+moves the two together, and that is the one thing that keeps a block off a reserved id. The
+block itself is numbered from the slide alone.
 
-- ``PPTXBuilder.add_slide`` passes the slide's reserved ids to the block's line, as it does
-  to the group's, so the block is numbered off them when it is made;
-- ``free_shape_ids`` moves the two shapes of an ``mc:AlternateContent`` together (PR #831,
-  written for a video's picture), so a block numbered onto one would be moved off it.
-
-Either is enough for this test, which was run with the first taken out as well. What it
-guards is the result: a block that took the id a shape inside the kept group has would let
-an animation or a link aimed at one of them land on the other, and its two shapes have to
-stay one id.
+What this guards is the result: a block that took the id a shape inside the kept group has
+would let an animation or a link aimed at one of them land on the other, and its two shapes
+have to stay one id.
 """
 
 from __future__ import annotations

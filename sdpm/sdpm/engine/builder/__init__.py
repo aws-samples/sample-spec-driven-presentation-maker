@@ -386,7 +386,7 @@ class PPTXBuilder(
             elif elem_type == "video":
                 self._add_video(slide, elem)
             elif elem_type == "interactive":
-                self._add_interactive(slide, elem, reserved_ids)
+                self._add_interactive(slide, elem)
             elif elem_type == "rawShape":
                 self._add_raw_shape(slide, elem)
             else:
