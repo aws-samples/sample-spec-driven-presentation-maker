@@ -1,0 +1,8 @@
+{"type": "chart", "chartType": "bar", "horizontal": true, "x": 192, "y": 216, "width": 1536, "height": 700, "gapWidth": 40,
+ "categories": ["F 社", "E 社", "D 社", "自社", "B 社", "A 社"],
+ "style": {"font": {"size": 14, "color": "#232F3E"}},
+ "xAxis": {"gridlines": false, "line": "none", "tickMark": "none", "tickLabels": {"position": "none"}},
+ "yAxis": {"line": "none", "tickMark": "none"},
+ "series": [{"name": "シェア", "color": "#C8CCD2", "values": [0.05, 0.08, 0.11, 0.17, 0.22, 0.31],
+   "dataLabels": {"position": "outsideEnd", "numberFormat": "0%"},
+   "pointOverrides": {"3": {"color": "#FF9900", "dataLabel": {"font": {"bold": true, "color": "#B85C00"}}}}}]}

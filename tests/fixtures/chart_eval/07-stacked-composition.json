@@ -1,0 +1,13 @@
+{"type": "chart", "chartType": "bar", "stacked": true, "x": 192, "y": 216, "width": 1536, "height": 700, "gapWidth": 60,
+ "categories": ["FY21", "FY22", "FY23", "FY24"],
+ "style": {"font": {"size": 14, "color": "#6B7280"}, "legendPosition": "top"},
+ "yAxis": {"gridlines": false, "line": "none", "tickMark": "none", "tickLabels": {"position": "none"}},
+ "dataLabels": {"position": "center", "font": {"size": 12, "color": "#232F3E"}},
+ "series": [
+  {"name": "Hardware", "color": "#41B3FF", "values": [40, 42, 45, 44]},
+  {"name": "Software", "color": "#FF9900", "values": [25, 31, 38, 47]},
+  {"name": "Services", "color": "#2E7D32", "values": [3, 4, 9, 15], "dataLabels": {"font": {"color": "#FFFFFF"}},
+   "pointOverrides": {"0": {"dataLabel": false}, "1": {"dataLabel": false}}},
+  {"name": "Total", "chartType": "line", "line": "none", "marker": {"shape": "none"}, "legend": false,
+   "values": [68, 77, 92, 106],
+   "dataLabels": {"position": "above", "font": {"size": 16, "bold": true, "color": "#232F3E"}}}]}
