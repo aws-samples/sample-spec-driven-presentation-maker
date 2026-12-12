@@ -1,5 +1,5 @@
 ---
-description: "Read when a slide-JSON slide carries a bar, column, horizontal or stacked bar chart — gapWidth and overlap, axis control and worked examples. Which chart the data calls for is in chart-choice; the style fields every type shares are in slide-json-media"
+description: "Read when a slide-JSON slide carries a bar, column, horizontal or stacked bar chart — gapWidth and overlap, the xAxis and yAxis of each orientation, per-bar colours and gradients, and worked examples. Which chart the data calls for is in chart-choice; the style fields every type shares are in slide-json-media"
 tags: [composer-pptx, translate]
 ---
 
@@ -13,49 +13,62 @@ the data calls for, and how to treat it so it stays readable, are in `chart-choi
 
 ## Bar's own properties
 
-Read for no other type. The nine every chart shares are in `slide-json-media`. The two are
-read from different places, so where you write them matters:
+Read for no other type. The eight every chart shares are in `slide-json-media`. Both are
+element fields; `style` holds neither:
 
-- `gapWidth` — space between bars (default: 80 clustered, 60 stacked; lower is tighter).
-  Taken from the element first, then from `style`, so a style may set the deck's gap and one
-  slide may override it.
-- `overlap` — clustered-series overlap (default: -10). **Element only**, and only when
-  `stacked` is false. In `style` it is read by nothing and silently does nothing.
+- `gapWidth` — space between bars, an integer 0–500 (default: 80 clustered, 60 stacked; lower
+  is tighter, 0 closes the gaps).
+- `overlap` — clustered-series overlap, an integer -100–100 (default: -10). Only when
+  `stacked` is false; stacked bars always overlap fully.
 
 ```json
-{"type": "chart", "chartType": "bar", "overlap": -10, "style": {"gapWidth": 60}}
+{"type": "chart", "chartType": "bar", "gapWidth": 60, "overlap": -10}
 ```
 
 ## Axis control
 
+`yAxis` is the vertical axis and `xAxis` the horizontal one, so on a vertical bar `yAxis` is
+the value axis. On a horizontal bar (`horizontal: true`) the value axis is `xAxis` and the
+categories run down `yAxis`. `min`, `max` and `majorUnit` are read on the value axis only.
+
 ```json
-"valueAxis": {"min": 0, "max": 100, "majorUnit": 20, "gridlines": true, "line": "none", "tickMark": "none"},
-"categoryAxis": {"tickMark": "none"}
+"yAxis": {"min": 0, "max": 100, "majorUnit": 20, "gridlines": true, "line": "none", "tickMark": "none"},
+"xAxis": {"tickMark": "none"}
 ```
 
-- `gridlines: false` removes gridlines entirely
+- `gridlines: false` removes gridlines entirely (the value axis has them by default)
 - `line: "none"` hides the axis line
 - `tickMark: "none"` hides tick marks
 
 ## Additional properties
 
-Its own; `title`, `titleFontSize`, `titleFontColor` and `numberFormat` are read for every
-type and are in `slide-json-media`.
+Its own; `title`, `dataLabels` and `style.titleFont` are read for every type and are in
+`slide-json-media`.
 
-- `pointColors`: per-bar colors `{"0": "#FF0000", "2": "#00FF00"}` (index → color)
-- `_pointXml`: per-bar gradient fills (index → XML string), below
+- `pointOverrides` on a series: per-bar fills keyed by bar index, each `{"color": "#FF0000"}`
+  or `{"gradient": {...}}` — `{"0": {"color": "#FF0000"}, "2": {"color": "#00FF00"}}`
 
 ## A gradient on one bar
 
-`pointColors` fills a bar with one flat colour; a gradient goes in the series' `_pointXml`.
-Each entry maps a bar index to one `c:spPr` element written as a string. The element declares
-the chart (`c:`) and DrawingML (`a:`) namespaces and holds an `a:gradFill`: its `a:gsLst`
-stops, each an `a:gs` with `pos` 0–100000 and an `a:srgbClr` hex value without `#`, then an
-`a:lin` whose `ang` is in 60,000ths of a degree (`5400000` runs top to bottom). An `a:ln`
-holding `a:noFill` after the fill drops the bar's outline. The other bars keep the series
-`color`, and each bar takes one of the two keys. The build skips a string that fails to parse
-and says nothing, so check the bar in the preview. A chart imported from a PPTX carries its
-gradient bars in the same key.
+A bar's `pointOverrides` entry takes a `gradient` in place of `color`, in the same form as a
+shape's `gradient` (`slide-json-elements`): `angle` in degrees clockwise from the right (90 runs
+top to bottom) and two or more `stops`, each a `position` from 0 to 1 and a `color`. The other
+bars keep the series `color`. A chart imported from a PPTX carries its gradient bars in the
+same key.
+
+```json
+{
+  "type": "chart",
+  "chartType": "bar",
+  "x": 58, "y": 173, "width": 1804, "height": 750,
+  "categories": ["Lambda", "ECS", "EC2"],
+  "series": [
+    {"name": "Cost", "values": [120, 450, 890], "color": "#41B3FF",
+     "pointOverrides": {"2": {"gradient": {"angle": 90, "stops": [
+       {"position": 0, "color": "#FF9900"}, {"position": 1, "color": "#C45500"}]}}}}
+  ]
+}
+```
 
 ## JSON: Vertical bar (comparison)
 
@@ -77,8 +90,7 @@ gradient bars in the same key.
             {"name": "p50 (ms)", "values": [12, 45, 89], "color": "#FF9900"},
             {"name": "p99 (ms)", "values": [34, 120, 250], "color": "#41B3FF"}
           ],
-          "dataLabels": true,
-          "numberFormat": "#,##0"
+          "dataLabels": {"numberFormat": "#,##0"}
         }
       ]
     }
@@ -104,8 +116,7 @@ gradient bars in the same key.
           "series": [
             {"name": "Cost ($/month)", "values": [120, 450, 890]}
           ],
-          "dataLabels": true,
-          "numberFormat": "$#,##0"
+          "dataLabels": {"numberFormat": "$#,##0"}
         }
       ]
     }

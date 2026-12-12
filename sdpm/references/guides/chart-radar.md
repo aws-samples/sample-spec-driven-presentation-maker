@@ -1,5 +1,5 @@
 ---
-description: "Read when a slide-JSON slide carries a radar chart — lineWidth, markerSize, setting the rings with valueAxis, and worked examples. Which chart the data calls for, and its spoke and series limits, are in chart-choice; the shared style fields are in slide-json-media"
+description: "Read when a slide-JSON slide carries a radar chart — lineWidth, the marker, setting the rings with yAxis, and worked examples. Which chart the data calls for, and its spoke and series limits, are in chart-choice; the shared style fields are in slide-json-media"
 tags: [composer-pptx, translate]
 ---
 
@@ -7,25 +7,27 @@ Fields for `chartType: "radar"`. Whether a radar chart is what the data calls fo
 treat it so it stays readable, are in `chart-choice`.
 
 ## Design points
-- One spoke per category, one closed line per series; `markers: false` for plain lines
-- `valueAxis` `min` / `max` / `majorUnit` set where the rings fall
+- One spoke per category, one closed line per series; `marker: {"shape": "none"}` for plain
+  lines
+- `yAxis` `min` / `max` / `majorUnit` set where the rings fall
 
-## Style-adjustable properties
+## Fields of its own
 
-Radar's own, shared with line and read for no other type. The nine every chart shares are in
-`slide-json-media` (on a radar, `gridline*` is what draws the rings).
+Radar's own, shared with line (`marker` also with scatter) and read for no other type. Both
+are element fields. The eight `style` fields every chart shares are in `slide-json-media`
+(on a radar, `gridline*` is what draws the rings).
 
-- `lineWidth`: outline thickness (default: 2.5pt)
-- `markerSize`: marker size (default: 8)
+- `lineWidth`: outline thickness in pt (default: 2.5)
+- `marker`: `shape` (`circle`, the default, or `none`) and `size` (an integer 2–72, default: 8)
 
 ```json
-"style": {"lineWidth": 2.5, "markerSize": 8}
+"lineWidth": 2.5, "marker": {"size": 8}
 ```
 
 ## Axis control
 
 ```json
-"valueAxis": {"min": 0, "max": 5, "majorUnit": 1, "gridlines": true}
+"yAxis": {"min": 0, "max": 5, "majorUnit": 1, "gridlines": true}
 ```
 
 ## JSON: Option comparison
@@ -49,7 +51,7 @@ Radar's own, shared with line and read for no other type. The nine every chart s
             {"name": "Option B", "values": [2, 5, 3, 3, 4], "color": "#41B3FF"}
           ],
           "legend": true,
-          "valueAxis": {"min": 0, "max": 5, "majorUnit": 1}
+          "yAxis": {"min": 0, "max": 5, "majorUnit": 1}
         }
       ]
     }
