@@ -78,6 +78,7 @@ BUNDLED = {
     "import-pptx": ["orchestrator", "translate", "management"],
     "slide-html-scripts": ["composer-html"],
     "slide-html-spec": ["composer-html"],
+    "slide-json-chart": ["composer-pptx", "translate"],
     "slide-json-effects": ["composer-pptx", "translate"],
     "slide-json-elements": ["composer-pptx", "translate"],
     "slide-json-media": ["composer-pptx", "translate"],
@@ -139,7 +140,26 @@ def body(name: str) -> str:
 
 #: The guides holding slide-JSON chart examples.
 _CHART_GUIDES = ("chart-area", "chart-bar", "chart-choice", "chart-line", "chart-pie", "chart-radar",
-                 "chart-scatter", "slide-json-media")
+                 "chart-scatter", "slide-json-chart", "slide-json-media")
+
+#: The six per-type chart guides.
+_TYPE_GUIDES = ("chart-area", "chart-bar", "chart-line", "chart-pie", "chart-radar", "chart-scatter")
+
+#: slide-json-chart's column headers of its two tables, in ``chart_model.KINDS`` order.
+_KIND_HEADERS = {"Bar": "bar", "H-bar": "barHorizontal", "Stacked": "barStacked",
+                 "Stacked H": "barStackedHorizontal", "Line": "line", "Area": "area", "Pie": "pie",
+                 "Donut": "donut", "Radar": "radar", "Scatter": "scatter"}
+
+
+def _table_rows(section: str) -> list[list[str]]:
+    """The cells of the first Markdown table in ``section``, header row first, rule row dropped."""
+    lines = [line for line in section.splitlines() if line.startswith("|")]
+    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in lines]
+    return [row for row in rows if not all(set(cell) <= set("-:") for cell in row)]
+
+
+def _section(text: str, heading: str) -> str:
+    return text.split(heading + "\n")[1].split("\n## ")[0]
 
 
 def _chart_guide_blocks():
@@ -865,7 +885,7 @@ class TestSpeakerNotes:
         # left the PPTX composer ordered anyway. Checked across every slide-JSON guide.
         assert "usually the notes" not in section
         for name in ("slide-json-spec", "slide-json-elements", "slide-json-media",
-                     "slide-json-effects", "slide-html-spec"):
+                     "slide-json-chart", "slide-json-effects", "slide-html-spec"):
             text = body(name)
             for ordered in ("write them before `elements`", "before `elements`.",
                             "notes before the elements"):
@@ -1034,15 +1054,18 @@ class TestTheTasteEngineLine:
         # Verified against sdpm/sdpm/engine/builder/elements/chart.py: these eight are read
         # with no chart_type guard, so an omission in a per-type guide meant nothing. They
         # had already drifted — axisColor was in area and bar but not line or radar.
-        section = body("slide-json-media").split("### The `style` object")[1]
-        for field in ("gridlineColor", "axisColor", "font", "legendPosition", "titleFont"):
-            assert field in section, field
-        for name in ("chart-area", "chart-line", "chart-pie", "chart-radar", "chart-scatter"):
-            assert "gridlineColor" not in body(name), name
-        # What stays is what the engine guards by type.
+        from sdpm.engine.schema.chart_model import STYLE_KEYS
+
+        section = _section(body("slide-json-chart"), "## The `style` object")
+        for field in STYLE_KEYS:
+            assert f"`{field}`" in section, field
+        # The shared fields live in slide-json-chart alone; a type guide keeps what is its own.
+        for name in _TYPE_GUIDES:
+            for field in STYLE_KEYS:
+                if field != "font":
+                    assert field not in body(name), (name, field)
+        assert "lineWidth" in body("slide-json-chart")
         assert "gapWidth" in body("chart-bar")
-        for name in ("chart-line", "chart-radar"):
-            assert "lineWidth" in body(name), name
 
     def test_the_html_composer_is_pointed_at_the_chart_choice(self) -> None:
         assert 'read_guides(["chart-choice"])' in (WORKFLOWS_DIR / "composer-html.md").read_text(encoding="utf-8")
@@ -1176,19 +1199,19 @@ class TestTheTasteEngineLine:
         assert "show a total is an effective technique" not in body("chart-pie")
         assert "the category axis already names the bars" not in body("chart-choice").split(
             "## Treating each type")[0]
-        media = body("slide-json-media")
-        assert "a chart wants a legend at all is in `chart-choice`" in media
+        shared = body("slide-json-chart")
+        assert "a chart wants a legend at all is in `chart-choice`" in shared
         # And the field guide no longer overstates the renderer: verified in chart.py, the
         # auto-hide is guarded to bar and an explicit `legend: true` overrides it.
-        assert "single-series **bar**" in media
+        assert "single-series **bar**" in shared
 
     def test_the_shared_element_level_chart_fields_are_stated_once(self) -> None:
         # title, its font (style.titleFont) and dataLabels are read with no chart_type guard,
         # and had been copied into all five type guides.
-        media = body("slide-json-media")
-        assert "`titleFont`" in media
-        assert "default 14" in media
-        for name in ("chart-area", "chart-line", "chart-radar", "chart-scatter"):
+        shared = body("slide-json-chart")
+        assert "`titleFont`" in shared
+        assert "default 14" in shared
+        for name in _TYPE_GUIDES:
             assert "titleFont" not in body(name), name
 
     def test_no_guide_teaches_an_old_chart_field(self) -> None:
@@ -1217,6 +1240,72 @@ class TestTheTasteEngineLine:
             rules = sorted({d["rule"] for d in lint(slides)
                             if d["rule"].startswith("chart-") or d["rule"] == "invalid-color"})
             assert not rules, (name, number, rules)
+
+    def test_the_field_table_is_the_model_s_table(self) -> None:
+        """slide-json-chart's "which field works on which type" table equals ``APPLIES``.
+
+        Column 1 holds the ``APPLIES`` paths verbatim, one or more in backticks; the ten
+        columns after it are ``KINDS``. A path missing, added, or ticked on a kind the model
+        does not apply it to fails here, so the guide cannot drift from the builder and lint.
+        """
+        from sdpm.engine.schema.chart_model import APPLIES, KINDS
+
+        rows = _table_rows(_section(body("slide-json-chart"), "## Which field works on which type"))
+        header, rows = rows[0], rows[1:]
+        assert [_KIND_HEADERS.get(cell) for cell in header[1:]] == list(KINDS), header
+        table: dict[str, frozenset[str]] = {}
+        for row in rows:
+            assert len(row) == 1 + len(KINDS), row
+            assert set(row[1:]) <= {"✓", "—"}, row
+            kinds = frozenset(kind for kind, cell in zip(KINDS, row[1:]) if cell == "✓")
+            paths = re.findall(r"`([^`]+)`", row[0])
+            assert paths and re.sub(r"`[^`]+`", "", row[0]).strip() == "", row[0]
+            for path in paths:
+                assert path not in table, path
+                table[path] = kinds
+        assert sorted(table) == sorted(APPLIES)
+        assert {path: sorted(kinds) for path, kinds in table.items()} == {
+            path: sorted(kinds) for path, kinds in APPLIES.items()}
+
+    def test_the_label_position_table_is_the_model_s_table(self) -> None:
+        from sdpm.engine.schema.chart_model import KINDS, LABEL_POSITIONS
+
+        rows = _table_rows(_section(body("slide-json-chart"), "## Label positions by type"))[1:]
+        table: dict[str, tuple[str, ...]] = {}
+        for row in rows:
+            assert len(row) == 2, row
+            positions = tuple(re.findall(r"`([^`]+)`", row[1]))
+            assert positions or row[1] == "none", row
+            for header in (cell.strip() for cell in row[0].split(",")):
+                assert header in _KIND_HEADERS, header
+                table[_KIND_HEADERS[header]] = positions
+        assert sorted(table) == sorted(KINDS)
+        assert table == dict(LABEL_POSITIONS)
+
+    def test_each_type_guide_points_at_the_shared_chart_guide(self, metas) -> None:
+        for name in _TYPE_GUIDES:
+            assert "`slide-json-chart`" in body(name), name
+            assert "slide-json-chart" in metas[name]["description"], name
+            assert "slide-json-media" not in body(name), name
+            # One example, showing the data shape.
+            assert len(re.findall(r"```json\n", body(name))) == 1, name
+
+    def test_no_type_guide_tells_the_composer_to_leave_titles_or_labels_off(self) -> None:
+        # Axis titles and data labels work on scatter since stage 1b; these two sentences
+        # steered a composer away from them.
+        for path in sorted(GUIDES_DIR.glob("chart-*.md")):
+            text = path.read_text(encoding="utf-8")
+            for phrase in ("carry no titles", "carry no labels", "read for every type"):
+                assert phrase not in text, (path.stem, phrase)
+
+    def test_the_media_guide_keeps_no_chart_field(self, metas) -> None:
+        from sdpm.engine.schema.chart_model import STYLE_KEYS
+
+        media = body("slide-json-media")
+        assert _section(media, "## chart").strip() == 'Native PPTX charts: `read_guides(["slide-json-chart"])`'
+        assert "chart" not in metas["slide-json-media"]["description"].split("It locates")[0]
+        for field in ("chartType", "dataLabels", "gapWidth", "holeSize", "series", *STYLE_KEYS):
+            assert f"`{field}`" not in media and f'"{field}"' not in media, field
 
 
 class TestHumanReviewChecklist:

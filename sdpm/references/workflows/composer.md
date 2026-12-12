@@ -68,8 +68,8 @@ those are not preferences, and no guide makes an invalid slide valid.
   non-rectangular positions (arcs, radial, curves) yourself.
 - Guides exist for specific needs, load only when a slide calls for one:
   `grid`, `design-rules`, `table`, `freeform`,
-  `chart-choice` then that type's `chart-bar` / `chart-line` / `chart-pie` / `chart-radar` /
-  `chart-area` / `chart-scatter`, `arch-layout-engine` + `arch-elements` (architecture
+  `chart-choice`, `slide-json-chart`, then that type's `chart-bar` / `chart-line` / `chart-pie` /
+  `chart-radar` / `chart-area` / `chart-scatter`, `arch-layout-engine` + `arch-elements` (architecture
   diagrams via `arch_diagram`).
 - Slugs sharing a prefix (`demo-1`, `demo-2`) are one override group: later slides inherit
   from the first via `override` (`slide-json-elements`) — use it for progressive builds.

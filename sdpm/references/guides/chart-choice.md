@@ -8,8 +8,9 @@ tags: [composer, orchestrator, style]
 The data's shape picks the chart, not the other way round. These limits hold wherever the
 chart is drawn — a native PPTX chart or an HTML one — because they are about what a person can
 read off it in the seconds a slide gets, not about what a renderer can produce. How the chart
-is written is the format's: `slide-json-media` and the per-type guides for slide JSON,
-`slide-html-scripts` for an HTML deck's chart libraries.
+is written is the format's: `slide-json-chart` and the per-type guides for slide JSON,
+`slide-html-scripts` for an HTML deck's chart libraries. A slide-JSON chart is drawn
+natively, and only what its fields cannot express is drawn by hand on top of it.
 
 ## Which chart
 
@@ -63,7 +64,8 @@ Renderer-independent, like the limits above. Which field does it is the format's
 - **Radar.** Set the rings to the scoring scale, not to the data's range — a 1-to-5 assessment
   drawn on a 2.8-to-4.1 axis reads as a far bigger spread than it is.
 - **Scatter.** Both axes are measures, so the chart names both units. Plot one series per
-  group the claim compares; a single series is the usual case.
+  group the claim compares, and vary the marker shape per group too; a single series is the
+  usual case. Name only the points the claim names.
 
 ## What the chart still owes
 
