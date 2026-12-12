@@ -138,8 +138,14 @@ def pick_from_text(text: str, pick: str) -> str:
 # Picked Source.mcp values for the life of the process. create_agent runs every
 # turn, and without this each turn waited on one start_presentation call before
 # its first model request (about 0.4s warm on dev, 2026-11-03).
-_PROCESS_CACHE: dict[tuple, str] = {}
+#
+# Each fill takes a generation when it misses, and stores only when no newer fill has
+# stored and no clear came after it started. Without that, a slower fill that read the
+# MCP result first (an older template list) overwrote a newer one (SDPM-064).
+_PROCESS_CACHE: dict[tuple, tuple[int, str]] = {}
 _PROCESS_CACHE_LOCK = threading.Lock()
+_generation = 0  # last generation handed to a fill or a clear; under the lock
+_cleared_at = 0  # generation of the last clear; a fill started before it is dropped
 
 
 def _args_key(args: dict) -> str:
@@ -171,8 +177,29 @@ def _process_cache_key(source: Source, user_id: str | None) -> tuple | None:
 
 def clear_process_cache() -> None:
     """Forget every cached Source.mcp value (tests)."""
+    global _generation, _cleared_at
     with _PROCESS_CACHE_LOCK:
         _PROCESS_CACHE.clear()
+        _generation += 1
+        _cleared_at = _generation
+
+
+def _start_fill() -> int:
+    """A new fill's generation: later than every fill and clear before it."""
+    global _generation
+    with _PROCESS_CACHE_LOCK:
+        _generation += 1
+        return _generation
+
+
+def _store(cache_key: tuple, generation: int, content: str) -> None:
+    """Keep *content* unless a clear or a newer fill came after this fill started."""
+    with _PROCESS_CACHE_LOCK:
+        if generation <= _cleared_at:
+            return
+        stored = _PROCESS_CACHE.get(cache_key)
+        if stored is None or stored[0] < generation:
+            _PROCESS_CACHE[cache_key] = (generation, content)
 
 
 def _resolve_source(
@@ -186,7 +213,8 @@ def _resolve_source(
             with _PROCESS_CACHE_LOCK:
                 cached = _PROCESS_CACHE.get(cache_key)
             if cached is not None:
-                return cached
+                return cached[1]
+            generation = _start_fill()
         args = source.args
         # Only picking sources share one call: they exist to slice a single
         # response. Plain Source.mcp keeps its one-call-per-part semantics.
@@ -199,8 +227,7 @@ def _resolve_source(
                 memo[key] = text
         content = pick_from_text(text, source.pick) if text else text
         if cache_key is not None and content:
-            with _PROCESS_CACHE_LOCK:
-                _PROCESS_CACHE[cache_key] = content
+            _store(cache_key, generation, content)
         return content
     if source.type == "callable":
         return source.value(context)
