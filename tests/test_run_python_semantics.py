@@ -655,6 +655,43 @@ class TestRemoteNotSaved:
         assert "notSaved" not in out
 
 
+class TestRemoteCodeToSlideRebuild:
+    """code_to_slide writes includes/<name>.json, a PPTX build input: the PPTX follows it
+    as it follows a run_python write (bug 065: it stayed on the old include)."""
+
+    @pytest.fixture()
+    def builds(self, monkeypatch):
+        calls: list[tuple] = []
+
+        def fake_refresh(deck_id, changed_paths, measure_slides, plan, result):
+            calls.append((deck_id, changed_paths, measure_slides, plan))
+            result["pptx"] = "rebuilt"
+
+        monkeypatch.setattr(remote_server, "_refresh_pptx_deck", fake_refresh)
+        monkeypatch.setattr(remote_server, "_check_deck_access", lambda *a, **k: None)
+        return calls
+
+    def _deck(self, monkeypatch, deck_json: dict) -> _DeckStorage:
+        storage = _DeckStorage({})
+        storage.get_deck_json = lambda _deck_id: deck_json
+        monkeypatch.setattr(remote_server, "_storage", storage)
+        return storage
+
+    def test_include_write_rebuilds_the_pptx(self, builds, monkeypatch):
+        storage = self._deck(monkeypatch, {})
+        out = json.loads(remote_server.code_to_slide(deck_id="d1", code="print(1)", name="snippet"))
+        assert "decks/d1/includes/snippet.json" in storage.uploads
+        assert builds == [("d1", ["includes/snippet.json"], None,
+                           {"build": True, "artifact": True, "verify": False})]
+        assert out["include_path"] == "includes/snippet.json"
+        assert out["pptx"] == "rebuilt"
+
+    def test_html_deck_builds_no_pptx(self, builds, monkeypatch):
+        self._deck(monkeypatch, {"outputFormat": "html"})
+        remote_server.code_to_slide(deck_id="d1", code="print(1)", name="snippet")
+        assert builds == []
+
+
 class TestPostProcessingPlan:
     """The contract matrix, as a pure decision table (sdpm.api.pptx_refresh_plan)."""
 

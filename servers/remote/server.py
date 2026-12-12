@@ -1060,20 +1060,30 @@ def code_to_slide(
     """Save code as a syntax-highlighted block in includes/<name>.json. Put it on a slide
     as {"type": "include", "src": "includes/<name>.json"}."""
     _check_deck_access(deck_id, action="edit_slide")
-    return json.dumps(
-        code_block_mod.code_block_to_include(
-            deck_id=deck_id,
-            code=code,
-            name=name,
-            storage=_storage,
-            language=language,
-            theme=theme,
-            x=x,
-            y=y,
-            width=width,
-            height=height,
-        ),
+    result: dict = code_block_mod.code_block_to_include(
+        deck_id=deck_id,
+        code=code,
+        name=name,
+        storage=_storage,
+        language=language,
+        theme=theme,
+        x=x,
+        y=y,
+        width=width,
+        height=height,
     )
+    # An include is a PPTX build input: the PPTX follows it as it follows a run_python write.
+    from sdpm.api import pptx_refresh_plan
+
+    changed = [result["include_path"]]
+    try:
+        is_pptx = _deck_format(deck_id) == "pptx"
+    except ValueError as e:
+        result.setdefault("errors", {})["outputFormat"] = str(e)
+        is_pptx = False
+    if is_pptx:
+        _refresh_pptx_deck(deck_id, changed, None, pptx_refresh_plan(changed, None), result)
+    return json.dumps(result, ensure_ascii=False)
 
 
 # --- Code Execution (Code Interpreter) ---
