@@ -35,7 +35,8 @@
   bundle repeats it, and it is absent when nothing was left out. The hand-edit comparison
   (`diff_pptx`) lists the same lines under "Not compared". A shape the file keeps a picture
   for beside it (a 3D model, in `mc:Fallback`) comes over as that picture, and an animation
-  on the shape comes over on the picture.
+  on the shape comes over on the picture; one kept without a picture (an equation, ink) is
+  a shape left out, with that warning for an animation on it.
   `read_guides(["effect:flyIn"])` answers what a gallery
   animation actually does — measured from
   PowerPoint rather than guessed: a bare `effect:` returns the routing table (which effects

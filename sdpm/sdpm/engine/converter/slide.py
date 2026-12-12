@@ -175,6 +175,14 @@ def _kept_group_members(kept):
     return members
 
 
+#: Why a shape the file holds as ``mc:AlternateContent`` produced no node: the import
+#: carries such a shape over as the picture kept beside it, and this one has none.
+_NO_PICTURE_BESIDE_IT = (
+    "is an equation, ink or another shape kept without a picture of it, "
+    "which the import does not carry over"
+)
+
+
 def _why_left_out(shape):
     """Finish the sentence "<name> ..." for a shape that produced no JSON node."""
     data = shape._element.find(f'.//{{{_NS["a"]}}}graphicData')
@@ -684,26 +692,35 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
     _mc_ns = 'http://schemas.openxmlformats.org/markup-compatibility/2006'
     for ac in slide.element.find(f'.//{{{_NS["p"]}}}spTree').findall(f'{{{_mc_ns}}}AlternateContent'):
         fb = ac.find(f'{{{_mc_ns}}}Fallback')
-        if fb is None:
-            continue
-        pic = fb.find(f'{{{_NS["p"]}}}pic')
-        if pic is None:
-            continue
-        try:
-            from pptx.shapes.picture import Picture
-            pic_shape = Picture(pic, slide.part)
-            elem = extract_picture_element(pic_shape, output_dir, slide_idx, img_counter, theme_colors, color_mapping)
-            if elem:
-                img_counter += 1
-                elements.append(elem)
-                # The picture stands in for what the file holds beside it (a 3D model,
-                # anything this reader has no element for) and carries that shape's
-                # id, so an animation on the shape is an animation on this picture.
-                # Unrecorded, the id named no node and was not a shape left out
-                # either, which stopped the import of the whole deck.
-                element_targets.append((pic_shape.shape_id, elem))
-        except Exception:
-            pass
+        pic = fb.find(f'{{{_NS["p"]}}}pic') if fb is not None else None
+        why = _NO_PICTURE_BESIDE_IT
+        if pic is not None:
+            try:
+                from pptx.shapes.picture import Picture
+                pic_shape = Picture(pic, slide.part)
+                elem = extract_picture_element(pic_shape, output_dir, slide_idx, img_counter, theme_colors, color_mapping)
+                if elem:
+                    img_counter += 1
+                    elements.append(elem)
+                    # The picture stands in for what the file holds beside it (a 3D model,
+                    # anything this reader has no element for) and carries that shape's
+                    # id, so an animation on the shape is an animation on this picture.
+                    # Unrecorded, the id named no node and was not a shape left out
+                    # either, which stopped the import of the whole deck.
+                    element_targets.append((pic_shape.shape_id, elem))
+                    continue
+            except Exception as e:
+                why = f"could not be imported ({e})"
+        # Nothing came over for this shape: there is no picture beside it (an equation
+        # keeps a shape with a picture fill there, not a picture; ink keeps nothing this
+        # reader has an element for), or the picture could not be read. It is a shape
+        # left out, by every id it goes by in the file, so an animation on it is dropped
+        # with a warning like any other's instead of stopping the import as a target
+        # that names nothing does.
+        for named in ac.iter(f'{{{_NS["p"]}}}cNvPr'):
+            ident = named.get("id") or ""
+            if ident.isdigit():
+                absent.setdefault(int(ident), AbsentShape(named.get("name") or "", why))
 
     # Resolve inherited text color and fontSize from shape's lstStyle/defRPr
     _resolve_inherited_styles(elements, slide, theme_colors, color_mapping)

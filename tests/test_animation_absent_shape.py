@@ -806,16 +806,73 @@ class TestAPictureThatStandsInForAShape:
         spid = picture.find(f"{{{P}}}nvPicPr/{{{P}}}cNvPr").get("id")
         assert {node.get("spid") for node in root.iter(f"{{{P}}}spTgt")} == {spid}
 
-    def test_a_shape_with_no_picture_beside_it_is_still_left_out(self, tmp_path):
-        """With nothing in ``mc:Fallback`` there is nothing to carry over, and the id
-        names no node: that still stops the import, as any unknown target does."""
-        package = _pictured(tmp_path, _main(_click("hero", "show-model")))
+    @pytest.mark.parametrize("beside", ["nothing", "a shape with a picture fill", "no fallback at all"])
+    def test_a_shape_with_no_picture_beside_it_is_left_out_with_a_warning(self, tmp_path, beside):
+        """An equation keeps a shape with a picture fill in ``mc:Fallback``, not a picture, and
+        ink keeps nothing this reader has an element for. Nothing comes over for such a
+        shape, so it is one the import leaves out: its animation is dropped and said, and
+        the rest of the slide's comes over. It used to stop the import, as a target that
+        names nothing does, while ``main`` imports the deck: an animated equation is an
+        ordinary thing in a lecture deck."""
+        package = _pictured(tmp_path, _main(_click("hero", "show-equation"), _click("aside", "show-aside")))
 
         def emptied(slide):
-            _hero_gets_a_fallback_picture(slide)
+            spid = _hero_gets_a_fallback_picture(slide)
             fallback = next(slide.iter(f"{{{MC}}}Fallback"))
             fallback.remove(fallback[0])
+            if beside == "a shape with a picture fill":
+                fallback.append(etree.fromstring(
+                    f'<p:sp xmlns:p="{P}" xmlns:a="{A}"><p:nvSpPr><p:cNvPr id="{spid}" name="3D Model 1"/>'
+                    "<p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"914400\" y=\"914400\"/>"
+                    "<a:ext cx=\"1828800\" cy=\"1097280\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/>"
+                    "</a:prstGeom></p:spPr></p:sp>"))
+            elif beside == "no fallback at all":
+                fallback.getparent().remove(fallback)
 
         _mutate(package, emptied)
-        with pytest.raises(MotionReadError):
-            pptx_to_json(package, tmp_path / "out")
+        out = tmp_path / "out"
+        result = pptx_to_json(package, out)
+        slide = json.loads((out / "slides" / "slide-001.json").read_text(encoding="utf-8"))
+        assert [element["type"] for element in slide["elements"]] == ["shape"], "only the rectangle comes over"
+        effects = slide["animations"]["mainSequence"]
+        assert [effect["target"]["element"] for effect in effects] == [slide["elements"][0]["id"]]
+        assert "_rawTiming" not in slide
+        assert result["warnings"] == [
+            "slide-001: the animation on '3D Model 1' was not imported (1 effect): '3D Model 1' is an "
+            "equation, ink or another shape kept without a picture of it, which the import does not carry over."
+        ]
+
+    def test_a_picture_beside_it_that_cannot_be_read_is_the_same_case(self, tmp_path, monkeypatch):
+        """The picture is there and reading it failed: nothing came over, so the shape is one
+        left out, and the reason is what the reader was told. Swallowed, it was the same stop."""
+        from sdpm.engine.converter import slide as converter
+
+        package = _pictured(tmp_path, _main(_click("hero", "show-model"), _click("aside", "show-aside")))
+        _mutate(package, _hero_gets_a_fallback_picture)
+
+        def broken(*_args, **_kwargs):
+            raise ValueError("the image part is not an image")
+
+        monkeypatch.setattr(converter, "extract_picture_element", broken)
+        out = tmp_path / "out"
+        result = pptx_to_json(package, out)
+        slide = json.loads((out / "slides" / "slide-001.json").read_text(encoding="utf-8"))
+        assert [effect["target"]["element"] for effect in slide["animations"]["mainSequence"]] == [
+            slide["elements"][0]["id"]]
+        assert len(result["warnings"]) == 1
+        assert "could not be imported (the image part is not an image)" in result["warnings"][0]
+
+    def test_with_no_animation_on_it_such_a_shape_says_nothing(self, tmp_path):
+        package = _pictured(tmp_path, _main(_click("aside", "show-aside")))
+
+        def emptied(slide):
+            tree = slide.find(f"{{{P}}}cSld/{{{P}}}spTree")
+            picture = tree.find(f"{{{P}}}pic")
+            wrapper = etree.Element(f"{{{MC}}}AlternateContent", nsmap={"mc": MC})
+            etree.SubElement(wrapper, f"{{{MC}}}Choice", Requires="a14")
+            tree.replace(picture, wrapper)
+            etree.SubElement(wrapper, f"{{{MC}}}Fallback")
+
+        _mutate(package, emptied)
+        result = pptx_to_json(package, tmp_path / "out")
+        assert "warnings" not in result
