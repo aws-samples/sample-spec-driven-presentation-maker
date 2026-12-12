@@ -80,7 +80,7 @@ def ctx(monkeypatch, port):
         return c.turns
 
     c.fake_turns = fake_turns
-    c.connect = lambda sub="user-1", sid=OWNED: _Client(c, sub, sid)
+    c.connect = lambda sub="user-1", sid=OWNED, token=None: _Client(c, sub, sid, token)
     try:
         yield c
     finally:
@@ -94,10 +94,10 @@ def ctx(monkeypatch, port):
 class _Client:
     """A WebSocket client that decodes frames and records their sizes and times."""
 
-    def __init__(self, ctx, sub, sid):
+    def __init__(self, ctx, sub, sid, token=None):
         self.ws = websockets_client.connect(
             f"ws://127.0.0.1:{ctx.port}/ws",
-            additional_headers={"Authorization": f"Bearer {_jwt(sub)}", SESSION_HEADER: sid},
+            additional_headers={"Authorization": f"Bearer {token or _jwt(sub)}", SESSION_HEADER: sid},
             subprotocols=[SUBPROTOCOL],
             max_size=None,
             open_timeout=5,
@@ -366,6 +366,31 @@ def test_a_steer_mid_turn_is_accepted_then_delivered(ctx):
         {"id": "s1", "text": "make it blue", "state": "accepted"},
         {"id": "s1", "state": "delivered", "how": "turn"},
     ]
+
+
+def _jwt_exp(exp: int) -> str:
+    body = base64.urlsafe_b64encode(json.dumps({"sub": "user-1", "exp": exp}).encode()).decode().rstrip("=")
+    return f"h.{body}.s"
+
+
+def test_a_steer_from_an_older_tab_keeps_the_newer_tabs_token(ctx):
+    turns = ctx.fake_turns()
+    old_token, new_token = _jwt_exp(1000), _jwt_exp(2000)
+    old_tab = ctx.connect(token=old_token)
+    old_tab.send(type="prompt", id="p1", prompt="work")
+    old_tab.until(lambda ev: "event" in ev)
+    holder = ctx.registry.get(OWNED, "user-1").handle.holder
+
+    new_tab = ctx.connect(token=new_token)  # signed in later, so its token expires later
+    new_tab.send(type="steer", id="s1", text="from the new tab")
+    new_tab.until(lambda c: c.get("ctl") == "accepted" and c.get("id") == "s1")
+    assert holder.token == new_token
+    old_tab.send(type="steer", id="s2", text="from the old tab")  # its token has expired
+    old_tab.until(lambda c: c.get("ctl") == "accepted" and c.get("id") == "s2")
+
+    assert holder.token == new_token, "the older tab's token came back"
+    for text in ("work", "from the new tab", "from the old tab"):
+        turns.release(text)
 
 
 def test_bad_messages_get_bad_input(ctx):
