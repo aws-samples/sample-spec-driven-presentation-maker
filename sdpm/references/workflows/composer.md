@@ -17,10 +17,10 @@ you your sources: `brief` (audience, message, constraints, and a **Sources** lis
 (one claim per slide plus `body` / `visual` / `evidence`; the whole deck, so you see where
 your slides sit), `art_direction_toc` (the map of the style, below), `deck` (template, slide
 size), `template_analysis` (the template's layouts and theme — its layout names are the source
-of truth), `slides_present`, and `existing_slides` (the JSON of your assigned slides, plus any
-override-group head they inherit from, marked `readonly`). These are current. What is left to
-read is the parts of the style your slides use and the parts of the brief's Sources your
-slides need.
+of truth), `slides_present`, and `existing_slides` (the JSON of your assigned slides, plus the
+first slide of each numbered group they continue, marked `readonly`). These are current. What
+is left to read is the parts of the style your slides use and the parts of the brief's Sources
+your slides need.
 Treat `body` and `visual` as the intent to realise: choose the layout, dimensions and decoration,
 and refine wording as needed. Facts come from the brief and its sources. For a Japanese deck,
 read `read_guides(["writing-ja"])` before writing any slide text, in every pass: titles, body,
@@ -71,8 +71,8 @@ those are not preferences, and no guide makes an invalid slide valid.
   `chart-choice`, `slide-json-chart`, then that type's `chart-bar` / `chart-line` / `chart-pie` /
   `chart-radar` / `chart-area` / `chart-scatter`, `arch-layout-engine` + `arch-elements` (architecture
   diagrams via `arch_diagram`).
-- Slugs sharing a prefix (`demo-1`, `demo-2`) are one override group: later slides inherit
-  from the first via `override` (`slide-json-elements`) — use it for progressive builds.
+- Slugs sharing a prefix (`demo-1`, `demo-2`) show one slide in steps: write the first, then
+  write each later one from a copy of the one before it in `run_python`.
 - If `slides/<slug>.json` already exists, the recurring elements pass wrote it: keep the
   elements it drew, which recur across slides, and compose the slide in the space they leave.
   Where things sit and how they are drawn is yours.

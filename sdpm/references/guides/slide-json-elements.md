@@ -1,33 +1,13 @@
 ---
-description: "Slide JSON elements — fields of textbox, shape, line, image, include and group, alt text, text sizing, labeled shapes, and slide override (inheritance)"
+description: "Slide JSON elements — fields of textbox, shape, line, image, include and group, alt text, text sizing, labeled shapes"
 tags: [composer-pptx, translate]
 ---
 
 # Slide JSON Elements
 
-The common element types of `slides/<slug>.json` `elements`, and how a slide inherits another
-slide's elements (the slide format core is `slide-json-spec`). Image treatments, QR codes, code blocks, freeform and video are in
+The common element types of `slides/<slug>.json` `elements` (the slide format core is
+`slide-json-spec`). Image treatments, QR codes, code blocks, freeform and video are in
 `slide-json-media`; charts are in `slide-json-chart`; effects in `slide-json-effects`; a block of HTML that runs on the slide in `slide-json-html-block`.
-
-## Slide Override (inheritance)
-
-```json
-{"id": "base", "layout": "Title Only with Left Line", "placeholders": {"0": "Agenda"}, "elements": [...]}
-{"override": "base", "layout": "Title Only with Left Line", "placeholders": {"0": "Agenda - Section 1"}, "elements": [...]}
-```
-
-Note: `notes` omitted for brevity.
-
-- Derived slides inherit the base's `elements`; derived `elements` are drawn on top
-- `placeholders`/`notes`/`layout` are NOT inherited
-- Chain inheritance is supported (A → B → C)
-
-**Use cases:**
-- **Agenda highlight**: Base has all items; derived overlays the current section with a highlight-colored shape
-- **Progressive disclosure**: Build an architecture diagram step by step; each derived slide adds one element
-- **Step highlight**: Base has all steps in muted color; derived emphasizes only the current step
-- **Repeating frame**: Shared frame for customer case studies etc. where only the content changes
-- Actively use override for progressive disclosure, highlight, and agenda patterns
 
 ## include
 Expands an external JSON file's elements array. Draw order is controlled by position within elements.

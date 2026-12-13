@@ -16,8 +16,8 @@ This guide is the default. What the brief or the user asks for comes first.
 
 A deck used live, where what the audience says changes what is shown, takes one: an
 estimate worked out together, a sizing, a what-if in a review. When the states to show are
-known and few, native slides show them, one slide or one `override` step each, and a PDF
-keeps every one of them. A PDF keeps one picture of a block.
+known and few, native parts show them, and a PDF keeps every one of them. A PDF keeps one
+picture of a block.
 
 In the outline, the slide's claim is what the figure shows in its first state, and `visual`
 names the one thing the figure answers and what can be changed; the composer chooses the

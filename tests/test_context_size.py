@@ -94,7 +94,7 @@ def test_real_checkout_collects_every_surface(tmp_path):
         assert items[item], item
     styles = [i for i in items if i.startswith("sdpm/references/examples/styles/")]
     assert len(styles) == len(list((ROOT / "sdpm/references/examples/styles").glob("*.html")))
-    assert "sdpm/references/guides/slide-json-elements.md" in bundles["Local MCP / composer-pptx + guides it names"]
+    assert "sdpm/references/guides/visual-forms.md" in bundles["Local MCP / composer-pptx + guides it names"]
     assert "AGENTS.md" in cs.read_dev_files(ROOT)
 
 

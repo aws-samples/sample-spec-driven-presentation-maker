@@ -78,6 +78,3 @@ meaning and geometry only.
   parts sit relative to each other.
 - **Re-check the text against its source.** Imported text is as old as the file it came from;
   a figure from last year's deck is a claim about last year.
-
-A reused structure that needs a variation on several slides is an override group: give those
-slugs a shared prefix (`arch-1`, `arch-2`) so later slides inherit from the first.

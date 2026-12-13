@@ -15,9 +15,8 @@ This guide is the default. What the brief or the user asks for comes first.
 ## When it is the right part
 
 The point of the slide is a mechanism, and seeing it run makes it clear: motion that is
-computed, many things moving at once, chance, a process that builds over time. Motion that
-steps through fixed states is built with native slides, one `override` step each, and a
-PDF keeps every step.
+computed, many things moving at once, chance, a process that builds over time. A change
+between a few fixed states needs no block: native parts draw it, and a PDF keeps it.
 
 In the outline, `visual` says what the motion shows. What the presenter says while it
 plays goes in the speaker notes.
