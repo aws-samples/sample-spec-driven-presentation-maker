@@ -67,6 +67,8 @@ decks only: an HTML deck (`outputFormat: html`) has no slide JSON for them to re
 - `translate_apply()` (`translate_apply(dry_run=True)` to preview) writes the filled values
   into the slides and the deck.json `title`; that write rebuilds the deck like any other
   slide edit.
+- An `htmlBlock`'s text lives in its HTML file (`src`, in `includes/`), outside the
+  dictionary: translate each block's file with `run_python` as well.
 - Text inside images and `specs/` are not translated unless the user asks.
 - Apply syncs text gradients only when one gradient run covered the whole paragraph; partial
   gradients need a manual fix in the slide JSON.
