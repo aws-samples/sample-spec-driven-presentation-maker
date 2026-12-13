@@ -288,7 +288,7 @@ class TestBeforeThereIsADeck:
             assert _state(host) == "waiting"
             assert host.attr('[role="tab"][data-tab="slides"]', "aria-selected") == "true"
             assert host.text("#blank") == "Loading the deck…"
-            assert host.style("#status", "display") == "none", "the same thing is said twice"
+            assert host.text("#status") == "", "the same thing is said twice"
             assert host.wait('window.viewAttr("#app","data-state") === "ready"', LANDED + 2)
             assert host.style("#blank", "display") == "none"
 
@@ -533,10 +533,30 @@ class TestTheLineAViewAnswersOn:
         with mounted(apps.view_html(name), tmp_path) as host:
             host.set_width(770)
             host.settle(0.5)
-            assert host.style("#status", "display") == "none"
+            assert host.rect("#status")[1] == 0 and host.style("#status", "marginTop") == "0px"
             last = "#panels" if name == apps.DECK_VIEWER else "#foot"
             under = host.frame_height() - host.box(last)[3]
             assert abs(under - PADDING) <= 1, f"{under} px under the last thing in the view, {PADDING} beside it"
+
+    def test_it_is_in_the_page_before_it_has_anything_to_say(self, tmp_path: Path, name) -> None:
+        """A live region is announced when its text changes, by a screen reader that has
+        already met it. Taken out with display:none while empty, it came back in the same
+        moment as its first message, and that message could go unsaid."""
+        with mounted(apps.view_html(name), tmp_path) as host:
+            host.settle(0.5)
+            assert host.attr("#status", "role") == "status"
+            assert host.text("#status") == ""
+            assert host.style("#status", "display") != "none"
+            assert host.style("#status", "visibility") == "visible"
+
+    def test_what_stands_in_for_the_content_is_announced_too(self, tmp_path: Path, name) -> None:
+        """Before there is a deck, "Loading…" and "Could not load…" are said where the
+        content will be and not on the status line. That place is a live region as well, or
+        a load that failed is drawn and never spoken."""
+        with mounted(apps.view_html(name), tmp_path) as host:
+            host.settle(0.5)
+            assert host.attr("#blank", "role") == "status"
+            assert host.style("#blank", "display") != "none"
 
 
 class TestWhatWentWrongIsDrawnAsThat:
@@ -653,6 +673,95 @@ class TestTheViewsOwnScrollbar:
                 assert host.wait('window.hostLog.join("|").indexOf("display mode fullscreen") >= 0'), host.log()
             host.settle(0.5)
             assert host.eval(scroll) != "hidden", "full screen, and the page still does not scroll"
+
+
+@pytest.mark.parametrize("name", VIEWS)
+class TestAHostWithACeilingOnTheFrame:
+    """A host panel makes the frame as tall as the view says, up to a ceiling of its own."""
+
+    @pytest.mark.parametrize("under", [3, 6, 40])
+    def test_a_view_taller_than_the_ceiling_scrolls_and_says_no_more(self, tmp_path: Path, name, under) -> None:
+        """With the ceiling within 8 px under the view's height, the view reported two sizes
+        in turn for as long as it was open, about six a second, and the frame moved with
+        them: cut off, its page scrolled; beside its own scrollbar the content was 8 px
+        shorter and fitted, and it reported that; the host shrank the frame to it, which put
+        the page back to not scrolling and the content back to its height."""
+        with mounted(apps.view_html(name), tmp_path) as host:
+            host.set_width(770)
+            host.settle(0.8)
+            tall = host.frame_height()
+            host.ceiling(tall - under)
+            host.settle(1.2)
+            said = len(host.sizes())
+            host.settle(2.0)
+            assert host.sizes()[said:] == [], f"still reporting under a ceiling of {tall - under}: {host.sizes()[said:]}"
+            assert host.frame_height() == tall - under
+            assert host.eval("getComputedStyle(" + DOC + ".documentElement).overflowY") != "hidden", \
+                f"{under} px of the view are under the ceiling, and there is no way to them"
+
+    def test_the_size_it_asks_for_is_the_one_it_has_without_its_own_scrollbar(self, tmp_path: Path, name) -> None:
+        with mounted(apps.view_html(name), tmp_path) as host:
+            host.set_width(770)
+            host.settle(0.8)
+            tall = host.frame_height()
+            host.ceiling(tall - 40)
+            host.settle(1.2)
+            assert host.view_width() < 770, "this browser's scrollbar takes no room: nothing to tell apart here"
+            # Something else changes, and the view says its size again.
+            host.eval("(function(){var d=" + DOC + ";var more=d.createElement('div');"
+                      "more.style.height='100px';d.body.appendChild(more);})();0")
+            host.settle(0.8)
+            assert host.sizes()[-1] == tall + 100, \
+                f"asked for {host.sizes()[-1]} px, and is {tall + 100} px where its page does not scroll"
+
+    @pytest.mark.parametrize("where", ["its end", "part of the way down"])
+    def test_measuring_leaves_the_page_where_the_reader_scrolled_it(self, tmp_path: Path, name, where) -> None:
+        """Two boxes that stand side by side in the full width and one under the other beside
+        a scrollbar: the content is 100 px shorter while it is measured, and a page scrolled
+        to its end came out of the measurement 100 px higher up."""
+        with mounted(apps.view_html(name), tmp_path) as host:
+            host.set_width(770)
+            host.settle(0.8)
+            box = '<span style="display:inline-block;width:383px;height:100px"></span>'
+            host.eval("(function(){var d=" + DOC + ";var two=d.createElement('div');"
+                      "two.style.cssText='font-size:0;line-height:0';two.innerHTML=" + json.dumps(box * 2) + ";"
+                      "d.body.appendChild(two);})();0")
+            host.settle(0.8)
+            tall = host.frame_height()
+            host.ceiling(tall - 200)
+            host.settle(1.2)
+            page = DOC + ".documentElement"
+            assert host.eval(DOC + ".body.scrollHeight") > tall + 50, \
+                "the two boxes still stand side by side: nothing is shorter without the scrollbar"
+            host.eval(page + ".scrollTop=" + ("1e6" if where == "its end" else "60") + ";0")
+            host.settle(0.3)
+            scrolled = host.eval(page + ".scrollTop")
+            assert scrolled > 0
+            host.eval(FRAME + ".contentWindow.sdpmBridge.reportSize();0")
+            host.settle(0.4)
+            assert host.eval(page + ".scrollTop") == scrolled, \
+                f"the page was at {scrolled} px and is at {host.eval(page + '.scrollTop')} px after the view measured itself"
+            assert host.sizes()[-1] == tall
+
+
+def test_a_list_put_back_under_its_cap_gives_the_frame_back_under_a_ceiling(tmp_path: Path) -> None:
+    """Holding the reported size at the tallest seen while the page scrolls would stop the
+    loop above as well, and would leave this frame at the ceiling with 520 px of gallery in
+    it: the reader showed the whole list, which is taller than the host allows, and then
+    put it back."""
+    with _gallery(tmp_path, 12) as host:
+        assert host.wait('window.viewCount("#grid .thumb iframe") === 12')
+        host.settle(0.6)
+        tall = host.frame_height()
+        host.ceiling(tall + 200)
+        assert host.click("#list-open")
+        host.settle(1.2)
+        assert host.frame_height() == tall + 200, "the whole list is not taller than this ceiling"
+        assert host.eval("getComputedStyle(" + DOC + ".documentElement).overflowY") != "hidden"
+        assert host.click("#list-open")
+        host.settle(1.2)
+        assert host.frame_height() == tall, f"{host.frame_height()} px of frame for a {tall} px view: {host.log()[-6:]}"
+        assert host.view_width() == 770, "a scrollbar stayed beside a view that fits again"
 
 
 def test_the_first_size_a_view_reports_is_the_one_it_keeps(tmp_path: Path) -> None:

@@ -396,7 +396,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   <svg class="icon" id="icon-template" hidden aria-hidden="true"><use href="#i-plus"/></svg>
 
   <div id="panels">
-  <div class="blank" id="blank"></div>
+  <div class="blank" id="blank" role="status"></div>
   <section id="panel-brief" role="tabpanel" aria-labelledby="tab-brief" hidden>
     <div class="doc-bar">
       <span class="name">specs/brief.md</span>
@@ -1513,7 +1513,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   // is its full height with this in it, so nothing under it in the conversation moves when
   // the deck lands.
   // Both used to be one grey line under an empty slide that said "Select a slide": the same
-  // line, in the same grey, for "Loading the deck…" and for "Could not load the deck".
+  // line, in the same grey, for "Loading the deck…" and for "Could not load the deck". That
+  // line was the view's live region, and this takes its place before there is a deck, so it
+  // is one too (role="status"): a load that failed is announced, not only drawn.
   // What it says is kept as how to say it, since a change of language draws it again.
 
   function glyph(name) {

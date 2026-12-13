@@ -121,11 +121,16 @@ def _arrow(host) -> str:
 
 
 def _visible_under_header(host) -> str:
-    """The ids of everything still drawn below the header, comma-separated."""
+    """The ids of everything still drawn below the header, comma-separated.
+
+    Drawn is taking room: the status line with nothing to say stays in the page, so that a
+    screen reader has met the region before a message arrives in it, and is no line and no
+    margin, which is nothing a reader sees."""
     return host.eval(
         "(function(){var d=document.getElementById('frame').contentDocument;"
         "return Array.prototype.filter.call(d.querySelectorAll('#app > :not(header)'),"
-        "function(n){return getComputedStyle(n).display!=='none'})"
+        "function(n){var s=getComputedStyle(n);return s.display!=='none'&&"
+        "n.getBoundingClientRect().height+parseFloat(s.marginTop)+parseFloat(s.marginBottom)>0})"
         ".map(function(n){return n.id||n.tagName}).join(',')})()")
 
 
@@ -196,7 +201,9 @@ class TestFoldingAViewAway:
             assert host.frame_height() == host.content_height()
             assert _say(host, "") == ""
             host.settle(0.4)
-            assert host.style("#status", "display") == "none"
+            assert _visible_under_header(host) == "", _visible_under_header(host)
+            assert host.style("#status", "display") != "none", \
+                "the live region is out of the page, where a message would arrive unannounced"
             assert host.frame_height() == quiet, \
                 f"back to nothing to report, but {host.frame_height()} px not {quiet} px"
 
