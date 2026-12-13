@@ -227,9 +227,12 @@ def test_remote_sandbox_gets_the_translate_helpers() -> None:
     assert set(sandbox._SANDBOX_MODULES) == set(files)
 
 
-def test_remote_helpers_run_the_scripts_in_a_deck(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # What the Code Interpreter session runs, here in a folder: the helper module and the
-    # two scripts in the cwd, the deck's files beside them.
+def test_remote_helpers_run_the_scripts_in_a_deck(tmp_path: Path) -> None:
+    # What the Code Interpreter session runs, here as a Python process in a folder: the helper
+    # module and the two scripts in the cwd, the deck's files beside them, and the user code
+    # prefixed with the helper import.
+    import subprocess
+
     sandbox = __import__("importlib").import_module("tools.sandbox")
     from sdpm.config import SCRIPTS_DIR
 
@@ -239,17 +242,20 @@ def test_remote_helpers_run_the_scripts_in_a_deck(tmp_path: Path, monkeypatch: p
     (tmp_path / "deck.json").write_text(json.dumps({"title": "Talk"}), encoding="utf-8")
     (tmp_path / "slides").mkdir()
     (tmp_path / "slides" / "intro.json").write_text(json.dumps({"title": "Results"}), encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.syspath_prepend(str(tmp_path))
-    for name in ("_sdpm_helpers", "_sdpm_translate_extract", "_sdpm_translate_apply"):
-        sys.modules.pop(name, None)
-    scope: dict = {}
-    exec(sandbox._HELPERS_IMPORT + (
+
+    def run(code: str) -> subprocess.CompletedProcess:
+        (tmp_path / "user_code.py").write_text(sandbox._HELPERS_IMPORT + code, encoding="utf-8")
+        return subprocess.run(  # noqa: S603 - the test's own interpreter on the test's own file
+            [sys.executable, "user_code.py"], cwd=tmp_path, capture_output=True, text=True, check=False,
+        )
+
+    done = run(
         "translate_extract()\n"
         "write_json('translate/translation_map.json', {'Talk': '講演', 'Results': '結果'})\n"
         "translate_apply()\n"
-    ), scope)
+    )
+    assert done.returncode == 0, done.stderr
     assert json.loads((tmp_path / "slides" / "intro.json").read_text(encoding="utf-8"))["title"] == "結果"
     assert json.loads((tmp_path / "deck.json").read_text(encoding="utf-8"))["title"] == "講演"
-    with pytest.raises(FileExistsError):
-        exec(sandbox._HELPERS_IMPORT + "translate_extract()\n", {})
+    again = run("translate_extract()\n")
+    assert again.returncode != 0 and "FileExistsError" in again.stderr
