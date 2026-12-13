@@ -102,7 +102,8 @@ lay it out in px from its own corner. The example shows the contract, not what t
   somebody has operated it. Start an opening movement here: a block runs for minutes before
   its slide is shown, and what plays at load is over before anyone sees it.
 - Colours and fonts: `--sdpm-theme-<role>` (`text`, `background`, `accent1`–`accent6`),
-  `--sdpm-font`, and the `:root` tokens of `specs/art-direction.html`.
+  `--sdpm-font`, and the `:root` tokens of `specs/art-direction.html`. Text drawn on a canvas
+  takes its font from `getComputedStyle(stage).fontFamily`.
 - Libraries: `data-libs="echarts d3"` on the stage (about 1.1 MB and 280 KB in the block).
 - Deck files: an image, stylesheet, script or `@font-face` font named by a deck-relative path
   goes into the document whole. Subset a font, and use one whose licence allows embedding.
