@@ -60,7 +60,7 @@ def _build_snapshot(deck_dir: Path) -> dict[str, tuple[int, int]]:
     except ValueError:
         html_deck = False
     rels = ["deck.json", "presentation.json", "specs/outline.md"]
-    # includes/*.html: an interactive element's block (sdpm.engine.interactive).
+    # includes/*.html: an htmlBlock element's HTML (sdpm.engine.interactive).
     globs = [("slides", "*.json"), ("includes", "*.json"), ("includes", "*.html")]
     if html_deck:
         rels += ["specs/art-direction.html", "deck.css"]

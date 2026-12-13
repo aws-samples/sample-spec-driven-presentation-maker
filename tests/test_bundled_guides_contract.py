@@ -54,6 +54,7 @@ def _declared(path: Path) -> set[str] | None:
 
 # REQ-7.8. name -> tags
 BUNDLED = {
+    "animated-figures": ["orchestrator", "composer-pptx"],
     "arch-elements": ["composer-pptx"],
     "arch-layout-engine": ["composer-pptx"],
     "attachments": ["orchestrator"],
@@ -74,13 +75,14 @@ BUNDLED = {
     "grid": ["composer", "style"],
     "hand-edit-sync": ["orchestrator", "management"],
     "html-deck": ["orchestrator"],
+    "interactive-figures": ["orchestrator", "composer-pptx"],
     "import-pptx": ["orchestrator", "translate", "management"],
     "slide-html-scripts": ["composer-html"],
     "slide-html-spec": ["composer-html"],
     "slide-json-chart": ["composer-pptx", "translate"],
     "slide-json-effects": ["composer-pptx", "translate"],
     "slide-json-elements": ["composer-pptx", "translate"],
-    "slide-json-interactive": ["composer-pptx", "orchestrator", "translate"],
+    "slide-json-html-block": ["composer-pptx", "translate"],
     "slide-json-media": ["composer-pptx", "translate"],
     "slide-json-spec": ["composer-pptx", "translate"],
     "speaker-notes": ["composer", "translate", "orchestrator"],

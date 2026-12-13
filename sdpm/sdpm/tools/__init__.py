@@ -55,7 +55,7 @@ def start_style(
 
 def init_deck_workspace(
     name: Annotated[str, Field(description='Short deck name, used in the folder name.')],
-    output_format: Annotated[Literal["pptx", "html"], Field(description="html only when the user asks for an HTML deck.")] = "pptx",
+    output_format: Annotated[Literal["pptx", "html"], Field(description="html only when the user asks for an HTML deck; interactive or moving slides are pptx.")] = "pptx",
 ) -> dict[str, Any]:
     """Create an empty deck once the brief is agreed, before apply_style."""
     from sdpm.api import init

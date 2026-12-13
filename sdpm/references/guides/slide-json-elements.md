@@ -7,7 +7,7 @@ tags: [composer-pptx, translate]
 
 The common element types of `slides/<slug>.json` `elements`, and how a slide inherits another
 slide's elements (the slide format core is `slide-json-spec`). Image treatments, QR codes, code blocks, freeform and video are in
-`slide-json-media`; charts are in `slide-json-chart`; effects in `slide-json-effects`; a part that input or operation changes in `slide-json-interactive`.
+`slide-json-media`; charts are in `slide-json-chart`; effects in `slide-json-effects`; a block of HTML that runs on the slide in `slide-json-html-block`.
 
 ## Slide Override (inheritance)
 

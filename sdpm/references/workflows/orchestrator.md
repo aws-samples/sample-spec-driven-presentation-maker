@@ -40,7 +40,8 @@ under `attachments/`; URLs need no import.
 
 Output format comes from the request: PPTX, or HTML when the user asks for an HTML / browser /
 reveal.js deck or the message carries `@format:html` (an explicit choice like `@template:`,
-in `fast` mode too). For HTML, call `init_deck_workspace(name, output_format="html")`; where
+in `fast` mode too). A request for slides that are interactive or that move is a PPTX deck:
+such a part is an `htmlBlock` on a PPTX slide. For HTML, call `init_deck_workspace(name, output_format="html")`; where
 that parameter is missing, build PPTX and tell the user HTML is unavailable. Changing the
 format after composing means recomposing every slide.
 Write the specs in this order — brief, then style, then outline — because the style decides how an outline for it must be shaped. Composers see only the deck directory and what `specs/` points them to:

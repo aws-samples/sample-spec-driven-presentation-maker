@@ -637,7 +637,7 @@ def check_deck(
 
 
 # What a document's first state waits for: its own ready promise when it has one (an
-# interactive block's wrapper sets it once fonts are in and its scripts have run), else the
+# HTML block's wrapper sets it once fonts are in and its scripts have run), else the
 # page's fonts. Resolves to "loading" while the document is still being replaced.
 _FIRST_STATE = ("(function(){if(document.readyState==='loading')return 'loading';"
                 "var p=window.__sdpmBlockReady||(document.fonts&&document.fonts.ready);"

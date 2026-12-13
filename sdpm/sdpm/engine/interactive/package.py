@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""The interactive block as PowerPoint stores it: writing one onto a slide, reading one back.
+"""The HTML block as PowerPoint stores it: writing one onto a slide, reading one back.
 
 PowerPoint's "interactive slide" (Copilot's *Create interactive slide*, October 2026) is a web
 view on the slide. What the file holds was read from decks Copilot made, not from a published
@@ -65,7 +65,7 @@ HTML_PROPERTY = "contentBlockHtml"
 # The object's name in PowerPoint's Selection Pane. Copilot writes "Copilot Content Block";
 # PowerPoint does not go by the name (a block named this way opened and ran in PowerPoint
 # for Mac), and a deck sdpm made should not carry another product's name on every block.
-BLOCK_NAME = "Interactive Block"
+BLOCK_NAME = "HTML Block"
 
 _ATTR = {'"': "&quot;"}
 
@@ -148,7 +148,7 @@ def _frame_xml(shape_id: int, we_rid: str, img_rid: str, box: tuple[int, int, in
 
 def add_block(prs, slide, html: str, picture: bytes, *,
               box: tuple[int, int, int, int] | None = None, alt: str | None = None):
-    """Put an interactive block on *slide* and return the node appended to its shape tree.
+    """Put an HTML block on *slide* and return the node appended to its shape tree.
 
     The block's two shapes share one id, one past every id the slide holds. In a build the
     slide may later receive raw XML that brings that id with it; the build's pass over each
