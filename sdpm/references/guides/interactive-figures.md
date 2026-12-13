@@ -19,9 +19,8 @@ estimate worked out together, a sizing, a what-if in a review. When the states t
 known and few, native slides show them, one slide or one `override` step each, and a PDF
 keeps every one of them. A PDF keeps one picture of a block.
 
-In the outline, `visual` names the one thing the figure answers, what is compared, and what
-can be changed; the composer chooses the controls. How to operate it goes in the speaker
-notes.
+In the outline, `visual` names the one thing the figure answers and what can be changed;
+the composer chooses the controls. How to operate it goes in the speaker notes.
 
 ## What goes in the block
 
@@ -39,24 +38,23 @@ own: it sits on the slide's background.
 
 ## Building it
 
-- **One question, one comparison.** The figure answers the one thing the slide asks, and
-  compares two states: what there is now and what one change does. When the request names
-  no comparison, choose the one change that moves the result most and set it against its
-  absence. Leave out controls that do not serve that question.
-- **The figure is the answer, not a number.** It shows what the result is made of and how
-  the two states differ: bars of the parts, two lines, a point where they cross. A
-  difference is a length or an area between the two. Numbers are labels on the figure and
-  are never set large on their own.
-- **Shared values apart from the differing ones.** The values both states share are set
-  apart from the values in which they differ, and the controls of the differing values carry
-  the colour of the state they change. A value moves by amount; a button is for a choice
-  that has no amount.
+- **One question, answered by a relation.** The figure answers the one thing the slide asks
+  by showing a relation: what the result is made of, how it moves over the range of a value
+  with the current point marked, where it crosses a line that matters, or how two states
+  differ. Leave out controls that do not serve that question.
+- **The figure is the answer, not a number.** Bars of the parts, a curve with a marked point,
+  two lines and the point where they cross. A difference is a length or an area. Numbers are
+  labels on the figure and are never set large on their own.
+- **When two states are compared, shared values apart from the differing ones.** The values
+  both states share are set apart from the values in which they differ, and the controls of
+  the differing values carry the colour of the state they change.
+- **A value moves by amount;** a button is for a choice that has no amount.
 - **The working is shown.** The formula with the current values in it, one line for each
   part, and a part that does not apply this time shown as not applying.
 - **Names say what a thing is.** A control, a heading and a column head name their content,
   the setting itself where there is one. A name that needs a note to be understood is the
   wrong name.
-- **The first state already compares.** It is realistic and shows a difference worth
-  reading, because it is what the PDF and the preview show.
+- **The first state already answers.** It is realistic and the answer reads from it,
+  because it is what the PDF and the preview show.
 - **Operable while talking.** Large controls, values rounded to what a person would say, a
   way back to the first state, and the figure dragged directly when what changes is in it.
