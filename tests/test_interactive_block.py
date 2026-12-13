@@ -110,7 +110,7 @@ def _slide(*elements: dict, title: str = "") -> dict:
     return {"layout": "Title Only", "placeholders": {"0": title}, "elements": list(elements)}
 
 
-BLOCK = {"type": "interactive", "src": "includes/latency.html", "poster": "images/latency.png"}
+BLOCK = {"type": "htmlBlock", "src": "includes/latency.html", "poster": "images/latency.png"}
 
 
 # ── the block in the file ────────────────────────────────────────────────
@@ -195,7 +195,7 @@ class TestPackage:
         prs = Presentation(str(self._saved(tmp_path, "<p>x</p>")))
         _, node = _block_node(prs)
         props = list(node.iter(f"{{{P_NS}}}cNvPr"))
-        assert {p.get("name") for p in props} == {p.get("title") for p in props} == {"Interactive Block"}
+        assert {p.get("name") for p in props} == {p.get("title") for p in props} == {"HTML Block"}
 
     def test_the_part_is_declared_the_way_powerpoint_reads_it(self, tmp_path):
         path = self._saved(tmp_path, "<p>日本語</p>")
@@ -502,7 +502,7 @@ class TestBuild:
             except (OSError, NotImplementedError):
                 pytest.skip("this machine does not let the test make a link")
             src = "includes/link.html"
-        prs, warnings = deck(_slide({"type": "interactive", "src": src, "poster": "images/latency.png"}))
+        prs, warnings = deck(_slide({"type": "htmlBlock", "src": src, "poster": "images/latency.png"}))
         assert _blocks(prs) == []
         [line] = [w for w in warnings if "must be a file inside the deck" in w]
         assert line.startswith("page01(s01) ") and line.endswith("the block is MISSING from the slide")
@@ -517,9 +517,9 @@ class TestBuild:
         assert kinds == ["AlternateContent", "sp"]
 
     @pytest.mark.parametrize("element, said", [
-        ({"type": "interactive"}, "interactive element has no `src`"),
-        ({"type": "interactive", "src": "includes/nope.html"}, "Interactive block not found: includes/nope.html"),
-        ({"type": "interactive", "src": "../outside.html"}, "must not contain '..'"),
+        ({"type": "htmlBlock"}, "htmlBlock element has no `src`"),
+        ({"type": "htmlBlock", "src": "includes/nope.html"}, "HTML block not found: includes/nope.html"),
+        ({"type": "htmlBlock", "src": "../outside.html"}, "must not contain '..'"),
         ({**BLOCK, "width": "wide"}, "x, y, width and height must be numbers of px"),
         ({**BLOCK, "x": 1920}, "the block's box is empty (0 x 1080 px)"),
         ({**BLOCK, "stageWidth": -5}, "stageWidth and stageHeight must be numbers of px above 0"),
@@ -534,7 +534,7 @@ class TestBuild:
 
     def test_a_fragment_that_is_not_one_stage_is_said_and_left_out(self, deck):
         (deck.root / "includes" / "two.html").write_text("<div>a</div><div>b</div>", encoding="utf-8")
-        prs, warnings = deck(_slide({"type": "interactive", "src": "includes/two.html"}))
+        prs, warnings = deck(_slide({"type": "htmlBlock", "src": "includes/two.html"}))
         assert _blocks(prs) == []
         assert any("page01(s01) includes/two.html: expected exactly one root element" in w
                    and w.endswith("MISSING from the slide") for w in warnings)
@@ -564,7 +564,7 @@ class TestBuild:
         assert affected_slugs(["includes/latency.html"], slides) == ["dial"]
 
     def test_without_a_browser_or_a_poster_the_block_still_goes_in_and_the_build_says_what_is_missing(self, deck):
-        prs, warnings = deck({**_slide({"type": "interactive", "src": "includes/latency.html"}),
+        prs, warnings = deck({**_slide({"type": "htmlBlock", "src": "includes/latency.html"}),
                               "background": "#102030"})
         [(_, block)] = _blocks(prs)
         picture = Image.open(io.BytesIO(block.picture))
@@ -826,7 +826,7 @@ class TestPoster:
     def test_the_build_uses_the_picture_the_browser_took(self, deck, monkeypatch):
         error = {"slug": None, "rule": "js-error", "message": "JS error: boom"}
         self._shoot(monkeypatch, {"status": "issues", "png": _png("#abcdef"), "errors": [error]})
-        prs, warnings = deck(_slide({"type": "interactive", "src": "includes/latency.html"}))
+        prs, warnings = deck(_slide({"type": "htmlBlock", "src": "includes/latency.html"}))
         assert _blocks(prs)[0][1].picture == _png("#abcdef")
         assert "page01(s01) includes/latency.html: JS error: boom" in warnings
 
@@ -835,7 +835,7 @@ class TestPoster:
         when the two differ in ratio. The picture stands in for that view, so it is the
         box's size and the document inside it keeps the stage's."""
         calls = self._shoot(monkeypatch, {"status": "ok", "png": _png(), "errors": []})
-        deck(_slide({"type": "interactive", "src": "includes/latency.html", "x": 264, "y": 280,
+        deck(_slide({"type": "htmlBlock", "src": "includes/latency.html", "x": 264, "y": 280,
                      "width": 648, "height": 670, "stageWidth": 1080, "stageHeight": 670}))
         [call] = calls
         assert call["size"] == (648, 670)
@@ -849,20 +849,20 @@ class TestLint:
         return [d["rule"] for d in lint([{"layout": "Title Only", "elements": [element]}])]
 
     def test_a_block_needs_only_its_document(self):
-        assert self._rules({"type": "interactive", "src": "includes/a.html"}) == []
+        assert self._rules({"type": "htmlBlock", "src": "includes/a.html"}) == []
         assert self._rules({**BLOCK, "x": 960, "y": 200, "width": 880, "height": 660}) == []
         # where an import puts one
-        assert self._rules({"type": "interactive", "src": "attachments/imports/ab12/deck/includes/s1.HTML"}) == []
+        assert self._rules({"type": "htmlBlock", "src": "attachments/imports/ab12/deck/includes/s1.HTML"}) == []
 
     @pytest.mark.parametrize("element, rule", [
-        ({"type": "interactive"}, "interactive-missing-src"),
-        ({"type": "interactive", "src": " "}, "interactive-missing-src"),
-        ({"type": "interactive", "src": "includes/code.json"}, "interactive-src-not-html"),
-        ({"type": "interactive", "src": "a.html", "width": "880"}, "interactive-invalid-box"),
-        ({"type": "interactive", "src": "a.html", "x": -1}, "interactive-invalid-box"),
-        ({"type": "interactive", "src": "a.html", "x": 1200, "width": 880}, "out-of-bounds"),
-        ({"type": "interactive", "src": "a.html", "stageWidth": 0}, "interactive-invalid-stage"),
-        ({"type": "interactive", "src": "a.html", "stageHeight": "670"}, "interactive-invalid-stage"),
+        ({"type": "htmlBlock"}, "html-block-missing-src"),
+        ({"type": "htmlBlock", "src": " "}, "html-block-missing-src"),
+        ({"type": "htmlBlock", "src": "includes/code.json"}, "html-block-src-not-html"),
+        ({"type": "htmlBlock", "src": "a.html", "width": "880"}, "html-block-invalid-box"),
+        ({"type": "htmlBlock", "src": "a.html", "x": -1}, "html-block-invalid-box"),
+        ({"type": "htmlBlock", "src": "a.html", "x": 1200, "width": 880}, "out-of-bounds"),
+        ({"type": "htmlBlock", "src": "a.html", "stageWidth": 0}, "html-block-invalid-stage"),
+        ({"type": "htmlBlock", "src": "a.html", "stageHeight": "670"}, "html-block-invalid-stage"),
     ])
     def test_what_would_not_build_is_said_before_the_build(self, element, rule):
         assert rule in self._rules(element)
@@ -880,13 +880,13 @@ class TestImport:
 
         pptx_to_json(pptx, out)
         slides = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((out / "slides").glob("*.json"))]
-        return [e for s in slides for e in s.get("elements", []) if e.get("type") == "interactive"]
+        return [e for s in slides for e in s.get("elements", []) if e.get("type") == "htmlBlock"]
 
     def test_a_block_comes_back_as_a_block(self, deck):
         deck(_slide(), _slide({**BLOCK, "x": 960, "y": 200, "width": 880, "height": 660, "alt": "A dial"}))
         built = _blocks(Presentation(str(deck.out / "out.pptx")))[0][1]
         [element] = self._import(deck.out / "out.pptx", deck.out / "imported")
-        assert element == {"type": "interactive", "src": "includes/slide2_block1.html",
+        assert element == {"type": "htmlBlock", "src": "includes/slide2_block1.html",
                            "poster": "images/slide2_block1.png",
                            "x": 960, "y": 200, "width": 880, "height": 660, "alt": "A dial"}
         imported = deck.out / "imported"
@@ -1014,7 +1014,7 @@ class TestImport:
         scope = {"bundle_path": bundle_path, "image_mapping": result["imageMapping"]}
         exec(function, scope)  # nosec B102 - the guide's own function, from this repository
         slide = json.loads((target / bundle_path / "deck" / "slides" / "slide-002.json").read_text(encoding="utf-8"))
-        [element] = [e for e in slide["elements"] if e.get("type") == "interactive"]
+        [element] = [e for e in slide["elements"] if e.get("type") == "htmlBlock"]
         assert element["src"] == f"{bundle_path}/deck/includes/slide2_block1.html"
         assert element["poster"] == f"{bundle_path}/extracted/images/slide2_block1.png"
         assert (target / element["src"]).is_file() and (target / element["poster"]).is_file()
@@ -1055,7 +1055,7 @@ class TestGuide:
     def test_the_guides_example_is_a_fragment_the_build_takes_as_it_stands(self, tmp_path):
         """Run for real in ``tests/test_interactive_block_browser.py``; here, that it is one
         root element the build makes into a document with nothing to say about it."""
-        text = (GUIDES / "slide-json-interactive.md").read_text(encoding="utf-8")
+        text = (GUIDES / "slide-json-html-block.md").read_text(encoding="utf-8")
         [example] = re.findall(r"```html\n(.*?)```", text, flags=re.S)
         built = _built(example, tmp_path)
         assert built.warnings == [] and not is_document(example)
@@ -1063,12 +1063,12 @@ class TestGuide:
     def test_what_the_guide_decides_gives_way_to_what_is_asked(self):
         """When to make a block and what goes in it are defaults; a brief or a user that
         asks for something else is followed. The guide has to say so where it decides."""
-        text = (GUIDES / "slide-json-interactive.md").read_text(encoding="utf-8")
-        section = text.split("## When to use one, and what goes in it")[1].split("\n## ")[0]
-        assert "What the brief or the user asks for comes first" in section
+        for name in ("interactive-figures", "animated-figures"):
+            text = (GUIDES / f"{name}.md").read_text(encoding="utf-8")
+            assert "What the brief or the user asks for comes first" in text, name
 
     def test_the_guide_names_what_the_wrapper_gives_a_block(self):
-        text = (GUIDES / "slide-json-interactive.md").read_text(encoding="utf-8")
+        text = (GUIDES / "slide-json-html-block.md").read_text(encoding="utf-8")
         for name in ("block.still", "block.onShow", "block.ratio", "block.width", "--sdpm-theme-", "--sdpm-font",
                      "data-libs", "includes/", "poster", "stageWidth", "stageHeight"):
             assert name in text, name

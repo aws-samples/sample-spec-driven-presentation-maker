@@ -517,7 +517,7 @@ def extract_slide(slide, theme_colors=None, color_mapping=None, theme_styles=Non
     _mc_ns = 'http://schemas.openxmlformats.org/markup-compatibility/2006'
     block_counter = 0
     for ac in slide.element.find(f'.//{{{_NS["p"]}}}spTree').findall(f'{{{_mc_ns}}}AlternateContent'):
-        # An interactive block comes back as one: its document and its picture go into
+        # An HTML block comes back as one: its document and its picture go into
         # the deck, so a rebuild puts the same block on the slide, not a still of it.
         # (The shape id is what an animation or a link points at; nothing here maps those yet.)
         from sdpm.engine.interactive.extract import extract_interactive_block

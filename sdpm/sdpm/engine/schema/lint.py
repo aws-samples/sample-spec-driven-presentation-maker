@@ -139,7 +139,7 @@ def _lint_common(si: int, ei: int, elem: dict) -> list[dict]:
     # Width is a D1 constant (always 1920 px). Height is template-dependent
     # and validated at generate time with the real slide dimensions instead.
     etype = elem.get("type", "")
-    if etype in ("shape", "textbox", "image", "chart", "table", "video", "freeform", "interactive"):
+    if etype in ("shape", "textbox", "image", "chart", "table", "video", "freeform", "htmlBlock"):
         x = elem.get("x", 0)
         w = elem.get("width", 0)
         if isinstance(x, (int, float)) and isinstance(w, (int, float)) and x + w > 1920:
@@ -396,31 +396,31 @@ def _lint_video(si: int, ei: int, elem: dict) -> list[dict]:
 
 
 # ===================================================================
-# interactive
+# htmlBlock
 # ===================================================================
 
-def _lint_interactive(si: int, ei: int, elem: dict) -> list[dict]:
+def _lint_html_block(si: int, ei: int, elem: dict) -> list[dict]:
     """A block needs its document; its box is optional (the whole slide when left out)."""
     results: list[dict] = []
     src = elem.get("src")
     if not isinstance(src, str) or not src.strip():
-        results.append(_diag(si, ei, "interactive-missing-src",
-                             "interactive element requires 'src', the block's HTML file "
+        results.append(_diag(si, ei, "html-block-missing-src",
+                             "htmlBlock element requires 'src', the block's HTML file "
                              "(for example includes/<name>.html)."))
     elif not src.strip().lower().endswith((".html", ".htm")):
-        results.append(_diag(si, ei, "interactive-src-not-html",
-                             f"interactive 'src' must be an HTML file (includes/<name>.html); got {src!r}. "
+        results.append(_diag(si, ei, "html-block-src-not-html",
+                             f"htmlBlock 'src' must be an HTML file (includes/<name>.html); got {src!r}. "
                              "A JSON file of elements goes in an 'include' element."))
     for key in ("x", "y", "width", "height"):
         value = elem.get(key)
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0):
-            results.append(_diag(si, ei, "interactive-invalid-box",
-                                 f"interactive '{key}' must be a number of px, 0 or more; got {value!r}."))
+            results.append(_diag(si, ei, "html-block-invalid-box",
+                                 f"htmlBlock '{key}' must be a number of px, 0 or more; got {value!r}."))
     for key in ("stageWidth", "stageHeight"):
         value = elem.get(key)
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0):
-            results.append(_diag(si, ei, "interactive-invalid-stage",
-                                 f"interactive '{key}' must be a number of px above 0; got {value!r}. "
+            results.append(_diag(si, ei, "html-block-invalid-stage",
+                                 f"htmlBlock '{key}' must be a number of px above 0; got {value!r}. "
                                  "Leave it out for a stage the size of the box."))
     return results
 
@@ -470,5 +470,5 @@ _TYPE_CHECKERS = {
     "freeform": _lint_freeform,
     "include": _lint_include,
     "video": _lint_video,
-    "interactive": _lint_interactive,
+    "htmlBlock": _lint_html_block,
 }

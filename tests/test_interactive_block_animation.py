@@ -39,7 +39,7 @@ TEMPLATE = Path(__file__).parent.parent / "sdpm" / "templates" / "blank-dark.ppt
 
 SLIDE = {
     "layout": "Title Only", "placeholders": {"0": "A dial"},
-    "elements": [{"type": "interactive", "id": "dial", "src": "includes/dial.html", "poster": "images/dial.png",
+    "elements": [{"type": "htmlBlock", "id": "dial", "src": "includes/dial.html", "poster": "images/dial.png",
                   "x": 960, "y": 200, "width": 880, "height": 660}],
     "animations": {"mainSequence": [
         {"id": "show-dial", "target": {"element": "dial"}, "preset": {"category": "entrance", "effect": "fade"},
@@ -79,6 +79,6 @@ def test_the_animation_comes_back_on_the_block(built, tmp_path):
     pptx_to_json(built, tmp_path / "imported")
     [path] = (tmp_path / "imported" / "slides").glob("*.json")
     slide = json.loads(path.read_text(encoding="utf-8"))
-    [block] = [e for e in slide["elements"] if e["type"] == "interactive"]
+    [block] = [e for e in slide["elements"] if e["type"] == "htmlBlock"]
     [effect] = slide["animations"]["mainSequence"]
     assert block.get("id") and effect["target"] == {"element": block["id"]}

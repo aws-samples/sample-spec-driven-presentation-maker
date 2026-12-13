@@ -622,7 +622,7 @@ def _convert_webp_to_png(src: Path, dest: Path) -> None:
 
 
 def _carry_blocks(converted: Path, deck_dir: Path, bundle_path: str) -> None:
-    """Move the interactive blocks' documents into the bundle with the deck.
+    """Move the HTML blocks' documents into the bundle with the deck.
 
     A block's document is a file its slide names by path, and the conversion's own folder
     is deleted once the bundle is made. The converted slides are pointed at the bundle
@@ -637,7 +637,7 @@ def _carry_blocks(converted: Path, deck_dir: Path, bundle_path: str) -> None:
 
 
 def _point_blocks_at_bundle(slides_dir: Path, bundle_path: str) -> None:
-    """Make every interactive element of the converted slides name the bundle's own files.
+    """Make every htmlBlock element of the converted slides name the bundle's own files.
 
     The converter names a block's document and picture relative to its output folder
     (``includes/…``, ``images/…``). A slide copied out of the bundle is built from the active
