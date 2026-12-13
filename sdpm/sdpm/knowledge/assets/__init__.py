@@ -12,6 +12,8 @@ New format: `assets:{source}/{name}` searches a specific source.
 
 import json
 import sys
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Optional
 
@@ -37,6 +39,38 @@ ICON_LOCAL_DIR = ASSETS_DIR
 _manifest_cache: Optional[list[dict]] = None
 
 
+class _Scope:
+    """The asset directory of one build (``assets_dir_scope``) and its merged manifests."""
+
+    def __init__(self, directory: Path):
+        self.dir = directory
+        self.manifests: Optional[list[dict]] = None
+
+
+_scope: ContextVar[Optional[_Scope]] = ContextVar("sdpm_assets_scope", default=None)
+
+
+@contextmanager
+def assets_dir_scope(directory: Path):
+    """Resolve built-in assets from ``directory`` instead of ASSETS_DIR while the block runs.
+
+    The scope belongs to the current context: one MCP request, and a thread started
+    with a copy of it. So builds that overlap in one process (the remote server
+    downloads each call's assets into that call's own directory) each resolve
+    against their own copy.
+    """
+    token = _scope.set(_Scope(Path(directory)))
+    try:
+        yield
+    finally:
+        _scope.reset(token)
+
+
+def _assets_dir() -> Path:
+    scope = _scope.get()
+    return scope.dir if scope is not None else ASSETS_DIR
+
+
 def invalidate_manifest_cache() -> None:
     """Clear cached manifests and config so next access reloads from disk.
 
@@ -47,6 +81,9 @@ def invalidate_manifest_cache() -> None:
     """
     global _manifest_cache
     _manifest_cache = None
+    scope = _scope.get()
+    if scope is not None:
+        scope.manifests = None
     from sdpm.config import invalidate_cache as _invalidate_config_cache
     _invalidate_config_cache()
 
@@ -106,9 +143,12 @@ def _load_manifests() -> list[dict]:
         Merged list of asset entries with '_source' and '_dir' fields injected.
     """
     global _manifest_cache
-    if _manifest_cache is not None:
-        return _manifest_cache
+    scope = _scope.get()
+    cached = scope.manifests if scope is not None else _manifest_cache
+    if cached is not None:
+        return cached
 
+    assets_dir = _assets_dir()
     all_assets: list[dict] = []
 
     # 1. Extra sources from config.json (explicit override — highest priority).
@@ -130,17 +170,20 @@ def _load_manifests() -> list[dict]:
             _load_manifest_file(manifest_path, source_override=None, all_assets=all_assets)
 
     # 3. Built-in: assets/{source}/manifest.json
-    if ASSETS_DIR.exists():
-        for manifest_path in sorted(ASSETS_DIR.glob("*/manifest.json")):
+    if assets_dir.exists():
+        for manifest_path in sorted(assets_dir.glob("*/manifest.json")):
             _load_manifest_file(manifest_path, source_override=None, all_assets=all_assets)
 
     # 4. Auto-detect legacy icons/ directory (sibling of assets/)
-    legacy_icons = ASSETS_DIR.parent / "icons"
+    legacy_icons = assets_dir.parent / "icons"
     legacy_manifest = legacy_icons / "manifest.json"
     if legacy_manifest.exists():
         _load_manifest_file(legacy_manifest, source_override="icons-legacy", all_assets=all_assets)
 
-    _manifest_cache = all_assets
+    if scope is not None:
+        scope.manifests = all_assets
+    else:
+        _manifest_cache = all_assets
     return all_assets
 
 
@@ -290,7 +333,7 @@ def resolve_asset_path(ref: str, theme: str = "light") -> Path:
             if result:
                 return result
             # Fallback: direct file search in source dir
-            source_dir = ASSETS_DIR / source
+            source_dir = _assets_dir() / source
             if source_dir.exists():
                 result = _find_file_in_dir(source_dir, name)
                 if result:
@@ -360,13 +403,14 @@ def _find_in_all_sources(name: str) -> Path:
                 search_dirs.append(source_dir)
 
     # 3. Built-in
-    if ASSETS_DIR.exists():
-        for source_dir in sorted(ASSETS_DIR.iterdir()):
+    assets_dir = _assets_dir()
+    if assets_dir.exists():
+        for source_dir in sorted(assets_dir.iterdir()):
             if source_dir.is_dir():
                 search_dirs.append(source_dir)
 
     # 4. Legacy icons/ directory
-    legacy_icons = ASSETS_DIR.parent / "icons"
+    legacy_icons = assets_dir.parent / "icons"
     if legacy_icons.exists() and legacy_icons not in search_dirs:
         search_dirs.append(legacy_icons)
 
@@ -406,8 +450,9 @@ def list_sources() -> list[dict]:
     # Order matches _load_manifests(): built-in as base, then user-local and
     # extra_sources override (so user-visible description reflects the source
     # that actually wins on name collision).
-    if ASSETS_DIR.exists():
-        for manifest_path in sorted(ASSETS_DIR.glob("*/manifest.json")):
+    assets_dir = _assets_dir()
+    if assets_dir.exists():
+        for manifest_path in sorted(assets_dir.glob("*/manifest.json")):
             with open(manifest_path) as f:
                 data = json.load(f)
             source = data.get("source", manifest_path.parent.name)

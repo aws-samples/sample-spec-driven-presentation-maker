@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,7 @@ _spec = importlib.util.spec_from_file_location(
 )
 remote_server = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(remote_server)
+_RUN_IN_BACKGROUND = remote_server._run_in_background  # the real one (fixtures run jobs inline)
 
 OUTLINE = "# Deck\n\n- [cover] Cover\n- [body] Body\n- [bad] Bad\n"
 BAD_OUTLINE = OUTLINE + "- [Not_A_Slug] Broken line\n"
@@ -316,6 +318,47 @@ def test_remote_outline_warning_with_layout_bias(remote):
     run, storage, office = remote
     out = run({"specs/outline.md": BAD_OUTLINE}, ["body"], outline_warning=True)
     _assert_remote_outline_with_bias(out)
+
+
+_ICON_SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>'
+
+
+def test_remote_background_render_keeps_its_own_assets_when_a_later_call_ends_first(remote, monkeypatch):
+    """SDPM-050: each run_python resolves assets against its own copy. A later call on
+    the same server process used to rebind the process-wide asset directory to its own
+    tmpdir and delete it, so the earlier call's background render lost its icons."""
+    run, storage, office = remote
+    storage.resource["assets/aws/manifest.json"] = json.dumps(
+        {"source": "aws", "icons": [{"name": "IconA", "file": "IconA.svg", "type": "icon"}]}).encode()
+    storage.resource["assets/aws/IconA.svg"] = _ICON_SVG
+    with_icon = {**EDITED_BODY, "elements": [
+        *EDITED_BODY["elements"],
+        {"type": "image", "src": "assets:aws/IconA", "x": 700, "y": 300, "width": 100, "height": 100},
+    ]}
+    # The first call's background job starts on its real thread and waits for the gate.
+    gate, done = threading.Event(), threading.Event()
+
+    def held(target, *, name):
+        def gated():
+            try:
+                gate.wait(10)
+                target()
+            finally:
+                done.set()
+        _RUN_IN_BACKGROUND(gated, name=name)
+
+    monkeypatch.setattr(remote_server, "_run_in_background", held)
+    assert "pptx_error" not in run({"slides/body.json": with_icon})
+    first_epoch = storage.rev
+
+    # A second call drops the icon and finishes (its tmpdir is gone) before the first
+    # call's background render runs.
+    monkeypatch.setattr(remote_server, "_run_in_background", lambda target, *, name: target())
+    assert "pptx_error" not in run({"slides/body.json": EDITED_BODY})
+    gate.set()
+    assert done.wait(10)
+
+    assert f"previews/d1/body_{first_epoch}.webp" in storage.keys("previews/d1/")
 
 
 def _assert_remote_outline_with_bias(out: dict) -> None:

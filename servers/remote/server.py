@@ -12,6 +12,8 @@ Storage backend: AwsStorage (Amazon DynamoDB + S3) by default.
 To use a custom backend, replace AwsStorage with your Storage ABC implementation.
 """
 
+import contextlib
+import contextvars
 import json
 import logging
 import os
@@ -74,8 +76,9 @@ _HTTP_APP_OPTIONS = {"host": "0.0.0.0", "stateless_http": True}
 
 
 def _run_in_background(target, *, name: str) -> None:
-    """Start ``target`` on a daemon thread. Tests patch this to run inline."""
-    threading.Thread(target=target, name=name, daemon=True).start()
+    """Start ``target`` on a daemon thread, in a copy of the caller's context (its
+    ``assets_dir_scope``). Tests patch this to run inline."""
+    threading.Thread(target=contextvars.copy_context().run, args=(target,), name=name, daemon=True).start()
 
 
 # Background work that get_preview may need to wait for. Keyed by deck so a
@@ -1194,6 +1197,7 @@ def _refresh_pptx_deck(
     import traceback
 
     from sdpm.api import refresh_pptx
+    from sdpm.knowledge.assets import assets_dir_scope
     from shared.artifact_keys import COMPOSE_DEFS, compose_prefix, latest_compose_keys
     from tools.generate import _prepare_workspace, pin_workspace_build_config
 
@@ -1202,6 +1206,7 @@ def _refresh_pptx_deck(
     tmpdir: Path | None = None
     refresh = None
     in_background = False
+    scope = contextlib.ExitStack()
     t = time.monotonic()
     try:
         # After this call's own writes, before the snapshot: a build with a higher rev
@@ -1209,6 +1214,8 @@ def _refresh_pptx_deck(
         # compare-and-swap both pick the newest slides/.
         epoch = _storage.next_build_rev(deck_id, user_id)
         tmpdir, slides, build_kwargs = _prepare_workspace(deck_id, user_id, _storage)
+        # This call's own assets, for the build here and the background job it starts.
+        scope.enter_context(assets_dir_scope(tmpdir / "assets"))
         pin_workspace_build_config(tmpdir, build_kwargs)
         prefix = compose_prefix(deck_id)
         old_keys = _storage.list_files(prefix=prefix, bucket=_storage.pptx_bucket)
@@ -1262,6 +1269,7 @@ def _refresh_pptx_deck(
             else:
                 result["pptx_error"] = f"PPTX build failed — the downloadable PPTX may be stale: {msg}"
     finally:
+        scope.close()
         if not in_background:
             if refresh is not None:
                 refresh.close()
