@@ -32,7 +32,9 @@ edit — and ends with one deck in the target language:
   into it: `deck.json`, `slides/`, `specs/`, `includes/` and `attachments/`, the template
   reference included. The source deck is the source's directory on a local install and its
   deck id on the AWS stack. Everything from here runs in the new deck.
-- **An sdpm deck, translated in place** (the user says so). Edit it as it is.
+- **An sdpm deck, translated in place** (the user says so). Edit it as it is. A deck already
+  translated in place keeps its `translate/` dictionary, so `translate_extract()` refuses it
+  a second time: translate a copy made as above instead, which starts without `translate/`.
 
 Then set the deck's `language` in `deck.json` to the target tag with `run_python`: the PPTX
 carries it as its document language.

@@ -64,21 +64,22 @@ def read_attachment(
 
 
 def import_attachment(
-    source: Annotated[str, Field(description="Absolute path under the attachment home, or https:// URL; a deck directory to copy that deck.")],
+    source: Annotated[str, Field(description="Absolute path under the attachment home, or https:// URL; or a deck directory to copy.")],
     deck_id: Annotated[str, Field(description="Deck directory path.")],
     filename: Annotated[str, Field(description="File name; the source's name when empty.")] = "",
 ) -> dict:
     """Copy a file or URL into the deck's attachments/ for slides to use: images become PNG,
     PDF/DOCX/XLSX give text and images, a PPTX gives its whole deck. Layout:
-    read_guides(["attachments"]). An sdpm deck as the source is copied whole into this new,
-    empty deck, to edit a copy and keep the original."""
+    read_guides(["attachments"]). A deck as the source is copied into this empty deck."""
     try:
         deck_path = Path(deck_id).resolve(strict=True)
         deck_path.relative_to(_DECK_ROOT)
         if classify_source(source) == "local_path":
             if Path(source).is_absolute() and Path(source).is_dir():
-                # A deck source: one of the decks this server serves, like deck_id.
-                Path(source).resolve(strict=True).relative_to(_DECK_ROOT)
+                # A deck source: one of the decks this server serves, like deck_id. The
+                # checked path is the one copied.
+                source = str(Path(source).resolve(strict=True))
+                Path(source).relative_to(_DECK_ROOT)
             else:
                 validate_local_source(source, allow_any_path=False, root=_RAW_ATTACHMENT_ROOT)
     except Exception as error:

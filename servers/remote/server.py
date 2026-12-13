@@ -748,14 +748,13 @@ def read_attachment(
 
 @offloaded_tool
 def import_attachment(
-    source: Annotated[str, Field(description='Upload handle from the [Attached:...] marker, or an https:// URL; a deck ID to copy that deck.')],
+    source: Annotated[str, Field(description='Upload handle from the [Attached:...] marker, or an https:// URL; or a deck ID to copy.')],
     deck_id: Annotated[str, Field(description='Deck ID.')],
     filename: Annotated[str, Field(description="File name; the source's name when empty.")] = "",
 ) -> str:
     """Copy a file or URL into the deck's attachments/ for slides to use: images become PNG,
     PDF/DOCX/XLSX give text and images, a PPTX gives its whole deck. Layout:
-    read_guides(["attachments"]). An sdpm deck as the source is copied whole into this new,
-    empty deck, to edit a copy and keep the original."""
+    read_guides(["attachments"]). A deck as the source is copied into this empty deck."""
     from tools.attachment import import_attachment as _import
 
     _check_deck_access(deck_id, action="edit_slide")

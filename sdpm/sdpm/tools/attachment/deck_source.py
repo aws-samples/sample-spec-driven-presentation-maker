@@ -80,12 +80,18 @@ def import_deck(source: Path, deck_dir: Path) -> dict[str, Any]:
 
     Returns ``{"kind": "deck", "source", "files", "slides", "deckJson"}``, or the tool
     contract's ``{"error": {"code", "message"}}``: ``NOT_A_DECK`` (no deck.json),
-    ``SAME_DECK``, ``DECK_NOT_EMPTY`` (with the paths in the way).
+    ``SAME_DECK`` (also when one is inside the other), ``DECK_NOT_EMPTY`` (with the paths in
+    the way).
     """
     if not is_deck_dir(source):
         return {"error": {"code": "NOT_A_DECK", "message": f"Not an sdpm deck (deck.json missing): {source}"}}
-    if source.resolve() == deck_dir.resolve():
-        return {"error": {"code": "SAME_DECK", "message": "The source deck is the deck being imported into"}}
+    src, dst = source.resolve(), deck_dir.resolve()
+    # A target inside the source would copy the source into its own subtree without end.
+    if src == dst or dst.is_relative_to(src) or src.is_relative_to(dst):
+        return {"error": {
+            "code": "SAME_DECK",
+            "message": "The source deck is the deck being imported into, or one is inside the other",
+        }}
     in_the_way = occupied(deck_dir)
     if in_the_way:
         listed = ", ".join(in_the_way[:10]) + (f" and {len(in_the_way) - 10} more" if len(in_the_way) > 10 else "")

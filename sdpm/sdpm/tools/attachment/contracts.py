@@ -100,14 +100,13 @@ def read_attachment(
 
 
 def import_attachment(
-    source: Annotated[str, Field(description='Absolute path or https:// URL; an sdpm deck directory to copy that deck.')],
+    source: Annotated[str, Field(description='Absolute path or https:// URL; or a deck directory to copy.')],
     deck_id: Annotated[str, Field(description='Deck directory path.')],
     filename: Annotated[str, Field(description="File name; the source's name when empty.")] = "",
 ) -> dict[str, Any]:
     """Copy a file or URL into the deck's attachments/ for slides to use: images become PNG,
     PDF/DOCX/XLSX give text and images, a PPTX gives its whole deck. Layout:
-    read_guides(["attachments"]). An sdpm deck as the source is copied whole into this new,
-    empty deck, to edit a copy and keep the original."""
+    read_guides(["attachments"]). A deck as the source is copied into this empty deck."""
     deck_dir = Path(deck_id)
     if not deck_dir.is_dir():
         return {"error": {"code": "DECK_NOT_FOUND", "message": f"Deck directory not found: {deck_id}"}}

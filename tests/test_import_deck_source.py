@@ -87,6 +87,27 @@ def test_a_folder_without_deck_json_and_the_deck_itself_are_refused(source: Path
     assert import_attachment(str(source), str(source))["error"]["code"] == "SAME_DECK"
 
 
+def _snapshot(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): (p.read_bytes() if p.is_file() else b"") for p in sorted(root.rglob("*"))}
+
+
+def test_a_target_inside_the_source_or_the_other_way_round_is_refused(source: Path) -> None:
+    # Copying a deck into a folder of its own would copy attachments/ into itself without end.
+    inner = source / "attachments" / "x"
+    inner.mkdir()
+    before = _snapshot(source)
+    assert import_attachment(str(source), str(inner))["error"]["code"] == "SAME_DECK"
+    assert _snapshot(source) == before
+
+    outer = _new()
+    nested = outer / "attachments" / "old"
+    nested.mkdir(parents=True)
+    (nested / "deck.json").write_text("{}", encoding="utf-8")
+    before = _snapshot(outer)
+    assert import_attachment(str(nested), str(outer))["error"]["code"] == "SAME_DECK"
+    assert _snapshot(outer) == before
+
+
 def _acp():
     p = str(_ROOT / "servers" / "local")
     if p not in sys.path:
@@ -104,6 +125,12 @@ def test_acp_takes_a_deck_source_only_from_its_deck_root(source: Path, tmp_path:
     refused = acp.import_attachment(source=str(outside), deck_id=str(_new()))
     assert "error" in refused and refused.get("kind") is None
     assert acp.import_attachment(source=str(source), deck_id=str(_new()))["kind"] == "deck"
+    # Both under the deck root, one inside the other: refused, and the source is untouched.
+    inner = source / "attachments" / "x"
+    inner.mkdir()
+    before = _snapshot(source)
+    assert acp.import_attachment(source=str(source), deck_id=str(inner))["error"]["code"] == "SAME_DECK"
+    assert _snapshot(source) == before
 
 
 # ─── AWS stack: S3 to S3 ─────────────────────────────────────────────────────
