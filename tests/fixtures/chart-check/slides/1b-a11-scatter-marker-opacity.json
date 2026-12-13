@@ -1,0 +1,54 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A11: 散布図のマーカーの塗りが半透明（opacity 0.4）、重なりが透ける"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "scatter",
+      "legend": false,
+      "marker": {
+        "shape": "circle",
+        "size": 24
+      },
+      "series": [
+        {
+          "name": "s",
+          "color": "#0073BB",
+          "opacity": 0.4,
+          "points": [
+            [
+              10,
+              10
+            ],
+            [
+              12,
+              11
+            ],
+            [
+              14,
+              10.5
+            ],
+            [
+              30,
+              20
+            ],
+            [
+              31,
+              21
+            ],
+            [
+              50,
+              30
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

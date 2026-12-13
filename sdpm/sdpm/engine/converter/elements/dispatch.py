@@ -143,14 +143,14 @@ def _extract_raw_shape(shape, output_dir, slide_idx, img_counter):
     return elem, img_counter
 
 
-def _dispatch_shape(shape, theme_colors=None, color_mapping=None, theme_styles=None, output_dir=None, slide_idx=0, img_counter=0, builder_text_color=None, pptx_path=None):
+def _dispatch_shape(shape, theme_colors=None, color_mapping=None, theme_styles=None, output_dir=None, slide_idx=0, img_counter=0, builder_text_color=None, pptx_path=None, *, slide_background=None):
     """Dispatch shape extraction by type. Returns (elem, img_counter)."""
     elem = None
     if shape.shape_type in (MSO_SHAPE_TYPE.TEXT_BOX, MSO_SHAPE_TYPE.AUTO_SHAPE,
                             MSO_SHAPE_TYPE.FREEFORM) and _shape_needs_raw_passthrough(shape):
         return _extract_raw_shape(shape, output_dir, slide_idx, img_counter)
     if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
-        elem, img_counter = extract_group_element(shape, theme_colors, color_mapping, theme_styles, output_dir, slide_idx, img_counter, builder_text_color=builder_text_color)
+        elem, img_counter = extract_group_element(shape, theme_colors, color_mapping, theme_styles, output_dir, slide_idx, img_counter, builder_text_color=builder_text_color, slide_background=slide_background)
     elif shape.shape_type == MSO_SHAPE_TYPE.TEXT_BOX:
         elem = _extract_blipfill_image(shape, output_dir, slide_idx, img_counter)
         if elem:
@@ -170,7 +170,8 @@ def _dispatch_shape(shape, theme_colors=None, color_mapping=None, theme_styles=N
         elem = extract_table_element(shape, theme_colors, color_mapping, pptx_path)
     elif hasattr(shape, 'has_chart') and shape.has_chart:
         from ..chart import extract_chart_element
-        elem = extract_chart_element(shape, theme_colors, color_mapping)
+        elem = extract_chart_element(shape, theme_colors, color_mapping, builder_text_color=builder_text_color,
+                                     slide_background=slide_background)
     elif shape.shape_type == MSO_SHAPE_TYPE.LINE:
         elem = extract_line_element(shape, theme_colors, color_mapping, theme_styles)
     elif shape.shape_type == 16:  # MEDIA (video)
@@ -309,7 +310,7 @@ def _scale_table_tracks(elem, sx, sy):
         elem["rowHeights"] = [round(h * sy) for h in elem["rowHeights"]]
 
 
-def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_styles=None, output_dir=None, slide_idx=0, img_counter=0, builder_text_color=None):
+def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_styles=None, output_dir=None, slide_idx=0, img_counter=0, builder_text_color=None, *, slide_background=None):
     """Extract group as element dict with nested elements.
     
     Note: python-pptx returns absolute slide coordinates for grouped shapes.
@@ -455,7 +456,7 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
             sub_elem = None
             
             # Handle nested groups recursively
-            sub_elem, img_counter = _dispatch_shape(sub_shape, theme_colors, color_mapping, theme_styles, output_dir, slide_idx, img_counter, builder_text_color=builder_text_color)
+            sub_elem, img_counter = _dispatch_shape(sub_shape, theme_colors, color_mapping, theme_styles, output_dir, slide_idx, img_counter, builder_text_color=builder_text_color, slide_background=slide_background)
             
             if sub_elem:
                 # Resolve grpFill: if sub-element has fill=none but XML has grpFill, use group fill

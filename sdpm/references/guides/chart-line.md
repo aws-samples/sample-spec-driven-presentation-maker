@@ -1,86 +1,35 @@
 ---
-description: "Read when a slide-JSON slide carries a line or trend chart — lineWidth, the marker, smoothing, axis control and worked examples. Which chart the data calls for is in chart-choice; the style fields every type shares are in slide-json-media"
+description: "Read when a slide-JSON slide carries a line or trend chart — its data shape, smooth, the line's width and dash, its markers, and the label positions it takes. Which chart the data calls for is in chart-choice; the fields every chart type shares are in slide-json-chart"
 tags: [composer-pptx, translate]
 ---
 
 Fields for `chartType: "line"`. Whether a line chart is what the data calls for, and how to
-treat it so it stays readable, are in `chart-choice`.
+treat it so it stays readable, are in `chart-choice`; the fields every chart shares (axes,
+series, point overrides, data labels, markers, text, `style`) are in `slide-json-chart`.
 
-## Design points
-- Each point has a circle marker by default (`marker: {"shape": "none"}` for a plain line);
-  `smooth: true` curves the line between points
+## Data
+
+`categories` are the points along the line, in order; each series carries one value per
+category in `values`, and a `null` leaves a gap. Each series is one line in its `color`, with
+a circle marker at every point.
+
+```json
+{"type": "chart", "chartType": "line", "x": 192, "y": 216, "width": 1536, "height": 700,
+ "categories": ["A", "B", "C", "D"],
+ "series": [{"name": "Series 1", "values": [10, 14, 12, 18]}, {"name": "Series 2", "values": [6, 9, 11, 10]}]}
+```
 
 ## Fields of its own
 
-Line's own, shared with radar (`marker` also with scatter) and read for no other type. Both
-are element fields. The eight `style` fields every chart shares are in `slide-json-media`.
+- `smooth: true` curves the line between points.
+- `lineWidth` (pt, default 2.5) and `dashStyle` on the chart or a series set the line itself.
+  `line: "none"` on a series removes the line and keeps its markers.
+- `marker` on the chart, a series or a point; `marker: {"shape": "none"}` for a plain line.
 
-- `lineWidth`: line thickness in pt (default: 2.5)
-- `marker`: `shape` (`circle`, the default, or `none`) and `size` (an integer 2–72, default: 8)
-
-```json
-"lineWidth": 2.5, "marker": {"size": 8}
-```
-
-## Axis control
+## Axes
 
 `yAxis` is the value axis; `xAxis` runs along the categories.
 
-```json
-"yAxis": {"min": 0, "max": 1000, "majorUnit": 200, "gridlines": true, "line": "none", "tickMark": "none"},
-"xAxis": {"tickMark": "none"}
-```
+## Label positions
 
-## JSON: Load test trend
-
-(Example coordinates assume 16:9 canvas H=1080. Adjust y/height for other ratios.)
-
-```json
-{
-  "slides": [
-    {
-      "layout": "content",
-      "title": "Load Test Results",
-      "elements": [
-        {
-          "type": "chart",
-          "chartType": "line",
-          "x": 58, "y": 173, "width": 1804, "height": 750,
-          "categories": ["0s", "10s", "20s", "30s", "40s", "50s", "60s"],
-          "series": [
-            {"name": "Throughput (req/s)", "values": [100, 450, 800, 1200, 1150, 1180, 1200], "color": "#FF9900"},
-            {"name": "Latency (ms)", "values": [5, 8, 12, 15, 14, 15, 15], "color": "#41B3FF"}
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
-
-## JSON: No markers, smooth curve
-
-```json
-{
-  "slides": [
-    {
-      "layout": "content",
-      "title": "Growth Trend",
-      "elements": [
-        {
-          "type": "chart",
-          "chartType": "line",
-          "marker": {"shape": "none"},
-          "smooth": true,
-          "x": 58, "y": 173, "width": 1804, "height": 750,
-          "categories": ["Q1", "Q2", "Q3", "Q4"],
-          "series": [
-            {"name": "Revenue", "values": [100, 150, 180, 250], "color": "#FF9900"}
-          ],
-          "dataLabels": true
-        }
-      ]
-    }
-  ]
-}
-```
+`dataLabels.position`: `center`, `left`, `right`, `above`, `below`.

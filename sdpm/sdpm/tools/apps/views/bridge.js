@@ -280,9 +280,17 @@
     // the size we must not remember for when we come back.
     if (bridge.hostContext.displayMode === "fullscreen") return;
     if (held) { owed = true; return; }
+    // Measured with no scrollbar of the view's own beside the content, also while the page
+    // scrolls (see "the view's own scrollbar" below): the size a view asks for must not
+    // depend on whether the host gave it. The page is put back where the reader had it: a
+    // content that is shorter without the scrollbar (text that wraps beside one) would
+    // otherwise leave a page scrolled to its end that much higher up.
+    var root = document.documentElement, at = root.scrollTop;
+    if (scrolls) root.style.overflowY = "hidden";
     var box = document.body.getBoundingClientRect();
     var width = Math.ceil(Math.max(box.width, document.body.scrollWidth));
     var height = Math.ceil(Math.max(box.height, document.body.scrollHeight));
+    if (scrolls) { root.style.overflowY = ""; root.scrollTop = at; }
     if (width === lastWidth && height === lastHeight) return;
     lastWidth = width;
     lastHeight = height;
@@ -320,10 +328,20 @@
   // the Slides tab.
   //
   // So the page does not scroll while the frame can be expected to fit, and does once it is
-  // plain that it will not. A host whose frame is fixed, or has a ceiling (Kiro Crew's is
-  // 1200 px), has SCROLL_AFTER ms to apply a size; content still cut off after that scrolls as
-  // any page does. A resize is the host applying a size, and starts that wait again. In full
-  // screen the host owns the height, and the page scrolls.
+  // plain that it will not. A host whose frame is fixed, or has a ceiling (some hosts cap it,
+  // at 1200 px for example), has SCROLL_AFTER ms to apply a size; content still cut off after
+  // that scrolls as any page does. A resize is the host applying a size, and starts that wait
+  // again. In full screen the host owns the height, and the page scrolls.
+  //
+  // While the page scrolls, the size reported is still the content's without the scrollbar
+  // (reportSize sets it aside to measure). Reported as it stood, the content beside its own
+  // scrollbar is those 8 px shorter, and a ceiling within 8 px under the view's height made
+  // that a loop: cut off at the ceiling, the page scrolled and reported the shorter size; the
+  // host shrank the frame to it; the resize put the page back to not scrolling, and it
+  // reported the taller size, which the host cut off at the ceiling again. About six sizes a
+  // second, for as long as the view was open, with the frame moving under them. A content
+  // that really is shorter (a list put back under its cap) measures shorter either way, so
+  // it is reported and the frame comes back down.
   //: How long a host has to apply a reported size before the page scrolls instead, in ms.
   var SCROLL_AFTER = 300;
   var scrolls = false;

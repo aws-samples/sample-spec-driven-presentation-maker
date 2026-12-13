@@ -1,0 +1,11 @@
+{"type": "chart", "chartType": "bar", "horizontal": true, "stacked": "percent", "x": 192, "y": 216, "width": 1536, "height": 700, "gapWidth": 50,
+ "categories": ["Support", "Pricing", "Product"],
+ "style": {"font": {"size": 12, "color": "#6B7280"}, "legendPosition": "top"},
+ "xAxis": {"gridlines": false, "tickLabels": {"numberFormat": "0%"}},
+ "yAxis": {"tickMark": "none", "tickLabels": {"font": {"size": 14, "color": "#232F3E"}}},
+ "series": [
+  {"name": "まったくそう思わない", "color": "#CA0020", "values": [10, 8, 5]},
+  {"name": "そう思わない", "color": "#F4A582", "values": [20, 15, 10]},
+  {"name": "どちらでもない", "color": "#D1D5DB", "values": [20, 24, 16]},
+  {"name": "そう思う", "color": "#92C5DE", "values": [35, 38, 44]},
+  {"name": "とてもそう思う", "color": "#0571B0", "values": [15, 15, 25]}]}

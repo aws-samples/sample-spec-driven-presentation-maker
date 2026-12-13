@@ -1,0 +1,34 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b 枠: chartArea・plotArea なし（グラフの背景とプロット領域は透明）"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "categories": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ],
+      "series": [
+        {
+          "name": "Visitors",
+          "color": "#0073BB",
+          "values": [
+            30,
+            45,
+            38,
+            52
+          ]
+        }
+      ]
+    }
+  ]
+}

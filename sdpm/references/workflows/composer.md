@@ -68,8 +68,8 @@ those are not preferences, and no guide makes an invalid slide valid.
   non-rectangular positions (arcs, radial, curves) yourself.
 - Guides exist for specific needs, load only when a slide calls for one:
   `grid`, `design-rules`, `table`, `freeform`,
-  `chart-choice` then that type's `chart-bar` / `chart-line` / `chart-pie` / `chart-radar` /
-  `chart-area` / `chart-scatter`, `arch-layout-engine` + `arch-elements` (architecture
+  `chart-choice`, `slide-json-chart`, then that type's `chart-bar` / `chart-line` / `chart-pie` /
+  `chart-radar` / `chart-area` / `chart-scatter`, `arch-layout-engine` + `arch-elements` (architecture
   diagrams via `arch_diagram`).
 - Animations and transitions are off by default and are **not** ordinary composition. Load
   `read_guides(["animations"])` only when `deck` has `animations.enabled` true or an assigned

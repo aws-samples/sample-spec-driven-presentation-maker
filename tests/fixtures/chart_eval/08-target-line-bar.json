@@ -1,0 +1,7 @@
+{"type": "chart", "chartType": "bar", "x": 192, "y": 216, "width": 1536, "height": 700,
+ "categories": ["Apr", "May", "Jun", "Jul", "Aug", "Sep"],
+ "style": {"font": {"size": 14, "color": "#6B7280"}, "gridlineColor": "#E5E7EB"},
+ "yAxis": {"min": 0, "max": 150, "line": "none", "tickMark": "none"},
+ "series": [{"name": "受注", "color": "#41B3FF", "values": [96, 108, 115, 124, 131, 118]}],
+ "referenceLines": [{"axis": "y", "value": 120, "label": "目標 120", "color": "#FF9900", "lineWidth": 2, "dashStyle": "dash",
+                     "font": {"bold": true, "color": "#B85C00"}}]}

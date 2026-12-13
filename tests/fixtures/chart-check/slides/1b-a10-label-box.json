@@ -1,0 +1,50 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A10: ラベルが白い箱と灰色の 0.75pt の枠、3 つ目の点だけ紺の箱に白い文字"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "series": [
+        {
+          "name": "s",
+          "color": "#41B3FF",
+          "values": [
+            30,
+            45,
+            38,
+            52
+          ],
+          "dataLabels": {
+            "position": "outsideEnd",
+            "fill": "#FFFFFF",
+            "line": "#9CA3AF",
+            "lineWidth": 0.75
+          },
+          "pointOverrides": {
+            "2": {
+              "dataLabel": {
+                "fill": "#232F3E",
+                "font": {
+                  "color": "#FFFFFF"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

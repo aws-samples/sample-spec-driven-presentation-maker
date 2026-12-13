@@ -1,0 +1,56 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A10: 散布図の X 軸の目盛りが 1,000 区切り、Y 軸の目盛りが 0.0\"k\""
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "scatter",
+      "legend": false,
+      "marker": {
+        "size": 10
+      },
+      "xAxis": {
+        "title": "Requests",
+        "tickLabels": {
+          "numberFormat": "#,##0"
+        }
+      },
+      "yAxis": {
+        "title": "Cost",
+        "tickLabels": {
+          "numberFormat": "0.0\"k\""
+        }
+      },
+      "series": [
+        {
+          "name": "s",
+          "color": "#0073BB",
+          "points": [
+            [
+              1200,
+              1.5
+            ],
+            [
+              2500,
+              2.8
+            ],
+            [
+              4100,
+              3.9
+            ],
+            [
+              6800,
+              5.2
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A10: 折れ線の X 軸の目盛りの文字が -45 度に傾く"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "line",
+      "categories": [
+        "January 2026",
+        "February 2026",
+        "March 2026",
+        "April 2026",
+        "May 2026",
+        "June 2026"
+      ],
+      "xAxis": {
+        "tickLabels": {
+          "rotation": -45
+        }
+      },
+      "series": [
+        {
+          "name": "Visitors",
+          "color": "#0073BB",
+          "values": [
+            30,
+            45,
+            38,
+            52,
+            48,
+            60
+          ]
+        }
+      ]
+    }
+  ]
+}

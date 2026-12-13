@@ -1,0 +1,13 @@
+{"type": "chart", "chartType": "bar", "x": 192, "y": 216, "width": 1536, "height": 700,
+ "categories": ["Apr", "May", "Jun", "Jul", "Aug", "Sep"],
+ "style": {"font": {"size": 14, "color": "#6B7280"}, "legendPosition": "top", "gridlineColor": "#E5E7EB"},
+ "yAxis": {"title": "売上（百万円）", "min": 0, "max": 200, "tickLabels": {"numberFormat": "#,##0"}},
+ "y2Axis": {"title": "達成率", "min": 0, "max": 1.2, "gridlines": false, "tickLabels": {"numberFormat": "0%"}},
+ "series": [
+  {"name": "実績", "color": "#41B3FF", "values": [120, 135, 128, 150, 162, 170]},
+  {"name": "計画", "chartType": "line", "color": "#232F3E", "dashStyle": "dash", "marker": {"shape": "none"},
+   "values": [130, 130, 140, 145, 155, 165]},
+  {"name": "達成率", "chartType": "line", "axis": "y2", "color": "#FF9900",
+   "marker": {"shape": "circle", "size": 8, "fill": "#FFFFFF", "lineWidth": 2},
+   "dataLabels": {"numberFormat": "0%", "position": "above", "font": {"bold": true, "color": "#B85C00"}},
+   "values": [0.92, 1.04, 0.91, 1.03, 1.05, 1.03]}]}

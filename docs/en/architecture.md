@@ -467,7 +467,9 @@ Inline, a view's own page does not scroll: the host makes the frame as tall as t
 reports, and where a scrollbar takes room one left behind made the view 15 px narrower and its slide
 8 px shorter. `bridge.js` lets the page scroll only when the frame is still shorter than the content
 300 ms after a size was reported (a host with a fixed frame, or a ceiling on it), and in full screen,
-where the host owns the height. After a resize of the frame a size report waits behind the messages
+where the host owns the height. The size reported is the content's without that scrollbar, also
+while the page scrolls: beside it the content is 8 px shorter, and under a ceiling within 8 px of the
+view's height the two sizes were reported in turn for as long as the view was open. After a resize of the frame a size report waits behind the messages
 already on their way, since a resize is as often as not the host changing the display mode, and the
 size measured before the view has heard so is the inline one.
 

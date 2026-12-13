@@ -1,0 +1,85 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A1: 横棒のラベルの位置 center・insideEnd・insideBase・outsideEnd（系列名が位置）"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "horizontal": true,
+      "categories": [
+        "Q1",
+        "Q2",
+        "Q3"
+      ],
+      "series": [
+        {
+          "name": "center",
+          "color": "#0073BB",
+          "values": [
+            40,
+            55,
+            45
+          ],
+          "dataLabels": {
+            "position": "center",
+            "font": {
+              "color": "#FFFFFF"
+            }
+          }
+        },
+        {
+          "name": "insideEnd",
+          "color": "#FF9900",
+          "values": [
+            50,
+            65,
+            55
+          ],
+          "dataLabels": {
+            "position": "insideEnd",
+            "font": {
+              "color": "#FFFFFF"
+            }
+          }
+        },
+        {
+          "name": "insideBase",
+          "color": "#2E7D32",
+          "values": [
+            60,
+            75,
+            65
+          ],
+          "dataLabels": {
+            "position": "insideBase",
+            "font": {
+              "color": "#FFFFFF"
+            }
+          }
+        },
+        {
+          "name": "outsideEnd",
+          "color": "#8E44AD",
+          "values": [
+            70,
+            85,
+            75
+          ],
+          "dataLabels": {
+            "position": "outsideEnd",
+            "font": {
+              "color": "#232F3E"
+            }
+          }
+        }
+      ],
+      "legend": true
+    }
+  ]
+}

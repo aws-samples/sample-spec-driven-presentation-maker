@@ -1,0 +1,66 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A12: 4:3 の枠のドーナツの穴の中央に 2 行の文字"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 560,
+      "y": 266,
+      "width": 800,
+      "height": 600,
+      "chartType": "donut",
+      "legend": false,
+      "holeSize": 60,
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "centerLabel": [
+        {
+          "text": "¥12.4B",
+          "font": {
+            "size": 32,
+            "bold": true,
+            "color": "#232F3E"
+          }
+        },
+        {
+          "text": "年間コスト",
+          "font": {
+            "size": 14,
+            "color": "#6B7280"
+          }
+        }
+      ],
+      "series": [
+        {
+          "name": "s",
+          "values": [
+            52,
+            27,
+            15,
+            6
+          ],
+          "pointOverrides": {
+            "0": {
+              "color": "#FF9900"
+            },
+            "1": {
+              "color": "#9CA3AF"
+            },
+            "2": {
+              "color": "#B8BEC6"
+            },
+            "3": {
+              "color": "#D1D5DB"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

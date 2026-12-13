@@ -595,9 +595,10 @@ _PUBLIC_EXTRACTORS = {
     "extract_picture_element": ["shape", "output_dir", "slide_idx", "img_idx",
                                 "theme_colors", "color_mapping"],
     "extract_group_element": ["shape", "theme_colors", "color_mapping", "theme_styles",
-                              "output_dir", "slide_idx", "img_counter", "builder_text_color"],
+                              "output_dir", "slide_idx", "img_counter", "builder_text_color", "slide_background"],
     "_dispatch_shape": ["shape", "theme_colors", "color_mapping", "theme_styles",
-                        "output_dir", "slide_idx", "img_counter", "builder_text_color", "pptx_path"],
+                        "output_dir", "slide_idx", "img_counter", "builder_text_color", "pptx_path",
+                        "slide_background"],
 }
 
 # The converter facade re-exports these six (video is deliberately not public there)

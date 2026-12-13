@@ -1,0 +1,75 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A10: 円の外のラベル（項目名 改行 割合）と小さい扇の引き出し線"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 560,
+      "y": 216,
+      "width": 800,
+      "height": 700,
+      "chartType": "pie",
+      "legend": false,
+      "categories": [
+        "Compute",
+        "Storage",
+        "Network",
+        "Support",
+        "Backup",
+        "DNS",
+        "Other"
+      ],
+      "series": [
+        {
+          "name": "s",
+          "values": [
+            52,
+            27,
+            12,
+            4,
+            2,
+            2,
+            1
+          ],
+          "dataLabels": {
+            "content": [
+              "category",
+              "percent"
+            ],
+            "separator": "\n",
+            "position": "bestFit",
+            "leaderLines": true,
+            "font": {
+              "color": "#232F3E"
+            }
+          },
+          "pointOverrides": {
+            "0": {
+              "color": "#FF9900"
+            },
+            "1": {
+              "color": "#41B3FF"
+            },
+            "2": {
+              "color": "#2E7D32"
+            },
+            "3": {
+              "color": "#8E44AD"
+            },
+            "4": {
+              "color": "#C62828"
+            },
+            "5": {
+              "color": "#6B7280"
+            },
+            "6": {
+              "color": "#B8BEC6"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

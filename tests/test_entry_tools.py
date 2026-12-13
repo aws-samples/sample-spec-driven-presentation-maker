@@ -613,7 +613,7 @@ def test_start_composing_fits_the_tool_result_budget(mode: str, tmp_path: Path):
 def test_every_slide_format_guide_fits_the_tool_result_budget():
     """The parts of the format a composer reads on demand come back inline too."""
     names = ["slide-json-spec", "slide-json-elements", "slide-json-media", "slide-json-effects",
-             "visual-forms", "slide-html-spec", "slide-html-scripts"]
+             "visual-forms", "slide-html-spec", "slide-html-scripts", "slide-json-chart"]
     for name in names:
         result = tools.read_guides([name])
         assert result["guides_text"], name

@@ -1,0 +1,148 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b 評価 02: 製品 A と B の月次売上の推移。凡例は使わず線の端に名前、最新の実績の値も示す。6 月以降は予測なので区別して"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "chartType": "line",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "legend": false,
+      "categories": [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug"
+      ],
+      "marker": {
+        "shape": "none"
+      },
+      "lineWidth": 2.5,
+      "style": {
+        "font": {
+          "size": 14,
+          "color": "#6B7280"
+        },
+        "gridlineColor": "#E5E7EB"
+      },
+      "yAxis": {
+        "line": "none",
+        "tickMark": "none"
+      },
+      "series": [
+        {
+          "name": "Product A",
+          "color": "#FF9900",
+          "values": [
+            10,
+            14,
+            13,
+            18,
+            21,
+            null,
+            null,
+            null
+          ],
+          "pointOverrides": {
+            "4": {
+              "dataLabel": {
+                "position": "above",
+                "font": {
+                  "bold": true,
+                  "color": "#B85C00"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Product A forecast",
+          "color": "#FF9900",
+          "dashStyle": "dash",
+          "values": [
+            null,
+            null,
+            null,
+            null,
+            21,
+            23,
+            26,
+            28
+          ],
+          "pointOverrides": {
+            "7": {
+              "dataLabel": {
+                "text": "Product A",
+                "position": "right",
+                "font": {
+                  "bold": true,
+                  "color": "#B85C00"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Product B",
+          "color": "#0073BB",
+          "values": [
+            8,
+            9,
+            12,
+            11,
+            13,
+            null,
+            null,
+            null
+          ],
+          "pointOverrides": {
+            "4": {
+              "dataLabel": {
+                "position": "above",
+                "font": {
+                  "bold": true,
+                  "color": "#0073BB"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Product B forecast",
+          "color": "#0073BB",
+          "dashStyle": "dash",
+          "values": [
+            null,
+            null,
+            null,
+            null,
+            13,
+            14,
+            14,
+            15
+          ],
+          "pointOverrides": {
+            "7": {
+              "dataLabel": {
+                "text": "Product B",
+                "position": "right",
+                "font": {
+                  "bold": true,
+                  "color": "#0073BB"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+店舗,群,来場者数（人/日）,客単価（千円）
+Store 1,Urban,120,3.2
+Store 2,Urban,150,3.8
+Store 3,Urban,90,2.9
+Shibuya,Urban,300,6.5
+Store 5,Urban,130,3.5
+Store 6,Suburban,60,2.1
+Store 7,Suburban,75,2.4
+Store 8,Suburban,80,2.2
+Store 9,Suburban,70,2.6
+Store 10,Rural,20,1.1
+Store 11,Rural,30,1.4
+Karuizawa,Rural,25,4.8
+Store 13,Rural,35,1.2

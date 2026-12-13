@@ -1,0 +1,38 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A13: 長い表題が左上から 1 行か折り返しで、プロット領域と重ならない"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "title": "Quarterly visitors across every region, including the new Fukuoka and Sapporo stores",
+      "categories": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ],
+      "series": [
+        {
+          "name": "Visitors",
+          "color": "#0073BB",
+          "values": [
+            30,
+            45,
+            38,
+            52
+          ]
+        }
+      ],
+      "style": {
+        "titlePosition": "topLeft"
+      }
+    }
+  ]
+}

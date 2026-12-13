@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""Unit tests of the shared chart model (``sdpm.engine.schema.chart_model``), stage 1a.
+"""Unit tests of the shared chart model (``sdpm.engine.schema.chart_model``).
 
 Pure functions only: no PPTX is built here (the round trips are in
 ``test_chart_roundtrip.py``).
@@ -87,8 +87,8 @@ class TestPointIndexLimit:
         assert cm.point_index_limit(elem, elem["series"][1]) == 3
 
 
-# §3.7, the 1a column of §13: path → kinds where it is ✓.
-_APPLIES_1A = {
+# §3.7: path → kinds where it is ✓ (the rows of stages 1a and 1b).
+_APPLIES = {
     "categories": _ALL - {"scatter"},
     "stacked": _BARS | {"area"},
     "horizontal": _BARS,
@@ -111,7 +111,7 @@ _APPLIES_1A = {
     "yAxis.line": _BARS | {"line", "area", "radar", "scatter"},
     "xAxis.tickMark": _ALL - {"pie", "donut"},
     "yAxis.tickMark": _ALL - {"pie", "donut"},
-    "dataLabels": _ALL - {"scatter"},
+    "dataLabels": _ALL,
     "dataLabels.content.percent": {"pie", "donut"},
     "dataLabels.content.category": _ALL - {"scatter"},
     "marker": {"line", "radar", "scatter"},
@@ -119,32 +119,55 @@ _APPLIES_1A = {
     "dashStyle": {"line", "radar"},
     "series.color": _ALL - {"pie", "donut"},
     "series.pointOverrides": _ALL,
-    "point.color": _BARS | {"pie", "donut"},
+    "point.color": _ALL - {"area"},
     "point.gradient": _BARS | {"pie", "donut"},
+    "xAxis.title": _ALL - {"pie", "donut", "radar"},
+    "yAxis.title": _ALL - {"pie", "donut", "radar"},
+    "series.dataLabels": _ALL,
+    "point.dataLabel": _ALL,
+    "dataLabels.position": _BARS | {"line", "pie", "scatter"},
+    "series.marker": {"line", "radar", "scatter"},
+    "point.marker": {"line", "radar", "scatter"},
+    "marker.lineWidth": {"line", "radar", "scatter"},
+    "series.lineWidth": _ALL - {"scatter"},
+    "series.dashStyle": _ALL - {"scatter"},
+    "series.legend": _ALL - {"pie", "donut"},
+    "xAxis.titleFont": _ALL - {"pie", "donut", "radar"},
+    "yAxis.titleFont": _ALL - {"pie", "donut", "radar"},
+    "xAxis.tickLabels.font": _ALL - {"pie", "donut"},
+    "yAxis.tickLabels.font": _ALL - {"pie", "donut"},
+    "xAxis.tickLabels.numberFormat": {"barHorizontal", "barStackedHorizontal", "scatter"},
+    "yAxis.tickLabels.numberFormat": {"bar", "barStacked", "line", "area", "radar", "scatter"},
+    "xAxis.tickLabels.rotation": _ALL - {"pie", "donut", "radar"},
+    "xAxis.tickLabels.position": _ALL - {"pie", "donut", "radar"},
+    "yAxis.tickLabels.rotation": _ALL - {"pie", "donut"},
+    "yAxis.tickLabels.position": _ALL - {"pie", "donut"},
+    **{f"dataLabels.{k}": _ALL for k in ("font", "separator", "fill", "opacity", "line", "lineWidth", "dashStyle")},
+    "dataLabels.leaderLines": {"pie"},
+    "centerLabel": {"donut"},
+    "series.line": _BARS | {"area", "pie", "donut"},
+    "series.line.none": _ALL - {"scatter"},
+    "series.opacity": _ALL,
+    "point.opacity": _ALL - {"area"},
+    "point.line": _BARS | {"pie", "donut"},
+    "point.lineWidth": _BARS | {"pie", "donut"},
+    "point.dashStyle": _BARS | {"pie", "donut"},
+    "point.explosion": {"pie", "donut"},
 }
 
 
 class TestAppliesAndNeutral:
-    def test_applies_holds_exactly_the_1a_rows(self):
-        assert {path: set(kinds) for path, kinds in cm.APPLIES.items()} == _APPLIES_1A
-
-    @pytest.mark.parametrize("path", [
-        "xAxis.title", "yAxis.title", "xAxis.titleFont", "xAxis.tickLabels",
-        "dataLabels.position", "dataLabels.font", "dataLabels.separator", "dataLabels.leaderLines",
-        "series.legend", "series.marker", "series.dataLabels", "series.line", "series.opacity",
-        "series.lineWidth", "series.dashStyle", "point.dataLabel", "point.marker", "point.opacity",
-        "point.explosion", "marker.fill", "marker.lineWidth", "centerLabel",
-    ])
-    def test_no_1b_path(self, path):
-        assert path not in cm.APPLIES
+    def test_applies_holds_exactly_these_rows(self):
+        assert {path: set(kinds) for path, kinds in cm.APPLIES.items()} == _APPLIES
 
     def test_applies(self):
         assert cm.applies("holeSize", "donut")
         assert not cm.applies("holeSize", "bar")
         assert cm.applies("yAxis.min", "bar") and not cm.applies("yAxis.min", "barHorizontal")
-        assert not cm.applies("dataLabels", "scatter")
+        assert cm.applies("dataLabels", "scatter") and cm.applies("point.color", "line")
+        assert not cm.applies("point.color", "area") and not cm.applies("yAxis.title", "radar")
 
-    def test_neutral_keys_are_1a_paths(self):
+    def test_neutral_keys_are_applies_paths(self):
         assert set(cm.NEUTRAL) <= set(cm.APPLIES) | {"point"}
 
     @pytest.mark.parametrize("path, value, kind", [
@@ -162,6 +185,19 @@ class TestAppliesAndNeutral:
         ("point", {}, "line"),
         ("overlap", 100, "barStacked"),
         ("overlap", 100, "barStackedHorizontal"),
+        ("series.legend", True, "pie"),
+        ("series.dataLabels", False, "bar"),
+        ("point.dataLabel", False, "line"),
+        ("series.marker", {}, "bar"),
+        ("point.marker", {}, "pie"),
+        ("xAxis.titleFont", {}, "radar"),
+        ("yAxis.tickLabels.font", {}, "pie"),
+        ("dataLabels.font", {}, "bar"),
+        ("series.opacity", 1, "line"),
+        ("point.opacity", 1.0, "area"),
+        ("point.explosion", 0, "bar"),
+        ("dataLabels.leaderLines", True, "bar"),
+        ("xAxis.tickLabels.position", "nextTo", "radar"),
     ])
     def test_neutral(self, path, value, kind):
         assert cm.is_neutral(path, value, kind)
@@ -179,6 +215,16 @@ class TestAppliesAndNeutral:
         ("overlap", True, "barStacked"),
         ("lineWidth", 2.5, "bar"),
         ("dashStyle", "solid", "bar"),
+        ("series.legend", False, "pie"),
+        ("series.legend", 1, "pie"),
+        ("series.dataLabels", True, "bar"),
+        ("series.lineWidth", 2.5, "scatter"),
+        ("point.opacity", 0.5, "area"),
+        ("point.opacity", True, "area"),
+        ("point.explosion", 10, "bar"),
+        ("dataLabels.leaderLines", False, "bar"),
+        ("xAxis.tickLabels.position", "low", "radar"),
+        ("centerLabel", [], "bar"),
     ])
     def test_not_neutral(self, path, value, kind):
         assert not cm.is_neutral(path, value, kind)
@@ -224,12 +270,45 @@ class TestDash:
 
 class TestEnumsAndValidators:
     def test_enums(self):
-        assert cm.MARKER_SHAPES == ("circle", "none")
+        assert cm.MARKER_SHAPES == ("circle", "diamond", "triangle", "square", "x", "plus", "star", "dash",
+                                    "dot", "none")
+        assert cm.LABEL_POSITIONS == {
+            "bar": ("center", "insideEnd", "insideBase", "outsideEnd"),
+            "barHorizontal": ("center", "insideEnd", "insideBase", "outsideEnd"),
+            "barStacked": ("center", "insideEnd", "insideBase"),
+            "barStackedHorizontal": ("center", "insideEnd", "insideBase"),
+            "line": ("center", "left", "right", "above", "below"),
+            "scatter": ("center", "left", "right", "above", "below"),
+            "pie": ("center", "insideEnd", "outsideEnd", "bestFit"),
+            "area": (), "donut": (), "radar": (),
+        }
+        assert set(cm.LABEL_POSITIONS) == set(cm.KINDS)
+        assert cm.LABEL_POSITION_TO_OOXML == {
+            "center": "ctr", "insideEnd": "inEnd", "insideBase": "inBase", "outsideEnd": "outEnd",
+            "bestFit": "bestFit", "above": "t", "below": "b", "left": "l", "right": "r"}
+        assert cm.TEXT_PLACES == ("title", "axisTitle", "tickLabels", "legend", "dataLabels", "centerLabel")
+        assert cm.AXIS_KEYS == ("title", "min", "max", "majorUnit", "gridlines", "line", "tickMark", "titleFont",
+                                "tickLabels")
+        assert cm.SERIES_KEYS == ("name", "values", "points", "color", "dataLabels", "marker", "lineWidth",
+                                  "dashStyle", "legend", "pointOverrides", "line", "opacity")
+        assert cm.POINT_KEYS == ("color", "gradient", "marker", "dataLabel", "opacity", "line", "lineWidth",
+                                 "dashStyle", "explosion")
+        assert cm.DATA_LABEL_KEYS == ("content", "position", "numberFormat", "font", "separator", "fill",
+                                      "opacity", "line", "lineWidth", "dashStyle", "leaderLines")
+        assert cm.POINT_LABEL_KEYS == ("content", "position", "numberFormat", "text", "font", "separator",
+                                       "fill", "opacity", "line", "lineWidth", "dashStyle")
+        assert cm.TICK_LABEL_KEYS == ("font", "numberFormat", "rotation", "position")
+        assert cm.TICK_LABEL_POSITIONS == ("nextTo", "low", "high", "none")
+        assert cm.TITLE_POSITIONS == ("top", "topLeft")
+        assert cm.AREA_KEYS == ("fill", "opacity", "line", "lineWidth", "dashStyle")
+        assert cm.CENTER_LABEL_KEYS == ("text", "font")
+        assert cm.MARKER_KEYS == ("shape", "size", "fill", "lineWidth")
         assert cm.LEGEND_POSITIONS == ("bottom", "right", "left", "top")
         assert cm.DATA_LABEL_CONTENT == ("value", "category", "series", "percent")
         assert cm.STYLE_KEYS == ("gridlineColor", "gridlineWidth", "gridlineDash", "axisColor",
-                                 "axisWidth", "font", "titleFont", "legendPosition")
-        assert cm.FONT_KEYS == ("size", "color")
+                                 "axisWidth", "font", "titleFont", "legendPosition", "legendFont",
+                                 "titlePosition", "chartArea", "plotArea")
+        assert cm.FONT_KEYS == ("size", "color", "bold", "italic", "family")
 
     def test_is_number(self):
         assert cm.is_number(0) and cm.is_number(-1.5)
@@ -251,6 +330,16 @@ class TestEnumsAndValidators:
         assert not cm.is_line_width(0) and not cm.is_line_width(1585)
         assert cm.is_font_size(1) and cm.is_font_size(4000)
         assert not cm.is_font_size(0) and not cm.is_font_size(5000) and not cm.is_font_size(True)
+        assert cm.is_opacity(0) and cm.is_opacity(1) and cm.is_opacity(0.5)
+        assert not cm.is_opacity(-0.1) and not cm.is_opacity(1.5) and not cm.is_opacity(True)
+        assert cm.is_explosion(0) and cm.is_explosion(400)
+        assert not cm.is_explosion(401) and not cm.is_explosion(8.5) and not cm.is_explosion(True)
+        assert cm.is_rotation(-90) and cm.is_rotation(90) and cm.is_rotation(0)
+        assert not cm.is_rotation(91) and not cm.is_rotation(45.5) and not cm.is_rotation(False)
+        assert cm.is_font_family("Meiryo") and not cm.is_font_family("") and not cm.is_font_family(1)
+        assert cm.is_separator("") and cm.is_separator("\n") and cm.is_separator("x" * 32)
+        assert not cm.is_separator("x" * 33) and not cm.is_separator(1)
+        assert cm.is_fill("none") and cm.is_fill("#FFFFFF") and not cm.is_fill("white")
 
 
 class TestResolveDataLabels:
@@ -291,29 +380,147 @@ class TestResolveDataLabels:
         chart = {"chartType": "bar", "dataLabels": {"content": ["series", "percent"]}}
         assert cm.resolve_data_labels(chart) == {"content": ["series"]}
 
-    def test_series_and_point_levels_change_nothing_in_1a(self):
-        chart = {"chartType": "bar", "dataLabels": True}
-        assert cm.resolve_data_labels(chart, {"dataLabels": False}, {"dataLabel": {"text": "x"}}) == {
-            "content": ["value"]}
+    @pytest.mark.parametrize("chart_value, series_value, point_value, expected", [
+        # every false / true / object combination of the three levels (None = not written)
+        (None, None, None, None),
+        (None, None, False, None),
+        (None, None, True, {"content": ["value"]}),
+        (None, None, {"content": ["category"]}, {"content": ["category"]}),
+        (None, False, None, None),
+        (None, False, True, {"content": ["value"]}),
+        (None, True, None, {"content": ["value"]}),
+        (None, True, False, None),
+        (None, {"numberFormat": "0.0"}, None, {"content": ["value"], "numberFormat": "0.0"}),
+        (None, {"numberFormat": "0.0"}, {"position": "insideEnd"},
+         {"content": ["value"], "numberFormat": "0.0", "position": "insideEnd"}),
+        (True, None, None, {"content": ["value"]}),
+        (True, False, None, None),
+        (True, False, True, {"content": ["value"]}),
+        (True, None, False, None),
+        (True, {"content": ["series"]}, None, {"content": ["series"]}),
+        (False, True, None, {"content": ["value"]}),
+        (False, None, {"text": "Max"}, {"content": ["value"], "text": "Max"}),
+        ({"content": ["category"]}, None, None, {"content": ["category"]}),
+        ({"content": ["category"]}, {"numberFormat": "0.0"}, None, {"content": ["category"], "numberFormat": "0.0"}),
+        ({"content": ["category"]}, False, None, None),
+        ({"content": ["category"]}, False, True, {"content": ["category"]}),
+        ({"content": ["category"]}, True, {"content": ["value", "category"]}, {"content": ["value", "category"]}),
+        ({"numberFormat": "0.0"}, {"numberFormat": "#,##0"}, {"numberFormat": "0%"},
+         {"content": ["value"], "numberFormat": "0%"}),
+    ])
+    def test_the_cascade(self, chart_value, series_value, point_value, expected):
+        chart = {"chartType": "bar"}
+        if chart_value is not None:
+            chart["dataLabels"] = chart_value
+        series = {} if series_value is None else {"dataLabels": series_value}
+        point = {} if point_value is None else {"dataLabel": point_value}
+        assert cm.resolve_data_labels(chart, series, point) == expected
+
+    def test_a_label_on_one_point_only(self):
+        chart, series = {"chartType": "scatter"}, {"name": "s"}
+        assert cm.resolve_data_labels(chart, series) is None
+        point = {"dataLabel": {"text": "Shibuya", "position": "right"}}
+        assert cm.resolve_data_labels(chart, series, point) == {
+            "content": ["value"], "position": "right", "text": "Shibuya"}
+
+    def test_hide_one_point(self):
+        chart, series = {"chartType": "bar"}, {"dataLabels": {"position": "outsideEnd"}}
+        assert cm.resolve_data_labels(chart, series) == {"content": ["value"], "position": "outsideEnd"}
+        assert cm.resolve_data_labels(chart, series, {"dataLabel": False}) is None
+
+    def test_text_comes_from_the_point_only(self):
+        chart = {"chartType": "bar", "dataLabels": {"text": "x"}}
+        assert cm.resolve_data_labels(chart, {"dataLabels": {"text": "y"}}) == {"content": ["value"]}
+        assert cm.resolve_data_labels(chart, {}, {"dataLabel": {"text": ""}}) == {"content": ["value"]}
+
+    @pytest.mark.parametrize("kind_props, position, kept", [
+        ({"chartType": "bar"}, "outsideEnd", True),
+        ({"chartType": "bar", "stacked": True}, "outsideEnd", False),
+        ({"chartType": "pie"}, "bestFit", True),
+        ({"chartType": "line"}, "above", True),
+        ({"chartType": "line"}, "insideEnd", False),
+        ({"chartType": "donut"}, "center", False),
+        ({"chartType": "area"}, "center", False),
+        ({"chartType": "radar"}, "center", False),
+        ({"chartType": "scatter"}, "right", True),
+    ])
+    def test_position_is_kept_where_the_kind_takes_it(self, kind_props, position, kept):
+        chart = {**kind_props, "dataLabels": {"position": position}}
+        assert ("position" in cm.resolve_data_labels(chart)) is kept
+
+    def test_an_invalid_lower_value_inherits(self):
+        chart = {"chartType": "bar", "dataLabels": {"content": ["category"], "numberFormat": "0.0"}}
+        series = {"dataLabels": {"content": ["x"], "numberFormat": "", "position": "middle"}}
+        assert cm.resolve_data_labels(chart, series) == {"content": ["category"], "numberFormat": "0.0"}
+
+    def test_a_percent_label_on_a_pie_point_defaults_to_a_percent_format(self):
+        chart = {"chartType": "pie", "dataLabels": {"content": ["value"]}}
+        assert cm.resolve_data_labels(chart, {}, {"dataLabel": {"content": ["percent"]}}) == {
+            "content": ["percent"], "numberFormat": "0%"}
+
+
+_MARKER_DEFAULT = {"shape": "circle", "size": 8, "lineWidth": 1.5}
 
 
 class TestResolveMarker:
     def test_defaults(self):
-        assert cm.resolve_marker({"chartType": "line"}) == {"shape": "circle", "size": 8}
-        assert cm.resolve_marker({"chartType": "line", "marker": {}}) == {"shape": "circle", "size": 8}
+        assert cm.resolve_marker({"chartType": "line"}) == _MARKER_DEFAULT
+        assert cm.resolve_marker({"chartType": "line", "marker": {}}) == _MARKER_DEFAULT
 
     def test_shape_none(self):
         assert cm.resolve_marker({"chartType": "line", "marker": {"shape": "none"}}) == {
-            "shape": "none", "size": 8}
+            **_MARKER_DEFAULT, "shape": "none"}
 
     def test_size(self):
-        assert cm.resolve_marker({"chartType": "scatter", "marker": {"size": 12}}) == {
-            "shape": "circle", "size": 12}
+        assert cm.resolve_marker({"chartType": "scatter", "marker": {"size": 12}}) == {**_MARKER_DEFAULT, "size": 12}
+
+    @pytest.mark.parametrize("shape", cm.MARKER_SHAPES)
+    def test_every_shape(self, shape):
+        assert cm.resolve_marker({"chartType": "line", "marker": {"shape": shape}})["shape"] == shape
 
     def test_invalid_keys_fall_back(self):
-        chart = {"chartType": "line", "marker": {"shape": "diamond", "size": 8.5}}
-        assert cm.resolve_marker(chart) == {"shape": "circle", "size": 8}
-        assert cm.resolve_marker({"chartType": "line", "marker": True}) == {"shape": "circle", "size": 8}
+        chart = {"chartType": "line", "marker": {"shape": "auto", "size": 8.5, "fill": "red", "lineWidth": 0}}
+        assert cm.resolve_marker(chart) == _MARKER_DEFAULT
+        assert cm.resolve_marker({"chartType": "line", "marker": True}) == _MARKER_DEFAULT
+
+    def test_key_by_key_over_the_three_levels(self):
+        chart = {"chartType": "scatter", "marker": {"size": 10, "lineWidth": 2}}
+        series = {"marker": {"shape": "diamond", "fill": "none"}}
+        assert cm.resolve_marker(chart, series) == {"shape": "diamond", "size": 10, "lineWidth": 2, "fill": "none"}
+        point = {"marker": {"size": 14, "fill": "#00FF00"}}
+        assert cm.resolve_marker(chart, series, point) == {
+            "shape": "diamond", "size": 14, "lineWidth": 2, "fill": "#00FF00"}
+        assert cm.resolve_marker(chart, {"marker": {"size": 1}}, {"marker": "big"})["size"] == 10
+
+    def test_the_fill_is_written_only_when_a_level_sets_it(self):
+        assert "fill" not in cm.resolve_marker({"chartType": "line"}, {"marker": {"size": 9}}, {"color": "#FF0000"})
+
+
+class TestPlottedIndex:
+    def test_every_point_plotted(self):
+        assert cm.plotted_index([[1, 2], [3, 4]]) == {0: 0, 1: 1}
+
+    def test_points_that_are_not_plotted_are_skipped(self):
+        points = [[1, 2], [None, 3], "x", [4, 5], [1, 2, 3], [True, 1], [6, 7]]
+        assert cm.plotted_index(points) == {0: 0, 3: 1, 6: 2}
+
+    def test_not_a_list(self):
+        assert cm.plotted_index(None) == {}
+
+
+class TestLegendEntryIndex:
+    @pytest.mark.parametrize("kind", ["barHorizontal", "barStackedHorizontal"])
+    def test_a_horizontal_bar_counts_from_the_last_series(self, kind):
+        assert [cm.legend_entry_index(kind, i, 4) for i in range(4)] == [3, 2, 1, 0]
+
+    @pytest.mark.parametrize("kind", ["bar", "barStacked", "line", "area", "radar", "scatter"])
+    def test_other_kinds_count_in_series_order(self, kind):
+        assert [cm.legend_entry_index(kind, i, 4) for i in range(4)] == [0, 1, 2, 3]
+
+    @pytest.mark.parametrize("kind", cm.KINDS)
+    def test_it_is_its_own_inverse(self, kind):
+        for n in (1, 2, 5):
+            assert [cm.legend_entry_index(kind, cm.legend_entry_index(kind, i, n), n) for i in range(n)] == list(range(n))
 
 
 class TestResolveSeriesValue:
@@ -336,11 +543,23 @@ class TestResolveSeriesValue:
         assert cm.resolve_series_value("lineWidth", chart, {}, kind) is None
         assert cm.resolve_series_value("dashStyle", chart, {}, kind) is None
 
+    @pytest.mark.parametrize("kind", ["line", "radar"])
+    def test_the_series_value_wins(self, kind):
+        chart = {"lineWidth": 4, "dashStyle": "dash"}
+        series = {"lineWidth": 1, "dashStyle": "dot"}
+        assert cm.resolve_series_value("lineWidth", chart, series, kind) == 1
+        assert cm.resolve_series_value("dashStyle", chart, series, kind) == "dot"
+        invalid = {"lineWidth": -1, "dashStyle": "sysDot"}
+        assert cm.resolve_series_value("lineWidth", chart, invalid, kind) == 4
+        assert cm.resolve_series_value("dashStyle", {}, invalid, kind) == "solid"
+
 
 _TEXT = "#FFFFFF"
 _BACKGROUND = "#000000"
 _MUTED = "#7F7F7F"
 _FONT = "Amazon Ember"
+_PLAIN = {"bold": False, "italic": False}
+_TITLE = {"bold": True, "italic": False}
 
 
 def _effective(place, elem):
@@ -357,48 +576,63 @@ class TestText:
     def test_defaults(self):
         elem = {"chartType": "bar"}
         assert cm.default_text("title", elem, _TEXT, _BACKGROUND, _FONT) == {
-            "size": 14, "color": _TEXT, "family": _FONT}
+            "size": 14, "color": _TEXT, "family": _FONT, **_TITLE}
         assert cm.default_text("tickLabels", elem, _TEXT, _BACKGROUND, _FONT) == {
-            "size": 10, "color": _MUTED, "family": _FONT}
+            "size": 10, "color": _MUTED, "family": _FONT, **_PLAIN}
         assert cm.default_text("dataLabels", elem, _TEXT, _BACKGROUND, _FONT) == {
-            "size": 10, "color": _TEXT, "family": _FONT}
+            "size": 10, "color": _TEXT, "family": _FONT, **_PLAIN}
         assert cm.default_text("legend", elem, _TEXT, _BACKGROUND, _FONT) == {
-            "size": 10, "color": _MUTED, "family": _FONT}
+            "size": 10, "color": _MUTED, "family": _FONT, **_PLAIN}
+        assert cm.default_text("centerLabel", elem, _TEXT, _BACKGROUND, _FONT) == {
+            "size": 10, "color": _TEXT, "family": _FONT, **_PLAIN}
+        assert cm.default_text("tickLabels", elem, _TEXT, _BACKGROUND, None) == {
+            "size": 10, "color": _MUTED, **_PLAIN}
 
     def test_chart_font_size_drops_colour_and_font(self):
         elem = {"chartType": "bar", "_chartFontSize": 1200}
-        assert cm.default_text("title", elem, _TEXT, _BACKGROUND, _FONT) == {"size": 14, "family": _FONT}
-        assert cm.default_text("tickLabels", elem, _TEXT, _BACKGROUND, _FONT) == {"size": 12}
-        assert cm.default_text("dataLabels", elem, _TEXT, _BACKGROUND, _FONT) == {"size": 12}
+        assert cm.default_text("title", elem, _TEXT, _BACKGROUND, _FONT) == {"size": 14, "family": _FONT, **_TITLE}
+        assert cm.default_text("tickLabels", elem, _TEXT, _BACKGROUND, _FONT) == {"size": 12, **_PLAIN}
+        assert cm.default_text("dataLabels", elem, _TEXT, _BACKGROUND, _FONT) == {"size": 12, **_PLAIN}
         assert cm.default_text("legend", elem, _TEXT, _BACKGROUND, _FONT) == {
-            "size": 10, "color": _MUTED, "family": _FONT}
+            "size": 10, "color": _MUTED, "family": _FONT, **_PLAIN}
+        assert cm.default_text("centerLabel", elem, _TEXT, _BACKGROUND, _FONT) == {
+            "size": 10, "color": _TEXT, "family": _FONT, **_PLAIN}
 
     def test_unknown_place(self):
         with pytest.raises(ValueError):
-            cm.default_text("axisTitle", {}, _TEXT, _BACKGROUND, _FONT)
+            cm.default_text("legendTitle", {}, _TEXT, _BACKGROUND, _FONT)
         with pytest.raises(ValueError):
-            cm.resolve_text("centerLabel", {})
+            cm.resolve_text("legendTitle", {})
 
-    @pytest.mark.parametrize("place", ["title", "tickLabels", "legend", "dataLabels"])
+    def test_axis_title(self):
+        elem = {"chartType": "bar"}
+        assert cm.default_text("axisTitle", elem, _TEXT, _BACKGROUND, _FONT) == {
+            "size": 10, "color": _TEXT, "family": _FONT, **_PLAIN}
+        assert cm.default_text("axisTitle", {**elem, "_chartFontSize": 1200}, _TEXT, _BACKGROUND, _FONT) == {
+            "size": 12, **_PLAIN}
+        styled = {**elem, "style": {"font": {"size": 12, "color": "#FF0000"}}}
+        assert cm.resolve_text("axisTitle", styled, axis="yAxis") == {"size": 12, "color": "#FF0000"}
+
+    @pytest.mark.parametrize("place", ["title", "axisTitle", "tickLabels", "legend", "dataLabels", "centerLabel"])
     def test_style_font_colour_reaches_every_place(self, place):
         elem = {"chartType": "bar", "style": {"font": {"color": "#FF0000"}}}
         assert _effective(place, elem)["color"] == "#FF0000"
 
     def test_style_font_size_does_not_reach_the_title(self):
         elem = {"chartType": "bar", "style": {"font": {"size": 20, "color": "#FF0000"}}}
-        assert _effective("title", elem) == {"size": 14, "color": "#FF0000", "family": _FONT}
+        assert _effective("title", elem) == {"size": 14, "color": "#FF0000", "family": _FONT, **_TITLE}
         assert _effective("tickLabels", elem)["size"] == 20
         assert _effective("legend", elem)["size"] == 20
 
     def test_title_font_wins_over_style_font(self):
         elem = {"chartType": "bar", "style": {"font": {"color": "#FF0000"},
                                               "titleFont": {"size": 18, "color": "#00FF00"}}}
-        assert _effective("title", elem) == {"size": 18, "color": "#00FF00", "family": _FONT}
+        assert _effective("title", elem) == {"size": 18, "color": "#00FF00", "family": _FONT, **_TITLE}
         assert _effective("dataLabels", elem)["color"] == "#FF0000"
 
     def test_invalid_keys_are_left_to_the_default(self):
-        elem = {"chartType": "bar", "style": {"font": {"color": "red", "size": 0},
-                                              "titleFont": {"size": 5000, "bold": True}}}
+        elem = {"chartType": "bar", "style": {"font": {"color": "red", "size": 0, "family": ""},
+                                              "titleFont": {"size": 5000, "bold": "yes", "italic": 1}}}
         assert cm.resolve_text("tickLabels", elem) == {}
         assert cm.resolve_text("title", elem) == {}
         assert cm.resolve_text("legend", {"style": {"font": "big"}}) == {}
@@ -440,7 +674,21 @@ def _old_converter_chart() -> dict:
 class TestFingerprint:
     def test_keys_grow_only_at_the_end(self):
         assert CHART_CONTENT_KEYS[:len(_KEYS_BEFORE_1A)] == _KEYS_BEFORE_1A
-        assert CHART_CONTENT_KEYS[len(_KEYS_BEFORE_1A):] == ("xAxis", "yAxis", "marker", "lineWidth", "dashStyle")
+        assert CHART_CONTENT_KEYS[len(_KEYS_BEFORE_1A):] == ("xAxis", "yAxis", "marker", "lineWidth", "dashStyle",
+                                                             "centerLabel")
+
+    def test_a_1a_json_hashes_the_same_after_center_label(self, monkeypatch):
+        elem = {"type": "chart", "chartType": "bar", "categories": ["a", "b"], "xAxis": {"title": "X"},
+                "yAxis": {"min": 0}, "marker": {"size": 10}, "lineWidth": 3, "dashStyle": "dash",
+                "series": [{"name": "s", "values": [1, 2]}], "style": {"font": {"size": 12}}}
+        new_hash = chart_fingerprint(elem)
+        monkeypatch.setattr(schema_chart, "CHART_CONTENT_KEYS", CHART_CONTENT_KEYS[:-1])
+        assert schema_chart.chart_fingerprint(elem) == new_hash
+        elem["_chartFingerprint"] = schema_chart.chart_fingerprint(elem)
+        monkeypatch.undo()
+        assert chart_edited(elem) is False
+        elem["centerLabel"] = [{"text": "42"}]
+        assert chart_edited(elem) is True
 
     def test_old_json_hashes_the_same(self, monkeypatch):
         elem = _old_converter_chart()
@@ -659,3 +907,201 @@ def _old_paths(elem: dict) -> list:
     paths += [("style", k) for k in elem.get("style", {}) if f"style.{k}" in cm.RENAMED]
     paths += [("series", i, k) for i, s in enumerate(elem["series"]) for k in s if f"series.{k}" in cm.RENAMED]
     return paths
+
+
+# --- Stage 1b: text places, borders, the donut's centre label -----------------------
+
+
+class TestResolveText1b:
+    _ELEM = {
+        "chartType": "bar",
+        "style": {"font": {"size": 12, "color": "#111111", "family": "Arial", "bold": True},
+                  "titleFont": {"color": "#222222"}, "legendFont": {"italic": True}},
+        "xAxis": {"titleFont": {"size": 9}, "tickLabels": {"font": {"color": "#333333"}}},
+        "dataLabels": {"font": {"size": 11}},
+        "series": [{"name": "s", "values": [1, 2], "dataLabels": {"font": {"color": "#444444"}},
+                    "pointOverrides": {"1": {"dataLabel": {"font": {"bold": False}}}}}],
+        "centerLabel": [{"text": "a", "font": {"size": 30}}, {"text": "b"}],
+    }
+
+    def test_the_title_takes_title_font_over_style_font_without_its_size(self):
+        assert cm.resolve_text("title", self._ELEM) == {"color": "#222222", "family": "Arial", "bold": True}
+
+    def test_axis_title_and_tick_labels_take_their_axis_object(self):
+        assert cm.resolve_text("axisTitle", self._ELEM, axis="xAxis") == {
+            "size": 9, "color": "#111111", "family": "Arial", "bold": True}
+        assert cm.resolve_text("axisTitle", self._ELEM, axis="yAxis") == self._ELEM["style"]["font"]
+        assert cm.resolve_text("tickLabels", self._ELEM, axis="xAxis") == {
+            "size": 12, "color": "#333333", "family": "Arial", "bold": True}
+
+    def test_the_legend_takes_legend_font(self):
+        assert cm.resolve_text("legend", self._ELEM) == {**self._ELEM["style"]["font"], "italic": True}
+
+    def test_data_labels_cascade_chart_series_point(self):
+        assert cm.resolve_text("dataLabels", self._ELEM) == {
+            "size": 11, "color": "#111111", "family": "Arial", "bold": True}
+        assert cm.resolve_text("dataLabels", self._ELEM, series=0) == {
+            "size": 11, "color": "#444444", "family": "Arial", "bold": True}
+        assert cm.resolve_text("dataLabels", self._ELEM, series=0, point=1) == {
+            "size": 11, "color": "#444444", "family": "Arial", "bold": False}
+        assert cm.resolve_text("dataLabels", self._ELEM, series=0, point=0)["bold"] is True
+
+    def test_center_label_lines(self):
+        assert cm.resolve_text("centerLabel", self._ELEM, line=0)["size"] == 30
+        assert cm.resolve_text("centerLabel", self._ELEM, line=1) == self._ELEM["style"]["font"]
+        assert cm.resolve_text("centerLabel", self._ELEM, line=5) == self._ELEM["style"]["font"]
+
+    def test_a_label_that_is_true_has_no_font(self):
+        elem = {"chartType": "bar", "dataLabels": True, "series": [{"dataLabels": True}]}
+        assert cm.resolve_text("dataLabels", elem, series=0) == {}
+
+
+class TestEastAsianFont:
+    def test_an_east_asian_family_is_its_own(self):
+        assert cm.east_asian_font("Hiragino Mincho ProN", "Meiryo") == "Hiragino Mincho ProN"
+        assert cm.east_asian_font("メイリオ", None) == "メイリオ"
+
+    def test_a_latin_family_takes_the_deck_full_width_font(self):
+        assert cm.east_asian_font("Arial", "Meiryo") == "Meiryo"
+        assert cm.east_asian_font("Arial", "") is None
+        assert cm.east_asian_font(None, None) is None
+
+
+class TestResolveDataLabels1b:
+    def test_separator_box_and_leader_lines(self):
+        chart = {"chartType": "pie", "dataLabels": {"separator": "\n", "fill": "#FFFFFF", "leaderLines": False},
+                 "series": [{"dataLabels": {"line": "#808080", "lineWidth": 0.75}}]}
+        series = chart["series"][0]
+        assert cm.resolve_data_labels(chart, series) == {
+            "content": ["percent"], "numberFormat": "0%", "separator": "\n", "fill": "#FFFFFF",
+            "line": "#808080", "lineWidth": 0.75, "leaderLines": False}
+        point = {"dataLabel": {"opacity": 0.5, "dashStyle": "dash", "leaderLines": True}}
+        resolved = cm.resolve_data_labels(chart, series, point)
+        assert (resolved["opacity"], resolved["dashStyle"], resolved["leaderLines"]) == (0.5, "dash", False)
+
+    def test_leader_lines_only_on_a_pie(self):
+        assert "leaderLines" not in cm.resolve_data_labels({"chartType": "donut", "dataLabels": {"leaderLines": False}})
+
+    def test_invalid_values_are_not_written(self):
+        chart = {"chartType": "bar", "dataLabels": {"separator": "x" * 33, "fill": "white", "opacity": 2,
+                                                    "lineWidth": 0, "dashStyle": "dashed"}}
+        assert cm.resolve_data_labels(chart) == {"content": ["value"]}
+
+
+class TestBorders:
+    @pytest.mark.parametrize("args, keys", [
+        (("#FFFFFF", 1, "solid", "#FFFFFF"), {"lineWidth": 1}),
+        (("#FFFFFF", 2, "solid", "#FFFFFF"), {"lineWidth": 2}),
+        (("#FF0000", 1, "solid", "#FFFFFF"), {"line": "#FF0000"}),
+        (("#FFFFFF", 1, "dash", "#FFFFFF"), {"dashStyle": "dash"}),
+        (("#FF0000", 1, "solid", None), {"line": "#FF0000"}),
+        (("#ff0000", 3, "dot", None), {"line": "#FF0000", "lineWidth": 3, "dashStyle": "dot"}),
+    ])
+    def test_minimal_border(self, args, keys):
+        assert cm.minimal_border(*args) == keys
+
+    @pytest.mark.parametrize("args", [
+        ("#FFFFFF", 1, "solid", "#FFFFFF"), ("#FF0000", 2.5, "dash", "#FFFFFF"), ("#FF0000", 1, "solid", None),
+        ("#000000", 1, "long_dash", "#FFFFFF"),
+    ])
+    def test_the_shortest_keys_draw_the_same_border(self, args):
+        color, width, dash, default = args
+        assert cm.resolve_border(cm.minimal_border(*args), default) == {"color": color, "width": width, "dash": dash}
+
+    def test_resolve_border(self):
+        assert cm.resolve_border({}, "#FFFFFF") is None
+        assert cm.resolve_border({"line": "none", "lineWidth": 3}, "#FFFFFF") == "none"
+        assert cm.resolve_border({"lineWidth": 2}, "#ffffff") == {"color": "#FFFFFF", "width": 2, "dash": "solid"}
+        assert cm.resolve_border({"line": "#FF0000"}, None) == {"color": "#FF0000", "width": 1, "dash": "solid"}
+        assert cm.resolve_border({"lineWidth": 2, "dashStyle": "dash"}, None) is None
+        assert cm.resolve_border({"line": "red", "lineWidth": 0, "dashStyle": "dashed"}, "#FFFFFF") is None
+
+    def test_valid_area(self):
+        assert cm.valid_area({"fill": "#FFFFFF", "opacity": 0.5, "line": "red", "lineWidth": 2, "x": 1}) == {
+            "fill": "#FFFFFF", "opacity": 0.5, "lineWidth": 2}
+        assert cm.valid_area("none") == {}
+
+
+def _rounded(geometry):
+    return {k: tuple(round(v, 4) for v in values) for k, values in geometry.items()}
+
+
+class TestCenterLabelGeometry:
+    def test_the_v34_numbers(self):
+        assert _rounded(cm.center_label_geometry(7, 6, False, "bottom", 60)) == {
+            "plot": (0.1143, 0.05, 0.7714, 0.9), "box": (0.2917, 0.257, 0.7083, 0.743)}
+
+    def test_a_wide_frame_centres_the_square(self):
+        plot = cm.center_label_geometry(16, 9, False, "bottom", 50)["plot"]
+        x, y, w, h = plot
+        assert round(x + w / 2, 6) == 0.5 and round(y + h / 2, 6) == 0.5
+        assert round(h, 6) == 0.9 and round(w * 16, 6) == round(h * 9, 6)
+
+    @pytest.mark.parametrize("position, region", [
+        ("top", (0, 0.15, 1, 0.85)), ("bottom", (0, 0, 1, 0.85)),
+        ("left", (0.25, 0, 0.75, 1)), ("right", (0, 0, 0.75, 1)),
+    ])
+    def test_the_legend_side_is_left_free(self, position, region):
+        width, height = 8, 6
+        g = cm.center_label_geometry(width, height, True, position, 50)
+        x, y, w, h = g["plot"]
+        rx, ry, rw, rh = region
+        # The square is 90 % of the shorter side of what is left, centred in it
+        side = 0.9 * min(rw * width, rh * height)
+        assert round(w * width, 6) == round(side, 6) and round(h * height, 6) == round(side, 6)
+        assert round(x + w / 2, 6) == round(rx + rw / 2, 6) and round(y + h / 2, 6) == round(ry + rh / 2, 6)
+        # The box: centred on the square, 0.9 × the hole's diameter
+        x0, y0, x1, y1 = g["box"]
+        assert round((x0 + x1) / 2, 6) == round(x + w / 2, 6)
+        assert round((x1 - x0) * width, 6) == round(0.9 * side * 0.5, 6)
+
+    @pytest.mark.parametrize("hole", [None, 5, 95, "big"])
+    def test_an_invalid_hole_takes_50(self, hole):
+        assert cm.center_label_geometry(7, 6, False, "bottom", hole) == cm.center_label_geometry(7, 6, False,
+                                                                                                "bottom", 50)
+
+    def test_center_label_lines(self):
+        elem = {"centerLabel": [{"text": "a"}, {"text": ""}, "b", {"font": {}}, {"text": "c"}, {"text": "d"}]}
+        assert cm.center_label_lines(elem) == [(0, "a")]
+        assert cm.center_label_lines({"centerLabel": [{"text": "a"}, {"text": "b"}]}) == [(0, "a"), (1, "b")]
+        assert cm.center_label_lines({"centerLabel": "x"}) == []
+
+
+class TestHoistTextDefaults:
+    def test_a_key_every_place_shares_moves_to_style_font(self):
+        from sdpm.engine.converter.chart import hoist_text_defaults
+        elem = {"chartType": "bar", "title": "T", "legend": True,
+                "style": {"titleFont": {"size": 20, "family": "Arial"}, "legendFont": {"family": "Arial"}},
+                "xAxis": {"tickLabels": {"font": {"family": "Arial"}}},
+                "yAxis": {"min": 0, "tickLabels": {"font": {"family": "Arial", "color": "#FF0000"}}},
+                "dataLabels": {"font": {"family": "Arial"}}}
+        hoist_text_defaults(elem)
+        assert elem["style"] == {"font": {"family": "Arial"}, "titleFont": {"size": 20}}
+        assert "xAxis" not in elem
+        assert elem["yAxis"] == {"min": 0, "tickLabels": {"font": {"color": "#FF0000"}}}
+        assert elem["dataLabels"] is True
+
+    def test_the_title_size_is_not_hoisted(self):
+        from sdpm.engine.converter.chart import hoist_text_defaults
+        elem = {"chartType": "pie", "title": "T", "legend": True,
+                "style": {"titleFont": {"size": 12}, "legendFont": {"size": 12}}}
+        hoist_text_defaults(elem)
+        assert elem["style"] == {"font": {"size": 12}, "titleFont": {"size": 12}}
+
+    def test_one_place_that_differs_keeps_the_key_everywhere(self):
+        from sdpm.engine.converter.chart import hoist_text_defaults
+        elem = {"chartType": "donut", "legend": False, "dataLabels": {"font": {"family": "Arial"}},
+                "centerLabel": [{"text": "a", "font": {"family": "Arial"}}, {"text": "b"}]}
+        hoist_text_defaults(elem)
+        assert "style" not in elem
+        assert elem["centerLabel"] == [{"text": "a", "font": {"family": "Arial"}}, {"text": "b"}]
+
+    def test_series_label_fonts_are_not_counted_and_stay(self):
+        from sdpm.engine.converter.chart import hoist_text_defaults
+        elem = {"chartType": "line", "legend": True, "style": {"legendFont": {"family": "Arial"}},
+                "xAxis": {"tickLabels": {"font": {"family": "Arial"}}},
+                "yAxis": {"tickLabels": {"font": {"family": "Arial"}}},
+                "series": [{"name": "a", "dataLabels": {"font": {"family": "Meiryo"}}}]}
+        hoist_text_defaults(elem)
+        assert elem["style"] == {"font": {"family": "Arial"}}
+        assert elem["series"][0]["dataLabels"] == {"font": {"family": "Meiryo"}}

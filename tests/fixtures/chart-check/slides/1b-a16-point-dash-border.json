@@ -1,0 +1,42 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A16: 4 つ目の棒だけ灰色の塗りとオレンジの 2pt 破線の枠（予測）"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "categories": [
+        "FY23",
+        "FY24",
+        "FY25",
+        "FY26 予測"
+      ],
+      "series": [
+        {
+          "name": "Revenue",
+          "color": "#0073BB",
+          "values": [
+            30,
+            45,
+            52,
+            60
+          ],
+          "pointOverrides": {
+            "3": {
+              "color": "#DDDDDD",
+              "line": "#FF9900",
+              "lineWidth": 2,
+              "dashStyle": "dash"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A7: 折れ線の 3 つ目の点だけ赤いひし形の大きなマーカー、線の区間は系列の色"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "line",
+      "categories": [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May"
+      ],
+      "marker": {
+        "shape": "circle",
+        "size": 8
+      },
+      "series": [
+        {
+          "name": "Visitors",
+          "color": "#0073BB",
+          "values": [
+            30,
+            45,
+            38,
+            52,
+            48
+          ],
+          "pointOverrides": {
+            "2": {
+              "color": "#C62828",
+              "marker": {
+                "shape": "diamond",
+                "size": 16
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

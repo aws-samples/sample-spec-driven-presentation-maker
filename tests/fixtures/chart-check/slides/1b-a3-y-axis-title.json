@@ -1,0 +1,40 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A3: 英語の Y 軸タイトルが縦向き（rot -5400000）、X 軸タイトルは横書き"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "categories": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ],
+      "xAxis": {
+        "title": "Quarter"
+      },
+      "yAxis": {
+        "title": "Visitors (thousands)"
+      },
+      "series": [
+        {
+          "name": "Visitors",
+          "color": "#0073BB",
+          "values": [
+            30,
+            45,
+            38,
+            52
+          ]
+        }
+      ]
+    }
+  ]
+}
