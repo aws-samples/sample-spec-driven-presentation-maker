@@ -11,8 +11,9 @@ so a field means the same thing, and works on the same chart kinds, everywhere:
   write a field outside its kinds, lint reports it, the converter does not emit it.
   ``NEUTRAL`` holds the values that mean "not written", which lint stays quiet about.
 - Enums, the dash-name table and value validators.
-- Resolvers: the effective data labels, marker, series line and text of a chart,
-  with the defaults applied, so every consumer gets the same answer.
+- Resolvers: the effective data labels, marker, series line, text and border of a
+  chart, with the defaults applied, and the donut centre label's geometry, so every
+  consumer gets the same answer.
 
 Pure Python: no python-pptx import (like the rest of ``sdpm.engine.schema``).
 """
@@ -98,7 +99,7 @@ def axis_roles(chart_type, horizontal) -> dict | None:
     return None
 
 
-# --- Which fields apply to which kinds (stage 1a) --------------------------------
+# --- Which fields apply to which kinds --------------------------------------------
 
 _ALL = frozenset(KINDS)
 _WITH_AXES = _ALL - {"pie", "donut"}
@@ -106,7 +107,8 @@ _WITH_AXES = _ALL - {"pie", "donut"}
 #: Field path → the kinds the field has an effect on. Paths are dotted:
 #: ``xAxis.min`` is a key of the ``xAxis`` object, ``series.color`` a key of every
 #: series, ``point.color`` a key of a ``pointOverrides`` entry and
-#: ``dataLabels.content.percent`` one value of the chart's ``dataLabels.content``.
+#: ``dataLabels.content.percent`` one value of a ``dataLabels.content``. A
+#: ``dataLabels.*`` path governs that key at every level (chart, series, point).
 APPLIES: dict[str, frozenset[str]] = {
     "categories": _ALL - {"scatter"},
     "stacked": _BAR_KINDS | {"area"},
@@ -132,7 +134,7 @@ APPLIES: dict[str, frozenset[str]] = {
     "yAxis.line": _WITH_AXES,
     "xAxis.tickMark": _WITH_AXES,
     "yAxis.tickMark": _WITH_AXES,
-    "dataLabels": _ALL - {"scatter"},
+    "dataLabels": _ALL,
     "dataLabels.content.percent": frozenset({"pie", "donut"}),
     "dataLabels.content.category": _ALL - {"scatter"},
     "marker": frozenset({"line", "radar", "scatter"}),
@@ -140,8 +142,48 @@ APPLIES: dict[str, frozenset[str]] = {
     "dashStyle": frozenset({"line", "radar"}),
     "series.color": _ALL - {"pie", "donut"},
     "series.pointOverrides": _ALL,
-    "point.color": _BAR_KINDS | {"pie", "donut"},
+    "point.color": _ALL - {"area"},
     "point.gradient": _BAR_KINDS | {"pie", "donut"},
+    "xAxis.title": _WITH_AXES - {"radar"},
+    "yAxis.title": _WITH_AXES - {"radar"},
+    "series.dataLabels": _ALL,
+    "point.dataLabel": _ALL,
+    "dataLabels.position": _BAR_KINDS | {"line", "pie", "scatter"},
+    "series.marker": frozenset({"line", "radar", "scatter"}),
+    "point.marker": frozenset({"line", "radar", "scatter"}),
+    "marker.lineWidth": frozenset({"line", "radar", "scatter"}),
+    # line and radar: the line itself; bar, area, pie and donut: the border
+    "series.lineWidth": _ALL - {"scatter"},
+    "series.dashStyle": _ALL - {"scatter"},
+    "series.legend": _ALL - {"pie", "donut"},
+    "xAxis.titleFont": _WITH_AXES - {"radar"},
+    "yAxis.titleFont": _WITH_AXES - {"radar"},
+    "xAxis.tickLabels.font": _WITH_AXES,
+    "yAxis.tickLabels.font": _WITH_AXES,
+    "xAxis.tickLabels.numberFormat": frozenset({"barHorizontal", "barStackedHorizontal", "scatter"}),
+    "yAxis.tickLabels.numberFormat": frozenset({"bar", "barStacked", "line", "area", "radar", "scatter"}),
+    "xAxis.tickLabels.rotation": _WITH_AXES - {"radar"},
+    "xAxis.tickLabels.position": _WITH_AXES - {"radar"},
+    "yAxis.tickLabels.rotation": _WITH_AXES,
+    "yAxis.tickLabels.position": _WITH_AXES,
+    "dataLabels.font": _ALL,
+    "dataLabels.separator": _ALL,
+    "dataLabels.fill": _ALL,
+    "dataLabels.opacity": _ALL,
+    "dataLabels.line": _ALL,
+    "dataLabels.lineWidth": _ALL,
+    "dataLabels.dashStyle": _ALL,
+    "dataLabels.leaderLines": frozenset({"pie"}),
+    "centerLabel": frozenset({"donut"}),
+    # A series' border colour; the value "none" (no line, no border) is its own row.
+    "series.line": _BAR_KINDS | {"area", "pie", "donut"},
+    "series.line.none": _ALL - {"scatter"},
+    "series.opacity": _ALL,
+    "point.opacity": _ALL - {"area"},
+    "point.line": _BAR_KINDS | {"pie", "donut"},
+    "point.lineWidth": _BAR_KINDS | {"pie", "donut"},
+    "point.dashStyle": _BAR_KINDS | {"pie", "donut"},
+    "point.explosion": frozenset({"pie", "donut"}),
 }
 
 
@@ -166,6 +208,23 @@ NEUTRAL: dict[str, tuple[tuple[object, frozenset[str] | None], ...]] = {
     "xAxis": (({}, None),),
     "yAxis": (({}, None),),
     "point": (({}, None),),
+    "series.legend": ((True, None),),
+    "series.dataLabels": ((False, None),),
+    "point.dataLabel": ((False, None),),
+    "series.marker": (({}, None),),
+    "point.marker": (({}, None),),
+    "xAxis.titleFont": (({}, None),),
+    "yAxis.titleFont": (({}, None),),
+    "xAxis.tickLabels.font": (({}, None),),
+    "yAxis.tickLabels.font": (({}, None),),
+    "dataLabels.font": (({}, None),),
+    "series.opacity": ((1, None), (1.0, None)),
+    "point.opacity": ((1, None), (1.0, None)),
+    "point.explosion": ((0, None),),
+    # python-pptx writes c:showLeaderLines val="1" on every c:dLbls.
+    "dataLabels.leaderLines": ((True, None),),
+    "xAxis.tickLabels.position": (("nextTo", None),),
+    "yAxis.tickLabels.position": (("nextTo", None),),
     # python-pptx's template value, which the builder leaves on a stacked bar.
     "overlap": ((100, _STACKED_BAR_KINDS),),
 }
@@ -185,8 +244,8 @@ def is_neutral(path: str, value, kind: str | None) -> bool:
 
 # --- Enums ------------------------------------------------------------------------
 
-#: Marker shapes of stage 1a (``none`` = no marker).
-MARKER_SHAPES = ("circle", "none")
+#: Marker shapes: OOXML ``ST_MarkerStyle`` without ``auto`` and ``picture`` (``none`` = no marker).
+MARKER_SHAPES = ("circle", "diamond", "triangle", "square", "x", "plus", "star", "dash", "dot", "none")
 
 #: Line dash names the chart fields accept (the shape's friendly names).
 DASH_STYLES = (
@@ -226,14 +285,49 @@ LEGEND_POSITIONS = ("bottom", "right", "left", "top")
 #: What a data label can show (``c:showVal`` / ``showCatName`` / ``showSerName`` / ``showPercent``).
 DATA_LABEL_CONTENT = ("value", "category", "series", "percent")
 
-#: Keys of the chart's ``style`` object (stage 1a).
+#: Kind → the data label ``position`` values it takes (PowerPoint's "Label Position" choices).
+LABEL_POSITIONS: dict[str, tuple[str, ...]] = {
+    "bar": ("center", "insideEnd", "insideBase", "outsideEnd"),
+    "barHorizontal": ("center", "insideEnd", "insideBase", "outsideEnd"),
+    "barStacked": ("center", "insideEnd", "insideBase"),
+    "barStackedHorizontal": ("center", "insideEnd", "insideBase"),
+    "line": ("center", "left", "right", "above", "below"),
+    "scatter": ("center", "left", "right", "above", "below"),
+    "pie": ("center", "insideEnd", "outsideEnd", "bestFit"),
+    "area": (),
+    "donut": (),
+    "radar": (),
+}
+
+#: Label position → the ``c:dLblPos@val`` the builder writes.
+LABEL_POSITION_TO_OOXML = {
+    "center": "ctr", "insideEnd": "inEnd", "insideBase": "inBase", "outsideEnd": "outEnd",
+    "bestFit": "bestFit", "above": "t", "below": "b", "left": "l", "right": "r",
+}
+
+#: Tick label positions (``c:tickLblPos``); ``none`` hides the labels.
+TICK_LABEL_POSITIONS = ("nextTo", "low", "high", "none")
+
+#: Chart title positions: ``top`` (centred above the plot) or ``topLeft``.
+TITLE_POSITIONS = ("top", "topLeft")
+
+#: Keys of the chart's ``style`` object.
 STYLE_KEYS = (
     "gridlineColor", "gridlineWidth", "gridlineDash", "axisColor", "axisWidth",
-    "font", "titleFont", "legendPosition",
+    "font", "titleFont", "legendPosition", "legendFont", "titlePosition", "chartArea", "plotArea",
 )
 
-#: Keys of a text object (``style.font``, ``style.titleFont``) in stage 1a.
-FONT_KEYS = ("size", "color")
+#: Keys of a text object (``font``) at each of its six places.
+FONT_KEYS = ("size", "color", "bold", "italic", "family")
+
+#: Keys of an axis' ``tickLabels`` object.
+TICK_LABEL_KEYS = ("font", "numberFormat", "rotation", "position")
+
+#: Keys of a fill-and-line object (``style.chartArea`` / ``plotArea``; a label box uses the same keys).
+AREA_KEYS = ("fill", "opacity", "line", "lineWidth", "dashStyle")
+
+#: Keys of one ``centerLabel`` line.
+CENTER_LABEL_KEYS = ("text", "font")
 
 
 # --- Validators -------------------------------------------------------------------
@@ -271,6 +365,41 @@ def is_font_size(value) -> bool:
     return is_number(value) and 1 <= value <= 4000
 
 
+def is_font_family(value) -> bool:
+    """A non-empty font family name."""
+    return isinstance(value, str) and value.strip() != ""
+
+
+def is_opacity(value) -> bool:
+    """A fill opacity from 0 (invisible) to 1 (opaque), not a bool."""
+    return is_number(value) and 0 <= value <= 1
+
+
+def is_explosion(value) -> bool:
+    """A slice's explosion: an integer percent of the radius, 0–400."""
+    return is_int(value) and 0 <= value <= 400
+
+
+def is_rotation(value) -> bool:
+    """A tick label rotation: an integer number of degrees, −90–90."""
+    return is_int(value) and -90 <= value <= 90
+
+
+def is_fill(value) -> bool:
+    """A fill or line colour of a fill-and-line object: ``#RRGGBB`` or ``"none"``."""
+    return value == "none" or is_hex_color(value)
+
+
+def is_dash_style(value) -> bool:
+    """One of the eight dash names."""
+    return isinstance(value, str) and value in DASH_STYLES
+
+
+def is_separator(value) -> bool:
+    """A data label separator: text of 0–32 characters."""
+    return isinstance(value, str) and len(value) <= 32
+
+
 # --- Resolvers --------------------------------------------------------------------
 
 
@@ -292,51 +421,129 @@ def _valid_content(content, kind: str) -> list | None:
     return kept or None
 
 
-def resolve_data_labels(chart: dict, series: dict | None = None, point: dict | None = None) -> dict | None:
-    """The data labels a chart's series show, or ``None`` for no labels.
+def _label_level(value, kind: str, state: bool, keys: dict, *, point: bool) -> bool:
+    """Apply one level of the data label cascade; returns the new on/off state.
 
-    Returns ``{"content": [...], "numberFormat"?: str}``. ``dataLabels: true`` takes
-    every default; an object overrides them key by key (an invalid value, or a
-    ``content`` value that has no effect on the chart's kind, falls back to the
-    default); ``false`` or any other value means no labels. Defaults: ``content``
-    is ``["percent"]`` on pie and donut, ``["value"]`` elsewhere; ``numberFormat``
-    is ``"0%"`` when ``content`` shows ``percent`` but not ``value``.
-
-    ``series`` and ``point`` are the lower levels of the cascade; stage 1a has no
-    label keys there, so the result is the chart's.
+    ``false`` turns the labels off, ``true`` on, an object on with its valid keys
+    laid over the inherited ones (``keys`` is updated in place). Any other value
+    leaves the level as if it were not written.
     """
-    value = chart.get("dataLabels") if isinstance(chart, dict) else None
-    if value is not True and not isinstance(value, dict):
-        return None
-    kind = _effective_kind(chart)
-    options = value if isinstance(value, dict) else {}
-    content = _valid_content(options.get("content"), kind)
-    if content is None:
-        content = ["percent"] if kind in ("pie", "donut") else ["value"]
-    resolved: dict = {"content": content}
-    number_format = options.get("numberFormat")
+    if value is False:
+        return False
+    if value is True:
+        return True
+    if not isinstance(value, dict):
+        return state
+    content = _valid_content(value.get("content"), kind)
+    if content is not None:
+        keys["content"] = content
+    number_format = value.get("numberFormat")
     if isinstance(number_format, str) and number_format:
+        keys["numberFormat"] = number_format
+    position = value.get("position")
+    if isinstance(position, str) and position in LABEL_POSITIONS[kind]:
+        keys["position"] = position
+    text = value.get("text")
+    if point and isinstance(text, str) and text:
+        keys["text"] = text
+    for key, valid in _LABEL_VALUES.items():
+        if valid(value.get(key)):
+            keys[key] = value[key]
+    if not point and isinstance(value.get("leaderLines"), bool) and kind in APPLIES["dataLabels.leaderLines"]:
+        keys["leaderLines"] = value["leaderLines"]
+    return True
+
+
+#: The label keys a level writes when valid: the separator and the label box.
+_LABEL_VALUES = {
+    "separator": is_separator,
+    "fill": is_fill,
+    "opacity": is_opacity,
+    "line": is_fill,
+    "lineWidth": is_line_width,
+    "dashStyle": is_dash_style,
+}
+
+
+def default_label_content(kind: str) -> list:
+    """The ``content`` a data label shows by default: ``percent`` on pie and donut, else ``value``."""
+    return ["percent"] if kind in ("pie", "donut") else ["value"]
+
+
+def default_label_format(content) -> str | None:
+    """The default ``numberFormat``: ``"0%"`` when ``content`` shows ``percent`` but not ``value``."""
+    return "0%" if "percent" in content and "value" not in content else None
+
+
+def resolve_data_labels(chart: dict, series: dict | None = None, point: dict | None = None) -> dict | None:
+    """The data labels of a series (or of one of its points), or ``None`` for no labels.
+
+    The cascade runs chart ``dataLabels`` → series ``dataLabels`` → point
+    ``dataLabel``, starting with no labels: ``false`` turns them off, ``true`` on
+    with the keys inherited so far, an object on with its keys laid over them
+    (key by key; an invalid value, or a ``content`` value that has no effect on
+    the kind, is as if not written). Returns ``{"content": [...],
+    "numberFormat"?, "position"?, "text"?}``: ``content`` defaults to
+    ``["percent"]`` on pie and donut and ``["value"]`` elsewhere; ``numberFormat``
+    to ``"0%"`` when ``content`` shows ``percent`` but not ``value``; ``position``
+    is kept only when the kind takes it (``LABEL_POSITIONS``); ``text`` comes
+    from the point level only. The separator and the label box (``separator``,
+    ``fill``, ``opacity``, ``line``, ``lineWidth``, ``dashStyle``) are there when a
+    level writes them, ``leaderLines`` when the chart or series level writes it on
+    a pie. The label's ``font`` is ``resolve_text("dataLabels", ...)``.
+    """
+    kind = _effective_kind(chart)
+    keys: dict = {}
+    state = False
+    levels = [(chart, "dataLabels", False), (series, "dataLabels", False), (point, "dataLabel", True)]
+    for obj, key, is_point in levels:
+        if isinstance(obj, dict) and key in obj:
+            state = _label_level(obj[key], kind, state, keys, point=is_point)
+    if not state:
+        return None
+    content = keys.get("content") or default_label_content(kind)
+    resolved: dict = {"content": content}
+    number_format = keys.get("numberFormat") or default_label_format(content)
+    if number_format:
         resolved["numberFormat"] = number_format
-    elif "percent" in content and "value" not in content:
-        resolved["numberFormat"] = "0%"
+    for key in ("position", "text", *_LABEL_VALUES, "leaderLines"):
+        if key in keys:
+            resolved[key] = keys[key]
     return resolved
 
 
-def resolve_marker(chart: dict, series: dict | None = None, point: dict | None = None) -> dict:
-    """The marker of a line, radar or scatter series: ``{"shape", "size"}``.
+def is_marker_fill(value) -> bool:
+    """A marker ``fill``: ``#RRGGBB`` or ``"none"``."""
+    return value == "none" or is_hex_color(value)
 
-    Each key is the chart's ``marker`` value when valid, else its default
-    (``circle``, 8). ``series`` and ``point`` are the lower levels of the cascade;
-    stage 1a has no marker keys there.
+
+_MARKER_VALUES = {
+    "shape": (lambda v: isinstance(v, str) and v in MARKER_SHAPES, "circle"),
+    "size": (is_marker_size, 8),
+    "lineWidth": (is_line_width, 1.5),
+    "fill": (is_marker_fill, None),
+}
+
+
+def resolve_marker(chart: dict, series: dict | None = None, point: dict | None = None) -> dict:
+    """The marker of a line, radar or scatter series or point.
+
+    Returns ``{"shape", "size", "lineWidth", "fill"?}``: each key is the valid value
+    of the lowest level that writes it (point → series → chart ``marker``), else
+    its default (``circle``, 8, 1.5 pt). ``fill`` (``"none"`` or ``#RRGGBB``) is
+    present only when a level writes it; without it the marker is filled with its
+    border colour.
     """
-    marker = chart.get("marker") if isinstance(chart, dict) else None
-    marker = marker if isinstance(marker, dict) else {}
-    shape = marker.get("shape")
-    size = marker.get("size")
-    return {
-        "shape": shape if isinstance(shape, str) and shape in MARKER_SHAPES else "circle",
-        "size": size if is_marker_size(size) else 8,
-    }
+    resolved: dict = {}
+    for key, (valid, default) in _MARKER_VALUES.items():
+        value = default
+        for obj in (chart, series, point):
+            marker = obj.get("marker") if isinstance(obj, dict) else None
+            if isinstance(marker, dict) and valid(marker.get(key)):
+                value = marker[key]
+        if value is not None:
+            resolved[key] = value
+    return resolved
 
 
 _SERIES_VALUES = {
@@ -348,15 +555,46 @@ _SERIES_VALUES = {
 def resolve_series_value(key: str, chart: dict, series: dict | None, kind: str | None):
     """The ``lineWidth`` or ``dashStyle`` of a line or radar series.
 
-    The chart's value when valid, else the default (2.5 pt, ``solid``). ``None`` on
-    other kinds: the chart's value is the default of a line, not of a border.
-    ``series`` is the lower level of the cascade; stage 1a has no series key.
+    The series' value when valid, else the chart's, else the default (2.5 pt,
+    ``solid``). ``None`` on other kinds: the chart's value is the default of a
+    line, not of a border.
     """
     valid, default = _SERIES_VALUES[key]
     if kind not in ("line", "radar"):
         return None
-    value = chart.get(key) if isinstance(chart, dict) else None
-    return value if valid(value) else default
+    for obj in (series, chart):
+        value = obj.get(key) if isinstance(obj, dict) else None
+        if valid(value):
+            return value
+    return default
+
+
+def plotted_index(points) -> dict[int, int]:
+    """JSON index → plotted position of a scatter series' ``points``.
+
+    The builder plots only ``[x, y]`` points of two finite numbers (the rule of
+    ``chart.is_xy_point``), so a point override's JSON index maps to the position
+    among those; a point that is not plotted has no entry.
+    """
+    mapping: dict[int, int] = {}
+    if not isinstance(points, list):
+        return mapping
+    for j, pt in enumerate(points):
+        if isinstance(pt, (list, tuple)) and len(pt) == 2 and all(is_number(v) for v in pt):
+            mapping[j] = len(mapping)
+    return mapping
+
+
+def legend_entry_index(kind: str, series_index: int, series_count: int) -> int:
+    """The ``c:legendEntry/c:idx`` of a series' legend entry.
+
+    A horizontal bar (clustered or stacked) counts its legend entries from the
+    last series (V38), every other kind in series order. The mapping is its own
+    inverse, so the converter maps an entry back with the same call.
+    """
+    if kind in ("barHorizontal", "barStackedHorizontal"):
+        return series_count - 1 - series_index
+    return series_index
 
 
 def _hex_rgb(value: str) -> tuple[int, int, int]:
@@ -374,18 +612,25 @@ def muted_text(text_hex: str, background_hex: str) -> str:
     return "#" + "".join(f"{(t + b) // 2:02X}" for t, b in zip(text, background))
 
 
-#: Text places of stage 1a.
-TEXT_PLACES = ("title", "tickLabels", "dataLabels", "legend")
+#: Text places: the chart title, the axis titles, tick labels, the legend, data
+#: labels and the donut's centre label.
+TEXT_PLACES = ("title", "axisTitle", "tickLabels", "legend", "dataLabels", "centerLabel")
+
+_PLAIN = {"bold": False, "italic": False}
+_TITLE = {"bold": True, "italic": False}
 
 
 def default_text(place: str, elem: dict, text_hex: str, background_hex: str, halfwidth: str | None) -> dict:
     """The default text object at ``place``: the keys the builder writes unless the JSON sets them.
 
-    ``title`` is 14 pt in the text colour; ``tickLabels`` (muted), ``dataLabels``
-    (text colour) and ``legend`` (muted) are 10 pt; every place uses the deck's
-    half-width font (``family``). A chart rebuilt from extracted JSON carries
-    ``_chartFontSize`` (hundredths of a point): then tick and data labels default to
-    that size only, and the title to no colour; the legend keeps its defaults.
+    ``title`` is 14 pt bold in the text colour (bold as PowerPoint draws a chart
+    title that sets no ``b``, so charts built before stage 1b keep their look);
+    ``axisTitle``, ``dataLabels`` and ``centerLabel`` (text colour), ``tickLabels``
+    and ``legend`` (muted) are 10 pt and neither bold nor italic; every place uses
+    the deck's half-width font (``family``) and no place is italic. A chart rebuilt from JSON extracted before stage 1b carries
+    ``_chartFontSize`` (hundredths of a point): then axis titles, tick and data
+    labels default to that size only (no colour, no font), and the title to no
+    colour; the legend and the centre label keep their defaults.
     """
     if place not in TEXT_PLACES:
         raise ValueError(f"unknown text place: {place!r}")
@@ -394,44 +639,193 @@ def default_text(place: str, elem: dict, text_hex: str, background_hex: str, hal
     muted = muted_text(text_hex, background_hex)
     family = {"family": halfwidth} if halfwidth else {}
     if place == "legend":
-        return {"size": 10, "color": muted, **family}
+        return {"size": 10, "color": muted, **family, **_PLAIN}
     if place == "title":
         if chart_font_size is not None:
-            return {"size": 14, **family}
-        return {"size": 14, "color": text, **family}
-    if chart_font_size is not None:
-        return {"size": chart_font_size / 100} if is_number(chart_font_size) and chart_font_size else {}
-    return {"size": 10, "color": muted if place == "tickLabels" else text, **family}
+            return {"size": 14, **family, **_TITLE}
+        return {"size": 14, "color": text, **family, **_TITLE}
+    if chart_font_size is not None and place != "centerLabel":
+        size = {"size": chart_font_size / 100} if is_number(chart_font_size) and chart_font_size else {}
+        return {**size, **_PLAIN}
+    return {"size": 10, "color": muted if place == "tickLabels" else text, **family, **_PLAIN}
+
+
+_FONT_VALUES = {
+    "size": is_font_size,
+    "color": is_hex_color,
+    "bold": lambda v: isinstance(v, bool),
+    "italic": lambda v: isinstance(v, bool),
+    "family": is_font_family,
+}
 
 
 def _valid_font(value) -> dict:
-    """The valid ``size`` / ``color`` keys of a text object."""
+    """The valid keys of a text object (anything but an object has none)."""
     if not isinstance(value, dict):
         return {}
-    font = {}
-    if is_font_size(value.get("size")):
-        font["size"] = value["size"]
-    if is_hex_color(value.get("color")):
-        font["color"] = value["color"]
-    return font
+    return {key: value[key] for key, valid in _FONT_VALUES.items() if valid(value.get(key))}
 
 
-def resolve_text(place: str, elem: dict) -> dict:
-    """The text keys the JSON writes for ``place`` (valid ``size`` / ``color`` only).
+def _obj(value) -> dict:
+    return value if isinstance(value, dict) else {}
 
-    The title takes ``style.titleFont`` over ``style.font`` without its ``size`` (the
-    title stays 14 pt unless ``titleFont`` sizes it); the other places take
-    ``style.font``. The builder writes ``{**default_text(...), **resolve_text(...)}``.
+
+def _label_font(labels) -> dict:
+    """The valid ``font`` of a data label value (only an object has one)."""
+    return _valid_font(labels.get("font")) if isinstance(labels, dict) else {}
+
+
+def resolve_text(place: str, elem: dict, *, axis: str | None = None, series: int | None = None,
+                 point: int | None = None, line: int | None = None) -> dict:
+    """The text keys the JSON writes for ``place``: the valid keys of its cascade.
+
+    Key by key, the lower level wins: title = ``style.font`` without its ``size``
+    (the title stays 14 pt unless ``titleFont`` sizes it) → ``style.titleFont``;
+    axisTitle = ``style.font`` → ``<axis>.titleFont``; tickLabels = ``style.font`` →
+    ``<axis>.tickLabels.font``; legend = ``style.font`` → ``style.legendFont``;
+    dataLabels = ``style.font`` → the chart's ``dataLabels.font`` → series ``series``'s
+    ``dataLabels.font`` → its ``pointOverrides[point]`` ``dataLabel.font``;
+    centerLabel = ``style.font`` → ``centerLabel[line].font``. The builder writes
+    ``{**default_text(...), **resolve_text(...)}``.
     """
     if place not in TEXT_PLACES:
         raise ValueError(f"unknown text place: {place!r}")
-    style = elem.get("style") if isinstance(elem, dict) else None
-    style = style if isinstance(style, dict) else {}
+    elem = _obj(elem)
+    style = _obj(elem.get("style"))
     font = _valid_font(style.get("font"))
-    if place != "title":
-        return font
-    font.pop("size", None)
-    return {**font, **_valid_font(style.get("titleFont"))}
+    if place == "title":
+        font.pop("size", None)
+        return {**font, **_valid_font(style.get("titleFont"))}
+    if place == "axisTitle":
+        return {**font, **_valid_font(_obj(elem.get(axis)).get("titleFont"))}
+    if place == "tickLabels":
+        return {**font, **_valid_font(_obj(_obj(elem.get(axis)).get("tickLabels")).get("font"))}
+    if place == "legend":
+        return {**font, **_valid_font(style.get("legendFont"))}
+    if place == "centerLabel":
+        lines = elem.get("centerLabel")
+        row = lines[line] if isinstance(lines, list) and isinstance(line, int) and 0 <= line < len(lines) else None
+        return {**font, **_valid_font(_obj(row).get("font"))}
+    font.update(_label_font(elem.get("dataLabels")))
+    all_series = elem.get("series")
+    if isinstance(series, int) and isinstance(all_series, list) and 0 <= series < len(all_series):
+        series_def = _obj(all_series[series])
+        font.update(_label_font(series_def.get("dataLabels")))
+        if point is not None:
+            override = _obj(_obj(series_def.get("pointOverrides")).get(str(point)))
+            font.update(_label_font(override.get("dataLabel")))
+    return font
+
+
+def east_asian_font(family: str | None, fullwidth: str | None) -> str | None:
+    """The ``a:ea`` typeface next to a text's ``family``: the family itself when it
+    sets East Asian text, else the deck's full-width font, else ``None`` (no ``a:ea``)."""
+    from sdpm.utils.text import is_east_asian_font
+    if family and is_east_asian_font(family):
+        return family
+    return fullwidth or None
+
+
+# --- Fill and line (§2.3) ---------------------------------------------------------
+
+_AREA_VALUES = {
+    "fill": is_fill,
+    "opacity": is_opacity,
+    "line": is_fill,
+    "lineWidth": is_line_width,
+    "dashStyle": is_dash_style,
+}
+
+
+def valid_area(value) -> dict:
+    """The valid fill-and-line keys of an object (``AREA_KEYS``)."""
+    if not isinstance(value, dict):
+        return {}
+    return {key: value[key] for key, valid in _AREA_VALUES.items() if valid(value.get(key))}
+
+
+def resolve_border(keys: dict, default_color: str | None):
+    """The border a fill-and-line object (or a series, a point) draws.
+
+    ``keys`` holds ``line`` / ``lineWidth`` / ``dashStyle`` (invalid values count as
+    not written). Returns ``None`` when nothing is drawn (none of the three written,
+    or no ``line`` where there is no default colour), ``"none"`` for ``line: "none"``
+    (``a:ln/a:noFill``), else ``{"color": "#RRGGBB", "width": pt, "dash": name}``:
+    the missing keys default to ``default_color``, 1 pt and ``solid``.
+    """
+    keys = _obj(keys)
+    line = keys.get("line") if is_fill(keys.get("line")) else None
+    width = keys.get("lineWidth") if is_line_width(keys.get("lineWidth")) else None
+    dash = keys.get("dashStyle") if is_dash_style(keys.get("dashStyle")) else None
+    if line == "none":
+        return "none"
+    if line is None and width is None and dash is None:
+        return None
+    color = line or default_color
+    if color is None:
+        return None
+    return {"color": _hex(color), "width": width if width is not None else 1, "dash": dash or "solid"}
+
+
+def minimal_border(color_hex: str, width_pt, dash: str, default_color: str | None) -> dict:
+    """The shortest ``line`` / ``lineWidth`` / ``dashStyle`` keys that draw this border again.
+
+    Dropped in order: (1) ``dashStyle`` when it is ``solid``; (2) ``line`` when it is
+    the place's ``default_color``; (3) a 1 pt ``lineWidth`` while another key
+    remains. A border always keeps at least one key.
+    """
+    keys = {"line": _hex(color_hex), "lineWidth": width_pt, "dashStyle": dash}
+    if dash == "solid":
+        del keys["dashStyle"]
+    if default_color is not None and _hex(default_color) == keys["line"]:
+        del keys["line"]
+    if width_pt == 1 and len(keys) > 1:
+        del keys["lineWidth"]
+    return keys
+
+
+# --- The donut's centre label (§5.6) ---------------------------------------------
+
+
+def center_label_geometry(width, height, legend_shown: bool, legend_position: str, hole_size) -> dict:
+    """Where the donut and its centre label sit, as fractions of the chart frame.
+
+    The legend side (``top``/``bottom``: 15 % of the height, ``left``/``right``: 25 %
+    of the width) is left free when the legend is shown; the plot area is a square
+    of 90 % of the shorter side of the rest, centred in it. The label box is a
+    square centred on it, 0.9 × the hole's diameter (the square's side ×
+    ``hole_size`` / 100, 50 when it is not 10–90). Returns ``{"plot": (x, y, w, h),
+    "box": (x0, y0, x1, y1)}``.
+    """
+    x0, y0, w, h = 0.0, 0.0, float(width), float(height)
+    if legend_shown:
+        if legend_position == "top":
+            y0, h = y0 + 0.15 * height, h - 0.15 * height
+        elif legend_position == "left":
+            x0, w = x0 + 0.25 * width, w - 0.25 * width
+        elif legend_position == "right":
+            w -= 0.25 * width
+        else:
+            h -= 0.15 * height
+    side = 0.9 * min(w, h)
+    px, py = x0 + (w - side) / 2, y0 + (h - side) / 2
+    hole = hole_size if is_int(hole_size) and 10 <= hole_size <= 90 else 50
+    box = 0.9 * side * hole / 100
+    cx, cy = px + side / 2, py + side / 2
+    return {
+        "plot": (px / width, py / height, side / width, side / height),
+        "box": ((cx - box / 2) / width, (cy - box / 2) / height, (cx + box / 2) / width, (cy + box / 2) / height),
+    }
+
+
+def center_label_lines(elem: dict) -> list[tuple[int, str]]:
+    """The ``centerLabel`` lines the builder writes: ``(index, text)`` of each valid row
+    (an object with non-empty ``text``), at most the first four rows."""
+    lines = _obj(elem).get("centerLabel")
+    if not isinstance(lines, list):
+        return []
+    return [(i, row["text"]) for i, row in enumerate(lines[:4])
+            if isinstance(row, dict) and isinstance(row.get("text"), str) and row["text"]]
 
 
 def point_index_limit(elem: dict, series: dict) -> int:
@@ -453,22 +847,29 @@ def point_index_limit(elem: dict, series: dict) -> int:
     return max(lengths, default=0)
 
 
-# --- Keys each place accepts (stage 1a) -------------------------------------------
+# --- Keys each place accepts ----------------------------------------------------
 
 #: Keys of an axis object (``xAxis`` / ``yAxis``).
-AXIS_KEYS = ("min", "max", "majorUnit", "gridlines", "line", "tickMark")
+AXIS_KEYS = ("title", "min", "max", "majorUnit", "gridlines", "line", "tickMark", "titleFont", "tickLabels")
 
 #: Keys of a series.
-SERIES_KEYS = ("name", "values", "points", "color", "pointOverrides")
+SERIES_KEYS = ("name", "values", "points", "color", "dataLabels", "marker", "lineWidth", "dashStyle",
+               "legend", "pointOverrides", "line", "opacity")
 
 #: Keys of a ``pointOverrides`` entry.
-POINT_KEYS = ("color", "gradient")
+POINT_KEYS = ("color", "gradient", "marker", "dataLabel", "opacity", "line", "lineWidth", "dashStyle",
+              "explosion")
 
-#: Keys of the chart's ``dataLabels`` object.
-DATA_LABEL_KEYS = ("content", "numberFormat")
+#: Keys of a chart's or a series' ``dataLabels`` object.
+DATA_LABEL_KEYS = ("content", "position", "numberFormat", "font", "separator", "fill", "opacity", "line",
+                   "lineWidth", "dashStyle", "leaderLines")
 
-#: Keys of the chart's ``marker`` object.
-MARKER_KEYS = ("shape", "size")
+#: Keys of a point's ``dataLabel`` object (``text``, and no ``leaderLines``).
+POINT_LABEL_KEYS = ("content", "position", "numberFormat", "text", "font", "separator", "fill", "opacity",
+                    "line", "lineWidth", "dashStyle")
+
+#: Keys of a ``marker`` object (chart, series, point).
+MARKER_KEYS = ("shape", "size", "fill", "lineWidth")
 
 
 def is_gradient(value) -> bool:

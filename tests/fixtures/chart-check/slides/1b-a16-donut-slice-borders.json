@@ -1,0 +1,49 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A16: ドーナツの扇の間に白い 3pt の区切り"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 560,
+      "y": 216,
+      "width": 800,
+      "height": 700,
+      "chartType": "donut",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "series": [
+        {
+          "name": "s",
+          "values": [
+            40,
+            30,
+            20,
+            10
+          ],
+          "line": "#FFFFFF",
+          "lineWidth": 3,
+          "pointOverrides": {
+            "0": {
+              "color": "#0073BB"
+            },
+            "1": {
+              "color": "#FF9900"
+            },
+            "2": {
+              "color": "#2E7D32"
+            },
+            "3": {
+              "color": "#8E44AD"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

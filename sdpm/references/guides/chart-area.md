@@ -1,54 +1,32 @@
 ---
-description: "Read when a slide-JSON slide carries an area or stacked-area chart — its own fields, axis control and worked examples. Which chart the data calls for, and where one stops being readable, are in chart-choice; the style fields every type shares are in slide-json-media"
+description: "Read when a slide-JSON slide carries an area or stacked-area chart — its data shape, stacking and its axes. Which chart the data calls for, and where one stops being readable, are in chart-choice; the fields every chart type shares are in slide-json-chart"
 tags: [composer-pptx, translate]
 ---
 
 Fields for `chartType: "area"`. Whether an area chart is what the data calls for, and how to
-treat it so it stays readable, are in `chart-choice`.
+treat it so it stays readable, are in `chart-choice`; the fields every chart shares (axes,
+series, data labels, text, `style`) are in `slide-json-chart`.
 
-## Design points
-- `stacked: false` (default) overlaps the areas; `stacked: true` stacks them
+## Data
 
-## Shared fields only
+`categories` run along the area in order; each series carries one value per category in
+`values` and is drawn as one filled area in its `color`.
 
-Nothing of its own: every field this type reads is one of the eight in `slide-json-media`'s
-`style` object, which lists them once for all chart types.
+```json
+{"type": "chart", "chartType": "area", "stacked": true, "x": 192, "y": 216, "width": 1536, "height": 700,
+ "categories": ["A", "B", "C", "D"],
+ "series": [{"name": "Series 1", "values": [12, 15, 18, 21]}, {"name": "Series 2", "values": [8, 9, 9, 13]}]}
+```
 
-## Axis control
+## Fields of its own
+
+- `stacked: false` (default) overlaps the areas; `stacked: true` stacks them.
+- A series is one area: colour it with the series `color`.
+
+## Axes
 
 `yAxis` is the value axis; `xAxis` runs along the categories.
 
-```json
-"yAxis": {"min": 0, "max": 500, "majorUnit": 100, "gridlines": true, "line": "none", "tickMark": "none"},
-"xAxis": {"tickMark": "none"}
-```
+## Label positions
 
-## JSON: Stacked area chart
-
-(Example coordinates assume 16:9 canvas H=1080. Adjust y/height for other ratios.)
-
-```json
-{
-  "slides": [
-    {
-      "layout": "content",
-      "title": "Monthly Compute Usage",
-      "elements": [
-        {
-          "type": "chart",
-          "chartType": "area",
-          "stacked": true,
-          "x": 192, "y": 216, "width": 1536, "height": 700,
-          "categories": ["Jan", "Feb", "Mar", "Apr"],
-          "series": [
-            {"name": "Lambda", "values": [120, 150, 180, 210], "color": "#FF9900"},
-            {"name": "ECS", "values": [80, 95, 90, 130], "color": "#41B3FF"}
-          ],
-          "legend": true,
-          "dataLabels": false
-        }
-      ]
-    }
-  ]
-}
-```
+An area takes no `dataLabels.position`.

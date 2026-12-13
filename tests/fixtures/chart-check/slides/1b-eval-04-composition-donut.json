@@ -1,0 +1,85 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b 評価 04: 年間コストの内訳をドーナツで。中央に合計、各区分に名前と割合。Compute を強調"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "chartType": "donut",
+      "x": 560,
+      "y": 216,
+      "width": 800,
+      "height": 700,
+      "legend": false,
+      "holeSize": 60,
+      "categories": [
+        "Compute",
+        "Storage",
+        "Network",
+        "Other"
+      ],
+      "centerLabel": [
+        {
+          "text": "¥12.4B",
+          "font": {
+            "size": 40,
+            "bold": true,
+            "color": "#232F3E"
+          }
+        },
+        {
+          "text": "年間コスト",
+          "font": {
+            "size": 16,
+            "color": "#6B7280"
+          }
+        }
+      ],
+      "series": [
+        {
+          "name": "Cost",
+          "values": [
+            52,
+            27,
+            15,
+            6
+          ],
+          "line": "#FFFFFF",
+          "lineWidth": 2,
+          "dataLabels": {
+            "content": [
+              "category",
+              "percent"
+            ],
+            "separator": "\n",
+            "font": {
+              "size": 14,
+              "color": "#232F3E"
+            }
+          },
+          "pointOverrides": {
+            "0": {
+              "color": "#FF9900",
+              "explosion": 8,
+              "dataLabel": {
+                "font": {
+                  "bold": true
+                }
+              }
+            },
+            "1": {
+              "color": "#9CA3AF"
+            },
+            "2": {
+              "color": "#B8BEC6"
+            },
+            "3": {
+              "color": "#D1D5DB"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

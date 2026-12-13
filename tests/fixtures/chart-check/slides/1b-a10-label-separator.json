@@ -1,0 +1,72 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A10: 線の端のラベルが「名前 値」（空白で区切る）と「名前」改行「値」"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "line",
+      "categories": [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May"
+      ],
+      "legend": false,
+      "series": [
+        {
+          "name": "Product A",
+          "color": "#FF9900",
+          "values": [
+            10,
+            14,
+            13,
+            18,
+            21
+          ],
+          "pointOverrides": {
+            "4": {
+              "dataLabel": {
+                "content": [
+                  "series",
+                  "value"
+                ],
+                "separator": " ",
+                "position": "right"
+              }
+            }
+          }
+        },
+        {
+          "name": "Product B",
+          "color": "#0073BB",
+          "values": [
+            8,
+            9,
+            12,
+            11,
+            13
+          ],
+          "pointOverrides": {
+            "4": {
+              "dataLabel": {
+                "content": [
+                  "series",
+                  "value"
+                ],
+                "separator": "\n",
+                "position": "right"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -55,7 +55,7 @@ see `slide-html-spec`.
 
 Quantities with more than one series or period are a chart, and exact values to compare across
 rows are a table. Which chart, and how to keep it readable, is `chart-choice`; a table's
-treatment is `design-rules`. The fields are the format's: `slide-json-media` and `table` for
+treatment is `design-rules`. The fields are the format's: `slide-json-chart` and `table` for
 slide JSON, `slide-html-scripts` and table markup for HTML.
 
 **Four rules under all of them**, and a diagram is judged against them whatever drew it:

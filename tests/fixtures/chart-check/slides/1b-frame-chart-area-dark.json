@@ -1,0 +1,44 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b 枠: グラフの背景が紺（opacity 0.85）のカード、文字は白"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "title": "Visitors",
+      "categories": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ],
+      "series": [
+        {
+          "name": "Visitors",
+          "color": "#FF9900",
+          "values": [
+            30,
+            45,
+            38,
+            52
+          ]
+        }
+      ],
+      "style": {
+        "font": {
+          "color": "#FFFFFF"
+        },
+        "chartArea": {
+          "fill": "#232F3E",
+          "opacity": 0.85
+        }
+      }
+    }
+  ]
+}

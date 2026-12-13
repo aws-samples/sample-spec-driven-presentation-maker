@@ -1,0 +1,70 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A1: 積み上げ縦棒のラベルの位置 center・insideEnd・insideBase（系列名が位置）"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "stacked": true,
+      "categories": [
+        "Q1",
+        "Q2",
+        "Q3"
+      ],
+      "series": [
+        {
+          "name": "center",
+          "color": "#0073BB",
+          "values": [
+            30,
+            45,
+            35
+          ],
+          "dataLabels": {
+            "position": "center",
+            "font": {
+              "color": "#FFFFFF"
+            }
+          }
+        },
+        {
+          "name": "insideEnd",
+          "color": "#FF9900",
+          "values": [
+            40,
+            55,
+            45
+          ],
+          "dataLabels": {
+            "position": "insideEnd",
+            "font": {
+              "color": "#FFFFFF"
+            }
+          }
+        },
+        {
+          "name": "insideBase",
+          "color": "#2E7D32",
+          "values": [
+            50,
+            65,
+            55
+          ],
+          "dataLabels": {
+            "position": "insideBase",
+            "font": {
+              "color": "#FFFFFF"
+            }
+          }
+        }
+      ],
+      "legend": true
+    }
+  ]
+}

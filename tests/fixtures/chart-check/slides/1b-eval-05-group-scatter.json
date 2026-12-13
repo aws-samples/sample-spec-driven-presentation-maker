@@ -1,0 +1,201 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b 評価 05: 来場者数と客単価を店舗ごとに。都市・郊外・地方を区別、各群の平均と外れ値 2 店を示す、両軸に単位"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "chartType": "scatter",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "legend": true,
+      "marker": {
+        "size": 10
+      },
+      "style": {
+        "font": {
+          "size": 14,
+          "color": "#4B5563"
+        }
+      },
+      "xAxis": {
+        "title": "Visitors per day",
+        "min": 0,
+        "max": 350,
+        "majorUnit": 50
+      },
+      "yAxis": {
+        "title": "Ticket price (k JPY)",
+        "min": 0,
+        "max": 8,
+        "majorUnit": 2
+      },
+      "series": [
+        {
+          "name": "Urban",
+          "color": "#FF9900",
+          "marker": {
+            "shape": "circle"
+          },
+          "points": [
+            [
+              120,
+              3.2
+            ],
+            [
+              150,
+              3.8
+            ],
+            [
+              90,
+              2.9
+            ],
+            [
+              300,
+              6.5
+            ],
+            [
+              130,
+              3.5
+            ]
+          ],
+          "pointOverrides": {
+            "3": {
+              "dataLabel": {
+                "text": "Shibuya",
+                "position": "right"
+              }
+            }
+          }
+        },
+        {
+          "name": "Suburban",
+          "color": "#41B3FF",
+          "marker": {
+            "shape": "diamond"
+          },
+          "points": [
+            [
+              60,
+              2.1
+            ],
+            [
+              75,
+              2.4
+            ],
+            [
+              80,
+              2.2
+            ],
+            [
+              70,
+              2.6
+            ]
+          ]
+        },
+        {
+          "name": "Rural",
+          "color": "#2E7D32",
+          "marker": {
+            "shape": "triangle"
+          },
+          "points": [
+            [
+              20,
+              1.1
+            ],
+            [
+              30,
+              1.4
+            ],
+            [
+              25,
+              4.8
+            ],
+            [
+              35,
+              1.2
+            ]
+          ],
+          "pointOverrides": {
+            "2": {
+              "dataLabel": {
+                "text": "Karuizawa",
+                "position": "right"
+              }
+            }
+          }
+        },
+        {
+          "name": "Urban mean",
+          "color": "#FF9900",
+          "legend": false,
+          "marker": {
+            "shape": "circle",
+            "size": 22,
+            "fill": "none"
+          },
+          "dataLabels": {
+            "content": [
+              "series"
+            ],
+            "position": "above"
+          },
+          "points": [
+            [
+              158,
+              3.98
+            ]
+          ]
+        },
+        {
+          "name": "Suburban mean",
+          "color": "#41B3FF",
+          "legend": false,
+          "marker": {
+            "shape": "circle",
+            "size": 22,
+            "fill": "none"
+          },
+          "dataLabels": {
+            "content": [
+              "series"
+            ],
+            "position": "above"
+          },
+          "points": [
+            [
+              71.25,
+              2.33
+            ]
+          ]
+        },
+        {
+          "name": "Rural mean",
+          "color": "#2E7D32",
+          "legend": false,
+          "marker": {
+            "shape": "circle",
+            "size": 22,
+            "fill": "none"
+          },
+          "dataLabels": {
+            "content": [
+              "series"
+            ],
+            "position": "above"
+          },
+          "points": [
+            [
+              27.5,
+              2.13
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A16: 棒の塗りが半透明（opacity 0.5）で紺の 1.5pt の枠"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "series": [
+        {
+          "name": "s",
+          "color": "#41B3FF",
+          "opacity": 0.5,
+          "line": "#1F4E79",
+          "lineWidth": 1.5,
+          "values": [
+            30,
+            45,
+            38,
+            52
+          ]
+        }
+      ]
+    }
+  ]
+}

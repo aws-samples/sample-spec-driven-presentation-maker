@@ -1,0 +1,9 @@
+{"type": "chart", "chartType": "bar", "x": 192, "y": 216, "width": 1536, "height": 700,
+ "categories": ["東京", "大阪", "名古屋", "福岡", "札幌", "仙台"], "gapWidth": 60,
+ "style": {"font": {"size": 14, "color": "#6B7280"}},
+ "xAxis": {"line": "none", "tickMark": "none"},
+ "yAxis": {"gridlines": false, "line": "none", "tickMark": "none", "tickLabels": {"position": "none"}},
+ "series": [{"name": "店舗数", "color": "#C8CCD2", "values": [92, 74, 58, 51, 43, 37],
+   "dataLabels": {"position": "insideEnd", "font": {"size": 16, "color": "#232F3E"}},
+   "pointOverrides": {"0": {"color": "#FF9900",
+     "dataLabel": {"text": "最大 92", "position": "outsideEnd", "font": {"size": 18, "bold": true, "color": "#B85C00"}}}}}]}

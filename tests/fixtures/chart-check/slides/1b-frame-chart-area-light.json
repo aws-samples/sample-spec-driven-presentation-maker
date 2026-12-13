@@ -1,0 +1,47 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b 枠: グラフの背景 #F5F7FA と 1pt の枠、プロット領域は白と 0.5pt の破線の枠"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "categories": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ],
+      "series": [
+        {
+          "name": "Visitors",
+          "color": "#0073BB",
+          "values": [
+            30,
+            45,
+            38,
+            52
+          ]
+        }
+      ],
+      "style": {
+        "chartArea": {
+          "fill": "#F5F7FA",
+          "line": "#D0D5DD",
+          "lineWidth": 1
+        },
+        "plotArea": {
+          "fill": "#FFFFFF",
+          "line": "#D0D5DD",
+          "lineWidth": 0.5,
+          "dashStyle": "dash"
+        }
+      }
+    }
+  ]
+}

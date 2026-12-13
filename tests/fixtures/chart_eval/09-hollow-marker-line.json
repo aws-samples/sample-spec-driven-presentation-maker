@@ -1,0 +1,9 @@
+{"type": "chart", "chartType": "line", "x": 192, "y": 216, "width": 1536, "height": 700, "legend": false,
+ "categories": ["2019", "2020", "2021", "2022", "2023", "2024"], "lineWidth": 2.5,
+ "marker": {"shape": "circle", "size": 9, "fill": "#FFFFFF", "lineWidth": 2},
+ "style": {"font": {"size": 14, "color": "#6B7280"}, "gridlineColor": "#E5E7EB", "gridlineWidth": 0.75, "gridlineDash": "dash",
+           "axisColor": "#9CA3AF"},
+ "xAxis": {"tickMark": "none"},
+ "yAxis": {"title": "来場者数", "min": 0, "max": 2000, "majorUnit": 500, "line": "none", "tickMark": "none",
+           "tickLabels": {"numberFormat": "#,##0\"万人\""}},
+ "series": [{"name": "Visitors", "color": "#41B3FF", "values": [1210, 640, 820, 1180, 1560, 1730]}]}

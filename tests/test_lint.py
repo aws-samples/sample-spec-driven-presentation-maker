@@ -418,8 +418,15 @@ class TestChartFieldNoEffect:
         ("bar", {"lineWidth": 2.5}),
         ("area", {"dashStyle": "solid"}),
         ("scatter", {"categories": ["A", "B"]}),
-        ("scatter", {"dataLabels": True}),
         ("bar", {"dataLabels": {"content": ["percent"]}}),
+        ("scatter", {"dataLabels": {"content": ["category"]}}),
+        ("radar", {"yAxis": {"title": "Score"}}),
+        ("pie", {"series": [{"name": "s", "values": [1, 2], "legend": False}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "marker": {"shape": "diamond"}}]}),
+        ("scatter", {"series": [{"name": "s", "points": [[1, 2]], "lineWidth": 3}]}),
+        ("scatter", {"series": [{"name": "s", "points": [[1, 2]], "dashStyle": "dash"}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"marker": {"size": 9}}}}]}),
+        ("area", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"color": "#FF0000"}}}]}),
         ("bar", {"xAxis": {"min": 0}}),
         ("radar", {"xAxis": {"gridlines": True}}),
         ("radar", {"xAxis": {"line": "none"}}),
@@ -472,9 +479,11 @@ class TestChartFieldNoEffect:
         elem = _chart_elem("pie", series=[{"name": "s", "values": [1, 2], "color": "#FF0000"}])
         assert [d["rule"] for d in _chart_diags(elem)] == ["chart-field-no-effect"]
 
-    def test_line_point_colour(self):
-        elem = _chart_elem("line", series=[{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"color": "#FF0000"}}}])
-        assert [d["rule"] for d in _chart_diags(elem)] == ["chart-field-no-effect"]
+    @pytest.mark.parametrize("chart_type", ["line", "radar", "scatter"])
+    def test_a_marker_point_colour_is_quiet(self, chart_type):
+        values = {"points": [[1, 2], [3, 4]]} if chart_type == "scatter" else {"values": [1, 2]}
+        elem = _chart_elem(chart_type, series=[{"name": "s", **values, "pointOverrides": {"0": {"color": "#FF0000"}}}])
+        assert _chart_diags(elem) == []
 
     def test_gradient_and_colour_on_a_bar_point(self):
         gradient = {"stops": [{"position": 0, "color": "#FF0000"}, {"position": 1, "color": "#0000FF"}]}
@@ -531,20 +540,28 @@ class TestChartRenamedField:
 
 class TestChartUnknownField:
     @pytest.mark.parametrize("chart_type, props, where", [
-        ("bar", {"xAxis": {"title": "Units"}}, "xAxis.title"),
-        ("bar", {"yAxis": {"tickLabels": {}}}, "yAxis.tickLabels"),
-        ("bar", {"dataLabels": {"position": "center"}}, "dataLabels.position"),
-        ("line", {"marker": {"fill": "none"}}, "marker.fill"),
-        ("bar", {"style": {"legendFont": {"size": 12}}}, "style.legendFont"),
-        ("bar", {"style": {"titlePosition": "top"}}, "style.titlePosition"),
-        ("bar", {"style": {"chartArea": {}}}, "style.chartArea"),
-        ("bar", {"style": {"font": {"bold": True}}}, "style.font.bold"),
-        ("bar", {"style": {"titleFont": {"family": "Arial"}}}, "style.titleFont.family"),
-        ("line", {"series": [{"name": "s", "values": [1, 2], "marker": {"shape": "circle"}}]}, "series[0].marker"),
-        ("bar", {"series": [{"name": "s", "values": [1, 2], "legend": False}]}, "series[0].legend"),
-        ("bar", {"series": [{"name": "s", "values": [1, 2], "opacity": 0.5}]}, "series[0].opacity"),
-        ("bar", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"opacity": 0.5}}}]},
-         'series[0].pointOverrides["0"].opacity'),
+        ("bar", {"xAxis": {"label": "Units"}}, "xAxis.label"),
+        ("bar", {"yAxis": {"tickLabels": {"angle": 45}}}, "yAxis.tickLabels.angle"),
+        ("bar", {"dataLabels": {"text": "x"}}, "dataLabels.text"),
+        ("line", {"marker": {"color": "#FF0000"}}, "marker.color"),
+        ("bar", {"style": {"legendFont": {"weight": 700}}}, "style.legendFont.weight"),
+        ("bar", {"style": {"chartArea": {"border": "#000000"}}}, "style.chartArea.border"),
+        ("bar", {"style": {"plotArea": {"gradient": {}}}}, "style.plotArea.gradient"),
+        ("bar", {"style": {"font": {"underline": True}}}, "style.font.underline"),
+        ("bar", {"style": {"titleFont": {"fontSize": 20}}}, "style.titleFont.fontSize"),
+        ("bar", {"xAxis": {"titleFont": {"name": "Arial"}}}, "xAxis.titleFont.name"),
+        ("bar", {"yAxis": {"tickLabels": {"font": {"weight": 1}}}}, "yAxis.tickLabels.font.weight"),
+        ("bar", {"dataLabels": {"font": {"weight": 1}}}, "dataLabels.font.weight"),
+        ("donut", {"centerLabel": [{"text": "42", "color": "#FF0000"}]}, "centerLabel[0].color"),
+        ("donut", {"centerLabel": [{"text": "42", "font": {"weight": 1}}]}, "centerLabel[0].font.weight"),
+        ("line", {"series": [{"name": "s", "values": [1, 2], "marker": {"border": 1}}]}, "series[0].marker.border"),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "dataLabels": {"text": "x"}}]},
+         "series[0].dataLabels.text"),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"dataLabel": {"leaderLines": False}}}}]},
+         'series[0].pointOverrides["0"].dataLabel.leaderLines'),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "fill": "#FF0000"}]}, "series[0].fill"),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"fill": "#FF0000"}}}]},
+         'series[0].pointOverrides["0"].fill'),
     ])
     def test_fires(self, chart_type, props, where):
         diags = _chart_diags(_chart_elem(chart_type, **props))
@@ -552,16 +569,26 @@ class TestChartUnknownField:
         assert f"`{where}`" in diags[0]["message"]
 
     def test_the_message_lists_the_keys_of_the_place(self):
-        [diag] = _chart_diags(_chart_elem(xAxis={"title": "T"}))
-        assert "`min`, `max`, `majorUnit`, `gridlines`, `line`, `tickMark`" in diag["message"]
+        [diag] = _chart_diags(_chart_elem(xAxis={"label": "T"}))
+        assert "`title`, `min`, `max`, `majorUnit`, `gridlines`, `line`, `tickMark`" in diag["message"]
 
-    @pytest.mark.parametrize("key", ["dataLabels", "dataLabel"])
-    def test_series_and_point_labels_point_at_the_chart_labels(self, key):
-        elem = _chart_elem(series=[{"name": "s", "values": [1, 2], key: True,
-                                    "pointOverrides": {"0": {key: True}}}])
-        diags = _chart_diags(elem)
-        assert [d["rule"] for d in diags] == ["chart-unknown-field"] * 2
-        assert all("the chart's `dataLabels`" in d["message"] for d in diags)
+    def test_a_point_label_is_named_dataLabel(self):
+        elem = _chart_elem(series=[{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"dataLabels": True}}}])
+        [diag] = _chart_diags(elem)
+        assert diag["rule"] == "chart-unknown-field"
+        assert '`series[0].pointOverrides["0"].dataLabels`' in diag["message"]
+        assert "`dataLabel` (singular)" in diag["message"]
+
+    def test_a_series_label_is_named_dataLabels(self):
+        elem = _chart_elem(series=[{"name": "s", "values": [1, 2], "dataLabel": True}])
+        [diag] = _chart_diags(elem)
+        assert diag["rule"] == "chart-unknown-field"
+        assert "its `dataLabels`" in diag["message"]
+
+    def test_text_is_a_point_key_only(self):
+        assert _chart_rules("bar", dataLabels={"text": "x"}) == ["chart-unknown-field"]
+        elem = _chart_elem(series=[{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"dataLabel": {"text": "x"}}}}])
+        assert _chart_diags(elem) == []
 
     def test_underscore_and_old_keys_are_not_unknown(self):
         elem = _chart_elem(style={"_note": 1, "markerSize": 6},
@@ -569,9 +596,9 @@ class TestChartUnknownField:
                            xAxis={"_y": 2})
         assert "chart-unknown-field" not in [d["rule"] for d in _chart_diags(elem)]
 
-    def test_centerLabel_on_the_element_is_not_checked(self):
+    def test_centerLabel_works_on_a_donut_only(self):
         assert _chart_rules("donut", centerLabel=[{"text": "42"}]) == []
-        assert _chart_rules("bar", centerLabel=[{"text": "42"}]) == []
+        assert _chart_rules("bar", centerLabel=[{"text": "42"}]) == ["chart-field-no-effect"]
 
 
 class TestChartInvalidValue:
@@ -587,8 +614,26 @@ class TestChartInvalidValue:
         ("donut", {"holeSize": 50.5}),
         ("line", {"lineWidth": 0}),
         ("radar", {"dashStyle": "lgDash"}),
-        ("line", {"marker": {"shape": "diamond"}}),
+        ("line", {"marker": {"shape": "auto"}}),
         ("line", {"marker": {"size": 8.5}}),
+        ("line", {"marker": {"lineWidth": 0}}),
+        ("line", {"marker": {"fill": 1}}),
+        ("bar", {"xAxis": {"title": ""}}),
+        ("scatter", {"yAxis": {"title": 5}}),
+        ("bar", {"dataLabels": {"position": "bestFit"}}),
+        ("bar", {"stacked": True, "dataLabels": {"position": "outsideEnd"}}),
+        ("line", {"dataLabels": {"position": "insideEnd"}}),
+        ("pie", {"dataLabels": {"position": "above"}}),
+        ("scatter", {"dataLabels": {"content": ["x"]}}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "dataLabels": "yes"}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "legend": "no"}]}),
+        ("line", {"series": [{"name": "s", "values": [1, 2], "lineWidth": 0}]}),
+        ("radar", {"series": [{"name": "s", "values": [1, 2], "dashStyle": "sysDot"}]}),
+        ("line", {"series": [{"name": "s", "values": [1, 2], "marker": {"shape": "picture"}}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"dataLabel": {"text": ""}}}}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2],
+                             "pointOverrides": {"0": {"dataLabel": {"position": "above"}}}}]}),
+        ("line", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"marker": {"size": 100}}}}]}),
         ("scatter", {"marker": "big"}),
         ("bar", {"yAxis": {"min": 10, "max": 10}}),
         ("bar", {"yAxis": {"min": "0"}}),
@@ -647,9 +692,228 @@ class TestChartInvalidValue:
         ("line", {"marker": {"shape": "none", "size": 72}, "lineWidth": 1584, "dashStyle": "long_dash_dot"}),
         ("scatter", {"xAxis": {"min": -1.5, "max": 2}, "yAxis": {"majorUnit": 0.5, "gridlines": False}}),
         ("bar", {"dataLabels": {"content": ["value", "category", "series"], "numberFormat": "#,##0"}}),
+        ("bar", {"dataLabels": {"position": "outsideEnd"}, "xAxis": {"title": "Region"}, "yAxis": {"title": "売上\n(億円)"}}),
+        ("line", {"marker": {"shape": "diamond", "fill": "none", "lineWidth": 2}}),
+        ("scatter", {"marker": {"shape": "star", "fill": "#FFFFFF"}, "dataLabels": {"position": "above"}}),
+        ("pie", {"dataLabels": {"position": "bestFit"}}),
     ])
     def test_does_not_fire(self, chart_type, props):
         assert _chart_rules(chart_type, **props) == []
+
+
+def _series_chart(chart_type: str, series: dict, **props) -> dict:
+    values = {"points": [[1, 2], [3, 4]]} if chart_type == "scatter" else {"values": [1, 2]}
+    return _chart_elem(chart_type, series=[{"name": "s", **values, **series}], **props)
+
+
+class TestChart1bLint:
+    """§17 [1b]: the stage 1b fields."""
+
+    @pytest.mark.parametrize("chart_type", ["donut", "area", "radar"])
+    def test_position_where_no_position_applies_is_no_effect_only(self, chart_type):
+        assert _chart_rules(chart_type, dataLabels={"position": "center"}) == ["chart-field-no-effect"]
+        elem = _series_chart(chart_type, {"dataLabels": {"position": "center"}})
+        assert [d["rule"] for d in _chart_diags(elem)] == ["chart-field-no-effect"]
+        elem = _series_chart(chart_type, {"pointOverrides": {"0": {"dataLabel": {"position": "center"}}}})
+        assert [d["rule"] for d in _chart_diags(elem)] == ["chart-field-no-effect"]
+
+    def test_bar_best_fit_is_invalid_only(self):
+        assert _chart_rules("bar", dataLabels={"position": "bestFit"}) == ["chart-invalid-value"]
+
+    def test_a_pie_series_legend_true_is_quiet(self):
+        assert _chart_diags(_series_chart("pie", {"legend": True})) == []
+
+    def test_point_label_content_and_number_format_pass(self):
+        elem = _series_chart("bar", {"dataLabels": True, "pointOverrides": {
+            "0": {"dataLabel": {"content": ["category"]}}, "1": {"dataLabel": {"numberFormat": "0.0%"}}}})
+        assert _chart_diags(elem) == []
+
+    def test_hide_one_point_is_quiet(self):
+        elem = _series_chart("scatter", {"dataLabels": True, "pointOverrides": {"1": {"dataLabel": False}}})
+        assert _chart_diags(elem) == []
+
+    def test_scatter_content(self):
+        assert _chart_rules("scatter", dataLabels={"content": ["category"]}) == ["chart-field-no-effect"]
+        assert _chart_rules("scatter", dataLabels={"content": ["x"]}) == ["chart-invalid-value"]
+        assert _chart_rules("scatter", dataLabels={"content": ["value", "series"]}) == []
+
+    @pytest.mark.parametrize("override", [{"color": "#FF0000"}, {"marker": {"size": 12}}, {"marker": {"fill": "none"}}])
+    def test_a_point_on_a_hidden_marker_series(self, override):
+        elem = _series_chart("line", {"marker": {"shape": "none"}, "pointOverrides": {"0": override}})
+        diags = _chart_diags(elem)
+        assert [d["rule"] for d in diags] == ["chart-field-no-effect"]
+        assert "marker has the shape `none`" in diags[0]["message"]
+
+    def test_a_point_that_draws_its_own_marker_is_quiet(self):
+        elem = _series_chart("line", {"marker": {"shape": "none"}, "pointOverrides": {
+            "0": {"color": "#FF0000", "marker": {"shape": "circle", "size": 12}}}})
+        assert _chart_diags(elem) == []
+
+    @pytest.mark.parametrize("chart_type", ["line", "radar", "scatter"])
+    def test_a_hidden_marker_inherited_from_the_chart(self, chart_type):
+        elem = _series_chart(chart_type, {"pointOverrides": {"0": {"color": "#FF0000", "marker": {"size": 12}}}},
+                             marker={"shape": "none"})
+        assert [d["rule"] for d in _chart_diags(elem)] == ["chart-field-no-effect"] * 2
+        elem["series"][0]["pointOverrides"]["0"]["marker"]["shape"] = "diamond"
+        assert _chart_diags(elem) == []
+
+    def test_a_point_that_hides_its_marker_is_quiet(self):
+        assert _chart_diags(_series_chart("line", {"pointOverrides": {"0": {"marker": {"shape": "none"}}}})) == []
+
+    def test_the_visitors_vs_ticket_chart_lints_clean(self):
+        elem = {"type": "chart", "x": 192, "y": 216, "width": 1536, "height": 700, **_VISITORS_VS_TICKET}
+        assert _chart_diags(elem) == []
+
+    def test_marker_fill_colour(self):
+        assert _chart_rules("line", marker={"fill": "red"}) == ["invalid-color"]
+        assert _chart_rules("line", marker={"fill": "#12345"}) == ["invalid-color"]
+
+
+
+class TestChart1bTextFrameLint:
+    """§8 / §9 [1b]: text objects, tick labels, label boxes, frame, borders, centre label."""
+
+    @pytest.mark.parametrize("chart_type, props", [
+        ("bar", {"style": {"font": {"size": 0}}}),
+        ("bar", {"style": {"titleFont": {"bold": "yes"}}}),
+        ("bar", {"style": {"legendFont": {"italic": 1}}}),
+        ("bar", {"style": {"font": {"family": ""}}}),
+        ("bar", {"style": {"titlePosition": "left"}}),
+        ("bar", {"style": {"chartArea": {"opacity": 2}}}),
+        ("bar", {"style": {"plotArea": {"lineWidth": 0}}}),
+        ("bar", {"style": {"chartArea": {"dashStyle": "dashed"}}}),
+        ("bar", {"style": {"chartArea": "grey"}}),
+        ("bar", {"xAxis": {"title": "X", "titleFont": {"size": 5000}}}),
+        ("bar", {"xAxis": {"tickLabels": {"rotation": 120}}}),
+        ("bar", {"xAxis": {"tickLabels": {"rotation": 45.5}}}),
+        ("bar", {"yAxis": {"tickLabels": {"position": "outside"}}}),
+        ("bar", {"yAxis": {"tickLabels": {"numberFormat": ""}}}),
+        ("bar", {"yAxis": {"tickLabels": "none"}}),
+        ("bar", {"dataLabels": {"separator": "x" * 33}}),
+        ("bar", {"dataLabels": {"opacity": -1}}),
+        ("bar", {"dataLabels": {"font": {"bold": "no"}}}),
+        ("pie", {"dataLabels": {"leaderLines": "no"}}),
+        ("donut", {"centerLabel": []}),
+        ("donut", {"centerLabel": [{"text": str(i)} for i in range(5)]}),
+        ("donut", {"centerLabel": [{"text": ""}]}),
+        ("donut", {"centerLabel": ["42"]}),
+        ("donut", {"centerLabel": "42"}),
+        ("line", {"series": [{"name": "s", "values": [1, 2], "line": "#FF0000"}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "opacity": 1.5}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "line": 1}]}),
+        ("pie", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"explosion": 500}}}]}),
+        ("pie", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"explosion": True}}}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"lineWidth": 2000}}}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"opacity": "half"}}}]}),
+    ])
+    def test_invalid_value(self, chart_type, props):
+        assert _chart_rules(chart_type, **props) == ["chart-invalid-value"]
+
+    @pytest.mark.parametrize("chart_type, props", [
+        ("bar", {"style": {"font": {"color": "red"}}}),
+        ("bar", {"style": {"chartArea": {"fill": "white"}}}),
+        ("bar", {"style": {"plotArea": {"line": "#12345"}}}),
+        ("bar", {"dataLabels": {"fill": "grey"}}),
+        ("bar", {"yAxis": {"tickLabels": {"font": {"color": "blue"}}}}),
+        ("donut", {"centerLabel": [{"text": "42", "font": {"color": "navy"}}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "line": "black"}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"line": "black"}}}]}),
+    ])
+    def test_invalid_color(self, chart_type, props):
+        assert _chart_rules(chart_type, **props) == ["invalid-color"]
+
+    @pytest.mark.parametrize("chart_type, props", [
+        ("bar", {"centerLabel": [{"text": "42"}]}),
+        ("scatter", {"series": [{"name": "s", "points": [[1, 2]], "line": "none"}]}),
+        ("scatter", {"series": [{"name": "s", "points": [[1, 2]], "line": "#FF0000"}]}),
+        ("bar", {"dataLabels": {"leaderLines": False}}),
+        ("donut", {"dataLabels": {"leaderLines": False}}),
+        ("radar", {"xAxis": {"titleFont": {"size": 12}}}),
+        ("radar", {"xAxis": {"tickLabels": {"rotation": 45}}}),
+        ("bar", {"xAxis": {"tickLabels": {"numberFormat": "0.0"}}}),
+        ("pie", {"yAxis": {"tickLabels": {"font": {"size": 12}}}}),
+        ("area", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"opacity": 0.5}}}]}),
+        ("line", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"lineWidth": 2}}}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"explosion": 10}}}]}),
+        ("bar", {"lineWidth": 3}),
+        # §8 condition 3: a label box border without its colour
+        ("bar", {"dataLabels": {"lineWidth": 2}}),
+        ("bar", {"dataLabels": {"line": "none", "dashStyle": "dash"}}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "dataLabels": {"lineWidth": 2}}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2],
+                             "pointOverrides": {"0": {"dataLabel": {"dashStyle": "dash"}}}}]}),
+    ])
+    def test_no_effect(self, chart_type, props):
+        assert _chart_rules(chart_type, **props) == ["chart-field-no-effect"]
+
+    @pytest.mark.parametrize("props", [
+        {"dataLabels": {"lineWidth": 2},
+         "series": [{"name": "s", "values": [1, 2], "dataLabels": {"line": "#333333"}}]},
+        {"dataLabels": {"dashStyle": "dash"},
+         "series": [{"name": "s", "values": [1, 2], "pointOverrides": {"1": {"dataLabel": {"line": "#333333"}}}}]},
+        {"series": [{"name": "s", "values": [1, 2], "dataLabels": {"lineWidth": 2},
+                     "pointOverrides": {"0": {"dataLabel": {"line": "#333333"}}}}]},
+    ])
+    def test_condition_3_counts_a_line_set_lower_down(self, props):
+        """A border width or dash is drawn where a lower level sets the box ``line``."""
+        assert _chart_rules("bar", **props) == []
+
+    def test_condition_3_lower_line_none_still_reports(self):
+        assert _chart_rules("bar", dataLabels={"lineWidth": 2},
+                            series=[{"name": "s", "values": [1, 2], "dataLabels": {"line": "none"}}]) == [
+            "chart-field-no-effect"]
+
+    def test_condition_3_reports_each_key(self):
+        assert _chart_rules("bar", dataLabels={"lineWidth": 2, "dashStyle": "dash"}) == ["chart-field-no-effect"] * 2
+
+    @pytest.mark.parametrize("chart_type, props", [
+        ("bar", {"style": {"font": {"size": 12, "color": "#FF0000", "bold": True, "italic": False,
+                                    "family": "Arial"}, "titleFont": {}, "legendFont": {"family": "Meiryo"},
+                           "titlePosition": "topLeft", "chartArea": {"fill": "none", "line": "#000000"},
+                           "plotArea": {"lineWidth": 2}}}),
+        ("bar", {"xAxis": {"title": "X", "titleFont": {"bold": True}, "tickLabels": {"rotation": -45}},
+                 "yAxis": {"tickLabels": {"numberFormat": "0%", "position": "none", "font": {}}}}),
+        ("bar", {"horizontal": True, "xAxis": {"tickLabels": {"numberFormat": "0%"}}}),
+        ("radar", {"xAxis": {"tickLabels": {"font": {"size": 9}, "position": "nextTo"}}}),
+        ("pie", {"dataLabels": {"leaderLines": False, "separator": "\n", "font": {"bold": True}}}),
+        ("bar", {"dataLabels": {"line": "#808080", "lineWidth": 0.75, "fill": "#FFFFFF", "opacity": 0.8}}),
+        ("bar", {"dataLabels": {"line": "#808080"},
+                 "series": [{"name": "s", "values": [1, 2], "dataLabels": {"lineWidth": 2},
+                             "pointOverrides": {"0": {"dataLabel": {"dashStyle": "dash"}}}}]}),
+        ("donut", {"centerLabel": [{"text": "¥12.4B", "font": {"size": 40, "bold": True}}, {"text": "total"}]}),
+        ("line", {"series": [{"name": "s", "values": [1, 2], "line": "none", "opacity": 0.5,
+                              "pointOverrides": {"0": {"opacity": 1}}}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "line": "#FFFFFF", "lineWidth": 2, "opacity": 0,
+                             "pointOverrides": {"0": {"line": "none", "dashStyle": "dash", "opacity": 0.5}}}]}),
+        ("donut", {"series": [{"name": "s", "values": [1, 2], "line": "#FFFFFF", "lineWidth": 2,
+                               "pointOverrides": {"0": {"explosion": 8, "lineWidth": 3}}}]}),
+        ("bar", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"explosion": 0}}}]}),
+        ("area", {"series": [{"name": "s", "values": [1, 2], "pointOverrides": {"0": {"opacity": 1}}}]}),
+        ("bar", {"dataLabels": {"leaderLines": True}}),
+    ])
+    def test_does_not_fire(self, chart_type, props):
+        assert _chart_rules(chart_type, **props) == []
+
+    def test_a_restored_chart_gets_none_of_the_model_rules(self):
+        elem = _chart_elem("bar", centerLabel=[{"text": "x"}], style={"font": {"bold": "yes"}},
+                           _chartXml="<c:chartSpace/>")
+        elem["_chartFingerprint"] = chart_fingerprint(elem)
+        assert _chart_diags(elem) == []
+
+
+_VISITORS_VS_TICKET = {
+    "chartType": "scatter", "legend": True, "marker": {"size": 10},
+    "xAxis": {"title": "Visitors per day", "min": 0, "max": 350, "majorUnit": 50},
+    "yAxis": {"title": "Ticket price (k JPY)", "min": 0, "max": 8, "majorUnit": 2},
+    "series": [
+        {"name": "Urban", "color": "#FF9900", "marker": {"shape": "circle"},
+         "points": [[120, 3.2], [150, 3.8], [90, 2.9], [300, 6.5], [130, 3.5]],
+         "pointOverrides": {"3": {"dataLabel": {"text": "Shibuya", "position": "right"}}}},
+        {"name": "Rural mean", "color": "#2E7D32", "legend": False,
+         "marker": {"shape": "circle", "size": 22, "fill": "none"},
+         "dataLabels": {"content": ["series"], "position": "above"}, "points": [[27.5, 2.13]]},
+    ],
+}
 
 
 def _v15_charts() -> list[dict]:
@@ -711,7 +975,7 @@ class TestRestoredChart:
         assert sorted(rules) == ["chart-invalid-point-index", "chart-missing-x", "invalid-color"]
 
     def test_a_restored_chart_gets_no_model_rule(self):
-        elem = _chart_elem("bar", holeSize="big", valueAxis={"min": 0}, xAxis={"title": "T"}, gapWidth=900,
+        elem = _chart_elem("bar", holeSize="big", valueAxis={"min": 0}, xAxis={"label": "T"}, gapWidth=900,
                            _chartXml="<c:chartSpace/>")
         elem["_chartFingerprint"] = chart_fingerprint(elem)
         assert not {d["rule"] for d in _chart_diags(elem)} & _NEW_RULES

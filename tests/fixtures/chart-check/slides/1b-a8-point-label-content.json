@@ -1,0 +1,65 @@
+{
+  "layout": "Title Only",
+  "placeholders": {
+    "0": "1b A8: 点ごとのラベル 1,234.5 / c1 / 3.46k / 4,567.8（棒の中）/ 5,678.9"
+  },
+  "elements": [
+    {
+      "type": "chart",
+      "x": 192,
+      "y": 216,
+      "width": 1536,
+      "height": 700,
+      "chartType": "bar",
+      "categories": [
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "series": [
+        {
+          "name": "s",
+          "color": "#0073BB",
+          "values": [
+            1234.5,
+            2345.6,
+            3456.7,
+            4567.8,
+            5678.9
+          ],
+          "dataLabels": {
+            "content": [
+              "value"
+            ],
+            "numberFormat": "#,##0.0",
+            "position": "outsideEnd"
+          },
+          "pointOverrides": {
+            "1": {
+              "dataLabel": {
+                "content": [
+                  "category"
+                ]
+              }
+            },
+            "2": {
+              "dataLabel": {
+                "numberFormat": "0.00,\"k\""
+              }
+            },
+            "3": {
+              "dataLabel": {
+                "position": "insideEnd",
+                "font": {
+                  "color": "#FFFFFF"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

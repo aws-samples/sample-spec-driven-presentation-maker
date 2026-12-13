@@ -21,7 +21,7 @@ from pathlib import Path
 
 from pptx import Presentation
 
-from .color import extract_theme_colors_and_mapping
+from .color import builder_background, extract_theme_colors_and_mapping
 from .constants import conversion_scale
 from .slide import extract_slide
 from sdpm.utils.io import write_json
@@ -68,10 +68,12 @@ def pptx_to_json(pptx_path: Path, output_dir: Path = None, use_layout_names: boo
 
     # Compute builder's default text color (from slide_masters[0])
     builder_text_color = None
+    builder_bg = None
     try:
         tc0, cm0, _ = extract_theme_colors_and_mapping(actual_path, 0)
         tx1_ref = cm0.get('tx1', 'dk1')
         builder_text_color = tc0.get(tx1_ref)
+        builder_bg = builder_background(tc0, cm0)
     except Exception:
         pass
 
@@ -91,6 +93,7 @@ def pptx_to_json(pptx_path: Path, output_dir: Path = None, use_layout_names: boo
             slide_dict = extract_slide(
                 slide, theme_colors, color_mapping, theme_styles, master_idx, output_dir, slide_idx,
                 pptx_path=actual_path, use_layout_names=use_layout_names, builder_text_color=builder_text_color,
+                builder_background=builder_bg,
             )
             slide_dict["elements"] = [sort_element_keys(e) for e in slide_dict.get("elements", [])]
             if minimal:
