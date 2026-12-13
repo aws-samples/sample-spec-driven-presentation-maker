@@ -46,6 +46,10 @@ class BundleManifest:
     deck_json: str | None = None  # Relative path to deck.json within bundle
     template_path: str | None = None  # Relative path to template
     committed_at: str = ""
+    #: What the import left out, one line each. Kept in the manifest so that a
+    #: reused bundle says the same thing its first import did; a warning shown
+    #: once and then lost to the cache is a silent loss with a delay.
+    warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -63,6 +67,8 @@ class BundleManifest:
             d["deckJson"] = self.deck_json
         if self.template_path:
             d["templatePath"] = self.template_path
+        if self.warnings:
+            d["warnings"] = list(self.warnings)
         return d
 
     @classmethod
@@ -78,6 +84,7 @@ class BundleManifest:
             deck_json=data.get("deckJson"),
             template_path=data.get("templatePath"),
             committed_at=data.get("committedAt", ""),
+            warnings=list(data.get("warnings") or ()),
         )
 
 

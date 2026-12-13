@@ -41,7 +41,8 @@ bundle is never modified.
 | URL | downloaded, then handled as one of the above |
 
 The result lists `importKey`, `sourceHash`, `bundlePath` (deck-relative, the same on Local and
-Cloud) and, relative to it, `files` and `imageMapping`. Refer to imported material by
+Cloud) and, relative to it, `files` and `imageMapping`. A `warnings` list is there when the
+import left something out; pass each line on to the user. Refer to imported material by
 `bundlePath` plus the listed path — from a slide, from the brief's Sources and from the
 outline's `evidence`.
 

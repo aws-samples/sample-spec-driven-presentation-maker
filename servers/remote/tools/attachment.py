@@ -472,6 +472,9 @@ def _response_from_manifest(manifest: dict[str, Any], bundle_prefix: str, *, reu
         "deckJson": manifest.get("deckJson"),
         "templatePath": manifest.get("templatePath"),
         "bundlePath": f"attachments/imports/{manifest['importKey']}",
+        # What the import left out. Read from the manifest, so a reused bundle
+        # repeats it; absent when there is nothing to say.
+        **({"warnings": manifest["warnings"]} if manifest.get("warnings") else {}),
     }
 
 

@@ -5,7 +5,7 @@ description = "PowerPoint generation engine — JSON to PPTX with template analy
 requires-python = ">=3.11"
 dependencies = [
     "python-pptx",
-    "lxml",
+    "lxml>=5",  # <5 resolves external entities in the default parser
     "Pillow",
     "qrcode",
     "pygments>=2.19.2",
