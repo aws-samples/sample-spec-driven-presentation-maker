@@ -182,6 +182,29 @@ def test_prompt_prefetch_does_not_call_mcp_once_writes_are_closed(monkeypatch):
     assert calls == []
 
 
+def test_a_stop_during_the_retry_backoff_ends_the_call_without_a_retry(monkeypatch):
+    # compose's generate_pptx runs on a worker thread; a cancelled compose leaves the
+    # thread alone, which must not start the build again after the stop.
+    monkeypatch.syspath_prepend(str(AGENT_DIR))
+    import resilience
+
+    calls = []
+    stop = threading.Event()
+
+    class Client:
+        def call_tool_sync(self, tool_use_id, name, arguments):
+            calls.append(name)
+            stop.set()  # the stop arrives while the first attempt is in flight
+            raise ConnectionError("transport dropped")
+
+    started = time.monotonic()
+    with pytest.raises(RuntimeError, match="generate_pptx not called: the work was stopped"):
+        resilience.call_tool_with_retry(Client(), tool_use_id="build-1", name="generate_pptx",
+                                        arguments={}, base_delay=5.0, stop=stop)
+    assert calls == ["generate_pptx"]
+    assert time.monotonic() - started < 1.0
+
+
 def test_sigterm_closes_the_resident_mcp_clients_without_holding_the_handler(monkeypatch):
     # AWS Knowledge and AWS Pricing (a stdio subprocess) stay connected for the process;
     # SIGTERM closes them on a side thread, so a slow close never delays the exit path.
