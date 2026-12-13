@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""Interactive block — a part of the slide the presenter operates (``sdpm.engine.interactive``)."""
+"""HTML block — a block of HTML that runs on the slide (``sdpm.engine.interactive``)."""
 
 from pathlib import Path
 
@@ -33,7 +33,7 @@ def _shared(a, b) -> int:
 
 
 class InteractiveMixin:
-    """Mixin providing the ``interactive`` element."""
+    """Mixin providing the ``htmlBlock`` element."""
 
     def _style_root(self) -> str:
         """The deck style's own ``:root{…}`` block (``specs/art-direction.html``), read once."""
@@ -53,11 +53,11 @@ class InteractiveMixin:
         """How a warning names a block: the slide being built and the block's file."""
         slug = getattr(self, "_slide_slug", "")
         page = f"page{len(self.prs.slides._sldIdLst):02d}"
-        name = src if isinstance(src, str) and src else "interactive"
+        name = src if isinstance(src, str) and src else "htmlBlock"
         return f"{page}({slug}) {name}" if slug else f"{page} {name}"
 
     def _add_interactive(self, slide, elem):
-        """Add an interactive block; what goes wrong is said in ``self.build_warnings``."""
+        """Add an HTML block; what goes wrong is said in ``self.build_warnings``."""
         from sdpm.engine.interactive.document import BlockSourceError, build_document
         from sdpm.engine.interactive.package import add_block
         from sdpm.engine.interactive.poster import take_poster
@@ -66,16 +66,16 @@ class InteractiveMixin:
         where = self._block_where(src)
         missing = " — the block is MISSING from the slide"
         if not src:
-            self.build_warnings.append(f"{where}: interactive element has no `src`{missing}")
+            self.build_warnings.append(f"{where}: htmlBlock element has no `src`{missing}")
             return
         try:
-            path = resolve_deck_path(src, self._base_dir, kind="Interactive block")
+            path = resolve_deck_path(src, self._base_dir, kind="HTML block")
             # Always inside the deck, in a local build too, where other elements may name a
             # file anywhere: this one's file is HTML that runs when the deck is opened.
             # (resolve_deck_path followed links, so a link out of the deck is refused here.)
             deck_root = Path(self._base_dir).resolve()
             if not path.is_relative_to(deck_root):
-                raise ValueError(f"Interactive block must be a file inside the deck (includes/…): {src}")
+                raise ValueError(f"HTML block must be a file inside the deck (includes/…): {src}")
             text = path.read_text(encoding="utf-8")
         except (ValueError, OSError) as e:
             self.build_warnings.append(f"{where}: {e}{missing}")

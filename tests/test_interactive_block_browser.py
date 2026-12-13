@@ -403,11 +403,11 @@ class TestPicture:
 # ── the guide's own example ───────────────────────────────────────────────
 
 class TestTheGuidesExample:
-    """The example in ``slide-json-interactive`` is what a composer starts from: a canvas
+    """The example in ``slide-json-html-block`` is what a composer starts from: a canvas
     drawn every frame, a drag, an opening movement. It is run here as it stands in the
     guide, so that it cannot stop working while the guide still shows it."""
 
-    GUIDE = Path(__file__).resolve().parent.parent / "sdpm" / "references" / "guides" / "slide-json-interactive.md"
+    GUIDE = Path(__file__).resolve().parent.parent / "sdpm" / "references" / "guides" / "slide-json-html-block.md"
     SIZE = (1080, 670)  # the box of the guide's element
     # The colour of the canvas where the mark stands when it has arrived, as [r, g, b, a].
     ARRIVED = ("(function(){var c=w.document.querySelector('canvas'),r=w.block.ratio;"

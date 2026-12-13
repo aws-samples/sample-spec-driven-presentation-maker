@@ -51,7 +51,7 @@ def test_a_block_does_not_take_an_id_the_kept_group_brings(tmp_path):
                           default_text_color="#000000", base_dir=tmp_path)
     # 2 to 6 are what the block would be numbered on an empty slide.
     slide = builder.add_slide({"layout": "Blank", "elements": [
-        {"type": "interactive", "src": "includes/dial.html", "poster": "dial.png"},
+        {"type": "htmlBlock", "src": "includes/dial.html", "poster": "dial.png"},
         {"type": "group", "_groupXml": _kept_group(2, 3, 4, 5, 6)},
     ]})
     assert builder.build_warnings == []

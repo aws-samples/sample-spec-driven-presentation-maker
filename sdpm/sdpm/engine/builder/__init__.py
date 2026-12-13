@@ -385,7 +385,7 @@ class PPTXBuilder(
                 self._add_chart(slide, elem)
             elif elem_type == "video":
                 self._add_video(slide, elem)
-            elif elem_type == "interactive":
+            elif elem_type == "htmlBlock":
                 self._add_interactive(slide, elem)
             elif elem_type == "rawShape":
                 self._add_raw_shape(slide, elem)

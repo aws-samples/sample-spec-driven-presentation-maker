@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""The import's side: a block read off a slide comes back as an ``interactive`` element."""
+"""The import's side: a block read off a slide comes back as an ``htmlBlock`` element."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def extract_interactive_block(node, slide, output_dir, slide_idx: int, block_idx
         source_dir.mkdir(exist_ok=True)
         (source_dir / f"{name}.html").write_text(block.html, encoding="utf-8", newline="")
     except OSError as e:
-        print(f"Warning: Failed to save interactive block: {e}", file=sys.stderr)
+        print(f"Warning: Failed to save HTML block: {e}", file=sys.stderr)
         return None, None
     emu_per_px = get_emu_per_px()
     x, y, cx, cy = block.box
