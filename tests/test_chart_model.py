@@ -559,6 +559,7 @@ _BACKGROUND = "#000000"
 _MUTED = "#7F7F7F"
 _FONT = "Amazon Ember"
 _PLAIN = {"bold": False, "italic": False}
+_TITLE = {"bold": True, "italic": False}
 
 
 def _effective(place, elem):
@@ -575,7 +576,7 @@ class TestText:
     def test_defaults(self):
         elem = {"chartType": "bar"}
         assert cm.default_text("title", elem, _TEXT, _BACKGROUND, _FONT) == {
-            "size": 14, "color": _TEXT, "family": _FONT, **_PLAIN}
+            "size": 14, "color": _TEXT, "family": _FONT, **_TITLE}
         assert cm.default_text("tickLabels", elem, _TEXT, _BACKGROUND, _FONT) == {
             "size": 10, "color": _MUTED, "family": _FONT, **_PLAIN}
         assert cm.default_text("dataLabels", elem, _TEXT, _BACKGROUND, _FONT) == {
@@ -589,7 +590,7 @@ class TestText:
 
     def test_chart_font_size_drops_colour_and_font(self):
         elem = {"chartType": "bar", "_chartFontSize": 1200}
-        assert cm.default_text("title", elem, _TEXT, _BACKGROUND, _FONT) == {"size": 14, "family": _FONT, **_PLAIN}
+        assert cm.default_text("title", elem, _TEXT, _BACKGROUND, _FONT) == {"size": 14, "family": _FONT, **_TITLE}
         assert cm.default_text("tickLabels", elem, _TEXT, _BACKGROUND, _FONT) == {"size": 12, **_PLAIN}
         assert cm.default_text("dataLabels", elem, _TEXT, _BACKGROUND, _FONT) == {"size": 12, **_PLAIN}
         assert cm.default_text("legend", elem, _TEXT, _BACKGROUND, _FONT) == {
@@ -619,14 +620,14 @@ class TestText:
 
     def test_style_font_size_does_not_reach_the_title(self):
         elem = {"chartType": "bar", "style": {"font": {"size": 20, "color": "#FF0000"}}}
-        assert _effective("title", elem) == {"size": 14, "color": "#FF0000", "family": _FONT, **_PLAIN}
+        assert _effective("title", elem) == {"size": 14, "color": "#FF0000", "family": _FONT, **_TITLE}
         assert _effective("tickLabels", elem)["size"] == 20
         assert _effective("legend", elem)["size"] == 20
 
     def test_title_font_wins_over_style_font(self):
         elem = {"chartType": "bar", "style": {"font": {"color": "#FF0000"},
                                               "titleFont": {"size": 18, "color": "#00FF00"}}}
-        assert _effective("title", elem) == {"size": 18, "color": "#00FF00", "family": _FONT, **_PLAIN}
+        assert _effective("title", elem) == {"size": 18, "color": "#00FF00", "family": _FONT, **_TITLE}
         assert _effective("dataLabels", elem)["color"] == "#FF0000"
 
     def test_invalid_keys_are_left_to_the_default(self):

@@ -1,7 +1,7 @@
 {
   "layout": "Title Only",
   "placeholders": {
-    "0": "1b A9: 9 か所の文字がそれぞれの書体・大きさ・色・太字・斜体（表題・軸タイトルは太字でない）"
+    "0": "1b A9: 9 か所の文字がそれぞれの書体・大きさ・色・太字・斜体（表題は bold: false で、X 軸タイトルは指定なしで太字でない）"
   },
   "elements": [
     {
@@ -11,7 +11,7 @@
       "width": 1536,
       "height": 700,
       "chartType": "bar",
-      "title": "Title Georgia 20",
+      "title": "Title Georgia 20 regular",
       "categories": [
         "A",
         "B",
@@ -22,7 +22,8 @@
         "titleFont": {
           "family": "Georgia",
           "size": 20,
-          "color": "#0073BB"
+          "color": "#0073BB",
+          "bold": false
         },
         "legendFont": {
           "family": "Courier New",

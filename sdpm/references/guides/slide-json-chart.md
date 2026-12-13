@@ -183,7 +183,7 @@ falls back in the order given, then to the default:
 
 | Text | Field | Falls back to | Default |
 |---|---|---|---|
-| Chart title | `style.titleFont` | `style.font` without its `size` | 14 pt, text colour |
+| Chart title | `style.titleFont` | `style.font` without its `size` | 14 pt bold, text colour |
 | Axis title | `<axis>.titleFont` | `style.font` | 10 pt, text colour |
 | Tick labels | `<axis>.tickLabels.font` | `style.font` | 10 pt, muted |
 | Legend | `style.legendFont` | `style.font` | 10 pt, muted |
@@ -191,7 +191,8 @@ falls back in the order given, then to the default:
 | Donut centre | `centerLabel[i].font` | `style.font` | 10 pt, text colour |
 
 The text colour is the deck's; muted is halfway between it and the slide background; the
-typeface is the deck's half-width font; `bold` and `italic` default to `false`.
+typeface is the deck's half-width font; `bold` defaults to `true` on the chart title and
+`false` elsewhere, `italic` to `false`.
 
 ## The `style` object
 
@@ -213,7 +214,7 @@ read for every chart type; a key a type has nothing for (gridlines on a pie) doe
 
 ```json
 "style": {"gridlineColor": "#D9D9D9", "gridlineWidth": 0.75, "gridlineDash": "dash",
-          "axisColor": "#BFBFBF", "axisWidth": 0.75, "font": {"size": 12}, "titleFont": {"bold": true},
+          "axisColor": "#BFBFBF", "axisWidth": 0.75, "font": {"size": 12}, "titleFont": {"size": 16},
           "legendPosition": "bottom", "titlePosition": "topLeft", "plotArea": {"fill": "none"}}
 ```
 

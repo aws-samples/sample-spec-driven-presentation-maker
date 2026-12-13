@@ -617,15 +617,17 @@ def muted_text(text_hex: str, background_hex: str) -> str:
 TEXT_PLACES = ("title", "axisTitle", "tickLabels", "legend", "dataLabels", "centerLabel")
 
 _PLAIN = {"bold": False, "italic": False}
+_TITLE = {"bold": True, "italic": False}
 
 
 def default_text(place: str, elem: dict, text_hex: str, background_hex: str, halfwidth: str | None) -> dict:
     """The default text object at ``place``: the keys the builder writes unless the JSON sets them.
 
-    ``title`` is 14 pt in the text colour; ``axisTitle``, ``dataLabels`` and
-    ``centerLabel`` (text colour), ``tickLabels`` and ``legend`` (muted) are 10 pt;
-    every place uses the deck's half-width font (``family``) and is neither bold
-    nor italic. A chart rebuilt from JSON extracted before stage 1b carries
+    ``title`` is 14 pt bold in the text colour (bold as PowerPoint draws a chart
+    title that sets no ``b``, so charts built before stage 1b keep their look);
+    ``axisTitle``, ``dataLabels`` and ``centerLabel`` (text colour), ``tickLabels``
+    and ``legend`` (muted) are 10 pt and neither bold nor italic; every place uses
+    the deck's half-width font (``family``) and no place is italic. A chart rebuilt from JSON extracted before stage 1b carries
     ``_chartFontSize`` (hundredths of a point): then axis titles, tick and data
     labels default to that size only (no colour, no font), and the title to no
     colour; the legend and the centre label keep their defaults.
@@ -640,8 +642,8 @@ def default_text(place: str, elem: dict, text_hex: str, background_hex: str, hal
         return {"size": 10, "color": muted, **family, **_PLAIN}
     if place == "title":
         if chart_font_size is not None:
-            return {"size": 14, **family, **_PLAIN}
-        return {"size": 14, "color": text, **family, **_PLAIN}
+            return {"size": 14, **family, **_TITLE}
+        return {"size": 14, "color": text, **family, **_TITLE}
     if chart_font_size is not None and place != "centerLabel":
         size = {"size": chart_font_size / 100} if is_number(chart_font_size) and chart_font_size else {}
         return {**size, **_PLAIN}

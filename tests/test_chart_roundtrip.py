@@ -2122,13 +2122,14 @@ def _color(r_pr) -> str | None:
 class TestTextPlaces:
     """V28: the text object at its six places."""
 
-    def test_every_place_writes_its_resolved_text_with_bold_and_italic_off(self, tmp_path):
+    def test_every_place_writes_its_resolved_text_with_bold_and_italic_set(self, tmp_path):
+        """The title is bold by default (as PowerPoint draws a title without ``b``), every other place is not."""
         chart = _built_chart(tmp_path, **_TEXT_BAR, style={"font": {"size": 11, "family": "Georgia"}})
         places = _rprs(chart)
         assert set(places) == {"title", "axisTitle", "tickLabels", "legend", "dataLabels"}
         for place, rprs in places.items():
             for r_pr in rprs:
-                assert (r_pr.get("b"), r_pr.get("i")) == ("0", "0"), place
+                assert (r_pr.get("b"), r_pr.get("i")) == ("1" if place == "title" else "0", "0"), place
                 assert r_pr.get("sz") == ("1400" if place == "title" else "1100"), place
                 assert r_pr.find(f"{_A}latin").get("typeface") == "Georgia", place
                 assert _color(r_pr) is not None, place
@@ -2139,13 +2140,13 @@ class TestTextPlaces:
             ("4000", "1", "0", "232F3E"), ("1600", "0", "0", "6B7280")]
 
     def test_only_the_keys_that_differ_from_the_default_read_back(self, tmp_path):
-        props = {**_TEXT_BAR, "style": {"titleFont": {"bold": True}, "legendFont": {"color": "#FF0000"}},
+        props = {**_TEXT_BAR, "style": {"titleFont": {"bold": False}, "legendFont": {"color": "#FF0000"}},
                  "xAxis": {"title": "Region", "titleFont": {"italic": True}},
                  "yAxis": {"title": "Units", "tickLabels": {"font": {"size": 12}}},
                  "dataLabels": {"font": {"size": 9}}}
         ch = _one_chart(tmp_path, **props)
         assert _text_keys(ch) == {
-            "style.font": {"family": "Arial"}, "style.titleFont": {"bold": True},
+            "style.font": {"family": "Arial"}, "style.titleFont": {"bold": False},
             "style.legendFont": {"color": "#FF0000"}, "xAxis.titleFont": {"italic": True},
             "yAxis.tickLabels.font": {"size": 12}, "dataLabels.font": [{"size": 9}]}
         assert "_chartFontSize" not in ch
