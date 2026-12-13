@@ -209,7 +209,7 @@ Block sizes that fit those columns, and how full a slide should be, are preferen
 Each element type's fields are in a guide that `read_guides` returns:
 
 - `slide-json-elements` — `textbox`, `shape`, `line`, `image` (icons, pictures), `include`,
-  `group`, and `override` (a slide that inherits another slide's elements)
+  `group`
 - `slide-json-media` — image masks, crops and colour treatments, QR codes, code blocks
   (`code_to_slide`), `freeform`, `video`
 - `slide-json-chart` — `chart`: the fields every chart type shares
