@@ -45,13 +45,13 @@ def style(
 
 
 def translate(
-    deck_id: Annotated[str, Field(description="Path (or ID) of the deck to translate.")],
+    deck_id: Annotated[str, Field(description="Path (or ID) of the deck to translate, or the PPTX file.")],
     language: Annotated[str, Field(description="Target language, e.g. en, ja.")],
 ) -> str:
-    """Translate an existing deck into another language as a sibling deck."""
+    """Translate an existing deck into another language."""
     return (
-        f"Call `start_translation(deck_id={deck_id!r}, language={language!r})` on the sdpm MCP "
-        "server first and follow the role document it returns."
+        f"{_START}\n\nTranslate the deck {deck_id!r} into {language!r}: the `translate` guide "
+        "says how (`read_guides([\"translate\"])`)."
     )
 
 

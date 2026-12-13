@@ -23,6 +23,8 @@
 !sdpm/references
 !sdpm/templates
 !sdpm/vendor
+!sdpm/scripts/translate_extract.py
+!sdpm/scripts/translate_apply.py
 !shared
 !servers/remote/server.py
 !servers/remote/server_utils.py

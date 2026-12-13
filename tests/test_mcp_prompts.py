@@ -18,7 +18,7 @@ _WORKFLOW_PROSE = ("# Role", "Recurring elements pass.", "specs/brief.md", "## S
 def test_prompt_names_an_entry_tool_and_nothing_more(fn):
     kwargs = {"deck_id": "decks/example", "language": "ja"} if fn is prompts.translate else {}
     text = fn(**kwargs)
-    assert re.search(r"`start_(presentation|style|translation)\(", text)
+    assert re.search(r"`start_(presentation|style)\(", text)
     assert "follow the role document it returns" in text
     assert not any(p in text for p in _WORKFLOW_PROSE)
     assert len(text.splitlines()) <= 5
@@ -49,3 +49,11 @@ def test_prompts_are_registered_on_the_local_server():
         for p in (str(local), str(_ROOT / "sdpm")):
             sys.path.remove(p)
     assert names == {"sdpm-vibe", "sdpm-spec", "sdpm-style", "sdpm-translate"}
+
+
+def test_translate_starts_the_orchestrator_with_the_request():
+    # #829: no translate entry tool; the orchestrator reads the `translate` guide.
+    text = prompts.translate(deck_id="decks/example", language="ja")
+    assert "`start_presentation()`" in text and "start_translation" not in text
+    assert "'decks/example'" in text and "'ja'" in text
+    assert 'read_guides(["translate"])' in text

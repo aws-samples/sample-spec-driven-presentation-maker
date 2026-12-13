@@ -164,7 +164,7 @@ MCP サーバーなので、MCP に対応したエージェントならどれで
 | `sdpm-vibe` | **すばやく作成**: 質問せずに素材からデッキを作る |
 | `sdpm-spec` | **確認しながら作成**: 先に対話でデッキの構成を固める |
 | `sdpm-style` | 再利用できるスタイル（配色、フォント、スライドの見せ方）を作る |
-| `sdpm-translate` | PPTX デッキの別の言語のコピーを作る |
+| `sdpm-translate` | デッキを元のデッキを残して、または PPTX ファイルを、別の言語に翻訳する |
 
 クライアントごとの表示: Claude Desktop は「+」メニュー、Claude Code は `/mcp__sdpm__sdpm-vibe`、
 VS Code は `/mcp.sdpm.sdpm-vibe`、Kiro CLI は `/sdpm-vibe`。

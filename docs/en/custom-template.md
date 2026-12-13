@@ -380,9 +380,11 @@ ends, so a guide nobody can read in one call would be accepted and then lost.
 | no | Not listed for that role at all. `tags` is the only thing that decides this |
 
 The roles and the tags they carry: orchestrator → `orchestrator`; PPTX composer →
-`composer`, `composer-pptx`; HTML composer → `composer`, `composer-html`; style → `style`;
-translate → `translate`. `management` is for guides about sdpm itself, which no role's
-workflow document names.
+`composer`, `composer-pptx`; HTML composer → `composer`, `composer-html`; style → `style`.
+`translate` marks a guide for translating a deck: translating is an edit the orchestrator
+makes, and the bundled `translate` guide has it read `list_guides("translate")`, where yours
+is listed. `management` is for guides about sdpm itself, which no role's workflow document
+names.
 
 Where your guide disagrees with a bundled one about wording, structure or look, the role
 documents tell the role to follow yours — that is what your guides are for. They do not

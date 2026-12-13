@@ -3,6 +3,7 @@
 
 from sdpm.engine.schema.deck_spec import (
     DECK_JSON_SKELETON,
+    COPIED_DECK_PATHS,
     KEPT_DECK_PATHS,
     OUTPUT_FORMATS,
     READ_ONLY_DECK_PATH,
@@ -23,6 +24,7 @@ from sdpm.engine.schema.slugs import OUTLINE_SLUG_RE, SLUG_RE, parse_outline_ent
 
 __all__ = [
     "DECK_JSON_SKELETON",
+    "COPIED_DECK_PATHS",
     "KEPT_DECK_PATHS",
     "OUTLINE_SLUG_RE",
     "OUTPUT_FORMATS",

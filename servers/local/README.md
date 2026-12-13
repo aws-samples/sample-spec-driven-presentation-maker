@@ -34,7 +34,6 @@ uv run python server.py
 | `start_presentation` | Entry point — orchestrator role document + templates, output dir |
 | `start_composing` | Composer entry — role document, slide spec, and the deck's specs and assigned slides |
 | `start_style` | Style entry — role document, style catalogue, a base style's HTML |
-| `start_translation` | Translate entry — role document, slide spec, source deck shape |
 | `init_deck_workspace` | Create an empty deck workspace |
 | `analyze_template` | Analyze a PPTX template (layouts, colors, fonts) |
 | `generate_pptx` | Generate PPTX from JSON |

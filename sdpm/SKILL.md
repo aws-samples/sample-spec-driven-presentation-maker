@@ -31,8 +31,8 @@ CLI-only operations without a contract name:
 | Measure text bounding boxes | `scripts/pptx_builder.py measure` |
 | Build output.html for an HTML deck | `scripts/pptx_builder.py generate_html <deck>` |
 | Import an existing PPTX to JSON | `scripts/pptx_to_json.py` |
-| Translation dictionary (`run_python`'s `translate_extract()`) | `scripts/translate_extract.py <deck>-<lang> --dictionary-only` |
-| Apply filled translations (`run_python`'s `translate_apply()`) | `scripts/translate_apply.py <deck>-<lang>` (`--dry-run`) |
+| Translation dictionary (`run_python`'s `translate_extract()`) | `scripts/translate_extract.py <deck> --dictionary-only` (in place), or `--target-lang <lang>` for a copy `<deck>-<lang>` with its dictionary (`import_attachment` with the deck as its source, then `translate_extract()`) |
+| Apply filled translations (`run_python`'s `translate_apply()`) | `scripts/translate_apply.py <deck>` (`--dry-run`) |
 
 ## Files, not tool calls
 
@@ -48,7 +48,7 @@ also checks every slide in a local Chrome / Edge (layout, JS errors) when one is
 ## Start here
 
 To create slides, run `start presentation --workflow-only` and follow it (`start composing
---deck <dir> --slugs ...` prints the composer's document and inputs; `start style`, `start
-translation --deck <dir> --language <lang>` likewise).
+--deck <dir> --slugs ...` prints the composer's document and inputs; `start style`
+likewise). Translating a deck is an edit the orchestrator makes: `read_guides translate`.
 
 Without a sub-agent mechanism, one agent plays both roles, one slug group at a time.

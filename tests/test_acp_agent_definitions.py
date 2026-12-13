@@ -34,7 +34,6 @@ _FULL_ORCHESTRATOR = {
     "@sdpm/read_attachment",
     "@sdpm/read_guides",
     "@sdpm/start_presentation",
-    "@sdpm/start_translation",
     "@sdpm/run_python",
     "@sdpm/search_assets",
 }
@@ -44,12 +43,13 @@ _COMPOSER = (_FULL_ORCHESTRATOR - {
     "web_search",
     "@sdpm/hearing",
     "@sdpm/start_presentation",
-    "@sdpm/start_translation",
 }) | {"@sdpm/start_composing"}
 _EXPECTED_TOOLS = {
     "sdpm-orchestrator": _FULL_ORCHESTRATOR,
     "sdpm-composer": _COMPOSER,
-    "sdpm-translate": (_COMPOSER - {"@sdpm/check_specs", "@sdpm/start_composing"}) | {"@sdpm/start_translation"},
+    # #829: translating is an edit the orchestrator makes; this agent is the orchestrator,
+    # started with the translate request.
+    "sdpm-translate": _FULL_ORCHESTRATOR,
     "sdpm-style": {
         "read",
         "glob",
@@ -110,7 +110,7 @@ def test_name_and_workflow_match_file(path: Path):
     # Thin dispatch to the role's entry tool — no workflow prose here.
     text = target.read_text(encoding="utf-8")
     entry = {"orchestrator": "start_presentation", "composer": "start_composing",
-             "style": "start_style", "translate": "start_translation"}[role]
+             "style": "start_style", "translate": "start_presentation"}[role]
     assert f"`{entry}(" in text
     assert len(text.splitlines()) <= 4
     assert f"@sdpm/{entry}" in data["tools"]

@@ -73,11 +73,12 @@ docs/        Documentation
 are peers. `sdpm.tools` defines every MCP tool once — names, schemas,
 docstrings, logic — and both servers register those functions directly. Role and
 procedure text is content, not client config: `sdpm/references/workflows/<role>.md`
-(orchestrator, composer, style, translate) is the single definition for each role — one
+(orchestrator, composer, style) is the single definition for each role — one
 document per mode for the composer (`composer.md` for pptx, `composer-html.md` for html),
 the mode chosen by the spawner through `start_composing(..., mode=…)` — delivered to any MCP client by the `start_*` entry tools (`start_presentation`,
-`start_composing`, `start_style`, `start_translation`), each of which also returns what
-that role reads first. Nothing lives on the client side: `sdpm register`
+`start_composing`, `start_style`), each of which also returns what that role reads first.
+Edits of an existing deck (importing a PPTX, syncing hand edits, translating) are guides
+the orchestrator reads behind `start_presentation`. Nothing lives on the client side: `sdpm register`
 (`servers/local/client_config.py`) writes the one line that starts the server into each
 client, and the `sdpm-*` MCP prompts carry the mode choice.
 See [Architecture](docs/en/architecture.md).

@@ -27,23 +27,28 @@ knowledge. The core imports nothing from the servers or from `shared`.
 
 ```
 sdpm/        Engine (json <-> pptx) + Knowledge (references, assets, templates)
-             references/workflows/ — role documents (orchestrator, composer, style,
-             translate), delivered to any MCP client by the start_* entry tools
+             references/workflows/ — role documents (orchestrator, composer, style),
+             delivered to any MCP client by the start_* entry tools
 servers/     local (stdio, no AWS) / remote (HTTP, S3 + DynamoDB) — thin binds of one tool contract
              local/client_config.py wires the server into MCP clients (sdpm register)
 scripts/install/   installer + `sdpm` launcher for macOS / Linux / Windows; scripts/mcpb/ the Claude Desktop bundle
 agent/ api/ infra/ web-ui/   Optional AWS cloud stack (Strands Agent, REST API, CDK, React UI)
 ```
 
-Each role (orchestrator, composer, style, translate) has one document in
+Each role (orchestrator, composer, style) has one document in
 `sdpm/references/workflows/`. The composer has one per output format: `composer.md` (PPTX)
 and `composer-html.md` (HTML). A role's entry tool (`start_presentation`, `start_composing`,
-`start_style`, `start_translation`) returns that document plus what the role reads first,
-such as the style and template lists or the deck's specs.
+`start_style`) returns that document plus what the role reads first, such as the style and
+template lists or the deck's specs. Editing existing material is not a role of its own: the
+orchestrator reads a guide for it (`import-pptx`, `hand-edit-sync`, `translate`). A
+translation that keeps the original imports the source deck into a new deck
+(`import_attachment` takes an sdpm deck as its source: its directory locally, its deck id on
+the AWS stack) and translates the copy; a PPTX is imported and translated in place.
 
 An agent does not need to pick a mode: asking for slides makes it call `start_presentation`
 and follow the document. The `sdpm-*` prompts (`sdpm-vibe`, `sdpm-spec`, `sdpm-style`,
-`sdpm-translate`) let a user choose explicitly. Each prompt only names its role's entry tool;
+`sdpm-translate`) let a user choose explicitly. Each prompt only names its role's entry tool
+(`sdpm-translate` names `start_presentation`, with the deck and the language);
 the behaviour itself lives in `sdpm/references/workflows/`, in one place. The spawner
 chooses the composer's mode when it dispatches one: `start_composing(..., mode="pptx"|"html")`.
 
@@ -61,7 +66,7 @@ The core presentation engine. No network, no AWS, no MCP — just Python.
 - **sdpm/sdpm/engine/html/** — HTML output mode: converts a .pptx template to `theme.css` / `template.json` / decoration SVGs, assembles slide HTML files into a single offline `output.html` (vendored reveal.js under `sdpm/vendor/revealjs/`), and runs the static slide checks
 - **sdpm/sdpm/knowledge/** — knowledge retrieval: references (guides/workflows/examples) and asset search
 - **sdpm/sdpm/tools/** — the MCP tool contract: every tool's name, schema, docstring, and logic defined once; both servers register these functions directly
-- **sdpm/references/** — workflows (role documents: orchestrator/composer/style/translate),
+- **sdpm/references/** — workflows (role documents: orchestrator/composer/style),
   spec (slide JSON schema), guides (design rules), examples (bundled styles)
 - **sdpm/templates/** — Sample .pptx templates (dark/light)
 - **sdpm/scripts/** — CLI entry point (`pptx_builder.py`), asset download scripts
@@ -80,7 +85,7 @@ Key capabilities:
 A thin bind of the `sdpm.tools` contract. Runs as a stdio server (plus an ACP variant for the local Web UI).
 
 - Registers the contract tools on the MCP SDK's `MCPServer` — no tool logic of its own
-- **Role entry tools `start_presentation` / `start_composing` / `start_style` / `start_translation`** — any MCP client (including ones with no skill/sub-agent mechanism, e.g. Claude Desktop) gets the role document as a tool response, together with what that role reads first (style/template catalogues; the deck's specs and assigned slides; a base style). The entry is carried by the tool surface itself, so nothing depends on skills, agent definitions or MCP Server Instructions (`SDPM_DISABLE_INSTRUCTIONS=1` turns the latter off).
+- **Role entry tools `start_presentation` / `start_composing` / `start_style`** — any MCP client (including ones with no skill/sub-agent mechanism, e.g. Claude Desktop) gets the role document as a tool response, together with what that role reads first (style/template catalogues; the deck's specs and assigned slides; a base style). The entry is carried by the tool surface itself, so nothing depends on skills, agent definitions or MCP Server Instructions (`SDPM_DISABLE_INSTRUCTIONS=1` turns the latter off).
 - No AWS required — all files stored locally
 
 ---
@@ -102,7 +107,8 @@ Differences from Layer 2:
 - `get_preview` — returns the preview images of a deck's slides (remote only; the local server returns previews from `run_python` as `preview_files`)
 - `run_python` — runs in an Amazon Bedrock AgentCore Code Interpreter sandbox instead of a local process
 - `search_slides` — semantic slide search through an Amazon Bedrock Knowledge Base, registered only when one is configured
-- `start_translation` is not bound: it creates the translated deck beside the source, which the remote server has no counterpart for yet ([#821](https://github.com/aws-samples/sample-spec-driven-presentation-maker/issues/821))
+- `import_attachment` also takes a deck id as its source: it copies that deck's files between S3 prefixes into the new deck, after checking the caller's read access on the source (the new deck's record, owned by the caller, is the one `init_deck_workspace` created)
+- `run_python`'s `translate_extract()` / `translate_apply()` run the same two scripts in the Code Interpreter session; the `translate/` dictionary is kept with the deck between calls
 
 HTML decks (`deck.json` `outputFormat: "html"`) use the same tools with these differences:
 
@@ -383,11 +389,11 @@ To add custom roles (e.g., team-based access), modify the `resolve_role` functio
 | Category | Tool | Description |
 |----------|------|-------------|
 | Prompts | `sdpm-vibe`, `sdpm-spec`, `sdpm-style`, `sdpm-translate` | User-invoked (slash-command) entry points; `vibe` / `spec` set the interaction mode |
-| Entry | `start_presentation`, `start_composing`, `start_style`, `start_translation` | Role document + what the role reads first (orchestrator, composer, style, translate). `start_composing(mode="pptx"\|"html")` picks the composer document for the deck's output format |
+| Entry | `start_presentation`, `start_composing`, `start_style` | Role document + what the role reads first (orchestrator, composer, style). `start_composing(mode="pptx"\|"html")` picks the composer document for the deck's output format |
 | Workflow | `init_deck_workspace`, `check_specs`, `apply_style`, `analyze_template`, `show_deck` | Create deck workspace (`output_format="pptx"\|"html"`), validate specs, apply style, analyze template. In MCP Apps clients `check_specs` also shows the deck viewer on its Outline tab with the check results, and `show_deck` (listed to MCP Apps clients only) shows it on the Slides tab. The local stdio server adds `note_for_user`, a sentence for the user that names `sdpm open <deck>`, to the `init_deck_workspace` result when the Web UI is installed and the client did not declare MCP Apps |
 | Generation | `generate_pptx` | Generate PPTX (local `generate_pptx` refuses HTML decks; `run_python` builds them). Carries `note_for_user` under the same conditions |
-| Attachments | `read_attachment`, `import_attachment` | Read an attached file (PDF, DOCX, XLSX, PPTX, text, images) with byte-offset paging; import it into the deck workspace |
-| Sandbox | `run_python`, `run_style_python` | Run Python against the deck workspace in a local process (edits, measuring, previews returned as `preview_files`); the style variant for the style workflow. In the sibling `start_translation` created, `run_python`'s `translate_extract()` / `translate_apply()` run the translate scripts on that deck, so translating needs no shell |
+| Attachments | `read_attachment`, `import_attachment` | Read an attached file (PDF, DOCX, XLSX, PPTX, text, images) with byte-offset paging; import it into the deck workspace. An sdpm deck directory as the source is copied into the new, empty deck (`deck.json`, `slides/`, `specs/`, `includes/`, `attachments/`) |
+| Sandbox | `run_python`, `run_style_python` | Run Python against the deck workspace in a local process (edits, measuring, previews returned as `preview_files`); the style variant for the style workflow. `run_python`'s `translate_extract()` / `translate_apply()` run the translate scripts on the deck it runs in, so translating needs no shell |
 | Assets | `search_assets`, `list_templates` | Search icons (empty query = discovery), list templates |
 | References | `list_styles` | Bundled and user styles. For a client that declares MCP Apps, the result shows as a style gallery in the chat; the user's pick comes back as their message |
 | References | `list_guides` | Which guides exist for a role and what each one decides. Bundled and user guides in one list, with any invalid entry named and any shadowing loss warned. What a role *must* read is not here: each role document declares it on its own **Read first** line |
@@ -487,7 +493,7 @@ names and descriptions, a "Previews could not be loaded" line, and a working **U
 | `get_preview` | Preview images of a deck's slides (remote only) |
 | `run_python` | Runs in an Amazon Bedrock AgentCore Code Interpreter sandbox |
 | `search_slides` | Semantic slide search; registered only when an Amazon Bedrock Knowledge Base is configured |
-| `start_translation` | Not bound: no server-side copy of a deck yet ([#821](https://github.com/aws-samples/sample-spec-driven-presentation-maker/issues/821)) |
+| `import_attachment` | Also takes a deck id as its source: copies that deck (S3 to S3) after a read check on it |
 
 ### Agent-Level Tools (Layer 4)
 

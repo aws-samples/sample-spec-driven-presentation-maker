@@ -21,10 +21,11 @@ The SPEC agent handles user dialogue (Phase 1). Composer agents handle slide gen
 (Phase 2+3) via the `compose_slides` tool (Agents as Tools pattern).
 
 Role and procedure text lives in `sdpm/references/workflows/<role>.md` (orchestrator,
-composer, style, translate; the composer's html mode in `composer-html.md`) and reaches MCP
+composer, style; the composer's html mode in `composer-html.md`) and reaches MCP
 clients through the role's entry tool (`start_presentation` / `start_composing` /
-`start_style` / `start_translation`), which also returns what that role reads first
-(`sdpm.entry`).
+`start_style`), which also returns what that role reads first (`sdpm.entry`). Edits of an
+existing deck (importing a PPTX, syncing hand edits, translating) are guides the
+orchestrator reads, not roles.
 Client-side files are thin wiring (composer sub-agent registration) that name a role
 document without restating it. The L4 agent fetches role documents through the same
 port (`Source.mcp("start_*", pick="static.workflow")` in `agent/modes/`); only transport-specific
@@ -56,7 +57,7 @@ Rules that follow from this:
    hexagonal purity for one less abstraction — acceptable while there is a
    single cloud backend. Revisit only if a second backend appears.
 4. **Role documents are content, not client config** ("server-driven behavior").
-   Each role (orchestrator, composer, style, translate) has exactly one document per
+   Each role (orchestrator, composer, style) has exactly one document per
    mode, `sdpm/references/workflows/<role>.md`, served through the port via
    the role's `start_*` entry tool. The composer has two modes, pptx (`composer.md`) and
    html (`composer-html.md`); the spawner chooses the mode through the entry tool argument

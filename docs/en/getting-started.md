@@ -172,7 +172,7 @@ To choose how the agent works, use the server's prompts where your client shows 
 | `sdpm-vibe` | **Fast path**: builds the deck from your material without asking questions |
 | `sdpm-spec` | **Review path**: shapes the deck with you in conversation first |
 | `sdpm-style` | Creates a reusable style (colours, fonts, how slides look) |
-| `sdpm-translate` | Makes a copy of a PPTX deck in another language |
+| `sdpm-translate` | Translates a deck, keeping the original, or a PPTX file, into another language |
 
 How each client shows them: Claude Desktop in the "+" menu, Claude Code as
 `/mcp__sdpm__sdpm-vibe`, VS Code as `/mcp.sdpm.sdpm-vibe`, Kiro CLI as `/sdpm-vibe`.

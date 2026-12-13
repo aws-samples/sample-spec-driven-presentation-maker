@@ -203,8 +203,8 @@ def _copy_deck(src: Path, dst: Path) -> None:
 def create_sibling(src: Path, dst: Path, target_lang: str) -> None:
     """Copy the source deck to ``dst`` and set the copy's deck.json ``language``.
 
-    Called by this CLI and by ``start_translation`` (MCP), which creates the sibling so
-    that extraction and application then run inside it.
+    The CLI's copy. Over MCP the copy is ``import_attachment`` with the source deck, and
+    extraction runs in the deck ``run_python`` runs in.
     """
     _copy_deck(src, dst)
     deck_json_path = dst / "deck.json"

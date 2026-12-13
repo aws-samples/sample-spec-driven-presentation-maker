@@ -80,8 +80,8 @@ def _build_snapshot(deck_dir: Path) -> dict[str, tuple[int, int]]:
 
 
 # Deck files the local server and its tools write, not the code: build outputs (this
-# call's or a sibling composer's), the translate helpers' dictionary, build state.
-_SYSTEM_PATHS = ("output.pptx", "output.notes.md", "output.html", "preview/", "compose/", "_work/", "translate/")
+# call's or a sibling composer's), build state.
+_SYSTEM_PATHS = ("output.pptx", "output.notes.md", "output.html", "preview/", "compose/", "_work/")
 _NOT_SAVED_LISTED = 20
 
 

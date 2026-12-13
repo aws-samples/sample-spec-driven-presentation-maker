@@ -34,7 +34,6 @@ MANDATORY = {
     "composer-html": {"slide-html-spec", "verify"},
     "orchestrator": {"deck-json-spec", "storytelling-vocabulary"},
     "style": None,
-    "translate": {"slide-json-spec", "verify"},
 }
 
 
@@ -91,6 +90,7 @@ BUNDLED = {
     "storytelling-vocabulary": ["orchestrator"],
     "style-from-pptx": ["style", "orchestrator", "translate"],
     "table": ["composer-pptx", "translate"],
+    "translate": ["orchestrator", "translate"],
     "verify": ["composer", "translate"],
     "visual-forms": ["composer", "style"],
     "writing-a-guide": ["management", "orchestrator"],
@@ -368,7 +368,7 @@ class TestMandatoryDeclarations:
 
     def test_no_document_carries_two_declarations(self) -> None:
         assert {p.stem: len(_DECLARATION.findall(p.read_text(encoding="utf-8"))) for p in sorted(WORKFLOWS_DIR.glob("*.md"))} == {
-            "composer": 1, "composer-html": 1, "orchestrator": 1, "style": 0, "translate": 1,
+            "composer": 1, "composer-html": 1, "orchestrator": 1, "style": 0,
         }
 
     def test_an_unquoted_declaration_is_not_a_declaration(self, tmp_path: Path) -> None:
@@ -436,13 +436,19 @@ class TestWhatAGuideTellsItsReaderToCall:
 
     @staticmethod
     def _listings() -> dict[str, set[str]]:
+        """Each role's listing, and under ``translate`` what ``list_guides("translate")`` lists.
+
+        Since #829 no role is handed the ``translate`` tag: the orchestrator translates, and the
+        ``translate`` guide sends it to that listing, which it then reads from as a role's own.
+        """
         from sdpm.entry import _ROLE_TAGS, guide_collection, guide_payload
 
         collection = guide_collection()
+        roles = {**_ROLE_TAGS, "translate": {"translate"}}
         return {role: {e["name"]
                        for block in ("user_guides", "bundled_guides")
                        for e in guide_payload(collection, tags)["listing"][block]}
-                for role, tags in _ROLE_TAGS.items()}
+                for role, tags in roles.items()}
 
     def test_every_call_site_names_a_guide_its_readers_are_listed(self) -> None:
         listings = self._listings()
@@ -456,8 +462,15 @@ class TestWhatAGuideTellsItsReaderToCall:
                      for target in re.findall(r'"([^"]+)"', call.group(1))} & known
             for role, listed in listings.items():
                 if name in listed:
-                    gaps += [(name, target, role) for target in sorted(cited - listed)]
+                    # The `translate` guide's reader has the translate listing beside its own.
+                    reach = listed | listings["translate"] if name == "translate" else listed
+                    gaps += [(name, target, role) for target in sorted(cited - reach)]
         assert gaps == []
+
+    def test_the_translate_guide_sends_its_reader_to_the_translate_listing(self) -> None:
+        # What the exception above rests on.
+        assert 'list_guides("translate")' in body("translate")
+        assert "translate" in self._listings()["orchestrator"]
 
     def test_the_sweep_sees_the_call_sites(self) -> None:
         # Without this the test above passes on an empty sweep: a changed call spelling, or a
@@ -514,7 +527,7 @@ class TestThePrecedenceRule:
         assert {p.stem: self.RULE in p.read_text(encoding="utf-8")
                 for p in sorted(WORKFLOWS_DIR.glob("*.md"))} == {
             "composer": True, "composer-html": True, "orchestrator": True,
-            "style": True, "translate": True,
+            "style": True,
         }
 
     def test_it_exempts_the_format_and_the_checks(self) -> None:

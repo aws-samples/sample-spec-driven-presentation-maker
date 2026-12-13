@@ -41,8 +41,13 @@ TIMED_OUT = (
 _WORKSPACE_PREFIXES = KEPT_DECK_PATHS
 _IMMUTABLE_IMPORT_PREFIX = READ_ONLY_DECK_PATH
 
+# The modules this server writes into the sandbox's cwd: the helpers, and the two translate
+# scripts the helpers run (sdpm/scripts/, standard library only, so they run there as they are).
+_TRANSLATE_SCRIPTS = {"_sdpm_translate_extract.py": "translate_extract.py", "_sdpm_translate_apply.py": "translate_apply.py"}
+_SANDBOX_MODULES = ("_sdpm_helpers.py", *_TRANSLATE_SCRIPTS)
+
 # Sandbox-side listing of the files outside the kept places: relative path ->
-# [mtime_ns, size]. Hidden paths, __pycache__ and the helper module are the sandbox's own.
+# [mtime_ns, size]. Hidden paths, __pycache__ and the helper modules are the sandbox's own.
 _OTHER_FILES_PY = f"""\
 def _sdpm_other_files():
     import os
@@ -51,7 +56,7 @@ def _sdpm_other_files():
         dirs[:] = [d for d in dirs if not d.startswith('.') and d != '__pycache__']
         for f in files:
             rel = os.path.relpath(os.path.join(root, f), '.')
-            if f.startswith('.') or rel == '_sdpm_helpers.py' or rel.startswith({_WORKSPACE_PREFIXES!r}):
+            if f.startswith('.') or rel in {_SANDBOX_MODULES!r} or rel.startswith({_WORKSPACE_PREFIXES!r}):
                 continue
             try:
                 st = os.stat(rel)
@@ -114,6 +119,21 @@ def list_files(subdir="."):
         for f in d.iterdir()
         if (f.is_dir() and f.name != "__pycache__") or f.is_file()
     )
+
+def translate_extract():
+    # Writes translate/ in this deck and nothing else, as on Local.
+    if _Path("translate").exists():
+        raise FileExistsError("translate/ already exists in this deck: fill translate/translation_map.json")
+    import _sdpm_translate_extract
+    count = _sdpm_translate_extract.write_dictionary(_Path("."))
+    print(f"translate/translation_map.json: {count} entries")
+    return count
+
+def translate_apply(dry_run=False):
+    # Rewrites this deck's slides/*.json and deck.json title from its translate/ dictionary.
+    import _sdpm_translate_apply
+    if _sdpm_translate_apply.apply_deck(_Path("."), dry_run=bool(dry_run)):
+        raise RuntimeError("translate_apply failed: the message above says why")
 '''
 
 # Prepended to every user code invocation so read_json / write_json / ...
@@ -121,7 +141,8 @@ def list_files(subdir="."):
 # 'from _sdpm_helpers import ...' line — the injection handles it so Local
 # and Cloud guide code can stay identical (Local's AST forbids import).
 _HELPERS_IMPORT = (
-    "from _sdpm_helpers import read_json, write_json, read_text, write_text, list_files\n"
+    "from _sdpm_helpers import read_json, write_json, read_text, write_text, list_files, "
+    "translate_extract, translate_apply\n"
 )
 
 
@@ -427,13 +448,18 @@ def _save_deck_workspace(
 
 
 def _inject_helpers(client: Any, session_id: str) -> None:
-    """Write the shared helper module into the sandbox cwd.
+    """Write the shared helper module, and the translate scripts it runs, into the sandbox cwd.
 
     Runs after _upload_deck_workspace so `_sdpm_helpers.py` sits alongside
     the deck files. User code gets these helpers via the `_HELPERS_IMPORT`
     prefix prepended to every invocation in `execute_in_sandbox`.
     """
-    _write_files(client, session_id, [{"path": "_sdpm_helpers.py", "text": _HELPERS_PY}])
+    from sdpm.config import SCRIPTS_DIR
+
+    files = [{"path": "_sdpm_helpers.py", "text": _HELPERS_PY}]
+    for module, script in _TRANSLATE_SCRIPTS.items():
+        files.append({"path": module, "text": (SCRIPTS_DIR / script).read_text(encoding="utf-8")})
+    _write_files(client, session_id, files)
 
 
 def _write_files(client: Any, session_id: str, content: list[dict[str, str]]) -> None:

@@ -73,7 +73,7 @@ irm https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentatio
 | 「この PPTX を編集して」 | 既存の PPTX を編集できるデッキとして取り込み |
 | 「PowerPoint で手直ししたので続きを」 | PowerPoint での修正をデッキに反映（ローカルインストールのみ） |
 | 「〜みたいなスタイルを作って」 | 再利用できるスタイル: 配色、フォント、スライドの見せ方 |
-| 「このデッキを英語に翻訳して」 | 別の言語のコピーを作成。元のデッキはそのまま（PPTX デッキ、ローカルインストールのみ） |
+| 「このデッキを英語に翻訳して」 | 別の言語のコピーを作成。元のデッキはそのまま。PPTX は取り込んでから翻訳（PPTX デッキ） |
 
 素材には PDF、Word、Excel、PowerPoint、テキストファイル、画像、URL を使えます。
 

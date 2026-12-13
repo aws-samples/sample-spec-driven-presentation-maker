@@ -46,6 +46,9 @@ COPY sdpm/sdpm/ sdpm/sdpm/
 COPY sdpm/references/ sdpm/references/
 COPY sdpm/templates/ sdpm/templates/
 COPY sdpm/vendor/ sdpm/vendor/
+# The two translate scripts run_python's translate_extract() / translate_apply() put into
+# the Code Interpreter session (tools/sandbox.py).
+COPY sdpm/scripts/translate_extract.py sdpm/scripts/translate_apply.py sdpm/scripts/
 ENV SDPM_SKILL_ROOT=/app/sdpm
 
 # Remote server code. Not installed as a package: it runs from the file with

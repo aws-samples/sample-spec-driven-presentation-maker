@@ -15,7 +15,7 @@ ORCH = cs.payload_id("start_presentation", {}, "static.workflow")
 # ids stand in for any other measured payload: what matters here is that identical texts share
 # one id and that a role's bundle sums its own items.
 SPEC_PPTX = cs.payload_id("start_composing", {"mode": "pptx"}, "listing")
-SPEC_TRANSLATE = cs.payload_id("start_translation", {"language": "ja"}, "listing")
+SPEC_STYLE = cs.payload_id("start_style", {}, "listing")
 
 
 def _collected() -> dict:
@@ -26,7 +26,7 @@ def _collected() -> dict:
         "local": server,
         "acp": {"items": {"mcp/acp/tool/run_python": tool}},
         "remote": {"items": {"mcp/remote/tool/run_python": tool, "mcp/remote/tool/start_style": other}},
-        "payloads": {"items": {ORCH: "orchestrator doc", SPEC_PPTX: "spec", SPEC_TRANSLATE: "spec"}},
+        "payloads": {"items": {ORCH: "orchestrator doc", SPEC_PPTX: "spec", SPEC_STYLE: "spec"}},
         "agent": {
             "items": {"agent/prompts/common/now.md": "now", ORCH: "orchestrator doc", "agent/tool/hearing": "h"},
             "modes": {
@@ -43,12 +43,12 @@ def _collected() -> dict:
 def test_identical_texts_share_one_id_files_first():
     files = {"sdpm/references/workflows/orchestrator.md": "orchestrator doc"}
     items, bundles = cs.assemble(files, _collected())
-    assert ORCH not in items and SPEC_TRANSLATE not in items
+    assert ORCH not in items and SPEC_STYLE not in items
     assert "mcp/acp/tool/run_python" not in items  # same definition as the local server's
     assert bundles["Local MCP / orchestrator"] == [
         "mcp/x/instructions", "mcp/x/tool/run_python", "sdpm/references/workflows/orchestrator.md",
     ]
-    assert bundles["Local MCP / translate"] == ["mcp/x/instructions", "mcp/x/tool/run_python", SPEC_PPTX]
+    assert bundles["Local MCP / style"] == ["mcp/x/instructions", "mcp/x/tool/run_python", SPEC_PPTX]
 
 
 def test_agent_bundle_takes_only_allowed_remote_tools():
@@ -179,7 +179,7 @@ def test_the_real_checkout_puts_each_declaration_in_its_own_start_bundle():
     workflows = ROOT / "sdpm" / "references" / "workflows"
     guides = {p.stem for p in (ROOT / "sdpm" / "references" / "guides").glob("*.md")}
     for role, doc in (("orchestrator", "orchestrator"), ("composer-pptx", "composer"),
-                      ("composer-html", "composer-html"), ("translate", "translate")):
+                      ("composer-html", "composer-html")):
         declared = cs.read_first_guides([(workflows / f"{doc}.md").read_text(encoding="utf-8")], guides)
         assert declared, doc
         bundle = bundles[f"Local MCP / {role}"]
