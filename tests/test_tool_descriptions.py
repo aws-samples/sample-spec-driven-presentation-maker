@@ -152,7 +152,7 @@ def test_the_catalogue_is_list_guides_not_a_description(local_tools):
 
 def test_entry_tools_are_the_only_ones_that_start_a_request(any_server_tools):
     starters = {n for n, t in any_server_tools.items() if re.search(r"\b[Cc]all (it|this) (first|before)|[Cc]all first|Start here", t.description or "")}
-    entries = {"start_presentation", "start_composing", "start_style", "start_translation"}
+    entries = {"start_presentation", "start_composing", "start_style"}
     assert starters <= entries and "start_presentation" in starters, starters
 
 
@@ -186,11 +186,11 @@ def _public_functions(module) -> set[str]:
 
 # The tools each server implements for its own transport (a local process or the
 # AgentCore Code Interpreter), and the documented Layer 3 differences
-# (docs/en/architecture.md): the remote's preview and optional KB search, and the one
-# contract tool it does not bind.
+# (docs/en/architecture.md): the remote's preview and optional KB search. Since #829 the
+# remote binds every contract tool.
 _SANDBOX_TOOLS = {"run_python", "run_style_python"}
 _REMOTE_ONLY = {"get_preview", "search_slides"}
-_REMOTE_UNBOUND = {"start_translation"}
+_REMOTE_UNBOUND: set[str] = set()
 
 
 def test_both_servers_expose_the_tool_contract_and_nothing_else(local_tools, remote_tools):

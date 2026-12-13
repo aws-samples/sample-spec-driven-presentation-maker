@@ -64,18 +64,23 @@ def read_attachment(
 
 
 def import_attachment(
-    source: Annotated[str, Field(description="Absolute path under the attachment home, or https:// URL.")],
+    source: Annotated[str, Field(description="Absolute path under the attachment home, or https:// URL; a deck directory to copy that deck.")],
     deck_id: Annotated[str, Field(description="Deck directory path.")],
     filename: Annotated[str, Field(description="File name; the source's name when empty.")] = "",
 ) -> dict:
     """Copy a file or URL into the deck's attachments/ for slides to use: images become PNG,
     PDF/DOCX/XLSX give text and images, a PPTX gives its whole deck. Layout:
-    read_guides(["attachments"])."""
+    read_guides(["attachments"]). An sdpm deck as the source is copied whole into this new,
+    empty deck, to edit a copy and keep the original."""
     try:
         deck_path = Path(deck_id).resolve(strict=True)
         deck_path.relative_to(_DECK_ROOT)
         if classify_source(source) == "local_path":
-            validate_local_source(source, allow_any_path=False, root=_RAW_ATTACHMENT_ROOT)
+            if Path(source).is_absolute() and Path(source).is_dir():
+                # A deck source: one of the decks this server serves, like deck_id.
+                Path(source).resolve(strict=True).relative_to(_DECK_ROOT)
+            else:
+                validate_local_source(source, allow_any_path=False, root=_RAW_ATTACHMENT_ROOT)
     except Exception as error:
         return {"error": {"code": getattr(error, "code", "VALIDATION_ERROR"), "message": str(error)}}
     return _import_attachment(source=source, deck_id=str(deck_path), filename=filename)
@@ -95,7 +100,6 @@ tool_results.install(mcp)
 mcp.tool()(tools.start_presentation)
 mcp.tool()(tools.start_composing)
 mcp.tool()(tools.start_style)
-mcp.tool()(tools.start_translation)
 mcp.tool()(tools.init_deck_workspace)
 mcp.tool()(tools.check_specs)
 mcp.tool()(tools.analyze_template)

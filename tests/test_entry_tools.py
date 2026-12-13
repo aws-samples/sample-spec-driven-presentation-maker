@@ -331,24 +331,18 @@ class TestStartStyle:
             tools.start_style("no-such-style")
 
 
-class TestStartTranslation:
-    def test_payload(self, deck: Path):
-        r = tools.start_translation(str(deck), "en")
-        assert "# Translate" in r["static"]["workflow"]
-        assert 'read_guides(["slide-json-spec"])' in r["static"]["workflow"]
-        assert "must_read" not in r
-        d = r["deck"]
-        assert d["slides_present"] == ["demo-1", "demo-2", "intro"]
-        assert d["sibling"] == str(deck.with_name(deck.name + "-en"))
-        assert d["sibling_exists"] is False
+class TestTranslationIsAnEdit:
+    def test_there_is_no_translate_entry(self):
+        # #829: translating is an edit the orchestrator makes, through the `translate` guide.
+        assert not hasattr(tools, "start_translation")
+        from sdpm import entry
 
-    def test_not_a_deck(self, tmp_path: Path):
-        with pytest.raises(FileNotFoundError):
-            tools.start_translation(str(tmp_path), "en")
+        assert not hasattr(entry, "start_translation")
 
-    def test_html_deck_is_refused(self, html_deck: Path):
-        with pytest.raises(ValueError, match="PPTX decks only"):
-            tools.start_translation(str(html_deck), "en")
+    def test_the_orchestrator_is_sent_to_the_translate_guide(self):
+        workflow = tools.start_presentation()["static"]["workflow"]
+        assert 'read_guides(["translate"])' in workflow
+        assert "start_translation" not in workflow
 
 
 class TestHtmlDeckGuards:
@@ -384,8 +378,9 @@ class TestHtmlDeckGuards:
 
 def test_local_server_binds_entry_tools_and_not_workflow_readers():
     src = (Path(__file__).resolve().parents[1] / "servers" / "local" / "server.py").read_text(encoding="utf-8")
-    for name in ("start_presentation", "start_composing", "start_style", "start_translation"):
+    for name in ("start_presentation", "start_composing", "start_style"):
         assert f"mcp.tool()(tools.{name})" in src
+    assert "start_translation" not in src
     # The contract function, wrapped only to add the local `sdpm open` hint to its result.
     assert "mcp.tool()(_with_open_hint(tools.init_deck_workspace))" in src
     assert "read_workflows" not in src
@@ -835,7 +830,7 @@ class TestThePreloadReadsNoGuideBody:
         assert seen, "the preload reads at least the workflow documents"
         assert [name for directory, name in seen if directory == "guides"] == []
         assert {name for directory, name in seen if directory == "workflows"} == {
-            "orchestrator", "composer", "composer-html", "style", "translate"}
+            "orchestrator", "composer", "composer-html", "style"}
 
     def test_the_module_keeps_no_guides_directory(self) -> None:
         # A path here is what invites a second reader beside the collection.
@@ -848,10 +843,10 @@ class TestEachEntryPointAsksForItsOwnRole:
     """The role key at the call site, checked at the call site.
 
     `test_bundled_guides_contract.py` asserts that the tag map, the selector and the mandatory
-    declarations agree. None of it reaches the five `guide_payload(collection, _ROLE_TAGS[...])`
+    declarations agree. None of it reaches the four `guide_payload(collection, _ROLE_TAGS[...])`
     expressions in `sdpm/sdpm/entry.py`, so a stale or copied key there hands a role somebody
-    else's listing with every other test green. Demonstrated: making `start_translation` pass
-    `_ROLE_TAGS["style"]` left the whole Python suite passing.
+    else's listing with every other test green. Demonstrated: making the translate entry (since
+    removed) pass `_ROLE_TAGS["style"]` left the whole Python suite passing.
     """
 
     #: Each single-role entry function and the key it must use. Asserted against the source
@@ -859,7 +854,6 @@ class TestEachEntryPointAsksForItsOwnRole:
     EXPECTED = {
         "start_presentation": '_ROLE_TAGS["orchestrator"]',
         "start_style": '_ROLE_TAGS["style"]',
-        "start_translation": '_ROLE_TAGS["translate"]',
     }
 
     @staticmethod
@@ -921,6 +915,7 @@ class TestEveryEntryPointIsHandedItsOwnRolesGuides:
     real entry point returns, which is the only thing that distinguishes them.
 
     `management` is in no role's set, so `probe-management` must appear in no listing at all.
+    Nor is `translate` since #829: its guides are found through `list_guides("translate")`.
     """
 
     def test_the_orchestrator(self, probes) -> None:
@@ -942,21 +937,14 @@ class TestEveryEntryPointIsHandedItsOwnRolesGuides:
 
         assert _listed(start_style(collection=probes)) == {"probe-style"}
 
-    def test_the_translator(self, probes, deck: Path) -> None:
-        from sdpm.entry import start_translation
-
-        assert _listed(start_translation(deck, "ja", collection=probes)) == {"probe-translate"}
-
     def test_no_entry_point_hands_out_a_management_guide(self, probes, deck: Path) -> None:
-        from sdpm.entry import (
-            start_composing, start_presentation, start_style, start_translation,
-        )
+        from sdpm.entry import start_composing, start_presentation, start_style
 
         payloads = [
             start_presentation(collection=probes),
             start_composing(deck_dir=str(deck), assigned_slugs=["intro"], collection=probes),
             start_style(collection=probes),
-            start_translation(deck, "ja", collection=probes),
         ]
         for payload in payloads:
             assert "probe-management" not in _listed(payload)
+            assert "probe-translate" not in _listed(payload)

@@ -9,13 +9,16 @@ import hashlib
 import json
 import logging
 import mimetypes
+import re
 import tempfile
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlparse
+
+from sdpm.engine.schema import COPIED_DECK_PATHS, READ_ONLY_DECK_PATH
 
 from sdpm.tools.attachment.cache import (
     LocalStageCache,
@@ -366,14 +369,101 @@ def _remote_stage_cache(user_id: str, storage: Storage) -> LocalStageCache:
     return _RemoteStageCache(storage, user_id)
 
 
+# A deck id as a source: the deck is copied into deck_id (sdpm.tools.attachment.deck_source
+# is the local counterpart). Upload handles start with uploads/ and URLs with a scheme, so
+# neither matches.
+_DECK_SOURCE_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def import_deck(source_deck_id: str, deck_id: str, storage: Storage) -> dict[str, Any]:
+    """Copy the deck ``source_deck_id`` into the new, empty deck ``deck_id`` (S3 to S3).
+
+    The caller has checked read access on the source and edit access on the target; the
+    target's record (owner: the caller) is the one ``init_deck_workspace`` created. Copies
+    ``COPIED_DECK_PATHS``; committed import bundles are written create-only with their bundle
+    tag, each bundle's ``manifest.json`` after its files, as ``_commit_bundle`` writes them.
+    Same result and errors as the local ``import_deck``.
+    """
+    if source_deck_id == deck_id:
+        return {"error": {"code": "SAME_DECK", "message": "The source deck is the deck being imported into"}}
+    src_prefix = f"decks/{source_deck_id}/"
+    dst_prefix = f"decks/{deck_id}/"
+    rels = [
+        key.removeprefix(src_prefix)
+        for key in storage.list_files(prefix=src_prefix, bucket=storage.pptx_bucket)
+    ]
+    rels = [rel for rel in rels if rel.startswith(COPIED_DECK_PATHS)]
+    if "deck.json" not in rels:
+        return {"error": {"code": "NOT_A_DECK", "message": "The source deck has no deck.json"}}
+
+    in_the_way = []
+    for item in storage.list_object_metadata(dst_prefix, max_objects=1000):
+        rel = str(item.get("Key", "")).removeprefix(dst_prefix)
+        if rel == "deck.json" or not rel.startswith(COPIED_DECK_PATHS):
+            continue
+        if rel.startswith("specs/") and not item.get("Size"):
+            continue  # init_deck_workspace's empty spec files
+        in_the_way.append(rel)
+    if in_the_way:
+        listed = ", ".join(in_the_way[:10]) + (f" and {len(in_the_way) - 10} more" if len(in_the_way) > 10 else "")
+        return {"error": {
+            "code": "DECK_NOT_EMPTY",
+            "message": (
+                "A deck is imported into a new, empty deck (init_deck_workspace); this one already "
+                f"holds {listed}"
+            ),
+        }}
+
+    # Manifests last: a bundle is committed once its manifest exists.
+    rels.sort(key=lambda rel: (rel.startswith(READ_ONLY_DECK_PATH) and rel.endswith("/manifest.json"), rel))
+    deck_json: Any = None
+    for rel in rels:
+        data = storage.download_file_from_pptx_bucket(src_prefix + rel)
+        content_type = mimetypes.guess_type(rel)[0] or "application/octet-stream"
+        if rel.startswith(READ_ONLY_DECK_PATH):
+            checksum = base64.b64encode(hashlib.sha256(data).digest()).decode("ascii")
+            storage.upload_file_if_absent(
+                dst_prefix + rel, data, content_type, checksum, "sdpm-class=attachment-bundle",
+            )
+        else:
+            storage.upload_file(key=dst_prefix + rel, data=data, content_type=content_type)
+        if rel == "deck.json":
+            try:
+                deck_json = json.loads(data.decode("utf-8"))
+            except ValueError:
+                deck_json = None
+    slides = sorted(
+        rel.removeprefix("slides/").rsplit(".", 1)[0]
+        for rel in rels
+        if rel.startswith("slides/") and "/" not in rel.removeprefix("slides/") and rel.endswith((".json", ".html"))
+    )
+    return {"kind": "deck", "source": source_deck_id, "files": sorted(rels), "slides": slides, "deckJson": deck_json}
+
+
 def import_attachment(
     source: str,
     deck_id: str,
     user_id: str,
     storage: Storage,
     filename: str = "",
+    check_source_deck: Callable[[str], None] | None = None,
 ) -> str:
-    """Materialize an owned source and commit one immutable import bundle."""
+    """Materialize an owned source and commit one immutable import bundle.
+
+    A deck id as the source copies that deck into ``deck_id`` (``import_deck``) after
+    ``check_source_deck(source)`` — the caller's read access on it — has passed.
+    """
+    if check_source_deck is not None and classify_source(source) == "local_path" and _DECK_SOURCE_RE.fullmatch(source):
+        try:
+            check_source_deck(source)
+        except ValueError as error:
+            return json.dumps({"error": {"code": "SOURCE_ACCESS_DENIED", "message": str(error)}}, ensure_ascii=False)
+        try:
+            return json.dumps(import_deck(source, deck_id, storage), ensure_ascii=False)
+        except Exception as error:
+            logger.exception("Remote deck import failed")
+            message = _without_user_id(str(error), user_id)
+            return json.dumps({"error": {"code": "IMPORT_ERROR", "message": message}}, ensure_ascii=False)
     try:
         try:
             _gc_manifestless_bundles(storage, deck_id)

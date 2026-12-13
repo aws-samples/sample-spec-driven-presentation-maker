@@ -1,7 +1,8 @@
 # README key visual deck (Japanese)
 
-The Japanese variant of [`../deck-en`](../deck-en), made with the translate role:
-`start_translation(deck, "ja")`, `sdpm/scripts/translate_extract.py --target-lang ja`, the
+The Japanese variant of [`../deck-en`](../deck-en), made with what was then the translate
+role (now the `translate` guide): `start_translation(deck, "ja")`,
+`sdpm/scripts/translate_extract.py --target-lang ja`, the
 filled translation map, then `sdpm/scripts/translate_apply.py`. Each slide was then built and
 measured through the local MCP server (`run_python` with `measure_slides`), and the overflow
 fixes were made the same way.

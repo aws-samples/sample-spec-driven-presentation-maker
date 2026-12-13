@@ -125,7 +125,7 @@ def _check_helper_paths():
             _resolve(rel, for_write=True)
 
 def translate_extract():
-    # Writes translate/ in this deck (the sibling start_translation created) and nothing else.
+    # Writes translate/ in this deck (the one run_python runs in) and nothing else.
     _check_helper_paths()
     if (deck_dir / "translate").exists() or (deck_dir / "translate").is_symlink():
         raise FileExistsError("translate/ already exists in this deck: fill translate/translation_map.json")

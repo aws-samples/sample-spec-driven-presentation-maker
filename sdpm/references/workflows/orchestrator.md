@@ -27,8 +27,8 @@ When the client states `Current deck: <path>`, that deck is the work target: pas
 a new one.
 
 Related work: editing an existing PPTX → `read_guides(["import-pptx"])`; syncing the user's
-hand edits back → `read_guides(["hand-edit-sync"])`; translating a deck →
-`start_translation(deck_id, language)`.
+hand edits back → `read_guides(["hand-edit-sync"])`; translating a deck or a PPTX →
+`read_guides(["translate"])`.
 
 ## The deck
 

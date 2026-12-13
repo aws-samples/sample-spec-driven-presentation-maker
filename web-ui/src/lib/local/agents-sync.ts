@@ -220,8 +220,9 @@ export function withAsyncCompose(agent: Record<string, unknown>): Record<string,
  * files from removed catalog entries are swept away.
  *
  * The orchestrator gets `withAsyncCompose` (before the permission rules are
- * derived); the composer, style and translate definitions are converted as
- * they are.
+ * derived), and so does the translate definition, which is the orchestrator
+ * started on a translation request (#829); the composer and style definitions
+ * are converted as they are.
  *
  * The Settings model goes into every definition, the composer's included: each
  * composer runs on a kiro-cli of its own, and the compose run then sets the
@@ -263,7 +264,7 @@ export function syncToAgentsDir(
     } else {
       delete agent.model
     }
-    if (role === "orchestrator") agent = withAsyncCompose(agent)
+    if (role === "orchestrator" || role === "translate") agent = withAsyncCompose(agent)
     staged.push({ fileName: fixedName, content: JSON.stringify(withPermissions(agent, fileName as string), null, 2) + "\n" })
   }
   staged.push({ fileName: README_FILE, content: README_MARKER })

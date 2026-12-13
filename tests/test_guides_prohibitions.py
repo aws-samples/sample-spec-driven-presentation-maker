@@ -90,13 +90,14 @@ class TestNoPinsAndNoDefaults:
 
 
 class TestRoleDocumentsAreNotGuides:
-    FIVE = ("composer-html.md", "composer.md", "orchestrator.md", "style.md", "translate.md")
+    # Four since #829: translating is the `translate` guide, read by the orchestrator.
+    FOUR = ("composer-html.md", "composer.md", "orchestrator.md", "style.md")
 
-    def test_the_workflows_directory_holds_exactly_five_files(self) -> None:
-        assert sorted(p.name for p in (REFERENCES_DIR / "workflows").iterdir()) == list(self.FIVE)
+    def test_the_workflows_directory_holds_exactly_four_files(self) -> None:
+        assert sorted(p.name for p in (REFERENCES_DIR / "workflows").iterdir()) == list(self.FOUR)
 
     def test_a_role_document_is_read_by_name_from_that_directory(self) -> None:
-        for role in ("orchestrator", "composer", "composer-html", "style", "translate"):
+        for role in ("orchestrator", "composer", "composer-html", "style"):
             assert entry._workflow(role) == (REFERENCES_DIR / "workflows" / f"{role}.md").read_text(encoding="utf-8")
 
     def test_no_role_document_is_in_the_collection(self) -> None:

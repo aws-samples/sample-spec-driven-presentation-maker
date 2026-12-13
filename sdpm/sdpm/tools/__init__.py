@@ -22,10 +22,9 @@ from pydantic import Field
 
 
 def start_presentation() -> dict[str, Any]:
-    """Start here for any slide work: a new deck, editing or importing a PPTX, restyling.
-    Call it before any other sdpm tool; it returns the workflow to follow. To translate
-    a deck, call start_translation instead; to create or edit a reusable style, call
-    start_style."""
+    """Start here for any slide work: a new deck, editing or importing a PPTX, translating
+    or restyling a deck. Call it before any other sdpm tool; it returns the workflow to
+    follow. To create or edit a reusable style, call start_style instead."""
     from sdpm.entry import start_presentation as _start
 
     return _start()
@@ -52,16 +51,6 @@ def start_style(
     from sdpm.entry import start_style as _start
 
     return _start(base=base)
-
-
-def start_translation(
-    deck_id: Annotated[str, Field(description='Source deck directory path.')],
-    language: Annotated[str, Field(description='BCP 47 tag, e.g. ja; creates the new deck <deck>-<language>.')],
-) -> dict[str, Any]:
-    """Call first to translate an existing deck into another language."""
-    from sdpm.entry import start_translation as _start
-
-    return _start(deck_dir=deck_id, language=language)
 
 
 def init_deck_workspace(

@@ -67,12 +67,21 @@ def new_deck_json(output_format: str = "pptx") -> dict[str, Any]:
 
 # The places a deck keeps: deck-relative files and folders ("/") that belong to the deck
 # and are stored with it. The cloud server stores only these; anything else a run writes
-# in the deck workspace is a working file of that run.
+# in the deck workspace is a working file of that run. ``translate/`` holds the translation
+# dictionary, which is filled between two run_python calls (``translate_extract()`` and
+# ``translate_apply()``), so the cloud server has to keep it too.
 KEPT_DECK_PATHS: tuple[str, ...] = (
-    "deck.json", "deck.css", "slides/", "specs/", "includes/", "attachments/", "reviews/",
+    "deck.json", "deck.css", "slides/", "specs/", "includes/", "attachments/", "reviews/", "translate/",
 )
 # Committed import bundles (attachment import): inside a kept place, and read-only.
 READ_ONLY_DECK_PATH = "attachments/imports/"
+# What importing an sdpm deck into another deck copies (``import_attachment`` with a deck as
+# its source): the deck's content, as written. Left behind: ``reviews/`` (comments on the
+# source deck) and ``translate/`` (the source's own dictionary, which would stop
+# ``translate_extract()`` in the copy). Build outputs are never kept, so never copied.
+COPIED_DECK_PATHS: tuple[str, ...] = (
+    "deck.json", "deck.css", "slides/", "specs/", "includes/", "attachments/",
+)
 
 
 def is_kept_deck_path(rel: str) -> bool:

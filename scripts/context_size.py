@@ -72,7 +72,6 @@ ROLES: dict[str, tuple[str, dict, tuple[str, ...]]] = {
     "composer-pptx": ("start_composing", {"mode": "pptx"}, ("static.workflow", "listing")),
     "composer-html": ("start_composing", {"mode": "html"}, ("static.workflow", "listing")),
     "style": ("start_style", {}, ("static.workflow", "listing", "styles", "base.html")),
-    "translate": ("start_translation", {"language": "ja"}, ("static.workflow", "listing")),
 }
 
 
@@ -135,8 +134,7 @@ def _check_root(module: Any, root: Path) -> None:
 def _call_entry(tool: str, args: dict, deck_dir: str) -> dict:
     from sdpm import tools
 
-    if tool == "start_translation":
-        args = {**args, "deck_id": deck_dir}
+    del deck_dir  # no entry tool takes a deck here since start_translation went (#829)
     return getattr(tools, tool)(**args)
 
 
@@ -194,7 +192,6 @@ def collect_payloads(root: Path) -> dict[str, Any]:
     _check_root(sdpm, root)
     items: dict[str, str] = {}
     with tempfile.TemporaryDirectory() as tmp:
-        # A folder inside tmp: start_translation creates the sibling deck next to it.
         deck_dir = str(Path(tmp, "deck"))
         Path(deck_dir).mkdir()
         Path(deck_dir, "deck.json").write_text("{}", encoding="utf-8")

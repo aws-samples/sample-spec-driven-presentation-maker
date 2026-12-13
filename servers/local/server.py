@@ -107,7 +107,6 @@ def _with_open_hint(fn):
 mcp.tool()(tools.start_presentation)
 mcp.tool()(tools.start_composing)
 mcp.tool()(tools.start_style)
-mcp.tool()(tools.start_translation)
 mcp.tool()(_with_open_hint(tools.init_deck_workspace))
 mcp.tool()(tools.check_specs)
 mcp.tool()(tools.analyze_template)

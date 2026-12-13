@@ -81,10 +81,17 @@ describe("syncToAgentsDir", () => {
   it("re-derivation picks up catalog changes (the git-pull staleness fix)", () => {
     syncToAgentsDir(readSelection(dirs), dirs)
     // Simulate `git pull` updating the catalog
-    writeCatalogAgent("sdpm-translate", { tools: ["read", "glob"] })
+    writeCatalogAgent("sdpm-style", { tools: ["read", "glob"] })
+    syncToAgentsDir(readSelection(dirs), dirs)
+    const agent = JSON.parse(fs.readFileSync(path.join(dirs.agentsDir, "sdpm-style.json"), "utf-8"))
+    expect(agent.tools).toEqual(["read", "glob"])
+  })
+
+  it("converts the translate definition as the orchestrator, which it is (#829)", () => {
+    writeCatalogAgent("sdpm-translate", { ...ORCHESTRATOR_V2, name: "sdpm-translate" })
     syncToAgentsDir(readSelection(dirs), dirs)
     const agent = JSON.parse(fs.readFileSync(path.join(dirs.agentsDir, "sdpm-translate.json"), "utf-8"))
-    expect(agent.tools).toEqual(["read", "glob"])
+    expect(agent.allowedTools).toEqual(withAsyncCompose(ORCHESTRATOR_V2).allowedTools)
   })
 
   it("overwrites hand-edits in agents/ (generated dir semantics)", () => {

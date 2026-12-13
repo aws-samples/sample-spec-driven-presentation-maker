@@ -73,7 +73,7 @@ Describe what you want, and the agent picks the right workflow:
 | "Edit this PPTX" | Imports an existing PPTX into an editable deck |
 | "I hand-edited the PPTX, continue from it" | Brings your PowerPoint edits back into the deck (local install only) |
 | "Create a style like …" | A reusable style: colours, fonts, how slides look |
-| "Translate this deck to English" | A copy of the deck in another language; the original stays as it is (PPTX decks, local install only) |
+| "Translate this deck to English" | A copy of the deck in another language; the original stays as it is. A PPTX is imported and translated (PPTX decks) |
 
 You can give it PDF, Word, Excel and PowerPoint files, text files, images, and URLs.
 

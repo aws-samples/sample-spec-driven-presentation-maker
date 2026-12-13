@@ -370,7 +370,7 @@ def cmd_list_styles(args):
 
 
 def cmd_start(args):
-    """Print a role's entry payload (start_presentation / start_composing / start_style / start_translation)."""
+    """Print a role's entry payload (start_presentation / start_composing / start_style)."""
     import json
 
     from sdpm import tools
@@ -382,11 +382,6 @@ def cmd_start(args):
         payload = tools.start_composing(args.deck or "", args.slugs or None, mode=args.mode)
     elif role == "style":
         payload = tools.start_style(args.base or "")
-    elif role == "translation":
-        if not args.deck or not args.language:
-            print("# start translation needs --deck and --language", file=sys.stderr)
-            return
-        payload = tools.start_translation(args.deck, args.language)
     else:  # pragma: no cover - argparse restricts choices
         raise SystemExit(f"unknown role: {role}")
     if args.workflow_only:
@@ -716,11 +711,10 @@ def main():
     p_ls.add_argument("--all", action="store_true", help="Include styles hidden by pins")
 
     p_start = subparsers.add_parser("start", help="Role entry payload: role document + what the role reads first")
-    p_start.add_argument("role", choices=["presentation", "composing", "style", "translation"])
-    p_start.add_argument("--deck", help="Deck directory (composing / translation)")
+    p_start.add_argument("role", choices=["presentation", "composing", "style"])
+    p_start.add_argument("--deck", help="Deck directory (composing)")
     p_start.add_argument("--slugs", nargs="*", help="Assigned slugs (composing)")
     p_start.add_argument("--base", help="Base style name (style)")
-    p_start.add_argument("--language", help="Target language (translation)")
     p_start.add_argument("--mode", choices=["pptx", "html"], default="pptx",
                          help="Composer mode: pptx (slide JSON) or html (slide HTML) (composing)")
     p_start.add_argument("--workflow-only", action="store_true", help="Print only the role document")

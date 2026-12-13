@@ -158,7 +158,7 @@ def preload_references() -> None:
         _reference_cache = {}
     if _guide_cache is None:
         _guide_cache = {}
-    for role in ("orchestrator", "composer", "composer-html", "style", "translate"):
+    for role in ("orchestrator", "composer", "composer-html", "style"):
         _workflow(role)
     # Only the entries, never a guide body through ``_read_reference``. That generic reader
     # skips the frontmatter check, the size cap, the source label, the reservation and the
@@ -177,13 +177,14 @@ def _workflow(role: str) -> str:
 # The tag set each entry point calls with. A guide is listed for a role when its own tags
 # intersect this set, so a guide tagged `composer` reaches both composer modes and one
 # tagged `composer-pptx` reaches only the slide-JSON mode. No set contains `management`:
-# those guides are about sdpm itself and are found by listing, not by starting a role.
+# those guides are about sdpm itself and are found by listing, not by starting a role. Nor
+# does `translate`: translating is an edit the orchestrator makes, and the `translate` guide
+# sends it to `list_guides("translate")` for the guides that edit needs.
 _ROLE_TAGS = {
     "orchestrator": {"orchestrator"},
     "composer-pptx": {"composer", "composer-pptx"},
     "composer-html": {"composer", "composer-html"},
     "style": {"style"},
-    "translate": {"translate"},
 }
 
 
@@ -585,69 +586,3 @@ def start_style(
         "styles": styles,
         "base": {"name": name, "html": base_html},
     }
-
-
-# ---------------------------------------------------------------------------
-# Translate
-# ---------------------------------------------------------------------------
-
-
-def start_translation(
-    deck_dir: str | Path,
-    language: str,
-    *,
-    collection: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Translate entry: role document, the guides tagged ``translate``, and the source
-    deck's shape."""
-    deck_path = Path(deck_dir)
-    deck_json_path = deck_path / "deck.json"
-    if not deck_json_path.is_file():
-        raise FileNotFoundError(f"Not an sdpm deck (deck.json missing): {deck_path}")
-    from sdpm.engine.schema import deck_output_format
-
-    deck_json = json.loads(deck_json_path.read_text(encoding="utf-8"))
-    if deck_output_format(deck_json) == "html":
-        raise ValueError("start_translation supports PPTX decks only; this deck has outputFormat html")
-    if not _LANGUAGE_TAG.fullmatch(language):
-        # The tag becomes part of the sibling's folder name and its deck.json language.
-        raise ValueError(f"language must be a BCP 47 tag such as ja or pt-BR: {language!r}")
-    slides_dir = deck_path / "slides"
-    present = sorted(p.stem for p in slides_dir.glob("*.json")) if slides_dir.is_dir() else []
-    sibling = deck_path.with_name(f"{deck_path.name}-{language}")
-    # The sibling is created here, the one step outside a deck folder, so that extraction
-    # and application run inside it through run_python (translate_extract / translate_apply).
-    sibling_exists = sibling.exists()
-    if not sibling_exists:
-        _translate_script("translate_extract").create_sibling(deck_path, sibling, language)
-    if collection is None:
-        collection = guide_collection()
-    return {
-        "static": {"workflow": _workflow("translate")},
-        **guide_payload(collection, _ROLE_TAGS["translate"]),
-        "deck": {
-            "deck_id": str(deck_path),
-            "deck": deck_json,
-            "slides_present": present,
-            "language": language,
-            "sibling": str(sibling),
-            "sibling_exists": sibling_exists,
-        },
-    }
-
-
-# A BCP 47 tag (language, then subtags), e.g. ja, en-US, zh-Hant-TW.
-_LANGUAGE_TAG = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")
-
-
-def _translate_script(name: str):
-    """One of the translate scripts in the skill's scripts/: the CLI and the MCP path run
-    the same code."""
-    import importlib.util
-
-    from sdpm.config import SCRIPTS_DIR
-
-    spec = importlib.util.spec_from_file_location(f"sdpm_{name}", SCRIPTS_DIR / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module

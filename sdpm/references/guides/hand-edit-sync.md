@@ -22,7 +22,7 @@ Call `list_guides()` and use `read_guides([...])` for guides relevant to the upc
 ### 1. Run diff
 
 Run the diff from the sdpm checkout (it is a CLI operation, not an MCP tool — it
-needs an environment with shell access, like the translate workflow):
+needs an environment with shell access):
 
 ```
 uv run python3 scripts/pptx_builder.py diff_pptx {deck_dir} {edited_pptx}
