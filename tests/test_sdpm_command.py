@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import socket
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -258,15 +259,22 @@ def test_open_opens_the_deck_page_of_a_running_sdpm(ctx, decks, monkeypatch):
 
 
 def test_open_starts_the_web_ui_on_loopback_and_waits_for_the_deck_page(ctx, decks, monkeypatch):
-    waited = []
+    waited, called = [], threading.Event()
+
+    def wait_and_open(port, stop, path=""):
+        waited.append((port, path))
+        called.set()
+
     monkeypatch.setattr(sc, "port_is_open", lambda _p: False)
     monkeypatch.setattr(sc.shutil, "which", lambda _n: "/x/npm")
-    monkeypatch.setattr(sc, "_wait_and_open", lambda port, stop, path="": waited.append((port, path)))
+    monkeypatch.setattr(sc, "_wait_and_open", wait_and_open)
     monkeypatch.setenv("SDPM_WEBUI_PORT", "3310")
     assert sc.dispatch(ctx, ["open", str(decks / "my-deck")]) == 0
     argv, kwargs = ctx.calls[-1]
     assert argv == ["/x/npm", "run", "start", "--", "--hostname", "127.0.0.1", "--port", "3310"]
     assert kwargs["env"]["NEXT_PUBLIC_MODE"] == "local"
+    # The waiter runs on its own thread, which may not have started by the time the mocked server returns.
+    assert called.wait(5)
     assert waited == [(3310, "/decks/#my-deck")]
 
 
