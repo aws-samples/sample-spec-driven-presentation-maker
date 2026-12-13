@@ -229,7 +229,8 @@ def materialize_assets(refs: set[str], storage: Storage, dest_dir: Path) -> None
     """Download the asset manifests and the assets ``refs`` name into ``dest_dir/assets``.
 
     ``refs`` are asset references without the ``assets:`` / ``icons:`` prefix
-    (``source/name``). Points the engine's asset lookup at ``dest_dir/assets``.
+    (``source/name``). The build that uses them runs inside
+    ``assets_dir_scope(dest_dir / "assets")``.
     """
     tmpdir = dest_dir
     assets_dir = tmpdir / "assets"
@@ -255,13 +256,6 @@ def materialize_assets(refs: set[str], storage: Storage, dest_dir: Path) -> None
                         dest = tmpdir / s3_key
                         dest.parent.mkdir(parents=True, exist_ok=True)
                         dest.write_bytes(storage.download_file(key=s3_key))
-
-    # Point engine's ASSETS_DIR to tmpdir/assets
-    import sdpm.knowledge.assets as _assets_mod
-    _assets_mod.ASSETS_DIR = assets_dir
-    _assets_mod.ICON_DIR = assets_dir
-    _assets_mod.ICON_LOCAL_DIR = assets_dir
-    _assets_mod._manifest_cache = None
 
 
 def materialize_template(
@@ -363,6 +357,7 @@ def generate_pptx(
         ValueError: If deck not found or has no slides.
     """
     from sdpm.api import generate as api_generate
+    from sdpm.knowledge.assets import assets_dir_scope
 
     _t0 = time.monotonic()
     # Before the snapshot: a build with a higher rev saw everything committed before it.
@@ -373,7 +368,8 @@ def generate_pptx(
         pin_workspace_build_config(tmpdir, build_kwargs)
 
         out = tmpdir / "output.pptx"
-        gen_result = api_generate(json_path=tmpdir, output_path=out)
+        with assets_dir_scope(tmpdir / "assets"):
+            gen_result = api_generate(json_path=tmpdir, output_path=out)
 
         # Upload PPTX to S3
         build_id = uuid.uuid4()

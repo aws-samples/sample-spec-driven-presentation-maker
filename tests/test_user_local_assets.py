@@ -253,3 +253,45 @@ def test_list_sources_includes_extra_source(
     assert "my-extra" in names
     my_extra = next(s for s in sources if s["source"] == "my-extra")
     assert my_extra["description"] == "Extra source via config"
+
+
+# ---------------------------------------------------------------------------
+# assets_dir_scope (SDPM-050)
+# ---------------------------------------------------------------------------
+
+
+def test_overlapping_asset_scopes_each_resolve_their_own_directory(
+    isolated_user_config: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two builds in one process, each in its own scope, at the same time: each
+    resolves against its own directory, and the process default stays as it was."""
+    import threading
+
+    import sdpm.knowledge.assets as assets_mod
+    from sdpm.knowledge.assets import assets_dir_scope, resolve_asset_path
+
+    monkeypatch.setattr(assets_mod, "ASSETS_DIR", tmp_path / "builtin")  # no catalog
+    dirs = {}
+    for call in ("one", "two"):
+        root = tmp_path / call / "assets"
+        _write_manifest(root / "aws", "aws", [{"name": "Icon", "file": "Icon.svg", "type": "icon"}])
+        (root / "aws" / "Icon.svg").write_text("<svg/>")
+        dirs[call] = root
+
+    both_in = threading.Barrier(2, timeout=10)
+    resolved: dict[str, Path] = {}
+
+    def build(call: str) -> None:
+        with assets_dir_scope(dirs[call]):
+            both_in.wait()
+            resolved[call] = resolve_asset_path("assets:aws/Icon")
+
+    threads = [threading.Thread(target=build, args=(call,)) for call in dirs]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+
+    assert resolved == {call: dirs[call] / "aws" / "Icon.svg" for call in dirs}
+    with pytest.raises(FileNotFoundError):
+        resolve_asset_path("assets:aws/Icon")

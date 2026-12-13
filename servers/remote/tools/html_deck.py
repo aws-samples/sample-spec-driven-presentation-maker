@@ -310,6 +310,7 @@ def refresh_html_deck(
         without its timings, which are logged.
     """
     from sdpm.api import refresh_html
+    from sdpm.knowledge.assets import assets_dir_scope
 
     cache_root = template_html_cache.resolve_root(cache_root)
     try:
@@ -325,7 +326,8 @@ def refresh_html_deck(
         logger.warning("HTML workspace preparation failed for %s", deck_id, exc_info=True)
         return {"html_error": f"HTML build failed — the deck's HTML is stale: {e}"}
     try:
-        built = refresh_html(tmpdir, changed_paths, measure_slides, template_cache=cache_root)
+        with assets_dir_scope(tmpdir / "assets"):
+            built = refresh_html(tmpdir, changed_paths, measure_slides, template_cache=cache_root)
         if "html_error" in built:
             return {"html_error": built["html_error"]}
         previews: dict[str, str] = built.get("previews") or {}
@@ -425,13 +427,15 @@ def finalize_html_deck(
         ValueError: the deck does not exist; any build or upload failure propagates.
     """
     from sdpm.api import generate_html, html_slide_texts
+    from sdpm.knowledge.assets import assets_dir_scope
 
     cache_root = template_html_cache.resolve_root(cache_root)
     t0 = time.monotonic()
     epoch = storage.next_build_rev(deck_id, user_id)  # before the snapshot, as in refresh_html_deck
     tmpdir, _ = prepare_html_workspace(deck_id, user_id, storage, cache_root)
     try:
-        gen = generate_html(tmpdir, template_cache=cache_root)
+        with assets_dir_scope(tmpdir / "assets"):
+            gen = generate_html(tmpdir, template_cache=cache_root)
         previews: dict[str, str] = gen.get("previews") or {}
         order = _outline_order(tmpdir, previews)
         before = _listed_previews(storage, deck_id)
