@@ -19,8 +19,10 @@ estimate worked out together, a sizing, a what-if in a review. When the states t
 known and few, native slides show them, one slide or one `override` step each, and a PDF
 keeps every one of them. A PDF keeps one picture of a block.
 
-In the outline, `visual` names the one thing the figure answers and what can be changed;
-the composer chooses the controls. How to operate it goes in the speaker notes.
+In the outline, the slide's claim is what the figure shows in its first state, and `visual`
+names the one thing the figure answers and what can be changed; the composer chooses the
+controls. How to operate it goes in the speaker notes and nowhere on the slide: the title,
+the takeaway and the block state findings, as on any other slide.
 
 ## What goes in the block
 
