@@ -35,7 +35,14 @@ cards, panels or frames, and no ground of its own: it sits on the slide's backgr
   the names that point at places in the figure.
 - **The picture is a moment that shows the point.** `block.still` is the frame a PDF and
   the preview keep: draw the state in which the conclusion can be seen, not the empty start.
-- **It plays from `block.onShow`** and keeps going, so it is in motion whenever the slide is
-  on screen.
+  For motion that ends, that is its last state.
+- **What the motion shows decides how it plays.** It starts from `block.onShow` either way.
+  A mechanism that repeats (things flowing, circulating, going back and forth, crowding)
+  loops, in motion whenever the slide is on screen. A process that ends (assembling,
+  stacking up, filling, spreading to its limit) plays once and stays on its last state.
+- **Motion that ends gets a replay button**: the symbol ↻ alone, small, in a corner of the
+  block, shown once the motion stops and hidden while it plays. The speaker notes say it is
+  there. A press counts as operating the block, so from then on the button is what plays it
+  again.
 - **Quiet.** Few colours from the deck's style, and the accent on the thing the point is
   about.
