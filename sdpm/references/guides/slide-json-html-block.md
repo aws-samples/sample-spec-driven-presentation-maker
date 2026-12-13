@@ -18,18 +18,19 @@ over a deck that has one.
 
 ## On the slide
 
-A block is one part of a slide. It holds the figure, the controls that change it, the names
-that point at places in the figure, and the values that change. The title and the line under
-it, the takeaway, a sentence of explanation, an assumption and a source are slide text,
-written and placed as on the deck's other slides: PowerPoint edits and finds them, and sdpm
-measures, spell-checks and translates them. Translating a deck means translating each block's
-HTML file too.
+A block is one part of a slide, and only the part that has to be HTML: what changes when a
+control moves or as the motion runs, the controls themselves, and the names that point at
+places in it. Every part that reads the same in every state is a native slide part,
+written and placed as on the deck's other slides: the title and the line under it, the
+takeaway, a heading over a group of controls, a sentence of explanation, a fixed diagram or
+legend, an assumption and a source. PowerPoint edits and finds them, and sdpm measures,
+spell-checks and translates them. Translating a deck means translating each block's HTML
+file too.
 
-The block draws no frame and no panel of its own; its ground is the slide's background
-colour, so it reads as part of the slide. Put it on a slide with a plain background and give
-it a box of its own, clear of every other shape: PowerPoint draws the block above everything
-on the slide and paints it opaque. "The whole slide" in an outline means all of what is below
-the title and the line under it.
+The block's box is only as large as what has to be HTML. It draws no cards, panels or
+frames, and its ground is the slide's background colour, so it reads as part of the slide.
+Put it on a slide with a plain background, clear of every other shape: PowerPoint draws the
+block above everything on the slide and paints it opaque.
 
 ## The element
 

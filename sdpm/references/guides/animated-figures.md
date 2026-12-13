@@ -1,5 +1,5 @@
 ---
-description: "Read when a PPTX slide explains how something works and motion computed in code would show it — many things moving at once, chance, a process over time — whether an htmlBlock is the right part, and how to keep the figure quiet. Experimental"
+description: "Read when a PPTX slide explains how something works and motion computed in code would show it — many things moving at once, chance, a process over time — whether an htmlBlock is the right part, which parts of the slide go in it, and how to keep the figure quiet. Experimental"
 tags: [orchestrator, composer-pptx]
 ---
 
@@ -21,6 +21,13 @@ PDF keeps every step.
 
 In the outline, `visual` says what the motion shows. What the presenter says while it
 plays goes in the speaker notes.
+
+## What goes in the block
+
+Only what moves, and the names that point at places in it. Everything that stays still is
+a native slide part: the title, the takeaway, the explanation, a fixed diagram or label
+beside the motion, a note. The block's box is only as large as the motion; it draws no
+cards, panels or frames, and no ground of its own: it sits on the slide's background.
 
 ## Building it
 

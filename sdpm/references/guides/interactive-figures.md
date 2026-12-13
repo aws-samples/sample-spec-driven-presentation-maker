@@ -1,5 +1,5 @@
 ---
-description: "Read when a PPTX slide should show a result that follows values the audience names or wants to try — whether an htmlBlock is the right part, and how to build one whose answer reads from the figure. Experimental"
+description: "Read when a PPTX slide should show a result that follows values the audience names or wants to try — whether an htmlBlock is the right part, which parts of the slide go in it, and how to build one whose answer reads from the figure. Experimental"
 tags: [orchestrator, composer-pptx]
 ---
 
@@ -19,17 +19,38 @@ estimate worked out together, a sizing, a what-if in a review. When the states t
 known and few, native slides show them, one slide or one `override` step each, and a PDF
 keeps every one of them. A PDF keeps one picture of a block.
 
-In the outline, `visual` says what can be changed and what the figure then shows; the
-composer chooses the controls. How to operate it goes in the speaker notes.
+In the outline, `visual` names the one thing the figure answers, what is compared, and what
+can be changed; the composer chooses the controls. How to operate it goes in the speaker
+notes.
+
+## What goes in the block
+
+Go through the slide part by part and ask whether it changes when a control moves.
+
+- **It changes, or it is a control:** the block. The controls, the figure, the values and
+  labels that follow them, the working.
+- **It reads the same in every state:** native slide parts. The title, the takeaway, a
+  heading over a group of controls, a note, a legend whose meaning is fixed, a fixed diagram
+  beside the figure, the assumptions and the source.
+
+The block's box is only as large as what changes; the rest of the slide is built as on any
+other slide, around it. The block draws no cards, panels or frames, and no ground of its
+own: it sits on the slide's background.
 
 ## Building it
 
-- **The figure is the answer.** It shows what the result is made of and what it is compared
-  with: bars of its parts, two lines, a point where they cross. Numbers label the figure,
-  and a difference is a length or an area between the two.
-- **Two states side by side.** The values both states share are set apart from the values
-  in which they differ, and the controls of the differing values carry the colour of the
-  state they change. A value moves by amount; a button is for a choice that has no amount.
+- **One question, one comparison.** The figure answers the one thing the slide asks, and
+  compares two states: what there is now and what one change does. When the request names
+  no comparison, choose the one change that moves the result most and set it against its
+  absence. Leave out controls that do not serve that question.
+- **The figure is the answer, not a number.** It shows what the result is made of and how
+  the two states differ: bars of the parts, two lines, a point where they cross. A
+  difference is a length or an area between the two. Numbers are labels on the figure and
+  are never set large on their own.
+- **Shared values apart from the differing ones.** The values both states share are set
+  apart from the values in which they differ, and the controls of the differing values carry
+  the colour of the state they change. A value moves by amount; a button is for a choice
+  that has no amount.
 - **The working is shown.** The formula with the current values in it, one line for each
   part, and a part that does not apply this time shown as not applying.
 - **Names say what a thing is.** A control, a heading and a column head name their content,
