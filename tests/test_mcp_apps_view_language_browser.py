@@ -28,8 +28,7 @@ real_browser = pytest.mark.skipif(
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 
-STYLES = {"styles": [{"name": "aws-sa-bloom", "slides": ["<html><body>one</body></html>"]}],
-          "other_styles": ["plain-dark"]}
+STYLES = {"styles": [{"name": "aws-sa-bloom", "slides": ["<html><body>one</body></html>"]}]}
 
 
 @pytest.fixture(autouse=True)
@@ -129,7 +128,6 @@ def test_the_style_gallery_takes_the_same_choice(tmp_path: Path) -> None:
         host.settle(0.3)
         assert host.attr("html", "lang") == "ja"
         assert host.text("#count") == "1 件"
-        assert "ほかのスタイル" in (host.text("#more summary") or "")
         # A style's own name is the user's word, in either language.
         assert "aws-sa-bloom" in (host.text("#grid") or "")
         # The header's controls say what they do in the language chosen, each of them:

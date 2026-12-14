@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
 # ruff: noqa: F811 — the imported fixtures are parameters of every test
-"""Overlapping writes to the user library (styles, pins, guides, templates).
+"""Overlapping writes to the user library (styles, hidden built-ins, guides, templates).
 
 Each test runs a second request inside a step of the first, at the point where the
 two used to overwrite each other, and checks that no acknowledged write is lost and
@@ -66,49 +66,42 @@ def test_two_renames_of_one_style_leave_one_copy(api):
     assert set(_styles(api)) == {"report.html", "second.html"}
 
 
-def _pins(api):
-    return api.ddb.items[("USER#u1", "STYLE_PINS")]["pinned_styles"]
+def _hidden(api):
+    return api.ddb.items[("USER#u1", "HIDDEN_BUILTINS")]["styles"]
 
 
-def _on_pin_write(api, then):
-    _once(api.ddb, "put_item", lambda **kw: kw["Item"]["SK"] == "STYLE_PINS", then)
+def _on_hidden_write(api, then):
+    _once(api.ddb, "put_item", lambda **kw: kw["Item"]["SK"] == "HIDDEN_BUILTINS", then)
 
 
-def test_overlapping_pins_both_persist(api):
-    _call(api, api.pin_style, body={"name": "report", "pinned": True})
-    _on_pin_write(api, lambda: _call(api, api.pin_style, body={"name": "hub", "pinned": True}))
-
-    assert _call(api, api.pin_style, body={"name": "minimal", "pinned": True})["pinned_styles"] == [
-        "report", "hub", "minimal",
-    ]
-    assert _pins(api) == ["report", "hub", "minimal"]
+def _hide(api, name):
+    return _call(api, api.hide_style, user="u1", body={"name": name, "hidden": True})
 
 
-def test_first_pins_of_a_user_both_persist(api):
-    _on_pin_write(api, lambda: _call(api, api.pin_style, body={"name": "hub", "pinned": True}))
-    _call(api, api.pin_style, body={"name": "minimal", "pinned": True})
-    assert _pins(api) == ["hub", "minimal"]
+def test_overlapping_hides_both_persist(api):
+    _on_hidden_write(api, lambda: _hide(api, "hub"))
+    assert _hide(api, "minimal")["hidden"] == ["hub", "minimal"]
+    assert _hidden(api) == ["hub", "minimal"]
 
 
-def test_a_style_delete_and_a_pin_both_land(api):
-    _call(api, api.pin_style, body={"name": "mine", "pinned": True})
-    _on_pin_write(api, lambda: _call(api, api.pin_style, body={"name": "hub", "pinned": True}))
+def test_a_hide_and_a_show_both_land(api):
+    _hide(api, "hub")
+    _on_hidden_write(api, lambda: _hide(api, "minimal"))
+    assert _call(api, api.hide_style, body={"name": "hub", "hidden": False})["hidden"] == ["minimal"]
+    assert _hidden(api) == ["minimal"]
 
-    assert _call(api, api.delete_user_style, "mine") == {"deleted": "mine"}
-    assert _pins(api) == ["hub"]
 
-
-def test_pins_give_up_with_409_when_they_keep_losing(api, monkeypatch):
-    _call(api, api.pin_style, body={"name": "report", "pinned": True})
+def test_hides_give_up_with_409_when_they_keep_losing(api, monkeypatch):
+    _hide(api, "hub")
     original = api.ddb.put_item
 
     def always_raced(**kw):
-        if kw["Item"]["SK"] == "STYLE_PINS":
-            api.ddb.items[("USER#u1", "STYLE_PINS")]["version"] += 1
+        if kw["Item"]["SK"] == "HIDDEN_BUILTINS":
+            api.ddb.items[("USER#u1", "HIDDEN_BUILTINS")]["version"] += 1
         return original(**kw)
 
     monkeypatch.setattr(api.ddb, "put_item", always_raced)
-    assert _call(api, api.pin_style, body={"name": "hub", "pinned": True})[1] == 409
+    assert _hide(api, "minimal")[1] == 409
 
 
 # --- guides ------------------------------------------------------------------

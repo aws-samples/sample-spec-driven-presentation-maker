@@ -13,7 +13,6 @@ const items: PickerItem[] = [
     name: "corporate",
     description: "A structured business template",
     source: "builtin",
-    pinned: false,
     themeColors: { background: "#ffffff", text: "#111111", accent1: "#ff9900" },
     fonts: { halfwidth: "Arial", fullwidth: "Noto Sans JP" },
   },
@@ -22,7 +21,6 @@ const items: PickerItem[] = [
     name: "my-style",
     description: "A custom editorial style",
     source: "user",
-    pinned: true,
   },
 ]
 

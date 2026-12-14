@@ -68,7 +68,9 @@ export function TemplatePickerSection({ idToken, currentTemplate, onTemplateSele
   // confirmation breaks spatial memory — the check icon, accent border,
   // and header label are the current-template indicators instead.
   const rank = (tpl: TemplateEntry) => (tpl.source === "user" ? 0 : 1)
-  const sorted = [...templates].sort((a, b) => rank(a) - rank(b))
+  // A hidden built-in is not offered, unless it is the deck's current template.
+  const offered = templates.filter((tpl) => !tpl.hidden || tpl.name === current)
+  const sorted = [...offered].sort((a, b) => rank(a) - rank(b))
 
   return (
     <section className="px-6 pt-4 pb-4 border-b border-border">

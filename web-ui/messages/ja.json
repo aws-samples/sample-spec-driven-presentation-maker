@@ -620,8 +620,6 @@
     "styleSaved": "スタイル「{title}」を保存しました",
     "renameCharsError": "英数字、ハイフン、アンダースコアのみ使用できます",
     "nameExists": "同じ名前が既に存在します",
-    "pinAria": "{name} をピン留め",
-    "unpinAria": "{name} のピン留めを解除",
     "exportAria": "{name} をエクスポート",
     "deleteAria": "{name} を削除",
     "moreActions": "その他の操作",
@@ -672,15 +670,11 @@
     "chooseStyle": "スタイルを選択",
     "clickToPreview": "クリックでプレビュー · ★ でお気に入りをピン留め",
     "backToArtDirection": "アートディレクションに戻る",
-    "pinned": "ピン留め済み",
-    "allStyles": "すべてのスタイル ({count})",
     "backToStylesAria": "スタイル一覧に戻る",
     "previewHint": "全スライドをプレビュー — 選択すると適用されます",
     "select": "選択",
     "changeStyle": "スタイルを変更",
     "previewStyleAria": "{name} スタイルをプレビュー",
-    "pinAria": "{name} をピン留め",
-    "unpinAria": "{name} のピン留めを解除",
     "custom": "カスタム"
   },
   "templatePicker": {
@@ -731,5 +725,15 @@
     "autoHint": "ブリーフに合わせてエージェントが選びます",
     "loading": "読み込み中…",
     "noMatch": "一致するものがありません"
+  },
+  "hiddenBuiltins": {
+    "hiddenToggle": "非表示 ({count})",
+    "hideAria": "{name} を非表示にする",
+    "showAria": "{name} を表示する",
+    "lastVisible": "最後の 1 つは非表示にできません",
+    "hiddenToast": "{name} を非表示にしました",
+    "undo": "元に戻す",
+    "hideFailed": "{name} を非表示にできませんでした",
+    "showFailed": "{name} を表示できませんでした"
   }
 }

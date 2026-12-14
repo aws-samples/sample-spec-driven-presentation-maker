@@ -195,16 +195,12 @@ def search_assets(
         }
 
 
-def list_styles(
-    include_all: Annotated[bool, Field(description='Describe every style; by default only the pinned and the user\'s own are described.')] = False,
-) -> dict[str, Any]:
+def list_styles() -> dict[str, Any]:
     """List design styles to choose one for apply_style."""
     from sdpm.api import get_styles_dirs, list_styles_listing
-    from sdpm.config import get_state
+    from sdpm.config import get_hidden_builtins
 
-    styles_dirs = get_styles_dirs()
-    pinned = get_state().get("pinned_styles", [])
-    return list_styles_listing(styles_dirs, pinned, include_all)
+    return list_styles_listing(get_styles_dirs(), get_hidden_builtins("styles"))
 
 
 def apply_style(
@@ -221,12 +217,9 @@ def apply_style(
 
 def list_templates() -> dict[str, Any]:
     """List PPTX templates. start_presentation already returns this list."""
-    from sdpm.api import get_templates_dirs, list_templates_with_metadata
-    from sdpm.config import get_builtin_template_notes, get_state
+    from sdpm.entry import visible_templates
 
-    templates_dirs = get_templates_dirs()
-    metadata = get_state().get("template_metadata", {})
-    return {"templates": list_templates_with_metadata(templates_dirs, metadata, get_builtin_template_notes())}
+    return {"templates": visible_templates()}
 
 
 def list_guides(

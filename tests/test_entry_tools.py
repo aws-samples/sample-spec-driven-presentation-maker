@@ -429,34 +429,49 @@ def test_grid_accepts_int_and_list_tracks():
     assert a["r0c1"]["x"] == 240 and a["r0c1"]["w"] == 1200 and a["r0c2"]["x"] == 1470
 
 
-def test_start_style_returns_every_style_with_pin_flag(monkeypatch):
+def _hiding(monkeypatch, styles=(), templates=()):
     from sdpm import config
 
-    monkeypatch.setattr(config, "get_state", lambda: {"pinned_styles": ["report"], "template_metadata": {}})
-    styles = tools.start_style()["styles"]
-    names = {s["name"] for s in styles}
-    assert {"report", "typographic", "briefing"} <= names  # unpinned ones are listed too
-    assert {s["name"] for s in styles if s.get("pinned")} == {"report"}
+    hidden = {"styles": list(styles), "templates": list(templates)}
+    monkeypatch.setattr(config, "get_state", lambda: {"hidden_builtins": hidden, "template_metadata": {}})
+
+
+def test_start_style_lists_every_style_but_the_hidden(monkeypatch):
+    _hiding(monkeypatch, styles=["report"])
+    names = {s["name"] for s in tools.start_style()["styles"]}
+    assert {"typographic", "briefing"} <= names
+    assert "report" not in names
 
 
 def test_orchestrator_picks_the_style_through_list_styles():
     wf = tools.start_presentation()["static"]["workflow"]
-    assert "`list_styles()`" in wf and "`list_styles(include_all=true)`" in wf
+    assert "`list_styles()`" in wf and "include_all" not in wf and "pinned" not in wf
 
 
-@pytest.mark.parametrize("pins", [[], ["no-such-style"]])
-def test_list_styles_without_pins_or_user_styles_describes_every_style(monkeypatch, pins):
-    """What the orchestrator chooses from when the user has pinned and made nothing."""
-    from sdpm import config
-
+def test_list_styles_with_nothing_hidden_describes_every_style(monkeypatch):
+    """What the orchestrator chooses from when the user has hidden and made nothing."""
     monkeypatch.delenv("SDPM_STYLES_DIR", raising=False)
-    monkeypatch.setattr(config, "get_state", lambda: {"pinned_styles": pins, "template_metadata": {}})
+    _hiding(monkeypatch)
     listing = tools.list_styles()
-    assert listing == tools.list_styles(include_all=True)
+    assert set(listing) == {"styles"}
     names = {s["name"] for s in listing["styles"]}
     assert names == {p.stem for p in _STYLES_DIR.glob("*.html")}
     assert all(s["description"] for s in listing["styles"])
-    assert "other_styles" not in listing
+
+
+def test_list_styles_leaves_out_hidden_builtins_entirely(monkeypatch):
+    monkeypatch.delenv("SDPM_STYLES_DIR", raising=False)
+    _hiding(monkeypatch, styles=["report"])
+    listing = tools.list_styles()
+    assert "report" not in {s["name"] for s in listing["styles"]}
+    assert "report" not in json.dumps(listing)
+
+
+def test_hidden_templates_are_left_out_of_list_templates_and_start_presentation(monkeypatch):
+    _hiding(monkeypatch, templates=["blank-dark"])
+    assert "blank-dark" not in {t["name"] for t in tools.list_templates()["templates"]}
+    assert "blank-dark" not in {t["name"] for t in tools.start_presentation()["templates"]}
+    assert "blank-light" in {t["name"] for t in tools.list_templates()["templates"]}
 
 
 def test_apply_style_returns_a_line_numbered_toc(tmp_path: Path):

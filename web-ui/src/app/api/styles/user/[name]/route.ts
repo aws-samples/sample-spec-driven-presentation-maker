@@ -3,7 +3,7 @@
 /** Local User Style API — delete or rename a user style HTML file. */
 import fs from "fs"
 import path from "path"
-import { getUserStylesDir, getState, updateState } from "@/lib/local/sdpmPaths"
+import { getUserStylesDir } from "@/lib/local/sdpmPaths"
 
 const NAME_RE = /^[a-zA-Z0-9_-]+$/
 
@@ -42,14 +42,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ name: 
   }
 
   fs.renameSync(oldPath, newPath)
-
-  // Update pin references in state.json
-  try {
-    const pinned = getState().pinned_styles
-    if (Array.isArray(pinned) && pinned.includes(name)) {
-      updateState("pinned_styles", pinned.map(s => (s === name ? newName : s)))
-    }
-  } catch { /* ignore corrupt state */ }
 
   return Response.json({ renamed: { from: name, to: newName } })
 }

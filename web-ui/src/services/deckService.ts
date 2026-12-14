@@ -506,7 +506,8 @@ export interface StyleEntry {
   name: string
   description: string
   html: string
-  pinned: boolean
+  /** A built-in the user hid: shown only on the Styles page, on request. */
+  hidden: boolean
   source: "builtin" | "user"
 }
 
@@ -523,10 +524,10 @@ export async function fetchStyles(idToken: string): Promise<StyleEntry[]> {
   })
   if (!res.ok) return []
   const data = await res.json()
-  // Backfill defaults for APIs that don't yet return pinned/source
+  // Backfill defaults for APIs that don't yet return hidden/source
   return (data.styles || []).map((s: Partial<StyleEntry>) => ({
     ...s,
-    pinned: s.pinned ?? false,
+    hidden: s.hidden ?? false,
     source: s.source ?? "builtin",
   })) as StyleEntry[]
 }
@@ -572,13 +573,23 @@ export async function fetchStylePreviewHtml(name: string, idToken: string): Prom
  * @param pinned - New pin state
  * @param idToken - Cognito ID token for API Gateway authorization
  */
-export async function pinStyle(name: string, pinned: boolean, idToken: string): Promise<void> {
+/**
+ * Hide or show a built-in style or template for the signed-in user.
+ *
+ * @returns The error the server gave (e.g. the last visible one), or null on success
+ */
+export async function setBuiltinHidden(
+  kind: "styles" | "templates", name: string, hidden: boolean, idToken: string,
+): Promise<string | null> {
   const base = await getApiBaseUrl()
-  await fetch(`${base}styles/pin`, {
+  const res = await fetch(`${base}${kind}/hide`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-    body: JSON.stringify({ name, pinned }),
+    body: JSON.stringify({ name, hidden }),
   })
+  if (res.ok) return null
+  const data = await res.json().catch(() => ({}))
+  return (data as { error?: string }).error || `HTTP ${res.status}`
 }
 
 
@@ -706,6 +717,8 @@ export interface TemplateEntry {
   theme_colors: Record<string, string>
   fonts: { fullwidth?: string | null; halfwidth?: string | null }
   layout_count: number
+  /** A built-in the user hid: shown only on the Templates page, on request. */
+  hidden?: boolean
 }
 
 /** Fetch all templates with metadata. */

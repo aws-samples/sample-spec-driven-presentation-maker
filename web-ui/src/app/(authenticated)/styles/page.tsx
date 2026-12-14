@@ -22,7 +22,7 @@ import { useAuth } from "@/hooks/useAuth"
 import { parseHash, useStyleWorkspace } from "@/hooks/useStyleWorkspace"
 import { AppShell } from "@/components/AppShell"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
-import { fetchStyles, fetchStyleHtml, pinStyle, saveUserStyle, deleteUserStyle, renameUserStyle, type StyleEntry } from "@/services/deckService"
+import { fetchStyles, fetchStyleHtml, saveUserStyle, deleteUserStyle, renameUserStyle, type StyleEntry } from "@/services/deckService"
 import { StyleSlidePreview } from "@/components/StyleSlidePreview"
 import { buildCoverDoc, splitStyleSlides } from "@/components/StyleSlidePreview"
 import { StyleChatShell } from "@/components/chat/StyleChatShell"
@@ -31,7 +31,10 @@ import { ReviewToolButton } from "@/components/review/ReviewToolButton"
 import { useIsMobile } from "@/hooks/UseMobile"
 import { createStyleReview, styleSlideKeys } from "@/lib/review/style"
 import type { ReviewSubmission } from "@/lib/review/schema"
-import { Star, Trash2, Palette, Download, Sparkles, Copy, MessageSquare, Pencil, MoreHorizontal } from "lucide-react"
+import { canHide } from "@/lib/hiddenBuiltins"
+import { useBuiltinHiding } from "@/hooks/useBuiltinHiding"
+import { HideButton, ShowHiddenToggle } from "@/components/HiddenControls"
+import { Trash2, Palette, Download, Sparkles, Copy, MessageSquare, Pencil, MoreHorizontal } from "lucide-react"
 
 export default function StylesPage() {
   const t = useTranslations("stylesPage")
@@ -54,6 +57,7 @@ export default function StylesPage() {
   const isMobile = useIsMobile()
   const [styleAgentBusy, setStyleAgentBusy] = useState(false)
   const openChat = useCallback(() => setChatOpen(true), [])
+  const hiding = useBuiltinHiding("styles", idToken, setStyles)
 
   // Comment tool: the preview's slides, keyed "1".."N"; a request reads the current HTML.
   const split = useMemo(
@@ -88,13 +92,6 @@ export default function StylesPage() {
     setChatOpen(ws.view.mode === "create")
     setSessionStyle(null)
   }, [ws.view.mode])
-
-  const handlePin = async (name: string) => {
-    const style = styles.find(s => s.name === name)
-    const newPinned = !style?.pinned
-    setStyles(prev => prev.map(s => s.name === name ? { ...s, pinned: newPinned } : s))
-    if (idToken) pinStyle(name, newPinned, idToken)
-  }
 
   const handleImport = async (file: File) => {
     if (!idToken) return
@@ -169,6 +166,8 @@ export default function StylesPage() {
 
   const userStyles = styles.filter(s => s.source === "user")
   const builtinStyles = styles.filter(s => s.source === "builtin")
+  const hiddenCount = builtinStyles.filter(s => s.hidden).length
+  const shownBuiltins = hiding.showHidden ? builtinStyles : builtinStyles.filter(s => !s.hidden)
   const reviewEnabled = ws.view.mode === "preview" && !!ws.styleName && isUserStyle && !!split && !ws.previewLoading && !isMobile
 
   return (
@@ -212,15 +211,14 @@ export default function StylesPage() {
                 ← {t("back")}
               </button>
               <h2 className="text-sm font-semibold">{ws.styleName}</h2>
-              <button
-                onClick={() => handlePin(ws.styleName!)}
-                className={`p-1 rounded transition-colors ${
-                  currentStyle?.pinned
-                    ? "text-brand-teal" : "text-foreground-muted hover:text-foreground"
-                }`}
-              >
-                <Star className="h-3.5 w-3.5" fill={currentStyle?.pinned ? "currentColor" : "none"} />
-              </button>
+              {currentStyle?.source === "builtin" && (
+                <HideButton
+                  name={currentStyle.name}
+                  hidden={currentStyle.hidden}
+                  disabled={!currentStyle.hidden && !canHide(styles, currentStyle)}
+                  onToggle={() => hiding.setHidden(currentStyle.name, !currentStyle.hidden)}
+                />
+              )}
               {isUserStyle && (
                 <>
                   <PreviewCommentButton />
@@ -294,7 +292,6 @@ export default function StylesPage() {
                       key={style.name}
                       style={style}
                       onPreview={ws.navigateToStyle}
-                      onPin={handlePin}
                       onDelete={name => setDeleteConfirm(name)}
                       onExport={handleExport}
                       onRename={name => { setInlineRename(name); setInlineRenameValue(name); setInlineRenameError("") }}
@@ -338,14 +335,18 @@ export default function StylesPage() {
 
               {/* Built-in styles */}
               <section>
-                <h2 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider mb-4">{t("builtinStyles")}</h2>
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider">{t("builtinStyles")}</h2>
+                  <ShowHiddenToggle count={hiddenCount} on={hiding.showHidden} onChange={hiding.setShowHidden} />
+                </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                  {builtinStyles.map(style => (
+                  {shownBuiltins.map(style => (
                     <StyleListCard
                       key={style.name}
                       style={style}
                       onPreview={ws.navigateToStyle}
-                      onPin={handlePin}
+                      onToggleHidden={() => hiding.setHidden(style.name, !style.hidden)}
+                      hideDisabled={!style.hidden && !canHide(styles, style)}
                     />
                   ))}
                 </div>
@@ -412,10 +413,12 @@ function PreviewCommentButton() {
 }
 
 /** Style card for the /styles list page. */
-function StyleListCard({ style, onPreview, onPin, onDelete, onExport, onRename, isRenaming, renameValue, renameError, onRenameChange, onRenameSubmit, onRenameCancel }: {
+function StyleListCard({ style, onPreview, onToggleHidden, hideDisabled, onDelete, onExport, onRename, isRenaming, renameValue, renameError, onRenameChange, onRenameSubmit, onRenameCancel }: {
   style: StyleEntry
   onPreview: (name: string) => void
-  onPin: (name: string) => void
+  /** Built-ins only: hide or show this style. */
+  onToggleHidden?: () => void
+  hideDisabled?: boolean
   onDelete?: (name: string) => void
   onExport?: (name: string) => void
   onRename?: (name: string) => void
@@ -443,7 +446,7 @@ function StyleListCard({ style, onPreview, onPin, onDelete, onExport, onRename, 
   return (
     <div
       ref={cardRef}
-      className="group relative rounded-xl overflow-hidden border border-border bg-foreground/[0.02] hover:border-border-hover transition-all duration-200 cursor-pointer"
+      className={`group relative rounded-xl overflow-hidden border border-border bg-foreground/[0.02] hover:border-border-hover transition-all duration-200 cursor-pointer ${style.hidden ? "opacity-50" : ""}`}
       onClick={() => onPreview(style.name)}
     >
       {/* Cover preview */}
@@ -491,15 +494,15 @@ function StyleListCard({ style, onPreview, onPin, onDelete, onExport, onRename, 
             )}
           </span>
           <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              onClick={e => { e.stopPropagation(); onPin(style.name) }}
-              className={`p-1 rounded transition-colors ${
-                style.pinned ? "text-brand-teal" : "text-foreground-muted hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity duration-150"
-              }`}
-              aria-label={style.pinned ? t("unpinAria", { name: style.name }) : t("pinAria", { name: style.name })}
-            >
-              <Star className="h-3.5 w-3.5" fill={style.pinned ? "currentColor" : "none"} />
-            </button>
+            {onToggleHidden && (
+              <HideButton
+                name={style.name}
+                hidden={style.hidden}
+                disabled={hideDisabled}
+                onToggle={onToggleHidden}
+                className={style.hidden ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}
+              />
+            )}
             {onExport && (
               <button
                 onClick={e => { e.stopPropagation(); onExport(style.name) }}

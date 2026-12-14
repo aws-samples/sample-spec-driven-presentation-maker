@@ -129,6 +129,24 @@ export function setBuiltinTemplateNote(name: string, description: string): void 
   updateState("builtin_template_notes", notes)
 }
 
+/**
+ * Names of the built-in `kind` the user has hidden: state.json `hidden_builtins`
+ * (`{"styles": [...], "templates": [...]}`), read by the local MCP server as well.
+ */
+export function getHiddenBuiltins(kind: "styles" | "templates"): string[] {
+  const record = getState().hidden_builtins
+  if (!record || typeof record !== "object" || Array.isArray(record)) return []
+  const names = (record as Record<string, unknown>)[kind]
+  return Array.isArray(names) ? names.filter((n): n is string => typeof n === "string") : []
+}
+
+/** Replace the hidden built-in names of `kind`, keeping the other kind. */
+export function setHiddenBuiltins(kind: "styles" | "templates", names: string[]): void {
+  const record = getState().hidden_builtins
+  const current = record && typeof record === "object" && !Array.isArray(record) ? record as Record<string, unknown> : {}
+  updateState("hidden_builtins", { ...current, [kind]: names })
+}
+
 /** List style HTML files from a directory. Returns [{name, description, html}]. */
 export function listStylesFromDir(dir: string): Array<{ name: string; description: string; html: string }> {
   if (!fs.existsSync(dir)) return []

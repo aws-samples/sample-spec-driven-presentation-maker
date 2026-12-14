@@ -43,7 +43,7 @@ def test_merge_style_lists_first_occurrence_wins():
 
 
 def test_ddb_keys_keep_their_stored_format():
-    assert schema.style_pins_key("u1") == {"PK": "USER#u1", "SK": "STYLE_PINS"}
+    assert schema.hidden_builtins_key("u1") == {"PK": "USER#u1", "SK": "HIDDEN_BUILTINS"}
     assert schema.user_template_key("u1", "My deck") == {"PK": "USER#u1", "SK": "TEMPLATE#My deck"}
     assert schema.user_template_sk("x") == "TEMPLATE#x"
     assert schema.builtin_note_key("u1", "blank-dark") == {"PK": "USER#u1", "SK": "BUILTIN_NOTE#blank-dark"}
@@ -174,18 +174,26 @@ def test_load_catalog_icons_never_queries_malformed_ids(icon_s3, bad):
     assert icon_s3.reads == []
 
 
-# --- pins --------------------------------------------------------------------
+# --- hidden built-ins ---------------------------------------------------------
 
 
-def test_style_pins_round_trip():
+def test_hidden_builtins_round_trip_per_kind():
     table = FakeTable()
-    assert user_library.get_style_pins(table, "u1") == []
-    user_library.put_style_pins(table, "u1", ["report", "mine"])
-    assert table.items[("USER#u1", "STYLE_PINS")] == {
-        "PK": "USER#u1", "SK": "STYLE_PINS", "pinned_styles": ["report", "mine"],
+    assert user_library.get_hidden_builtins(table, "u1", "styles") == []
+    assert user_library.update_hidden_builtins(table, "u1", "styles", lambda n: [*n, "report"]) == ["report"]
+    assert user_library.update_hidden_builtins(table, "u1", "templates", lambda n: [*n, "blank-dark"]) == ["blank-dark"]
+    assert table.items[("USER#u1", "HIDDEN_BUILTINS")] == {
+        "PK": "USER#u1", "SK": "HIDDEN_BUILTINS", "styles": ["report"], "templates": ["blank-dark"], "version": 2,
     }
-    assert user_library.get_style_pins(table, "u1") == ["report", "mine"]
-    assert user_library.get_style_pins(table, "u2") == []
+    assert user_library.get_hidden_builtins(table, "u1", "styles") == ["report"]
+    assert user_library.get_hidden_builtins(table, "u2", "styles") == []
+
+
+def test_old_style_pins_are_left_in_place_unread():
+    table = FakeTable()
+    table.put_item(Item={"PK": "USER#u1", "SK": "STYLE_PINS", "pinned_styles": ["report"]})
+    assert user_library.get_hidden_builtins(table, "u1", "styles") == []
+    assert ("USER#u1", "STYLE_PINS") in table.items
 
 
 # --- templates ---------------------------------------------------------------
@@ -274,12 +282,13 @@ def test_aws_storage_list_templates_keeps_its_shape():
     assert result["new"] == {"name": "new", "s3Key": "templates/new.pptx", "description": "", "fonts": {}, "analysisJson": "{}"}
 
 
-def test_aws_storage_pins_user_styles_and_templates():
+def test_aws_storage_hidden_user_styles_and_templates():
     s3, table = _template_fixture()
     s3.buckets.update(_style_s3().buckets)
     storage = _aws_storage(s3, table)
-    storage.put_style_pins("u1", ["report"])
-    assert storage.get_style_pins("u1") == ["report"]
+    user_library.update_hidden_builtins(table, "u1", "styles", lambda n: ["report"])
+    assert storage.get_hidden_builtins("u1", "styles") == ["report"]
+    assert storage.get_hidden_builtins("u1", "templates") == []
     assert [s["name"] for s in storage.list_user_styles("u1")] == ["mine", "report"]
     assert [t["name"] for t in storage.list_user_templates("u1")] == ["mine"]
     assert storage.get_builtin_template_notes("u1") == {"fresh": "my note"}
@@ -322,7 +331,7 @@ def remote(monkeypatch):
 
 
 def test_mcp_list_styles_lists_a_shadowed_name_once_as_the_user_style(remote):
-    styles = json.loads(remote_server.list_styles(include_all=True))["styles"]
+    styles = json.loads(remote_server.list_styles())["styles"]
     reports = [s for s in styles if s["name"] == "report"]
     assert len(reports) == 1
     assert reports[0]["source"] == "user"

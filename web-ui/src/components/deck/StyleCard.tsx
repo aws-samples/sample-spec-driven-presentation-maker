@@ -4,24 +4,22 @@
  * StyleCard — Individual style card with iframe cover preview.
  *
  * Used in the art-direction style gallery. Renders the style's cover HTML
- * in a scaled sandboxed iframe with an optional pin toggle.
+ * in a scaled sandboxed iframe.
  */
 
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Star } from "lucide-react"
 import type { StyleEntry } from "@/services/deckService"
 import { buildCoverDoc } from "@/components/StyleSlidePreview"
 import { useTranslations } from "next-intl"
 
-export function StyleCard({ style, index, onClick, onPin }: { style: StyleEntry; index: number; onClick: (name: string) => void; onPin?: (name: string) => void }) {
+export function StyleCard({ style, index, onClick }: { style: StyleEntry; index: number; onClick: (name: string) => void }) {
   const t = useTranslations("stylePicker")
   const iframeWidth = 1920
   const iframeHeight = 1080
   const cardRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0.2)
-  const [bouncing, setBouncing] = useState(false)
 
   useEffect(() => {
     const el = cardRef.current
@@ -32,13 +30,6 @@ export function StyleCard({ style, index, onClick, onPin }: { style: StyleEntry;
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-
-  const handlePin = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    setBouncing(true)
-    setTimeout(() => setBouncing(false), 300)
-    onPin?.(style.name)
-  }
 
   const coverDoc = useMemo(() => style.html ? buildCoverDoc(style.html) : "", [style.html])
 
@@ -75,21 +66,6 @@ export function StyleCard({ style, index, onClick, onPin }: { style: StyleEntry;
           </div>
         )}
         <div className="absolute inset-0 bg-brand-teal/0 group-hover:bg-brand-teal/5 transition-colors duration-300" />
-        {/* Pin button */}
-        {onPin && (
-          <button
-            onClick={handlePin}
-            className={`absolute top-2 right-2 w-7 h-7 rounded-lg flex items-center justify-center transition-all duration-150 ${
-              style.pinned
-                ? "opacity-100 bg-black/40 text-brand-teal"
-                : "opacity-0 group-hover:opacity-100 bg-black/40 text-white/30 hover:text-white/60"
-            }`}
-            style={{ transform: bouncing ? "scale(1.3)" : "scale(1)", transition: "transform 300ms ease-out" }}
-            aria-label={style.pinned ? t("unpinAria", { name: style.name }) : t("pinAria", { name: style.name })}
-          >
-            <Star className="h-3.5 w-3.5" fill={style.pinned ? "currentColor" : "none"} />
-          </button>
-        )}
       </div>
       <div className="px-3 py-2.5 border-t border-border">
         <div className="flex items-center gap-1.5">

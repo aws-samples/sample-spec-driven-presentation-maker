@@ -620,8 +620,6 @@
     "styleSaved": "Style saved: {title}",
     "renameCharsError": "Letters, numbers, hyphens, underscores only",
     "nameExists": "Name already exists",
-    "pinAria": "Pin {name}",
-    "unpinAria": "Unpin {name}",
     "exportAria": "Export {name}",
     "deleteAria": "Delete {name}",
     "moreActions": "More actions",
@@ -672,15 +670,11 @@
     "chooseStyle": "Choose a Style",
     "clickToPreview": "Click to preview · ★ to pin favorites",
     "backToArtDirection": "Back to Art Direction",
-    "pinned": "Pinned",
-    "allStyles": "All Styles ({count})",
     "backToStylesAria": "Back to styles",
     "previewHint": "Preview all slides — select to apply",
     "select": "Select",
     "changeStyle": "Change Style",
     "previewStyleAria": "Preview {name} style",
-    "pinAria": "Pin {name}",
-    "unpinAria": "Unpin {name}",
     "custom": "Custom"
   },
   "templatePicker": {
@@ -731,5 +725,15 @@
     "autoHint": "Chosen to fit the brief",
     "loading": "Loading…",
     "noMatch": "No matches"
+  },
+  "hiddenBuiltins": {
+    "hiddenToggle": "Hidden ({count})",
+    "hideAria": "Hide {name}",
+    "showAria": "Show {name}",
+    "lastVisible": "The last visible one can't be hidden",
+    "hiddenToast": "Hid {name}",
+    "undo": "Undo",
+    "hideFailed": "Couldn't hide {name}",
+    "showFailed": "Couldn't show {name}"
   }
 }

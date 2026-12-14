@@ -132,7 +132,7 @@ def get_extra_sources() -> list[dict]:
 def get_state() -> dict:
     """Load app state from state.json. Returns empty dict if missing.
 
-    state.json stores app-managed data (pinned styles, etc.) separately
+    state.json stores app-managed data (hidden built-ins, etc.) separately
     from config.json which is user-editable settings.
     """
     state_path = get_user_config_dir() / "state.json"
@@ -177,6 +177,17 @@ def _write_state(state_path: Path, state: dict) -> None:
 # Legacy (<= 0.17): builtin notes lived in the analysis cache entry
 # template_metadata["builtin:<name>"].description. The Web UI mirrors this
 # migration in web-ui/src/lib/local/sdpmPaths.ts (getBuiltinTemplateNotes).
+def get_hidden_builtins(kind: str) -> list[str]:
+    """Names of the built-in ``kind`` ("styles" | "templates") the user has hidden.
+
+    Stored in state.json under ``hidden_builtins`` (``{"styles": [...], "templates": [...]}``),
+    the local counterpart of the cloud's ``HIDDEN_BUILTINS`` item. The Web UI writes it.
+    """
+    record = get_state().get("hidden_builtins") or {}
+    names = record.get(kind) if isinstance(record, dict) else None
+    return [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
+
+
 _LEGACY_BUILTIN_PREFIX = "builtin:"
 
 

@@ -31,7 +31,7 @@ from shared.schema import (
     BUILTIN_NOTE_SK_PREFIX,
     USER_TEMPLATE_SK_PREFIX,
     builtin_template_key,
-    style_pins_key,
+    hidden_builtins_key,
     user_pk,
 )
 
@@ -234,69 +234,63 @@ def load_catalog_icons(s3: Any, resource_bucket: str, ids: Any) -> dict[str, byt
 
 
 # ---------------------------------------------------------------------------
-# Style pins
+# Hidden built-ins
 # ---------------------------------------------------------------------------
 
 
-def get_style_pins(table: Any, user_id: str) -> list[str]:
-    """Pinned style names of the user ([] when nothing was pinned yet)."""
-    item = table.get_item(Key=style_pins_key(user_id)).get("Item") or {}
-    return item.get("pinned_styles", [])
+def get_hidden_builtins(table: Any, user_id: str, kind: str) -> list[str]:
+    """Names of the built-in ``kind`` ("styles" | "templates") the user has hidden."""
+    item = table.get_item(Key=hidden_builtins_key(user_id)).get("Item") or {}
+    return list(item.get(kind, []))
 
 
-def put_style_pins(table: Any, user_id: str, pins: list[str]) -> None:
-    """Replace the user's pinned style names."""
-    table.put_item(Item={**style_pins_key(user_id), "pinned_styles": pins})
+class HiddenConflict(Exception):
+    """The hidden list kept changing under :func:`update_hidden_builtins`; nothing was written."""
 
 
-class PinsConflict(Exception):
-    """The pins kept changing under :func:`update_style_pins`; nothing was written."""
+_HIDDEN_ATTEMPTS = 5
 
 
-_PIN_ATTEMPTS = 5
-
-
-def update_style_pins(table: Any, user_id: str, change: Callable[[list[str]], list[str]]) -> list[str]:
-    """Apply ``change`` to the user's pins and write the result, unless another write came first.
+def update_hidden_builtins(
+    table: Any, user_id: str, kind: str, change: Callable[[list[str]], list[str]]
+) -> list[str]:
+    """Apply ``change`` to the user's hidden ``kind`` and write the result, unless another write came first.
 
     The item carries a ``version`` number; the write is conditioned on the one read, so two
-    overlapping requests cannot drop each other's pin. A lost race reads again and retries.
+    overlapping requests cannot drop each other's change. A lost race reads again and retries.
 
     Returns:
-        The pins as written.
+        The hidden names of ``kind`` as written.
 
     Raises:
-        PinsConflict: every attempt lost a race.
+        HiddenConflict: every attempt lost a race.
     """
     from botocore.exceptions import ClientError
 
-    key = style_pins_key(user_id)
-    for _ in range(_PIN_ATTEMPTS):
+    key = hidden_builtins_key(user_id)
+    for _ in range(_HIDDEN_ATTEMPTS):
         item = table.get_item(Key=key, ConsistentRead=True).get("Item")
-        pins = list((item or {}).get("pinned_styles", []))
-        new_pins = change(list(pins))
-        if new_pins == pins:
-            return pins
+        names = list((item or {}).get(kind, []))
+        new_names = change(list(names))
+        if new_names == names:
+            return names
         version = (item or {}).get("version")
         if item is None:
             condition, values = "attribute_not_exists(PK)", None
-        elif version is None:
-            condition, values = "attribute_not_exists(#v)", None
         else:
             condition, values = "#v = :v", {":v": version}
         kwargs: dict[str, Any] = {"ConditionExpression": condition}
         if item is not None:
             kwargs["ExpressionAttributeNames"] = {"#v": "version"}
-        if values:
             kwargs["ExpressionAttributeValues"] = values
         try:
-            table.put_item(Item={**key, "pinned_styles": new_pins, "version": (version or 0) + 1}, **kwargs)
+            table.put_item(Item={**(item or key), kind: new_names, "version": (version or 0) + 1}, **kwargs)
         except ClientError as error:
             if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
                 raise
             continue
-        return new_pins
-    raise PinsConflict(user_id)
+        return new_names
+    raise HiddenConflict(user_id)
 
 
 # ---------------------------------------------------------------------------

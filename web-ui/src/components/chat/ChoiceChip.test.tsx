@@ -8,9 +8,9 @@ import { ChoiceChip } from "./ChoiceChip"
 import { setKindToken, tokenName, type PickerItem } from "@/lib/slashToken"
 
 const items: PickerItem[] = [
-  { kind: "style", name: "aws-dark", description: "Dark console", source: "builtin", pinned: false },
-  { kind: "style", name: "bento", description: "Cards", source: "builtin", pinned: true },
-  { kind: "template", name: "sample", description: "Default", source: "builtin", pinned: false },
+  { kind: "style", name: "aws-dark", description: "Dark console", source: "builtin" },
+  { kind: "style", name: "bento", description: "Cards", source: "builtin" },
+  { kind: "template", name: "sample", description: "Default", source: "builtin" },
 ]
 
 function renderChip(text: string, onChange = vi.fn(), onOpen = vi.fn()) {
@@ -44,17 +44,17 @@ describe("ChoiceChip", () => {
     expect(onChange).toHaveBeenCalledWith("a deck")
   })
 
-  it("opens a gallery of this kind only, pinned first, and chooses from it", async () => {
+  it("opens a gallery of this kind only and chooses from it", async () => {
     const { onChange, onOpen } = renderChip("a deck")
     fireEvent.click(screen.getByRole("button", { name: "Choose a style" }))
     expect(onOpen).toHaveBeenCalled()
     const options = await screen.findAllByRole("option")
     expect(options.map((o) => o.textContent)).toEqual([
       expect.stringContaining("Agent picks"),
-      expect.stringContaining("bento"),
       expect.stringContaining("aws-dark"),
+      expect.stringContaining("bento"),
     ])
-    fireEvent.click(options[2])
+    fireEvent.click(options[1])
     expect(onChange).toHaveBeenCalledWith("@style:aws-dark a deck")
   })
 

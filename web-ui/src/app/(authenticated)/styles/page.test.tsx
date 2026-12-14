@@ -33,7 +33,7 @@ vi.mock("@/services/deckService", () => ({
   fetchStyles: vi.fn(async () => listed.styles),
   fetchStylePreviewHtml: vi.fn(async () => ""),
   fetchStyleHtml: vi.fn(async () => ""),
-  pinStyle: vi.fn(),
+  setBuiltinHidden: vi.fn(),
   saveUserStyle: vi.fn(async () => ({})),
   deleteUserStyle: vi.fn(async () => ({})),
   renameUserStyle: vi.fn(async () => ({})),
@@ -99,7 +99,7 @@ describe("Styles page chat", () => {
   })
 
   it("leaves a closed panel closed when the agent saves the style being edited", async () => {
-    listed.styles = [{ name: "brand-blue", source: "user", pinned: false } as StyleEntry]
+    listed.styles = [{ name: "brand-blue", source: "user", hidden: false } as StyleEntry]
     window.location.hash = "#brand-blue"
     renderWithIntl(<StylesPage />)
     fireEvent.click(await screen.findByRole("button", { name: "Edit with AI" }))

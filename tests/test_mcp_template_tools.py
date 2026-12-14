@@ -8,9 +8,14 @@ from tools.template import list_templates
 class TemplateStorage:
     """Minimal storage double for list_templates tests."""
 
-    def __init__(self, notes: dict[str, str] | None = None) -> None:
+    def __init__(self, notes: dict[str, str] | None = None, hidden: list[str] | None = None) -> None:
         self.notes = notes or {}
         self.notes_user_id = ""
+        self.hidden = hidden or []
+
+    def get_hidden_builtins(self, user_id: str, kind: str) -> list[str]:
+        assert kind == "templates"
+        return self.hidden
 
     def get_builtin_template_notes(self, user_id: str) -> dict[str, str]:
         self.notes_user_id = user_id
@@ -47,6 +52,13 @@ def test_list_templates_overlays_builtin_description_with_user_note() -> None:
         "blank-light": "Light shared description",
     }
     assert storage.notes_user_id == "user-123"
+
+
+def test_list_templates_leaves_out_the_users_hidden_builtins() -> None:
+    storage = TemplateStorage(hidden=["blank-dark"])
+    assert [t["name"] for t in list_templates(storage, user_id="user-123")["templates"]] == ["blank-light"]
+    # Without a user there is nothing hidden
+    assert len(list_templates(storage)["templates"]) == 2
 
 
 def test_list_templates_without_user_keeps_shared_descriptions() -> None:

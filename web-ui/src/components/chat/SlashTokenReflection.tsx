@@ -6,7 +6,7 @@
 
 "use client"
 
-import { CodeXml, Star, X } from "lucide-react"
+import { CodeXml, X } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { FORMAT_HTML_ITEM, parseTokens, sectionTitleKey, type PickerItem, type TokenMatch } from "@/lib/slashToken"
 
@@ -38,7 +38,7 @@ function TemplateTokenSwatch({ item }: { item: PickerItem }) {
 function StyleTokenMark({ item }: { item: PickerItem }) {
   return (
     <span className="grid h-3 w-5 shrink-0 place-items-center text-foreground-muted" aria-hidden="true">
-      {item.pinned ? <Star className="h-3 w-3 fill-current" /> : <span className="text-[11px] font-medium leading-none">Aa</span>}
+      <span className="text-[11px] font-medium leading-none">Aa</span>
     </span>
   )
 }

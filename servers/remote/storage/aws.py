@@ -388,15 +388,11 @@ class AwsStorage(Storage):
                 keys.append(obj["Key"])
         return sorted(keys)
 
-    # --- Style Pins ---
+    # --- Hidden built-ins ---
 
-    def get_style_pins(self, user_id: str) -> list[str]:
-        """Get pinned style names from DDB."""
-        return user_library.get_style_pins(self._table, user_id)
-
-    def put_style_pins(self, user_id: str, pins: list[str]) -> None:
-        """Save pinned style names to DDB."""
-        user_library.put_style_pins(self._table, user_id, pins)
+    def get_hidden_builtins(self, user_id: str, kind: str) -> list[str]:
+        """Get hidden built-in names of ``kind`` from DDB."""
+        return user_library.get_hidden_builtins(self._table, user_id, kind)
 
     # --- User Styles ---
 

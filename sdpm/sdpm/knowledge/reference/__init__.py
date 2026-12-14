@@ -697,71 +697,15 @@ def merge_style_lists(*groups: Iterable[dict]) -> list[dict]:
     return result
 
 
-def filter_styles(
-    styles: list[dict],
-    pinned_names: list[str],
-    include_all: bool = False,
-) -> list[dict]:
-    """Add pinned/source metadata and optionally filter styles.
+def build_styles_listing(styles: list[dict], hidden_names: list[str]) -> dict[str, Any]:
+    """Build the ``list_styles`` tool payload: every style the user has not hidden.
 
-    Pure function — no I/O. Usable by both MCP Local (filesystem) and
-    MCP Server (S3) since style retrieval is the caller's responsibility.
-
-    Args:
-        styles: List of style dicts. Each must have ``name``. May already
-            have ``source``; defaults to ``"builtin"`` if absent.
-        pinned_names: List of pinned style names.
-        include_all: If True, return all styles. If False, return only
-            pinned + user styles (all when there are no pins, or when the
-            pins match no style and there are no user styles).
+    Pure function shared by MCP Local and MCP Remote. A hidden built-in is left out
+    entirely, name included (see :mod:`sdpm.knowledge.hidden`).
 
     Returns:
-        Styles with ``pinned: bool`` and ``source: "builtin"|"user"`` added.
+        ``{"styles": [...]}``, each with ``source: "builtin"|"user"``.
     """
-    pin_set = set(pinned_names)
-    result = []
-    for s in styles:
-        enriched = {**s, "pinned": s["name"] in pin_set}
-        if "source" not in enriched:
-            enriched["source"] = "builtin"
-        result.append(enriched)
+    from sdpm.knowledge.hidden import drop_hidden
 
-    if include_all or not pin_set:
-        return result
-
-    # Pins whose styles no longer exist pin nothing, so they fall back to all as well.
-    return [s for s in result if s["pinned"] or s["source"] == "user"] or result
-
-
-HIDDEN_STYLES_HINT = (
-    "Styles listed in other_styles exist too but were left out because they are "
-    "neither pinned nor user-created. When the user names one of them, use it "
-    "directly (apply_style accepts any name here) — do not report it as missing. "
-    "Call list_styles(include_all=True) to see their descriptions."
-)
-
-
-def build_styles_listing(
-    styles: list[dict],
-    pinned_names: list[str],
-    include_all: bool = False,
-) -> dict[str, Any]:
-    """Build the ``list_styles`` tool payload.
-
-    Pure function shared by MCP Local and MCP Remote. Wraps
-    :func:`filter_styles` and, whenever the pin filter actually dropped
-    something, also returns the dropped names plus a hint so the agent
-    never mistakes a hidden style for a non-existent one.
-
-    Returns:
-        ``{"styles": [...]}``; when styles were hidden, additionally
-        ``"other_styles": [names]`` and ``"hint": str``.
-    """
-    shown = filter_styles(styles, pinned_names, include_all)
-    shown_names = {s["name"] for s in shown}
-    hidden = [s["name"] for s in styles if s["name"] not in shown_names]
-    payload: dict[str, Any] = {"styles": shown}
-    if hidden:
-        payload["other_styles"] = hidden
-        payload["hint"] = HIDDEN_STYLES_HINT
-    return payload
+    return {"styles": drop_hidden(styles, hidden_names)}

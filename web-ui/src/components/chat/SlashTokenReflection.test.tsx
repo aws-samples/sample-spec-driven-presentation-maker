@@ -13,7 +13,6 @@ const items: PickerItem[] = [
     name: "My Brand (2026)",
     description: "Branded template",
     source: "user",
-    pinned: false,
     themeColors: { background: "#ffffff", accent1: "#ff9900", accent2: "#146eb4" },
   },
   {
@@ -21,7 +20,6 @@ const items: PickerItem[] = [
     name: "lumina",
     description: "Bright style",
     source: "builtin",
-    pinned: true,
   },
 ]
 
