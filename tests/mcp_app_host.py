@@ -242,15 +242,15 @@ _HOST_HTML = """<!DOCTYPE html>
 
   // What a frame inside the view says of itself: {said: <name>, ...}, posted to the top
   // window. A frame the view sandboxes (an HTML block) has no document to read from here,
-  // so a test's block reports what it holds this way. Kept with the time it was last heard,
-  // which tells a frame that is running from one that has stopped.
+  // so a test's block reports what it holds this way. Counted as well: a count that goes up
+  // is a frame that is running, and one that stays is a frame that has stopped.
   window.frameSays = {};
-  window.frameSaidAt = {};
+  window.frameSpoke = {};
   window.addEventListener("message", function (ev) {
     var said = ev.data;
     if (ev.source === frame.contentWindow || !said || typeof said.said !== "string") return;
     window.frameSays[said.said] = said;
-    window.frameSaidAt[said.said] = Date.now();
+    window.frameSpoke[said.said] = (window.frameSpoke[said.said] || 0) + 1;
   });
 
   window.addEventListener("message", function (ev) {
@@ -442,9 +442,33 @@ class Host:
         out = self.eval(f"JSON.stringify(window.frameSays[{json.dumps(name)}] || null)")
         return json.loads(out) if out else None
 
-    def frame_running(self, name: str, within: float = 0.4) -> bool:
-        """Whether the frame that calls itself ``name`` has spoken in the last ``within`` seconds."""
-        return bool(self.eval(f"Date.now() - (window.frameSaidAt[{json.dumps(name)}] || 0) < {int(within * 1000)}"))
+    # What a frame holds is waited for, never read after a pause of a fixed length: a browser
+    # may run the timers of a frame as seldom as once a second (chrome-headless-shell 159 was
+    # measured doing so for a block started as the view is unfolded), so "said nothing for
+    # 0.4 s" is not "stopped", and what a frame said 0.3 s after a drag may be from before it.
+
+    def frame_said(self, name: str, test: str = "true", timeout: float = 8.0) -> dict | None:
+        """What the frame that calls itself ``name`` says once ``test`` holds of it (a JS
+        expression over ``said``), or None when it never does within ``timeout`` seconds."""
+        held = f"(function (said) {{ return !!said && !!({test}); }})(window.frameSays[{json.dumps(name)}])"
+        return self.frame_says(name) if self.wait(held, timeout) else None
+
+    def _frame_spoke(self, name: str) -> int:
+        return self.eval(f"window.frameSpoke[{json.dumps(name)}] || 0")
+
+    def frame_speaks(self, name: str, timeout: float = 5.0) -> dict | None:
+        """What the frame that calls itself ``name`` says next, from now on: it is running.
+        None when it says nothing within ``timeout`` seconds."""
+        spoke = self._frame_spoke(name)
+        heard = self.wait(f"(window.frameSpoke[{json.dumps(name)}] || 0) > {spoke}", timeout)
+        return self.frame_says(name) if heard else None
+
+    def frame_silent(self, name: str, seconds: float = 1.6) -> bool:
+        """Whether the frame that calls itself ``name`` says nothing for ``seconds`` from now:
+        it has stopped. Longer than the second a throttled frame may leave between two timers."""
+        spoke = self._frame_spoke(name)
+        time.sleep(seconds)
+        return self._frame_spoke(name) == spoke
 
     def thumbs_in_view(self) -> list[str]:
         return json.loads(self.eval("window.thumbsInView()"))

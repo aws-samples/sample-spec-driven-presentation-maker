@@ -144,9 +144,10 @@ document brought in by an import is used as it is, with no policy of SDPM's.
 
 The deck viewer shown in MCP Apps clients runs a block as well, inside the view the client
 frames: the same document, in an iframe sandboxed to scripts only, so it reads neither the view
-nor the client. What a block may load there is what the client allows the view. A client that
-applies the MCP Apps default policy to the view blocks network access for every block in it, an
-imported document included.
+nor the client. A block can post messages to the view and to the client; the view takes messages
+only from its parent, and a client must take them only from the view's frame. What a block may
+load there is what the client allows the view. A client that applies the MCP Apps default policy
+to the view blocks network access for every block in it, an imported document included.
 
 ## Reporting a vulnerability
 
