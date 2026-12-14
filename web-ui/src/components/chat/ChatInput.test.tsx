@@ -156,7 +156,7 @@ describe("ChatInput prompt presets", () => {
     kind: "prompt", id: "a".repeat(32), name: "週次報告", description: "", body, source: "user",
   })
 
-  it("puts a short preset's body in place of the slash fragment and keeps the text after it", () => {
+  it("puts a preset's body in place of the slash fragment and keeps the text after it", () => {
     // Run the focus callback after React has rendered the new value, as a real frame would.
     const frames: FrameRequestCallback[] = []
     const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frames.push(cb); return 0 })
@@ -175,22 +175,25 @@ describe("ChatInput prompt presets", () => {
     expect(screen.queryByText("週次報告")).toBeNull()
   })
 
-  it("turns a long preset into a snippet labelled with its title and moves its tokens into the input", async () => {
-    const text = "Make a deck about our quarter. ".repeat(8).trim()
-    const body = `@style:lumina ${text}`
+  it("inserts a long multi-line preset as text with its token in place, adding no snippet", async () => {
+    const text = "Make a deck about our quarter.\n".repeat(8)
+    const body = `${text}Use @style:lumina throughout.`
     expect(body.length).toBeGreaterThan(200)
     const { onSend, textarea } = renderInput({ slashItems: [prompt(body), ...slashItems] })
 
     changeValue(textarea, "/週")
     fireEvent.keyDown(textarea, { key: "Enter" })
 
-    expect(textarea.value).toBe("@style:lumina ")
-    expect(screen.getByText("週次報告")).toBeTruthy()
+    expect(textarea.value).toBe(body)
+    expect(screen.queryByText("週次報告")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Remove snippet" })).toBeNull()
+    // The token chip reads the token where the body left it.
+    expect(screen.getByRole("button", { name: "Remove Style lumina" })).toBeTruthy()
 
     await act(async () => {
       fireEvent.keyDown(textarea, { key: "Enter", metaKey: true })
     })
-    expect(onSend).toHaveBeenCalledWith("@style:lumina ", [], [{ label: "週次報告", text }], [])
+    expect(onSend).toHaveBeenCalledWith(body, [], [], [])
   })
 })
 

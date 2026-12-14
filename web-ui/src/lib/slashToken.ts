@@ -199,27 +199,6 @@ export function parseTokens(text: string): TokenMatch[] {
 }
 
 /**
- * Split `text` into its tokens and the rest (a long prompt preset: tokens go into the input,
- * the rest becomes a snippet).
- *
- * @param text - Text to scan
- * @returns `tokens`: every token as written, joined by one space, with one trailing space when
- *   there is any; `rest`: `text` without its tokens (and one space after each), trimmed.
- */
-export function extractTokens(text: string): { tokens: string; rest: string } {
-  const matches = parseTokens(text)
-  const tokens = matches.map((match) => text.slice(match.start, match.end)).join(" ")
-  let rest = ""
-  let cursor = 0
-  for (const match of matches) {
-    rest += text.slice(cursor, match.start)
-    cursor = text[match.end] === " " ? match.end + 1 : match.end
-  }
-  rest += text.slice(cursor)
-  return { tokens: tokens ? `${tokens} ` : "", rest: rest.trim() }
-}
-
-/**
  * The one output-format candidate. Its label and description are localized by the
  * picker (`slashPicker.formatHtml*`); `name` is the token value the agent reads.
  */

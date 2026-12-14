@@ -3,7 +3,7 @@
 /**
  * useSlashPickerItems — Lazy, lifetime-cached prompt/template/style candidates, plus the
  * built-in output format (always offered, even when a fetch fails).
- * `prompts: false` leaves the prompt presets out (the preset form's body: no preset inside a preset).
+ * `prompts: false` leaves the prompt presets out (the preset form takes them from its page's list).
  */
 
 "use client"

@@ -9,13 +9,14 @@
  * problem under its field. The form mounts with the dialog, so its fields start from `initial`
  * each time it opens.
  *
- * The body has the chat's `/` picker for templates, styles and formats (no prompt presets: no
- * preset inside a preset); choosing one inserts its token at the cursor. While the picker is
- * open, Esc closes it and leaves the dialog open.
+ * The body has the chat's `/` picker: a template, style or format inserts its token at the cursor,
+ * another prompt preset inserts a copy of its body (the preset being edited is not offered). The
+ * prompt candidates come from `presets`, the page's current list, so they follow its edits. While
+ * the picker is open, Esc closes it and leaves the dialog open.
  */
 
 import { useEffect, useId, useRef, useState } from "react"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { SlashPickerPopup, slashOptionId } from "@/components/chat/SlashPickerPopup"
 import { useCompositionSafe } from "@/hooks/useCompositionSafe"
@@ -27,6 +28,8 @@ import {
   PROMPT_TITLE_MAX,
   normalizePreset,
   presetProblem,
+  sortPresets,
+  toPickerItem,
   type PresetProblem,
   type PromptPreset,
   type PromptPresetInput,
@@ -36,6 +39,8 @@ interface PromptPresetDialogProps {
   open: boolean
   /** The preset being edited; absent when creating one. */
   initial?: PromptPreset
+  /** The user's presets, offered in the body's `/` picker (`initial` left out). */
+  presets?: PromptPreset[]
   /** Token for loading the `/` picker's templates and styles. */
   idToken?: string
   onOpenChange: (open: boolean) => void
@@ -47,10 +52,20 @@ type Field = keyof PromptPresetInput
 
 type PickerSource = ReturnType<typeof useSlashPickerItems>
 
-export function PromptPresetDialog({ open, initial, idToken, onOpenChange, onSave }: PromptPresetDialogProps) {
+export function PromptPresetDialog({ open, initial, presets, idToken, onOpenChange, onSave }: PromptPresetDialogProps) {
   const t = useTranslations("promptsPage")
-  // Kept here, not in the form, so the candidates load once for every time the dialog opens.
-  const slash = useSlashPickerItems(idToken, { prompts: false })
+  const locale = useLocale()
+  // Kept here, not in the form, so templates and styles load once for every time the dialog
+  // opens; the presets come from the page's list instead of a second fetch.
+  const catalogue = useSlashPickerItems(idToken, { prompts: false })
+  const editingId = initial?.id
+  const slash: PickerSource = {
+    ...catalogue,
+    items: [
+      ...sortPresets((presets ?? []).filter(p => p.id !== editingId), locale).map(toPickerItem),
+      ...catalogue.items,
+    ],
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent

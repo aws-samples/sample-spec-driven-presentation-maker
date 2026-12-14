@@ -134,17 +134,12 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
     onInputChange?.(next)
   }, [onInputChange])
 
-  const handlePromptSnippet = useCallback(({ label, text }: { label: string; text: string }) => {
-    setSnippets((prev) => [...prev, { id: crypto.randomUUID(), text, label }])
-  }, [])
-
   const picker = useSlashPicker({
     textareaRef,
     value: input,
     setValue: updateInput,
     items: slashItems ?? [],
     onInserted: handleSlashInserted,
-    onPromptSnippet: handlePromptSnippet,
   })
 
   useEffect(() => () => {
@@ -280,7 +275,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
       return
     }
 
-    const sentSnippets = snippets.map((s) => ({ label: s.label ?? t("textSnippet"), text: s.text }))
+    const sentSnippets = snippets.map((s) => ({ label: t("textSnippet"), text: s.text }))
     const sentAttachments = uploadedFiles.map((f) => ({ fileName: f.fileName, fileType: f.fileType }))
 
     // Await only an async onSend so a plain one keeps clearing the input in the same tick.

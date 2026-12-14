@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest"
 import {
   buildToken,
   detectSlashFragment,
-  extractTokens,
   filterItems,
   FORMAT_HTML_ITEM,
   hasFormatToken,
@@ -278,22 +277,5 @@ describe("filterItems with prompts", () => {
   it("scopes to the prompt section with `/prompt `", () => {
     expect(filterItems(all, "prompt ")).toEqual([prompt])
     expect(filterItems(all, "prompt wee")).toEqual([prompt])
-  })
-})
-
-describe("extractTokens", () => {
-  it("moves quoted and bare tokens out and trims the rest", () => {
-    expect(extractTokens('@style:lumina Make a deck\nwith @template:"My Brand (2026)" colours. ')).toEqual({
-      tokens: '@style:lumina @template:"My Brand (2026)" ',
-      rest: "Make a deck\nwith colours.",
-    })
-  })
-
-  it("leaves text without tokens as it is, trimmed", () => {
-    expect(extractTokens(" Plain text \n")).toEqual({ tokens: "", rest: "Plain text" })
-  })
-
-  it("returns an empty rest when there are only tokens", () => {
-    expect(extractTokens("@format:html @style:lumina")).toEqual({ tokens: "@format:html @style:lumina ", rest: "" })
   })
 })

@@ -24,8 +24,6 @@ export interface Attachment {
 export interface SnippetAttachment {
   id: string
   text: string
-  /** Shown instead of the text preview (a prompt preset's title). */
-  label?: string
 }
 
 interface AttachmentPreviewProps {
@@ -111,13 +109,9 @@ export function AttachmentPreview({ attachments, snippets, onRemove, onRemoveSni
           onClick={() => onEditSnippet?.(snip.id)}
         >
           <AlignLeft className="h-4 w-4 text-blue-400 flex-none" />
-          {snip.label ? (
-            <span className="max-w-[160px] truncate font-medium text-foreground">{snip.label}</span>
-          ) : (
-            <span className="max-w-[160px] truncate text-muted-foreground">
-              {snip.text.slice(0, 60)}{snip.text.length > 60 ? "…" : ""}
-            </span>
-          )}
+          <span className="max-w-[160px] truncate text-muted-foreground">
+            {snip.text.slice(0, 60)}{snip.text.length > 60 ? "…" : ""}
+          </span>
           <span className="text-muted-foreground">{snip.text.length.toLocaleString()}c</span>
           <button
             type="button"

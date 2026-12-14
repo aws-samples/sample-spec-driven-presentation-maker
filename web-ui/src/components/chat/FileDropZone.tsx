@@ -10,12 +10,11 @@
 
 import { useState, useEffect, useCallback, DragEvent, ReactNode } from "react"
 import { Upload } from "lucide-react"
-import { isLongText } from "@/lib/longText"
 
 interface FileDropZoneProps {
   /** Called when files are dropped or pasted. */
   onFiles: (files: FileList) => void
-  /** Called when long text is pasted (more than 200 chars, see `isLongText`). */
+  /** Called when long text is pasted (200+ chars). */
   onLongTextPaste?: (text: string) => void
   /** When true, skip paste interception (e.g. snippet dialog is open). */
   pasteDisabled?: boolean
@@ -93,10 +92,10 @@ export function FileDropZone({ onFiles, onLongTextPaste, pasteDisabled, disabled
         return
       }
 
-      // Detect long text paste (isLongText) → snippet, unless pasteDisabled
+      // Detect long text paste (200+ chars) → snippet, unless pasteDisabled
       if (onLongTextPaste && !pasteDisabled) {
         const text = e.clipboardData?.getData("text/plain") || ""
-        if (isLongText(text)) {
+        if (text.length > 200) {
           e.preventDefault()
           onLongTextPaste(text)
         }

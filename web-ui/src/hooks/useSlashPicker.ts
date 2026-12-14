@@ -9,8 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { KeyboardEvent, RefObject } from "react"
 import { galleryColumns, gridMove, runSizes, slashPanelWidth } from "@/lib/gridNav"
-import { isLongText } from "@/lib/longText"
-import { buildToken, detectSlashFragment, extractTokens, filterItems, splitQuery, type PickerItem, type PickerKind } from "@/lib/slashToken"
+import { buildToken, detectSlashFragment, filterItems, splitQuery, type PickerItem, type PickerKind } from "@/lib/slashToken"
 
 interface UseSlashPickerArgs {
   textareaRef: RefObject<HTMLTextAreaElement | null>
@@ -18,8 +17,6 @@ interface UseSlashPickerArgs {
   setValue: (next: string) => void
   items: PickerItem[]
   onInserted?: () => void
-  /** A long prompt preset's body (its tokens removed), to attach as a snippet labelled with its title. */
-  onPromptSnippet?: (snippet: { label: string; text: string }) => void
 }
 
 interface UseSlashPickerResult {
@@ -49,7 +46,6 @@ export function useSlashPicker({
   setValue,
   items,
   onInserted,
-  onPromptSnippet,
 }: UseSlashPickerArgs): UseSlashPickerResult {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
@@ -131,20 +127,8 @@ export function useSlashPicker({
       return
     }
 
-    // A prompt acts like pasting its body: a long one becomes a snippet, its tokens stay in the input.
-    let insert: string
-    if (item.kind === "prompt") {
-      const body = item.body ?? ""
-      if (onPromptSnippet && isLongText(body)) {
-        const { tokens, rest } = extractTokens(body)
-        insert = tokens
-        if (rest) onPromptSnippet({ label: item.name, text: rest })
-      } else {
-        insert = body
-      }
-    } else {
-      insert = buildToken({ kind: item.kind, name: item.name })
-    }
+    // A prompt inserts its body as text, tokens and all, whatever its length.
+    const insert = item.kind === "prompt" ? item.body ?? "" : buildToken({ kind: item.kind, name: item.name })
     const nextValue = value.slice(0, fragment.start) + insert + value.slice(caret)
     const nextCaret = fragment.start + insert.length
 
@@ -162,7 +146,7 @@ export function useSlashPicker({
       textarea?.focus()
       textarea?.setSelectionRange(nextCaret, nextCaret)
     })
-  }, [onInserted, onPromptSnippet, setValue, textareaRef, value])
+  }, [onInserted, setValue, textareaRef, value])
 
   const setKind = useCallback((kind: PickerKind | null) => {
     const fragment = fragmentRef.current
