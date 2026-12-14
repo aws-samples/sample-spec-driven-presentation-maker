@@ -90,6 +90,40 @@ def test_the_reader_chooses_japanese_or_english(tmp_path: Path) -> None:
 
 
 @real_browser
+def test_the_hosts_language_is_followed_when_it_changes_and_the_view_is_left_alone_when_it_does_not(
+        tmp_path: Path) -> None:
+    """A view on Default takes the host's language when the host changes it. A change of
+    the host's context that is not one of language (its theme, its display mode) draws
+    nothing again: a slide drawn again starts its HTML blocks over."""
+    view, previews = _payloads(SIXTEEN_NINE_BOX, SLUGS, declare_size=True, outline=OUTLINE, brief=BRIEF)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "slides"}})
+        assert host.wait("window.viewCount('#stage > iframe') > 0"), "no slide was drawn"
+        host.settle(0.3)
+        assert host.attr("html", "lang") == "en"
+        # A mark on the slide's own frame, which a redraw of the slide would not carry over.
+        mark = "document.getElementById('frame').contentDocument.querySelector('#stage > iframe').dataset"
+        host.eval(mark + ".kept = '1';0")
+
+        host.context(theme="light")
+        host.context(displayMode="fullscreen")
+        host.context(displayMode="inline")
+        host.settle(0.4)
+        assert host.attr("html", "lang") == "en"
+        assert host.eval(mark + ".kept") == "1", "the slide was drawn again for a change that was not of language"
+
+        host.context(locale="ja-JP")
+        assert host.wait('window.viewAttr("html","lang") === "ja"'), "the host's language was not followed"
+        host.settle(0.3)
+        assert "コメント" in host.text("#mark-tool")
+        # The reader's own choice is not the host's to change.
+        assert host.choose("#lang", "en") == "en"
+        host.context(locale="ja-JP", theme="dark")
+        host.settle(0.3)
+        assert host.attr("html", "lang") == "en"
+
+
+@real_browser
 def test_the_decks_own_words_are_left_alone(tmp_path: Path) -> None:
     """A brief, an outline, a slug and what a check found are the user's and the tool's
     words. The view writes its own chrome in the reader's language and shows theirs as it

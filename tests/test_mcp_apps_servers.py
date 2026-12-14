@@ -177,7 +177,7 @@ def test_a_client_with_mcp_apps_sees_the_app_tool(which, declaration, request) -
     assert tool.meta == {"ui": {"visibility": ["app"]}}
     props = tool.input_schema["properties"]
     assert all(p.get("description") for p in props.values()), props
-    actions = ["style_previews", "deck", "slide_preview", "submit_review", "outline_edit"]
+    actions = ["style_previews", "deck", "slide_preview", "slide_blocks", "submit_review", "outline_edit"]
     # Only the local server opens a deck's file or folder for the user.
     assert props["action"]["enum"] == actions + (["open"] if which == "local" else [])
     assert ("open:" in tool.description) == (which == "local")
@@ -500,6 +500,47 @@ def test_local_compose_reads_stay_in_the_compose_folder(local, local_deck) -> No
     assert access.compose(str(local_deck / "nowhere")) == {}
 
 
+def test_local_slide_blocks_are_the_slides_documents(local, local_deck) -> None:
+    slugs = _slugs()
+    _compose_into(local_deck / "compose", slugs)
+    payload = local_deck / "compose" / f"{slugs[1]}_100.json"
+    payload.write_bytes(_with_block(payload.read_bytes(), _BLOCK_BOX))
+    blocks = local_deck / "compose" / "block"
+    blocks.mkdir()
+    (blocks / f"{slugs[1]}_100_0.html").write_text("<p>this slide's</p>", encoding="utf-8")
+    (blocks / f"{slugs[1]}_99_0.html").write_text("<p>an older build's</p>", encoding="utf-8")
+    (blocks / f"{slugs[0]}_100_0.html").write_text("<p>another slide's</p>", encoding="utf-8")
+    deck_id = str(local_deck)
+    preview = _ok(_act(local, {"action": "slide_preview", "deck_id": deck_id, "slug": slugs[1]}))
+    assert preview["blocks"] == [_BLOCK_BOX] and preview["stamp"] == f"{slugs[1]}_100.json"
+    got = _ok(_act(local, {"action": "slide_blocks", "deck_id": deck_id, "slug": slugs[1]}))
+    assert got["stamp"] == preview["stamp"]
+    assert [b["html"] for b in got["blocks"]] == ["<p>this slide's</p>"]
+    assert {key: got["blocks"][0][key] for key in _BLOCK_BOX} == _BLOCK_BOX
+    # A slide without blocks: the documents another slide has are not its own.
+    assert _ok(_act(local, {"action": "slide_blocks", "deck_id": deck_id, "slug": slugs[0]}))["blocks"] == []
+    assert _act(local, {"action": "slide_blocks", "deck_id": str(local_deck / "nowhere"), "slug": slugs[0]}).is_error
+
+
+def test_local_block_reads_stay_in_the_block_folder(local, local_deck) -> None:
+    access = local.deck_access.ACCESS
+    blocks = local_deck / "compose" / "block"
+    blocks.mkdir(parents=True)
+    (blocks / "cover_100_0.html").write_text("<p>ok</p>", encoding="utf-8")
+    (blocks / "sub").mkdir()
+    (blocks / "sub" / "cover_100_0.html").write_text("<p>nested</p>", encoding="utf-8")
+    deck_id = str(local_deck)
+    assert access.read_block(deck_id, "cover_100_0.html") == b"<p>ok</p>"
+    for name in ("../cover_100.json", "sub/cover_100_0.html", "..\\cover_100_0.html", "../../deck.json",
+                 "cover_100_0.html.bak", "cover_100.html", "missing_1_0.html"):
+        assert access.read_block(deck_id, name) is None, name
+    assert access.blocks(deck_id, "cover", "cover_100.json") == ["cover_100_0.html"]
+    # The stamp is the slide's own compose file, or there are no documents to name.
+    for stamp in ("other_100.json", "cover.json", "cover_101.json", "../cover_100.json"):
+        assert access.blocks(deck_id, "cover", stamp) == [], stamp
+    assert access.blocks(str(local_deck / "nowhere"), "cover", "cover_100.json") == []
+
+
 def test_local_submit_review_writes_the_review_file(local, local_deck) -> None:
     from shared.review import REVIEW_ID_RE
 
@@ -811,6 +852,64 @@ def test_remote_compose_reads_stay_under_the_decks_prefix(remote, remote_deck) -
     assert access.compose("d1") == {}
 
 
+_BLOCK_BOX = {"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5}
+
+
+def _with_block(compose: bytes, box: dict) -> bytes:
+    """A compose payload with one HTML block on its slide."""
+    return json.dumps({**json.loads(compose), "blocks": [box]}).encode("utf-8")
+
+
+def test_remote_slide_blocks_are_the_slides_documents(remote, remote_deck, tmp_path) -> None:
+    storage, checks = remote_deck
+    slugs = _slugs()
+    _compose_into(tmp_path, slugs)
+    for p in tmp_path.iterdir():
+        storage.objects[f"decks/d1/compose/{p.name}"] = p.read_bytes()
+    stamp = f"decks/d1/compose/{slugs[1]}_100.json"
+    storage.objects[stamp] = _with_block(storage.objects[stamp], _BLOCK_BOX)
+    storage.objects.update({
+        f"html/d1/block/{slugs[1]}_100_0.html": b"<p>this slide's</p>",
+        f"html/d1/block/{slugs[1]}_99_0.html": b"<p>an older build's</p>",
+        f"html/d1/block/{slugs[0]}_100_0.html": b"<p>another slide's</p>",
+        f"html/d2/block/{slugs[1]}_100_0.html": b"<p>another deck's</p>",
+    })
+    preview = _ok(_act(remote, {"action": "slide_preview", "deck_id": "d1", "slug": slugs[1]}))
+    assert preview["blocks"] == [_BLOCK_BOX] and preview["stamp"] == stamp
+    got = _ok(_act(remote, {"action": "slide_blocks", "deck_id": "d1", "slug": slugs[1]}))
+    assert got["stamp"] == stamp
+    assert [b["html"] for b in got["blocks"]] == ["<p>this slide's</p>"]
+    assert {key: got["blocks"][0][key] for key in _BLOCK_BOX} == _BLOCK_BOX
+    # A slide without blocks: the documents another slide has are not its own.
+    assert _ok(_act(remote, {"action": "slide_blocks", "deck_id": "d1", "slug": slugs[0]}))["blocks"] == []
+    assert checks == [("d1", "read")] * 3
+
+
+def test_remote_block_reads_stay_under_the_decks_block_prefix(remote, remote_deck) -> None:
+    storage, _ = remote_deck
+    storage.objects.update({
+        "html/d1/block/cover_100_0.html": b"<p>ok</p>",
+        "html/d2/block/cover_100_0.html": b"<p>another deck's</p>",
+        "html/d1/block/sub/cover_100_0.html": b"<p>nested</p>",
+        "html/d1/output.html": b"<p>the deck itself</p>",
+        "decks/d1/compose/cover_100.json": b"{}",
+    })
+    access = remote._deck_access.make(lambda: storage, lambda deck_id, action: None)
+    assert access.read_block("d1", "html/d1/block/cover_100_0.html") == b"<p>ok</p>"
+    for name in ("html/d2/block/cover_100_0.html", "html/d1/block/sub/cover_100_0.html", "html/d1/output.html",
+                 "html/d1/block/../output.html", "decks/d1/deck.json", "html/d1/block/missing_1_0.html",
+                 "cover_100_0.html"):
+        assert access.read_block("d1", name) is None, name
+    assert access.blocks("d1", "cover", "decks/d1/compose/cover_100.json") == ["html/d1/block/cover_100_0.html"]
+    # The stamp is the slide's own compose key, or there are no documents to name.
+    for stamp in ("decks/d2/compose/cover_100.json", "decks/d1/compose/other_100.json", "cover_100.json",
+                  "decks/d1/compose/sub/cover_100.json", "decks/d1/compose/cover.json"):
+        assert access.blocks("d1", "cover", stamp) == [], stamp
+    # A deck id outside the key grammar has no block prefix: no blocks, not an error.
+    assert access.blocks("no such/deck", "cover", "decks/no such/deck/compose/cover_100.json") == []
+    assert access.read_block("no such/deck", "html/no such/deck/block/cover_100_0.html") is None
+
+
 def test_remote_submit_review(remote, remote_deck) -> None:
     from shared.review import build_review_message, validate_review_submission
 
@@ -829,6 +928,7 @@ def test_remote_submit_review(remote, remote_deck) -> None:
 @pytest.mark.parametrize("arguments", [
     {"action": "deck", "deck_id": "other"},
     {"action": "slide_preview", "deck_id": "other", "slug": "cover"},
+    {"action": "slide_blocks", "deck_id": "other", "slug": "cover"},
     {"action": "outline_edit", "deck_id": "other", "base": "a", "text": "b"},
 ])
 def test_remote_deck_actions_need_permission(remote, remote_deck, arguments) -> None:

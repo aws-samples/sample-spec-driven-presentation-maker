@@ -282,6 +282,15 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
   `sandbox="allow-scripts"` and `referrerpolicy="no-referrer"` over the block's box. Locally
   `compose/block/` is served with `Content-Security-Policy: sandbox allow-scripts` and
   `nosniff`. The iframe's ground is white, as in PowerPoint.
+- The deck viewer of an MCP Apps client runs a block too: the same document, handed to the
+  view by `app_action` (`slide_blocks`, after the caller's `read` check on the remote), in a
+  `srcdoc` iframe with `sandbox="allow-scripts"` and `referrerpolicy="no-referrer"` inside
+  the view's own frame. The block has an opaque origin, so it reads neither the view nor the
+  host, and the view's bridge answers only its parent. A `srcdoc` frame takes the policy of
+  the document around it: where the host gives the view the MCP Apps default policy (no
+  connections, no remote resources), a block reaches no network either, a complete document
+  from an import included (checked against the policy Kiro Crew 0.15 applies). A host that
+  applies no policy leaves a block what the Web UI leaves it.
 
 Accepted risks:
 
@@ -438,6 +447,23 @@ grammar it parses is the one `parse_outline_entries` defines (`sdpm/engine/schem
 read view is drawn from that tool's own `outline` entries.
 `show_deck` is listed with `app_action`: only to clients that declare MCP Apps. The `check_specs`
 result is unchanged.
+
+A PPTX slide's HTML blocks run in the deck viewer over the slide, as in the Web UI's slide view.
+`slide_preview` gives each block's box (`blocks`, fractions of the slide, from the compose payload),
+and `slide_blocks` the documents the servers stored beside that payload (`compose/block/` locally,
+`html/{deckId}/block/` in S3), found by the payload's own epoch, each with the CRC-32 of its bytes.
+The view asks for them only for the slide on its stage and keeps only that slide's, runs each in a
+`srcdoc` iframe with `sandbox="allow-scripts"` over its box, and leaves the picture of the block
+where the documents are not that payload's, are larger than 4 MB together, or did not arrive as
+they were sent (a host may redact strings in a view's call results, and the view says so under the
+slide). A block stops when its slide leaves the stage, another tab shows or the view is folded
+away, and starts over on return; full screen leaves it as it was. A block that was clicked has the
+keys until the pointer is over the view again.
+
+The slide takes a drag to mark a part of it for a comment only while **Comment** is pressed (the
+button over the slide, or C; Escape lets it go), as the Web UI's comment tool does. While it is
+pressed the blocks do not take the pointer, so a part of a block is marked like any other part of
+the slide and the block keeps the state it was left in.
 
 Both views are read in Japanese or English, and both offer the reader Default / English / 日本語
 (`bridge.setLanguage`; Default is `hostContext.locale`, else `navigator.language`). Each view holds

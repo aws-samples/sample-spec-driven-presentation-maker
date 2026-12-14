@@ -26,7 +26,7 @@ from pathlib import Path
 from sdpm.api import _get_output_base_dir
 from sdpm.engine.schema import SLUG_RE, read_deck_format
 from sdpm.tools.apps.deck import DECK_FILES, DeckAccess
-from shared.artifact_keys import COMPOSE_NAME_RE, latest_compose_keys
+from shared.artifact_keys import BLOCK_NAME_RE, COMPOSE_NAME_RE, block_keys_of, latest_compose_keys
 from shared.review import create_review, older_review_files
 
 
@@ -181,6 +181,26 @@ def _launch(path: Path) -> None:
     )
 
 
+def _blocks(deck_id: str, slug: str, stamp: str) -> list[str]:
+    # ``stamp`` is the compose file name _compose() listed for ``slug``: a slide's block
+    # documents are written with its payload's epoch (compose/block/<slug>_<epoch>_<n>.html).
+    named = COMPOSE_NAME_RE.fullmatch(stamp)
+    folder = _deck(deck_id) / "compose" / "block"
+    if named is None or named.group(1) != slug or not folder.is_dir():
+        return []
+    return block_keys_of((p.name for p in folder.iterdir() if p.is_file()), "", slug, int(named.group(2)))
+
+
+def _read_block(deck_id: str, name: str) -> bytes | None:
+    # ``name`` is a file name _blocks() listed; nothing else under the deck is read.
+    if not BLOCK_NAME_RE.fullmatch(name):
+        return None
+    try:
+        return (_deck(deck_id) / "compose" / "block" / name).read_bytes()
+    except OSError:
+        return None
+
+
 ACCESS = DeckAccess(
     open=_open,
     read_text=_read_text,
@@ -191,6 +211,8 @@ ACCESS = DeckAccess(
     preview_environment=_preview_environment,
     compose=_compose,
     read_compose=_read_compose,
+    blocks=_blocks,
+    read_block=_read_block,
     locate=_locate,
     launch=_launch,
 )

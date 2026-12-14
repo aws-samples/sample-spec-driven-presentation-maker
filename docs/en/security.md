@@ -142,6 +142,12 @@ only, served from S3 presigned URLs under `html/` on the cloud stack and with a 
 header locally. A document a build wraps carries a policy that blocks network access; a complete
 document brought in by an import is used as it is, with no policy of SDPM's.
 
+The deck viewer shown in MCP Apps clients runs a block as well, inside the view the client
+frames: the same document, in an iframe sandboxed to scripts only, so it reads neither the view
+nor the client. What a block may load there is what the client allows the view. A client that
+applies the MCP Apps default policy to the view blocks network access for every block in it, an
+imported document included.
+
 ## Reporting a vulnerability
 
 If you find a potential security issue, do not open a public GitHub issue. Follow the
