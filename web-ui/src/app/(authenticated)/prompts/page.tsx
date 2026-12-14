@@ -81,8 +81,9 @@ export default function PromptsPage() {
       toast(t("saved", { name: saved.title }))
       return true
     }
-    if (result.status === 404) {
-      if (target) drop(target.id)
+    // A 404 means "deleted elsewhere" only for an update; a create keeps the form and its text.
+    if (result.status === 404 && target) {
+      drop(target.id)
       toast.error(t("goneError"))
       return true
     }

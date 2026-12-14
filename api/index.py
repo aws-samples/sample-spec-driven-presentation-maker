@@ -871,7 +871,7 @@ def update_prompt_preset(prompt_id: str) -> Dict[str, Any]:
     user_id = get_user_id(app.current_event)
     key = prompt_presets.user_prompt_key(user_id, prompt_id)
     try:
-        current = s3_client.get_object(Bucket=BUCKET_NAME, Key=key)
+        current = s3_client.head_object(Bucket=BUCKET_NAME, Key=key)  # only the ETag is needed
     except Exception:
         return {"error": f"Prompt not found: {prompt_id}"}, 404
     # IfMatch keeps a preset deleted (or rewritten) since the read from coming back.

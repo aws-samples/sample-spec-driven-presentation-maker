@@ -132,6 +132,18 @@ describe("Prompts page", () => {
     expect(screen.queryByRole("button", { name: "Edit Weekly" })).toBeNull()
   })
 
+  it("keeps the form and its text when a create gets a 404 (an API older than the page)", async () => {
+    service.createPromptPreset.mockResolvedValue({ status: 404, error: "Not found" })
+    renderWithIntl(<PromptsPage />)
+    fireEvent.click(await screen.findByRole("button", { name: "Create a prompt" }))
+    fillAndSave({ name: "Weekly", body: "10 slides" })
+
+    await waitFor(() => expect(toastSpy.error).toHaveBeenCalledWith("Couldn't save the prompt"))
+    expect(toastSpy.error).not.toHaveBeenCalledWith("This prompt has been deleted")
+    const dialog = screen.getByRole("dialog")
+    expect((within(dialog).getByLabelText("Prompt") as HTMLTextAreaElement).value).toBe("10 slides")
+  })
+
   it("renders in Japanese", async () => {
     listed.presets = [weekly]
     renderWithIntl(<PromptsPage />, { locale: "ja" })

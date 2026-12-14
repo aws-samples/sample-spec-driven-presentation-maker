@@ -82,7 +82,7 @@ class FakeS3:
     def head_object(self, Bucket, Key, **kwargs):
         if Key not in self._bucket(Bucket):
             raise KeyError(Key)
-        return {}
+        return {"ETag": self._etag(Bucket, Key)}
 
     def put_object(self, Bucket, Key, Body, IfNoneMatch=None, IfMatch=None, **kwargs):
         if IfNoneMatch == "*" and Key in self._bucket(Bucket):
