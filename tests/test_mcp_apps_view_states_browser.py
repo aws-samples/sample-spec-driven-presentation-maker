@@ -829,7 +829,7 @@ class TestTheGallery:
     def test_no_styles_is_said_and_not_left_as_a_header_over_nothing(self, tmp_path: Path) -> None:
         with _gallery(tmp_path, None) as host:
             empty = host.frame_height()
-            host.tool_result({"structuredContent": {"styles": [], "other_styles": []}})
+            host.tool_result({"structuredContent": {"styles": []}})
             host.settle(0.5)
             assert host.text("#blank") == "There are no styles to show."
             assert host.count("#blank .spin") == 0 or host.style("#blank .spin", "display") == "none"
@@ -881,16 +881,16 @@ class TestTheGallery:
 
     def test_the_marks_on_a_card_are_in_the_readers_language(self, tmp_path: Path) -> None:
         listing, previews = _styles(2)
-        listing["styles"][0].update(pinned=True, source="user")
+        listing["styles"][0].update(source="user")
         with _gallery(tmp_path, None, answers={"style_previews": previews}) as host:
             host.tool_result({"structuredContent": listing})
             assert host.wait('window.viewCount("#grid .thumb iframe") === 2')
             marks = "JSON.stringify(Array.prototype.map.call(" + DOC + ".querySelectorAll('.badge'),function(b){return b.textContent}))"
-            assert json.loads(host.eval(marks)) == ["pinned", "yours"]
+            assert json.loads(host.eval(marks)) == ["yours"]
             assert host.choose("#lang", "ja") == "ja"
             assert host.wait('window.viewCount("#grid .thumb iframe") === 2')
             host.settle(0.3)
-            assert json.loads(host.eval(marks)) == ["ピン留め", "自作"]
+            assert json.loads(host.eval(marks)) == ["自作"]
             assert host.attr("#grid .thumb iframe", "title") == "プレビュー"
             assert host.attr("#grid .card button", "aria-label") == "スタイル style-00 を使う"
 

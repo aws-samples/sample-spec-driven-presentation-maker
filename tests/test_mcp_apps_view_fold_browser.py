@@ -35,7 +35,7 @@ _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 VIEWS = [apps.DECK_VIEWER, apps.GALLERY]
 
 SLUGS = ["cover", "points"]
-STYLES = {"styles": [{"name": "aws-sa-bloom"}], "other_styles": ["plain-dark"]}
+STYLES = {"styles": [{"name": "aws-sa-bloom"}]}
 PREVIEWS = {"previews": {"aws-sa-bloom": {
     "whole": True, "slides": ["<!DOCTYPE html><html><body>one</body></html>",
                               "<!DOCTYPE html><html><body>two</body></html>"]}},
