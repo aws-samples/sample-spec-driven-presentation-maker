@@ -522,12 +522,13 @@ class TestMarkingAPartOfTheSlide:
             host.drag((left + 20, top + 20), (right - 20, bottom - 20))
             host.settle(0.3)
             assert host.count(MARKS) == 1
-            # With the buttons: the keys are the comment's, which the reader is now writing.
-            assert host.click("#next") and host.wait('window.viewText("#stage-slug") === "plain"')
-            host.settle(0.3)
-            assert host.count(BLOCKS) == 0
-            assert host.click("#prev") and host.wait('window.viewText("#stage-slug") === "gauge"')
+            # Another tab and back: the block is started again with the mark already there.
+            assert host.click('[role="tab"][data-tab="outline"]')
             host.settle(0.5)
+            assert host.count(BLOCKS) == 0
+            assert host.click('[role="tab"][data-tab="slides"]')
+            host.settle(0.5)
+            assert host.count(BLOCKS) == 1 and host.count(MARKS) == 1
             order = json.loads(host.eval(
                 "JSON.stringify(Array.prototype.map.call(document.getElementById('frame').contentDocument"
                 ".querySelector('#stage').children, function (c) { return c.className || c.tagName.toLowerCase(); }))"))
@@ -624,6 +625,10 @@ class TestTheKeysWithABlockOnTheSlide:
             _open(host, answers)
             _go(host, "gauge")
             _running(host, "gauge")
+            # The reader has clicked in the view, so its keys are its own to begin with.
+            host.click_at(*_centre(host, "#stage-title"))
+            host.settle(0.3)
+            assert host.attr("#app", "data-focused") == "true"
             low, high, y, _ = _slider(host)
             host.click_at(low + (high - low) * 0.5, y)
             host.settle(0.3)
