@@ -181,6 +181,7 @@ Layout:
 <user-config>/sdpm/
 ├── templates/          # User-local .pptx templates
 ├── styles/             # User-local style HTMLs (see "Custom Styles" below)
+├── prompts/            # Prompt presets from the Web UI (one JSON file each)
 ├── assets/             # User-local asset sources (see "Custom Assets" below)
 │   └── my-company/
 │       ├── manifest.json
