@@ -245,6 +245,7 @@
     "messageDisplay": "📝 Edited and sent outline (+{added} lines / −{deleted} lines)"
   },
   "slashPicker": {
+    "sectionPrompt": "Prompt",
     "sectionTemplate": "Template",
     "sectionStyle": "Style",
     "sectionFormat": "Format",
@@ -253,7 +254,7 @@
     "noMatch": "No matches",
     "loading": "Loading…",
     "keyHint": "↑↓←→ move  ↵ insert  Esc close",
-    "listLabel": "Template, style and format suggestions",
+    "listLabel": "Prompt, template, style and format suggestions",
     "unknownName": "This template or style is unavailable",
     "removeToken": "Remove {kind} {name}",
     "all": "All",
@@ -264,7 +265,7 @@
     "uploadFailed": "Upload failed",
     "textSnippet": "Text snippet",
     "placeholderMobile": "Ask anything…",
-    "placeholderDesktop": "Ask anything…  / template · style  ⌘↵ send",
+    "placeholderDesktop": "Ask anything…  / prompt · template · style  ⌘↵ send",
     "inputLabel": "Chat message input",
     "stopGeneration": "Stop generation",
     "sendMessage": "Send message"
@@ -288,7 +289,7 @@
     "example3": "Make a 5-minute tech talk about a topic I'll describe",
     "chatMessages": "Chat messages",
     "placeholderMobile": "Ask anything…",
-    "placeholderDesktop": "Ask anything…  / template · style  ⌘↵ send",
+    "placeholderDesktop": "Ask anything…  / prompt · template · style  ⌘↵ send",
     "slidePreview": "Slide preview",
     "options": "Options",
     "fetchWebImages": "Fetch web images",

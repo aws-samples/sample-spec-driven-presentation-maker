@@ -69,7 +69,7 @@ describe("SlashPickerPopup", () => {
     const templateHeading = screen.getByText("Template")
     const styleHeading = screen.getByText("Style")
     expect(templateHeading.compareDocumentPosition(styleHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByRole("listbox", { name: "Template, style and format suggestions" }).id).toBe("slash-listbox")
+    expect(screen.getByRole("listbox", { name: "Prompt, template, style and format suggestions" }).id).toBe("slash-listbox")
   })
 
   it("hides an empty section and marks custom items", () => {
@@ -137,6 +137,26 @@ describe("SlashPickerPopup", () => {
     expect(fireEvent.mouseDown(all)).toBe(false)
     fireEvent.click(all)
     expect(onKindChange).toHaveBeenCalledWith(null)
+  })
+
+  it("shows prompts first with a Prompt kind button, and keeps presets that share a title apart", () => {
+    const prompts: PickerItem[] = [
+      { kind: "prompt", id: "a".repeat(32), name: "Weekly", description: "", body: "First body", source: "user" },
+      { kind: "prompt", id: "b".repeat(32), name: "Weekly", description: "", body: "Second body", source: "user" },
+    ]
+    const all = [...prompts, ...items]
+    renderPopup({ items: all, filtered: all, onKindChange: vi.fn() })
+
+    const group = screen.getByRole("group", { name: "Show" })
+    expect(within(group).getByRole("button", { name: "Prompt" })).toBeTruthy()
+    const promptHeading = screen.getByRole("heading", { name: "Prompt" })
+    const templateHeading = screen.getByRole("heading", { name: "Template" })
+    expect(promptHeading.compareDocumentPosition(templateHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getAllByRole("option", { name: /Weekly/ })).toHaveLength(2)
+    expect(screen.getByText("First body")).toBeTruthy()
+    expect(screen.getByText("Second body")).toBeTruthy()
+    // A prompt is always the user's own: no Custom badge on it (only on my-style).
+    expect(screen.getAllByText("Custom")).toHaveLength(1)
   })
 
   describe("placement", () => {

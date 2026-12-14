@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * ChoiceGallery — the cards shared by the choice chips' gallery and the `/` picker:
- * a style shows its cover, a template its theme, a format its icon.
+ * a style shows its cover, a template its theme, a format its icon, a prompt its text.
  */
 
 "use client"
@@ -79,6 +79,8 @@ export function ChoiceCard({ item, compact = false, ...props }: CardProps & { it
   const format = item.kind === "format"
   const name = format ? slash("formatHtml") : item.name
   const description = format ? item.description || slash("formatHtmlDescription") : item.description
+  // Every prompt is the user's own, so it carries no Custom badge.
+  const showCustom = item.source === "user" && item.kind !== "prompt"
   return (
     <button
       {...useCardButton(props)}
@@ -86,9 +88,9 @@ export function ChoiceCard({ item, compact = false, ...props }: CardProps & { it
       className={cardClass(props.selected, props.active)}
     >
       <span className="relative block aspect-video w-full overflow-hidden border-b border-border bg-foreground/[0.02]">
-        {item.kind === "style" ? <StyleThumb item={item} /> : item.kind === "template" ? <TemplateThumb item={item} compact={compact} /> : <FormatThumb />}
+        {item.kind === "prompt" ? <PromptThumb item={item} /> : item.kind === "style" ? <StyleThumb item={item} /> : item.kind === "template" ? <TemplateThumb item={item} compact={compact} /> : <FormatThumb />}
         {/* Compact captions keep their width for the name; the badge sits on the cover. */}
-        {compact && item.source === "user" && (
+        {compact && showCustom && (
           <span className="absolute right-1.5 top-1.5 rounded bg-background/85 px-1.5 py-0.5 text-[11px] font-medium leading-none text-foreground-secondary backdrop-blur-sm">
             {custom("custom")}
           </span>
@@ -97,7 +99,7 @@ export function ChoiceCard({ item, compact = false, ...props }: CardProps & { it
       <span className={`min-w-0 ${compact ? "px-2.5 py-1.5" : "px-3 py-2"}`}>
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-sm font-medium text-foreground">{name}</span>
-          {!compact && item.source === "user" && <span className="flex-none text-[11px] text-foreground-muted">{custom("custom")}</span>}
+          {!compact && showCustom && <span className="flex-none text-[11px] text-foreground-muted">{custom("custom")}</span>}
         </span>
         {description && !compact && <span className="block truncate text-xs text-foreground-muted">{description}</span>}
       </span>
@@ -155,6 +157,15 @@ function TemplateThumb({ item, compact = false }: { item: PickerItem; compact?: 
           {palette.map((color, i) => <span key={`${color}-${i}`} className="h-full flex-1" style={{ backgroundColor: color }} />)}
         </span>
       )}
+    </span>
+  )
+}
+
+/** The prompt's first lines. */
+function PromptThumb({ item }: { item: PickerItem }) {
+  return (
+    <span className="block h-full w-full overflow-hidden p-2 text-left text-xs text-foreground-secondary whitespace-pre-wrap break-words line-clamp-4">
+      {item.body}
     </span>
   )
 }

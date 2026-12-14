@@ -44,7 +44,7 @@ export interface SlashPickerPopupProps {
   listboxId: string
 }
 
-const KINDS: PickerKind[] = ["template", "style", "format"]
+const KINDS: PickerKind[] = ["prompt", "template", "style", "format"]
 /** Gap between the input frame and the panel. */
 const GAP = 8
 const MAX_HEIGHT = 480
@@ -194,7 +194,7 @@ export function SlashPickerPopup({
                     const active = index === activeIndex
                     return (
                       <ChoiceCard
-                        key={`${item.kind}-${item.name}`}
+                        key={`${item.kind}-${item.id ?? item.name}`}
                         id={slashOptionId(listboxId, index)}
                         item={item}
                         selected={false}

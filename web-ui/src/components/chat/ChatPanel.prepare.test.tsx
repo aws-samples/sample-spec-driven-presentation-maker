@@ -40,6 +40,7 @@ vi.mock("@/services/deckService", () => ({
   batchGetSlidePreviewUrls: vi.fn(async () => new Map()),
   fetchStyles: vi.fn(async () => []),
   fetchTemplates: vi.fn(async () => []),
+  listPromptPresets: vi.fn(async () => []),
 }))
 vi.mock("@/services/localService", () => ({
   saveLocalChat: vi.fn(async () => undefined),

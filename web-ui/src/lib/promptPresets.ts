@@ -9,6 +9,8 @@
  * limits and the id pattern below, so keep them plain integer literals.
  */
 
+import type { PickerItem } from "./slashToken"
+
 export const PROMPT_TITLE_MAX = 100
 export const PROMPT_DESCRIPTION_MAX = 300
 export const PROMPT_BODY_MAX = 5000
@@ -70,4 +72,9 @@ export function normalizePreset(input: PromptPresetInput): PromptPresetInput {
 export function sortPresets<T extends { title: string }>(list: T[], locale: string): T[] {
   const collator = new Intl.Collator(locale)
   return [...list].sort((a, b) => collator.compare(a.title, b.title))
+}
+
+/** The preset as a `/` picker candidate: its title as the name, its body as what it inserts. */
+export function toPickerItem(p: PromptPreset): PickerItem {
+  return { kind: "prompt", id: p.id, name: p.title, description: p.description, body: p.body, source: "user" }
 }

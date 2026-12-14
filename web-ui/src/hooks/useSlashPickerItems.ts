@@ -1,15 +1,17 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * useSlashPickerItems — Lazy, lifetime-cached template/style candidates, plus the
- * built-in output format (always offered, even when the catalogue fetch fails).
+ * useSlashPickerItems — Lazy, lifetime-cached prompt/template/style candidates, plus the
+ * built-in output format (always offered, even when a fetch fails).
  */
 
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useLocale } from "next-intl"
 import { FORMAT_HTML_ITEM, type PickerItem } from "@/lib/slashToken"
-import { fetchStyles, fetchTemplates } from "@/services/deckService"
+import { sortPresets, toPickerItem, type PromptPreset } from "@/lib/promptPresets"
+import { fetchStyles, fetchTemplates, listPromptPresets } from "@/services/deckService"
 import { visibleOnly } from "@/lib/hiddenBuiltins"
 
 interface UseSlashPickerItemsResult {
@@ -23,6 +25,7 @@ export function useSlashPickerItems(idToken?: string): UseSlashPickerItemsResult
   const [loading, setLoading] = useState(false)
   const promiseRef = useRef<Promise<PickerItem[]> | null>(null)
   const mountedRef = useRef(true)
+  const locale = useLocale()
 
   useEffect(() => {
     mountedRef.current = true
@@ -34,7 +37,9 @@ export function useSlashPickerItems(idToken?: string): UseSlashPickerItemsResult
   const ensure = useCallback((): Promise<PickerItem[]> => {
     if (!promiseRef.current) {
       setLoading(true)
-      promiseRef.current = Promise.all([
+      // Its own catch: a preset failure leaves templates and styles alone.
+      const presets = listPromptPresets(idToken ?? "").catch((): PromptPreset[] => [])
+      const catalogue = Promise.all([
         fetchTemplates(idToken ?? ""),
         fetchStyles(idToken ?? ""),
       ])
@@ -59,7 +64,12 @@ export function useSlashPickerItems(idToken?: string): UseSlashPickerItemsResult
           return [...templateItems, ...styleItems]
         })
         .catch((): PickerItem[] => [])
-        .then((catalogue) => [...catalogue, FORMAT_HTML_ITEM])
+      promiseRef.current = Promise.all([presets, catalogue])
+        .then(([presetList, catalogueItems]) => [
+          ...sortPresets(presetList, locale).map(toPickerItem),
+          ...catalogueItems,
+          FORMAT_HTML_ITEM,
+        ])
         .then((nextItems) => {
           if (mountedRef.current) setItems(nextItems)
           return nextItems
@@ -70,7 +80,7 @@ export function useSlashPickerItems(idToken?: string): UseSlashPickerItemsResult
     }
 
     return promiseRef.current
-  }, [idToken])
+  }, [idToken, locale])
 
   return { items, loading, ensure }
 }

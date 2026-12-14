@@ -63,7 +63,7 @@ describe("ChatInput slash picker", () => {
     const { onSend, textarea } = renderInput()
 
     changeValue(textarea, "/")
-    expect(screen.getByRole("listbox", { name: "Template, style and format suggestions" })).toBeTruthy()
+    expect(screen.getByRole("listbox", { name: "Prompt, template, style and format suggestions" })).toBeTruthy()
     expect(textarea.getAttribute("aria-expanded")).toBe("true")
 
     fireEvent.keyDown(textarea, { key: "ArrowDown" })
@@ -148,6 +148,49 @@ describe("ChatInput slash picker", () => {
 
     expect(screen.getByRole("listbox")).toBeTruthy()
     expect(textarea.getAttribute("aria-expanded")).toBe("true")
+  })
+})
+
+describe("ChatInput prompt presets", () => {
+  const prompt = (body: string): PickerItem => ({
+    kind: "prompt", id: "a".repeat(32), name: "週次報告", description: "", body, source: "user",
+  })
+
+  it("puts a short preset's body in place of the slash fragment and keeps the text after it", () => {
+    // Run the focus callback after React has rendered the new value, as a real frame would.
+    const frames: FrameRequestCallback[] = []
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frames.push(cb); return 0 })
+    const body = "Summarise this week.\nFive slides."
+    const { textarea } = renderInput({ slashItems: [prompt(body), ...slashItems] })
+
+    const value = "before /週 after"
+    fireEvent.change(textarea, { target: { value, selectionStart: "before /週".length } })
+    fireEvent.keyDown(textarea, { key: "Enter" })
+    frames.forEach((cb) => cb(0))
+    raf.mockRestore()
+
+    expect(textarea.value).toBe(`before ${body} after`)
+    expect(textarea.value).not.toContain("@prompt:")
+    expect(textarea.selectionStart).toBe(`before ${body}`.length)
+    expect(screen.queryByText("週次報告")).toBeNull()
+  })
+
+  it("turns a long preset into a snippet labelled with its title and moves its tokens into the input", async () => {
+    const text = "Make a deck about our quarter. ".repeat(8).trim()
+    const body = `@style:lumina ${text}`
+    expect(body.length).toBeGreaterThan(200)
+    const { onSend, textarea } = renderInput({ slashItems: [prompt(body), ...slashItems] })
+
+    changeValue(textarea, "/週")
+    fireEvent.keyDown(textarea, { key: "Enter" })
+
+    expect(textarea.value).toBe("@style:lumina ")
+    expect(screen.getByText("週次報告")).toBeTruthy()
+
+    await act(async () => {
+      fireEvent.keyDown(textarea, { key: "Enter", metaKey: true })
+    })
+    expect(onSend).toHaveBeenCalledWith("@style:lumina ", [], [{ label: "週次報告", text }], [])
   })
 })
 

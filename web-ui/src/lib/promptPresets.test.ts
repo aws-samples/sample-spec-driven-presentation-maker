@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest"
 import {
   normalizePreset, presetProblem, PRESET_PROBLEM_MESSAGES, PROMPT_BODY_MAX, PROMPT_DESCRIPTION_MAX,
-  PROMPT_TITLE_MAX, sortPresets,
+  PROMPT_TITLE_MAX, sortPresets, toPickerItem,
 } from "./promptPresets"
 
 const input = (fields: Partial<{ title: string; description: string; body: string }> = {}) => ({
@@ -69,5 +69,13 @@ describe("sortPresets", () => {
   it("orders Japanese titles for ja", () => {
     const list = [{ title: "週次報告" }, { title: "あいさつ" }, { title: "Board" }]
     expect(sortPresets(list, "ja").map(p => p.title)).toEqual(["Board", "あいさつ", "週次報告"])
+  })
+})
+
+describe("toPickerItem", () => {
+  it("offers the preset as a user prompt candidate named by its title", () => {
+    expect(toPickerItem({ id: "a".repeat(32), title: "Weekly", description: "d", body: "Five slides." })).toEqual({
+      kind: "prompt", id: "a".repeat(32), name: "Weekly", description: "d", body: "Five slides.", source: "user",
+    })
   })
 })
