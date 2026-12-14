@@ -32,6 +32,11 @@ export function getUserGuidesDir(): string {
   return path.join(getUserConfigDir(), "guides")
 }
 
+/** User-local prompt presets directory (one `{id}.json` per preset, from the Web UI). */
+export function getUserPromptsDir(): string {
+  return path.join(getUserConfigDir(), "prompts")
+}
+
 /**
  * `output_dir` from the user's config.json with `~` expanded (sdpm.config.get_output_dir),
  * or null when the file, the key or valid JSON is missing.

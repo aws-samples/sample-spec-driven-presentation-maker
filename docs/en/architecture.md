@@ -147,6 +147,7 @@ S3 (pptx bucket):
                                       compose/{slug}_{epoch}.json (run in the Web UI slide view)
   template-html-cache/{cacheKey}/   — template HTML conversion (theme.css, template.json,
                                       layouts/*.svg); expires after 30 days
+  user-prompts/{userId}/{id}.json   — Web UI prompt presets ({title, description, body})
 
 S3 (resource bucket):
   references/                       — examples, workflows, guides

@@ -11,6 +11,7 @@ import { IS_LOCAL } from "@/lib/mode"
 import { loadRuntimeConfig } from "@/lib/runtimeConfig"
 import type { SessionOrigin } from "@/lib/local/kiro-sessions.types"
 import type { ReviewSubmission } from "@/lib/review/schema"
+import type { PromptPreset, PromptPresetInput } from "@/lib/promptPresets"
 
 export interface DeckSummary {
   deckId: string
@@ -705,6 +706,72 @@ export async function renameUserGuide(name: string, newName: string, idToken: st
     body: JSON.stringify({ newName }),
   })
   return res.json()
+}
+
+// ── Prompt Presets ──
+//
+// Instructions saved on the Prompts page and inserted from the chat's / picker. The id is
+// made by the server; the writes return the status so the page can tell a preset deleted
+// elsewhere (404) or changed meanwhile (409) from other failures.
+
+/** What the preset writes return: the body the API sent, plus its HTTP status. */
+export type PromptPresetWriteResult = { prompt?: PromptPreset; deleted?: string; error?: string; status: number }
+
+/**
+ * List the signed-in user's prompt presets (unsorted; the caller sorts them).
+ * Throws when the request fails, so a page can tell a failure from an empty list.
+ *
+ * @param idToken - Cognito ID token for API Gateway authorization
+ */
+export async function listPromptPresets(idToken: string): Promise<PromptPreset[]> {
+  const base = await getApiBaseUrl()
+  const res = await fetch(`${base}prompts`, { headers: { Authorization: `Bearer ${idToken}` } })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const data = await res.json() as { prompts?: PromptPreset[] }
+  return data.prompts ?? []
+}
+
+async function writePromptPreset(path: string, method: string, idToken: string, input?: PromptPresetInput): Promise<PromptPresetWriteResult> {
+  const base = await getApiBaseUrl()
+  const res = await fetch(`${base}${path}`, {
+    method,
+    headers: input
+      ? { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` }
+      : { Authorization: `Bearer ${idToken}` },
+    ...(input ? { body: JSON.stringify(input) } : {}),
+  })
+  return { ...(await res.json().catch(() => ({}))), status: res.status }
+}
+
+/**
+ * Create a prompt preset.
+ *
+ * @param input - Title, description and body; the service trims and validates them
+ * @param idToken - Cognito ID token for API Gateway authorization
+ */
+export async function createPromptPreset(input: PromptPresetInput, idToken: string): Promise<PromptPresetWriteResult> {
+  return writePromptPreset("prompts", "POST", idToken, input)
+}
+
+/**
+ * Replace one of the user's prompt presets (404 when it no longer exists).
+ *
+ * @param id - Preset id
+ * @param input - Title, description and body
+ * @param idToken - Cognito ID token for API Gateway authorization
+ */
+export async function updatePromptPreset(id: string, input: PromptPresetInput, idToken: string): Promise<PromptPresetWriteResult> {
+  return writePromptPreset(`prompts/${encodeURIComponent(id)}`, "PUT", idToken, input)
+}
+
+/**
+ * Delete one of the user's prompt presets.
+ *
+ * @param id - Preset id
+ * @param idToken - Cognito ID token for API Gateway authorization
+ */
+export async function deletePromptPreset(id: string, idToken: string): Promise<PromptPresetWriteResult> {
+  return writePromptPreset(`prompts/${encodeURIComponent(id)}`, "DELETE", idToken)
 }
 
 // ── Template Management ──

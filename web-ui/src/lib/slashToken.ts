@@ -1,12 +1,17 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 
-/** The candidate kinds the `/` picker offers. */
-export type PickerKind = "template" | "style" | "format"
+/** The kinds a `@<kind>:<name>` token can carry. */
+export type TokenKind = "template" | "style" | "format"
 
-/** A single template/style/format candidate shown in the `/` picker. */
+/** The candidate kinds the `/` picker offers; a prompt inserts its body, never a token. */
+export type PickerKind = TokenKind | "prompt"
+
+/** A single prompt/template/style/format candidate shown in the `/` picker. */
 export interface PickerItem {
   kind: PickerKind
+  /** Unique key when names can repeat (prompt only: the preset id). */
+  id?: string
   name: string
   description: string
   source: "builtin" | "user"
@@ -14,6 +19,7 @@ export interface PickerItem {
   fonts?: { fullwidth?: string | null; halfwidth?: string | null }
   layoutCount?: number // template only
   html?: string // style only (cover preview)
+  body?: string // prompt only (the text it inserts)
 }
 
 /** Token grammar shared by insertion (`buildToken`) and detection (`parseTokens`, `ChatMessage`). */
@@ -26,14 +32,15 @@ export const SLASH_TOKEN_RE = /@(template|style|format):(?:"([^"]+)"|([A-Za-z0-9
 export const SLASH_TOKEN_SOURCE = '@(?:template|style|format):(?:"[^"]+"|[A-Za-z0-9._-]+)'
 
 /** i18n key (`slashPicker` namespace) of a kind's section heading, also used as its chip label. */
-export function sectionTitleKey(kind: PickerKind): "sectionTemplate" | "sectionStyle" | "sectionFormat" {
+export function sectionTitleKey(kind: PickerKind): "sectionPrompt" | "sectionTemplate" | "sectionStyle" | "sectionFormat" {
+  if (kind === "prompt") return "sectionPrompt"
   if (kind === "template") return "sectionTemplate"
   if (kind === "style") return "sectionStyle"
   return "sectionFormat"
 }
 
 const BARE_NAME_RE = /^[A-Za-z0-9._-]+$/
-const KIND_WORDS: PickerKind[] = ["template", "style", "format"]
+const KIND_WORDS: PickerKind[] = ["prompt", "template", "style", "format"]
 
 /**
  * Detect the `/` fragment ending at `caret`, if the picker should be open (R1.1-R1.3, R3.3).
@@ -116,7 +123,7 @@ function stableSortByRank(items: PickerItem[]): PickerItem[] {
     .map(({ item }) => item)
 }
 
-const KIND_ORDER: Record<PickerKind, number> = { template: 0, style: 1, format: 2 }
+const KIND_ORDER: Record<PickerKind, number> = { prompt: 0, template: 1, style: 2, format: 3 }
 
 /**
  * Filter and order candidates for the given raw query (R3.1, R3.2, R4.1, R4.2).
@@ -162,14 +169,14 @@ function matchesNameOrDescription(item: PickerItem, needleLower: string): boolea
  *
  * @param item - The kind/name pair to render as a token
  */
-export function buildToken(item: Pick<PickerItem, "kind" | "name">): string {
+export function buildToken(item: { kind: TokenKind; name: string }): string {
   const name = BARE_NAME_RE.test(item.name) ? item.name : `"${item.name}"`
   return `@${item.kind}:${name} `
 }
 
 /** A `@template:`/`@style:`/`@format:` token located within free-form text (R12.3). */
 export interface TokenMatch {
-  kind: PickerKind
+  kind: TokenKind
   name: string
   start: number
   end: number
@@ -183,7 +190,7 @@ export interface TokenMatch {
 export function parseTokens(text: string): TokenMatch[] {
   const matches: TokenMatch[] = []
   for (const match of text.matchAll(SLASH_TOKEN_RE)) {
-    const kind = match[1] as PickerKind
+    const kind = match[1] as TokenKind
     const name = match[2] ?? match[3] ?? ""
     const start = match.index ?? 0
     matches.push({ kind, name, start, end: start + match[0].length })
@@ -195,7 +202,7 @@ export function parseTokens(text: string): TokenMatch[] {
  * The one output-format candidate. Its label and description are localized by the
  * picker (`slashPicker.formatHtml*`); `name` is the token value the agent reads.
  */
-export const FORMAT_HTML_ITEM: PickerItem = {
+export const FORMAT_HTML_ITEM: PickerItem & { kind: "format" } = {
   kind: "format",
   name: "html",
   description: "",
@@ -228,7 +235,7 @@ export function toggleFormatToken(text: string): string {
 }
 
 /** The name the first `@<kind>:` token in `text` carries, or null. */
-export function tokenName(text: string, kind: PickerKind): string | null {
+export function tokenName(text: string, kind: TokenKind): string | null {
   return parseTokens(text).find((match) => match.kind === kind)?.name ?? null
 }
 
@@ -240,7 +247,7 @@ export function tokenName(text: string, kind: PickerKind): string | null {
  * @param kind - Token kind to set
  * @param name - The choice, or null to leave it to the agent
  */
-export function setKindToken(text: string, kind: PickerKind, name: string | null): string {
+export function setKindToken(text: string, kind: TokenKind, name: string | null): string {
   let rest = ""
   let cursor = 0
   for (const match of parseTokens(text)) {

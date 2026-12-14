@@ -4,7 +4,8 @@
  * Playwright E2E config — runs the Web UI in Local mode against a stub
  * ACP agent (e2e/stub-agent.mjs), so no AWS and no kiro-cli are needed.
  *
- * Sandbox: decks, agent config and V2's session store live under e2e/.tmp (see global-setup.ts).
+ * Sandbox: decks, agent config, V2's session store and the user config dir (prompts, styles)
+ * live under e2e/.tmp (see global-setup.ts).
  */
 import { defineConfig } from "@playwright/test"
 import path from "path"
@@ -36,6 +37,8 @@ export default defineConfig({
       SDPM_DECK_ROOT: path.join(TMP, "decks"),
       SDPM_ACP_CONFIG_DIR: path.join(TMP, "config"),
       SDPM_KIRO_SESSIONS_DIR: path.join(TMP, "kiro-sessions"),
+      // The user config dir (prompt presets, styles, guides): keeps ~/.config/sdpm untouched.
+      XDG_CONFIG_HOME: path.join(TMP, "xdg-config"),
       // The stub agent's prompt / answer lines (compose-async.spec.ts reads them).
       SDPM_STUB_TRACE: path.join(TMP, "stub-trace.jsonl"),
     },

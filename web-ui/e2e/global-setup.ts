@@ -9,6 +9,8 @@
  *             keeps the command
  * - kiro-sessions/ : V2's session store (SDPM_KIRO_SESSIONS_DIR; keeps ~/.kiro out
  *             of the tests), with one V2 session, "E2E V2 source"
+ * - xdg-config/ : XDG_CONFIG_HOME for the dev server, so prompt presets and other
+ *             user config land in xdg-config/sdpm (keeps ~/.config/sdpm untouched)
  */
 import fs from "fs"
 import path from "path"
@@ -19,6 +21,7 @@ export default async function globalSetup() {
   fs.mkdirSync(path.join(tmp, "decks"), { recursive: true })
   fs.mkdirSync(path.join(tmp, "config"), { recursive: true })
   fs.mkdirSync(path.join(tmp, "kiro-sessions"), { recursive: true })
+  fs.mkdirSync(path.join(tmp, "xdg-config"), { recursive: true })
 
   const stubPath = path.resolve(__dirname, "stub-agent.mjs")
   const config = { version: 2, engine: "v3", command: process.execPath, commandArgs: [stubPath], env: {} }

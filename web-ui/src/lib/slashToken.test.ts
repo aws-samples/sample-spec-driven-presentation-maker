@@ -64,6 +64,10 @@ describe("detectSlashFragment", () => {
     expect(detectSlashFragment("/style\tlu", 9)).toBeNull()
   })
 
+  it("stays open for the prompt kind word (`/prompt abc`)", () => {
+    expect(detectSlashFragment("/prompt abc", 11)).toEqual({ start: 0, query: "prompt abc" })
+  })
+
   it("returns null when there is no `/` before the caret", () => {
     expect(detectSlashFragment("no slash here", 5)).toBeNull()
   })
@@ -80,6 +84,10 @@ describe("splitQuery", () => {
 
   it("treats a non-kind word as a plain term", () => {
     expect(splitQuery("lu")).toEqual({ kind: null, term: "lu" })
+  })
+
+  it("scopes to prompts with `prompt x`", () => {
+    expect(splitQuery("prompt x")).toEqual({ kind: "prompt", term: "x" })
   })
 })
 
@@ -250,5 +258,24 @@ describe("filterItems with formats", () => {
   it("matches by name and by the kind word", () => {
     expect(filterItems(all, "htm")).toEqual([FORMAT_HTML_ITEM])
     expect(filterItems(all, "form")).toEqual([FORMAT_HTML_ITEM])
+  })
+})
+
+describe("filterItems with prompts", () => {
+  const prompt = item({ kind: "prompt", id: "a".repeat(32), name: "Weekly", body: "Five slides.", source: "user" })
+  const all = [
+    item({ kind: "style", name: "lumina" }),
+    FORMAT_HTML_ITEM,
+    prompt,
+    item({ kind: "template", name: "corporate" }),
+  ]
+
+  it("puts the prompt section first", () => {
+    expect(filterItems(all, "").map((i) => i.kind)).toEqual(["prompt", "template", "style", "format"])
+  })
+
+  it("scopes to the prompt section with `/prompt `", () => {
+    expect(filterItems(all, "prompt ")).toEqual([prompt])
+    expect(filterItems(all, "prompt wee")).toEqual([prompt])
   })
 })

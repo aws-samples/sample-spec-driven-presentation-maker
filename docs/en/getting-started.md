@@ -229,6 +229,10 @@ itself (MCP Apps).
   style to your styles, and import or export style files.
 - **Manage templates.** The **Templates** page lists the built-in templates and lets you
   upload your own `.pptx`, with an optional note on when to use it.
+- **Save prompts.** The **Prompts** page saves instructions you give often, each with a name.
+  Type `/` in the message and choose one under **Prompt** to put its text into the message, where
+  you can edit it before sending. A prompt's body has the same `/` picker, so one prompt can start
+  from a copy of another.
 - **Continue from a Kiro CLI session.** Start a deck from an earlier `kiro-cli` chat on this
   computer ([details](../../web-ui/README.md#continue-from-a-kiro-cli-session)).
 

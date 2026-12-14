@@ -118,6 +118,36 @@ def test_two_guide_renames_onto_one_name_keep_both(api):
     assert api.s3.buckets[BUCKET]["user-guides/u1/c.md"] == b"B"
 
 
+# --- prompt presets ----------------------------------------------------------
+
+_PROMPT_ID = "a" * 32
+_PROMPT_KEY = f"user-prompts/u1/{_PROMPT_ID}.json"
+
+
+def _prompt(title):
+    return {"title": title, "description": "", "body": "Body"}
+
+
+def _on_prompt_write(api, then):
+    _once(api.s3, "put_object", lambda **kw: kw["Key"] == _PROMPT_KEY, then)
+
+
+def test_a_prompt_deleted_during_its_update_stays_deleted(api):
+    api.s3.buckets[BUCKET][_PROMPT_KEY] = b'{"title": "Old", "description": "", "body": "Body"}'
+    _on_prompt_write(api, lambda: _call(api, api.delete_prompt_preset, _PROMPT_ID))
+
+    assert _call(api, api.update_prompt_preset, _PROMPT_ID, body=_prompt("Late"))[1] == 404
+    assert _PROMPT_KEY not in api.s3.buckets[BUCKET]
+
+
+def test_two_updates_of_one_prompt_keep_the_first_landed(api):
+    api.s3.buckets[BUCKET][_PROMPT_KEY] = b'{"title": "Old", "description": "", "body": "Body"}'
+    _on_prompt_write(api, lambda: _call(api, api.update_prompt_preset, _PROMPT_ID, body=_prompt("First")))
+
+    assert _call(api, api.update_prompt_preset, _PROMPT_ID, body=_prompt("Second"))[1] == 409
+    assert b'"First"' in api.s3.buckets[BUCKET][_PROMPT_KEY]
+
+
 # --- templates ---------------------------------------------------------------
 
 

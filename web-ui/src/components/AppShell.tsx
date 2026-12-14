@@ -19,7 +19,7 @@ import { ReactNode, useState, useRef, useEffect, useCallback } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useAuth } from "@/hooks/useAuth"
-import { ChevronLeft, CircleUser, LogOut, Settings as SettingsIcon, Palette, GalleryVerticalEnd, LayoutTemplate } from "lucide-react"
+import { ChevronLeft, CircleUser, LogOut, Settings as SettingsIcon, Palette, GalleryVerticalEnd, LayoutTemplate, MessageSquareText } from "lucide-react"
 import { Settings } from "@/components/Settings"
 import { SdpmMark } from "@/components/SdpmMark"
 import { CloudOnly } from "@/lib/mode"
@@ -30,6 +30,7 @@ const NAV_ITEMS = [
   { href: "/decks/", key: "decks", icon: GalleryVerticalEnd },
   { href: "/styles/", key: "styles", icon: Palette },
   { href: "/templates/", key: "templates", icon: LayoutTemplate },
+  { href: "/prompts/", key: "prompts", icon: MessageSquareText },
 ] as const
 
 interface AppShellProps {
@@ -115,7 +116,7 @@ export function AppShell({ children, deckName, onBack, onNavDecks }: AppShellPro
         className="header-glass safe-top flex-none flex items-center justify-between px-5 h-12 border-b border-border relative z-[70] sm:flex-col sm:justify-start sm:h-auto sm:w-20 sm:px-0 sm:pb-3 sm:gap-3 sm:border-b-0 sm:border-r"
         role="banner"
       >
-        <nav className="flex items-center gap-2.5 sm:flex-col sm:gap-1 sm:mt-3" aria-label={t("mainNavigation")}>
+        <nav className="flex items-center gap-2.5 min-w-0 sm:flex-col sm:gap-1 sm:mt-3" aria-label={t("mainNavigation")}>
           {deckName && onBack && (
             <button
               onClick={onBack}
@@ -128,13 +129,14 @@ export function AppShell({ children, deckName, onBack, onNavDecks }: AppShellPro
               </span>
             </button>
           )}
-          <div className={`items-center gap-2.5 sm:flex-col sm:gap-1 ${deckName && onBack ? "hidden sm:flex" : "flex"}`}>
+          <div className={`items-center gap-2.5 min-w-0 sm:flex-col sm:gap-1 ${deckName && onBack ? "hidden sm:flex" : "flex"}`}>
             <Link href="/decks/" onClick={onDecksClick} className="flex items-center no-underline sm:mb-3" aria-label={t("decks")}>
               <div className="w-6 h-6 sm:w-9 sm:h-9 flex items-center justify-center">
                 <SdpmMark className="h-[22px] w-[22px] sm:h-8 sm:w-8" />
               </div>
             </Link>
-            <div className="flex items-center gap-0.5 ml-1 sm:ml-0 sm:flex-col sm:gap-1">
+            {/* Narrow phones: the items scroll sideways instead of pushing Settings off screen. */}
+            <div className="flex items-center gap-0.5 ml-1 min-w-0 overflow-x-auto sm:ml-0 sm:flex-col sm:gap-1 sm:overflow-visible">
               {NAV_ITEMS.map(({ href, key, icon: Icon }) => {
                 const active = pathname?.startsWith(href.replace(/\/$/, ""))
                 // Client-side navigation: the rail stays, the language and the sign-in carry over,

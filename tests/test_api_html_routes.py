@@ -22,7 +22,7 @@ import pytest
 from shared.authz import AccessDecision
 
 _API_DIR = Path(__file__).resolve().parent.parent / "api"
-_API_MODULES = ("index", "authz", "common", "chat_history", "html_presign")
+_API_MODULES = ("index", "authz", "common", "chat_history", "html_presign", "prompt_presets")
 BUCKET = "sdpm-pptx-test"
 REGION = "ap-northeast-1"
 HTML_KEY = "html/d1/0b0e6c3e-7f6b-4c4c-9a39-1d0f8f5f0a11.html"

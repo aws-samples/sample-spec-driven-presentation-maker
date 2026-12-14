@@ -34,6 +34,7 @@ from botocore.config import Config as BotoConfig
 from botocore.exceptions import ClientError
 from authz import authorize
 from shared.authz import readable_deck_ids
+import prompt_presets
 from chat_history import (
     cap_messages_size,
     strip_tool_result_content,
@@ -811,6 +812,95 @@ def rename_user_guide(guide_name: str) -> Dict[str, Any]:
     if failed == "changed":
         return _changed_during_rename("Guide", guide_name)
     return {"renamed": {"from": guide_name, "to": new_name}}
+
+
+# ---------------------------------------------------------------------------
+# Prompt preset endpoints
+# ---------------------------------------------------------------------------
+#
+# Instructions a user saves on the Web UI's Prompts page and inserts from the chat's /
+# picker. Each is one JSON object under user-prompts/{user_id}/{id}.json; the id is a
+# server-made uuid4 hex, so the routes never build a key from a name.
+
+
+@app.get("/prompts")
+def list_prompt_presets() -> Dict[str, Any]:
+    """The caller's prompt presets, in key order (the page sorts them)."""
+    user_id = get_user_id(app.current_event)
+    return {"prompts": prompt_presets.list_user_prompts(s3_client, BUCKET_NAME, user_id)}
+
+
+@app.post("/prompts")
+def create_prompt_preset() -> Dict[str, Any]:
+    """Create a prompt preset.
+
+    Body: {"title": str, "description": str, "body": str}
+    """
+    body = app.current_event.json_body
+    if not isinstance(body, dict):
+        return {"error": 'body must be an object: {"title": str, "description": str, "body": str}'}, 400
+    preset, error = prompt_presets.preset_from_body(body)
+    if error is not None:
+        return {"error": error}, 400
+
+    user_id = get_user_id(app.current_event)
+    if prompt_presets.count_user_prompts(s3_client, BUCKET_NAME, user_id) >= prompt_presets.COUNT_MAX:
+        return {"error": f"You can save up to {prompt_presets.COUNT_MAX} prompts"}, 400
+    prompt_id = prompt_presets.new_prompt_id()
+    key = prompt_presets.user_prompt_key(user_id, prompt_id)
+    if not _put_new_object(key, prompt_presets.encode_preset(preset), "application/json"):
+        return {"error": "Could not allocate a prompt id"}, 409
+    return {"prompt": {"id": prompt_id, **preset}}
+
+
+@app.put("/prompts/<prompt_id>")
+def update_prompt_preset(prompt_id: str) -> Dict[str, Any]:
+    """Replace one of the caller's prompt presets; never creates one.
+
+    Body: {"title": str, "description": str, "body": str}
+    """
+    if not prompt_presets.is_prompt_id(prompt_id):
+        return {"error": f"Invalid prompt id: {prompt_id}"}, 400
+    body = app.current_event.json_body
+    if not isinstance(body, dict):
+        return {"error": 'body must be an object: {"title": str, "description": str, "body": str}'}, 400
+    preset, error = prompt_presets.preset_from_body(body)
+    if error is not None:
+        return {"error": error}, 400
+
+    user_id = get_user_id(app.current_event)
+    key = prompt_presets.user_prompt_key(user_id, prompt_id)
+    try:
+        current = s3_client.head_object(Bucket=BUCKET_NAME, Key=key)  # only the ETag is needed
+    except Exception:
+        return {"error": f"Prompt not found: {prompt_id}"}, 404
+    # IfMatch keeps a preset deleted (or rewritten) since the read from coming back.
+    try:
+        s3_client.put_object(Bucket=BUCKET_NAME, Key=key, Body=prompt_presets.encode_preset(preset),
+                             ContentType="application/json", IfMatch=current["ETag"])
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") == "NoSuchKey":
+            return {"error": f"Prompt not found: {prompt_id}"}, 404
+        if _s3_conflict(error):
+            return {"error": f"Prompt {prompt_id} changed while it was being saved. Reload and try again."}, 409
+        raise
+    return {"prompt": {"id": prompt_id, **preset}}
+
+
+@app.delete("/prompts/<prompt_id>")
+def delete_prompt_preset(prompt_id: str) -> Dict[str, Any]:
+    """Delete one of the caller's prompt presets."""
+    if not prompt_presets.is_prompt_id(prompt_id):
+        return {"error": f"Invalid prompt id: {prompt_id}"}, 400
+
+    user_id = get_user_id(app.current_event)
+    key = prompt_presets.user_prompt_key(user_id, prompt_id)
+    try:
+        s3_client.head_object(Bucket=BUCKET_NAME, Key=key)
+    except Exception:
+        return {"error": f"Prompt not found: {prompt_id}"}, 404
+    s3_client.delete_object(Bucket=BUCKET_NAME, Key=key)
+    return {"deleted": prompt_id}
 
 
 # ---------------------------------------------------------------------------

@@ -14,7 +14,7 @@ import { describe, expect, it, vi } from "vitest"
 const sideEffect = vi.fn()
 vi.mock("@/lib/local/acp-process", () => new Proxy({}, { get: (_t, key) => (key === "then" ? undefined : key === "pendingOrigins" ? new Map() : sideEffect) }))
 vi.mock("@/lib/local/kiro-sessions", () => ({ findSession: sideEffect, listSessions: sideEffect }))
-vi.mock("@/lib/local/sdpmPaths", () => ({ getState: sideEffect, updateState: sideEffect, getUserStylesDir: sideEffect, getUserGuidesDir: sideEffect, getUserConfigDir: sideEffect, getConfiguredOutputDir: () => null, SDPM_ROOT: "/nonexistent" }))
+vi.mock("@/lib/local/sdpmPaths", () => ({ getState: sideEffect, updateState: sideEffect, getUserStylesDir: sideEffect, getUserGuidesDir: sideEffect, getUserPromptsDir: sideEffect, getUserConfigDir: sideEffect, getConfiguredOutputDir: () => null, SDPM_ROOT: "/nonexistent" }))
 vi.mock("child_process", () => ({ execFile: sideEffect, execFileSync: sideEffect, default: { execFile: sideEffect, execFileSync: sideEffect } }))
 
 const routes: [string, () => Promise<{ POST: (req: Request) => Promise<Response> | Response }>][] = [
@@ -27,6 +27,7 @@ const routes: [string, () => Promise<{ POST: (req: Request) => Promise<Response>
   ["attachments", () => import("./attachments/route")],
   ["open", () => import("./open/route")],
   ["guides/user", () => import("./guides/user/route")],
+  ["prompts", () => import("./prompts/route")],
   ["styles/hide", () => import("./styles/hide/route")],
   ["templates/hide", () => import("./templates/hide/route")],
   ["styles/user", () => import("./styles/user/route")],
@@ -48,6 +49,26 @@ describe("Local PUT routes that change kiro-cli refuse cross-site requests", () 
       body: JSON.stringify({ engine: "v3", orchestrator: "x.json", sessionId: "s", model: "auto" }),
     })
     const res = await PUT(req)
+    expect(res.status).toBe(403)
+    expect(sideEffect).not.toHaveBeenCalled()
+  })
+})
+
+describe("Local prompt preset PUT / DELETE refuse cross-site requests", () => {
+  const params = { params: Promise.resolve({ id: "0".repeat(32) }) }
+  const headers = { origin: "https://evil.example", "content-type": "application/json" }
+  const body = JSON.stringify({ title: "t", description: "", body: "b" })
+
+  it("PUT", async () => {
+    const { PUT } = await import("./prompts/[id]/route")
+    const res = await PUT(new Request("http://127.0.0.1:3000/api/prompts/x", { method: "PUT", headers, body }), params)
+    expect(res.status).toBe(403)
+    expect(sideEffect).not.toHaveBeenCalled()
+  })
+
+  it("DELETE", async () => {
+    const { DELETE } = await import("./prompts/[id]/route")
+    const res = await DELETE(new Request("http://127.0.0.1:3000/api/prompts/x", { method: "DELETE", headers }), params)
     expect(res.status).toBe(403)
     expect(sideEffect).not.toHaveBeenCalled()
   })

@@ -127,9 +127,10 @@ export function useSlashPicker({
       return
     }
 
-    const token = buildToken(item)
-    const nextValue = value.slice(0, fragment.start) + token + value.slice(caret)
-    const nextCaret = fragment.start + token.length
+    // A prompt inserts its body as text, tokens and all, whatever its length.
+    const insert = item.kind === "prompt" ? item.body ?? "" : buildToken({ kind: item.kind, name: item.name })
+    const nextValue = value.slice(0, fragment.start) + insert + value.slice(caret)
+    const nextCaret = fragment.start + insert.length
 
     fragmentRef.current = null
     knownStartRef.current = null

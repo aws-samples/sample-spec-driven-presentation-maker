@@ -1,7 +1,7 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * E2E: the rail moves between Decks, Styles and Templates without reloading the page.
+ * E2E: the rail moves between Decks, Styles, Templates and Prompts without reloading the page.
  *
  * A reload repainted the whole screen (the rail, the language read back from storage, the
  * sign-in check). The rail and the logo navigate on the client, so the document stays and the
@@ -20,7 +20,7 @@ test("the rail and the logo change pages without a reload, in the chosen languag
   await page.evaluate(() => { (window as unknown as { __sameDocument: boolean }).__sameDocument = true })
   const sameDocument = () => page.evaluate(() => (window as unknown as { __sameDocument?: boolean }).__sameDocument === true)
 
-  for (const [name, path] of [["スタイル", "/styles"], ["テンプレート", "/templates"], ["デッキ", "/decks"]] as const) {
+  for (const [name, path] of [["スタイル", "/styles"], ["テンプレート", "/templates"], ["プロンプト", "/prompts"], ["デッキ", "/decks"]] as const) {
     await (await railLink(page, name)).click()
     await expect(page).toHaveURL((url) => url.pathname.startsWith(path))
     expect(await sameDocument()).toBe(true)
