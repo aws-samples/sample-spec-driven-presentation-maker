@@ -52,7 +52,7 @@ def _load_composer(monkeypatch):
     _stub_module(
         monkeypatch,
         "resilience",
-        call_tool_with_retry=lambda client, **kwargs: client.call_tool_sync(**kwargs),
+        call_tool_with_retry=lambda client, stop=None, **kwargs: client.call_tool_sync(**kwargs),
         gate_tool_call=lambda _event: None,
         TURN_STOP_KEY="turn_stop",
     )

@@ -51,19 +51,24 @@ def gate_tool_call(event: BeforeToolCallEvent) -> None:
 
 
 def call_tool_with_retry(mcp_client, *, tool_use_id: str, name: str, arguments: dict,
-                         max_attempts: int = 3, base_delay: float = 2.0) -> dict:
+                         max_attempts: int = 3, base_delay: float = 2.0,
+                         stop: threading.Event | None = None) -> dict:
     """call_tool_sync with exponential backoff for transient MCP failures.
 
     Retries only on transport-level exceptions (connection drops, timeouts).
     A result with status="error" is a tool-level failure the caller must
     handle — retrying it would repeat the same deterministic error.
-    Raises WritesClosed instead of calling once the write gate is closed.
+    Raises WritesClosed instead of calling once the write gate is closed, and
+    RuntimeError instead of calling again once ``stop`` is set (a compose that was
+    cancelled while this ran on a worker thread: no new attempt after the stop).
     """
     if max_attempts < 1:
         raise ValueError(f"max_attempts must be >= 1, got {max_attempts}")
     for attempt in range(max_attempts):
         if _writes_closed.is_set():
             raise WritesClosed(f"{name} not called: the agent is shutting down")
+        if stop is not None and stop.is_set():
+            raise RuntimeError(f"{name} not called: the work was stopped")
         try:
             return mcp_client.call_tool_sync(tool_use_id=tool_use_id, name=name, arguments=arguments)
         except Exception as e:
@@ -72,7 +77,10 @@ def call_tool_with_retry(mcp_client, *, tool_use_id: str, name: str, arguments: 
             delay = base_delay * (2 ** attempt) + random.uniform(0, 1)
             logger.warning("MCP call %s failed (attempt %d/%d): %s — retrying in %.1fs",
                            name, attempt + 1, max_attempts, e, delay)
-            time.sleep(delay)
+            if stop is not None:
+                stop.wait(delay)  # wakes at the stop; the check above then refuses the retry
+            else:
+                time.sleep(delay)
     raise RuntimeError("unreachable")
 
 

@@ -248,11 +248,17 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
         html_deck = False
         if mcp_client:
             assigned_slugs = [slug for group in slide_groups for slug in group["slugs"]]
-            check_result = call_tool_with_retry(
+            # On a worker thread, as the two calls below: these are blocking MCP calls
+            # (seconds, a retry backs off 2-3 s), and this generator runs on the session's
+            # event loop, which a stop's cancel needs. Cancelled, the await ends at once;
+            # the thread finishes its call alone and its result is dropped.
+            check_result = await asyncio.to_thread(
+                call_tool_with_retry,
                 mcp_client,
                 tool_use_id=f"precheck-{uuid.uuid4().hex[:8]}",
                 name="check_specs",
                 arguments={"deck_id": deck_id, "assigned_slugs": assigned_slugs},
+                stop=stop,
             )
             spec_result: dict = {
                 "ok": False,
@@ -296,8 +302,8 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
             yield {"status": "prefetching", "message": "Loading references..."}
             composer_cfg = MODES["html_composer" if html_deck else "composer"]
             compose_mode = "html" if html_deck else None
-            composer_system, composer_history = resolve_parts(
-                composer_cfg.parts, mcp_client=mcp_client, context={}
+            composer_system, composer_history = await asyncio.to_thread(
+                resolve_parts, composer_cfg.parts, mcp_client=mcp_client, context={}
             )
             static_prompt = composer_system
 
@@ -632,11 +638,15 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
         if generated and mcp_client and not cancelled:
             # Finalize the deck (generate_pptx: PPTX, or output.html for an HTML deck)
             try:
-                build_result = call_tool_with_retry(
+                # Cancelled mid-build, the server's build still ends with one upload of
+                # a whole file, as it did when the stop waited for it; no retry starts.
+                build_result = await asyncio.to_thread(
+                    call_tool_with_retry,
                     mcp_client,
                     tool_use_id=f"build-{uuid.uuid4().hex[:8]}",
                     name="generate_pptx",
                     arguments={"deck_id": deck_id},
+                    stop=stop,
                 )
                 build_text = ""
                 for item in build_result.get("content", []):

@@ -53,10 +53,10 @@ def env(monkeypatch, tmp_path):
     composition.clear_process_cache()
     recorder = Recorder(tmp_path / "calls.jsonl")
 
-    def build(composer_model, groups=GROUPS):
+    def build(composer_model, groups=GROUPS, parent=None):
         background = load("background")
         compose_slides = load("modes.composer").make_compose_slides(
-            [FakeMCP(recorder, "parent")], composer_model,
+            [parent or FakeMCP(recorder, "parent")], composer_model,
             composer_mcp_factory=lambda _sid: FakeMCP(recorder, "composer", tool_seconds=0.3),
         )
         orchestrator_model = PolicyModel(lambda messages: _orchestrator_policy(messages, groups))
@@ -157,6 +157,65 @@ def test_cancel_all_sets_the_stop_and_the_composers_stop_without_blocking_the_lo
     assert worst_gap < 0.5
     assert [t["status"] for t in background.undelivered(agent)] == ["cancelled"]
     assert [r for r in _composer_writes(recorder) if r["t"] > cancelled_at + 1.0] == []
+
+
+class _BlockingCalls(FakeMCP):
+    """The parent client: its call_tool_sync blocks while the call's toolUseId starts with
+    ``prefix`` (precheck- check_specs, resolve- resolve_parts, build- generate_pptx), until
+    released."""
+
+    def __init__(self, recorder, prefix: str):
+        super().__init__(recorder, "parent")
+        self.prefix = prefix
+        self.entered = threading.Event()
+        self.release = threading.Event()
+
+    def call_tool_sync(self, tool_use_id, name, arguments, **kwargs):
+        if tool_use_id.startswith(self.prefix):
+            self.entered.set()
+            self.release.wait(10)
+        return super().call_tool_sync(tool_use_id, name, arguments, **kwargs)
+
+
+@pytest.mark.parametrize("prefix", ["precheck-", "resolve-", "build-"])
+def test_cancel_all_does_not_wait_for_compose_s_own_mcp_call(env, prefix):
+    """check_specs, resolve_parts and generate_pptx run off the event loop (Strands runs the
+    task on the caller's loop): the turn returns, the loop keeps running while one is in
+    flight, and a stop then ends the task at once."""
+    recorder, build, stop_key, background = env
+    stop = threading.Event()
+    parent = _BlockingCalls(recorder, prefix)
+
+    async def run():
+        agent, _ = build(PolicyModel(_finishing_composer), parent=parent)
+        ticks: list[float] = []
+
+        async def ticker():
+            while True:
+                ticks.append(time.monotonic())
+                await asyncio.sleep(0.05)
+
+        ticking = asyncio.create_task(ticker())
+        try:
+            await agent.invoke_async("Make the deck.", invocation_state={stop_key: stop})
+            await _until(parent.entered.is_set, timeout=10)
+            started = time.monotonic()
+            await background.cancel_all(agent)
+            await _until(lambda: not background.pending(agent), timeout=5)
+            took = time.monotonic() - started
+            await asyncio.sleep(0.3)
+        finally:
+            ticking.cancel()
+            parent.release.set()
+        gaps = [b - a for a, b in zip(ticks, ticks[1:])]
+        return agent, took, max(gaps)
+
+    agent, took, worst_gap = asyncio.run(run())
+
+    assert took < 1.0, f"cancel_all waited {took:.1f}s for the {prefix} call"
+    assert worst_gap < 0.5
+    assert stop.is_set()
+    assert [t["status"] for t in background.undelivered(agent)] == ["cancelled"]
 
 
 def test_a_cancelled_compose_reaches_the_model_as_an_empty_cancelled_result(env):
