@@ -84,9 +84,14 @@ class FakeS3:
             raise KeyError(Key)
         return {}
 
-    def put_object(self, Bucket, Key, Body, IfNoneMatch=None, **kwargs):
+    def put_object(self, Bucket, Key, Body, IfNoneMatch=None, IfMatch=None, **kwargs):
         if IfNoneMatch == "*" and Key in self._bucket(Bucket):
             raise _s3_error("PreconditionFailed", 412, "PutObject")
+        if IfMatch is not None:
+            if Key not in self._bucket(Bucket):
+                raise _s3_error("NoSuchKey", 404, "PutObject")
+            if self._etag(Bucket, Key) != IfMatch:
+                raise _s3_error("PreconditionFailed", 412, "PutObject")
         self._bucket(Bucket)[Key] = Body if isinstance(Body, bytes) else Body.encode("utf-8")
         self.etags.pop((Bucket, Key), None)
         return {"ETag": self._etag(Bucket, Key)}
