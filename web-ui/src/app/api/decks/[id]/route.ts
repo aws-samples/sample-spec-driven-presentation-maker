@@ -27,6 +27,8 @@ const HTML_SLUG_RE = /^[a-z0-9][a-z0-9_-]*$/
 const OUTLINE_ENTRY_RE = /^-\s*\[([a-z0-9-]+)\]/
 /** `compose/<slug>_<epoch>.json` (slug "defs" is the deck's defs): `COMPOSE_NAME_RE` in shared/artifact_keys.py. */
 const COMPOSE_FILE_RE = /^(.+)_(\d+)\.json$/
+/** `compose/block/<slug>_<epoch>_<n>.html`, the n-th HTML block of a slide's payload: `BLOCK_NAME_RE` in shared/artifact_keys.py. */
+const BLOCK_FILE_RE = /^([a-z0-9][a-z0-9_-]*)_(\d+)_(\d+)\.html$/
 /** Local preview image of a slide, `preview/<slug>.png` (outline slug). */
 const PREVIEW_PNG_RE = /^([a-z0-9-]+)\.png$/
 
@@ -92,6 +94,19 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     }
   }
 
+  // HTML block documents of each compose file: "<slug>_<epoch>" → names in block order
+  const blocksByCompose = new Map<string, string[]>()
+  const blockDir = path.join(composeDir, "block")
+  if (fs.existsSync(blockDir)) {
+    const found: [string, number, string][] = []
+    for (const n of fs.readdirSync(blockDir)) {
+      const m = n.match(BLOCK_FILE_RE)
+      if (m) found.push([`${m[1]}_${m[2]}`, parseInt(m[3]), n])
+    }
+    found.sort((a, b) => a[1] - b[1])
+    for (const [stem, , n] of found) blocksByCompose.set(stem, [...(blocksByCompose.get(stem) ?? []), n])
+  }
+
   // Parse outline for slug order
   const outlineText = safeRead(dp, "specs", "outline.md")
   const outlineSlugs = outlineText
@@ -124,11 +139,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       const composeFile = composeBySlug.get(slug)
       const previewFile = previewBySlug.get(slug) || previewByPage.get(pageNum)
       const notes = slideNotes(dp, slug)
+      const blocks = composeFile ? blocksByCompose.get(composeFile.replace(/\.json$/, "")) : undefined
       slides.push({
         slug,
         ...(notes ? { notes } : {}),
         previewUrl: previewFile ? `/api/preview/${deckId}/preview/${previewFile}` : null,
         composeUrl: composeFile ? `/api/preview/${deckId}/compose/${composeFile}` : null,
+        ...(blocks ? { blockUrls: blocks.map(n => `/api/preview/${deckId}/compose/block/${n}`) } : {}),
         updatedAt: new Date().toISOString(),
       })
     }

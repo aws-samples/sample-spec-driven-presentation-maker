@@ -382,8 +382,16 @@ def _publish_pptx(deck_dir: Path, rev: int, pptx: Path, notes: Path | None, resu
 
 def _write_compose(deck_dir: Path, refresh: Any, result: dict[str, Any], rev: int) -> None:
     """Write the refresh's compose payloads to compose/<slug>_<rev>.json and
-    compose/defs_<rev>.json; older files of the written slugs and older defs go."""
-    from shared.artifact_keys import COMPOSE_DEFS, compose_key, latest_compose_keys, superseded_compose_keys
+    compose/defs_<rev>.json, each slide's HTML blocks first to
+    compose/block/<slug>_<rev>_<n>.html; older files of the written slugs and older defs go."""
+    from shared.artifact_keys import (
+        COMPOSE_DEFS,
+        block_key,
+        compose_key,
+        latest_compose_keys,
+        superseded_block_keys,
+        superseded_compose_keys,
+    )
 
     compose_dir = deck_dir / "compose"
     names = [f.name for f in compose_dir.iterdir()] if compose_dir.is_dir() else []
@@ -398,6 +406,18 @@ def _write_compose(deck_dir: Path, refresh: Any, result: dict[str, Any], rev: in
     composed = refresh.compose(previous)
     if composed.defs is not None:
         compose_dir.mkdir(exist_ok=True)
+        block_dir = compose_dir / "block"
+        block_names = [f.name for f in block_dir.iterdir()] if block_dir.is_dir() else []
+        for slug, documents in composed.blocks.items():
+            block_dir.mkdir(exist_ok=True)
+            try:
+                files = [block_key("", slug, rev, index) for index in range(len(documents))]
+            except ValueError:  # a slug outside the artifact grammar keeps its posters
+                continue
+            for file, html in zip(files, documents):
+                (block_dir / file).write_text(html, encoding="utf-8")
+        for name in superseded_block_keys(block_names, "", composed.slides, rev):
+            (block_dir / name).unlink(missing_ok=True)
         (compose_dir / compose_key("", COMPOSE_DEFS, rev)).write_text(
             json.dumps(composed.defs, ensure_ascii=False), encoding="utf-8")
         for slug, payload in composed.slides.items():

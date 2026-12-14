@@ -158,6 +158,8 @@ export function useWorkspace(
           }
           // Stabilise composeUrl with same pattern as previewUrl
           if (s.composeUrl) s.composeUrl = stabilise(cache, `${s.slug}:compose`, s.composeUrl)
+          // HTML block documents: re-signed before they expire, like the HTML deck view
+          if (s.blockUrls) s.blockUrls = s.blockUrls.map((u, i) => u && stabilise(cache, `${s.slug}:block:${i}`, u))
         }
         // Stabilise defsUrl and (HTML decks) the in-app view URL
         if (data.defsUrl) data.defsUrl = stabilise(cache, "__defs__", data.defsUrl)

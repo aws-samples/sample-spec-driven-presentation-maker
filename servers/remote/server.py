@@ -1366,11 +1366,21 @@ def _finish_compose_and_previews(deck_id, refresh, tmpdir: Path, epoch: int, old
                                  latest: dict[str, str], pending: threading.Event) -> None:
     """Background part of run_python: the render (unless measure_slides made it in
     the call), WebP previews first (the composer's next get_preview waits on
-    ``pending``), then the compose payloads for the Web UI."""
+    ``pending``), then the compose payloads for the Web UI, each slide's HTML blocks
+    (``html/{deck}/block/``) before its payload."""
     import shutil
     from concurrent.futures import ThreadPoolExecutor
 
-    from shared.artifact_keys import COMPOSE_DEFS, compose_key, compose_prefix, superseded_compose_keys
+    from shared.artifact_keys import (
+        COMPOSE_DEFS,
+        HTML_CONTENT_TYPE,
+        block_key,
+        block_prefix,
+        compose_key,
+        compose_prefix,
+        superseded_block_keys,
+        superseded_compose_keys,
+    )
 
     t0 = time.monotonic()
     try:
@@ -1431,8 +1441,25 @@ def _finish_compose_and_previews(deck_id, refresh, tmpdir: Path, epoch: int, old
                     if re.search(r"/slide_\d+_\d+\.json$", k):
                         _delete_quietly(k)
 
+            blocks_at = block_prefix(deck_id)
+            try:
+                old_blocks = (_storage.list_files(prefix=blocks_at, bucket=_storage.pptx_bucket)
+                              if composed.slides else [])
+            except Exception:  # the old documents stay; the new ones are still written
+                logger.warning("listing the HTML blocks of deck %s failed", deck_id, exc_info=True)
+                old_blocks = []
+
             def upload(item: tuple[str, dict]) -> None:
                 slug, payload = item
+                try:
+                    blocks = [(block_key(blocks_at, slug, epoch, i), html)
+                              for i, html in enumerate(composed.blocks.get(slug, []))]
+                except ValueError:  # a slug outside the artifact grammar keeps its posters
+                    blocks = []
+                for key, html in blocks:  # before the payload that points at them
+                    _storage.upload_file(key=key, data=html.encode("utf-8"), content_type=HTML_CONTENT_TYPE)
+                for k in superseded_block_keys(old_blocks, blocks_at, [slug], epoch):
+                    _delete_quietly(k)
                 _storage.upload_file(
                     key=compose_key(prefix, slug, epoch),
                     data=json.dumps(payload, ensure_ascii=False).encode(),

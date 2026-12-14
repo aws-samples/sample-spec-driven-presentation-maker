@@ -15,6 +15,9 @@ for every slug the key with the highest epoch is the current one::
     html/{deck_id}/{uuid}.html                    built HTML deck (DDB htmlS3Key)
     html/{deck_id}/preview/{slug}_{epoch}.html    static per-slide thumbnail of an HTML deck
     html/{deck_id}/png/{slug}_{epoch}.png         browser-check PNG of an HTML slide (get_preview)
+    html/{deck_id}/block/{slug}_{epoch}_{n}.html  document of the n-th HTML block of a PPTX slide,
+                                                  beside compose/{slug}_{epoch}.json
+                                                  (Local: compose/block/ in the deck directory)
     template-html-cache/{cache_key}/{rel}         template conversion cache
 
 Slugs in preview, PNG and HTML preview keys follow the artifact grammar
@@ -46,6 +49,8 @@ _DECK_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
 _SLIDE_PREVIEW_RE = re.compile(rf"({SLUG})_(\d+)\.(?:webp|png)$")
 _HTML_PREVIEW_RE = re.compile(rf"({SLUG})_(\d+)\.html$")
 _PNG_RE = re.compile(rf"/png/({SLUG})_(\d+)\.png$")
+# {slug}_{epoch}_{n}.html, the whole name after the block prefix (fullmatch).
+BLOCK_NAME_RE = re.compile(rf"({SLUG})_(\d+)_(\d+)\.html")
 # {slug}_{epoch}.json, the whole name after the compose prefix (fullmatch).
 COMPOSE_NAME_RE = re.compile(r"(.+)_(\d+)\.json")
 _CACHE_KEY_RE = re.compile(r"[0-9a-f]{1,64}")
@@ -209,6 +214,54 @@ def png_slug_epoch(key: str) -> Optional[SlugEpoch]:
 def build_html_png_key_map(keys: Iterable[str]) -> dict[str, str]:
     """Map slug → latest PNG key (highest epoch wins); other keys are ignored."""
     return latest_by_slug(keys, png_slug_epoch)
+
+
+# --- HTML blocks of PPTX slides: html/{deck_id}/block/{slug}_{epoch}_{n}.html ---
+
+
+def block_prefix(deck_id: str) -> str:
+    """``html/{deck_id}/block/`` — the HTML block documents of a PPTX deck live under it.
+
+    In ``html/``: a block runs scripts, so it is served only by presigned URL from the
+    bucket's own origin, like an HTML deck.
+    """
+    return f"{HTML_PREFIX}{_deck(deck_id)}/block/"
+
+
+def block_key(prefix: str, slug: str, epoch: int, index: int) -> str:
+    """``{prefix}{slug}_{epoch}_{index}.html``; ``prefix`` is ``block_prefix(deck_id)`` in S3,
+    ``""`` for a Local file name (in ``compose/block/``)."""
+    _slug(slug)
+    return f"{prefix}{slug}_{int(epoch)}_{int(index)}.html"
+
+
+def _block_parts(key: str, prefix: str) -> Optional[Tuple[str, int, int]]:
+    if not key.startswith(prefix):
+        return None
+    m = BLOCK_NAME_RE.fullmatch(key[len(prefix):])
+    return (m.group(1), int(m.group(2)), int(m.group(3))) if m else None
+
+
+def block_keys_of(keys: Iterable[str], prefix: str, slug: str, epoch: int) -> list[str]:
+    """The block keys of ``slug`` written at ``epoch`` (its compose payload's), in block order."""
+    found = []
+    for key in keys:
+        parts = _block_parts(key, prefix)
+        if parts and parts[0] == slug and parts[1] == epoch:
+            found.append((parts[2], key))
+    return [key for _, key in sorted(found)]
+
+
+def superseded_block_keys(keys: Iterable[str], prefix: str, slugs: Iterable[str], epoch: int) -> list[str]:
+    """Block keys under ``prefix`` of ``slugs`` with an epoch below ``epoch``: what a
+    compose of those slugs at ``epoch`` replaces (a slide that lost its blocks included)."""
+    wanted = set(slugs)
+    out = []
+    for key in keys:
+        parts = _block_parts(key, prefix)
+        if parts and parts[0] in wanted and parts[1] < epoch:
+            out.append(key)
+    return out
 
 
 def template_cache_object_key(cache_key: str, rel: str) -> str:

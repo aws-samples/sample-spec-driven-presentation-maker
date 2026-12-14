@@ -6,6 +6,10 @@
  *
  * Backend provides `changed: boolean` per component — no frontend diff needed.
  * First render = instant (page load). Subsequent composeUrl changes = animate changed.
+ *
+ * A slide with HTML blocks (compose `blocks` + `blockUrls`) runs them over the SVG
+ * (HtmlBlockFrames) while it is on screen and not being drawn; otherwise the SVG shows
+ * each block's poster.
  */
 
 "use client"
@@ -19,6 +23,7 @@ import {
   type AgentAnimationSession,
 } from "./agentAnimation"
 import { useSlideVisibility } from "./useSlideVisibility"
+import { HtmlBlockFrames, parseBlockBoxes, type HtmlBlockBox } from "./HtmlBlockFrames"
 
 // --- Constants ---
 const COMPOSE_VERSION = 1
@@ -40,6 +45,8 @@ interface ComposeData {
   bgFill: string
   bgSvg: string | null
   components: ComposeComponent[]
+  /** HTML blocks of the slide, boxes as fractions of the slide (absent without blocks). */
+  blocks?: unknown
 }
 
 interface DefsData {
@@ -79,6 +86,8 @@ interface AnimatedSlidePreviewProps {
   onAspectRatio?: (ratio: number) => void
   fallback?: React.ReactNode
   defsMounted?: boolean
+  /** Documents of the payload's HTML blocks, in the same order (deck API `blockUrls`). */
+  blockUrls?: (string | null)[]
 }
 
 function hashIdentity(value: string) {
@@ -100,15 +109,20 @@ function composeComponentKey(component: ComposeComponent) {
   return `hash:${hashIdentity(`${component.class}|${bbox}|${component.text}`)}`
 }
 
-export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation, knownUrl, onAnimate, onComplete, onAspectRatio, fallback, defsMounted }: AnimatedSlidePreviewProps) {
+export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation, knownUrl, onAnimate, onComplete, onAspectRatio, fallback, defsMounted, blockUrls }: AnimatedSlidePreviewProps) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<{ url: string; scene: Scene } | null>(null)
   const visibilityWaitersRef = useRef(new Set<(visibility: "visible" | "hidden") => void>())
   const checkRef = useRef<() => void>(() => {})
+  // HTML blocks of the drawn scene, and whether they may run: on screen, not being drawn.
+  const [blockBoxes, setBlockBoxes] = useState<HtmlBlockBox[]>([])
+  const [drawing, setDrawing] = useState(false)
+  const [onScreen, setOnScreen] = useState(false)
   const visibleRef = useSlideVisibility(wrapperRef, ANIMATE_VISIBLE_RATIO, (visibility) => {
     visibilityWaitersRef.current.forEach((resolve) => resolve(visibility))
     visibilityWaitersRef.current.clear()
+    setOnScreen(visibility === "visible")
   })
   const animationSessionRef = useRef<AgentAnimationSession | null>(null)
   const releaseRef = useRef<(() => void) | null>(null)
@@ -190,6 +204,7 @@ export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation,
         if (animationSessionRef.current !== session) return
         animationSessionRef.current = null
         animatingRef.current = false
+        setDrawing(false)
         releaseRef.current?.()
         releaseRef.current = null
         onComplete?.()
@@ -386,6 +401,8 @@ export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation,
           container.appendChild(svgEl)
           const scene: Scene = { container, svgEl, vb, componentEntries }
           sceneRef.current = { url: requestedUrl, scene }
+          setBlockBoxes(parseBlockBoxes(data.blocks))
+          setDrawing(hasAnimationTargets)
 
           if (!hasAnimationTargets) {
             animatingRef.current = false
@@ -462,6 +479,11 @@ export function AnimatedSlidePreview({ defsUrl, composeUrl, slug, skipAnimation,
   return (
     <div ref={wrapperRef} data-slide-id={slug} className="slide-cv slide-shadow relative rounded-lg bg-black" style={{ aspectRatio }}>
       <div ref={containerRef} className="absolute inset-0 overflow-hidden rounded-lg" data-slide-id={slug} />
+      {blockBoxes.length > 0 && blockUrls && onScreen && !drawing && !showError && (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-lg">
+          <HtmlBlockFrames boxes={blockBoxes} urls={blockUrls} />
+        </div>
+      )}
       {showError && fallback && <div data-fallback className="absolute inset-0 overflow-hidden rounded-lg">{fallback}</div>}
     </div>
   )

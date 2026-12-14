@@ -2,7 +2,7 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * Local preview route: the two HTML paths it serves carry a CSP sandbox, every other
+ * Local preview route: the three HTML paths it serves carry a CSP sandbox, every other
  * HTML path and every path outside the deck is refused, and every other file is served
  * with nosniff and a CSP that keeps it inert if opened as a document.
  */
@@ -42,6 +42,8 @@ beforeAll(async () => {
   write("d1/preview/png/cover.png", PNG)
   write("d1/attachments/imports/k/extracted/images/logo.svg", '<svg xmlns="http://www.w3.org/2000/svg"/>')
   write("d1/compose/defs.json", '{"version":1,"defs":""}')
+  write("d1/compose/block/gauge_2_0.html", "<!doctype html><title>block</title>")
+  write("d1/compose/block/notes.html", "<!doctype html>")
   write("d1/output.pptx", "PK")
   write("d1/notes.txt", "x")
   write("other.html", "<!doctype html>")
@@ -81,8 +83,18 @@ describe("GET /api/preview/[...path]", () => {
     expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8")
   })
 
+  it("serves an HTML block of a PPTX slide in a sandbox that allows scripts only", async () => {
+    const res = await get("d1", "compose", "block", "gauge_2_0.html")
+    expect(res.status).toBe(200)
+    expect(res.headers.get("Content-Security-Policy")).toBe("sandbox allow-scripts")
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff")
+    expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8")
+    expect(await res.text()).toContain("<title>block</title>")
+  })
+
   it("refuses every other HTML path", async () => {
     expect((await get("d1", "specs", "x.html")).status).toBe(404)
+    expect((await get("d1", "compose", "block", "notes.html")).status).toBe(404)
     expect((await get("d1", "preview", "..", "output.html")).status).toBe(404)
   })
 

@@ -1458,10 +1458,17 @@ class PptxCompose:
     maps slug → payload (``split_slide_components`` + ``sourceHash``,
     components marked ``changed`` against the previous payload); ``shortfall`` says
     LibreOffice exported fewer slides than were rendered.
+
+    ``blocks`` maps the slug of a slide with HTML blocks → each block's document, the one
+    the build put into the slide, in drawing order. The slide's payload then has
+    ``blocks``: each block's box as fractions of the slide (``x``, ``y``, ``width``,
+    ``height``), in the same order. The Web UI runs the document over the box; the
+    servers store the documents beside the payload.
     """
 
     defs: dict | None = None
     slides: dict[str, dict] = field(default_factory=dict)
+    blocks: dict[str, list[str]] = field(default_factory=dict)
     error: str | None = None
     shortfall: str | None = None
 
@@ -1628,6 +1635,7 @@ class PptxRefresh:
                     out.slides[slug] = payload
                 except Exception:  # one slide's compose never blocks the others
                     _log.warning("compose failed for slug %s", slug, exc_info=True)
+            self._compose_blocks(out, pages)
             if n - 1 < len(self._pages) and len(self._pages) > 1:
                 out.shortfall = (
                     f"LibreOffice exported only {n - 1} slide(s) to SVG but {len(self._pages)} "
@@ -1636,6 +1644,37 @@ class PptxRefresh:
         except Exception as exc:
             out.error = str(exc)
         return out
+
+    def _compose_blocks(self, out: PptxCompose, pages: Mapping[str, int]) -> None:
+        """Add the HTML blocks of the composed slides to ``out`` (``PptxCompose.blocks``),
+        read from the render, where the build put them. Never raises: a slide whose blocks
+        cannot be read keeps its posters."""
+        if not out.slides or self._pptx is None:
+            return
+        try:
+            import zipfile
+
+            from pptx import Presentation
+
+            from sdpm.engine.interactive.package import slide_blocks
+
+            with zipfile.ZipFile(self._pptx) as package:  # a block's part; most renders have none
+                if not any(n.startswith("ppt/webextensions/") for n in package.namelist()):
+                    return
+            prs = Presentation(str(self._pptx))
+            width, height = int(prs.slide_width), int(prs.slide_height)
+            for slug in out.slides:
+                blocks = slide_blocks(prs.slides[pages[slug] - 1])
+                if not blocks:
+                    continue
+                out.slides[slug]["blocks"] = [
+                    {"x": round(x / width, 6), "y": round(y / height, 6),
+                     "width": round(cx / width, 6), "height": round(cy / height, 6)}
+                    for x, y, cx, cy in (b.box for b in blocks)
+                ]
+                out.blocks[slug] = [b.html for b in blocks]
+        except Exception:
+            _log.warning("reading the HTML blocks of the render failed", exc_info=True)
 
     def previews(self, *, scale_to: int | None = 1280, dpi: int | None = None) -> PptxPreviews:
         """PNG of each of ``render_slugs`` (``pdftoppm -scale-to`` px wide, or ``-r dpi``).

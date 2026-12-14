@@ -513,6 +513,26 @@ def test_get_deck_compose_without_outline_does_not_take_a_longer_slug(monkeypatc
     }
 
 
+def test_get_deck_block_urls_are_regional_presigns_of_the_compose_epoch(monkeypatch, index):
+    """A PPTX slide's HTML blocks run scripts: their documents are presigned on the bucket's
+    own origin, never the app's CloudFront, and only those written with the slide's payload."""
+    _setup(monkeypatch, index, objects={
+        "decks/d1/specs/outline.md": _OUTLINE,
+        "decks/d1/slides/cover.json": b"{}",
+        "decks/d1/slides/body.json": b"{}",
+        "decks/d1/compose/cover_300.json": b"{}",
+        "decks/d1/compose/body_100.json": b"{}",
+        "html/d1/block/cover_300_1.html": b"x",
+        "html/d1/block/cover_300_0.html": b"x",
+        "html/d1/block/cover_200_0.html": b"x",  # an older build of the slide
+        "html/d1/block/cover_2_300_0.html": b"x",  # another slug
+    })
+    cover, body = index.get_deck("d1")["slides"]
+    assert [_regional(u)[0] for u in cover["blockUrls"]] == [
+        "/html/d1/block/cover_300_0.html", "/html/d1/block/cover_300_1.html"]
+    assert "blockUrls" not in body
+
+
 def test_get_deck_html_uses_regional_presigns_only(monkeypatch, index):
     preview = "html/d1/preview/cover_100.html"
     _setup(monkeypatch, index, role="viewer", deck={"htmlS3Key": HTML_KEY}, objects={

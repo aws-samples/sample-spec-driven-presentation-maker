@@ -31,6 +31,9 @@ export interface SlidePreview {
   slug: string
   previewUrl: string | null
   composeUrl?: string | null
+  /** Documents of the HTML blocks in the compose payload's `blocks`, in the same order
+   *  (PPTX decks). Run in a sandboxed iframe over each block's box. */
+  blockUrls?: (string | null)[]
   updatedAt: string
 }
 
