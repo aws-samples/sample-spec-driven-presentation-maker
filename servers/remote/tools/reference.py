@@ -26,35 +26,33 @@ def bundled_styles() -> tuple[dict[str, str], ...]:
     return tuple({**s, "source": "builtin"} for s in _list_bundled_styles(BUNDLED_STYLES_DIR))
 
 
-def list_styles(storage: Storage, user_id: str = "", include_all: bool = False) -> dict[str, Any]:
-    """List available design styles with pin/source metadata.
+def list_styles(storage: Storage, user_id: str = "") -> dict[str, Any]:
+    """List the design styles the user has not hidden, with source metadata.
 
     Combines bundled styles (references/examples/styles/, baked into the
     image) and user styles (user-styles/{user_id}/ on S3), one entry per name:
     a user style replaces the bundled style of the same name (the same rule as
-    Local and the Web UI). Uses Engine build_styles_listing() for filtering.
+    Local and the Web UI). Uses Engine build_styles_listing() to leave out the
+    built-ins the user hid.
 
     Args:
         storage: Storage backend instance.
-        user_id: User ID for fetching user styles and pins. Empty = builtin only.
-        include_all: If True, return all styles. If False, return pinned + user only
-                     (falls back to all if no pins exist).
+        user_id: User ID for fetching user styles and hidden built-ins. Empty = builtin only.
 
     Returns:
-        Dict with styles list (name, description, pinned, source). When the pin
-        filter hid some styles, also other_styles (names) and a hint.
+        Dict with styles list (name, description, source).
     """
     from sdpm.knowledge.reference import build_styles_listing
 
     # 1. Builtin styles from bundled data (copies: the cached entries stay as read)
     builtin_styles = [dict(s) for s in bundled_styles()]
 
-    # 2. User styles and pins (pptx bucket + DDB)
+    # 2. User styles and hidden built-ins (pptx bucket + DDB)
     user_styles: list[dict] = []
-    pinned_names: list[str] = []
+    hidden: list[str] = []
     if user_id:
         user_styles = storage.list_user_styles(user_id)
-        pinned_names = storage.get_style_pins(user_id)
+        hidden = storage.get_hidden_builtins(user_id, "styles")
 
-    # 3. Build payload via Engine (filter + hidden-style names/hint)
-    return build_styles_listing(merge_styles(user_styles, builtin_styles), pinned_names, include_all)
+    # 3. Build payload via Engine (drops hidden built-ins)
+    return build_styles_listing(merge_styles(user_styles, builtin_styles), hidden)

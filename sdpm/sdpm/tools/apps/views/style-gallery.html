@@ -32,7 +32,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
   #app[data-detail="true"]:not([data-doc-open="true"]) #list{container-type:size;height:9999px}
   #app[data-detail="true"]:not([data-doc-open="true"]) #detail .thumb{width:min(100%,calc(100cqh * 16 / 9))}
 }
-#grid,#more-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .card{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px);
   overflow:hidden;display:flex;flex-direction:column}
 .thumb{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--thumb)}
@@ -43,8 +43,6 @@ header h1{font-size:14px;font-weight:600;margin:0}
   border:var(--border-width-regular,1px) solid var(--line)}
 .desc{font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .actions{display:flex;align-items:center;gap:4px;padding:4px 10px 10px}
-#more{margin-top:12px}
-#more summary{cursor:pointer;font-size:12px;color:var(--muted);margin-bottom:8px}
 /* One style, every slide of it, where the cards were: the bar names it, and the slides
    scroll in the same room. A slide is as wide as the view, which makes it as tall as that
    room, so they are read one at a time. */
@@ -115,7 +113,6 @@ header h1{font-size:14px;font-weight:600;margin:0}
     <div class="blank" id="blank" role="status"><span class="spin" id="blank-spin"></span><svg class="icon" id="blank-icon" hidden aria-hidden="true"><use href="#i-alert"/></svg><div class="why" id="blank-text"></div></div>
     <div id="cards" hidden>
       <div id="grid"></div>
-      <details id="more" hidden><summary></summary><div id="more-grid"></div></details>
     </div>
     <div id="detail" hidden><div class="slides"></div></div>
   </div>
@@ -178,15 +175,12 @@ header h1{font-size:14px;font-weight:600;margin:0}
                function (name) { return "スタイル " + name + " を使う"; }],
     allSlidesOf: [function (name) { return "All slides of " + name; },
                   function (name) { return name + " の全スライド"; }],
-    pinned: ["pinned", "ピン留め"],
     yours: ["yours", "自作"],
     preview: ["preview", "プレビュー"],
     loadingStyles: ["Loading the styles\u2026", "スタイルを読み込んでいます…"],
     noStyles: ["There are no styles to show.", "表示できるスタイルがありません。"],
     couldNotList: [function (why) { return "The styles could not be listed: " + why; },
                    function (why) { return "スタイルの一覧を取得できませんでした: " + why; }],
-    otherStyles: [function (n) { return "Other styles (" + n + ")"; },
-                  function (n) { return "ほかのスタイル（" + n + "）"; }],
     sending: [function (text) { return "Sending: " + text; },
               function (text) { return "送っています: " + text; }],
     sent: [function (text) { return "Sent: " + text; },
@@ -270,7 +264,6 @@ header h1{font-size:14px;font-weight:600;margin:0}
     var name = document.createElement("div");
     name.className = "name";
     name.textContent = s.name;
-    if (s.pinned) badge(name, t("pinned"));
     if (s.source === "user") badge(name, t("yours"));
     var desc = document.createElement("div");
     desc.className = "desc";
@@ -422,29 +415,6 @@ header h1{font-size:14px;font-weight:600;margin:0}
     return styles.map(function (s) { return s.name; }).filter(function (n) { return !previews[n]; });
   }
 
-  // Styles hidden by the pin filter (other_styles) sit folded under the shown ones; their
-  // cards and previews are made the first time the section opens. With nothing shown
-  // (no pinned and no own styles) the section starts open.
-  function renderOthers(names) {
-    var more = $("#more");
-    var grid = $("#more-grid");
-    grid.textContent = "";
-    more.hidden = !names.length;
-    more.ontoggle = null;
-    if (!names.length) return;
-    more.querySelector("summary").textContent = t("otherStyles", names.length);
-    var built = false;
-    function build() {
-      if (built || !more.open) return;
-      built = true;
-      var missing = addCards(grid, names.map(function (n) { return { name: n }; }));
-      bridge.ready.then(function () { loadPreviews(missing); });
-    }
-    more.ontoggle = function () { build(); bridge.reportSize(); };
-    more.open = !Object.keys(cards).length;
-    build();
-  }
-
   // --- what stands in for the cards --------------------------------------------------
   // The list is its full height from the first frame, and until there are cards in it this
   // is what it holds: that the styles are on their way, that there are none, or why they
@@ -474,17 +444,15 @@ header h1{font-size:14px;font-weight:600;margin:0}
   function render(result) {
     if (result) lastResult = result;
     var data = listing(lastResult || {});
-    var others = data.other_styles || [];
     var grid = $("#grid");
     grid.textContent = "";
     cards = {};
     var missing = addCards(grid, data.styles);
     $("#count").textContent = t("styles", data.styles.length);
-    renderOthers(others);
     if (lastResult && lastResult.isError) {
       var why = errorText(lastResult);
       blankSays = function () { return { bad: true, text: t("couldNotList", why) }; };
-    } else if (!data.styles.length && !others.length) {
+    } else if (!data.styles.length) {
       blankSays = function () { return { text: t("noStyles") }; };
     } else {
       blankSays = null;
@@ -573,7 +541,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
   //: How much of the next row shows under the first, in px: the gap and a strip of thumbnail.
   var PEEK = 48;
   function fit() {
-    var first = $("#grid .card") || $("#more-grid .card");
+    var first = $("#grid .card");
     var tall = first ? Math.ceil(first.getBoundingClientRect().height) : 0;
     // A card measures 0 while the slides of one style are shown; the floor it had stays.
     if (tall) $("#app").style.setProperty("--doc-min", (tall + PEEK) + "px");

@@ -17,11 +17,12 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { FileText, Palette, ArrowLeft, Check, Star } from "lucide-react"
+import { FileText, Palette, ArrowLeft, Check } from "lucide-react"
 import Markdown from "react-markdown"
 import type { Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
-import { fetchStyles, pinStyle, type StyleEntry } from "@/services/deckService"
+import { fetchStyles, type StyleEntry } from "@/services/deckService"
+import { visibleOnly } from "@/lib/hiddenBuiltins"
 import { OutlineView } from "./OutlineView"
 import { StyleSlidePreview, splitStyleSlides } from "@/components/StyleSlidePreview"
 import { StyleCard } from "./StyleCard"
@@ -76,22 +77,6 @@ export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect,
   const [preview, setPreview] = useState<{ name: string; html: string } | null>(null)
   const galleryScrollRef = useRef(0)
   const galleryContainerRef = useRef<HTMLDivElement>(null)
-  const [allStylesOpen, setAllStylesOpen] = useState(true)
-
-  // Pin toggle — optimistic UI with API persistence
-  // Preserve scroll position across re-renders caused by section layout changes
-  const handlePinToggle = useCallback((name: string) => {
-    const scrollTop = galleryContainerRef.current?.scrollTop ?? 0
-    setStyles(prev => {
-      const style = prev.find(s => s.name === name)
-      const newPinned = !style?.pinned
-      if (idToken) pinStyle(name, newPinned, idToken)
-      return prev.map(s => s.name === name ? { ...s, pinned: newPinned } : s)
-    })
-    requestAnimationFrame(() => {
-      if (galleryContainerRef.current) galleryContainerRef.current.scrollTop = scrollTop
-    })
-  }, [idToken])
 
   // Sync mode when content appears externally (e.g. polling updates art-direction)
   const userRequestedGallery = useRef(false)
@@ -109,7 +94,8 @@ export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect,
     fetchStyles(idToken).then((s) => {
       if (cancelled) return
       stylesLoadedRef.current = true
-      setStyles(s)
+      // A hidden built-in is not offered here (the Styles page brings it back).
+      setStyles(visibleOnly(s))
       setStylesLoading(false)
     })
     return () => { cancelled = true }
@@ -178,10 +164,6 @@ export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect,
         setAdMode("preview")
       }
 
-      const pinnedStyles = styles.filter(s => s.pinned)
-      const hasPins = pinnedStyles.length > 0
-      const unpinnedStyles = styles.filter(s => !s.pinned)
-
       return wrap(
         <div>
           {/* Header */}
@@ -208,45 +190,10 @@ export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect,
                   <div key={i} className="aspect-[16/10] rounded-xl bg-foreground/[0.03] animate-pulse" />
                 ))}
               </div>
-            ) : hasPins ? (
-              /* Sectioned layout: Pinned + All Styles collapsible */
-              <div className="flex flex-col gap-6">
-                {/* Pinned section */}
-                <div>
-                  <div className="flex items-center gap-1.5 mb-3">
-                    <Star className="h-3.5 w-3.5 text-brand-teal" fill="currentColor" />
-                    <h3 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider">{t("pinned")}</h3>
-                  </div>
-                  <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-                    {pinnedStyles.map((style, i) => (
-                      <StyleCard key={style.name} style={style} index={i} onClick={handleCardClick} onPin={handlePinToggle} />
-                    ))}
-                  </div>
-                </div>
-                {/* All Styles collapsible */}
-                <div>
-                  <button
-                    onClick={() => setAllStylesOpen(prev => !prev)}
-                    className="flex items-center gap-1.5 mb-3 text-xs font-semibold text-foreground-muted uppercase tracking-wider hover:text-foreground transition-colors"
-                    aria-expanded={allStylesOpen}
-                  >
-                    <span className="transition-transform duration-200" style={{ transform: allStylesOpen ? "rotate(90deg)" : "rotate(0deg)" }}>▸</span>
-                    {t("allStyles", { count: unpinnedStyles.length })}
-                  </button>
-                  {allStylesOpen && (
-                    <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-                      {unpinnedStyles.map((style, i) => (
-                        <StyleCard key={style.name} style={style} index={i} onClick={handleCardClick} onPin={handlePinToggle} />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
             ) : (
-              /* Flat layout: no pins */
               <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
                 {styles.map((style, i) => (
-                  <StyleCard key={style.name} style={style} index={i} onClick={handleCardClick} onPin={handlePinToggle} />
+                  <StyleCard key={style.name} style={style} index={i} onClick={handleCardClick} />
                 ))}
               </div>
             )}
@@ -257,9 +204,6 @@ export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect,
 
     // PREVIEW state
     if (adMode === "preview" && preview) {
-      const previewStyle = styles.find(s => s.name === preview.name)
-      const previewPinned = previewStyle?.pinned ?? false
-
       const handleSelect = () => {
         if (onStyleSelect) onStyleSelect(preview.name)
         if (content) setAdMode("result")
@@ -278,16 +222,7 @@ export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect,
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
-              <div className="flex items-center gap-2">
-                <h2 className="text-[15px] font-semibold">{preview.name}</h2>
-                <button
-                  onClick={() => handlePinToggle(preview.name)}
-                  className={`p-1 rounded transition-colors ${previewPinned ? "text-brand-teal" : "text-foreground-muted hover:text-foreground"}`}
-                  aria-label={previewPinned ? t("unpinAria", { name: preview.name }) : t("pinAria", { name: preview.name })}
-                >
-                  <Star className="h-3.5 w-3.5" fill={previewPinned ? "currentColor" : "none"} />
-                </button>
-              </div>
+              <h2 className="text-[15px] font-semibold">{preview.name}</h2>
               <p className="text-xs text-foreground-muted">{t("previewHint")}</p>
             </div>
             <button

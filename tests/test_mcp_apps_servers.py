@@ -270,7 +270,7 @@ def remote_user(remote, monkeypatch: pytest.MonkeyPatch):
         def list_user_styles(self, user_id: str) -> list[dict]:
             return [{"name": "mine", "description": "mine — a user style", "source": "user"}]
 
-        def get_style_pins(self, user_id: str) -> list[str]:
+        def get_hidden_builtins(self, user_id: str, kind: str) -> list[str]:
             return ["report"]
 
     storage = Storage()
@@ -343,11 +343,10 @@ def test_remote_previews_need_a_signed_in_user(remote) -> None:
 # --- list_styles stays today's result ---------------------------------------------------
 
 
-@pytest.mark.parametrize("include_all", [False, True])
-def test_local_list_styles_is_the_contracts_result(local, include_all) -> None:
-    call = _call(local, "list_styles", {"include_all": include_all})
+def test_local_list_styles_is_the_contracts_result(local) -> None:
+    call = _call(local, "list_styles", {})
     assert not call.is_error
-    expected = tools.list_styles(include_all=include_all)
+    expected = tools.list_styles()
     assert call.structured_content == expected
     assert json.loads(call.content[0].text) == expected
 

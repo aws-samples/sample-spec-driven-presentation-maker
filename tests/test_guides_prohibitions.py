@@ -83,7 +83,7 @@ class TestNoPinsAndNoDefaults:
     def test_no_guide_pin_endpoint(self) -> None:
         api = (ROOT / "api" / "index.py").read_text(encoding="utf-8")
         assert "/guides/pin" not in api
-        assert "/styles/pin" in api  # styles keep theirs
+        assert "/styles/pin" not in api  # styles hide built-ins instead
 
     def test_the_web_ui_has_no_guide_pin_route(self) -> None:
         assert not (WEB_UI / "app" / "api" / "guides" / "pin").exists()

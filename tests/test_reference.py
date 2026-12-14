@@ -72,48 +72,49 @@ class TestRemoteListStyles:
 
     def test_bundled_styles_no_user(self):
         storage = MagicMock()
-        result = remote_list_styles(storage=storage, user_id="", include_all=True)
+        result = remote_list_styles(storage=storage, user_id="")
         assert len(result["styles"]) > 0
         assert all(s["source"] == "builtin" for s in result["styles"])
         # No user_id → storage must not be touched
         storage.list_user_styles.assert_not_called()
-        storage.get_style_pins.assert_not_called()
+        storage.get_hidden_builtins.assert_not_called()
 
     def test_user_styles_merged(self):
         storage = MagicMock()
         storage.list_user_styles.return_value = [
             {"name": "my-style", "description": "My Style", "source": "user"},
         ]
-        storage.get_style_pins.return_value = []
-        result = remote_list_styles(storage=storage, user_id="u1", include_all=True)
+        storage.get_hidden_builtins.return_value = []
+        result = remote_list_styles(storage=storage, user_id="u1")
         user = [s for s in result["styles"] if s["source"] == "user"]
         assert len(user) == 1
         assert user[0]["name"] == "my-style"
         assert user[0]["description"] == "My Style"
 
-    def test_pinned_filter_reports_hidden_builtin_names(self):
+    def test_hidden_builtins_are_left_out_entirely(self):
         storage = MagicMock()
         storage.list_user_styles.return_value = []
-        all_builtin = remote_list_styles(storage=storage, user_id="", include_all=True)["styles"]
+        all_builtin = remote_list_styles(storage=storage, user_id="")["styles"]
         assert len(all_builtin) >= 2
-        pinned, *others = [s["name"] for s in all_builtin]
-        storage.get_style_pins.return_value = [pinned]
+        hidden, *others = [s["name"] for s in all_builtin]
+        storage.get_hidden_builtins.return_value = [hidden]
 
-        result = remote_list_styles(storage=storage, user_id="u1", include_all=False)
-        assert [s["name"] for s in result["styles"]] == [pinned]
-        assert result["other_styles"] == others
-        assert "hint" in result
+        result = remote_list_styles(storage=storage, user_id="u1")
+        storage.get_hidden_builtins.assert_called_with("u1", "styles")
+        assert [s["name"] for s in result["styles"]] == others
+        assert set(result) == {"styles"}
 
     def test_user_style_replaces_bundled_style_of_same_name(self):
         storage = MagicMock()
-        all_builtin = remote_list_styles(storage=storage, user_id="", include_all=True)["styles"]
+        all_builtin = remote_list_styles(storage=storage, user_id="")["styles"]
         shadowed = all_builtin[0]["name"]
         storage.list_user_styles.return_value = [
             {"name": shadowed, "description": "Mine", "source": "user"},
         ]
-        storage.get_style_pins.return_value = []
+        # A hidden list naming the user's own style hides nothing.
+        storage.get_hidden_builtins.return_value = [shadowed]
 
-        styles = remote_list_styles(storage=storage, user_id="u1", include_all=True)["styles"]
+        styles = remote_list_styles(storage=storage, user_id="u1")["styles"]
         same = [s for s in styles if s["name"] == shadowed]
-        assert same == [{"name": shadowed, "description": "Mine", "source": "user", "pinned": False}]
+        assert same == [{"name": shadowed, "description": "Mine", "source": "user"}]
         assert len(styles) == len(all_builtin)

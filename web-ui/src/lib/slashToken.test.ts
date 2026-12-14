@@ -19,7 +19,6 @@ function item(overrides: Partial<PickerItem> & Pick<PickerItem, "kind" | "name">
   return {
     description: "",
     source: "builtin",
-    pinned: false,
     ...overrides,
   }
 }
@@ -88,14 +87,13 @@ describe("filterItems", () => {
   const templateA = item({ kind: "template", name: "Alpha", description: "first template", source: "builtin" })
   const templateUser = item({ kind: "template", name: "Custom Alpha", description: "", source: "user" })
   const styleLumina = item({ kind: "style", name: "lumina", description: "bright style", source: "builtin" })
-  const stylePinned = item({ kind: "style", name: "zeta", description: "", source: "builtin", pinned: true })
   const styleUser = item({ kind: "style", name: "beta", description: "", source: "user" })
   const styleBuiltin = item({ kind: "style", name: "gamma", description: "", source: "builtin" })
-  const all = [templateA, templateUser, styleLumina, stylePinned, styleUser, styleBuiltin]
+  const all = [templateA, templateUser, styleLumina, styleUser, styleBuiltin]
 
   it("keeps the whole section when the query matches a kind name", () => {
     const result = filterItems(all, "style")
-    expect(result).toEqual([stylePinned, styleUser, styleLumina, styleBuiltin])
+    expect(result).toEqual([styleUser, styleLumina, styleBuiltin])
   })
 
   it("scopes to a section and filters by name/description with `style lu`", () => {
@@ -111,10 +109,10 @@ describe("filterItems", () => {
     expect(lastTemplateIndex).toBeLessThan(firstStyleIndex)
   })
 
-  it("orders within a section as pinned -> user -> builtin, stable on ties", () => {
+  it("orders within a section as user -> builtin, stable on ties", () => {
     const result = filterItems(all, "")
     const styleOrder = result.filter((r) => r.kind === "style").map((r) => r.name)
-    expect(styleOrder).toEqual(["zeta", "beta", "lumina", "gamma"])
+    expect(styleOrder).toEqual(["beta", "lumina", "gamma"])
   })
 
   it("returns an empty array when nothing matches", () => {
@@ -128,7 +126,7 @@ describe("filterItems", () => {
 
   it("returns all items for an empty query, respecting section+rank order", () => {
     const result = filterItems(all, "")
-    expect(result).toEqual([templateUser, templateA, stylePinned, styleUser, styleLumina, styleBuiltin])
+    expect(result).toEqual([templateUser, templateA, styleUser, styleLumina, styleBuiltin])
   })
 })
 

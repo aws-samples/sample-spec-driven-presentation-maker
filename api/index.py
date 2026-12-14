@@ -432,11 +432,12 @@ def _with_display_html(styles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def list_styles() -> Dict[str, Any]:
     """List available styles with full HTML for client-side rendering.
 
-    Includes builtin styles and user styles with pin/source metadata, one entry
-    per name: a user style replaces the builtin style of the same name.
+    Includes builtin styles and user styles with source/hidden metadata, one entry
+    per name: a user style replaces the builtin style of the same name. Hidden
+    builtins are included (``hidden: true``) for the Styles page to show on request.
 
     Returns:
-        Dict with styles list (name, description, html, pinned, source).
+        Dict with styles list (name, description, html, hidden, source).
     """
     user_id = get_user_id(app.current_event)
 
@@ -453,11 +454,11 @@ def list_styles() -> Dict[str, Any]:
     user_styles = _with_display_html(user_styles)
 
     # One entry per name — a user style replaces the bundled one (same rule as Local and MCP)
-    from sdpm.knowledge.reference import build_styles_listing
+    from sdpm.knowledge.hidden import mark_hidden
 
     styles = user_library.merge_styles(user_styles, _styles_cache or [])
-    pinned = user_library.get_style_pins(table, user_id)
-    return {"styles": build_styles_listing(styles, pinned, include_all=True)["styles"]}
+    hidden = user_library.get_hidden_builtins(table, user_id, "styles")
+    return {"styles": mark_hidden(styles, hidden)}
 
 
 @app.get("/styles/<name>")
@@ -546,41 +547,69 @@ def _changed_during_rename(kind: str, name: str) -> tuple:
     return {"error": f"{kind} {name} changed while it was being renamed. Reload and try again."}, 409
 
 
-def _update_pins_quietly(user_id: str, change: Any) -> None:
-    """Follow a style delete or rename in the pins; the style change itself already happened."""
-    try:
-        user_library.update_style_pins(table, user_id, change)
-    except user_library.PinsConflict:
-        logger.warning("Style pins not updated: they kept changing")
+class _HideRefused(Exception):
+    """A hide request that would break a rule of :func:`sdpm.knowledge.hidden.hide_error`."""
 
 
-@app.post("/styles/pin")
-def pin_style() -> Dict[str, Any]:
-    """Toggle pin status for a style.
+def _hideable_items(kind: str, user_id: str) -> List[Dict[str, Any]]:
+    """Every item of ``kind`` the user has, by name and source (built-in and own)."""
+    if kind == "styles":
+        builtins = [{"name": st["name"], "source": "builtin"} for st in _styles_cache or []]
+        if not builtins and RESOURCE_BUCKET:
+            builtins = [{"name": st["name"], "source": "builtin"}
+                        for st in user_library.list_builtin_styles(s3_client, RESOURCE_BUCKET, include_html=False)]
+        own = [{"name": st["name"], "source": "user"}
+               for st in user_library.list_user_styles(s3_client, BUCKET_NAME, user_id)]
+        return user_library.merge_styles(own, builtins)
+    builtins = [{"name": b["name"], "source": "builtin"}
+                for b in user_library.list_builtin_templates(s3_client, table, RESOURCE_BUCKET)] if RESOURCE_BUCKET else []
+    own = [{"name": t.get("name", ""), "source": "user"} for t in user_library.list_user_templates(table, user_id)]
+    return [*builtins, *own]
 
-    Body: {"name": str, "pinned": bool}
+
+def _set_hidden(kind: str) -> Any:
+    """Hide or show one built-in of ``kind`` for the calling user.
+
+    Body: {"name": str, "hidden": bool}. Hiding refuses a name that is not a built-in
+    and the last item the user can still see (400); showing accepts any name.
     """
-    body = app.current_event.json_body
-    name = body.get("name", "")
-    pinned = body.get("pinned", False)
+    from sdpm.knowledge.hidden import hide_error, updated_hidden
 
-    if not name or not user_library.is_valid_style_name(name):
-        return {"error": "Invalid style name"}, 400
+    body = app.current_event.json_body or {}
+    name = body.get("name")
+    hidden = body.get("hidden")
+    if not isinstance(name, str) or not name or not isinstance(hidden, bool):
+        return {"error": "name and hidden are required"}, 400
 
     user_id = get_user_id(app.current_event)
+    items = _hideable_items(kind, user_id) if hidden else []
 
-    def toggle(pins: List[str]) -> List[str]:
-        if pinned and name not in pins:
-            return [*pins, name]
-        if not pinned and name in pins:
-            return [p for p in pins if p != name]
-        return pins
+    def change(names: List[str]) -> List[str]:
+        if hidden:
+            refused = hide_error(items, names, name)
+            if refused:
+                raise _HideRefused(refused)
+        return updated_hidden(names, name, hidden)
 
     try:
-        current_pins = user_library.update_style_pins(table, user_id, toggle)
-    except user_library.PinsConflict:
-        return {"error": "Pins changed at the same time. Reload and try again."}, 409
-    return {"ok": True, "pinned_styles": current_pins}
+        names = user_library.update_hidden_builtins(table, user_id, kind, change)
+    except _HideRefused as refused:
+        return {"error": str(refused)}, 400
+    except user_library.HiddenConflict:
+        return {"error": "Hidden items changed at the same time. Reload and try again."}, 409
+    return {"ok": True, "hidden": names}
+
+
+@app.post("/styles/hide")
+def hide_style() -> Any:
+    """Hide or show a built-in style. Body: {"name": str, "hidden": bool}."""
+    return _set_hidden("styles")
+
+
+@app.post("/templates/hide")
+def hide_template() -> Any:
+    """Hide or show a built-in template. Body: {"name": str, "hidden": bool}."""
+    return _set_hidden("templates")
 
 
 @app.post("/styles/user")
@@ -606,10 +635,7 @@ def save_user_style() -> Dict[str, Any]:
 
 @app.delete("/styles/user/<style_name>")
 def delete_user_style(style_name: str) -> Dict[str, Any]:
-    """Delete a user style.
-
-    Also removes from pins if pinned.
-    """
+    """Delete a user style."""
     if not user_library.is_valid_style_name(style_name):
         return {"error": "Invalid style name"}, 400
 
@@ -621,7 +647,6 @@ def delete_user_style(style_name: str) -> Dict[str, Any]:
     except Exception:
         return {"error": f"Style not found: {style_name}"}, 404
 
-    _update_pins_quietly(user_id, lambda pins: [p for p in pins if p != style_name])
     return {"deleted": style_name}
 
 
@@ -651,7 +676,6 @@ def rename_user_style(style_name: str) -> Dict[str, Any]:
     if failed == "changed":
         return _changed_during_rename("Style", style_name)
 
-    _update_pins_quietly(user_id, lambda pins: [new_name if p == style_name else p for p in pins])
     return {"renamed": {"from": style_name, "to": new_name}}
 
 
@@ -873,7 +897,10 @@ def list_templates() -> Dict[str, Any]:
             "layout_count": len(analysis.get("layouts", [])),
         })
 
-    return {"templates": templates}
+    from sdpm.knowledge.hidden import mark_hidden
+
+    hidden = user_library.get_hidden_builtins(table, user_id, "templates")
+    return {"templates": mark_hidden(templates, hidden)}
 
 
 @app.get("/templates/<name>")

@@ -68,15 +68,18 @@ def fav_sk(deck_id: str) -> str:
 # User library keys (style pins, templates, builtin-template notes)
 # ---------------------------------------------------------------------------
 
-STYLE_PINS_SK = "STYLE_PINS"
+HIDDEN_BUILTINS_SK = "HIDDEN_BUILTINS"
 USER_TEMPLATE_SK_PREFIX = "TEMPLATE#"
 BUILTIN_NOTE_SK_PREFIX = "BUILTIN_NOTE#"
 BUILTIN_TEMPLATE_SK = "META"
 
 
-def style_pins_key(user_id: str) -> dict[str, str]:
-    """Primary key of the user's pinned-style list (attribute ``pinned_styles``)."""
-    return {"PK": user_pk(user_id), "SK": STYLE_PINS_SK}
+def hidden_builtins_key(user_id: str) -> dict[str, str]:
+    """Primary key of the user's hidden built-ins (attributes ``styles`` and ``templates``).
+
+    Replaces the pinned-style list (``SK=STYLE_PINS``), whose items are left in place unread.
+    """
+    return {"PK": user_pk(user_id), "SK": HIDDEN_BUILTINS_SK}
 
 
 def user_template_sk(name: str) -> str:

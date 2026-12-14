@@ -296,7 +296,9 @@ Search order (first match wins on same file name):
 returns them in a single list; in a client that shows MCP Apps, the tool's result
 appears as a style gallery in the chat. User-local styles
 shadow bundled ones of the same name so you can override samples without
-touching the repository.
+touching the repository. A bundled style or template you hide on the Web UI's Styles or
+Templates page is left out of these lists (and of the agents' lists) until you show it
+again there; it still works by name.
 
 ---
 

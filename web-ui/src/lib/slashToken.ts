@@ -10,7 +10,6 @@ export interface PickerItem {
   name: string
   description: string
   source: "builtin" | "user"
-  pinned: boolean // style only; templates and formats are always false
   themeColors?: Record<string, string> // template only
   fonts?: { fullwidth?: string | null; halfwidth?: string | null }
   layoutCount?: number // template only
@@ -105,9 +104,8 @@ export function splitQuery(query: string): { kind: PickerKind | null; term: stri
 
 const SOURCE_RANK: Record<PickerItem["source"], number> = { user: 1, builtin: 2 }
 
-/** Stable sort key: pinned first, then CUSTOM (user) before builtin (R4.2). */
+/** Stable sort key: CUSTOM (user) before builtin (R4.2). */
 function sortRank(item: PickerItem): number {
-  if (item.pinned) return 0
   return SOURCE_RANK[item.source]
 }
 
@@ -202,7 +200,6 @@ export const FORMAT_HTML_ITEM: PickerItem = {
   name: "html",
   description: "",
   source: "builtin",
-  pinned: false,
 }
 
 const FORMAT_TOKEN = "@format:html"

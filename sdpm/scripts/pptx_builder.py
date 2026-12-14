@@ -352,21 +352,16 @@ def cmd_list_templates(args):
 def cmd_list_styles(args):
     """List design styles (user-local + bundled) with their HTML paths.
 
-    Mirrors the ``list_styles`` tool: pinned + user styles by default,
-    ``--all`` for every bundled style. Text only. Apply a style by copying its HTML to
-    ``specs/art-direction.html``.
+    Mirrors the ``list_styles`` tool: every style except the built-ins the user hid in
+    the Web UI. Text only. Apply a style by copying its HTML to ``specs/art-direction.html``.
     """
     from sdpm.api import _find_style_in_dirs, get_styles_dirs
     from sdpm import tools
 
     styles_dirs = get_styles_dirs()
-    result = tools.list_styles(include_all=args.all)
-    for st in result["styles"]:
+    for st in tools.list_styles()["styles"]:
         path = _find_style_in_dirs(st["name"], styles_dirs)
-        pin = " *" if st.get("pinned") else ""
-        print(f"  {st['name']:<24} [{st['source']}]{pin}  {path}  — {st['description']}")
-    if result.get("other_styles"):
-        print(f"# Hidden by pins (pass --all): {', '.join(result['other_styles'])}", file=sys.stderr)
+        print(f"  {st['name']:<24} [{st['source']}]  {path}  — {st['description']}")
 
 
 def cmd_start(args):
@@ -707,8 +702,7 @@ def main():
     subparsers.add_parser("list-asset-sources", help="List available asset sources")
     subparsers.add_parser("list_templates", help="List available PPTX templates")
 
-    p_ls = subparsers.add_parser("list_styles", help="List design styles (user-local + bundled)")
-    p_ls.add_argument("--all", action="store_true", help="Include styles hidden by pins")
+    subparsers.add_parser("list_styles", help="List design styles (user-local + bundled)")
 
     p_start = subparsers.add_parser("start", help="Role entry payload: role document + what the role reads first")
     p_start.add_argument("role", choices=["presentation", "composing", "style"])

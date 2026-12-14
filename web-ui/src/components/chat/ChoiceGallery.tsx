@@ -8,7 +8,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { CodeXml, Sparkles, Star } from "lucide-react"
+import { CodeXml, Sparkles } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { buildCoverDoc } from "@/components/StyleSlidePreview"
 import type { PickerItem } from "@/lib/slashToken"
@@ -96,7 +96,6 @@ export function ChoiceCard({ item, compact = false, ...props }: CardProps & { it
       </span>
       <span className={`min-w-0 ${compact ? "px-2.5 py-1.5" : "px-3 py-2"}`}>
         <span className="flex min-w-0 items-center gap-1.5">
-          {item.pinned && <Star className="h-3 w-3 flex-none fill-current text-foreground-secondary" aria-hidden="true" />}
           <span className="truncate text-sm font-medium text-foreground">{name}</span>
           {!compact && item.source === "user" && <span className="flex-none text-[11px] text-foreground-muted">{custom("custom")}</span>}
         </span>

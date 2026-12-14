@@ -25,6 +25,9 @@ import {
   type TemplateEntry,
 } from "@/services/deckService"
 import { Download, Trash2, Upload, FileText, Type, LayoutGrid, X } from "lucide-react"
+import { canHide } from "@/lib/hiddenBuiltins"
+import { useBuiltinHiding } from "@/hooks/useBuiltinHiding"
+import { HideButton, ShowHiddenToggle } from "@/components/HiddenControls"
 
 export default function TemplatesPage() {
   const t = useTranslations("templatesPage")
@@ -36,6 +39,7 @@ export default function TemplatesPage() {
   const [uploadOpen, setUploadOpen] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null)
+  const hiding = useBuiltinHiding("templates", idToken, setTemplates)
 
   const showToast = (message: string, type: "success" | "error" = "success") => {
     setToast({ message, type })
@@ -100,6 +104,8 @@ export default function TemplatesPage() {
 
   const userTemplates = templates.filter(t => t.source === "user")
   const builtinTemplates = templates.filter(t => t.source === "builtin")
+  const hiddenCount = builtinTemplates.filter(t => t.hidden).length
+  const shownBuiltins = hiding.showHidden ? builtinTemplates : builtinTemplates.filter(t => !t.hidden)
 
   return (
     <AppShell>
@@ -153,14 +159,19 @@ export default function TemplatesPage() {
 
               {/* Built-in Templates */}
               <section>
-                <h2 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider mb-4">{t("builtinTemplates")}</h2>
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider">{t("builtinTemplates")}</h2>
+                  <ShowHiddenToggle count={hiddenCount} on={hiding.showHidden} onChange={hiding.setShowHidden} />
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {builtinTemplates.map(t => (
+                  {shownBuiltins.map(t => (
                     <TemplateCard
                       key={t.name}
                       template={t}
                       onDownload={handleDownload}
                       onEditDescription={handleUpdateBuiltinNote}
+                      onToggleHidden={() => hiding.setHidden(t.name, !t.hidden)}
+                      hideDisabled={!t.hidden && !canHide(templates, { ...t, hidden: !!t.hidden })}
                     />
                   ))}
                 </div>
@@ -205,9 +216,12 @@ export default function TemplatesPage() {
 
 // ── Template Card ──
 
-function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRename }: {
+function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRename, onToggleHidden, hideDisabled }: {
   template: TemplateEntry
   onDownload: (name: string) => void
+  /** Built-ins only: hide or show this template. */
+  onToggleHidden?: () => void
+  hideDisabled?: boolean
   onDelete?: (name: string) => void
   onEditDescription?: (name: string, description: string) => void
   onRename?: (oldName: string, newName: string) => Promise<string | null>
@@ -248,7 +262,7 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
   }
 
   return (
-    <div className="group relative rounded-xl border border-border bg-foreground/[0.02] hover:border-border-hover transition-all duration-200 overflow-hidden">
+    <div className={`group relative rounded-xl border border-border bg-foreground/[0.02] hover:border-border-hover transition-all duration-200 overflow-hidden ${template.hidden ? "opacity-50" : ""}`}>
       {/* Theme preview strip — shows background + text color identity */}
       {bgColor && (
         <div
@@ -328,7 +342,16 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
           </div>
 
           {/* Action buttons — fade in on hover */}
-          <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+          <div className={`flex items-center gap-0.5 shrink-0 transition-opacity duration-150 ${template.hidden ? "" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"}`}>
+            {onToggleHidden && (
+              <HideButton
+                name={template.name}
+                hidden={!!template.hidden}
+                disabled={hideDisabled}
+                onToggle={onToggleHidden}
+                className="p-1.5 rounded-md hover:bg-foreground/[0.06]"
+              />
+            )}
             <button
               onClick={() => onDownload(template.name)}
               className="p-1.5 rounded-md text-foreground-muted hover:text-foreground hover:bg-foreground/[0.06] transition-colors"

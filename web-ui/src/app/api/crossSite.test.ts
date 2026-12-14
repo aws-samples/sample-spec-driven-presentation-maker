@@ -27,7 +27,8 @@ const routes: [string, () => Promise<{ POST: (req: Request) => Promise<Response>
   ["attachments", () => import("./attachments/route")],
   ["open", () => import("./open/route")],
   ["guides/user", () => import("./guides/user/route")],
-  ["styles/pin", () => import("./styles/pin/route")],
+  ["styles/hide", () => import("./styles/hide/route")],
+  ["templates/hide", () => import("./templates/hide/route")],
   ["styles/user", () => import("./styles/user/route")],
   ["templates/user", () => import("./templates/user/route")],
 ]
@@ -58,7 +59,7 @@ describe("Local POST routes refuse cross-site requests", () => {
     const req = new Request(`http://127.0.0.1:3000/api/${name}`, {
       method: "POST",
       headers: { origin: "https://evil.example", "content-type": "text/plain" },
-      body: JSON.stringify({ query: "x", deckId: "d", sessionId: "s", messages: [], name: "n", html: "h", text: "t", pinned: true }),
+      body: JSON.stringify({ query: "x", deckId: "d", sessionId: "s", messages: [], name: "n", html: "h", text: "t", hidden: true }),
     })
     const res = await POST(req)
     expect(res.status).toBe(403)

@@ -20,14 +20,12 @@ const slashItems: PickerItem[] = [
     name: "corporate",
     description: "Structured business template",
     source: "builtin",
-    pinned: false,
   },
   {
     kind: "style",
     name: "lumina",
     description: "Editorial style",
     source: "builtin",
-    pinned: false,
   },
 ]
 

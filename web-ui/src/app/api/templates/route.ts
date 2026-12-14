@@ -4,7 +4,7 @@
 import fs from "fs"
 import path from "path"
 import { execFileSync } from "child_process"
-import { getUserConfigDir, getState, updateState, getBuiltinTemplateNotes, SDPM_ROOT, BUNDLED_TEMPLATES_DIR } from "@/lib/local/sdpmPaths"
+import { getUserConfigDir, getState, updateState, getBuiltinTemplateNotes, getHiddenBuiltins, SDPM_ROOT, BUNDLED_TEMPLATES_DIR } from "@/lib/local/sdpmPaths"
 
 /** servers/local directory (uv-managed venv with sdpm deps). */
 const MCP_LOCAL_DIR = path.resolve(process.cwd(), "..", "servers", "local")
@@ -56,7 +56,8 @@ export async function GET() {
     }
   }
 
-  // Bundled templates
+  // Bundled templates (a hidden one is listed with hidden: true, for the Templates page)
+  const hiddenSet = new Set(getHiddenBuiltins("templates"))
   if (fs.existsSync(bundledDir)) {
     for (const f of fs.readdirSync(bundledDir).filter(f => f.endsWith(".pptx")).sort()) {
       const name = f.replace(/\.pptx$/, "")
@@ -66,7 +67,7 @@ export async function GET() {
       if (!meta.theme_colors) {
         meta = analyzeAndCache(path.join(bundledDir, f), cacheKey)
       }
-      templates.push({ name, source: "builtin", ...meta, description: builtinNotes[name] ?? "" })
+      templates.push({ name, source: "builtin", ...meta, description: builtinNotes[name] ?? "", hidden: hiddenSet.has(name) })
     }
   }
 

@@ -73,44 +73,27 @@ def _list_styles_tagged(styles_dirs: list[Path]) -> list[dict]:
     return raw
 
 
-def list_styles_filtered(
-    styles_dirs: list[Path],
-    pinned_names: list[str],
-    include_all: bool = False,
-) -> list[dict]:
-    """List styles with pin/source metadata, optionally filtered.
+def list_styles_visible(styles_dirs: list[Path], hidden_names: list[str]) -> list[dict]:
+    """Every style the user has not hidden, each with ``source`` ("user" | "builtin").
 
-    Filesystem-based entry point for MCP Local / CLI.
-    Determines source ("user" vs "builtin") by checking whether each style
-    lives in the user-local directory.
+    Filesystem-based entry point for MCP Local / CLI. Determines the source by
+    checking whether each style lives in the user-local directory.
 
     Args:
         styles_dirs: Ordered directories from get_styles_dirs().
-        pinned_names: Pinned style names from state.json.
-        include_all: Pass through to filter_styles().
-
-    Returns:
-        Filtered list with pinned/source metadata.
+        hidden_names: Hidden built-in style names (sdpm.config.get_hidden_builtins).
     """
-    from sdpm.knowledge.reference import filter_styles
-
-    return filter_styles(_list_styles_tagged(styles_dirs), pinned_names, include_all)
+    return list_styles_listing(styles_dirs, hidden_names)["styles"]
 
 
-def list_styles_listing(
-    styles_dirs: list[Path],
-    pinned_names: list[str],
-    include_all: bool = False,
-) -> dict:
+def list_styles_listing(styles_dirs: list[Path], hidden_names: list[str]) -> dict:
     """Build the ``list_styles`` tool payload from the filesystem.
 
-    Same as :func:`list_styles_filtered` but returns the full tool payload
-    (see :func:`sdpm.knowledge.reference.build_styles_listing`), including the
-    names of styles hidden by the pin filter.
+    See :func:`sdpm.knowledge.reference.build_styles_listing`.
     """
     from sdpm.knowledge.reference import build_styles_listing
 
-    return build_styles_listing(_list_styles_tagged(styles_dirs), pinned_names, include_all)
+    return build_styles_listing(_list_styles_tagged(styles_dirs), hidden_names)
 
 
 def list_templates_with_metadata(

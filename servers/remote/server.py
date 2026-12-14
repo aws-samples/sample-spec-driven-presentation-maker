@@ -616,7 +616,7 @@ def start_style(
     from sdpm.entry import start_style as _start
 
     user_id = _get_user_id()
-    styles = reference.list_styles(storage=_storage, user_id=user_id, include_all=True).get("styles", [])
+    styles = reference.list_styles(storage=_storage, user_id=user_id).get("styles", [])
     base_html: str | None = None
     if base:
         if not user_library.is_valid_style_name(base):
@@ -870,15 +870,10 @@ def search_assets(
 
 
 @offloaded_tool
-def list_styles(
-    include_all: Annotated[bool, Field(description='Describe every style; by default only the pinned and the user\'s own are described.')] = False,
-) -> str:
+def list_styles() -> str:
     """List design styles to choose one for apply_style."""
     user_id = _get_user_id()
-    return json.dumps(
-        reference.list_styles(storage=_storage, user_id=user_id, include_all=include_all),
-        ensure_ascii=False,
-    )
+    return json.dumps(reference.list_styles(storage=_storage, user_id=user_id), ensure_ascii=False)
 
 
 @offloaded_tool

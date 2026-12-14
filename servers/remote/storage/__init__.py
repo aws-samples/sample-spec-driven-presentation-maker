@@ -229,29 +229,19 @@ class Storage(ABC):
         """
         return self.get_deck(deck_id, user_id) is not None
 
-    # --- Style Pins ---
+    # --- Hidden built-ins ---
 
     @abstractmethod
-    def get_style_pins(self, user_id: str) -> list[str]:
-        """Get pinned style names for a user.
+    def get_hidden_builtins(self, user_id: str, kind: str) -> list[str]:
+        """Get the built-in names of ``kind`` ("styles" | "templates") a user has hidden.
 
         Args:
             user_id: User identifier.
+            kind: "styles" or "templates".
 
         Returns:
-            List of pinned style names.
+            List of hidden built-in names.
         """
-
-    @abstractmethod
-    def put_style_pins(self, user_id: str, pins: list[str]) -> None:
-        """Save pinned style names for a user.
-
-        Args:
-            user_id: User identifier.
-            pins: List of style names to pin.
-        """
-
-    # --- User Styles ---
 
     @abstractmethod
     def list_user_styles(self, user_id: str) -> list[dict]:

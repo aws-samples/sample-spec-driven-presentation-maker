@@ -278,20 +278,23 @@ def _art_direction_toc(deck_path: Path) -> dict[str, Any] | None:
 
 
 def _styles() -> list[dict]:
-    from sdpm.api import get_styles_dirs, list_styles_filtered
-    from sdpm.config import get_state
+    from sdpm.api import get_styles_dirs, list_styles_visible
+    from sdpm.config import get_hidden_builtins
 
-    # Every style, with its pin flag: a style author draws on the whole catalogue.
-    return list_styles_filtered(get_styles_dirs(), get_state().get("pinned_styles", []), include_all=True)
+    # Every style the user can see: a style author draws on the whole catalogue they use.
+    return list_styles_visible(get_styles_dirs(), get_hidden_builtins("styles"))
 
 
-def _templates() -> list[dict]:
+def visible_templates() -> list[dict]:
+    """Every template the user has not hidden (the local list_templates and start_presentation)."""
     from sdpm.api import get_templates_dirs, list_templates_with_metadata
-    from sdpm.config import get_builtin_template_notes, get_state
+    from sdpm.config import get_builtin_template_notes, get_hidden_builtins, get_state
+    from sdpm.knowledge.hidden import drop_hidden
 
-    return list_templates_with_metadata(
+    templates = list_templates_with_metadata(
         get_templates_dirs(), get_state().get("template_metadata", {}), get_builtin_template_notes()
     )
+    return drop_hidden(templates, get_hidden_builtins("templates"))
 
 
 # ---------------------------------------------------------------------------
@@ -313,7 +316,7 @@ def start_presentation(
     supply its own; the local filesystem is the default.
     """
     if templates is None:
-        templates = _templates()
+        templates = visible_templates()
     if output_dir is None:
         from sdpm.api import _get_output_base_dir
 

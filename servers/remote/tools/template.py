@@ -14,7 +14,7 @@ from storage import Storage
 
 
 def list_templates(storage: Storage, user_id: str = "") -> dict[str, Any]:
-    """List all available templates (builtin + user).
+    """List the templates the user has not hidden (builtin + user).
 
     Args:
         storage: Storage backend instance.
@@ -55,7 +55,10 @@ def list_templates(storage: Storage, user_id: str = "") -> dict[str, Any]:
                 "layout_count": len(analysis.get("layouts", [])),
             })
 
-    return {"templates": templates}
+    from sdpm.knowledge.hidden import drop_hidden
+
+    hidden = storage.get_hidden_builtins(user_id, "templates") if user_id else []
+    return {"templates": drop_hidden(templates, hidden)}
 
 
 def _is_current(analysis: dict) -> bool:

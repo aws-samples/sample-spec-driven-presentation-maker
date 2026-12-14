@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { FORMAT_HTML_ITEM, type PickerItem } from "@/lib/slashToken"
 import { fetchStyles, fetchTemplates } from "@/services/deckService"
+import { visibleOnly } from "@/lib/hiddenBuiltins"
 
 interface UseSlashPickerItemsResult {
   items: PickerItem[]
@@ -38,22 +39,21 @@ export function useSlashPickerItems(idToken?: string): UseSlashPickerItemsResult
         fetchStyles(idToken ?? ""),
       ])
         .then(([templates, styles]) => {
-          const templateItems = templates.map((template) => ({
+          // A hidden built-in is not offered (the Styles / Templates pages bring it back).
+          const templateItems = visibleOnly(templates).map((template) => ({
             kind: "template" as const,
             name: template.name,
             description: template.description,
             source: template.source,
-            pinned: false,
             themeColors: template.theme_colors,
             fonts: template.fonts,
             layoutCount: template.layout_count,
           }))
-          const styleItems = styles.map((style) => ({
+          const styleItems = visibleOnly(styles).map((style) => ({
             kind: "style" as const,
             name: style.name,
             description: style.description,
             source: style.source,
-            pinned: style.pinned,
             html: style.html,
           }))
           return [...templateItems, ...styleItems]

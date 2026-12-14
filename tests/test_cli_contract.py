@@ -95,7 +95,7 @@ def test_cli_list_styles_prints_text_only(tmp_path: Path) -> None:
     env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path / "cfg"), "APPDATA": str(tmp_path / "cfg")}
     env.pop("SDPM_STYLES_DIR", None)
     result = subprocess.run(
-        [sys.executable, str(cli), "list_styles", "--all"], capture_output=True, text=True, env=env,
+        [sys.executable, str(cli), "list_styles"], capture_output=True, text=True, env=env,
     )
     assert result.returncode == 0, result.stderr
     for style in reference.BUNDLED_STYLES_DIR.glob("*.html"):

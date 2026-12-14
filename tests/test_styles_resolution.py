@@ -146,81 +146,11 @@ def test_list_styles_single_dir_still_works(temp_styles_dir: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# filter_styles
+# hidden built-ins (sdpm.knowledge.hidden)
 # ---------------------------------------------------------------------------
 
 
-from sdpm.knowledge.reference import filter_styles
-
-
-def test_filter_styles_adds_pinned_metadata() -> None:
-    styles = [{"name": "a", "description": ""}, {"name": "b", "description": ""}]
-    result = filter_styles(styles, pinned_names=["a"], include_all=True)
-    a = next(s for s in result if s["name"] == "a")
-    b = next(s for s in result if s["name"] == "b")
-    assert a["pinned"] is True
-    assert b["pinned"] is False
-
-
-def test_filter_styles_defaults_source_to_builtin() -> None:
-    styles = [{"name": "a", "description": ""}]
-    result = filter_styles(styles, pinned_names=[])
-    assert result[0]["source"] == "builtin"
-
-
-def test_filter_styles_preserves_existing_source() -> None:
-    styles = [{"name": "a", "description": "", "source": "user"}]
-    result = filter_styles(styles, pinned_names=[])
-    assert result[0]["source"] == "user"
-
-
-def test_filter_styles_include_all_returns_everything() -> None:
-    styles = [
-        {"name": "a", "description": "", "source": "builtin"},
-        {"name": "b", "description": "", "source": "user"},
-    ]
-    result = filter_styles(styles, pinned_names=["a"], include_all=True)
-    assert len(result) == 2
-
-
-def test_filter_styles_no_pins_returns_all() -> None:
-    styles = [
-        {"name": "a", "description": ""},
-        {"name": "b", "description": ""},
-    ]
-    result = filter_styles(styles, pinned_names=[], include_all=False)
-    assert len(result) == 2
-
-
-def test_filter_styles_with_pins_filters_to_pinned_and_user() -> None:
-    styles = [
-        {"name": "a", "description": "", "source": "builtin"},
-        {"name": "b", "description": "", "source": "user"},
-        {"name": "c", "description": "", "source": "builtin"},
-    ]
-    result = filter_styles(styles, pinned_names=["a"], include_all=False)
-    names = [s["name"] for s in result]
-    assert "a" in names  # pinned
-    assert "b" in names  # user
-    assert "c" not in names  # neither pinned nor user
-
-
-def test_filter_styles_pins_matching_no_style_return_all() -> None:
-    styles = [
-        {"name": "a", "description": "", "source": "builtin"},
-        {"name": "b", "description": "", "source": "builtin"},
-    ]
-    result = filter_styles(styles, pinned_names=["gone"], include_all=False)
-    assert [s["name"] for s in result] == ["a", "b"]
-    assert not any(s["pinned"] for s in result)
-
-
-# ---------------------------------------------------------------------------
-# build_styles_listing
-# ---------------------------------------------------------------------------
-
-
-from sdpm.knowledge.reference import HIDDEN_STYLES_HINT, build_styles_listing
+from sdpm.knowledge.hidden import drop_hidden, hide_error, mark_hidden, updated_hidden
 
 
 _THREE_STYLES = [
@@ -230,30 +160,65 @@ _THREE_STYLES = [
 ]
 
 
-def test_build_styles_listing_reports_hidden_names_and_hint() -> None:
-    payload = build_styles_listing(_THREE_STYLES, pinned_names=["a"], include_all=False)
-    assert [s["name"] for s in payload["styles"]] == ["a", "b"]
-    assert payload["other_styles"] == ["c"]
-    assert payload["hint"] == HIDDEN_STYLES_HINT
+def test_drop_hidden_leaves_out_hidden_builtins_only() -> None:
+    # "b" is the user's own: a hidden list naming it changes nothing.
+    assert [s["name"] for s in drop_hidden(_THREE_STYLES, ["c", "b"])] == ["a", "b"]
 
 
-def test_build_styles_listing_no_extras_when_nothing_hidden() -> None:
-    for pins, include_all in ([], False), (["a"], True):
-        payload = build_styles_listing(_THREE_STYLES, pinned_names=pins, include_all=include_all)
-        assert len(payload["styles"]) == 3
-        assert "other_styles" not in payload
-        assert "hint" not in payload
+def test_drop_hidden_defaults_source_to_builtin() -> None:
+    assert drop_hidden([{"name": "a"}], []) == [{"name": "a", "source": "builtin"}]
+    assert drop_hidden([{"name": "a"}], ["a"]) == []
+
+
+def test_mark_hidden_keeps_every_item_and_flags_hidden_builtins() -> None:
+    marked = mark_hidden(_THREE_STYLES, ["c", "b"])
+    assert {s["name"]: s["hidden"] for s in marked} == {"a": False, "b": False, "c": True}
+
+
+def test_hide_error_refuses_own_unknown_and_the_last_visible() -> None:
+    assert hide_error(_THREE_STYLES, [], "a") is None
+    assert hide_error(_THREE_STYLES, [], "b") == "Only a built-in can be hidden"
+    assert hide_error(_THREE_STYLES, [], "zz") == "Only a built-in can be hidden"
+    only_builtins = [s for s in _THREE_STYLES if s["source"] == "builtin"]
+    assert hide_error(only_builtins, ["c"], "a") == "The last visible one cannot be hidden"
+    assert hide_error(only_builtins, ["c"], "c") is None  # already hidden: nothing changes
+
+
+def test_updated_hidden_adds_once_and_removes() -> None:
+    assert updated_hidden(["a"], "c", True) == ["a", "c"]
+    assert updated_hidden(["a", "c"], "c", True) == ["a", "c"]
+    assert updated_hidden(["a", "c"], "a", False) == ["c"]
+    assert updated_hidden([], "gone", False) == []
 
 
 # ---------------------------------------------------------------------------
-# list_styles_filtered (filesystem integration)
+# build_styles_listing
 # ---------------------------------------------------------------------------
 
 
-from sdpm.api import list_styles_filtered
+from sdpm.knowledge.reference import build_styles_listing
 
 
-def test_list_styles_filtered_tags_user_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_build_styles_listing_leaves_out_hidden_names_entirely() -> None:
+    payload = build_styles_listing(_THREE_STYLES, ["c"])
+    assert payload == {"styles": [_THREE_STYLES[0], _THREE_STYLES[1]]}
+
+
+def test_build_styles_listing_lists_everything_when_nothing_hidden() -> None:
+    assert len(build_styles_listing(_THREE_STYLES, [])["styles"]) == 3
+
+
+# ---------------------------------------------------------------------------
+# list_styles_visible (filesystem integration)
+# ---------------------------------------------------------------------------
+
+
+from sdpm.api import list_styles_visible
+
+
+def test_list_styles_visible_tags_user_source_and_drops_hidden(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setenv("APPDATA", str(tmp_path))
 
@@ -264,12 +229,30 @@ def test_list_styles_filtered_tags_user_source(tmp_path: Path, monkeypatch: pyte
     bundled = tmp_path / "bundled"
     bundled.mkdir()
     (bundled / "default.html").write_text("<html><title>Default</title></html>")
+    (bundled / "other.html").write_text("<html><title>Other</title></html>")
 
-    result = list_styles_filtered([user_dir, bundled], pinned_names=[], include_all=True)
-    my = next(s for s in result if s["name"] == "my-style")
-    default = next(s for s in result if s["name"] == "default")
-    assert my["source"] == "user"
-    assert default["source"] == "builtin"
+    result = list_styles_visible([user_dir, bundled], hidden_names=["other"])
+    assert {s["name"]: s["source"] for s in result} == {"my-style": "user", "default": "builtin"}
+
+
+# ---------------------------------------------------------------------------
+# get_hidden_builtins
+# ---------------------------------------------------------------------------
+
+
+def test_get_hidden_builtins_reads_state_and_tolerates_bad_shapes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sdpm.config import get_hidden_builtins, update_state
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    assert get_hidden_builtins("styles") == []
+    update_state("hidden_builtins", {"styles": ["report", 3], "templates": "bad"})
+    assert get_hidden_builtins("styles") == ["report"]
+    assert get_hidden_builtins("templates") == []
+    update_state("hidden_builtins", ["not", "a", "dict"])
+    assert get_hidden_builtins("styles") == []
 
 
 # ---------------------------------------------------------------------------
@@ -289,13 +272,13 @@ def test_get_state_returns_empty_when_no_file(tmp_path: Path, monkeypatch: pytes
 def test_update_state_creates_and_updates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setenv("APPDATA", str(tmp_path))
-    update_state("pinned_styles", ["a", "b"])
+    update_state("hidden_builtins", ["a", "b"])
     state = get_state()
-    assert state["pinned_styles"] == ["a", "b"]
+    assert state["hidden_builtins"] == ["a", "b"]
 
-    update_state("pinned_styles", ["a"])
+    update_state("hidden_builtins", ["a"])
     state = get_state()
-    assert state["pinned_styles"] == ["a"]
+    assert state["hidden_builtins"] == ["a"]
 
 
 # ---------------------------------------------------------------------------

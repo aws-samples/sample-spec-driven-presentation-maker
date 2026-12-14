@@ -73,7 +73,7 @@ def test_list_styles_one_entry_per_name_user_first(api):
     report = styles[1]
     assert report == {
         "name": "report", "description": "My report", "html": style_html("My report").decode(),
-        "source": "user", "pinned": False,
+        "source": "user", "hidden": False,
     }
 
 
@@ -101,24 +101,60 @@ def test_list_styles_caches_bundled_styles_only(api):
     assert "minimal" in names and "new" in names
 
 
-def test_pin_persists_and_marks_listing(api):
-    assert _call(api, api.pin_style, body={"name": "report", "pinned": True}) == {
-        "ok": True, "pinned_styles": ["report"],
-    }
-    assert _call(api, api.pin_style, body={"name": "minimal", "pinned": True})["pinned_styles"] == ["report", "minimal"]
-    assert api.ddb.items[("USER#u1", "STYLE_PINS")]["pinned_styles"] == ["report", "minimal"]
-    pinned = {s["name"]: s["pinned"] for s in _call(api, api.list_styles)["styles"]}
-    assert pinned == {"mine": False, "report": True, "hub": False, "minimal": True}
-
-    assert _call(api, api.pin_style, body={"name": "report", "pinned": False})["pinned_styles"] == ["minimal"]
-    # Pins are per user
-    assert not any(s["pinned"] for s in _call(api, api.list_styles, user="u2")["styles"])
+def _hidden(api, kind="styles", user="u1"):
+    return api.ddb.items.get((f"USER#{user}", "HIDDEN_BUILTINS"), {}).get(kind, [])
 
 
-@pytest.mark.parametrize("name", ["", "../u2/x", "a b"])
-def test_pin_rejects_invalid_names(api, name):
-    assert _call(api, api.pin_style, body={"name": name, "pinned": True}) == ({"error": "Invalid style name"}, 400)
+def test_hide_persists_and_marks_listing(api):
+    assert _call(api, api.hide_style, body={"name": "minimal", "hidden": True}) == {"ok": True, "hidden": ["minimal"]}
+    assert _hidden(api) == ["minimal"]
+    marked = {s["name"]: s["hidden"] for s in _call(api, api.list_styles)["styles"]}
+    assert marked == {"mine": False, "report": False, "hub": False, "minimal": True}
+    # Hidden built-ins are per user
+    assert not any(s["hidden"] for s in _call(api, api.list_styles, user="u2")["styles"])
+
+    assert _call(api, api.hide_style, body={"name": "minimal", "hidden": False}) == {"ok": True, "hidden": []}
+    assert not any(s["hidden"] for s in _call(api, api.list_styles)["styles"])
+
+
+def test_hide_refuses_an_own_style_and_an_unknown_name(api):
+    # "report" is the user's own here: it shadows the bundled one.
+    for name in ("report", "mine", "nope"):
+        assert _call(api, api.hide_style, body={"name": name, "hidden": True}) == (
+            {"error": "Only a built-in can be hidden"}, 400,
+        )
     assert api.ddb.items == {}
+
+
+def test_hide_refuses_the_last_visible_style(api):
+    # u3 has no styles of its own: hub, minimal and report are all it sees.
+    assert _call(api, api.hide_style, user="u3", body={"name": "hub", "hidden": True})["hidden"] == ["hub"]
+    assert _call(api, api.hide_style, user="u3", body={"name": "minimal", "hidden": True})["hidden"] == ["hub", "minimal"]
+    assert _call(api, api.hide_style, user="u3", body={"name": "report", "hidden": True}) == (
+        {"error": "The last visible one cannot be hidden"}, 400,
+    )
+    assert _hidden(api, user="u3") == ["hub", "minimal"]
+
+
+@pytest.mark.parametrize("body", [{}, {"name": "", "hidden": True}, {"name": "hub"}, {"name": 3, "hidden": True},
+                                  {"name": "hub", "hidden": "yes"}])
+def test_hide_rejects_a_malformed_body(api, body):
+    assert _call(api, api.hide_style, body=body) == ({"error": "name and hidden are required"}, 400)
+    assert api.ddb.items == {}
+
+
+def test_hide_and_show_a_builtin_template(api):
+    assert _call(api, api.hide_template, body={"name": "blank-dark", "hidden": True}) == (
+        {"error": "The last visible one cannot be hidden"}, 400,
+    )
+    api.ddb.put_item(Item={"PK": "USER#u1", "SK": "TEMPLATE#mine", "name": "mine", "analysisJson": "{}"})
+    assert _call(api, api.hide_template, body={"name": "blank-dark", "hidden": True}) == {
+        "ok": True, "hidden": ["blank-dark"],
+    }
+    listed = {t["name"]: t["hidden"] for t in _call(api, api.list_templates)["templates"]}
+    assert listed == {"blank-dark": True, "mine": False}
+    assert _call(api, api.hide_template, body={"name": "mine", "hidden": True})[1] == 400
+    assert _call(api, api.hide_template, body={"name": "blank-dark", "hidden": False})["hidden"] == []
 
 
 def test_get_style_user_first_then_builtin(api):
@@ -165,21 +201,18 @@ def test_deck_art_direction_is_drawn(api):
     assert api._read_specs("d2")["artDirection"] == '<use href="#material/hub"/>'
 
 
-def test_save_rename_delete_user_style_keep_pins_in_step(api):
+def test_save_rename_delete_user_style(api):
     assert _call(api, api.save_user_style, body={"name": "fresh", "html": "<title>F</title>"}) == {"saved": "fresh"}
     assert api.s3.buckets[BUCKET]["user-styles/u1/fresh.html"] == b"<title>F</title>"
-    _call(api, api.pin_style, body={"name": "fresh", "pinned": True})
 
     assert _call(api, api.rename_user_style, "fresh", body={"newName": "renamed"}) == {
         "renamed": {"from": "fresh", "to": "renamed"},
     }
     assert "user-styles/u1/fresh.html" not in api.s3.buckets[BUCKET]
-    assert api.ddb.items[("USER#u1", "STYLE_PINS")]["pinned_styles"] == ["renamed"]
     assert _call(api, api.rename_user_style, "renamed", body={"newName": "mine"})[1] == 409
 
     assert _call(api, api.delete_user_style, "renamed") == {"deleted": "renamed"}
     assert "user-styles/u1/renamed.html" not in api.s3.buckets[BUCKET]
-    assert api.ddb.items[("USER#u1", "STYLE_PINS")]["pinned_styles"] == []
 
 
 @pytest.mark.parametrize("call", [
@@ -239,9 +272,9 @@ def test_list_templates_cached_row_note_and_user_templates(api):
 
     assert _call(api, api.list_templates) == {"templates": [
         {"name": "blank-dark", "source": "builtin", "description": "My note",
-         "theme_colors": {"accent1": "#fff"}, "fonts": {"halfwidth": "Arial"}, "layout_count": 3},
+         "theme_colors": {"accent1": "#fff"}, "fonts": {"halfwidth": "Arial"}, "layout_count": 3, "hidden": False},
         {"name": "Mine", "source": "user", "description": "d",
-         "theme_colors": {"dk1": "#000"}, "fonts": {"halfwidth": "Meiryo"}, "layout_count": 1},
+         "theme_colors": {"dk1": "#000"}, "fonts": {"halfwidth": "Meiryo"}, "layout_count": 1, "hidden": False},
     ]}
     assert api.s3.downloads == []
     # Without a note the shared description shows
