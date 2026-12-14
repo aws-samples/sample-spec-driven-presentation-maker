@@ -28,12 +28,12 @@ afterEach(() => {
 const weekly: PromptPreset = { id: "a".repeat(32), title: "Weekly", description: "", body: "Ten slides.\nUse @template:corporate" }
 const editing: PromptPreset = { id: "b".repeat(32), title: "Wrap-up", description: "", body: "Close with next steps." }
 
-function renderDialog() {
+function renderDialog(initial: PromptPreset | null = editing) {
   const onOpenChange = vi.fn()
   renderWithIntl(
     <PromptPresetDialog
       open
-      initial={editing}
+      initial={initial ?? undefined}
       presets={[weekly, editing]}
       idToken="tok"
       onOpenChange={onOpenChange}
@@ -82,6 +82,31 @@ describe("PromptPresetDialog slash picker", () => {
 
     expect(body.value).toBe(`Start. ${weekly.body}`)
     expect(screen.queryByRole("listbox")).toBeNull()
+  })
+
+  it("offers every preset when creating one", async () => {
+    const { body } = renderDialog(null)
+
+    fireEvent.change(body, { target: { value: "/", selectionStart: 1, selectionEnd: 1 } })
+    const listbox = await screen.findByRole("listbox")
+    await within(listbox).findByRole("option", { name: /lumina/ })
+    expect(within(listbox).getByRole("option", { name: /Weekly/ })).toBeTruthy()
+    expect(within(listbox).getByRole("option", { name: /Wrap-up/ })).toBeTruthy()
+  })
+
+  it("offers nothing to choose while templates and styles are loading", async () => {
+    let release: (v: never[]) => void = () => {}
+    vi.mocked(fetchTemplates).mockImplementationOnce(() => new Promise((r) => { release = r }))
+    const { body } = renderDialog()
+
+    fireEvent.change(body, { target: { value: "/", selectionStart: 1, selectionEnd: 1 } })
+    await screen.findByText("Loading…")
+    fireEvent.keyDown(body, { key: "Enter" })
+    expect(body.value).toBe("/")
+
+    release([])
+    const listbox = await screen.findByRole("listbox")
+    expect(await within(listbox).findByRole("option", { name: /Weekly/ })).toBeTruthy()
   })
 
   it("closes the picker on Esc and leaves the dialog open; the next Esc closes the dialog", async () => {

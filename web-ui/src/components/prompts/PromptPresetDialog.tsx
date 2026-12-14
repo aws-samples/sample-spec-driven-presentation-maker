@@ -61,7 +61,9 @@ export function PromptPresetDialog({ open, initial, presets, idToken, onOpenChan
   const editingId = initial?.id
   const slash: PickerSource = {
     ...catalogue,
-    items: [
+    // The presets join once the catalogue has loaded: while the picker says "Loading…" nothing
+    // can be chosen, as in the chat.
+    items: catalogue.loading ? catalogue.items : [
       ...sortPresets((presets ?? []).filter(p => p.id !== editingId), locale).map(toPickerItem),
       ...catalogue.items,
     ],
