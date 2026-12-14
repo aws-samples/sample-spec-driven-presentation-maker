@@ -58,9 +58,16 @@ def use_browser(monkeypatch):
         pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
 
 
+#: How often a block of these tests says what it holds, in ms. No test may depend on it: a
+#: browser may run a frame's timers as seldom as once a second, so what a block holds is
+#: waited for (``Host.frame_said``, ``frame_speaks``, ``frame_silent``) and the tests pass
+#: with 900 here as they do with 40.
+SAYS_EVERY_MS = 40
+
+
 def _block(name: str, words: str = "") -> str:
-    """A block that says what it holds, every 40 ms: a slider across it, when it began, and
-    the keys it was given."""
+    """A block that says what it holds, every ``SAYS_EVERY_MS``: a slider across it, when it
+    began, and the keys it was given."""
     return (
         '<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0">'
         f"<p>{words}</p>"
@@ -69,7 +76,7 @@ def _block(name: str, words: str = "") -> str:
         "addEventListener('keydown',function(e){keys.push(e.key)});"
         "setInterval(function(){top.postMessage({said:" + json.dumps(name) + ","
         "value:document.querySelector('input').value,began:began,keys:keys,"
-        "words:document.querySelector('p').textContent},'*')},40);</script></body></html>"
+        f"words:document.querySelector('p').textContent}},'*')}},{SAYS_EVERY_MS});</script></body></html>"
     )
 
 
@@ -130,9 +137,37 @@ def _go(host, slug: str) -> None:
 
 def _running(host, name: str) -> dict:
     """Wait for the block that calls itself ``name`` to speak, and return what it said."""
-    assert host.wait(f"window.frameSays[{json.dumps(name)}] && 1", 8), f"block {name} never ran: {host.log()}"
-    host.settle(0.15)
-    return host.frame_says(name)
+    said = host.frame_said(name)
+    assert said is not None, f"block {name} never ran: {host.log()}"
+    return said
+
+
+def _stopped(host, name: str) -> bool:
+    """No block is on the stage, and the one that called itself ``name`` says nothing more."""
+    return host.count(BLOCKS) == 0 and host.frame_silent(name)
+
+
+def _started_over(host, name: str, first: dict) -> dict:
+    """Wait for another run of the block than the one that said ``first``; what it says."""
+    again = host.frame_said(name, f"said.began !== {json.dumps(first['began'])}")
+    assert again is not None, f"block {name} did not start over: {host.log()[-6:]}"
+    return again
+
+
+def _moved(host, name: str, test: str) -> dict:
+    """Wait until the slider of the block ``name`` holds a value that passes ``test`` (as in
+    ``>= 8``) and has come to rest there; what the block says then."""
+    said = host.frame_said(name, f"Number(said.value) {test}")
+    assert said is not None, f"the slider of {name} is at {host.frame_says(name)['value']}, not {test}"
+    # The end of the drag may still be on its way to the block when the first value that
+    # passes is heard: the value the slider rests at is the one two messages running agree on.
+    for _ in range(10):
+        after = host.frame_speaks(name)
+        assert after is not None, f"block {name} stopped while its slider was moved"
+        if after["value"] == said["value"]:
+            return after
+        said = after
+    raise AssertionError(f"the slider of {name} never came to rest: {said['value']}")
 
 
 def _asked(host) -> list[str]:
@@ -150,7 +185,6 @@ def _slide_the_slider(host, selector: str = BLOCKS) -> None:
     """Drag the block's slider from where it starts (4 of 1 to 10) nearly to its end."""
     low, high, y, _ = _slider(host, selector)
     host.drag((low + (high - low) * 3 / 9, y), (low + (high - low) * 0.95, y))
-    host.settle(0.3)
 
 
 def _centre(host, selector: str) -> tuple[float, float]:
@@ -221,7 +255,7 @@ class TestABlockRunsOverTheSlide:
             _go(host, "gauge")
             _running(host, "gauge")
             _slide_the_slider(host)
-            assert int(host.frame_says("gauge")["value"]) >= 8, host.frame_says("gauge")
+            _moved(host, "gauge", ">= 8")
             # The drag was the block's, not a mark on the slide.
             assert host.count(MARKS) == 0 and host.count("#comments input") == 0
 
@@ -246,7 +280,7 @@ class TestABlockRunsOverTheSlide:
             "var shown = 0;"
             "block.onShow(function () { shown++; });"
             "setInterval(function () { top.postMessage({ said: 'built', shown: shown, still: block.still,"
-            " size: [block.width, block.height], stage: stage.className }, '*'); }, 40);"
+            f" size: [block.width, block.height], stage: stage.className }}, '*'); }}, {SAYS_EVERY_MS});"
             "</script></div>"
         )
         theme = {"text": "#FFFFFF", "background": "#000000", **{f"accent{n}": "#FF9900" for n in range(1, 7)}}
@@ -256,9 +290,10 @@ class TestABlockRunsOverTheSlide:
         with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
-            said = _running(host, "built")
+            said = host.frame_said("built", "said.shown >= 1")
+            assert said is not None, f"block.onShow was never called: {host.frame_says('built')}"
             assert said["size"] == [960, 540] and said["stage"] == "stage"
-            assert said["shown"] >= 1 and said["still"] is False, said
+            assert said["still"] is False, said
 
 
 class TestWhereABlockStops:
@@ -269,13 +304,11 @@ class TestWhereABlockStops:
             _go(host, "gauge")
             first = _running(host, "gauge")
             _slide_the_slider(host)
+            _moved(host, "gauge", ">= 8")
             _go(host, "plain")
-            host.settle(0.6)
-            assert host.count(BLOCKS) == 0 and not host.frame_running("gauge")
+            assert _stopped(host, "gauge")
             _go(host, "gauge")
-            host.settle(0.6)
-            again = host.frame_says("gauge")
-            assert host.frame_running("gauge") and again["began"] != first["began"]
+            again = _started_over(host, "gauge", first)
             assert again["value"] == "4", "the block came back in the state it was left in"
 
     def test_it_stops_as_its_slide_is_left_and_not_when_the_next_one_lands(self, tmp_path: Path) -> None:
@@ -288,10 +321,11 @@ class TestWhereABlockStops:
             _running(host, "gauge")
             host.slow(1500)
             host.press("ArrowRight")  # plain, which was not fetched yet
-            host.settle(0.6)
+            host.settle(0.4)
             assert host.text("#stage-slug") == "plain"
             assert host.count("#stage > iframe:not(.block)") == 1, "the slide before is not kept while the next is on its way"
-            assert host.count(BLOCKS) == 0 and not host.frame_running("gauge")
+            assert host.count(BLOCKS) == 0, "the block of the slide being left is still on the stage"
+            assert _stopped(host, "gauge")
 
     def test_documents_that_land_after_the_reader_moved_on_are_not_run(self, tmp_path: Path) -> None:
         answers = _answers()
@@ -306,7 +340,7 @@ class TestWhereABlockStops:
             host.settle(1.3)
             assert host.text("#stage-slug") == "plain"
             assert [line for line in _asked(host) if line.endswith("gauge")][1:], "gauge's documents were not asked for again"
-            assert host.count(BLOCKS) == 0 and not host.frame_running("gauge"), "gauge's block runs over another slide"
+            assert _stopped(host, "gauge"), "gauge's block runs over another slide"
 
     def test_a_slide_drawn_again_on_another_tab_starts_no_block(self, tmp_path: Path) -> None:
         answers = _answers()
@@ -320,7 +354,7 @@ class TestWhereABlockStops:
             assert host.click("#refresh")
             assert host.wait(f'window.hostArgs.filter(function (a) {{ return a.action === "deck"; }}).length > {said}')
             host.settle(0.8)
-            assert host.count(BLOCKS) == 0 and not host.frame_running("gauge")
+            assert _stopped(host, "gauge")
 
     @pytest.mark.parametrize("away", ["another tab", "the view folded away"])
     def test_it_stops_where_it_cannot_be_seen_and_starts_over_when_it_can(self, tmp_path: Path, away) -> None:
@@ -333,14 +367,17 @@ class TestWhereABlockStops:
                 assert host.click('[role="tab"][data-tab="outline"]')
             else:
                 assert host.click("#fold")
-            host.settle(0.7)
-            assert host.count(BLOCKS) == 0 and not host.frame_running("gauge"), f"the block runs on with {away}"
+            host.settle(0.3)
+            assert _stopped(host, "gauge"), f"the block runs on with {away}"
             if away == "another tab":
                 assert host.click('[role="tab"][data-tab="slides"]')
             else:
                 assert host.click("#fold")
-            host.settle(0.7)
-            assert host.frame_running("gauge") and host.frame_says("gauge")["began"] != first["began"]
+            # Waited for, however long the block takes to speak. chrome-headless-shell 159 was
+            # measured running this block's 40 ms timer once a second after the view is
+            # unfolded (every 40 ms after another tab, and in full Chrome either way), and
+            # "it spoke in the last 0.4 s" failed there four runs in six.
+            _started_over(host, "gauge", first)
             # The documents were kept for the slide on the stage: coming back cost no call.
             assert _asked(host) == ["tools/call slide_blocks gauge"]
 
@@ -351,14 +388,13 @@ class TestWhereABlockStops:
             _go(host, "gauge")
             first = _running(host, "gauge")
             _slide_the_slider(host)
-            value = host.frame_says("gauge")["value"]
-            assert value != "4"
+            value = _moved(host, "gauge", ">= 8")["value"]
             for mode in ("fullscreen", "inline"):
                 host.context(displayMode=mode)
                 host.settle(0.7)
-                said = host.frame_says("gauge")
-                assert host.frame_running("gauge") and (said["began"], said["value"]) == (first["began"], value), \
-                    f"the block started over going {mode}"
+                said = host.frame_speaks("gauge")
+                assert said is not None, f"the block stopped going {mode}"
+                assert (said["began"], said["value"]) == (first["began"], value), f"the block started over going {mode}"
 
 
 def _other(answers: dict, change) -> dict:
@@ -484,8 +520,7 @@ class TestMarkingAPartOfTheSlide:
             _go(host, "gauge")
             first = _running(host, "gauge")
             _slide_the_slider(host)
-            value = host.frame_says("gauge")["value"]
-            assert value != "4"
+            value = _moved(host, "gauge", ">= 8")["value"]
 
             host.click_at(*_centre(host, "#mark-tool"))
             host.settle(0.2)
@@ -495,8 +530,9 @@ class TestMarkingAPartOfTheSlide:
                       (left + (right - left) * 0.8, top + (bottom - top) * 0.7))
             host.settle(0.3)
             assert host.count(MARKS) == 1 and host.count("#comments input") == 1
-            said = host.frame_says("gauge")
-            assert host.frame_running("gauge") and (said["began"], said["value"]) == (first["began"], value), said
+            said = host.frame_speaks("gauge")
+            assert said is not None, "the block stopped when a part of it was marked"
+            assert (said["began"], said["value"]) == (first["began"], value), said
             # The mark is where the drag was: inside the block's box.
             mark, block = host.box(MARKS), host.box(BLOCKS)
             assert block[0] <= mark[0] and mark[2] <= block[2] and block[1] <= mark[1] and mark[3] <= block[3]
@@ -505,8 +541,7 @@ class TestMarkingAPartOfTheSlide:
             host.settle(0.2)
             low, high, y, _ = _slider(host)
             host.drag((low + (high - low) * 0.95, y), (low + (high - low) * 0.1, y))
-            host.settle(0.3)
-            assert int(host.frame_says("gauge")["value"]) <= 3, "the block does not take the pointer again"
+            _moved(host, "gauge", "<= 3")  # the block takes the pointer again
             assert host.count(MARKS) == 1
 
     def test_a_mark_stays_over_a_block_that_starts_again(self, tmp_path: Path) -> None:
@@ -633,8 +668,9 @@ class TestTheKeysWithABlockOnTheSlide:
             host.click_at(low + (high - low) * 0.5, y)
             host.settle(0.3)
             host.type_key("ArrowLeft", ARROW_LEFT)
-            host.settle(0.3)
-            assert host.frame_says("gauge")["keys"] == ["ArrowLeft"]
+            said = host.frame_said("gauge", "said.keys.length > 0")
+            assert said is not None, "the key did not reach the block that was clicked"
+            assert said["keys"] == ["ArrowLeft"]
             assert host.text("#stage-slug") == "gauge", "the arrow moved the slides from inside a block"
             assert host.attr("#app", "data-focused") == "false", "the hint says the keys are the view's"
 

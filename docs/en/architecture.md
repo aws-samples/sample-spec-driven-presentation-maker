@@ -287,11 +287,12 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
   view by `app_action` (`slide_blocks`, after the caller's `read` check on the remote), in a
   `srcdoc` iframe with `sandbox="allow-scripts"` and `referrerpolicy="no-referrer"` inside
   the view's own frame. The block has an opaque origin, so it reads neither the view nor the
-  host, and the view's bridge answers only its parent. A `srcdoc` frame takes the policy of
-  the document around it: where the host gives the view the MCP Apps default policy (no
-  connections, no remote resources), a block reaches no network either, a complete document
-  from an import included (checked against the policy Kiro Crew 0.15 applies). A host that
-  applies no policy leaves a block what the Web UI leaves it.
+  host. It can post messages to both: the view's bridge takes messages only from its parent,
+  and a host must take a view's calls only from the view's own frame. A `srcdoc` frame takes the
+  policy of the document around it: where the host gives the view the MCP Apps default policy
+  (no connections, no remote resources, `frame-src 'none'`), a block loads nothing from the
+  network and cannot send its own frame to another site, a complete document from an import
+  included. A host that applies no policy leaves a block what the Web UI leaves it.
 
 Accepted risks:
 
