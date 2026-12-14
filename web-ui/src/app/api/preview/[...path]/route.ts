@@ -5,11 +5,13 @@
  * URL: /api/preview/{deckId}/{subpath...}
  * Local mode only.
  *
- * HTML is served for exactly two paths of an HTML deck, each with a CSP
- * `sandbox` header so the document never runs with this app's origin:
- *   - `output.html`: the reveal.js deck (`sandbox allow-scripts allow-popups
+ * HTML is served for exactly three paths, each with a CSP `sandbox` header so the
+ * document never runs with this app's origin:
+ *   - `output.html`: the reveal.js deck of an HTML deck (`sandbox allow-scripts allow-popups
  *     allow-popups-to-escape-sandbox`: a link it opens loads normally in its tab)
- *   - `preview/<slug>.html`: static slide thumbnails (`sandbox`, no scripts)
+ *   - `preview/<slug>.html`: static slide thumbnails of an HTML deck (`sandbox`, no scripts)
+ *   - `compose/block/<slug>_<epoch>_<n>.html`: an HTML block of a PPTX slide
+ *     (`sandbox allow-scripts`)
  * Every other `.html` path is 404.
  *
  * Every response carries `nosniff`. Every other file also carries a CSP that turns it into an
@@ -31,6 +33,8 @@ const MIME: Record<string, string> = {
 }
 
 const HTML_PREVIEW_FILE_RE = /^[a-z0-9][a-z0-9_-]*\.html$/
+/** An HTML block of a PPTX slide, `compose/block/<slug>_<epoch>_<n>.html`: `BLOCK_NAME_RE` in shared/artifact_keys.py. */
+const BLOCK_FILE_RE = /^([a-z0-9][a-z0-9_-]*)_(\d+)_(\d+)\.html$/
 
 /** The CSP of every non-HTML file. */
 const FILE_CSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
@@ -39,6 +43,7 @@ const FILE_CSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-
 function htmlSandbox(rest: string[]): string | null {
   if (rest.length === 1 && rest[0] === "output.html") return "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox"
   if (rest.length === 2 && rest[0] === "preview" && HTML_PREVIEW_FILE_RE.test(rest[1])) return "sandbox"
+  if (rest.length === 3 && rest[0] === "compose" && rest[1] === "block" && BLOCK_FILE_RE.test(rest[2])) return "sandbox allow-scripts"
   return null
 }
 

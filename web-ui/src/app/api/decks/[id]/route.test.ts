@@ -48,6 +48,15 @@ beforeAll(async () => {
   write("mdnotes/deck.json", JSON.stringify({ name: "M", speakerNotes: "markdown" }))
   write("mdnotes/output.pptx", "PK")
   write("mdnotes/output.notes.md", "# Speaker notes\n")
+  write("blocks/deck.json", JSON.stringify({ name: "K" }))
+  write("blocks/specs/outline.md", "- [gauge] Gauge\n- [plain] Plain\n")
+  write("blocks/slides/gauge.json", "{}")
+  write("blocks/slides/plain.json", "{}")
+  write("blocks/compose/gauge_3.json", "{}")
+  write("blocks/compose/plain_3.json", "{}")
+  write("blocks/compose/block/gauge_3_10.html", "x")
+  write("blocks/compose/block/gauge_3_2.html", "x")
+  write("blocks/compose/block/gauge_1_0.html", "x")
   vi.resetModules()
   GET = (await import("./route")).GET
 })
@@ -95,5 +104,16 @@ describe("GET /api/decks/[id] slide notes", () => {
     expect(body.slides[0].notes).toBe("Say hello {{bold:first}}")
     expect("notes" in body.slides[1]).toBe(false)
     expect("notes" in body.slides[2]).toBe(false)
+  })
+})
+
+describe("GET /api/decks/[id] blockUrls", () => {
+  it("gives a slide the HTML blocks of its compose payload, in block order", async () => {
+    const [gauge, plain] = (await deck("blocks")).slides
+    expect(gauge.blockUrls).toEqual([
+      "/api/preview/blocks/compose/block/gauge_3_2.html",
+      "/api/preview/blocks/compose/block/gauge_3_10.html",
+    ])
+    expect("blockUrls" in plain).toBe(false)
   })
 })

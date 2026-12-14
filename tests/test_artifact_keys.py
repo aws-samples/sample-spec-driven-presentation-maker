@@ -5,6 +5,8 @@
 HTML deck keys and the template cache are covered by tests/test_html_artifacts.py.
 """
 
+import pytest
+
 from shared import artifact_keys as ak
 
 
@@ -105,6 +107,30 @@ def test_superseded_compose_keys():
     assert ak.superseded_compose_keys(keys, prefix, [ak.COMPOSE_DEFS], 300) == [f"{prefix}defs_100.json"]
     assert ak.superseded_compose_keys(keys, prefix, ["intro", ak.COMPOSE_DEFS], 100) == []
     assert ak.superseded_compose_keys(["intro_1.json", "intro_2_1.json"], "", ["intro"], 5) == ["intro_1.json"]
+
+
+def test_block_keys_build_and_select_by_slug_and_epoch():
+    prefix = ak.block_prefix("d1")
+    assert prefix == "html/d1/block/"
+    assert ak.block_key(prefix, "intro_2", 300, 1) == "html/d1/block/intro_2_300_1.html"
+    assert ak.block_key("", "intro", 5, 0) == "intro_5_0.html"
+    with pytest.raises(ValueError):
+        ak.block_key(prefix, "../x", 1, 0)
+    keys = [f"{prefix}intro_300_10.html", f"{prefix}intro_300_2.html", f"{prefix}intro_100_0.html",
+            f"{prefix}intro_2_300_0.html", f"{prefix}intro_300.html", "html/d2/block/intro_300_0.html"]
+    assert ak.block_keys_of(keys, prefix, "intro", 300) == [f"{prefix}intro_300_2.html", f"{prefix}intro_300_10.html"]
+    assert ak.block_keys_of(keys, prefix, "intro_2", 300) == [f"{prefix}intro_2_300_0.html"]
+    assert ak.block_keys_of(keys, prefix, "intro", 200) == []
+
+
+def test_superseded_block_keys():
+    prefix = ak.block_prefix("d1")
+    keys = [f"{prefix}intro_100_0.html", f"{prefix}intro_100_1.html", f"{prefix}intro_300_0.html",
+            f"{prefix}intro_2_100_0.html", f"{prefix}other_100_0.html"]
+    assert ak.superseded_block_keys(keys, prefix, ["intro"], 300) == [
+        f"{prefix}intro_100_0.html", f"{prefix}intro_100_1.html"]
+    assert ak.superseded_block_keys(keys, prefix, ["intro"], 100) == []
+    assert ak.superseded_block_keys(["a_1_0.html", "a_1_0.json"], "", ["a"], 2) == ["a_1_0.html"]
 
 
 def test_no_notes_pptx_key_sits_beside_the_build():

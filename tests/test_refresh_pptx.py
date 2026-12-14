@@ -175,6 +175,60 @@ def test_compose_marks_changes_against_the_previous_payload(tmp_path, office):
     assert changed == [bool(c["text"]) for c in body["components"]]
 
 
+def _poster(deck: Path) -> None:
+    import io
+
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (320, 180), "#336699").save(out, "PNG")
+    (deck / "images").mkdir()
+    (deck / "images" / "poster.png").write_bytes(out.getvalue())
+
+
+def test_compose_carries_the_html_blocks_of_a_slide(tmp_path, office):
+    block = {"type": "htmlBlock", "src": "includes/gauge.html", "poster": "images/poster.png",
+             "x": 480, "y": 270, "width": 960, "height": 540}
+    slides = {"cover": SLIDES["cover"], "gauge": {"layout": "Blank", "elements": [block]}}
+    deck = _deck(tmp_path, slides)
+    (deck / "includes").mkdir()
+    (deck / "includes" / "gauge.html").write_text(
+        '<div class="stage"><p>gauge</p><script>stage.dataset.on = "1"</script></div>', encoding="utf-8")
+    _poster(deck)
+    with refresh_pptx(deck, ["specs/outline.md"]) as r:
+        out = r.compose(None)
+    assert out.blocks.keys() == {"gauge"} and "blocks" not in out.slides["cover"]
+    assert out.slides["gauge"]["blocks"] == [{"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5}]
+    (document,) = out.blocks["gauge"]
+    assert document.lstrip().lower().startswith("<!doctype html") and 'stage.dataset.on = "1"' in document
+    assert "Content-Security-Policy" in document  # the document the build put into the PPTX
+
+
+def test_compose_keeps_the_other_slides_blocks_when_one_slide_fails(tmp_path, office, monkeypatch):
+    import sdpm.engine.interactive.package as package
+
+    block = {"type": "htmlBlock", "src": "includes/gauge.html", "poster": "images/poster.png",
+             "x": 480, "y": 270, "width": 960, "height": 540}
+    slides = {"first": {"layout": "Blank", "elements": [block]}, "second": {"layout": "Blank", "elements": [block]}}
+    deck = _deck(tmp_path, slides)
+    (deck / "includes").mkdir()
+    (deck / "includes" / "gauge.html").write_text("<p>gauge</p>", encoding="utf-8")
+    _poster(deck)
+    read = package.slide_blocks
+    calls = []
+
+    def first_fails(slide):
+        calls.append(slide)
+        if len(calls) == 1:
+            raise RuntimeError("unreadable")
+        return read(slide)
+
+    monkeypatch.setattr(package, "slide_blocks", first_fails)
+    with refresh_pptx(deck, ["specs/outline.md"]) as r:
+        out = r.compose(None)
+    assert out.blocks.keys() == {"second"}
+    assert "blocks" not in out.slides["first"] and len(out.slides["second"]["blocks"]) == 1
+
 def test_compose_also_joins_only_a_render(tmp_path, office):
     deck = _deck(tmp_path)
     with refresh_pptx(deck, [], ["body"], compose_also=["cover", "bad", "ghost"]) as r:

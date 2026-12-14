@@ -259,4 +259,15 @@ def read_block(node, slide_part) -> Block | None:
     return Block(html, box, picture, picture_type, shape_id, alt)
 
 
-__all__ = ["BLOCK_NAME", "Block", "add_block", "block_boxes", "is_alternate_content", "read_block"]
+def slide_blocks(slide) -> list[Block]:
+    """Every block on *slide* that can be read, in drawing order (blocks sit only at the
+    slide's top level: the builder refuses one inside a group)."""
+    blocks = []
+    for node in slide.shapes._spTree:
+        block = read_block(node, slide.part)
+        if block is not None:
+            blocks.append(block)
+    return blocks
+
+
+__all__ = ["BLOCK_NAME", "Block", "add_block", "block_boxes", "is_alternate_content", "read_block", "slide_blocks"]

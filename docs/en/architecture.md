@@ -143,6 +143,8 @@ S3 (pptx bucket):
   pptx/{deckId}/{build}.nonotes.pptx — copy without speaker notes, made on the first such download
   html/{deckId}/{uuid}.html         — HTML deck output.html (DynamoDB htmlS3Key)
   html/{deckId}/preview/{slug}_{epoch}.html — HTML slide thumbnails (latest epoch wins)
+  html/{deckId}/block/{slug}_{epoch}_{n}.html — n-th HTML block of a PPTX slide, beside
+                                      compose/{slug}_{epoch}.json (run in the Web UI slide view)
   template-html-cache/{cacheKey}/   — template HTML conversion (theme.css, template.json,
                                       layouts/*.svg); expires after 30 days
 
@@ -274,6 +276,12 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
 - The local Web UI serves `output.html` with `Content-Security-Policy: sandbox allow-scripts
   allow-popups allow-popups-to-escape-sandbox` and thumbnails with
   `Content-Security-Policy: sandbox`, both `nosniff`.
+- An HTML block of a PPTX slide runs in the slide view the same way: the document the build
+  put into the PPTX, stored as `html/{deckId}/block/{slug}_{epoch}_{n}.html` and given to the
+  Web UI as a 900 s presigned URL (`blockUrls` in `GET /decks/{id}`), in an iframe with
+  `sandbox="allow-scripts"` and `referrerpolicy="no-referrer"` over the block's box. Locally
+  `compose/block/` is served with `Content-Security-Policy: sandbox allow-scripts` and
+  `nosniff`. The iframe's ground is white, as in PowerPoint.
 
 Accepted risks:
 
@@ -285,6 +293,9 @@ Accepted risks:
   bounded by reads that each need their own signature, `connect-src 'none'` in every deck,
   and the player iframe's sandbox without `allow-same-origin`, which gives each deck an
   opaque origin.
+- An HTML block that came in as a complete document from an import runs as it is, with no
+  policy of SDPM's, so it can reach the network from the slide view. A block the build wraps
+  carries the network-blocking policy; both run in an opaque origin.
 - In the cloud browser check (AgentCore Browser), DNS resolution hints (`dns-prefetch`,
   `preconnect`) are not proven blocked; the egress canary does not test DNS. A slide's
   script could leak a short value through a DNS lookup during the check. Every other

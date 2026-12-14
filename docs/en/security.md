@@ -136,6 +136,12 @@ through S3 presigned URLs that expire after 15 minutes (4 hours for **Present**)
 details and the accepted risks, see
 [Architecture — HTML Deck Security](architecture.md#html-deck-security).
 
+An HTML block on a PPTX slide (`htmlBlock`) runs scripts too. The Web UI runs it in its slide
+view the same way: the document the build put into the PPTX, in an iframe sandboxed to scripts
+only, served from S3 presigned URLs under `html/` on the cloud stack and with a CSP `sandbox`
+header locally. A document a build wraps carries a policy that blocks network access; a complete
+document brought in by an import is used as it is, with no policy of SDPM's.
+
 ## Reporting a vulnerability
 
 If you find a potential security issue, do not open a public GitHub issue. Follow the

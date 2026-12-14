@@ -542,6 +542,7 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
               <AnimatedSlidePreview
                 defsUrl={defsUrl}
                 composeUrl={slide.composeUrl}
+                blockUrls={slide.blockUrls}
                 slug={slide.slug}
                 skipAnimation={hadSlidesOnMount.current && !firstComposeSeen}
                 knownUrl={hadSlidesOnMount.current ? (knownComposeUrls.get(slide.slug) || null) : null}

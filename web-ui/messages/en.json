@@ -165,6 +165,7 @@
     "openHtml": "Open the HTML deck in your browser",
     "playerTitle": "HTML deck",
     "playerTitleNamed": "HTML deck: {name}",
+    "htmlBlockTitle": "HTML block {number}",
     "htmlPreviewsPlaceholder": "Slide previews will appear here once the HTML deck is built.",
     "errorPresent": "Couldn't open the presentation",
     "errorPdf": "Couldn't open the PDF view",

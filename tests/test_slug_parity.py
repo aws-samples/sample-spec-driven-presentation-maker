@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from sdpm.engine.schema.slugs import OUTLINE_ENTRY_RE, OUTLINE_SLUG, SLUG
-from shared.artifact_keys import COMPOSE_NAME_RE
+from shared.artifact_keys import BLOCK_NAME_RE, COMPOSE_NAME_RE
 
 _ROOT = Path(__file__).resolve().parent.parent
 _WEB = _ROOT / "web-ui" / "src"
@@ -30,6 +30,11 @@ _PINNED = {
         "OUTLINE_ENTRY_RE": OUTLINE_ENTRY_RE.pattern,
         "COMPOSE_FILE_RE": f"^{COMPOSE_NAME_RE.pattern}$",
         "PREVIEW_PNG_RE": rf"^({OUTLINE_SLUG})\.png$",
+        "BLOCK_FILE_RE": f"^{BLOCK_NAME_RE.pattern}$",
+    },
+    "app/api/preview/[...path]/route.ts": {
+        "HTML_PREVIEW_FILE_RE": rf"^{SLUG}\.html$",
+        "BLOCK_FILE_RE": f"^{BLOCK_NAME_RE.pattern}$",
     },
     "app/api/decks/route.ts": {
         "HTML_PREVIEW_FILE_RE": rf"^{SLUG}\.html$",

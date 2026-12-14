@@ -165,6 +165,7 @@
     "openHtml": "HTML デッキをブラウザで開く",
     "playerTitle": "HTML デッキ",
     "playerTitleNamed": "HTML デッキ: {name}",
+    "htmlBlockTitle": "HTML ブロック {number}",
     "htmlPreviewsPlaceholder": "HTML デッキをビルドするとスライドプレビューがここに表示されます。",
     "errorPresent": "発表を開けませんでした",
     "errorPdf": "PDF 用の画面を開けませんでした",

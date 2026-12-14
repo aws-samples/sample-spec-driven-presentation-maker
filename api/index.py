@@ -1485,6 +1485,17 @@ def get_deck(deck_id: str) -> Dict[str, Any]:
     defs_key = latest_compose.get(COMPOSE_DEFS)
     has_defs = defs_key is not None
 
+    # HTML block documents beside the payloads: html/{deck}/block/{slug}_{epoch}_{n}.html,
+    # presigned on the bucket's own origin like an HTML deck (they run scripts).
+    from shared.artifact_keys import block_keys_of, block_prefix, compose_slug_epoch
+
+    block_keys: List[str] = []
+    if latest_compose:
+        try:
+            block_keys = _list_keys(block_prefix(deck_id))
+        except Exception as e:  # the slides keep their posters
+            logger.warning(f"HTML blocks of deck {deck_id} not listed: {e}")
+
     # outline.md for slug order, then slides/*.json
     slugs = _read_outline_slugs(deck_id)
 
@@ -1530,6 +1541,10 @@ def get_deck(deck_id: str) -> Dict[str, Any]:
         compose_key = latest_compose.get(slug) or latest_compose.get(f"slide_{i + 1}")
         if compose_key:
             slide_entry["composeUrl"] = preview_url(compose_key)
+            se = compose_slug_epoch(compose_key, compose_prefix(deck_id))
+            blocks = block_keys_of(block_keys, block_prefix(deck_id), *se) if se and block_keys else []
+            if blocks:
+                slide_entry["blockUrls"] = [_html_presigned(k) for k in blocks]
         slides.append(slide_entry)
 
     specs = _read_specs(deck_id)
