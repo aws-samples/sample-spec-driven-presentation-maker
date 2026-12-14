@@ -12,6 +12,9 @@
  * A block runs its own scripts: `sandbox="allow-scripts"` only, never `allow-same-origin`
  * (the document would share the app's origin and storage). Cloud URLs are S3 presigned URLs
  * on a different origin from the app; local URLs are served with a CSP `sandbox` header.
+ *
+ * The frame's ground is white: PowerPoint shows a block's transparent background as white,
+ * and the poster under the frame must not show through it.
  */
 
 "use client"
@@ -61,7 +64,7 @@ function BlockFrame({ url, box, title }: { url: string; box: HtmlBlockBox; title
       sandbox={HTML_BLOCK_SANDBOX}
       referrerPolicy="no-referrer"
       data-html-block=""
-      className="pointer-events-auto absolute border-0"
+      className="pointer-events-auto absolute border-0 bg-white"
       style={{
         left: `${box.x * 100}%`,
         top: `${box.y * 100}%`,

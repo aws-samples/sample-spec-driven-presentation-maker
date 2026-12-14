@@ -1663,18 +1663,24 @@ class PptxRefresh:
                     return
             prs = Presentation(str(self._pptx))
             width, height = int(prs.slide_width), int(prs.slide_height)
-            for slug in out.slides:
+        except Exception:
+            _log.warning("reading the HTML blocks of the render failed", exc_info=True)
+            return
+        for slug in out.slides:
+            try:  # one slide's blocks never take the others' away
                 blocks = slide_blocks(prs.slides[pages[slug] - 1])
                 if not blocks:
                     continue
-                out.slides[slug]["blocks"] = [
+                boxes = [
                     {"x": round(x / width, 6), "y": round(y / height, 6),
                      "width": round(cx / width, 6), "height": round(cy / height, 6)}
                     for x, y, cx, cy in (b.box for b in blocks)
                 ]
-                out.blocks[slug] = [b.html for b in blocks]
-        except Exception:
-            _log.warning("reading the HTML blocks of the render failed", exc_info=True)
+            except Exception:
+                _log.warning("reading the HTML blocks of slug %s failed", slug, exc_info=True)
+                continue
+            out.slides[slug]["blocks"] = boxes
+            out.blocks[slug] = [b.html for b in blocks]
 
     def previews(self, *, scale_to: int | None = 1280, dpi: int | None = None) -> PptxPreviews:
         """PNG of each of ``render_slugs`` (``pdftoppm -scale-to`` px wide, or ``-r dpi``).

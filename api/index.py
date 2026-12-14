@@ -1493,8 +1493,8 @@ def get_deck(deck_id: str) -> Dict[str, Any]:
     if latest_compose:
         try:
             block_keys = _list_keys(block_prefix(deck_id))
-        except Exception:
-            pass
+        except Exception as e:  # the slides keep their posters
+            logger.warning(f"HTML blocks of deck {deck_id} not listed: {e}")
 
     # outline.md for slug order, then slides/*.json
     slugs = _read_outline_slugs(deck_id)

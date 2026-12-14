@@ -17,6 +17,7 @@ describe("HtmlBlockFrames", () => {
     const first = screen.getByTitle("HTML block 1") as HTMLIFrameElement
     expect(first.getAttribute("sandbox")).toBe("allow-scripts")
     expect(first.getAttribute("referrerpolicy")).toBe("no-referrer")
+    expect(first.classList).toContain("bg-white")  // a transparent block shows white, as in PowerPoint
     expect(first.getAttribute("src")).toBe(URL_A)
     expect([first.style.left, first.style.top, first.style.width, first.style.height]).toEqual(["25%", "10%", "50%", "40%"])
     expect(screen.getByTitle("HTML block 2").getAttribute("src")).toBe(URL_B)
