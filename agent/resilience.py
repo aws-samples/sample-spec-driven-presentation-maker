@@ -35,6 +35,10 @@ class WritesClosed(RuntimeError):
     """A direct MCP call was refused because the write gate is closed."""
 
 
+class WorkStopped(RuntimeError):
+    """A direct MCP call was not made (again) because the work's stop event is set."""
+
+
 def close_writes() -> None:
     """Close the write gate for the rest of the process's life."""
     _writes_closed.set()
@@ -59,7 +63,7 @@ def call_tool_with_retry(mcp_client, *, tool_use_id: str, name: str, arguments: 
     A result with status="error" is a tool-level failure the caller must
     handle — retrying it would repeat the same deterministic error.
     Raises WritesClosed instead of calling once the write gate is closed, and
-    RuntimeError instead of calling again once ``stop`` is set (a compose that was
+    WorkStopped instead of calling again once ``stop`` is set (a compose that was
     cancelled while this ran on a worker thread: no new attempt after the stop).
     """
     if max_attempts < 1:
@@ -68,7 +72,7 @@ def call_tool_with_retry(mcp_client, *, tool_use_id: str, name: str, arguments: 
         if _writes_closed.is_set():
             raise WritesClosed(f"{name} not called: the agent is shutting down")
         if stop is not None and stop.is_set():
-            raise RuntimeError(f"{name} not called: the work was stopped")
+            raise WorkStopped(f"{name} not called: the work was stopped")
         try:
             return mcp_client.call_tool_sync(tool_use_id=tool_use_id, name=name, arguments=arguments)
         except Exception as e:

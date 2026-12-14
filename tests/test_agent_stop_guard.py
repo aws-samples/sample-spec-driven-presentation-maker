@@ -198,7 +198,7 @@ def test_a_stop_during_the_retry_backoff_ends_the_call_without_a_retry(monkeypat
             raise ConnectionError("transport dropped")
 
     started = time.monotonic()
-    with pytest.raises(RuntimeError, match="generate_pptx not called: the work was stopped"):
+    with pytest.raises(resilience.WorkStopped, match="generate_pptx not called: the work was stopped"):
         resilience.call_tool_with_retry(Client(), tool_use_id="build-1", name="generate_pptx",
                                         arguments={}, base_delay=5.0, stop=stop)
     assert calls == ["generate_pptx"]
