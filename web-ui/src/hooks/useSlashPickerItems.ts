@@ -3,6 +3,7 @@
 /**
  * useSlashPickerItems — Lazy, lifetime-cached prompt/template/style candidates, plus the
  * built-in output format (always offered, even when a fetch fails).
+ * `prompts: false` leaves the prompt presets out (the preset form's body: no preset inside a preset).
  */
 
 "use client"
@@ -20,7 +21,12 @@ interface UseSlashPickerItemsResult {
   ensure: () => Promise<PickerItem[]>
 }
 
-export function useSlashPickerItems(idToken?: string): UseSlashPickerItemsResult {
+interface UseSlashPickerItemsOptions {
+  /** Offer prompt presets (default true). */
+  prompts?: boolean
+}
+
+export function useSlashPickerItems(idToken?: string, { prompts = true }: UseSlashPickerItemsOptions = {}): UseSlashPickerItemsResult {
   const [items, setItems] = useState<PickerItem[]>([])
   const [loading, setLoading] = useState(false)
   const promiseRef = useRef<Promise<PickerItem[]> | null>(null)
@@ -38,7 +44,9 @@ export function useSlashPickerItems(idToken?: string): UseSlashPickerItemsResult
     if (!promiseRef.current) {
       setLoading(true)
       // Its own catch: a preset failure leaves templates and styles alone.
-      const presets = listPromptPresets(idToken ?? "").catch((): PromptPreset[] => [])
+      const presets = prompts
+        ? listPromptPresets(idToken ?? "").catch((): PromptPreset[] => [])
+        : Promise.resolve<PromptPreset[]>([])
       const catalogue = Promise.all([
         fetchTemplates(idToken ?? ""),
         fetchStyles(idToken ?? ""),
@@ -80,7 +88,7 @@ export function useSlashPickerItems(idToken?: string): UseSlashPickerItemsResult
     }
 
     return promiseRef.current
-  }, [idToken, locale])
+  }, [idToken, locale, prompts])
 
   return { items, loading, ensure }
 }

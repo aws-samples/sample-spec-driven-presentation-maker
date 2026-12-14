@@ -3,7 +3,8 @@
 /**
  * E2E: a prompt preset from the Prompts page to the chat input and back.
  *
- * The Prompts page starts empty → create one (name + body) → its file lands in the sandboxed
+ * The Prompts page starts empty → create one (name + body; the body's / picker inserts a token
+ * and closes on Esc inside the dialog) → its file lands in the sandboxed
  * user config dir (XDG_CONFIG_HOME, e2e/.tmp/xdg-config) → in the home composer, / plus part of
  * the name lists it under Prompt → Enter puts its body into the input, where more text can be
  * typed (nothing is sent) → back on the Prompts page, rename it → delete it → empty again.
@@ -32,7 +33,20 @@ test("creates a prompt preset, inserts it from the / picker, renames and deletes
   await page.getByRole("button", { name: "Create a prompt" }).click()
   const dialog = page.getByRole("dialog")
   await dialog.getByLabel("Name").fill(NAME)
-  await dialog.getByLabel("Prompt", { exact: true }).fill(BODY)
+  const body = dialog.getByLabel("Prompt", { exact: true })
+  // The body's / picker works over the dialog: a click on a card inserts its token, Esc closes
+  // the picker and leaves the dialog open.
+  await body.pressSequentially("/htm")
+  const formPicker = page.getByRole("listbox")
+  await formPicker.getByRole("option", { name: "HTML" }).click()
+  await expect(body).toHaveValue("@format:html ")
+  await expect(formPicker).toBeHidden()
+  await body.pressSequentially("/")
+  await expect(formPicker).toBeVisible()
+  await body.press("Escape")
+  await expect(formPicker).toBeHidden()
+  await expect(dialog).toBeVisible()
+  await body.fill(BODY)
   await dialog.getByRole("button", { name: "Save" }).click()
   await expect(dialog).toBeHidden()
   await expect(page.getByRole("button", { name: `Edit ${NAME}` })).toBeVisible()

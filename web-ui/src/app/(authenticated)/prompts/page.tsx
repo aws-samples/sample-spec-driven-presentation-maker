@@ -199,6 +199,7 @@ export default function PromptsPage() {
       <PromptPresetDialog
         open={dialog.open}
         initial={dialog.preset}
+        idToken={idToken}
         onOpenChange={open => setDialog(prev => ({ ...prev, open }))}
         onSave={handleSave}
       />

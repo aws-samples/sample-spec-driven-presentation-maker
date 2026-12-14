@@ -671,7 +671,7 @@
     "titlePlaceholder": "例: 社内向けの報告",
     "descriptionPlaceholder": "使う場面を入力…",
     "bodyPlaceholder": "例: 社内向け、10 枚以内、結論を先に、日本語で。",
-    "bodyHint": "チャットと同じく @template:名前、@style:名前、@format:html も書けます",
+    "bodyHint": "/ でテンプレート・スタイル・形式を入れられます",
     "editLabel": "{name} を編集",
     "deleteLabel": "{name} を削除",
     "deleteTitle": "このプロンプトを削除しますか?",

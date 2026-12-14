@@ -8,11 +8,19 @@
  * Checks the input with the shared rules (`presetProblem`) before calling `onSave` and shows the
  * problem under its field. The form mounts with the dialog, so its fields start from `initial`
  * each time it opens.
+ *
+ * The body has the chat's `/` picker for templates, styles and formats (no prompt presets: no
+ * preset inside a preset); choosing one inserts its token at the cursor. While the picker is
+ * open, Esc closes it and leaves the dialog open.
  */
 
-import { useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { useTranslations } from "next-intl"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { SlashPickerPopup, slashOptionId } from "@/components/chat/SlashPickerPopup"
+import { useCompositionSafe } from "@/hooks/useCompositionSafe"
+import { useSlashPicker } from "@/hooks/useSlashPicker"
+import { useSlashPickerItems } from "@/hooks/useSlashPickerItems"
 import {
   PROMPT_BODY_MAX,
   PROMPT_DESCRIPTION_MAX,
@@ -28,6 +36,8 @@ interface PromptPresetDialogProps {
   open: boolean
   /** The preset being edited; absent when creating one. */
   initial?: PromptPreset
+  /** Token for loading the `/` picker's templates and styles. */
+  idToken?: string
   onOpenChange: (open: boolean) => void
   /** Saves the normalized input; resolves true when the dialog should close. */
   onSave: (input: PromptPresetInput) => Promise<boolean>
@@ -35,26 +45,35 @@ interface PromptPresetDialogProps {
 
 type Field = keyof PromptPresetInput
 
-export function PromptPresetDialog({ open, initial, onOpenChange, onSave }: PromptPresetDialogProps) {
+type PickerSource = ReturnType<typeof useSlashPickerItems>
+
+export function PromptPresetDialog({ open, initial, idToken, onOpenChange, onSave }: PromptPresetDialogProps) {
   const t = useTranslations("promptsPage")
+  // Kept here, not in the form, so the candidates load once for every time the dialog opens.
+  const slash = useSlashPickerItems(idToken, { prompts: false })
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
+        // An open `/` picker takes Esc first (its textarea reports aria-expanded).
+        onEscapeKeyDown={e => {
+          if (e.target instanceof HTMLElement && e.target.getAttribute("aria-expanded") === "true") e.preventDefault()
+        }}
         className="gap-0 p-0 bg-popover border-border sm:max-w-lg motion-reduce:animate-none"
       >
         <DialogHeader className="border-b border-border px-5 py-4">
           <DialogTitle className="text-sm font-semibold">{initial ? t("editTitle") : t("createTitle")}</DialogTitle>
         </DialogHeader>
-        <PresetForm initial={initial} onCancel={() => onOpenChange(false)} onSave={onSave} onSaved={() => onOpenChange(false)} />
+        <PresetForm initial={initial} slash={slash} onCancel={() => onOpenChange(false)} onSave={onSave} onSaved={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )
 }
 
-function PresetForm({ initial, onCancel, onSave, onSaved }: {
+function PresetForm({ initial, slash, onCancel, onSave, onSaved }: {
   initial?: PromptPreset
+  slash: PickerSource
   onCancel: () => void
   onSave: (input: PromptPresetInput) => Promise<boolean>
   onSaved: () => void
@@ -69,6 +88,10 @@ function PresetForm({ initial, onCancel, onSave, onSaved }: {
   })
   const [problem, setProblem] = useState<{ field: Field; message: string } | null>(null)
   const [saving, setSaving] = useState(false)
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
+  const listboxId = `${id}-slash`
+  const { onCompositionStart, onCompositionEnd, getIsComposing } = useCompositionSafe()
+  const { ensure } = slash
 
   const messageFor = (p: PresetProblem): string => {
     switch (p) {
@@ -92,6 +115,17 @@ function PresetForm({ initial, onCancel, onSave, onSaved }: {
     setValues(prev => ({ ...prev, [field]: value }))
     if (problem?.field === field) setProblem(null)
   }
+
+  const picker = useSlashPicker({
+    textareaRef: bodyRef,
+    value: values.body,
+    setValue: next => update("body", next),
+    items: slash.items,
+  })
+
+  useEffect(() => {
+    if (picker.open) void ensure()
+  }, [ensure, picker.open])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -151,13 +185,27 @@ function PresetForm({ initial, onCancel, onSave, onSaved }: {
         <div>
           <label htmlFor={`${id}-body`} className={labelClass}>{t("bodyLabel")}</label>
           <textarea
+            ref={bodyRef}
             id={`${id}-body`}
             value={values.body}
-            onChange={e => update("body", e.target.value)}
+            onChange={e => {
+              update("body", e.target.value)
+              picker.onInputChange(e.target.value, e.target.selectionStart)
+            }}
+            onKeyDown={e => { picker.onKeyDown(e, getIsComposing(e)) }}
+            onSelect={picker.onSelectionChange}
+            onFocus={() => void ensure()}
+            onCompositionStart={onCompositionStart}
+            onCompositionEnd={onCompositionEnd}
             placeholder={t("bodyPlaceholder")}
             rows={8}
             aria-invalid={problem?.field === "body" || undefined}
             aria-describedby={describedBy("body", `${id}-body-hint`)}
+            aria-expanded={picker.open}
+            aria-controls={listboxId}
+            aria-activedescendant={picker.open && picker.filtered[picker.activeIndex]
+              ? slashOptionId(listboxId, picker.activeIndex)
+              : undefined}
             className={`${inputClass} resize-y min-h-[160px]`}
           />
           {errorFor("body")}
@@ -180,6 +228,19 @@ function PresetForm({ initial, onCancel, onSave, onSaved }: {
           {tCommon("save")}
         </button>
       </div>
+      <SlashPickerPopup
+        open={picker.open}
+        query={picker.query}
+        items={slash.items}
+        filtered={picker.filtered}
+        activeIndex={picker.activeIndex}
+        onActiveIndexChange={index => picker.setActiveIndex(index)}
+        onSelect={picker.select}
+        onKindChange={picker.setKind}
+        loading={slash.loading}
+        textareaRef={bodyRef}
+        listboxId={listboxId}
+      />
     </form>
   )
 }

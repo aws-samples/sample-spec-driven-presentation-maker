@@ -671,7 +671,7 @@
     "titlePlaceholder": "e.g. Internal report",
     "descriptionPlaceholder": "When to use it…",
     "bodyPlaceholder": "e.g. For an internal audience, 10 slides or fewer, conclusion first, in English.",
-    "bodyHint": "As in chat, you can write @template:name, @style:name and @format:html",
+    "bodyHint": "Type / to insert a template, style or format",
     "editLabel": "Edit {name}",
     "deleteLabel": "Delete {name}",
     "deleteTitle": "Delete this prompt?",

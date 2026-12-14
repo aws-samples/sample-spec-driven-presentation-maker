@@ -7,11 +7,15 @@
  * above the input when there is room and below it otherwise, and prefers to end at the input's
  * right edge, so beside a right-hand chat panel it opens over the deck. Focus stays in the
  * textarea; the text after `/` filters, and the kind buttons rewrite that text.
+ *
+ * It also works over a modal Radix dialog (the prompt preset form): the panel takes pointer
+ * events back from the dialog's `pointer-events: none` body, and its wheel and touch scrolling
+ * stop at the panel, so the dialog's scroll lock on the document does not cancel them.
  */
 
 "use client"
 
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { Search } from "lucide-react"
 import { useTranslations } from "next-intl"
@@ -124,6 +128,18 @@ export function SlashPickerPopup({
   const [pointerIndex, setPointerIndex] = useState<number | null>(null)
   const placement = usePlacement(open, () => anchorRef?.current ?? textareaRef.current, panelRef)
 
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!open || !panel) return
+    const stop = (e: Event) => e.stopPropagation()
+    panel.addEventListener("wheel", stop)
+    panel.addEventListener("touchmove", stop)
+    return () => {
+      panel.removeEventListener("wheel", stop)
+      panel.removeEventListener("touchmove", stop)
+    }
+  }, [open])
+
   if (!open || typeof document === "undefined") return null
 
   const { kind: scope, term } = splitQuery(query)
@@ -139,7 +155,7 @@ export function SlashPickerPopup({
   return createPortal(
     <div
       ref={panelRef}
-      className="z-50 flex flex-col overflow-hidden rounded-2xl border border-border-hover bg-popover shadow-[var(--shadow-float)] motion-safe:animate-[slash-pop-in_160ms_ease-out]"
+      className="pointer-events-auto z-50 flex flex-col overflow-hidden rounded-2xl border border-border-hover bg-popover shadow-[var(--shadow-float)] motion-safe:animate-[slash-pop-in_160ms_ease-out]"
       style={style}
       data-query={query || undefined}
       data-placement={placement ? (placement.top !== undefined ? "below" : "above") : undefined}
