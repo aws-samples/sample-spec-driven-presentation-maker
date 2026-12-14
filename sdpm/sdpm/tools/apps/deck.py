@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
 """The deck viewer's operations (``app_action`` with ``action`` deck / slide_preview /
-submit_review / outline_edit / open).
+slide_blocks / submit_review / outline_edit / open).
 
 Pure: the server passes in a ``DeckAccess`` that reads its own storage (the deck directory on
 the Local server, S3 with the caller's permission check on the remote). Arguments from the
@@ -13,6 +13,10 @@ module only calls them.
 Slide previews are the compose SVG (``sdpm.engine.preview.compose``) where the deck has it, so
 text and shapes reach the view as vector markup: a host may redact long base64 strings in a
 view's call results (Kiro Crew's credential detector does), which would break a JPEG preview.
+
+A PPTX slide's HTML blocks (``htmlBlock``) run in the view over that preview: the preview
+says where they are, and ``slide_blocks`` hands over the documents the build put into the
+PPTX, which the servers store beside the compose payload for the Web UI's slide view.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ import io
 import json
 import math
 import re
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -43,6 +48,10 @@ COMPOSE_VERSION = 1
 # the JPEG. Slides are 10-60 KB of SVG; the style gallery sends up to 6 × 60 KB per call.
 MAX_COMPOSE_BYTES = 2_000_000
 MAX_SVG_CHARS = 300_000
+# The documents of one slide's HTML blocks are sent only while they are no larger than this
+# together; past it the slide keeps the pictures of its blocks. A block with the bundled
+# echarts in it is about 1.1 MB, one with d3 about 280 KB.
+MAX_BLOCK_BYTES = 4_000_000
 # What ``open`` opens: the deck's built file (the .pptx, or output.html of an HTML deck), or its folder.
 OPEN_TARGETS = ("file", "folder")
 
@@ -56,6 +65,14 @@ def _no_compose(deck_id: str) -> dict[str, str]:
 
 
 def _no_compose_file(deck_id: str, stamp: str) -> bytes | None:
+    return None
+
+
+def _no_blocks(deck_id: str, slug: str, stamp: str) -> list[str]:
+    return []
+
+
+def _no_block(deck_id: str, name: str) -> bytes | None:
     return None
 
 
@@ -77,6 +94,9 @@ class DeckAccess:
     - ``compose(deck_id)``: ``{slug: stamp}`` of the newest ``compose/<slug>_<epoch>.json`` per
       slug (``COMPOSE_DEFS`` is the deck's defs), the Web UI's live-preview payloads
     - ``read_compose(deck_id, stamp)``: that file's bytes, or None
+    - ``blocks(deck_id, slug, stamp)``: the names of the documents of the HTML blocks of
+      ``slug`` that were stored with its compose payload ``stamp``, in block order
+    - ``read_block(deck_id, name)``: that document's bytes, or None
     - ``locate(deck_id, target)`` (a server that runs on the user's machine): the path of the
       deck's built file (``target`` "file") or its folder ("folder"); None when it does not
       exist or the server does not open it
@@ -93,6 +113,8 @@ class DeckAccess:
     preview_environment: Callable[[str], dict | None] = field(default=_no_environment)
     compose: Callable[[str], dict[str, str]] = field(default=_no_compose)
     read_compose: Callable[[str, str], bytes | None] = field(default=_no_compose_file)
+    blocks: Callable[[str, str, str], list[str]] = field(default=_no_blocks)
+    read_block: Callable[[str, str], bytes | None] = field(default=_no_block)
     locate: Callable[[str, str], Path | None] | None = None
     launch: Callable[[Path], None] | None = None
 
@@ -319,6 +341,23 @@ def _compose_parts(compose: Any, defs: Any) -> dict[str, Any] | None:
     return parts
 
 
+def _block_boxes(compose: Any) -> list[dict[str, float]]:
+    """The boxes of a compose payload's HTML blocks, as fractions of the slide. A list that is
+    absent or is not one of boxes is no blocks (``parseBlockBoxes`` in the Web UI)."""
+    blocks = compose.get("blocks") if isinstance(compose, dict) else None
+    if not isinstance(blocks, list):
+        return []
+    boxes = []
+    for block in blocks:
+        if not isinstance(block, dict):
+            return []
+        box = {key: block.get(key) for key in ("x", "y", "width", "height")}
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1 for v in box.values()):
+            return []
+        boxes.append(box)
+    return boxes
+
+
 def _svg_preview(deck_id: str, slug: str, fmt: str, access: DeckAccess) -> dict[str, Any] | None:
     if fmt != "pptx" or slug == COMPOSE_DEFS:
         return None
@@ -328,10 +367,15 @@ def _svg_preview(deck_id: str, slug: str, fmt: str, access: DeckAccess) -> dict[
         return None
     defs_stamp = stamps.get(COMPOSE_DEFS)
     defs = _json_file(access.read_compose(deck_id, defs_stamp)) if defs_stamp is not None else None
-    parts = _compose_parts(_json_file(access.read_compose(deck_id, stamp)), defs)
+    compose = _json_file(access.read_compose(deck_id, stamp))
+    parts = _compose_parts(compose, defs)
     if parts is None:
         return None
-    return {"slug": slug, "available": True, "kind": "svg", "stamp": stamp, **parts}
+    preview = {"slug": slug, "available": True, "kind": "svg", "stamp": stamp, **parts}
+    boxes = _block_boxes(compose)
+    if boxes:
+        preview["blocks"] = boxes
+    return preview
 
 
 def slide_preview(deck_id: Any, slug: Any, access: DeckAccess) -> dict[str, Any]:
@@ -342,6 +386,10 @@ def slide_preview(deck_id: Any, slug: Any, access: DeckAccess) -> dict[str, Any]
     final state the Web UI's live preview draws. Text and shapes stay vector; only embedded
     images are base64. Otherwise it is the preview image as a JPEG (``kind`` "image",
     ``mimeType``, ``data``). ``stamp`` is the one ``deck_view`` lists for the slide.
+
+    A slide with HTML blocks also has ``blocks``: each block's box as fractions of the slide
+    (``x``, ``y``, ``width``, ``height``), in drawing order. The SVG draws the picture of
+    each block there; ``slide_blocks`` returns the documents to run over them.
     """
     deck_id = _deck_id(deck_id)
     if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
@@ -358,6 +406,51 @@ def slide_preview(deck_id: Any, slug: Any, access: DeckAccess) -> dict[str, Any]
     if encoded is None:
         return {"slug": slug, "available": False}
     return {"slug": slug, "available": True, "kind": "image", "mimeType": "image/jpeg", "data": encoded, "stamp": stamp}
+
+
+def slide_blocks(deck_id: Any, slug: Any, access: DeckAccess) -> dict[str, Any]:
+    """The HTML blocks of one PPTX slide, for the viewer to run over the slide's preview.
+
+    ``blocks`` holds, in drawing order, each block's box as fractions of the slide (``x``,
+    ``y``, ``width``, ``height``), ``html``, the document the build put into the PPTX, and
+    ``check``, the CRC-32 of that document as UTF-8. A host may change the strings of a
+    view's call results on their way (Kiro Crew redacts what looks like a credential), and
+    the viewer does not run a document that arrives changed. ``stamp`` is the compose
+    payload the blocks were stored with, the one ``slide_preview`` returns for the slide.
+
+    ``blocks`` is empty for a slide without blocks. It is also empty when the documents are
+    not that payload's (there is another number of them than of boxes), cannot be read, or
+    are larger than ``MAX_BLOCK_BYTES`` together: the slide then keeps its blocks' pictures.
+    """
+    deck_id = _deck_id(deck_id)
+    if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
+        raise ValueError("slug must be a slide slug")
+    access.open(deck_id, False)
+    deck_json, _ = _parse_deck(access.read_text(deck_id, "deck.json"))
+    stamp = None
+    if _format(deck_json) == "pptx" and slug != COMPOSE_DEFS:
+        stamp = access.compose(deck_id).get(slug)
+    out: dict[str, Any] = {"slug": slug, "stamp": stamp, "blocks": []}
+    if stamp is None:
+        return out
+    boxes = _block_boxes(_json_file(access.read_compose(deck_id, stamp)))
+    names = access.blocks(deck_id, slug, stamp) if boxes else []
+    # Box i and document i are one block only when both lists come from the same build.
+    if len(names) != len(boxes):
+        return out
+    blocks, room = [], MAX_BLOCK_BYTES
+    for box, name in zip(boxes, names):
+        data = access.read_block(deck_id, name)
+        if not data or len(data) > room:
+            return out
+        try:
+            html = data.decode("utf-8")
+        except UnicodeDecodeError:
+            return out
+        room -= len(data)
+        blocks.append({**box, "html": html, "check": zlib.crc32(data)})
+    out["blocks"] = blocks
+    return out
 
 
 def _fence(text: str) -> str:

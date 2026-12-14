@@ -18,6 +18,10 @@ from typing import Any, Callable
 
 from sdpm.tools.apps.deck import DECK_FILES, DeckAccess
 from shared.artifact_keys import (
+    BLOCK_NAME_RE,
+    COMPOSE_NAME_RE,
+    block_keys_of,
+    block_prefix,
     build_html_png_key_map,
     build_slide_key_map,
     compose_prefix,
@@ -84,6 +88,33 @@ def make(get_storage: Callable[[], Any], check: Callable[[str, str], None]) -> D
             logger.warning("compose %s of %s unreadable: %s", stamp, deck_id, e)
             return None
 
+    def blocks(deck_id: str, slug: str, stamp: str) -> list[str]:
+        # ``stamp`` is the S3 key compose() listed for ``slug``: a slide's block documents are
+        # uploaded with its payload's epoch (html/{deck_id}/block/{slug}_{epoch}_{n}.html).
+        prefix = compose_prefix(deck_id)
+        named = COMPOSE_NAME_RE.fullmatch(stamp[len(prefix):]) if stamp.startswith(prefix) else None
+        if named is None or named.group(1) != slug:
+            return []
+        storage = get_storage()
+        try:
+            at = block_prefix(deck_id)
+            keys = storage.list_files(prefix=at, bucket=storage.pptx_bucket)
+        except Exception as e:  # noqa: BLE001 - blocks that cannot be listed are "no blocks"
+            logger.warning("HTML blocks of %s cannot be listed: %s", deck_id, e)
+            return []
+        return block_keys_of(keys, at, slug, int(named.group(2)))
+
+    def read_block(deck_id: str, name: str) -> bytes | None:
+        # ``name`` is an S3 key blocks() listed; only block documents of this deck are read.
+        try:
+            at = block_prefix(deck_id)
+            if not name.startswith(at) or not BLOCK_NAME_RE.fullmatch(name[len(at):]):
+                return None
+            return get_storage().download_file_from_pptx_bucket(key=name)
+        except Exception as e:  # noqa: BLE001 - a document that cannot be read is "no blocks"
+            logger.warning("HTML block %s of %s unreadable: %s", name, deck_id, e)
+            return None
+
     def submit_review(deck_id: str, body: dict) -> dict:
         storage = get_storage()
         try:
@@ -117,4 +148,6 @@ def make(get_storage: Callable[[], Any], check: Callable[[str, str], None]) -> D
         submit_review=submit_review,
         compose=compose,
         read_compose=read_compose,
+        blocks=blocks,
+        read_block=read_block,
     )

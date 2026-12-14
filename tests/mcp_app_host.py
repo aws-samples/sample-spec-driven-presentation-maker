@@ -178,6 +178,15 @@ _HOST_HTML = """<!DOCTYPE html>
     var box = node.getBoundingClientRect();
     return JSON.stringify([box.left, box.top, box.right, box.bottom]);
   };
+  // The same four edges on the host page itself, where the browser's pointer is aimed: the
+  // view's frame is not at the page's corner.
+  window.viewPageBox = function (selector) {
+    var node = frame.contentDocument.querySelector(selector);
+    if (!node) return null;
+    var box = node.getBoundingClientRect(), at = frame.getBoundingClientRect();
+    var left = at.left + frame.clientLeft, top = at.top + frame.clientTop;
+    return JSON.stringify([left + box.left, top + box.top, left + box.right, top + box.bottom]);
+  };
   window.viewCount = function (selector) {
     return frame.contentDocument.querySelectorAll(selector).length;
   };
@@ -230,6 +239,19 @@ _HOST_HTML = """<!DOCTYPE html>
     });
     return JSON.stringify(seen);
   };
+
+  // What a frame inside the view says of itself: {said: <name>, ...}, posted to the top
+  // window. A frame the view sandboxes (an HTML block) has no document to read from here,
+  // so a test's block reports what it holds this way. Kept with the time it was last heard,
+  // which tells a frame that is running from one that has stopped.
+  window.frameSays = {};
+  window.frameSaidAt = {};
+  window.addEventListener("message", function (ev) {
+    var said = ev.data;
+    if (ev.source === frame.contentWindow || !said || typeof said.said !== "string") return;
+    window.frameSays[said.said] = said;
+    window.frameSaidAt[said.said] = Date.now();
+  });
 
   window.addEventListener("message", function (ev) {
     if (ev.source !== frame.contentWindow) return;
@@ -349,6 +371,12 @@ class Host:
         out = self.eval(f"window.viewBox({json.dumps(selector)})")
         return tuple(json.loads(out)) if out else None
 
+    def page_box(self, selector: str) -> tuple[float, float, float, float] | None:
+        """``(left, top, right, bottom)`` of one of the view's elements on the host page: where
+        ``click_at`` and ``drag`` aim."""
+        out = self.eval(f"window.viewPageBox({json.dumps(selector)})")
+        return tuple(json.loads(out)) if out else None
+
     def count(self, selector: str) -> int:
         return self.eval(f"window.viewCount({json.dumps(selector)})")
 
@@ -370,6 +398,53 @@ class Host:
     def press(self, key: str) -> bool:
         """Send a keydown to the view, as a host does once the reader has clicked inside it."""
         return self.eval(f"window.viewKey({json.dumps(key)})")
+
+    # --- the reader's own pointer and keys ------------------------------------------------
+    # Input sent to the browser, which decides where it goes as it does for a person: to the
+    # frame under the pointer, and to whatever has the focus. A frame the view sandboxes can
+    # be reached no other way.
+
+    def _mouse(self, kind: str, x: float, y: float, held: bool) -> None:
+        moving = kind == "mouseMoved"
+        self._cdp.send("Input.dispatchMouseEvent", {
+            "type": kind, "x": x, "y": y, "buttons": 1 if held else 0,
+            "button": "none" if moving and not held else "left", "clickCount": 0 if moving else 1,
+        }, session=self._session)
+
+    def move_pointer(self, x: float, y: float) -> None:
+        """Move the pointer to a point of the host page, with no button held."""
+        self._mouse("mouseMoved", x, y, False)
+
+    def click_at(self, x: float, y: float) -> None:
+        self.move_pointer(x, y)
+        self._mouse("mousePressed", x, y, True)
+        self._mouse("mouseReleased", x, y, False)
+
+    def drag(self, start: tuple[float, float], end: tuple[float, float], steps: int = 8) -> None:
+        """Press at ``start``, move to ``end`` and let go there (points of the host page)."""
+        self.move_pointer(*start)
+        self._mouse("mousePressed", *start, True)
+        for step in range(1, steps + 1):
+            self._mouse("mouseMoved", start[0] + (end[0] - start[0]) * step / steps,
+                        start[1] + (end[1] - start[1]) * step / steps, True)
+            time.sleep(0.02)
+        self._mouse("mouseReleased", *end, False)
+
+    def type_key(self, key: str, code: int) -> None:
+        """A key pressed and let go, sent to whatever has the focus (``code``: its virtual key code)."""
+        for kind in ("keyDown", "keyUp"):
+            self._cdp.send("Input.dispatchKeyEvent", {
+                "type": kind, "key": key, "code": key, "windowsVirtualKeyCode": code, "nativeVirtualKeyCode": code,
+            }, session=self._session)
+
+    def frame_says(self, name: str) -> dict | None:
+        """What the frame that calls itself ``name`` last said of itself (``window.frameSays``)."""
+        out = self.eval(f"JSON.stringify(window.frameSays[{json.dumps(name)}] || null)")
+        return json.loads(out) if out else None
+
+    def frame_running(self, name: str, within: float = 0.4) -> bool:
+        """Whether the frame that calls itself ``name`` has spoken in the last ``within`` seconds."""
+        return bool(self.eval(f"Date.now() - (window.frameSaidAt[{json.dumps(name)}] || 0) < {int(within * 1000)}"))
 
     def thumbs_in_view(self) -> list[str]:
         return json.loads(self.eval("window.thumbsInView()"))

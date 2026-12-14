@@ -39,6 +39,10 @@ def _deck_json() -> dict:
     }
 
 
+#: The box of an HTML block, as fractions of its slide.
+BOX = {"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5}
+
+
 def _png(w: int, h: int, mode: str = "RGB") -> bytes:
     out = io.BytesIO()
     Image.new(mode, (w, h), (10, 20, 30) if mode == "RGB" else (10, 20, 30, 0)).save(out, format="PNG")
@@ -57,6 +61,11 @@ class Fake:
         self.compose: dict[str, str] = {}
         self.compose_data: dict[str, bytes] = {}
         self.compose_reads: list[str] = []
+        # slug → the names of its HTML block documents, and each name's bytes.
+        self.blocks: dict[str, list[str]] = {}
+        self.block_data: dict[str, bytes] = {}
+        self.block_asks: list[tuple[str, str]] = []
+        self.block_reads: list[str] = []
 
     def use_fixture(self) -> None:
         """The compose payloads of tests/compose_fixture.py, under stamps like the remote's keys."""
@@ -68,6 +77,26 @@ class Fake:
     def read_compose(self, deck_id: str, stamp: str) -> bytes | None:
         self.compose_reads.append(stamp)
         return self.compose_data.get(stamp)
+
+    def with_blocks(self, slug: str, documents: list[bytes], boxes: list | None = None) -> str:
+        """Give ``slug`` a compose payload with a box for each of ``documents`` (or ``boxes``
+        as its ``blocks``) and the documents beside it; return the payload's stamp."""
+        stamp = f"decks/d1/compose/{slug}_100.json"
+        payload = json.loads(compose_files()["cover_100.json"])
+        payload["blocks"] = [dict(BOX) for _ in documents] if boxes is None else boxes
+        self.compose[slug] = stamp
+        self.compose_data[stamp] = json.dumps(payload).encode("utf-8")
+        self.blocks[slug] = [f"html/d1/block/{slug}_100_{n}.html" for n in range(len(documents))]
+        self.block_data.update(zip(self.blocks[slug], documents))
+        return stamp
+
+    def block_names(self, deck_id: str, slug: str, stamp: str) -> list[str]:
+        self.block_asks.append((slug, stamp))
+        return list(self.blocks.get(slug, []))
+
+    def read_block(self, deck_id: str, name: str) -> bytes | None:
+        self.block_reads.append(name)
+        return self.block_data.get(name)
 
     def access(self, **over) -> deck.DeckAccess:
         def open_(deck_id, write):
@@ -85,6 +114,8 @@ class Fake:
             preview_environment=lambda fmt: self.environment,
             compose=lambda d: dict(self.compose),
             read_compose=self.read_compose,
+            blocks=self.block_names,
+            read_block=self.read_block,
         )
         kw.update(over)
         return deck.DeckAccess(**kw)
@@ -273,6 +304,142 @@ def test_an_html_deck_and_the_defs_slug_use_no_compose() -> None:
     fake.files["deck.json"] = json.dumps({**_deck_json(), "outputFormat": "html"})
     assert deck.slide_preview("d1", "cover", fake.access())["kind"] == "image"
     assert deck.deck_view("d1", fake.access())["slides"][0]["preview"] == "stamp-cover"
+
+
+# --- HTML blocks -------------------------------------------------------------------------
+
+_GAUGE = "<!doctype html><p>é 日本語 🎛</p><script>var a = 1;</script>".encode("utf-8")
+_DIAL = b"<!doctype html><p>dial</p>"
+
+
+def test_the_preview_of_a_slide_with_blocks_says_where_they_are() -> None:
+    fake = Fake()
+    fake.use_fixture()
+    assert "blocks" not in deck.slide_preview("d1", "cover", fake.access())
+    left = {"x": 0, "y": 0.5, "width": 1, "height": 0.25}
+    stamp = fake.with_blocks("cover", [_GAUGE, _DIAL], [BOX, {**left, "poster": "ignored"}])
+    got = deck.slide_preview("d1", "cover", fake.access())
+    assert got["kind"] == "svg" and got["stamp"] == stamp
+    assert got["blocks"] == [BOX, left]
+    # The preview carries no document: one with a chart library in it is over a megabyte.
+    assert fake.block_reads == [] and "html" not in json.dumps(got["blocks"])
+
+
+@pytest.mark.parametrize("boxes", [
+    {"x": 0, "y": 0, "width": 1, "height": 1}, "blocks", [BOX, "box"], [{**BOX, "x": "0.25"}],
+    [{**BOX, "width": 1.2}], [{**BOX, "y": -0.1}], [{**BOX, "x": True}], [{"x": 0, "y": 0, "width": 1}],
+    [{**BOX, "height": float("nan")}],
+])
+def test_a_list_that_is_not_one_of_boxes_is_no_blocks(boxes) -> None:
+    """One bad box and the slide keeps all its pictures: box i and document i are one block,
+    so a list that lost an entry would run each document in its neighbour's box."""
+    fake = Fake()
+    fake.with_blocks("cover", [_GAUGE], boxes)
+    assert "blocks" not in deck.slide_preview("d1", "cover", fake.access())
+    got = deck.slide_blocks("d1", "cover", fake.access())
+    assert got["blocks"] == [] and fake.block_asks == [] and fake.block_reads == []
+
+
+def test_slide_blocks_are_the_documents_with_their_boxes_and_checks() -> None:
+    import zlib
+
+    fake = Fake()
+    left = {"x": 0, "y": 0.5, "width": 1, "height": 0.25}
+    stamp = fake.with_blocks("cover", [_GAUGE, _DIAL], [BOX, left])
+    got = deck.slide_blocks("d1", "cover", fake.access())
+    assert got == {"slug": "cover", "stamp": stamp, "blocks": [
+        {**BOX, "html": _GAUGE.decode("utf-8"), "check": zlib.crc32(_GAUGE)},
+        {**left, "html": _DIAL.decode("utf-8"), "check": zlib.crc32(_DIAL)},
+    ]}
+    # Read for viewing, and the documents asked for are that payload's.
+    assert fake.opened == [("d1", False)]
+    assert fake.block_asks == [("cover", stamp)]
+    assert fake.block_reads == fake.blocks["cover"]
+    assert got["stamp"] == deck.slide_preview("d1", "cover", fake.access())["stamp"]
+
+
+def test_a_slide_without_blocks_reads_no_document() -> None:
+    fake = Fake()
+    fake.use_fixture()
+    got = deck.slide_blocks("d1", "cover", fake.access())
+    assert got == {"slug": "cover", "stamp": fake.compose["cover"], "blocks": []}
+    assert fake.block_asks == [] and fake.block_reads == []
+    # A slide that was never composed has no stamp to match a preview with.
+    assert deck.slide_blocks("d1", "why", fake.access()) == {"slug": "why", "stamp": None, "blocks": []}
+
+
+def test_an_html_deck_and_the_defs_slug_have_no_blocks() -> None:
+    fake = Fake()
+    fake.with_blocks("cover", [_GAUGE])
+    fake.with_blocks("defs", [_GAUGE])
+    assert deck.slide_blocks("d1", "defs", fake.access()) == {"slug": "defs", "stamp": None, "blocks": []}
+    fake.files["deck.json"] = json.dumps({**_deck_json(), "outputFormat": "html"})
+    assert deck.slide_blocks("d1", "cover", fake.access()) == {"slug": "cover", "stamp": None, "blocks": []}
+    assert fake.block_reads == []
+
+
+@pytest.mark.parametrize("spoil", ["one document short", "one document over", "a document that is not there",
+                                   "an empty document", "a document that is not UTF-8"])
+def test_documents_that_are_not_the_payloads_leave_the_slide_its_pictures(spoil) -> None:
+    """All of a slide's blocks or none: the stamp still comes back, so the view can tell
+    "no documents for this picture" from "another picture"."""
+    fake = Fake()
+    stamp = fake.with_blocks("cover", [_GAUGE, _DIAL])
+    names = fake.blocks["cover"]
+    if spoil == "one document short":
+        names.pop()
+    elif spoil == "one document over":
+        names.append("html/d1/block/cover_100_2.html")
+        fake.block_data[names[-1]] = _DIAL
+    elif spoil == "a document that is not there":
+        del fake.block_data[names[1]]
+    elif spoil == "an empty document":
+        fake.block_data[names[1]] = b""
+    else:
+        fake.block_data[names[1]] = b"\xff\xfe<p>"
+    assert deck.slide_blocks("d1", "cover", fake.access()) == {"slug": "cover", "stamp": stamp, "blocks": []}
+
+
+def test_documents_larger_than_the_limit_together_are_not_sent(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = Fake()
+    fake.with_blocks("cover", [_GAUGE, _DIAL])
+    monkeypatch.setattr(deck, "MAX_BLOCK_BYTES", len(_GAUGE) + len(_DIAL))
+    assert len(deck.slide_blocks("d1", "cover", fake.access())["blocks"]) == 2
+    monkeypatch.setattr(deck, "MAX_BLOCK_BYTES", len(_GAUGE) + len(_DIAL) - 1)
+    assert deck.slide_blocks("d1", "cover", fake.access())["blocks"] == []
+    # The second document is past the limit by itself here, and the first is not kept.
+    monkeypatch.setattr(deck, "MAX_BLOCK_BYTES", len(_GAUGE))
+    assert deck.slide_blocks("d1", "cover", fake.access())["blocks"] == []
+
+
+def test_the_limit_holds_a_slide_of_blocks_with_a_chart_library() -> None:
+    """The bundled echarts is 1.1 MB in a block and d3 280 KB: a slide of three charts is sent."""
+    from sdpm.config import VENDOR_DIR
+
+    echarts = (VENDOR_DIR / "echarts" / "echarts.min.js").stat().st_size
+    assert 3 * (echarts + 50_000) <= deck.MAX_BLOCK_BYTES
+
+
+@pytest.mark.parametrize("slug", ["", "Bad Slug", "../x", None, 3])
+def test_slide_blocks_refuses_a_bad_slug(slug) -> None:
+    with pytest.raises(ValueError, match="slug"):
+        deck.slide_blocks("d1", slug, Fake().access())
+
+
+def test_slide_blocks_of_an_unknown_deck_raise() -> None:
+    with pytest.raises(ValueError, match="No deck"):
+        deck.slide_blocks("nope", "cover", Fake().access())
+
+
+def test_a_server_that_stores_no_blocks_has_none() -> None:
+    """The defaults of ``DeckAccess``: a server that passes neither reader in."""
+    fake = Fake()
+    stamp = fake.with_blocks("cover", [_GAUGE])
+    kw = {name: getattr(fake.access(), name) for name in
+          ("open", "read_text", "slide_slugs", "previews", "read_preview", "submit_review", "compose", "read_compose")}
+    access = deck.DeckAccess(**kw)
+    assert deck.slide_blocks("d1", "cover", access) == {"slug": "cover", "stamp": stamp, "blocks": []}
+    assert deck.slide_preview("d1", "cover", access)["blocks"] == [BOX]
 
 
 # --- outline_edit ------------------------------------------------------------------------

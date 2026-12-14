@@ -270,8 +270,17 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   width:min(100%,calc(var(--band,62vw) * var(--slide-w,16) / var(--slide-h,9)));
   min-height:120px;background:var(--thumb);
   border-radius:var(--border-radius-lg,10px);overflow:hidden;user-select:none;
-  touch-action:none;cursor:crosshair;
   box-shadow:0 1px 2px rgba(0,0,0,.10),0 8px 24px -14px rgba(0,0,0,.35)}
+/* The slide takes a drag only while the reader is marking a part of it for a comment
+   (Comment is pressed). The rest of the time the pointer is for what is on the slide: an
+   HTML block there is operated with it. */
+#app[data-marking="true"] #stage{touch-action:none;cursor:crosshair}
+#mark-tool[aria-pressed="true"]{color:var(--fg);
+  background:color-mix(in srgb,var(--human) 18%,transparent);box-shadow:inset 0 0 0 1px var(--human)}
+#mark-tool[aria-pressed="true"] .icon{color:var(--human)}
+/* The word goes where the bar is short of room; the button keeps its name for a screen
+   reader and its pin. */
+@media (max-width:480px){#mark-tool span{display:none}#mark-tool{padding:6px}}
 /* In full screen the host owns the frame's height, so the view is that tall and no taller:
    the header, then the tab in what is left, with the slide as large as the room between its
    own rows lets it be. That room is measured, not allowed for. The slide used to be the
@@ -330,6 +339,13 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 #stage:has(.none){border:var(--border-width-regular,1px) solid var(--line)}
 #stage img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 #stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;pointer-events:none;background:transparent}
+/* An HTML block of the slide, running over its box. It takes the pointer, which the slide's
+   own frame does not, except while the reader is marking: a part of a block is marked like
+   any other part of the slide, and the block goes on in the state it was left in. Its
+   ground is white: PowerPoint shows a block's transparent background as white, and the
+   picture of the block under the frame must not show through it. */
+#stage iframe.block{inset:auto;pointer-events:auto;background:#fff;color-scheme:light}
+#app[data-marking="true"] #stage iframe.block{pointer-events:none}
 #stage .none{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:12px;text-align:center;padding:12px}
 /* A slide on its way. The one that was there stays, dimmed, under a ring, and is replaced
    when the new one lands: the stage used to be emptied first, so stepping through a deck
@@ -340,7 +356,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 #stage .busy{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
 /* A deck with no slides has nothing to step through, mark or list. */
 #slides[data-empty="true"] #mark,#slides[data-empty="true"] #strip{display:none}
-#slides[data-empty="true"] #prev,#slides[data-empty="true"] #next{visibility:hidden}
+#slides[data-empty="true"] #prev,#slides[data-empty="true"] #next,
+#slides[data-empty="true"] #mark-tool{visibility:hidden}
 .frame{position:absolute;border:2px solid var(--human);background:rgba(232,89,12,.08);pointer-events:none}
 .frame b{position:absolute;top:-2px;left:-2px;background:var(--human);color:#fff;font-size:11px;font-weight:600;padding:0 5px}
 /* With no marks on the slide the list of them is not there: empty, it still stood between
@@ -457,6 +474,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
         <span id="stage-title"></span>
         <span id="stage-slug"></span>
         <span class="spacer"></span>
+        <button class="quiet" id="mark-tool" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span></span></button>
         <button class="icon-only quiet" id="prev"><svg class="icon"><use href="#i-prev"/></svg></button>
         <button class="icon-only quiet" id="next"><svg class="icon"><use href="#i-next"/></svg></button>
       </div>
@@ -666,8 +684,16 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     loadingPreview: ["Loading the preview\u2026", "プレビューを読み込んでいます…"],
     savingComments: ["Saving the comments\u2026", "コメントを保存しています…"],
     noSlidesYet: ["The outline has no slides yet.", "アウトラインにスライドがまだありません。"],
+    markTool: ["Comment", "コメント"],
+    markToolTitle: ["Comment on the slide (C)", "スライドにコメントする (C)"],
+    pressToMark: ["Press Comment to mark a part of the slide and write what to change.",
+                  "「コメント」を押すと、スライドの一部を囲んで直したいことを書けます。"],
     dragToMark: ["Drag on the preview to mark a part of the slide, then write what to change.",
                  "プレビューの上をドラッグしてスライドの一部を囲み、直したいことを書いてください。"],
+    blockTitle: [function (n) { return "Interactive part " + n; },
+                 function (n) { return "操作できる部分 " + n; }],
+    blocksChanged: ["This host changed an interactive part of the slide on its way here, so its picture is shown.",
+                    "このホストがスライドの操作できる部分を書き換えて渡したため、画像を表示しています。"],
     keysAreOurs: ["The keys are this view's own once you have clicked inside it",
                   "この中を一度クリックすると、キー操作がこのビューのものになります"],
     keySlide: ["slide", "スライド"],
@@ -776,6 +802,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     ["brief", "outline", "slides"].forEach(function (n) { $("#panel-" + n).hidden = n !== name; });
     if (name === "slides" && data && !current && data.slides.length) select(firstShown());
     if (name === "slides") watchStrip();
+    blocksFollow();
     bridge.reportSize();
   }
   // A tab pressed while the view is folded away opens the view on that tab: the tabs are
@@ -1149,7 +1176,11 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     ["#prev", "label", "prevSlide"],
     ["#next", "label", "nextSlide"],
     ["#stage .none", "text", "selectASlide"],
-    ["#mark-hint", "text", "dragToMark"],
+    // The button's name is its word; its tooltip adds the key. In this order: a label is
+    // put in the title too, and the tooltip then takes the title.
+    ["#mark-tool", "label", "markTool"],
+    ["#mark-tool", "title", "markToolTitle"],
+    ["#mark-tool span", "text", "markTool"],
     ["#keys", "title", "keysAreOurs"],
     ["#key-slide", "text", "keySlide"],
     ["#key-full", "text", "keyFullScreen"],
@@ -1172,6 +1203,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     // The rest say different things in different states, and each has its own place that
     // decides which: a redraw puts them all back in the language now in force.
     stripOpen($("#strip").dataset.collapsed !== "true");
+    setMarking(marking);
     fullscreenButton();
     fold.refresh();
     renderOpen();
@@ -1642,17 +1674,25 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   // --- slides ------------------------------------------------------------------------
 
+  var notes = { images: "", blocks: "" };
+
   function stageClear(blanked) {
     var st = $("#stage");
     delete st.dataset.busy;
     st.removeAttribute("aria-busy");
     Array.prototype.slice.call(st.children).forEach(function (c) { if (!c.classList.contains("frame")) c.remove(); });
-    var note = $("#image-note");
-    note.hidden = !blanked;
-    note.textContent = blanked
-      ? t("noEmbeddedImages", t("blankedImages", blanked))
-      : "";
+    notes.images = blanked ? t("noEmbeddedImages", t("blankedImages", blanked)) : "";
+    notes.blocks = "";
+    drawNote();
     return st;
+  }
+
+  // What the slide on the stage could not show as it is, in one line under it. The line is
+  // there only while it has something to say.
+  function drawNote() {
+    var note = $("#image-note"), text = [notes.images, notes.blocks].filter(Boolean).join(" ");
+    note.hidden = !text;
+    note.textContent = text;
   }
 
   function stageMessage(lines) {
@@ -1763,6 +1803,125 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   function showCached(cached, slug) {
     if (cached.kind === "svg") stageSvg(cached, slug);
     else stageImage(cached.src, slug);
+    runBlocks(slug, cached);
+  }
+
+  // --- HTML blocks -------------------------------------------------------------------
+  // A PPTX slide's HTML blocks (htmlBlock: a control and the figure it changes, a figure
+  // that plays) run over the slide, as in the Web UI's slide view: each in a frame of its
+  // own over its box, above the picture of it the SVG draws there. The slide's preview says
+  // where the blocks are. Their documents, the ones the build put into the PPTX, are asked
+  // for only for the slide on the stage, and only that slide's are kept: one with a chart
+  // library in it is over a megabyte.
+  //
+  // A block runs its own scripts. Its frame allows scripts and nothing else, so the block
+  // has an origin of its own: it reads neither this view nor the host, and what it posts
+  // is not heard as the host's (the bridge answers window.parent only). It runs while its
+  // slide is on the stage of a Slides tab that is showing, and starts over from its first
+  // state when the reader comes back to it, as a block does when its file is reopened.
+  //
+  // A document is run only as the server sent it. A host may change the strings of a call's
+  // result on their way to a view (Kiro Crew redacts what looks like a credential), and a
+  // script with a piece of it replaced is not the block. The server sends a checksum with
+  // each document; a slide whose documents do not match keeps its pictures, and says so.
+  var CRC_TABLE = (function () {
+    var table = [];
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      table.push(c >>> 0);
+    }
+    return table;
+  })();
+
+  // CRC-32 of the text as UTF-8, which is what the server takes it of (zlib.crc32).
+  function crc32(text) {
+    var bytes = new TextEncoder().encode(text), c = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function fraction(v) { return typeof v === "number" && isFinite(v) && v >= 0 && v <= 1; }
+
+  // The boxes of a slide's blocks, or with `documents` the blocks themselves. A list that
+  // is absent or is not what it should be is no blocks: the slide keeps its pictures.
+  function blockBoxes(value, documents) {
+    if (!Array.isArray(value)) return [];
+    var ok = value.every(function (b) {
+      return b && fraction(b.x) && fraction(b.y) && fraction(b.width) && fraction(b.height)
+        && (!documents || (typeof b.html === "string" && typeof b.check === "number"));
+    });
+    return ok ? value : [];
+  }
+
+  //: The documents of one slide's blocks: {slug, stamp, blocks}, or {slug, stamp, changed}
+  //: where they did not arrive as they were sent.
+  var blockDocs = null;
+  //: The slide and stamp whose documents are being asked for.
+  var blocksAsked = "";
+
+  function unmountBlocks() {
+    document.querySelectorAll("#stage > iframe.block").forEach(function (f) { f.remove(); });
+  }
+
+  function mountBlocks(docs) {
+    unmountBlocks();
+    if (docs.changed) {
+      notes.blocks = t("blocksChanged");
+      drawNote();
+      bridge.reportSize();
+      return;
+    }
+    var st = $("#stage"), marks = st.querySelector(":scope > .frame");
+    docs.blocks.forEach(function (b, i) {
+      var f = document.createElement("iframe");
+      f.className = "block";
+      // Scripts only: no origin of this view's, no forms, no popups, no way to move the page.
+      f.setAttribute("sandbox", "allow-scripts");
+      f.setAttribute("referrerpolicy", "no-referrer");
+      f.setAttribute("title", t("blockTitle", i + 1));
+      f.style.left = (b.x * 100) + "%";
+      f.style.top = (b.y * 100) + "%";
+      f.style.width = (b.width * 100) + "%";
+      f.style.height = (b.height * 100) + "%";
+      f.srcdoc = b.html;
+      // Under the marks the reader drew for comments, which stay on top of the slide.
+      st.insertBefore(f, marks);
+    });
+  }
+
+  function blocksShow() { return tab === "slides" && !(fold && fold.folded()); }
+
+  function runBlocks(slug, cached) {
+    unmountBlocks();
+    if (!cached.blocks || !cached.blocks.length || !blocksShow()) return;
+    if (blockDocs && blockDocs.slug === slug && blockDocs.stamp === cached.stamp) { mountBlocks(blockDocs); return; }
+    var asked = slug + " " + cached.stamp;
+    if (!bridge.hostCapabilities.serverTools || blocksAsked === asked) return;
+    blocksAsked = asked;
+    bridge.callTool("app_action", { action: "slide_blocks", deck_id: deckId, slug: slug }).then(function (r) {
+      if (blocksAsked === asked) blocksAsked = "";
+      var p = r && !r.isError ? r.structuredContent || {} : {};
+      // Documents of another build than the picture on the stage: the pictures stay.
+      if (p.stamp !== cached.stamp) return;
+      var blocks = blockBoxes(p.blocks, true);
+      if (blocks.length !== cached.blocks.length) return;
+      // The reader has moved on: these are not kept for a slide that is not on the stage.
+      if (current !== slug || previews[slug] !== cached) return;
+      var whole = blocks.every(function (b) { return crc32(b.html) === b.check; });
+      blockDocs = whole ? { slug: slug, stamp: p.stamp, blocks: blocks } : { slug: slug, stamp: p.stamp, changed: true };
+      if (blocksShow()) mountBlocks(blockDocs);
+    }, function () {
+      if (blocksAsked === asked) blocksAsked = "";
+    });
+  }
+
+  // The tab or the fold changed: the blocks stop where they cannot be seen, and start where
+  // they can. Blocks that are running are left running.
+  function blocksFollow() {
+    var s = current && slideOf(current), cached = s && previews[current];
+    if (!cached || cached.stamp !== s.preview || !blocksShow()) { unmountBlocks(); return; }
+    if (!document.querySelector("#stage > iframe.block")) runBlocks(current, cached);
   }
 
   function noPreview(s) {
@@ -1799,6 +1958,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
           shown = slideDoc(p);
           if (!shown) return t("couldNotDraw");
           shown.kind = "svg";
+          shown.blocks = blockBoxes(p.blocks);
         } else {
           shown = { kind: "image", src: "data:" + p.mimeType + ";base64," + p.data };
         }
@@ -1940,6 +2100,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     $("#stage-slug").textContent = s.slug;
     $("#prev").disabled = index <= 0;
     $("#next").disabled = index >= data.slides.length - 1;
+    // The blocks of the slide being left stop now, not when the next slide has landed.
+    unmountBlocks();
     showPreview(s);
     drawComments();
   }
@@ -1983,6 +2145,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     b.title = t(folded ? "unfoldView" : "foldView");
     b.setAttribute("aria-label", b.title);
     $("#fold-icon").firstElementChild.setAttribute("href", folded ? "#i-chev-down" : "#i-chev-up");
+    blocksFollow();
   });
 
   // --- frames and comments -----------------------------------------------------------
@@ -2020,10 +2183,26 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     div.style.height = (rect[3] / h * 100) + "%";
   }
 
+  // The slide takes a drag for a mark only while Comment is pressed, as in the Web UI. A
+  // drag that began on the slide used to mark a part of it whenever, which left no way to
+  // drag a control that an HTML block draws there. Pressed, the slide takes the pointer and
+  // its blocks do not, so a part of a block is marked like any other part of the slide. C
+  // presses it and lets it go; Escape lets it go.
+  var marking = false;
+  function setMarking(on) {
+    marking = !!on;
+    $("#app").dataset.marking = marking ? "true" : "false";
+    $("#mark-tool").setAttribute("aria-pressed", marking ? "true" : "false");
+    $("#mark-hint").textContent = t(marking ? "dragToMark" : "pressToMark");
+    // Let go in the middle of a drag: the mark being drawn is not kept.
+    if (!marking && drag) { drag.box.remove(); drag = null; }
+  }
+  $("#mark-tool").onclick = function () { setMarking(!marking); };
+
   var stage = $("#stage");
   stage.addEventListener("pointerdown", function (ev) {
     var s = current && slideOf(current);
-    if (!s || !s.built || ev.button !== 0) return;
+    if (!marking || !s || !s.built || ev.button !== 0) return;
     if (frames.length >= MAX_COMMENTS) { status(t("atMostComments", MAX_COMMENTS)); return; }
     drag = { from: toSlide(ev), box: el("div", "frame") };
     stage.appendChild(drag.box);
@@ -2047,6 +2226,10 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   }
   stage.addEventListener("pointerup", function (ev) { endDrag(ev, true); });
   stage.addEventListener("pointercancel", function (ev) { endDrag(ev, false); });
+  // The pointer went to something else before it was let go (a frame took it): the mark
+  // being drawn is not left on the slide with no comment to its name. After a pointerup
+  // there is no drag left to end.
+  stage.addEventListener("lostpointercapture", function (ev) { endDrag(ev, false); });
 
   function drawComments() {
     document.querySelectorAll("#stage .frame").forEach(function (f) { f.remove(); });
@@ -2514,13 +2697,30 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     if (tab !== "slides" || fold.folded()) return;
     if (ev.key === "ArrowLeft") { ev.preventDefault(); step(-1); }
     else if (ev.key === "ArrowRight") { ev.preventDefault(); step(1); }
+    else if ((ev.key === "c" || ev.key === "C") && !ev.shiftKey) { ev.preventDefault(); setMarking(!marking); }
+    else if (ev.key === "Escape" && marking) { ev.preventDefault(); setMarking(false); }
   });
-  // The hint says whether the keys are this view's yet.
+  // The hint says whether the keys are this view's yet. They are not while an HTML block
+  // has them: a block that was clicked takes the keys as it takes the pointer, so an arrow
+  // moves its slider and not the slides.
+  function inBlock() {
+    var active = document.activeElement;
+    return !!active && active.tagName === "IFRAME" && active.classList.contains("block");
+  }
   function focusState() {
-    $("#app").dataset.focused = document.hasFocus() ? "true" : "false";
+    $("#app").dataset.focused = document.hasFocus() && !inBlock() ? "true" : "false";
   }
   window.addEventListener("focus", focusState);
-  window.addEventListener("blur", focusState);
+  // After the event: the frame the focus went into is the active element only then.
+  window.addEventListener("blur", function () { setTimeout(focusState, 0); });
+  // The keys come back to the view when the pointer does. A move the view hears is one over
+  // the view: while the pointer is over a block, or dragging what it pressed there, its
+  // moves go to the block.
+  document.addEventListener("pointermove", function () {
+    if (!inBlock()) return;
+    document.activeElement.blur();
+    focusState();
+  });
   focusState();
 
   bridge.onToolInput(function (input) {
@@ -2555,7 +2755,13 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   waiting();
   applyText();
   bridge.ready.then(applyText, function () {});
-  bridge.onHostContext(function () { if (bridge.languageChoice() === "default") applyText(); });
+  // The host's language is followed when it changes, and only then. Every change of the
+  // host's context used to draw the whole view again, its theme and its display mode
+  // included, and a slide drawn again starts its HTML blocks over: a block the reader had
+  // operated lost its state on the way to full screen.
+  bridge.onHostContext(function () {
+    if (bridge.languageChoice() === "default" && bridge.language() !== document.documentElement.lang) applyText();
+  });
 
   bridge.ready.then(fullscreenButton, function (e) {
     failed(function () { return t("couldNotStart", e.message); });

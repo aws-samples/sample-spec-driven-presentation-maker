@@ -134,3 +134,52 @@ def test_remote_uploads_the_blocks_before_the_payload_and_drops_the_older_ones(t
     assert keys.index("html/d1/block/gauge_200_0.html") < keys.index("decks/d1/compose/gauge_200.json")
     assert sorted(k for k in storage.objects if k.startswith("html/")) == [
         "html/d1/block/gauge_200_0.html", "html/d1/block/other_100_0.html"]
+
+
+# --- the deck viewer (MCP Apps) reads them back ------------------------------------------
+# ``slide_blocks`` finds a slide's documents by the name its compose payload was written
+# under, so the writer and the reader of each server have to agree on both names.
+
+_DOCUMENTS = ["<p>first</p>", "<p>é 日本語 🎛</p>"]
+
+
+def _read_back(got: dict, stamp: str) -> None:
+    import zlib
+
+    assert got["stamp"] == stamp
+    assert [b["html"] for b in got["blocks"]] == _DOCUMENTS
+    assert [b["check"] for b in got["blocks"]] == [zlib.crc32(d.encode("utf-8")) for d in _DOCUMENTS]
+    assert all({key: b[key] for key in _BOX} == _BOX for b in got["blocks"])
+
+
+def test_the_deck_viewer_reads_back_what_local_wrote(tmp_path):
+    import deck_access  # servers/local
+
+    from sdpm.tools.apps import deck as viewer
+
+    deck = tmp_path / "deck"
+    deck.mkdir()
+    (deck / "deck.json").write_text("{}", encoding="utf-8")
+    sandbox_tools._write_compose(deck, _Refresh({"gauge": _payload(2)}, {"gauge": ["<p>old</p>", "<p>old</p>"]}), {}, 6)
+    sandbox_tools._write_compose(deck, _Refresh({"gauge": _payload(2), "plain": _payload(0)}, {"gauge": _DOCUMENTS}), {}, 7)
+    _read_back(viewer.slide_blocks(str(deck), "gauge", deck_access.ACCESS), "gauge_7.json")
+    assert viewer.slide_blocks(str(deck), "plain", deck_access.ACCESS) == {
+        "slug": "plain", "stamp": "plain_7.json", "blocks": []}
+
+
+def test_the_deck_viewer_reads_back_what_remote_uploaded(tmp_path, monkeypatch):
+    from sdpm.tools.apps import deck as viewer
+
+    remote = _remote()
+    storage = _Storage({"decks/d1/deck.json": b"{}", "html/d1/block/gauge_100_0.html": b"old",
+                        "html/d2/block/gauge_200_0.html": b"another deck's"})
+    monkeypatch.setattr(remote, "_storage", storage)
+    monkeypatch.setattr(remote, "_record_unrefreshed_previews", lambda *a, **k: None)
+    monkeypatch.setattr(remote, "_clear_pending_preview", lambda *a, **k: None)
+    refresh = _Refresh({"gauge": _payload(2), "plain": _payload(0)}, {"gauge": _DOCUMENTS})
+    remote._finish_compose_and_previews("d1", refresh, tmp_path / "work", 200, [], {}, threading.Event())
+
+    access = remote._deck_access.make(lambda: storage, lambda deck_id, action: None)
+    _read_back(viewer.slide_blocks("d1", "gauge", access), "decks/d1/compose/gauge_200.json")
+    assert viewer.slide_blocks("d1", "plain", access) == {
+        "slug": "plain", "stamp": "decks/d1/compose/plain_200.json", "blocks": []}

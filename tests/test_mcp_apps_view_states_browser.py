@@ -362,6 +362,7 @@ class TestBeforeThereIsADeck:
             for part in ("#mark", "#strip"):
                 assert host.style(part, "display") == "none", f"{part} is drawn for a deck with no slides"
             assert host.style("#next", "visibility") == "hidden"
+            assert host.style("#mark-tool", "visibility") == "hidden", "Comment is offered with no slide to mark"
             tall = host.frame_height()
             for tab in ("outline", "brief"):
                 _press(host, tab)

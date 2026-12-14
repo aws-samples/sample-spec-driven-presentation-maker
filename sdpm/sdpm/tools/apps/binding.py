@@ -28,16 +28,17 @@ from sdpm.tools import apps
 from sdpm.tools.apps import deck as _deck
 from sdpm.tools.apps import gallery
 
-_ACTIONS = ("style_previews", "deck", "slide_preview", "submit_review", "outline_edit")
+_ACTIONS = ("style_previews", "deck", "slide_preview", "slide_blocks", "submit_review", "outline_edit")
 # Offered only with a deck access that opens files (``DeckAccess.opens``: the Local server).
 _OPEN = "open"
 _DESCRIPTION = """Data for sdpm's MCP Apps views; only the views call it.
 style_previews: the named styles cut into slides, icons drawn in.
-deck: the deck's brief, outline, check result and slide list (no images).
-slide_preview: one slide's preview: compose SVG parts, or a JPEG when the slide has none.
-submit_review: save slide comments as reviews/<id>.json; returns the message for the chat.
-outline_edit: an outline edit as a diff message for the chat; writes nothing."""
-_OPEN_DESCRIPTION = "\nopen: open the deck's built file or its folder (target) with the OS default app."
+deck: brief, outline, check result and slide list (no images).
+slide_preview: one slide as compose SVG parts, or as a JPEG when it has none.
+slide_blocks: the documents and boxes of one slide's HTML blocks.
+submit_review: save slide comments as reviews/<id>.json; returns the chat message.
+outline_edit: an outline edit as a diff for the chat; writes nothing."""
+_OPEN_DESCRIPTION = "\nopen: open the deck's built file or folder (target) with the OS default app."
 
 
 def caller_declared(request_context: Any) -> bool:
@@ -158,7 +159,7 @@ def register(mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck:
             Field(description=f"Style names for style_previews, 1 to {gallery.MAX_NAMES}.", max_length=gallery.MAX_NAMES),
         ] = [],  # noqa: B006 (MCPServer copies defaults); not Optional: hosts that validate view calls reject anyOf
         deck_id: Annotated[str, Field(description="Deck for the deck actions: the deck_id the deck tools take.")] = "",
-        slug: Annotated[str, Field(description="Slide for slide_preview.")] = "",
+        slug: Annotated[str, Field(description="Slide for slide_preview and slide_blocks.")] = "",
         review: Annotated[
             dict[str, Any], Field(description="Change request for submit_review: {note, comments}."),
         ] = {},  # noqa: B006 (MCPServer copies defaults)
@@ -183,6 +184,9 @@ def register(mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck:
         if action == "slide_preview":
             payload = await asyncio.to_thread(_deck.slide_preview, deck_id, slug, access)
             return _text(f"preview of {payload['slug']}", payload)
+        if action == "slide_blocks":
+            payload = await asyncio.to_thread(_deck.slide_blocks, deck_id, slug, access)
+            return _text(f"{len(payload['blocks'])} HTML blocks of {payload['slug']}", payload)
         if action == "submit_review":
             payload = await asyncio.to_thread(_deck.submit_review, deck_id, review, access)
             return _text(f"review {payload['id']} saved", payload)
