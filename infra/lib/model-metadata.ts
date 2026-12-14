@@ -81,4 +81,10 @@ export const MODEL_METADATA: Record<string, ModelMetadata> = {
     displayName: "Kimi K3",
     description: "Moonshot AI's reasoning model, fast output",
   },
+  // --- Amazon ---
+  "global.amazon.ergo-1.0": {
+    displayName: "Amazon Ergo-1.0",
+    description: "Fast and low cost for chat; reads text only, so it cannot see images",
+    composable: false,
+  },
 };
