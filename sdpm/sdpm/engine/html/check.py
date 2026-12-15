@@ -44,8 +44,8 @@ Rules:
                             which of ``navigation`` / ``popup`` / ``external-url`` /
                             ``webrtc`` were found
     library-unknown         a ``data-libs`` value that is not a bundled library
-    library-undeclared      a slide script uses ``echarts.`` / ``d3.`` while the section's
-                            ``data-libs`` does not name it
+    library-undeclared      a slide script uses ``echarts.`` / ``d3.`` / ``world.`` while the
+                            section's ``data-libs`` does not name it
     script-eval             a slide script calls something that needs eval (``d3.csvParse``,
                             ``tsvParse``, ``dsvFormat(…).parse``, ``eval``, ``new Function``)
     script-dom              a slide script uses ``getElementById`` / ``querySelector('#…')``
