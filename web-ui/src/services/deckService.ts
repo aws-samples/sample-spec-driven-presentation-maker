@@ -120,7 +120,7 @@ export async function downloadDeckPptx(
 }
 
 /** Why an HTML deck URL is requested: Present / PDF (inline, 4 hours) or Download (attachment). */
-export type HtmlUrlPurpose = "present" | "download"
+export type HtmlUrlPurpose = "print" | "download"
 
 /** Session-level cache for slide preview presigned URLs. */
 const previewUrlCache = new Map<string, string | null>()
@@ -191,7 +191,7 @@ export async function getDeck(deckId: string, idToken: string): Promise<DeckDeta
  * Fetch a presigned output.html URL for an HTML deck (cloud only; local opens the file instead).
  *
  * @param deckId - Deck identifier
- * @param purpose - "present" (inline) or "download" (attachment)
+ * @param purpose - "print" (inline, the print view) or "download" (attachment); both 15 minutes
  * @param idToken - Cognito ID token for API Gateway authorization
  * @returns The presigned URL and its lifetime in seconds
  * @throws Error when the deck is not readable or not built yet

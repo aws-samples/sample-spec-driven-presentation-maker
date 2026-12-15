@@ -224,9 +224,10 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
   an `on*` handler or a `javascript:` URL does not run. It also sets
   `<meta name="referrer" content="no-referrer">` so slide links do not leak the signed URL.
   Thumbnails carry a CSP without scripts.
-- Slide scripts can still open tabs, and navigate a deck opened on its own (Present): no
-  directive in the deck's own policy stops that. In the Web UI the page around the player
-  stops the frame navigating to another site (`frame-src`, below). The static
+- Slide scripts can still open tabs, and navigate a deck opened on its own (the HTML
+  download, the PDF print view): no directive in the deck's own policy stops that. In the
+  Web UI, Present included, the page around the player stops the frame navigating to another
+  site (`frame-src`, below). The static
   checks warn on `location`, `window.open`, `top.` and external URLs in slide scripts
   (`script-external`), and the deck always plays in the sandboxed iframe described below.
   The checks also flag `RTCPeerConnection` and `stun:` / `turn:` URLs. In the cloud each
@@ -268,14 +269,23 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
   `html/*` and the CloudFront OAC bucket-policy grant does not include it.
 - The API returns S3 presigned URLs on the bucket's regional host (a different origin from
   the Web UI), with `text/html; charset=utf-8`: the in-app view and thumbnails for 900 s in
-  `GET /decks/{id}`, and `GET /decks/{id}/html?purpose=present` (14400 s, inline) or
-  `purpose=download` (900 s, attachment). Both go through the deck's `read` authorization.
+  `GET /decks/{id}`, and `GET /decks/{id}/html?purpose=print` (900 s, inline, the PDF print
+  view) or `purpose=download` (900 s, attachment); any other purpose is a 400. Both go
+  through the deck's `read` authorization. No URL of an HTML deck lives longer than 900 s.
 - The Web UI plays the deck in an iframe with `sandbox="allow-scripts allow-popups
   allow-popups-to-escape-sandbox"` (no `allow-same-origin`, so it gets an opaque origin; no
   `allow-top-navigation`) and renders thumbnails in `sandbox=""` iframes. The engine gives
   every external link `target="_blank" rel="noopener noreferrer"`; the escape token lets
-  the linked site load normally in its new tab, while the deck stays sandboxed. Present
-  opens a new tab with `opener` cleared.
+  the linked site load normally in its new tab, while the deck stays sandboxed.
+- Present is a Web UI page, `/decks/present/#<deckId>`, behind the same sign-in as every
+  other page (the `(authenticated)` layout). It is for the signed-in reader only: it has no
+  link of its own to share, and the deck id in its address is all it carries. The page
+  fetches the in-app URL (`GET /decks/{id}`, 900 s) and fetches it again every 10 minutes,
+  plays the deck in the same sandboxed iframe as the deck page (filling the window, with
+  `allow="fullscreen *"`), and gives it the keys when it loads. The deck already playing
+  does not reload for a re-signed URL, so a talk runs past the URL's 15 minutes. The
+  speaker view is the Web UI's own (`HtmlSpeakerView`), as on the deck page; the deck's own
+  `S` is turned off. The PDF button opens the print view top level from a `print` URL.
 - The local Web UI serves `output.html` with `Content-Security-Policy: sandbox allow-scripts
   allow-popups allow-popups-to-escape-sandbox` and thumbnails with
   `Content-Security-Policy: sandbox`, both `nosniff`.
@@ -313,10 +323,6 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
 
 Accepted risks:
 
-- The Present URL is a presigned bearer link valid for 4 hours. Anyone holding it can open
-  the deck until it expires, even after the deck is made private or its permissions change.
-  4 hours is the shortest expiry that still covers a presentation; the in-app view and
-  downloads use 900 s.
 - All HTML decks are served from one origin, the deck bucket's regional host. This is
   bounded by reads that each need their own signature, `connect-src 'none'` in every deck,
   and the player iframe's sandbox without `allow-same-origin`, which gives each deck an

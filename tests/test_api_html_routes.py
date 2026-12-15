@@ -164,31 +164,33 @@ def test_html_denied_before_purpose_and_record_checks(monkeypatch, index):
     assert calls == [("u1", "d1", "read")]
 
 
-def test_html_bad_purpose_is_400(monkeypatch, index):
-    _setup(monkeypatch, index, deck={"htmlS3Key": HTML_KEY}, query={"purpose": "view"})
-    assert index.get_deck_html("d1")[1] == 400
+@pytest.mark.parametrize("purpose", ["view", "present", ""])
+def test_html_bad_purpose_is_400(monkeypatch, index, purpose):
+    """``present`` is gone: Present is a signed-in Web UI page, with no link of its own."""
+    _setup(monkeypatch, index, deck={"htmlS3Key": HTML_KEY}, query={"purpose": purpose})
+    assert index.get_deck_html("d1") == ({"error": "purpose must be 'print' or 'download'"}, 400)
 
 
 def test_html_not_built_is_404(monkeypatch, index):
-    _setup(monkeypatch, index, query={"purpose": "present"})
+    _setup(monkeypatch, index, query={"purpose": "print"})
     assert index.get_deck_html("d1") == ({"error": "HTML not built yet"}, 404)
 
 
 def test_html_refuses_a_non_html_key(monkeypatch, index):
-    _setup(monkeypatch, index, deck={"htmlS3Key": "uploads/u1/a.pdf"}, query={"purpose": "present"})
+    _setup(monkeypatch, index, deck={"htmlS3Key": "uploads/u1/a.pdf"}, query={"purpose": "print"})
     assert index.get_deck_html("d1")[1] == 404
 
 
 @pytest.mark.parametrize("role", ["owner", "viewer"])
-def test_html_present_is_a_regional_inline_presign(monkeypatch, index, role):
-    _setup(monkeypatch, index, role=role, deck={"htmlS3Key": HTML_KEY}, query={"purpose": "present"})
+def test_html_print_is_a_regional_inline_presign(monkeypatch, index, role):
+    _setup(monkeypatch, index, role=role, deck={"htmlS3Key": HTML_KEY}, query={"purpose": "print"})
     result = index.get_deck_html("d1")
-    assert result["expiresIn"] == 14400
+    assert result["expiresIn"] == 900
     path, query = _regional(result["url"])
     assert path == f"/{HTML_KEY}"
     assert query["response-content-type"] == ["text/html; charset=utf-8"]
     assert query["response-content-disposition"] == ["inline"]
-    assert query["X-Amz-Expires"] == ["14400"]
+    assert query["X-Amz-Expires"] == ["900"]
 
 
 def test_html_download_is_an_attachment(monkeypatch, index):

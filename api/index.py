@@ -1468,7 +1468,7 @@ def get_deck_html(deck_id: str) -> Any:
     """Presigned S3 URL of the built HTML deck.
 
     Query params:
-        purpose: "present" (inline, 4 h) or "download" (attachment, 15 min).
+        purpose: "print" (inline, 15 min) or "download" (attachment, 15 min).
 
     Same read permission as get_deck (owner, or viewer of a public deck). The URL is on the S3 regional endpoint, never CloudFront.
 
@@ -1483,7 +1483,7 @@ def get_deck_html(deck_id: str) -> Any:
 
     purpose = app.current_event.get_query_string_value("purpose") or ""
     if purpose not in HTML_PURPOSES:
-        return {"error": "purpose must be 'present' or 'download'"}, 400
+        return {"error": "purpose must be 'print' or 'download'"}, 400
 
     deck = decision.deck
     html_key = deck.get("htmlS3Key")

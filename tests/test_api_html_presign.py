@@ -37,11 +37,13 @@ KEY = "html/deck-1/0b0e6c3e-7f6b-4c4c-9a39-1d0f8f5f0a11.html"
 
 
 def test_purposes_and_view_expiry():
-    assert PURPOSES == {"present": 14400, "download": 900}
+    assert PURPOSES == {"print": 900, "download": 900}
     assert VIEW_EXPIRY == 900
+    # No URL of an HTML deck outlives the in-app ones: Present frames the in-app URL.
+    assert max([VIEW_EXPIRY, *PURPOSES.values()]) == 900
 
 
-@pytest.mark.parametrize("purpose, expires", [("view", 900), ("present", 14400)])
+@pytest.mark.parametrize("purpose, expires", [("view", 900), ("print", 900)])
 def test_inline_purposes(purpose, expires):
     params, got = presign_params(BUCKET, KEY, purpose, "Deck")
     assert got == expires
@@ -75,7 +77,7 @@ def test_download_all_non_ascii_name_falls_back_to_deck():
     assert 'filename="deck.html"' in params["ResponseContentDisposition"]
 
 
-@pytest.mark.parametrize("purpose", ["", "edit", "PRESENT", None])
+@pytest.mark.parametrize("purpose", ["", "edit", "present", "PRINT", None])
 def test_unknown_purpose_raises(purpose):
     with pytest.raises(ValueError):
         presign_params(BUCKET, KEY, purpose, "Deck")
@@ -181,7 +183,7 @@ def presign_client(monkeypatch):
     return html_presign_client("ap-northeast-1")
 
 
-@pytest.mark.parametrize("purpose", ["present", "download"])
+@pytest.mark.parametrize("purpose", ["print", "download"])
 def test_presigned_url_is_sigv4_on_regional_bucket_host(presign_client, purpose):
     url, expires = presigned_html_url(presign_client, BUCKET, KEY, purpose, "Deck")
     parts = urlsplit(url)
@@ -209,7 +211,7 @@ def test_view_url_expiry(presign_client):
 
 
 def test_output_key_is_signable():
-    params, _ = presign_params(BUCKET, output_key("deck-1"), "present")
+    params, _ = presign_params(BUCKET, output_key("deck-1"), "print")
     assert re.fullmatch(r"html/deck-1/[0-9a-f-]{36}\.html", params["Key"])
 
 

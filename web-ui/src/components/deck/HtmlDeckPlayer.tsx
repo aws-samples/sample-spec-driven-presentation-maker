@@ -17,6 +17,9 @@
  * Web UI's own (`HtmlSpeakerView`): reveal.js's own speaker view cannot reach a sandboxed
  * deck, so the deck's own `S` is turned off. The deck reports where it is (reveal.js
  * `postMessageEvents`), and only messages from this player's frame are read.
+ *
+ * `layout="fill"` is the Present page: the deck fills the window above a bar with the
+ * speaker view and full screen, and takes the keys as soon as it loads.
  */
 
 "use client"
@@ -24,7 +27,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useTranslations } from "next-intl"
-import { NotebookText } from "lucide-react"
+import { Maximize, NotebookText } from "lucide-react"
 import { previewIdentity } from "@/lib/preview"
 import { notifyError } from "@/lib/errors"
 import { notesText, parseRevealMessage, revealCall, type RevealState } from "@/lib/revealMessages"
@@ -55,6 +58,8 @@ interface HtmlDeckPlayerProps {
    * tracks the pointer around the player instead.
    */
   hovered?: boolean
+  /** "inline" (default): the deck page's player. "fill": the Present page, the whole window. */
+  layout?: "inline" | "fill"
 }
 
 function withoutFragment(url: string): string {
@@ -82,7 +87,8 @@ function sameState(a: RevealState | null, b: RevealState): boolean {
   return !!a && a.indexh === b.indexh && a.indexv === b.indexv && a.indexf === b.indexf
 }
 
-export function HtmlDeckPlayer({ htmlUrl, slideSize, deckName, slide, overlay, hovered }: HtmlDeckPlayerProps) {
+export function HtmlDeckPlayer({ htmlUrl, slideSize, deckName, slide, overlay, hovered, layout = "inline" }: HtmlDeckPlayerProps) {
+  const fill = layout === "fill"
   const t = useTranslations("carousel")
   const width = slideSize?.width ?? 1920
   const height = slideSize?.height ?? 1080
@@ -226,12 +232,18 @@ export function HtmlDeckPlayer({ htmlUrl, slideSize, deckName, slide, overlay, h
   }, [openSpeaker])
 
   const deckUrl = speakerUrl && typeof window !== "undefined" ? new URL(speakerUrl, window.location.href).href : speakerUrl ?? ""
+  const barStyle = fill ? undefined : { maxWidth: `calc((100vh - 170px) * ${width / height})` }
+  const barButton = fill
+    ? "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-neutral-300 transition-colors hover:bg-white/10 hover:text-white"
+    : "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 
-  return (
+  const player = (
     <>
     <div
-      className="group/slide slide-shadow relative mx-auto w-full overflow-hidden rounded-lg bg-black"
-      style={{ aspectRatio: `${width}/${height}`, maxWidth: `calc((100vh - 170px) * ${width / height})` }}
+      className={fill
+        ? "relative min-h-0 w-full flex-1 overflow-hidden bg-black"
+        : "group/slide slide-shadow relative mx-auto w-full overflow-hidden rounded-lg bg-black"}
+      style={fill ? undefined : { aspectRatio: `${width}/${height}`, maxWidth: `calc((100vh - 170px) * ${width / height})` }}
       data-hover={hovered ? "" : undefined}
     >
       <iframe
@@ -241,22 +253,34 @@ export function HtmlDeckPlayer({ htmlUrl, slideSize, deckName, slide, overlay, h
         sandbox={HTML_PLAYER_SANDBOX}
         allow="fullscreen *"
         referrerPolicy="no-referrer"
-        onLoad={() => { loadedRef.current = true; setLoads((n) => n + 1) }}
+        onLoad={() => {
+          loadedRef.current = true
+          setLoads((n) => n + 1)
+          // Present: the deck takes the keys at once, with no click first.
+          if (fill) frameRef.current?.focus()
+        }}
         className="h-full w-full border-0"
       />
       {overlay}
     </div>
-    <div className="mx-auto mt-2 flex w-full justify-end" style={{ maxWidth: `calc((100vh - 170px) * ${width / height})` }}>
+    <div className={fill ? "flex w-full shrink-0 items-center justify-end gap-1 bg-black px-3 py-1" : "mx-auto mt-2 flex w-full justify-end"} style={barStyle}>
+      {fill && deckName && <span className="mr-auto truncate text-xs text-neutral-400">{deckName}</span>}
       <button
         type="button"
         onClick={openSpeaker}
-        className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className={barButton}
         aria-keyshortcuts="S"
         title={t("speakerViewHint")}
       >
         <NotebookText className="h-3.5 w-3.5" />
         {t("speakerView")}
       </button>
+      {fill && (
+        <button type="button" onClick={() => { void frameRef.current?.requestFullscreen?.() }} className={barButton}>
+          <Maximize className="h-3.5 w-3.5" />
+          {t("presentFullScreen")}
+        </button>
+      )}
     </div>
     {speaker && !speaker.closed && createPortal(
       <HtmlSpeakerView
@@ -272,4 +296,5 @@ export function HtmlDeckPlayer({ htmlUrl, slideSize, deckName, slide, overlay, h
     )}
     </>
   )
+  return fill ? <div className="flex h-screen w-screen flex-col bg-black">{player}</div> : player
 }

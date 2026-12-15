@@ -25,8 +25,10 @@ from botocore.config import Config as BotoConfig
 
 from shared.artifact_keys import HTML_CONTENT_TYPE, HTML_PREFIX
 
-# Purposes callers may request from GET /decks/{id}/html → URL lifetime (s).
-PURPOSES: Dict[str, int] = {"present": 14400, "download": 900}
+# Purposes callers may request from GET /decks/{id}/html → URL lifetime (s). ``print`` is the
+# print view (inline, opened in a tab and printed at once); Present is a signed-in Web UI page
+# that frames the in-app URL (``view``), so no URL outlives the in-app ones.
+PURPOSES: Dict[str, int] = {"print": 900, "download": 900}
 # In-app viewing (get_deck htmlUrl / previewUrl, deck-list thumbnails, search).
 VIEW_EXPIRY = 900
 DEFAULT_SLIDE_SIZE: Dict[str, int] = {"width": 1920, "height": 1080}
@@ -73,7 +75,7 @@ def attachment_disposition(deck_name: Any, ext: str = ".html") -> str:
 def presign_params(bucket: str, key: str, purpose: str, deck_name: str = "") -> Tuple[Dict[str, str], int]:
     """get_object Params and expiry for an HTML artifact.
 
-    ``purpose`` is ``view`` (in-app), ``present`` or ``download``. Raises
+    ``purpose`` is ``view`` (in-app), ``print`` or ``download``. Raises
     ValueError for an unknown purpose or a key outside ``html/**.html``.
     """
     if purpose not in _EXPIRY:
