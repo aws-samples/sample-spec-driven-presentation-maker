@@ -1,5 +1,5 @@
 ---
-description: "Read when an htmlBlock on a PPTX slide builds its figure with CSS 3D transforms — how its faces, lines and layout are built, how many faces it holds, how faces are lit and how a figure that turns under a drag keeps its clicks, as measured in PowerPoint for Mac. Experimental"
+description: "Read when an htmlBlock on a PPTX slide builds its figure with CSS 3D transforms — how its faces, lines and layout are built, how many faces it holds, how faces are lit and how a figure that turns under a drag keeps its clicks. Experimental"
 tags: [composer-pptx]
 ---
 
@@ -7,7 +7,7 @@ tags: [composer-pptx]
 
 A block builds solids from flat elements placed in space with CSS 3D transforms
 (`transform-style: preserve-3d` and a perspective). What a block is and what the build gives
-it are in `slide-json-html-block`. What follows held in PowerPoint for Mac (2026-12-15).
+it are in `slide-json-html-block`.
 
 - **Every face faces out.** Turn each face so that its front looks away from the inside of
   the solid. A face seen from its back shows its text mirrored.

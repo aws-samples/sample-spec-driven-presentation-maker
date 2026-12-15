@@ -109,7 +109,7 @@ lay it out in px from its own corner. The example shows the contract, not what t
   land only, as GeoJSON in `world.land`, for a D3 projection.
 - CSS: 3D transforms, transitions and animations, custom properties registered with
   `@property` (they transition like any length or number) and same-document View
-  Transitions all run in PowerPoint for Mac. The picture is taken once every transition, and
+  Transitions all run in a block. The picture is taken once every transition, and
   every animation that ends, has finished. A figure built with 3D transforms follows
   `slide-json-html-block-3d`.
 - Deck files: an image, stylesheet, script or `@font-face` font named by a deck-relative path
@@ -122,10 +122,9 @@ already named by its slide inside the bundle: keep both paths when you copy the 
 ## What PowerPoint does
 
 - **Everything a block uses is in its file**: data in the script, deck files, `data-libs`.
-- **Pointer, wheel and pinch.** In PowerPoint for Mac a click, a drag, a double-click and
-  the wheel reach the block, and the wheel stays with the block; a trackpad pinch arrives
-  as WebKit's `gesturestart` / `gesturechange` / `gestureend` events, whose `scale` is the
-  pinch (2026-12-15). The arrow keys always change slides. Tab moves focus into the block.
+- **Pointer, wheel and pinch.** A click, a drag, a double-click and the wheel reach the
+  block, and the wheel stays with the block; a trackpad pinch arrives as `gesturestart` /
+  `gesturechange` / `gestureend` events, whose `scale` is the pinch. The arrow keys always change slides. Tab moves focus into the block.
 - **In a deck sdpm builds, the picture is the block's first state**, so that state reads on
   its own: a field a control fills starts filled. Once someone operates a block in
   PowerPoint and saves, PowerPoint retakes the picture in the state it was left in.
