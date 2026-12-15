@@ -70,32 +70,70 @@ export function revealCall(method: string, ...args: unknown[]): string {
   return JSON.stringify({ method, args })
 }
 
-const BLOCKS = new Set(["P", "DIV", "LI", "UL", "OL", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "PRE", "TR", "SECTION"])
+const BLOCKS = new Set(["p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "tr", "section"])
+/** Elements whose content is not text a reader sees. */
+const SKIPPED = new Set(["script", "style", "template", "textarea", "title"])
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: "\u00a0" }
+
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,6});/gi, (whole, code: string) => {
+    if (code[0] !== "#") return NAMED[code.toLowerCase()] ?? whole
+    const n = code[1] === "x" || code[1] === "X" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10)
+    return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : whole
+  })
+}
 
 /**
  * The text of a slide's notes (reveal.js `getSlideNotes`, author HTML), with a line break
- * after each block and `<br>`. The HTML is parsed into an inert document (no scripts run, no
- * images load) and only its text is read.
+ * after each block and `<br>`. Tags are read past, never built: the result is only text, and
+ * is shown as text. The content of `<script>`, `<style>` and the like is dropped.
  */
 export function notesText(html: unknown): string {
   if (typeof html !== "string" || !html) return ""
-  const doc = new DOMParser().parseFromString(html, "text/html")
+  const lower = html.toLowerCase()
   let out = ""
-  const walk = (node: Node) => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      out += node.textContent ?? ""
-      return
+  let text = ""
+  const flush = () => { out += decodeEntities(text); text = "" }
+  const breakLine = () => { flush(); if (out && !out.endsWith("\n")) out += "\n" }
+  let i = 0
+  while (i < html.length) {
+    const lt = html.indexOf("<", i)
+    if (lt < 0) { text += html.slice(i); break }
+    text += html.slice(i, lt)
+    if (lower.startsWith("<!--", lt)) {
+      const end = html.indexOf("-->", lt + 4)
+      i = end < 0 ? html.length : end + 3
+      continue
     }
-    if (node.nodeType !== Node.ELEMENT_NODE) return
-    const name = (node as Element).tagName
-    if (name === "SCRIPT" || name === "STYLE" || name === "TEMPLATE") return
-    if (name === "BR") {
-      out += "\n"
-      return
+    const tag = /^<(\/?)([a-z][a-z0-9-]*)/.exec(lower.slice(lt, lt + 40))
+    if (!tag) {
+      if (lower[lt + 1] === "!" || lower[lt + 1] === "?") { // a doctype or processing instruction
+        const end = html.indexOf(">", lt)
+        i = end < 0 ? html.length : end + 1
+      } else {
+        text += "<"
+        i = lt + 1
+      }
+      continue
     }
-    node.childNodes.forEach(walk)
-    if (BLOCKS.has(name) && !out.endsWith("\n")) out += "\n"
+    // The end of the tag: the first ">" outside a quoted attribute value.
+    let j = lt + tag[0].length
+    let quote = ""
+    for (; j < html.length; j++) {
+      const c = html[j]
+      if (quote) { if (c === quote) quote = "" }
+      else if (c === "\"" || c === "'") quote = c
+      else if (c === ">") break
+    }
+    i = j + 1
+    const [, closing, name] = tag
+    if (!closing && SKIPPED.has(name)) {
+      const end = lower.indexOf(`</${name}`, i)
+      i = end < 0 ? html.length : end
+      continue
+    }
+    if (name === "br" || BLOCKS.has(name)) breakLine()
   }
-  doc.body.childNodes.forEach(walk)
+  flush()
   return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
 }

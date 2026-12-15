@@ -57,6 +57,13 @@ describe("notesText", () => {
     expect(notesText("&lt;b&gt;literal&lt;/b&gt;")).toBe("<b>literal</b>")
   })
 
+  it("reads past comments, quoted '>' in attributes and stray '<', and decodes entities", () => {
+    expect(notesText('<!-- hidden <b>x</b> --><a title="a > b" href=\'c>d\'>link</a> and 1 < 2')).toBe("link and 1 < 2")
+    expect(notesText("caf&eacute; &#233; &#x1F600; &bogus; &amp;lt;")).toBe("caf&eacute; é 😀 &bogus; &lt;")
+    expect(notesText("<SCRIPT>alert(1)</SCRIPT>ok<textarea><b>no</b></textarea>")).toBe("ok")
+    expect(notesText("unclosed <script>alert(1)")).toBe("unclosed")
+  })
+
   it("is empty for no notes", () => {
     for (const value of [undefined, null, "", 3, {}]) expect(notesText(value)).toBe("")
   })
