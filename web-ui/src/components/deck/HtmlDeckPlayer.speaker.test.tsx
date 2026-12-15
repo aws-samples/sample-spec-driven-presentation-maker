@@ -36,6 +36,7 @@ function openWith(how: "button" | "key") {
   renderWithIntl(<HtmlDeckPlayer htmlUrl={URL_1} deckName="Launch" />)
   const frame = screen.getByTitle("HTML deck: Launch") as HTMLIFrameElement
   const calls = vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {})
+  fireEvent.load(frame)
   if (how === "button") fireEvent.click(screen.getByRole("button", { name: "Speaker view" }))
   else fireEvent.keyDown(window, { key: "s" })
   expect(open).toHaveBeenCalledWith("", SPEAKER_WINDOW, "popup,width=1100,height=720")
@@ -48,7 +49,8 @@ describe("HtmlDeckPlayer speaker view", () => {
   it.each(["button", "key"] as const)("opens from the %s and asks the deck to report where it is", (how) => {
     const { win, calls, view } = openWith(how)
     expect(win.document.title).toBe("Speaker view: Launch")
-    expect(calls).toHaveBeenCalledWith(call("configure", { postMessageEvents: true }), "*")
+    // On load: report where you are, and leave S (reveal.js's own speaker view) to the page.
+    expect(calls).toHaveBeenCalledWith(call("configure", { postMessageEvents: true, keyboard: { 83: null } }), "*")
     expect(calls).toHaveBeenCalledWith(call("getSlideNotes"), "*")
     expect(view.getByTestId("speaker-slide").textContent).toBe("Waiting for the deck…")
     // The two slide frames: the same deck in receiver mode, scripts only.
@@ -113,6 +115,43 @@ describe("HtmlDeckPlayer speaker view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Speaker view" }))
     expect(open).toHaveBeenCalledTimes(1)
     expect(document.querySelectorAll("iframe")).toHaveLength(1)
+  })
+
+  it("opens with the latest URL, and keeps its frames for a re-signed one", () => {
+    const win = fakeWindow()
+    vi.spyOn(window, "open").mockReturnValue(win as unknown as Window)
+    const signed2 = URL_1.replace("Signature=1", "Signature=2")
+    const { rerender } = renderWithIntl(<HtmlDeckPlayer htmlUrl={URL_1} />)
+    rerender(<HtmlDeckPlayer htmlUrl={signed2} />)
+    // The player keeps its loaded deck; the speaker view opens with the fresh signature.
+    expect(screen.getByTitle("HTML deck").getAttribute("src")).toBe(URL_1)
+    fireEvent.click(screen.getByRole("button", { name: "Speaker view" }))
+    const srcs = () => [...win.document.querySelectorAll("iframe")].map((f) => f.getAttribute("src"))
+    expect(srcs()).toEqual([`${signed2}${RECEIVER}`, `${signed2}${RECEIVER}`])
+
+    // Re-signed again while open: the frames stay. A new build: they load it.
+    rerender(<HtmlDeckPlayer htmlUrl={URL_1.replace("Signature=1", "Signature=3")} />)
+    expect(srcs()).toEqual([`${signed2}${RECEIVER}`, `${signed2}${RECEIVER}`])
+    const build2 = "https://bucket.s3.ap-northeast-1.amazonaws.com/html/d1/def.html?X-Amz-Signature=4"
+    rerender(<HtmlDeckPlayer htmlUrl={build2} />)
+    expect(srcs()).toEqual([`${build2}${RECEIVER}`, `${build2}${RECEIVER}`])
+  })
+
+  it("a leftover window gone to another site is replaced by a new one", () => {
+    const stale = { closed: false, close: vi.fn(() => { stale.closed = true }) }
+    // A cross-origin window: its document cannot be read.
+    Object.defineProperty(stale, "document", { get() { throw new DOMException("Blocked", "SecurityError") } })
+    const fresh = fakeWindow()
+    const open = vi.spyOn(window, "open")
+      .mockReturnValueOnce(stale as unknown as Window)
+      .mockReturnValueOnce(fresh as unknown as Window)
+    renderWithIntl(<HtmlDeckPlayer htmlUrl={URL_1} deckName="Launch" />)
+    fireEvent.click(screen.getByRole("button", { name: "Speaker view" }))
+    expect(stale.close).toHaveBeenCalled()
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(open.mock.calls[1][1]).toMatch(new RegExp(`^${SPEAKER_WINDOW}-`))
+    expect(fresh.document.title).toBe("Speaker view: Launch")
+    expect(fresh.document.querySelectorAll("iframe")).toHaveLength(2)
   })
 
   it("closes with the player", () => {

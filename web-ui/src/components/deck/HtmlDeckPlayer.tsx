@@ -15,8 +15,8 @@
  *
  * The speaker view (button, or `S` while the page has the keys) opens in a window of the
  * Web UI's own (`HtmlSpeakerView`): reveal.js's own speaker view cannot reach a sandboxed
- * deck. While it is open the deck reports where it is (reveal.js `postMessageEvents`), and
- * only messages from this player's frame are read.
+ * deck, so the deck's own `S` is turned off. The deck reports where it is (reveal.js
+ * `postMessageEvents`), and only messages from this player's frame are read.
  */
 
 "use client"
@@ -121,6 +121,10 @@ export function HtmlDeckPlayer({ htmlUrl, slideSize, deckName, slide, overlay, h
 
   // --- Speaker view ---
   const [speaker, setSpeaker] = useState<Window | null>(null)
+  // The deck URL the view's slide frames load: the latest `htmlUrl` when the view opens (the
+  // player's own `src` may have been signed long ago, and a signature lasts 15 minutes), kept
+  // while it is the same build so a re-signed URL does not reload the frames.
+  const [speakerUrl, setSpeakerUrl] = useState<string | null>(null)
   const [deckState, setDeckState] = useState<RevealState | null>(null)
   const [notes, setNotes] = useState("")
   const heardRef = useRef(false)
@@ -134,40 +138,56 @@ export function HtmlDeckPlayer({ htmlUrl, slideSize, deckName, slide, overlay, h
       speaker.focus()
       return
     }
-    const win = window.open("", SPEAKER_WINDOW, "popup,width=1100,height=720")
+    const features = "popup,width=1100,height=720"
+    let win = window.open("", SPEAKER_WINDOW, features)
+    if (win) {
+      // A window of that name left over from an earlier page holds a dead copy of the view;
+      // if it has gone on to another site its document cannot be reached, so use a new one.
+      try {
+        win.document.body.replaceChildren()
+      } catch {
+        win.close()
+        win = window.open("", `${SPEAKER_WINDOW}-${Date.now()}`, features)
+      }
+    }
     if (!win) {
       notifyError(t("errorSpeakerView"))
       return
     }
-    // A window of that name left over from an earlier page holds a dead copy of the view.
-    win.document.body.replaceChildren()
     win.document.title = deckName ? t("speakerTitleNamed", { name: deckName }) : t("speakerTitle")
     win.document.documentElement.style.colorScheme = "dark"
     win.document.body.style.margin = "0"
-    setDeckState(null)
+    setSpeakerUrl(withoutFragment(htmlUrl))
     setNotes("")
     setSpeaker(win)
-  }, [speaker, deckName, t])
+    callDeck("getSlideNotes")
+  }, [speaker, deckName, htmlUrl, t, callDeck])
 
-  // While the view is open: ask the deck to report where it is (again after each load, as a
-  // reload starts it over), until it answers. It may still be starting when its frame loads.
+  // A new build while the view is open: its frames load the new deck.
+  if (speakerUrl !== null && previewIdentity(speakerUrl) !== previewIdentity(withoutFragment(htmlUrl))) {
+    setSpeakerUrl(withoutFragment(htmlUrl))
+  }
+
+  // After each load (a reload starts the deck over): ask the deck to report where it is and
+  // turn off its own `S` (reveal.js's speaker view, which cannot run here), until it answers.
+  // It may still be starting when its frame loads.
   useEffect(() => {
-    if (!speaker) return
+    if (!loads) return
     heardRef.current = false
     let tries = 0
     let timer: ReturnType<typeof setTimeout>
     const ask = () => {
       if (heardRef.current || tries++ > 40) return
-      callDeck("configure", { postMessageEvents: true })
+      callDeck("configure", { postMessageEvents: true, keyboard: { 83: null } })
       callDeck("getSlideNotes")
       timer = setTimeout(ask, 250)
     }
     ask()
     return () => clearTimeout(timer)
-  }, [speaker, loads, callDeck])
+  }, [loads, callDeck])
 
+  const speakerOpen = !!speaker
   useEffect(() => {
-    if (!speaker) return
     const onMessage = (event: MessageEvent) => {
       const message = parseRevealMessage(event, frameRef.current?.contentWindow)
       if (!message) return
@@ -176,18 +196,20 @@ export function HtmlDeckPlayer({ htmlUrl, slideSize, deckName, slide, overlay, h
       if (state) setDeckState((current) => (sameState(current, state) ? current : state))
       if (message.eventName === "callback") {
         if (message.method === "getSlideNotes") setNotes(notesText(message.result))
-      } else {
+      } else if (speakerOpen) {
         callDeck("getSlideNotes")
       }
     }
     window.addEventListener("message", onMessage)
-    // The reader closes the window: nothing tells this page, so look.
+    return () => window.removeEventListener("message", onMessage)
+  }, [speakerOpen, callDeck])
+
+  // The reader closes the window: nothing tells this page, so look.
+  useEffect(() => {
+    if (!speaker) return
     const watch = setInterval(() => { if (speaker.closed) setSpeaker(null) }, 500)
-    return () => {
-      window.removeEventListener("message", onMessage)
-      clearInterval(watch)
-    }
-  }, [speaker, callDeck])
+    return () => clearInterval(watch)
+  }, [speaker])
 
   // The view goes with the player.
   useEffect(() => () => { if (speaker && !speaker.closed) speaker.close() }, [speaker])
@@ -203,7 +225,7 @@ export function HtmlDeckPlayer({ htmlUrl, slideSize, deckName, slide, overlay, h
     return () => window.removeEventListener("keydown", onKey)
   }, [openSpeaker])
 
-  const deckUrl = typeof window === "undefined" ? withoutFragment(src) : new URL(withoutFragment(src), window.location.href).href
+  const deckUrl = speakerUrl && typeof window !== "undefined" ? new URL(speakerUrl, window.location.href).href : speakerUrl ?? ""
 
   return (
     <>
