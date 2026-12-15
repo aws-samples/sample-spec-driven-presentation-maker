@@ -200,7 +200,7 @@ wheels = [
 
 [[package]]
 name = "awslabs-aws-pricing-mcp-server"
-version = "1.1.2"
+version = "1.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "boto3" },
@@ -211,14 +211,14 @@ dependencies = [
     { name = "pytest-asyncio" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6d/ea/ef5791e34bdb6f641358417dd4a51f86575310a453718b30dfdc3cb6d885/awslabs_aws_pricing_mcp_server-1.1.2.tar.gz", hash = "sha256:171e83a8dd70cf51a7948d12bebd04ecc8dfa6b82f3c6d95251dfe8e19e2827d", size = 165328, upload-time = "2026-11-17T22:31:55.064Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/94/f7/131af838355ff8eafa0fc29b4f10ff70514cb6b24bfa0a325ae7bb502c19/awslabs_aws_pricing_mcp_server-1.1.3.tar.gz", hash = "sha256:7240ea9e77f95ac9cfec17304d9ed2a0a2826909ada272cf590ff83719e57fde", size = 167666, upload-time = "2026-12-03T11:07:23.891Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/16/11/7b9ea6da814290b2d4e907414c8579bac2f47f847f06f46e794316ecbbee/awslabs_aws_pricing_mcp_server-1.1.2-py3-none-any.whl", hash = "sha256:2a198d90ef42e0f70d57ca70e705a7ffbf4969987a3e17d903b340b06fe431d6", size = 66433, upload-time = "2026-11-17T22:31:53.833Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/d0/8afd99a40a0ee44f7baf9474412672a58eae126d83d55a73aae86238b444/awslabs_aws_pricing_mcp_server-1.1.3-py3-none-any.whl", hash = "sha256:5fd629d56457dcc36da7ded67735d2802e5f14552b33333c0a24f996cf1cf1b3", size = 67328, upload-time = "2026-12-03T11:07:22.835Z" },
 ]
 
 [[package]]
 name = "bedrock-agentcore"
-version = "1.28.0"
+version = "1.30.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "boto3" },
@@ -230,23 +230,23 @@ dependencies = [
     { name = "uvicorn" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f5/fc/cc3b55b95445be5cbc9937bd24376b7f6532d38a9ae03c9cfd9a83b81e78/bedrock_agentcore-1.28.0.tar.gz", hash = "sha256:f15467bf9a710e196b435516a08a03cd6491a3e51174b0db58511c3949c3b612", size = 1342905, upload-time = "2026-11-25T18:43:33.746Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9e/b3/7db564af9b48d653a4f18ec0cc6bdd307467b921d73097e29a323eea2952/bedrock_agentcore-1.30.0.tar.gz", hash = "sha256:56b54201f4602e0461aee99e150dfbb9ba418930a45dc17df5c42d5ea26ae673", size = 1412679, upload-time = "2026-12-01T17:41:37.926Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/94/25/ea7570a806c35ef0f3298acf1ad04a6aedf56630e45125436a7551a81c98/bedrock_agentcore-1.28.0-py3-none-any.whl", hash = "sha256:790a20a6ba2b5d89948ad14f6dfe883957e8bc335225b721ab0681d3d0464521", size = 561142, upload-time = "2026-11-25T18:43:32.286Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/30/b78ca6d9b53082cb14c03f56f79196c0a766f6b50bd5ee7d126efa7b7d09/bedrock_agentcore-1.30.0-py3-none-any.whl", hash = "sha256:37e4084db93a3463f1809e4b7ae622536ecff1ec7394f224b6c0978ce5ac3a82", size = 594867, upload-time = "2026-12-01T17:41:36.471Z" },
 ]
 
 [[package]]
 name = "boto3"
-version = "1.44.15"
+version = "1.44.19"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "botocore" },
     { name = "jmespath" },
     { name = "s3transfer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/80/99/3d79148462a1164fce48a1df29c524123caa9b3f54aebea08ce653094483/boto3-1.44.15.tar.gz", hash = "sha256:578f6f3c6fa240ab822978e10824643407e18f5e8cd88d7dec0872fc37e9a5d9", size = 112733, upload-time = "2026-11-30T07:28:23.145Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/44/c7/818162a4f641b24c30e04075256817fd8f781da0b7da3fbb47c635bff433/boto3-1.44.19.tar.gz", hash = "sha256:34e1d0fd923c25435c95131e9c2da4bef1c937d2fe2655d59f200601ab53f3fd", size = 113572, upload-time = "2026-12-04T20:21:46.104Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f1/d8/638d3cb31dc039ecc9855d849bd0808c53f7f41b8ac93d48d553d594fa9c/boto3-1.44.15-py3-none-any.whl", hash = "sha256:1d8db9d5c4cd9a5efa7cf72ebf7652413dc2a84d46164a4e1a516618ed6fab40", size = 140173, upload-time = "2026-11-30T07:28:21.948Z" },
+    { url = "https://files.pythonhosted.org/packages/96/6c/3e29cde4d4145bc5a9b550098694d8461b7c08f9925b37c92adc4d4e8b96/boto3-1.44.19-py3-none-any.whl", hash = "sha256:44a0df026f03730a3b075c0aa21262d2d8361d1457d6d9c86a038548f7e4b537", size = 140588, upload-time = "2026-12-04T20:21:44.886Z" },
 ]
 
 [[package]]
@@ -2933,11 +2933,11 @@ wheels = [
 
 [[package]]
 name = "pypdf"
-version = "7.2.0"
+version = "7.3.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/89/7b/5dff016bef001c3556c5fdd7645ec80251b78bb496b049d2ab9ec497b087/pypdf-7.2.0.tar.gz", hash = "sha256:b2c637b6f0be3def1f762fd8be20118736bafdffc75badab80db003d7a9ed110", size = 7253070, upload-time = "2026-11-26T15:38:53.825Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1c/70/6318f3d9d1319228403230a14fc7ffca5b111f33cd1d3257bbc35154b1c2/pypdf-7.3.0.tar.gz", hash = "sha256:770c1297fdaf07e9a9070f835a7342cc3baf0addca7507c2dbc7bb06fa4efd3d", size = 7287270, upload-time = "2026-12-06T14:43:20.234Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl", hash = "sha256:5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1", size = 428449, upload-time = "2026-11-26T15:38:52.262Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/62/0194fc291a32e91697edb7634ea359dbd2bddc4dbc791e5d0259400f2518/pypdf-7.3.0-py3-none-any.whl", hash = "sha256:bbd889459bc177355eac656becfcfc17ea80f8e6f89d988326c9da360c1cd6eb", size = 436212, upload-time = "2026-12-06T14:43:18.492Z" },
 ]
 
 [[package]]
