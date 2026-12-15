@@ -36,7 +36,7 @@ describe("SlideCarousel — Present and PDF on the AWS stack", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null)
     renderCarousel()
     fireEvent.click(screen.getByRole("button", { name: "Present in a new tab" }))
-    expect(open).toHaveBeenCalledWith("/decks/present/#d1", "_blank", "noopener")
+    expect(open).toHaveBeenCalledWith("/present/#d1", "_blank", "noopener")
     expect(fetchHtmlUrl).not.toHaveBeenCalled()
     expect(JSON.stringify(open.mock.calls)).not.toContain("X-Amz")
   })

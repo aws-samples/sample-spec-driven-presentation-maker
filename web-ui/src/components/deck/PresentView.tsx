@@ -1,7 +1,7 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * PresentView — the Present page of an HTML deck (`/decks/present/#<deckId>`).
+ * PresentView — the Present page of an HTML deck (`/present/#<deckId>`).
  *
  * Present is for the signed-in reader: the page sits behind the Web UI's sign-in like every
  * other page, and gives no link of its own. It plays the deck the way the in-app player does

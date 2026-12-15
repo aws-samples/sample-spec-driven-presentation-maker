@@ -1,7 +1,7 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * Present page — `/decks/present/#<deckId>`, behind the sign-in of the (authenticated) layout.
+ * Present page — `/present/#<deckId>`, behind the sign-in of the (authenticated) layout.
  * See PresentView.
  */
 
