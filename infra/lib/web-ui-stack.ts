@@ -35,12 +35,13 @@ import { CommonWebAcl } from "./construct/common-web-acl";
 import { AUTH_SSM_PARAMS, WEB_UI_SITE_URL_PARAM } from "./auth-stack";
 
 /**
- * The Content-Security-Policy of the Web UI pages (shared/outer_page_csp.json, also read
- * by web-ui/next.config.ts), with `{decks}` replaced by where decks are served from.
+ * The Content-Security-Policy of the Web UI pages (`web-ui` in
+ * sdpm/sdpm/engine/html/outer_page_csp.json, also read by web-ui/next.config.ts), with
+ * `{decks}` replaced by where decks are served from.
  */
 export function outerPagePolicy(decks: string): string {
-  const file = path.join(__dirname, "..", "..", "shared", "outer_page_csp.json");
-  const { directives } = JSON.parse(fs.readFileSync(file, "utf-8")) as { directives: Record<string, string[]> };
+  const file = path.join(__dirname, "..", "..", "sdpm", "sdpm", "engine", "html", "outer_page_csp.json");
+  const { "web-ui": directives } = JSON.parse(fs.readFileSync(file, "utf-8")) as { "web-ui": Record<string, string[]> };
   return Object.entries(directives)
     .map(([name, sources]) => [name, ...sources.map((s) => (s === "{decks}" ? decks : s))].join(" "))
     .join("; ");
@@ -215,9 +216,9 @@ function handler(event) {
     // The Web UI pages frame decks, blocks and thumbnails from the deck bucket's
     // regional host (api/html_presign.py). frame-src on the page is what stops such a
     // frame navigating itself to another site; the policy is shared with the local
-    // Web UI (shared/outer_page_csp.json).
+    // Web UI (sdpm/sdpm/engine/html/outer_page_csp.json).
     const pageHeaders = new cloudfront.ResponseHeadersPolicy(this, "PageHeaders", {
-      comment: "Web UI pages: CSP from shared/outer_page_csp.json",
+      comment: "Web UI pages: CSP from outer_page_csp.json (web-ui)",
       securityHeadersBehavior: {
         contentSecurityPolicy: {
           contentSecurityPolicy: outerPagePolicy(cdk.Fn.join("", ["https://", s3RegionalDomain])),

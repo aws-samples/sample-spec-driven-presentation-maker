@@ -279,11 +279,12 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
 - The local Web UI serves `output.html` with `Content-Security-Policy: sandbox allow-scripts
   allow-popups allow-popups-to-escape-sandbox` and thumbnails with
   `Content-Security-Policy: sandbox`, both `nosniff`.
-- The Web UI pages carry a Content-Security-Policy of their own, defined once in
-  `shared/outer_page_csp.json`: `frame-src` names only where decks, blocks and thumbnails
-  come from (the deck bucket's regional host, through a CloudFront response headers policy
-  on the AWS stack; `'self'` in the local Web UI, through `web-ui/next.config.ts`, on every
-  path but `/api/`). A `<meta>` policy inside a document has no say over where that document
+- The Web UI pages carry a Content-Security-Policy of their own, the `web-ui` entry of
+  `sdpm/sdpm/engine/html/outer_page_csp.json` (the file that also holds the MCP Apps view's
+  policy, below): `frame-src` names only where decks, blocks and thumbnails come from (the
+  deck bucket's regional host, through a CloudFront response headers policy on the AWS
+  stack; `'self'` in the local Web UI, through `web-ui/next.config.ts`, on every path but
+  `/api/`). A `<meta>` policy inside a document has no say over where that document
   navigates, and the sandbox lets a frame navigate itself; the page's `frame-src` refuses
   that navigation, for a deck, a block and a complete document from an import alike, without
   changing the document. `srcdoc` frames are not affected.

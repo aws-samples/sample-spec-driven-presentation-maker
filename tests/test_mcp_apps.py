@@ -193,6 +193,16 @@ def test_the_deck_viewer_carries_the_shared_policy_first() -> None:
         assert not any(s == "*" or s.startswith(("http:", "https:")) for s in sources), sources
 
 
+def test_outer_page_policy_file_holds_the_view_and_web_ui_entries() -> None:
+    """One file for every outer-page policy: the MCP Apps view (``mcp-view``) and the Web UI
+    pages (``web-ui``, read by infra/lib/web-ui-stack.ts and web-ui/next.config.ts)."""
+    source = Path(apps.__file__).resolve().parents[2] / "engine" / "html" / "outer_page_csp.json"
+    data = json.loads(source.read_text(encoding="utf-8"))
+    assert set(data) - {"$comment"} == {"mcp-view", "web-ui"}
+    assert data["web-ui"] == {"frame-src": ["{decks}"]}
+    assert not (Path(__file__).resolve().parents[1] / "shared" / "outer_page_csp.json").exists()
+
+
 def test_the_package_carries_the_view_policy() -> None:
     project = tomllib.loads(
         (Path(__file__).resolve().parents[1] / "sdpm" / "pyproject.toml").read_text(encoding="utf-8"))
