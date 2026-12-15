@@ -334,7 +334,7 @@ def build_document(text: str, *, deck_dir: Path, where: str, width: int, height:
                 globals_js.append(code)
             else:
                 warnings.append(f"{where}: <script src={src!r}> is not a file of the deck and was left out; "
-                                "a block runs offline (ECharts and D3 come with data-libs)")
+                                "a block runs offline (ECharts, D3 and the world land map come with data-libs)")
         elif is_slide_script(el):
             scripts.append(el.text or "")
         else:

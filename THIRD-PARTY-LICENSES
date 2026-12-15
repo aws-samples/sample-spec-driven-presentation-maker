@@ -29,8 +29,23 @@ D3 7.9.0
   Copyright 2010-2023 Mike Bostock
   Location: sdpm/vendor/d3/ (full license text in sdpm/vendor/d3/LICENSE)
 
+topojson-client 3.1.0
+  https://github.com/topojson/topojson-client
+  License: ISC
+  Copyright 2012-2019 Michael Bostock
+  Location: sdpm/vendor/topojson-client/ (full license text in sdpm/vendor/topojson-client/LICENSE)
+
+world-atlas 2.0.2 (land-110m.json only)
+  https://github.com/topojson/world-atlas
+  License: ISC
+  Copyright 2013-2019 Michael Bostock
+  Derived from Natural Earth (https://www.naturalearthdata.com/), public domain
+  Location: sdpm/vendor/world-atlas/ (full license text in sdpm/vendor/world-atlas/LICENSE)
+
 Generated HTML decks (output.html) always embed reveal.js and marked, and embed
-ECharts / D3 only when a slide declares them, each preceded by its license notice.
+ECharts / D3 / the world land map (topojson-client and world-atlas) only when a slide
+declares them, each preceded by its license notice. An htmlBlock on a PPTX slide embeds
+the ones its stage declares the same way.
 
 Beyond that, the project relies only on the dependencies listed in
 pyproject.toml / package.json.

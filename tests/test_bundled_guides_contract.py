@@ -83,6 +83,7 @@ BUNDLED = {
     "slide-json-effects": ["composer-pptx", "translate"],
     "slide-json-elements": ["composer-pptx", "translate"],
     "slide-json-html-block": ["composer-pptx", "translate"],
+    "slide-json-html-block-3d": ["composer-pptx"],
     "slide-json-media": ["composer-pptx", "translate"],
     "slide-json-spec": ["composer-pptx", "translate"],
     "speaker-notes": ["composer", "translate", "orchestrator"],

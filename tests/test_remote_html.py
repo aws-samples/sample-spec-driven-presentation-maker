@@ -981,14 +981,15 @@ def test_runtime_image_locks_websockets():
 
 
 def test_runtime_image_ships_vendored_libraries():
-    """Every vendored file the HTML engine inlines (reveal.js, ECharts, D3 and their
-    license files) exists and no .dockerignore entry keeps it out of the image."""
-    from sdpm.engine.html.slide_js import LIBRARIES
+    """Every vendored file the HTML engine inlines (reveal.js, ECharts, D3, the world land
+    map and their license files) exists and no .dockerignore entry keeps it out of the image."""
+    from sdpm.engine.html.slide_js import LIBRARIES, LIBRARY_DATA
 
     files = [path for paths in LIBRARIES.values() for path in paths]
+    files += [path for path, _ in LIBRARY_DATA.values()]
     files += ["revealjs/reveal.js", "revealjs/reveal.css", "revealjs/reset.css",
               "revealjs/plugin/notes.js", "revealjs/LICENSE", "revealjs/VERSION",
-              "echarts/VERSION", "d3/VERSION"]
+              "echarts/VERSION", "d3/VERSION", "topojson-client/VERSION", "world-atlas/VERSION"]
     for name in files:
         rel = f"sdpm/vendor/{name}"
         assert (_ROOT / rel).is_file(), rel

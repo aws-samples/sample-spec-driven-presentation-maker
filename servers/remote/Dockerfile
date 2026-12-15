@@ -41,8 +41,9 @@ COPY sdpm/sdpm/ sdpm/sdpm/
 
 # Bundled knowledge data (references / templates) — served by the shared tool
 # contract via SDPM_SKILL_ROOT. Assets stay on S3 (user-extensible, 36MB).
-# vendor/ holds reveal.js, ECharts and D3, inlined into HTML decks (sdpm.engine.html):
-# reveal.js into every deck, ECharts / D3 into the decks whose slides declare them.
+# vendor/ holds reveal.js, ECharts, D3 and the world land map, inlined into HTML decks
+# (sdpm.engine.html): reveal.js into every deck, the others into the decks whose slides
+# (and the htmlBlocks that) declare them.
 COPY sdpm/references/ sdpm/references/
 COPY sdpm/templates/ sdpm/templates/
 COPY sdpm/vendor/ sdpm/vendor/

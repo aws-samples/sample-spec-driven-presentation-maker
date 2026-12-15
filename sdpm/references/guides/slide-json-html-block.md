@@ -6,15 +6,14 @@ tags: [composer-pptx, translate]
 # Slide JSON HTML block
 
 An `htmlBlock` element is a block of HTML that runs on a PPTX slide, in the slide show and
-in PowerPoint's editor. Where it cannot run, a picture of it shows instead: iPhone and
-Android, a PDF, a print, and sdpm's previews and measurements. What a block is for and how
-to make one that reads are in `interactive-figures` and `animated-figures`.
+in PowerPoint's editor. Where it cannot run, a picture of it shows instead: a PDF, a print,
+sdpm's previews and measurements, and the PowerPoint apps that do not run blocks. What a
+block is for and how to make one that reads are in `interactive-figures` and
+`animated-figures`.
 
 **Experimental.** The form was read from files PowerPoint's *Create interactive slide*
 feature made; Microsoft has not published it, and it may stop running, leaving the picture.
-Decks built this way ran in PowerPoint for the web (2026-12-10) and for Mac (2026-12-11);
-Windows, iPad and a build on the AWS stack were not tried. Tell the user both when you hand
-over a deck that has one.
+Tell the user that the block is experimental when you hand over a deck that has one.
 
 ## On the slide
 
@@ -104,7 +103,14 @@ lay it out in px from its own corner. The example shows the contract, not what t
 - Colours and fonts: `--sdpm-theme-<role>` (`text`, `background`, `accent1`–`accent6`),
   `--sdpm-font`, and the `:root` tokens of `specs/art-direction.html`. Text drawn on a canvas
   takes its font from `getComputedStyle(stage).fontFamily`.
-- Libraries: `data-libs="echarts d3"` on the stage (about 1.1 MB and 280 KB in the block).
+- Libraries: `data-libs` on the stage names what the block takes, any of `echarts` (about
+  1.1 MB in the block), `d3` (280 KB) and `world` (62 KB): the land of the world at 1:110m,
+  land only, as GeoJSON in `world.land`, for a D3 projection.
+- CSS: 3D transforms, transitions and animations, custom properties registered with
+  `@property` (they transition like any length or number) and same-document View
+  Transitions all run in a block. The picture is taken once every transition, and
+  every animation that ends, has finished. A figure built with 3D transforms follows
+  `slide-json-html-block-3d`.
 - Deck files: an image, stylesheet, script or `@font-face` font named by a deck-relative path
   goes into the document whole. Subset a font, and use one whose licence allows embedding.
 
@@ -115,21 +121,21 @@ already named by its slide inside the bundle: keep both paths when you copy the 
 ## What PowerPoint does
 
 - **Everything a block uses is in its file**: data in the script, deck files, `data-libs`.
-- **Pointer only.** The arrow keys always change slides. Tab moves focus into the block.
+- **Pointer, wheel and pinch.** A click, a drag, a double-click and the wheel reach the
+  block, and the wheel stays with the block; a trackpad pinch arrives as `gesturestart` /
+  `gesturechange` / `gestureend` events, whose `scale` is the pinch. The arrow keys always
+  change slides. Tab moves focus into the block.
 - **In a deck sdpm builds, the picture is the block's first state**, so that state reads on
   its own: a field a control fills starts filled. Once someone operates a block in
   PowerPoint and saves, PowerPoint retakes the picture in the state it was left in.
 - **A block starts over when the file is reopened**, and keeps its state while it is open.
   Nothing it holds leaves it but by the presenter selecting text and copying it: the
-  clipboard, a download, a new window and storage do not reach outside (PowerPoint for Mac,
-  2026-12-12).
-- **The ground is opaque.** A transparent background shows white (PowerPoint for Mac,
-  2026-12-13), which is why the build paints the slide's background colour.
-- **On Mac and iPad a block is drawn above everything else on its slide.** On Mac it is
-  operated in the slide show, and presenter view shows it without taking input. In
-  PowerPoint Live in Teams each attendee operates their own copy and sees only that one.
-  PowerPoint for Windows or Mac older than the latest Current Channel or Monthly Enterprise
-  Channel release may show only the picture.
+  clipboard, a download, a new window and storage do not reach outside.
+- **The ground is opaque.** A transparent background shows white, which is why the build
+  paints the slide's background colour.
+- **A block is drawn above everything else on its slide.** Presenter view shows it without
+  taking input. In PowerPoint Live in Teams each attendee operates their own copy and sees
+  only that one.
 
 ## What the build says
 

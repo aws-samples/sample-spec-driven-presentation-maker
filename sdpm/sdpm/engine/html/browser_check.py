@@ -21,7 +21,8 @@ an adapter registered) over the DevTools protocol (``sdpm.engine.html.cdp``):
    check before any slide runs. ``network_blocked`` then means requests fail through Fetch
    and WebRTC is removed (probed); DNS hints (``dns-prefetch``, ``preconnect``) are not covered;
 3. per requested slug, in deck order: ``Reveal.slide(i, 0, 999)`` (every fragment
-   shown), settle (1 frame → ``finish()`` every running animation → 2 frames; the slide
+   shown), settle (1 frame → ``finish()`` every running animation, repeated while that
+   starts new ones (``FINISH``) → 2 frames; the slide
    helper makes ``Reveal.isPrintView()`` true while slide code runs under
    ``#sdpm-check``), measure the placeholders, regions and blocks
    (``layout_judge.judge_slide``), and capture a PNG 1280 px on the long edge;
@@ -70,8 +71,14 @@ CSP_FIX = ("; the deck runs offline with inline code only: put data in the slide
 
 RAF1 = "new Promise(function(r){requestAnimationFrame(function(){r(1);});})"
 RAF2 = "new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(function(){r(1);});});})"
-FINISH = ("(function(){var n=0;document.getAnimations().forEach(function(a){try{a.finish();n++;}catch(e){}});"
-          "return n;})()")
+# Finishes every running animation, again and again while finishing starts new ones: a
+# transition that ends can change a value another transition follows (a registered custom
+# property inside a transform), and getAnimations() flushes styles, so the next one is there
+# to finish. Infinite animations refuse finish() and do not count. Bounded by FINISH_ROUNDS.
+FINISH_ROUNDS = 10
+FINISH = ("(function(){var n=0;for(var i=0;i<%d;i++){var k=0;"
+          "document.getAnimations().forEach(function(a){if(a.playState==='finished')return;"
+          "try{a.finish();k++;}catch(e){}});n+=k;if(!k)break;}return n;})()" % FINISH_ROUNDS)
 CONFIGURE = "Reveal.configure({margin:0,controls:false,progress:false,transition:'none',hash:false})"
 SLUGS = "Array.prototype.map.call(Reveal.getSlides(),function(s){return s.getAttribute('data-slug');})"
 
@@ -658,7 +665,8 @@ def shoot_document(html: str, *, size: tuple[int, int], long_edge: int | None = 
     The same browser, the same network block and the same egress guard as ``check_deck``:
     the document's code runs with nothing reachable. It is loaded under ``#sdpm-check``,
     which is how a document knows to draw its first state without motion; running CSS
-    animations are finished before the picture is taken.
+    animations are finished before the picture is taken, and so are the ones finishing them
+    starts (``FINISH``).
 
     Args:
         size: the viewport ``(width, height)`` in px.

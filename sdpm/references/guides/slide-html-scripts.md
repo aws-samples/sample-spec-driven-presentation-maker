@@ -1,5 +1,5 @@
 ---
-description: "Slide scripts in HTML decks — how a slide's <script> runs, the bundled ECharts / D3, per-visit hooks, print view, sizes and colours"
+description: "Slide scripts in HTML decks — how a slide's <script> runs, the bundled ECharts / D3 / world land map, per-visit hooks, print view, sizes and colours"
 tags: [composer-html]
 ---
 
@@ -10,9 +10,10 @@ wraps it in a function and runs it once per section element, the first time the 
 and also in the overview, in the speaker view's frames and on every printed page. `section` is
 the slide's element; variables stay local to the slide.
 
-- **Libraries** — declare them on the section: `data-libs="echarts d3"` (globals `echarts`,
-  `d3`). A deck embeds a library only when a slide declares it: ECharts adds about 1.1 MB,
-  D3 about 280 KB.
+- **Libraries** — declare them on the section: `data-libs="echarts d3 world"` (globals
+  `echarts`, `d3`, `world`). `world` is the land of the world at 1:110m, land only, as
+  GeoJSON in `world.land`, for a D3 projection. A deck embeds a library only
+  when a slide declares it: ECharts adds about 1.1 MB, D3 about 280 KB, `world` about 62 KB.
 - **Elements** — `section.querySelector(…)`; listeners with `addEventListener`.
 - **Each visit** — `Reveal.on('slidechanged', function (e) { if (e.currentSlide === section) … })`
   for something that repeats whenever the slide is shown.

@@ -12,3 +12,9 @@ b2883e4b610bfa1b4d8fff84c4d4b825cc7d553cbd9fec4777c04068a2859dc0  ./revealjs/LIC
 615ee850cbbb98a0f688b60ed37b21819a3f54c9f3e6f20e33e63693ab74a0c0  ./revealjs/reveal.css
 aa1bbbf2617b23a623b23612cb3c5bdb63de512e652bf20fcfa832b045d37844  ./revealjs/reveal.js
 8adcc17e039842d2f4d92ca25f72a8963ede072c885ef5f762c0682b87c6d872  ./revealjs/VERSION
+4c4d15b635e04e691825a76db7d33f7f2033b55669a7430011694f31e6c65999  ./topojson-client/LICENSE
+25cd02ae486cc5063e0215a4e4cfb15de83700c87ac48bac4d57dc6aaf3ebb89  ./topojson-client/topojson-client.min.js
+b2f44d3b6e29f8b1b73ea4735f006affc4d198e1fd9c7d50e736159b1ef636c6  ./topojson-client/VERSION
+ead5f68119c49a9250902e7da303bcb209341bbb8fefe7369a439b48b704658a  ./world-atlas/land-110m.json
+8048290dfdb6e83fbed17e8985c8cfc4ce9da9b842642f3d3e497280790cfa31  ./world-atlas/LICENSE
+b4b16faea52dc04ccfe32f7b342094855923ebf599a3cac1940470a2d6d7c261  ./world-atlas/VERSION

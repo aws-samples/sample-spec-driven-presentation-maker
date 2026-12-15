@@ -283,6 +283,23 @@ AWS 構成では見出しに 3 つのボタンがあります。
 
 公開デッキは PPTX デッキと同じように使えます。デッキを閲覧できる人は、発表もダウンロードもできます。
 
+## PPTX スライドの HTML ブロック（実験的）
+
+PPTX のスライドに、PowerPoint の中で動く HTML のブロック（`htmlBlock` 要素）を置けます。聴衆の前で
+値を変えると答えが変わる図や、仕組みを動きで見せる図に使います。sdpm は PowerPoint の
+*Create interactive slide* 機能と同じ形式で書き出しますが、この形式は Microsoft が公開していないため、
+将来ブロックが静止画しか表示しなくなる可能性があります。
+
+- **動く環境。** PowerPoint for the web（2026-12-10）と PowerPoint for Mac（2026-12-11〜2026-12-15）で
+  確認しました。PowerPoint for Windows と iPad、AWS 上のスタックで作ったデッキは未確認です。最新の
+  Current Channel または Monthly Enterprise Channel より古い PowerPoint for Windows / Mac では、静止画しか
+  表示されないことがあります。
+- **静止画が表示される場所。** iPhone と Android、PDF、印刷、sdpm のプレビュー。静止画はブロックの最初の
+  状態です。PowerPoint でブロックを操作して保存すると、PowerPoint がその状態で撮り直します。
+- **発表するとき。** Mac ではスライドショーの中で操作します。発表者ビューには表示されますが、操作は
+  できません。Teams の PowerPoint Live では、参加者がそれぞれ自分の手元のブロックを操作します。Mac と
+  iPad では、ブロックはスライド上のほかのすべての図形より上に描かれます。
+
 ## 更新とアンインストール
 
 - `sdpm update` は最新のリリースに移り、入っているものを再ビルドします。
