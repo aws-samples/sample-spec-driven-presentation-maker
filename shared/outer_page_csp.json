@@ -1,0 +1,6 @@
+{
+  "$comment": "Content-Security-Policy of the Web UI pages that frame decks and blocks (docs/en/architecture.md, HTML Deck Security). A <meta> policy inside a deck or block cannot stop its frame navigating itself; frame-src on the page around it does. {decks} is where decks, blocks and thumbnails are served from: the deck bucket's regional S3 host on the AWS stack (infra/lib/web-ui-stack.ts), 'self' in the local Web UI (web-ui/next.config.ts). srcdoc frames are not affected.",
+  "directives": {
+    "frame-src": ["{decks}"]
+  }
+}
