@@ -327,7 +327,7 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
             # Determine if the composer model supports prompt caching
             from model_profiles import MODEL_PROFILES
             _profile = MODEL_PROFILES.get(model_id)
-            _cache_enabled = (_profile.cache_strategy == "auto") if _profile else True
+            _cache_enabled = _profile.caches_system_prompt if _profile else True
 
             progress_q: queue.Queue = queue.Queue()
             # Group number -> orchestrator messages its composer never read (set before

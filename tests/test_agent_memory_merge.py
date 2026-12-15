@@ -8,6 +8,7 @@ after the turn's answer or on a wake, or folded into a tool result mid-turn. In 
 folded case Strands announces the grown message again, and the gated manager stores it
 once. Neither the live nor the restored history names the management tool. A real Agent with background compose runs against an in-memory AgentCore Memory
 (agent_memory_fake); a new Agent with a new session manager then restores the session.
+The images a text-only model is not sent stay in what Memory restores.
 """
 
 import asyncio
@@ -18,7 +19,7 @@ import uuid
 import pytest
 from strands import Agent, tool
 
-from agent_memory_fake import patch_memory
+from agent_memory_fake import FakeMemoryStore, patch_memory
 from agent_modules import load
 from test_agent_background import PolicyModel, _until, fake_compose, last_user_text, result_text, tool_results
 
@@ -67,6 +68,14 @@ async def check() -> str:
     """Check the deck (slow: the compose finishes meanwhile)."""
     await asyncio.sleep(0.6)
     return "checked"
+
+
+@tool
+async def look() -> dict:
+    """Look at the slides (slow: the compose finishes meanwhile); returns a picture."""
+    await asyncio.sleep(0.6)
+    return {"status": "success", "content": [{"image": {"format": "png", "source": {"bytes": b"png"}}},
+                                             {"text": "slide a"}]}
 
 
 def _agent(manager, policy, compose_s=0.3, plugins=()):
@@ -193,6 +202,58 @@ def test_a_steer_folded_into_the_delivered_result_restores_the_live_history(memo
     restored = _restore(_gated(), sid)
     assert _turns(restored) == _turns(live)
     assert _consecutive(restored) == []
+
+
+def _images(messages: list[dict]) -> int:
+    """Image blocks in ``messages``, directly in a message or inside a toolResult."""
+    count = 0
+    for message in messages:
+        for block in message.get("content") or []:
+            if "image" in block:
+                count += 1
+            inner = block.get("toolResult", {}).get("content") or []
+            count += sum(1 for item in inner if "image" in item)
+    return count
+
+
+def test_a_text_only_model_leaves_the_stored_images_alone(memory: FakeMemoryStore) -> None:
+    """The omission edits only the request: Memory keeps the image, also when the image's
+    tool-result message is stored a second time.
+
+    A text-only orchestrator dispatches a compose, then calls a slow tool that returns an
+    image. The compose settles meanwhile and its result is folded into that tool-result
+    message, which the gated manager then stores again (as in the folded case above).
+    """
+    background = load("background")
+    hooks = load("message_hooks")
+    sid = f"s-{uuid.uuid4().hex}"
+
+    def policy(messages: list[dict]) -> tuple:
+        if "make" in last_user_text(messages):
+            return ("tool", "compose_slides", {"deck_id": "d1"})
+        results = tool_results(messages[-1])
+        if results and "Background task dispatched" in result_text(results[0]):
+            return ("tool", "look", {})
+        return ("text", "Checked.")
+
+    model = PolicyModel(policy)
+    agent = Agent(model=model, tools=[fake_compose(0.3), look], session_manager=_manager(_gated(), sid),
+                  hooks=[hooks.LiftToolResultImages()], plugins=[hooks.OmitImagesForTextOnlyModel()],
+                  callback_handler=None, background_tasks=background.CONFIG)
+    background.hide_manage_tool(agent)
+    background.deliver_as_text(agent)
+    asyncio.run(agent.invoke_async("make a deck"))
+    live = agent.messages
+
+    folded = live[-2]
+    assert tool_results(folded) and background.delivered(folded), "the result was folded into the look result"
+    assert any(op == "delete" for op, _ in memory.ops), "the grown message was stored again"
+    sent = model.calls[-1]["messages"]
+    assert _images(sent) == 0 and hooks.IMAGE_OMITTED_NOTE in json.dumps(sent, default=str)
+    restored = _restore(_gated(), sid)
+    assert _images(live) == _images(restored) == 1
+    assert hooks.IMAGE_OMITTED_NOTE not in json.dumps(restored, default=str)
+    assert _turns(restored) == _turns(live)
 
 
 def test_without_the_fix_the_grown_message_is_stored_twice(memory):

@@ -283,6 +283,74 @@ def test_a_model_change_rebuilds_the_agent_with_a_new_session_manager(env, monke
     assert env["pm"][0].connects == 1
 
 
+ERGO = "global.amazon.ergo-1.0"  # text only, chat only
+SONNET = "global.anthropic.claude-sonnet-4-6"
+KIMI = "global.moonshotai.kimi-k3"
+_HOOKS = ["LiftToolResultImages", "DiscardThinkingOnlyMaxTokens", "NudgeAfterMaxTokens"]
+
+
+def _names(objects: list) -> list[str]:
+    return [type(o).__name__ for o in objects]
+
+
+def test_a_text_only_chat_model_gets_the_image_omission(env: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(env["factory"], "_ALLOWED_MODEL_IDS", {ERGO, SONNET})
+    agent, _ = env["handle"]().begin_turn(_jwt("user-1"), mode="spec", chat_model_id=ERGO)
+
+    assert agent.kwargs["trace_attributes"]["model.id"] == ERGO
+    assert _names(agent.kwargs["plugins"]) == [
+        "SteerInbox", "OmitImagesForTextOnlyModel", "DropForeignRedactedReasoning",
+    ]
+    assert _names(agent.kwargs["hooks"]) == _HOOKS
+
+
+def test_a_vision_model_keeps_its_hooks_and_its_images(env: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(env["factory"], "_ALLOWED_MODEL_IDS", {ERGO, SONNET})
+    agent, _ = env["handle"]().begin_turn(_jwt("user-1"), mode="spec", chat_model_id=SONNET)
+
+    assert agent.kwargs["trace_attributes"]["model.id"] == SONNET
+    assert _names(agent.kwargs["plugins"]) == ["SteerInbox", "DropForeignRedactedReasoning"]
+    assert _names(agent.kwargs["hooks"]) == _HOOKS
+
+
+def test_ergos_system_prompt_keeps_its_cache_point_before_the_time(env: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    """cache_strategy="system": the turn's system prompt carries a cachePoint before {now}
+    for Ergo (as for Claude), and none for Kimi K3 ("none"), whose Bedrock rejects it."""
+    monkeypatch.setattr(env["factory"], "_ALLOWED_MODEL_IDS", {ERGO, KIMI})
+    ergo, _ = env["handle"]().begin_turn(_jwt("user-1"), mode="spec", chat_model_id=ERGO)
+    kimi, _ = env["handle"](sid="s2").begin_turn(_jwt("user-1"), mode="spec", chat_model_id=KIMI)
+
+    assert isinstance(ergo.system_prompt, list)
+    kinds = [next(iter(block)) for block in ergo.system_prompt]
+    assert kinds == ["text", "cachePoint", "text"]
+    assert "Current date and time:" in ergo.system_prompt[2]["text"]
+    assert isinstance(kimi.system_prompt, str)
+
+
+def test_the_image_omission_follows_each_model_change(env: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ergo, then Sonnet 4.6, then Ergo in one session: each change builds a new Agent, and
+    only the Ergo ones omit images."""
+    monkeypatch.setattr(env["factory"], "_ALLOWED_MODEL_IDS", {ERGO, SONNET})
+    handle = env["handle"]()
+    plugins = []
+    for model_id in (ERGO, SONNET, ERGO):
+        agent, _ = handle.begin_turn(_jwt("user-1"), mode="spec", chat_model_id=model_id)
+        handle.end_turn()
+        plugins.append("OmitImagesForTextOnlyModel" in _names(agent.kwargs["plugins"]))
+
+    assert plugins == [True, False, True]
+    assert len(env["managers"]) == 3, "each Agent is built from Memory"
+
+
+def test_a_chat_only_create_model_falls_back_to_the_default_create_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    factory = load("factory")
+    modes = load("modes")
+    monkeypatch.setattr(factory, "_ALLOWED_MODEL_IDS", {ERGO, SONNET})
+    monkeypatch.setattr(factory, "_DEFAULT_CREATE_MODEL_ID", SONNET)
+
+    assert factory.resolve_models(modes.MODES["spec"], ERGO, ERGO) == (ERGO, SONNET)
+
+
 def test_a_turn_of_another_user_is_refused(env):
     handle = env["handle"]()
     agent, _ = handle.begin_turn(_jwt("user-1"))

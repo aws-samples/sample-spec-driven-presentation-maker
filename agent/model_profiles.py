@@ -31,6 +31,10 @@ class ModelProfile:
         cache_strategy: Prompt-caching strategy. ``"auto"`` enables
             Strands' automatic prompt cache. ``"none"`` disables it for
             models that do not support prompt caching on Bedrock.
+            ``"system"`` keeps Strands' automatic cache off and only puts the
+            system prompt's own cache point in (see ``caches_system_prompt``),
+            for a model that accepts Bedrock's ``cachePoint`` while Strands'
+            model data lists no prompt caching for it.
         compose_capable: Whether the model has sufficient capability for
             slide generation (compose). Models below Sonnet-class should
             set this to ``False``.
@@ -38,12 +42,30 @@ class ModelProfile:
             value Bedrock applies a small model default, which truncates
             long single-call outputs (e.g. writing specs/brief.md in one
             run_python call) and surfaces as MaxTokensReachedException.
+        text_only: Whether the model reads text only. When ``True`` the agent
+            shows the model a short text note in place of every image block
+            (``message_hooks.OmitImagesForTextOnlyModel``), so an image from a
+            tool or a user does not fail the request. Not a Bedrock parameter:
+            ``to_bedrock_kwargs`` leaves it out. Only the session's agent reads
+            it (``factory.assemble_agent``); composers do not, so a text-only
+            model must also be ``compose_capable=False``.
     """
 
     temperature: float | None = 0.1
-    cache_strategy: Literal["auto", "none"] = "auto"
+    cache_strategy: Literal["auto", "system", "none"] = "auto"
     compose_capable: bool = True
     max_tokens: int | None = 32768
+    text_only: bool = False
+
+    @property
+    def caches_system_prompt(self) -> bool:
+        """Whether the system prompt gets a ``cachePoint`` before its per-turn part.
+
+        ``resolve_parts(enable_cache=...)`` places it for the session's agent
+        (``factory.refresh_prompt``), and ``compose_slides`` for its composers.
+        True for ``"auto"`` and ``"system"``.
+        """
+        return self.cache_strategy in ("auto", "system")
 
     def with_overrides(self, **kwargs) -> "ModelProfile":
         """Return a new profile with the given fields overridden.
@@ -129,6 +151,41 @@ CLAUDE_ADAPTIVE_THINKING = ModelProfile(temperature=1.0, cache_strategy="auto")
 # implicit caching wrote then read a 2,015-token system prefix).
 NO_TEMPERATURE_IMPLICIT_CACHE = ModelProfile(temperature=None, cache_strategy="none")
 
+# Models that reject `temperature` and read text only: Amazon Ergo-1.0. Named after
+# the constraints rather than the vendor, like NO_TEMPERATURE_IMPLICIT_CACHE.
+#
+# temperature MUST be None: Converse rejects 0.1 and 1.0 with "ValidationException:
+# This model doesn't support the temperature field. Remove temperature and try again."
+# A request without it, and without any effort field in additionalModelRequestFields,
+# is accepted.
+#
+# cache_strategy="system": unlike GPT and Kimi K3, this model accepts Bedrock's
+# cachePoint, and it needs one before the part of the system prompt that changes every
+# turn ({now}, then the environment). With a ~4,900-token system prompt whose last line
+# changed between two turns, the second turn read nothing from the cache as one text
+# block, and read 4,870 tokens with a cachePoint before the changing line. Within a turn
+# (the same system prompt, the messages growing), implicit caching read the whole previous
+# request either way, cachePoint or not. "auto" would place that cachePoint too, but
+# Strands 1.63 has no prompt-caching data for this model id, so it would add no cache
+# point of its own and would log a warning on every request.
+#
+# text_only=True: an image block is rejected, in a user message and inside a
+# toolResult, with "ValidationException: This model doesn't support the image content
+# block that you provided. Update the content block and try again." The note
+# OmitImagesForTextOnlyModel sends in its place, next to a toolResult, is accepted.
+# compose_capable=False: the composer checks its slides by looking at previews.
+#
+# max_tokens must stay generous: the model always reasons (an opaque redactedContent
+# block before the answer), and those tokens count against the output budget. At
+# maxTokens=16 a one-word answer returned reasoning only and stopReason=max_tokens; a
+# request for 400 words used all 4,096 output tokens with about 2,500 characters of text.
+# A tool round trip worked with the reasoning block sent back the way Strands sends it.
+#
+# Verified in us-west-2 (global inference profile) on 2026-12-14.
+NO_TEMPERATURE_TEXT_ONLY = ModelProfile(
+    temperature=None, cache_strategy="system", compose_capable=False, text_only=True,
+)
+
 
 # Fallback profile when a model id is not explicitly registered.
 _DEFAULT = CLAUDE_STANDARD
@@ -160,6 +217,8 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     "global.openai.gpt-5.6-terra": NO_TEMPERATURE_IMPLICIT_CACHE,
     # Moonshot AI (Converse API via global inference profile)
     "global.moonshotai.kimi-k3": NO_TEMPERATURE_IMPLICIT_CACHE,
+    # Amazon (Converse API via global inference profile; chat only, text only)
+    "global.amazon.ergo-1.0": NO_TEMPERATURE_TEXT_ONLY,
 }
 
 

@@ -28,7 +28,13 @@ from mcp_clients import (
     resident_client,
 )
 from composition import prefetch_sources, resolve_parts
-from message_hooks import DiscardThinkingOnlyMaxTokens, LiftToolResultImages, NudgeAfterMaxTokens
+from message_hooks import (
+    DiscardThinkingOnlyMaxTokens,
+    DropForeignRedactedReasoning,
+    LiftToolResultImages,
+    NudgeAfterMaxTokens,
+    OmitImagesForTextOnlyModel,
+)
 from model_profiles import build_model_kwargs, MODEL_PROFILES
 from modes import MODES
 from modes.composer import make_compose_slides
@@ -350,13 +356,25 @@ def assemble_agent(handle, cfg, mode: str, model_ids: tuple[str, str | None], mc
         if cfg.use_composer else {}
     )
 
+    # A model that reads text only is shown a note in place of each image
+    # (message_hooks.OmitImagesForTextOnlyModel); every other model gets the images.
+    # Every agent sends its model only the encrypted reasoning that model wrote: the
+    # session can change model, and the history keeps what the earlier one wrote
+    # (message_hooks.DropForeignRedactedReasoning).
+    profile = MODEL_PROFILES.get(resolved_agent)
+    text_only = profile is not None and profile.text_only
+
     def build(servers: list) -> Agent:
         return Agent(
             name=agent_name, system_prompt="", tools=tools_for(servers), model=model,
             session_manager=session_manager,
             trace_attributes=agent_trace_attributes,
             hooks=[LiftToolResultImages(), DiscardThinkingOnlyMaxTokens(), NudgeAfterMaxTokens()],
-            plugins=[handle.steer_plugin()],
+            plugins=[
+                handle.steer_plugin(),
+                *([OmitImagesForTextOnlyModel()] if text_only else []),
+                DropForeignRedactedReasoning(),
+            ],
             **background_kwargs,
         )
 
@@ -417,7 +435,7 @@ def refresh_prompt(handle, cfg, agent: Agent, model_id: str, mcp_servers: list) 
     context = {"mcp_instructions": collect_mcp_instructions(mcp_servers)}
     try:
         profile = MODEL_PROFILES.get(model_id)
-        enable_cache = (profile.cache_strategy == "auto") if profile else True
+        enable_cache = profile.caches_system_prompt if profile else True
         system_prompt, initial_messages = resolve_parts(
             cfg.parts,
             mcp_client=mcp_servers[0] if mcp_servers else None,

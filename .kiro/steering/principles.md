@@ -267,6 +267,19 @@ temperature, and a `cachePoint` system block. "temperature is deprecated" →
 `CLAUDE_EXTENDED_THINKING`; temperature rejected at any value plus cachePoint
 `AccessDeniedException` → `NO_TEMPERATURE_IMPLICIT_CACHE`.
 
+Also probe an `image` block, in a user message and inside a `toolResult`. A model that
+rejects it gets `text_only=True`: its agent is sent a note in place of each image, and the
+history keeps the images. Keep such a model `compose_capable=False` (the composer checks
+its slides by looking at previews). A non-Claude model that accepts `cachePoint` while
+Strands' model data lists no prompt caching for its ID can take `cache_strategy="system"`:
+the system prompt keeps its cache point before `{now}`, without Strands' per-request
+warning. Probe two calls whose system prompts differ only at the end, as `{now}` does, to
+see whether the model needs it (Amazon Ergo-1.0 read nothing from the cache without it).
+Claude IDs keep `"auto"`, which Strands caches by name. If the model's replies carry
+encrypted reasoning (`redactedContent`), check a model change to it and away from it in
+one session: `DropForeignRedactedReasoning` keeps another model's encrypted reasoning
+out of each request.
+
 ## Web UI: Typography & Sizing
 
 ### Tailwind class convention
