@@ -9,7 +9,8 @@ What ``register`` installs on a server whose tools are already registered:
 - with a ``deck`` access (``deck.DeckAccess``): the deck viewer on ``check_specs`` (it opens on
   the Outline tab; the result itself is unchanged) and ``show_deck`` (it opens on Slides)
 - the views as ``ui://`` resources (``text/html;profile=mcp-app``; no ``csp`` key, so the spec's
-  default CSP applies and the views fetch nothing)
+  default CSP applies and the views fetch nothing; the deck viewer also carries its own
+  ``<meta>`` policy, ``apps.view_policy``, for a host that applies none)
 - ``app_action``, the one tool the views call (``visibility: ["app"]``). Its ``open`` action
   (the deck's built file or folder, opened on the user's machine) is in its schema only when
   the deck access opens files (``DeckAccess.opens``, the Local server)

@@ -4,7 +4,8 @@
 
 The pure rules live here: what a client declared (``ui_capable``, ``declared``), which tools
 a client sees (``model_listed``, ``listed``), and the view documents and their ``ui://``
-URIs. No ``mcp`` import, no I/O beyond reading the bundled view files, and the rules never
+URIs. No ``mcp`` import, no I/O beyond reading the bundled view files and the view's policy
+(``engine/html/outer_page_csp.json``), and the rules never
 raise. The views' operations are pure modules next to this one: ``gallery`` (style previews)
 and ``deck`` (the deck viewer, with storage passed in as a ``DeckAccess``).
 
@@ -19,6 +20,7 @@ client shows decks itself).
 
 import functools
 import hashlib
+import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -51,6 +53,10 @@ _SHARED = (
     ("/*__SDPM_BASE_CSS__*/", "base.css"),
     ("<!--__SDPM_ICONS__-->", "icons.svg"),
 )
+#: Where a view takes its ``<meta>`` Content-Security-Policy (:func:`view_policy`), and the
+#: file that defines it.
+_POLICY_MARK = "<!--__SDPM_CSP__-->"
+_POLICY = Path(__file__).resolve().parents[2] / "engine" / "html" / "outer_page_csp.json"
 
 
 def _declares_ui(extensions: Any) -> bool:
@@ -124,14 +130,28 @@ def view_html(name: str) -> str:
     """The view document ``views/<name>.html`` with the shared parts put in.
 
     A view is one document (it cannot load files), so each shared file goes in at its
-    placeholder comment (:data:`_SHARED`). A view that leaves a placeholder out simply does
-    not get that part.
+    placeholder comment (:data:`_SHARED`), and its policy at ``<!--__SDPM_CSP__-->``. A view
+    that leaves a placeholder out simply does not get that part.
     """
     html = (_VIEWS / f"{name}.html").read_text(encoding="utf-8")
     for placeholder, shared in _SHARED:
         if placeholder in html:
             html = html.replace(placeholder, (_VIEWS / shared).read_text(encoding="utf-8"))
+    if _POLICY_MARK in html:
+        html = html.replace(_POLICY_MARK, f'<meta http-equiv="Content-Security-Policy" content="{view_policy()}">')
     return html
+
+
+def view_policy() -> str:
+    """The view's own Content-Security-Policy (``mcp-view`` in ``engine/html/outer_page_csp.json``).
+
+    It holds on every host, also one that gives the view no policy: a block (a ``srcdoc``
+    frame, which inherits it) loads nothing from the network and cannot send its frame to
+    another site, a complete document from an import included. A host's own policy still
+    applies on top of it.
+    """
+    directives = json.loads(_POLICY.read_text(encoding="utf-8"))["mcp-view"]
+    return "; ".join(" ".join([name, *sources]) for name, sources in directives.items())
 
 
 def view_uri(name: str) -> str:
