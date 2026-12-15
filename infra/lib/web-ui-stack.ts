@@ -29,9 +29,22 @@ import * as s3deploy from "aws-cdk-lib/aws-s3-deployment";
 import * as ssm from "aws-cdk-lib/aws-ssm";
 import { CfnWebACLAssociation } from "aws-cdk-lib/aws-wafv2";
 import { Construct } from "constructs";
+import * as fs from "fs";
 import * as path from "path";
 import { CommonWebAcl } from "./construct/common-web-acl";
 import { AUTH_SSM_PARAMS, WEB_UI_SITE_URL_PARAM } from "./auth-stack";
+
+/**
+ * The Content-Security-Policy of the Web UI pages (shared/outer_page_csp.json, also read
+ * by web-ui/next.config.ts), with `{decks}` replaced by where decks are served from.
+ */
+export function outerPagePolicy(decks: string): string {
+  const file = path.join(__dirname, "..", "..", "shared", "outer_page_csp.json");
+  const { directives } = JSON.parse(fs.readFileSync(file, "utf-8")) as { directives: Record<string, string[]> };
+  return Object.entries(directives)
+    .map(([name, sources]) => [name, ...sources.map((s) => (s === "{decks}" ? decks : s))].join(" "))
+    .join("; ");
+}
 
 interface WebUiStackProps extends cdk.StackProps {
   /** Amazon DynamoDB table from DataStack. */
@@ -199,10 +212,25 @@ function handler(event) {
       { Bucket: props.pptxBucket.bucketName },
     );
 
+    // The Web UI pages frame decks, blocks and thumbnails from the deck bucket's
+    // regional host (api/html_presign.py). frame-src on the page is what stops such a
+    // frame navigating itself to another site; the policy is shared with the local
+    // Web UI (shared/outer_page_csp.json).
+    const pageHeaders = new cloudfront.ResponseHeadersPolicy(this, "PageHeaders", {
+      comment: "Web UI pages: CSP from shared/outer_page_csp.json",
+      securityHeadersBehavior: {
+        contentSecurityPolicy: {
+          contentSecurityPolicy: outerPagePolicy(cdk.Fn.join("", ["https://", s3RegionalDomain])),
+          override: true,
+        },
+      },
+    });
+
     const distribution = new cloudfront.Distribution(this, "Distribution", {
       defaultBehavior: {
         origin: origins.S3BucketOrigin.withOriginAccessControl(siteBucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        responseHeadersPolicy: pageHeaders,
         functionAssociations: [{
           function: urlRewrite,
           eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,

@@ -13,7 +13,7 @@ import * as assert from "node:assert/strict";
 import * as cdk from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
 import { DataStack } from "../lib/data-stack";
-import { WebUiStack } from "../lib/web-ui-stack";
+import { WebUiStack, outerPagePolicy } from "../lib/web-ui-stack";
 
 function synthWebUi(): Template {
   const app = new cdk.App({ context: { "aws:cdk:bundling-stacks": [] } });
@@ -101,4 +101,31 @@ test("pptx/* forwards response-content-disposition; previews/* and decks/*/* kee
   assert.equal(policyOf("decks/*/*"), previewId);
   // Still signed URLs only.
   assert.equal(behaviours.find((b) => b.PathPattern === "pptx/*")!.TrustedKeyGroups.length, 1);
+});
+
+test("Web UI pages carry the shared outer-page policy: frame-src is the deck bucket's regional host", () => {
+  // A framed deck or block can navigate its own frame; only frame-src on the page stops
+  // it (docs/en/architecture.md, HTML Deck Security). Decks, blocks and thumbnails are
+  // presigned on the bucket's regional host (api/html_presign.py).
+  const policies = Object.entries(t.findResources("AWS::CloudFront::ResponseHeadersPolicy"));
+  assert.equal(policies.length, 1);
+  const [policyId, policy] = policies[0];
+  const csp = policy.Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ContentSecurityPolicy;
+  assert.equal(csp.Override, true);
+  const rendered = JSON.stringify(csp.ContentSecurityPolicy);
+  assert.match(rendered, /^\{"Fn::Join":\["",\["frame-src https:\/\/",\{"Fn::Sub":\["\$\{Bucket\}\.s3\.\$\{AWS::Region\}\.amazonaws\.com"/);
+  assert.match(rendered, /PptxBucket/);
+  assert.doesNotMatch(rendered, /\*|data:|http:/);
+
+  const [dist] = Object.values(t.findResources("AWS::CloudFront::Distribution"));
+  const config = dist.Properties.DistributionConfig;
+  assert.deepEqual(config.DefaultCacheBehavior.ResponseHeadersPolicyId, { Ref: policyId });
+  // Previews and PPTX downloads are not pages: they keep their behaviours as they were.
+  for (const b of config.CacheBehaviors as Array<{ ResponseHeadersPolicyId?: unknown }>) {
+    assert.equal(b.ResponseHeadersPolicyId, undefined);
+  }
+});
+
+test("outerPagePolicy renders shared/outer_page_csp.json", () => {
+  assert.equal(outerPagePolicy("https://b.s3.r.amazonaws.com"), "frame-src https://b.s3.r.amazonaws.com");
 });
