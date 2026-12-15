@@ -10,6 +10,8 @@
 
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import * as cdk from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
 import { DataStack } from "../lib/data-stack";
@@ -128,4 +130,46 @@ test("Web UI pages carry the shared outer-page policy: frame-src is the deck buc
 
 test("outerPagePolicy renders shared/outer_page_csp.json", () => {
   assert.equal(outerPagePolicy("https://b.s3.r.amazonaws.com"), "frame-src https://b.s3.r.amazonaws.com");
+});
+
+/** The Web UI's pages as the static export serves them (each `page.tsx` under `web-ui/src/app`, route groups dropped). */
+function webUiPages(): string[] {
+  const pages: string[] = [];
+  const walk = (dir: string, route: string[]) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (entry.name === "api") continue; // local-only API routes, not in the static export
+        walk(path.join(dir, entry.name), /^\(.*\)$/.test(entry.name) ? route : [...route, entry.name]);
+      } else if (entry.name === "page.tsx") {
+        pages.push(route.length ? `/${route.join("/")}/` : "/");
+      }
+    }
+  };
+  walk(path.join(__dirname, "..", "..", "web-ui", "src", "app"), []);
+  return pages.sort();
+}
+
+/** Whether a CloudFront path pattern matches a request path (`*`: any characters, `?`: one). */
+function cloudFrontMatches(pattern: string, uri: string): boolean {
+  const body = pattern.replace(/^\/?/, "/").replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+  return new RegExp(`^${body}$`).test(uri);
+}
+
+test("no Web UI page falls under a cache behaviour: every page is served by the site bucket", () => {
+  // A behaviour other than the default sends the request to the deck bucket with signed URLs
+  // only, so a page under one answers 403 (MissingKey). CloudFront picks the behaviour from the
+  // viewer's path, before UrlRewrite adds index.html.
+  assert.ok(cloudFrontMatches("decks/*/*", "/decks/a/") && !cloudFrontMatches("decks/*/*", "/decks/"));
+  const pages = webUiPages();
+  const [dist] = Object.values(t.findResources("AWS::CloudFront::Distribution"));
+  const patterns = (dist.Properties.DistributionConfig.CacheBehaviors as Array<{ PathPattern: string }>).map((b) => b.PathPattern);
+  for (const page of pages) {
+    const uris = page === "/" ? ["/", "/index.html", "/index.txt"] : [page, page.slice(0, -1), `${page}index.html`, `${page}index.txt`];
+    for (const uri of uris) {
+      const hit = patterns.find((pattern) => cloudFrontMatches(pattern, uri));
+      assert.equal(hit, undefined, `${uri} falls under the ${hit} behaviour`);
+    }
+  }
+  // The walk found the pages (Present included), so the check above covered them.
+  assert.ok(pages.includes("/decks/") && pages.includes("/present/"), pages.join(" "));
 });

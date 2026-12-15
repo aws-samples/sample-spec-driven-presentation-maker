@@ -1,7 +1,7 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * E2E: the Present page (`/decks/present/#<deckId>`), in Local mode.
+ * E2E: the Present page (`/present/#<deckId>`), in Local mode.
  *
  * The page plays a real reveal.js deck (e2e/fixtures/reveal-deck.ts) filling the window,
  * gives it the keys on load, opens the speaker view, and carries the Web UI pages' frame-src,
@@ -30,7 +30,7 @@ test.beforeAll(() => {
 })
 
 test("Present plays the deck filling the window, with the keys and the speaker view", async ({ page }) => {
-  const response = await page.goto(`/decks/present/#${DECK_ID}`)
+  const response = await page.goto(`/present/#${DECK_ID}`)
   expect(response!.headers()["content-security-policy"]).toBe("frame-src 'self'")
   const frame = page.locator('iframe[title="HTML deck: E2E Present Deck"]')
   const deck = page.frameLocator('iframe[title="HTML deck: E2E Present Deck"]')
@@ -55,7 +55,7 @@ test("Present plays the deck filling the window, with the keys and the speaker v
   await expect(speaker.getByTestId("speaker-slide")).toHaveText("Slide 2", { timeout: 15_000 })
   await expect(speaker.getByTestId("speaker-notes")).toHaveText("Second note")
   // The address holds the deck id only (Local mode drops the trailing slash the static export keeps).
-  expect(page.url()).toMatch(new RegExp(`/decks/present/?#${DECK_ID}$`))
+  expect(page.url()).toMatch(new RegExp(`/present/?#${DECK_ID}$`))
 })
 
 test("a deck on the Present page cannot send its frame to another site", async ({ page }) => {
@@ -64,7 +64,7 @@ test("a deck on the Present page cannot send its frame to another site", async (
     ;(window as unknown as { refused: string[] }).refused = seen
     document.addEventListener("securitypolicyviolation", (e) => seen.push(`${e.effectiveDirective} ${e.blockedURI}`))
   })
-  await page.goto(`/decks/present/#${AWAY_ID}`)
+  await page.goto(`/present/#${AWAY_ID}`)
   await expect.poll(() => page.evaluate(() => (window as unknown as { refused: string[] }).refused), { timeout: 15_000 })
     .toContainEqual(expect.stringMatching(/^frame-src http:\/\/127\.0\.0\.1:9/))
 })

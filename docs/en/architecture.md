@@ -277,7 +277,7 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
   `allow-top-navigation`) and renders thumbnails in `sandbox=""` iframes. The engine gives
   every external link `target="_blank" rel="noopener noreferrer"`; the escape token lets
   the linked site load normally in its new tab, while the deck stays sandboxed.
-- Present is a Web UI page, `/decks/present/#<deckId>`, behind the same sign-in as every
+- Present is a Web UI page, `/present/#<deckId>`, behind the same sign-in as every
   other page (the `(authenticated)` layout). It is for the signed-in reader only: it has no
   link of its own to share, and the deck id in its address is all it carries. The page
   fetches the in-app URL (`GET /decks/{id}`, 900 s) and fetches it again every 10 minutes,

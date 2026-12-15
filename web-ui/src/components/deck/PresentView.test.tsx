@@ -25,7 +25,7 @@ const URL_2 = URL_1.replace("Signature=1", "Signature=2")
 const HTML_DECK = { deckId: "d1", name: "Launch", outputFormat: "html", htmlUrl: URL_1, slideSize: { width: 1920, height: 1080 } }
 
 async function present(hash = "#d1") {
-  window.history.replaceState(null, "", `/decks/present/${hash}`)
+  window.history.replaceState(null, "", `/present/${hash}`)
   renderWithIntl(<PresentView idToken="tok" />)
   await act(async () => {})
 }
@@ -43,7 +43,7 @@ describe("PresentView", () => {
     expect(frame.getAttribute("allow")).toBe("fullscreen *")
     expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer")
     expect(window.location.href).not.toContain("X-Amz")
-    expect(window.location.pathname + window.location.hash).toBe("/decks/present/#d1")
+    expect(window.location.pathname + window.location.hash).toBe("/present/#d1")
     expect(screen.getByRole("button", { name: "Speaker view" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Full screen" })).toBeTruthy()
     expect(document.title).toBe("Launch")
@@ -102,14 +102,14 @@ describe("PresentView", () => {
 describe("Present route", () => {
   it("is in the (authenticated) layout, whose sign-in covers every page in it", () => {
     const app = path.resolve(__dirname, "..", "..", "app")
-    expect(fs.existsSync(path.join(app, "(authenticated)", "decks", "present", "page.tsx"))).toBe(true)
+    expect(fs.existsSync(path.join(app, "(authenticated)", "present", "page.tsx"))).toBe(true)
     expect(fs.readFileSync(path.join(app, "(authenticated)", "layout.tsx"), "utf-8")).toContain("<AuthProvider>")
   })
 })
 
 describe("present address", () => {
   it("round-trips a deck id and refuses anything else", () => {
-    expect(presentPath("d-1_x")).toBe("/decks/present/#d-1_x")
+    expect(presentPath("d-1_x")).toBe("/present/#d-1_x")
     expect(presentDeckId("#d-1_x")).toBe("d-1_x")
     for (const hash of ["", "#", "#../x", "#a/b", "#.hidden", "#%E0%A4%A", "#a b", `#${"x".repeat(129)}`]) {
       expect(presentDeckId(hash), hash).toBeNull()
