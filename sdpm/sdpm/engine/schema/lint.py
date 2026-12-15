@@ -9,7 +9,7 @@ import re
 from sdpm.engine.builder.formatting import TEXT_WARPS
 from sdpm.engine.schema.comments import is_comment_element
 from sdpm.engine.schema.lint_chart import lint_chart
-from sdpm.utils.text import unescaped_brace_in_styled_text
+from sdpm.utils.text import broken_link_in_styled_text, unescaped_brace_in_styled_text
 
 _COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
 _ALIGN_VALUES = {"left", "center", "right"}
@@ -135,6 +135,11 @@ def _lint_common(si: int, ei: int, elem: dict) -> list[dict]:
                              "A styled-text tag holds a '}' that is not written '\\\\}'. "
                              "The tag ends at the first '}}', so the rest of the text "
                              "loses the style or the tag prints on the slide as written."))
+    if isinstance(text, str) and broken_link_in_styled_text(text):
+        results.append(_diag(si, ei, "broken-link-in-styled-text",
+                             "A styled-text tag names 'link' but is not "
+                             "{{attrs,link:URL:text}} with link last and no '}' in it, "
+                             "so it prints as text and the link is lost."))
     # out-of-bounds (bbox elements)
     # Width is a D1 constant (always 1920 px). Height is template-dependent
     # and validated at generate time with the real slide dimensions instead.

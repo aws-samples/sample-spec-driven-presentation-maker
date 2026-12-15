@@ -195,7 +195,8 @@ def _flatten_nested_styles(text):
     - Non-nested input is returned byte-identical (tags copied verbatim).
     - Tag starts trigger only on a ``{{`` two-char sequence; bare ``{`` / ``}``
       (e.g. in highlight_code output) pass through untouched.
-    - link tags are opaque: never flattened, never merged.
+    - link content is opaque; a link nested in a tag takes the outer attrs
+      (``{{bold:{{link:U:t}}}}`` -> ``{{bold,link:U:t}}``).
     - Unbalanced input falls back to the original text, so the parser behaves
       exactly as it did before this pre-pass existed.
     - Idempotent: flattened output contains no nested tags.
@@ -264,14 +265,11 @@ def _scan_styled_tag(text, start):
                 j += 1
                 continue
             in_end, in_attrs, in_parts, in_nest = inner
-            if _is_link_attrs(in_attrs):
-                buf.append(text[j:in_end])  # nested links stay verbatim
-            else:
-                if buf:
-                    parts.append(('plain', ''.join(buf)))
-                    buf = []
-                parts.append(('tag', in_attrs, in_parts, in_nest))
-                has_nest = True
+            if buf:
+                parts.append(('plain', ''.join(buf)))
+                buf = []
+            parts.append(('tag', in_attrs, in_parts, in_nest))
+            has_nest = True
             j = in_end
         else:
             buf.append(text[j])
@@ -290,6 +288,10 @@ def _emit_flat_tag(attrs, parts):
             lines = part[1].split('\n')
             tagged = [f'{{{{{attrs}:{line}}}}}' if line else '' for line in lines]
             out.append('\n'.join(tagged))
+        elif _is_link_attrs(part[1]):
+            # A link takes the outer attrs in front of its own, so ``link``
+            # stays last: {{#FF0000:{{link:U:t}}}} -> {{#FF0000,link:U:t}}.
+            out.append(f'{{{{{attrs},{part[1]}:{part[2][0][1]}}}}}')
         else:
             _, in_attrs, in_parts, _ = part
             out.append(_emit_flat_tag(attrs + ',' + in_attrs, in_parts))
@@ -305,7 +307,7 @@ def parse_styled_text(text, auto_spacing=True):
     - #RRGGBB (color)
     - NNpt (font size)
     - font=NAME (the Latin face), eafont=NAME (the East Asian face)
-    - link:URL (hyperlink)
+    - link:URL:text (hyperlink; last, after any other attrs)
 
     Args:
         auto_spacing: Insert half-width spaces between CJK and Latin text
@@ -313,7 +315,7 @@ def parse_styled_text(text, auto_spacing=True):
             source text verbatim (e.g. decks imported from existing PPTX).
     """
     text = _flatten_nested_styles(text)
-    link_pattern = r'\{\{(?:(\d+pt),)?link:([^}]+)\}\}'
+    link_pattern = _LINK_TAG_RE
     segments = []
     kinds = []
     last_end = 0
@@ -327,7 +329,7 @@ def parse_styled_text(text, auto_spacing=True):
         if match.start() > last_end:
             add_plain(text[last_end:match.start()])
 
-        size_attr = match.group(1)  # e.g. "14pt" or None
+        attrs = match.group(1)  # e.g. "bold,#FF0000," or ""
         content = match.group(2)
         # Split URL:text — find the separator colon (not part of ://)
         # Try splitting at ":http" or ":/" boundary first
@@ -343,13 +345,10 @@ def parse_styled_text(text, auto_spacing=True):
             seg = {"text": link_text, "link": url}
         else:
             seg = {"text": content, "link": content}
-        if size_attr:
-            try:
-                seg["fontSize"] = int(size_attr[:-2])
-            except ValueError:
-                pass
+        if attrs:
+            _apply_style_attrs(seg, attrs.split(',')[:-1])
         segments.append(seg)
-        kinds.append('text')
+        kinds.append('break' if seg.get("baseline") else 'verbatim' if 'fontName' in seg else 'text')
 
         last_end = match.end()
 
@@ -403,6 +402,26 @@ _TAG_OPEN_RE = re.compile(r'\{\{([^:}{]+):')
 #: does ``unescaped_brace_in_styled_text``, so the check cannot read a payload
 #: differently from the parser that renders it.
 _STYLED_TAG_RE = re.compile(r'\{\{([^:}]+):((?:\\}|[^}])+)\}\}')
+
+
+#: A link tag: any other attrs first, then ``link:URL:text`` (no ``}`` inside).
+_LINK_TAG_RE = re.compile(r'\{\{((?:[^:}{,]+,)*)link:([^}]+)\}\}')
+
+
+def broken_link_in_styled_text(text):
+    """Whether a tag that names ``link`` cannot be read as a link.
+
+    The parser does not report it: such a tag prints on the slide as written,
+    or as plain styled text with the URL and no link. Cases: ``link`` not last
+    (``{{link,bold:...}}``), nothing after ``link:``, a ``}`` in the URL.
+    """
+    if '{{' not in text:
+        return False
+    flat = _flatten_nested_styles(text)
+    for opening in _TAG_OPEN_RE.finditer(flat):
+        if _is_link_attrs(opening.group(1)) and not _LINK_TAG_RE.match(flat, opening.start()):
+            return True
+    return False
 
 
 def unescaped_brace_in_styled_text(text):
@@ -466,42 +485,7 @@ def _parse_non_link_raw(text):
         has_font = any(a.startswith('font=') for a in attrs)
         segment = {"text": inner_text}
 
-        for attr in attrs:
-            attr = attr.strip()
-            if attr == "bold":
-                segment["bold"] = True
-            elif attr == "italic":
-                segment["italic"] = True
-            elif attr == "underline":
-                segment["underline"] = True
-            elif attr.startswith("#") and len(attr) == 7:
-                segment["color"] = attr
-            # The two font keys come before ``NNpt``: a family whose name ends
-            # in "pt" (Segoe Script, Prompt) was read as a size that failed to
-            # parse, and the font was dropped without a word.
-            elif attr.startswith("font="):
-                # The Latin face (a:latin), and the East Asian one too when the
-                # family is one (``is_east_asian_font``).
-                segment["fontName"] = attr[5:]
-            elif attr.startswith("eafont="):
-                # The East Asian face (a:ea): the one CJK text is set in.
-                segment["eaFontName"] = attr[7:]
-            elif attr.endswith("pt"):
-                try:
-                    segment["fontSize"] = int(attr[:-2])
-                except ValueError:
-                    pass
-            elif attr.startswith("baseline="):
-                # Sub/superscript offset in 1000ths of a percent (OOXML raw).
-                # Renderers auto-shrink offset runs, so dropping this made
-                # e.g. an 80pt "01" render full-size and wrap.
-                try:
-                    segment["baseline"] = int(attr[9:])
-                except ValueError:
-                    pass
-            elif attr.startswith("highlight=#"):
-                # Text highlight (marker) color — a:highlight
-                segment["highlight"] = attr[10:]
+        _apply_style_attrs(segment, attrs)
 
         segments.append(segment)
         kinds.append('break' if segment.get("baseline") else 'verbatim' if has_font else 'text')
@@ -512,6 +496,46 @@ def _parse_non_link_raw(text):
         kinds.append('text')
 
     return segments, kinds
+
+
+def _apply_style_attrs(segment, attrs):
+    """Set the style keys ``attrs`` (a list of attr strings) name on ``segment``."""
+    for attr in attrs:
+        attr = attr.strip()
+        if attr == "bold":
+            segment["bold"] = True
+        elif attr == "italic":
+            segment["italic"] = True
+        elif attr == "underline":
+            segment["underline"] = True
+        elif attr.startswith("#") and len(attr) == 7:
+            segment["color"] = attr
+        # The two font keys come before ``NNpt``: a family whose name ends
+        # in "pt" (Segoe Script, Prompt) was read as a size that failed to
+        # parse, and the font was dropped without a word.
+        elif attr.startswith("font="):
+            # The Latin face (a:latin), and the East Asian one too when the
+            # family is one (``is_east_asian_font``).
+            segment["fontName"] = attr[5:]
+        elif attr.startswith("eafont="):
+            # The East Asian face (a:ea): the one CJK text is set in.
+            segment["eaFontName"] = attr[7:]
+        elif attr.endswith("pt"):
+            try:
+                segment["fontSize"] = int(attr[:-2])
+            except ValueError:
+                pass
+        elif attr.startswith("baseline="):
+            # Sub/superscript offset in 1000ths of a percent (OOXML raw).
+            # Renderers auto-shrink offset runs, so dropping this made
+            # e.g. an 80pt "01" render full-size and wrap.
+            try:
+                segment["baseline"] = int(attr[9:])
+            except ValueError:
+                pass
+        elif attr.startswith("highlight=#"):
+            # Text highlight (marker) color — a:highlight
+            segment["highlight"] = attr[10:]
 
 
 def _expand_styled_newlines(text):

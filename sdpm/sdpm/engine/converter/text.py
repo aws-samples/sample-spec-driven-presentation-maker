@@ -46,10 +46,23 @@ def _format_run(run, theme_colors=None, color_mapping=None, default_font_size=No
         return ''
     if run.hyperlink and run.hyperlink.address:
         prefix = ''
+        if run.font.bold:
+            prefix += 'bold,'
+        if run.font.italic:
+            prefix += 'italic,'
+        # The link's own color only. A run with none shows the theme's hlink
+        # color, and so does the rebuilt link with no color, so it stays plain.
+        try:
+            if _has_own_link_color(run):
+                hex_color = extract_text_color(run, theme_colors, color_mapping, is_placeholder=True)
+                if hex_color:
+                    prefix += f'{hex_color},'
+        except Exception:
+            pass
         if run.font.size:
             pt = int(run.font.size.pt)
             if default_font_size is None or pt != default_font_size:
-                prefix = f'{pt}pt,'
+                prefix += f'{pt}pt,'
         return f"{{{{{prefix}link:{run.hyperlink.address}:{run.text}}}}}"
     styles = []
     if run.font.bold:
@@ -130,6 +143,15 @@ def _format_run(run, theme_colors=None, color_mapping=None, default_font_size=No
         escaped = run.text.replace('}', '\\}')
         return f"{{{{{','.join(styles)}:{escaped}}}}}"
     return run.text
+
+def _has_own_link_color(run):
+    """Whether a link run sets a color other than the theme's hlink one."""
+    if run.font.color is None or run.font.color.type is None:
+        return False
+    rPr = run._r.find(f'{{{_NS["a"]}}}rPr')
+    scheme = rPr.find(f'{{{_NS["a"]}}}solidFill/{{{_NS["a"]}}}schemeClr') if rPr is not None else None
+    return scheme is None or scheme.get('val') not in ('hlink', 'folHlink')
+
 
 def _east_asian_font(run):
     """The typeface the run names as its East Asian font (a:ea), or None."""

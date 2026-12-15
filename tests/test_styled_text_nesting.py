@@ -88,10 +88,9 @@ class TestFlattenNestedStyles:
         once = _flatten_nested_styles("{{bold:a{{#FF0000:b}}c}}")
         assert _flatten_nested_styles(once) == once
 
-    def test_nested_link_stays_verbatim(self):
-        # Nested links are out of scope: kept as body text, not merged.
+    def test_nested_link_takes_outer_attrs_before_link(self):
         s = "{{bold:{{link:https://example.com:t}}}}"
-        assert _flatten_nested_styles(s) == s
+        assert _flatten_nested_styles(s) == "{{bold,link:https://example.com:t}}"
 
     def test_newline_in_plain_part_emits_complete_tags_per_line(self):
         # Trailing newline must not produce an empty {{attrs:}} (would leak).
