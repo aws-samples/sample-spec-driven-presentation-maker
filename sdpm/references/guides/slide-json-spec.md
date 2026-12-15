@@ -190,6 +190,7 @@ Block sizes that fit those columns, and how full a slide should be, are preferen
 {{font=Lucida Console:Code font}}
 {{eafont=Noto Serif JP:CJK font}}
 {{link:https://example.com:Link text}}
+{{bold,#FF9900,link:https://example.com:Styled link}}
 ```
 
 > NOTE: `font=` sets Latin letters and digits. CJK text follows it only when the font is a CJK
@@ -199,7 +200,7 @@ Block sizes that fit those columns, and how full a slide should be, are preferen
 > NOTE: Combine styles with commas (`{{bold,#FF0000:x}}`), not by nesting.
 > Nested tags (`{{bold:{{#FF0000:x}}}}`) are tolerated by the engine — they
 > are normalized to the comma form with inner attributes taking priority —
-> but the comma form is the canonical syntax. Nesting `link` is not supported.
+> but the comma form is the canonical syntax. `link:` goes last.
 >
 > A tag ends at the first `}}`: write a `}` inside one as `\}` (`\\}` in slide JSON).
 
