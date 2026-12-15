@@ -9,6 +9,7 @@ adds the per-request form.
 from __future__ import annotations
 
 import fnmatch
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -171,6 +172,31 @@ def test_the_deck_viewer_carries_the_bridge_and_fetches_nothing() -> None:
 
 
 _VIEWS = Path(apps.__file__).resolve().parent / "views"
+
+
+def test_the_deck_viewer_carries_the_shared_policy_first() -> None:
+    """The view's own policy is the ``mcp-view`` entry of engine/html/outer_page_csp.json, as a
+    ``<meta>`` right after ``<meta charset>`` (a policy covers only what comes after it). That
+    it holds in a browser is in test_mcp_apps_view_policy_browser.py."""
+    source = Path(apps.__file__).resolve().parents[2] / "engine" / "html" / "outer_page_csp.json"
+    directives = json.loads(source.read_text(encoding="utf-8"))["mcp-view"]
+    policy = "; ".join(" ".join([name, *sources]) for name, sources in directives.items())
+    assert apps.view_policy() == policy
+    html = apps.view_html(apps.DECK_VIEWER)
+    head = html.split("<head>", 1)[1].lstrip()
+    assert head.startswith(f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{policy}">\n')
+    assert html.count("Content-Security-Policy") == 1
+    assert directives["default-src"] == ["'none'"]
+    assert directives["frame-src"] == ["'none'"] and directives["connect-src"] == ["'none'"]
+    assert "'unsafe-eval'" not in policy and '"' not in policy
+    for sources in directives.values():
+        assert not any(s == "*" or s.startswith(("http:", "https:")) for s in sources), sources
+
+
+def test_the_package_carries_the_view_policy() -> None:
+    project = tomllib.loads(
+        (Path(__file__).resolve().parents[1] / "sdpm" / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "outer_page_csp.json" in project["tool"]["setuptools"]["package-data"]["sdpm.engine.html"]
 
 
 @pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])

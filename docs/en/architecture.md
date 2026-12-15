@@ -309,10 +309,17 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
   the view's own frame. The block has an opaque origin, so it reads neither the view nor the
   host. It can post messages to both: the view's bridge takes messages only from its parent,
   and a host must take a view's calls only from the view's own frame. A `srcdoc` frame takes the
-  policy of the document around it: where the host gives the view the MCP Apps default policy
-  (no connections, no remote resources, `frame-src 'none'`), a block loads nothing from the
-  network and cannot send its own frame to another site, a complete document from an import
-  included. A host that applies no policy leaves a block what the Web UI leaves it.
+  policy of the document around it. The view carries a policy of its own, so it holds on every
+  host, also one that gives the view none: a `<meta>` right after `<meta charset>`, the
+  `mcp-view` entry of `sdpm/sdpm/engine/html/outer_page_csp.json` (`default-src 'none'`,
+  inline scripts and styles, `data:` / `blob:` images and media, `data:` fonts,
+  `connect-src 'none'`, `frame-src 'none'`, `form-action 'none'`, `base-uri 'none'`).
+  So a block loads nothing from the network and cannot send its own frame to another site, a
+  complete document from an import included, and the document itself is not changed. A host's
+  own policy (the MCP Apps default has no connections, no remote resources and
+  `frame-src 'none'`) applies on top. The policy has no `'unsafe-eval'`: a block that calls
+  `eval` or `new Function` (PowerPoint was seen running `eval` in a block) gets an `EvalError`
+  in the viewer.
 
 Accepted risks:
 

@@ -1,0 +1,15 @@
+{
+  "$comment": "Content-Security-Policy of the pages that frame HTML blocks and decks, put on the page around the frame and not in the framed document (docs/en/architecture.md, HTML Deck Security). A <meta> policy inside a document has no say over where that document navigates; frame-src on the page around it does. mcp-view: the MCP Apps deck viewer, as a <meta> at the top of the view (sdpm.tools.apps.view_html). Its srcdoc frames (slides, blocks) inherit it. No 'unsafe-eval': a block that calls eval does not run it in the viewer.",
+  "mcp-view": {
+    "default-src": ["'none'"],
+    "script-src": ["'unsafe-inline'"],
+    "style-src": ["'unsafe-inline'"],
+    "img-src": ["data:", "blob:"],
+    "media-src": ["data:", "blob:"],
+    "font-src": ["data:"],
+    "connect-src": ["'none'"],
+    "frame-src": ["'none'"],
+    "form-action": ["'none'"],
+    "base-uri": ["'none'"]
+  }
+}
