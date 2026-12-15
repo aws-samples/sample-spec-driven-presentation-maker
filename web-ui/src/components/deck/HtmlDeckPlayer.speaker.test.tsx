@@ -129,11 +129,29 @@ describe("HtmlDeckPlayer speaker view", () => {
     const srcs = () => [...win.document.querySelectorAll("iframe")].map((f) => f.getAttribute("src"))
     expect(srcs()).toEqual([`${signed2}${RECEIVER}`, `${signed2}${RECEIVER}`])
 
+    // Re-signed again while open: the frames stay. A new build: they load it.
     rerender(<HtmlDeckPlayer htmlUrl={URL_1.replace("Signature=1", "Signature=3")} />)
     expect(srcs()).toEqual([`${signed2}${RECEIVER}`, `${signed2}${RECEIVER}`])
     const build2 = "https://bucket.s3.ap-northeast-1.amazonaws.com/html/d1/def.html?X-Amz-Signature=4"
     rerender(<HtmlDeckPlayer htmlUrl={build2} />)
     expect(srcs()).toEqual([`${build2}${RECEIVER}`, `${build2}${RECEIVER}`])
+  })
+
+  it("a leftover window gone to another site is replaced by a new one", () => {
+    const stale = { closed: false, close: vi.fn(() => { stale.closed = true }) }
+    // A cross-origin window: its document cannot be read.
+    Object.defineProperty(stale, "document", { get() { throw new DOMException("Blocked", "SecurityError") } })
+    const fresh = fakeWindow()
+    const open = vi.spyOn(window, "open")
+      .mockReturnValueOnce(stale as unknown as Window)
+      .mockReturnValueOnce(fresh as unknown as Window)
+    renderWithIntl(<HtmlDeckPlayer htmlUrl={URL_1} deckName="Launch" />)
+    fireEvent.click(screen.getByRole("button", { name: "Speaker view" }))
+    expect(stale.close).toHaveBeenCalled()
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(open.mock.calls[1][1]).toMatch(new RegExp(`^${SPEAKER_WINDOW}-`))
+    expect(fresh.document.title).toBe("Speaker view: Launch")
+    expect(fresh.document.querySelectorAll("iframe")).toHaveLength(2)
   })
 
   it("closes with the player", () => {

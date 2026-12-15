@@ -127,6 +127,10 @@ export function HtmlDeckPlayer({ htmlUrl, slideSize, deckName, slide, overlay, h
 
   // --- Speaker view ---
   const [speaker, setSpeaker] = useState<Window | null>(null)
+  // The deck URL the view's slide frames load: the latest `htmlUrl` when the view opens (the
+  // player's own `src` may have been signed long ago, and a signature lasts 15 minutes), kept
+  // while it is the same build so a re-signed URL does not reload the frames.
+  const [speakerUrl, setSpeakerUrl] = useState<string | null>(null)
   const [deckState, setDeckState] = useState<RevealState | null>(null)
   const [notes, setNotes] = useState("")
   const heardRef = useRef(false)
@@ -140,20 +144,35 @@ export function HtmlDeckPlayer({ htmlUrl, slideSize, deckName, slide, overlay, h
       speaker.focus()
       return
     }
-    const win = window.open("", SPEAKER_WINDOW, "popup,width=1100,height=720")
+    const features = "popup,width=1100,height=720"
+    let win = window.open("", SPEAKER_WINDOW, features)
+    if (win) {
+      // A window of that name left over from an earlier page holds a dead copy of the view;
+      // if it has gone on to another site its document cannot be reached, so use a new one.
+      try {
+        win.document.body.replaceChildren()
+      } catch {
+        win.close()
+        win = window.open("", `${SPEAKER_WINDOW}-${Date.now()}`, features)
+      }
+    }
     if (!win) {
       notifyError(t("errorSpeakerView"))
       return
     }
-    // A window of that name left over from an earlier page holds a dead copy of the view.
-    win.document.body.replaceChildren()
     win.document.title = deckName ? t("speakerTitleNamed", { name: deckName }) : t("speakerTitle")
     win.document.documentElement.style.colorScheme = "dark"
     win.document.body.style.margin = "0"
+    setSpeakerUrl(withoutFragment(htmlUrl))
     setNotes("")
     setSpeaker(win)
     callDeck("getSlideNotes")
-  }, [speaker, deckName, t, callDeck])
+  }, [speaker, deckName, htmlUrl, t, callDeck])
+
+  // A new build while the view is open: its frames load the new deck.
+  if (speakerUrl !== null && previewIdentity(speakerUrl) !== previewIdentity(withoutFragment(htmlUrl))) {
+    setSpeakerUrl(withoutFragment(htmlUrl))
+  }
 
   // After each load (a reload starts the deck over): ask the deck to report where it is and
   // turn off its own `S` (reveal.js's speaker view, which cannot run here), until it answers.
@@ -212,8 +231,7 @@ export function HtmlDeckPlayer({ htmlUrl, slideSize, deckName, slide, overlay, h
     return () => window.removeEventListener("keydown", onKey)
   }, [openSpeaker])
 
-  // The speaker view loads the latest URL: the player's own src may be signed long ago.
-  const deckUrl = typeof window === "undefined" ? withoutFragment(htmlUrl) : new URL(withoutFragment(htmlUrl), window.location.href).href
+  const deckUrl = speakerUrl && typeof window !== "undefined" ? new URL(speakerUrl, window.location.href).href : speakerUrl ?? ""
   const barStyle = fill ? undefined : { maxWidth: `calc((100vh - 170px) * ${width / height})` }
   const barButton = fill
     ? "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-neutral-300 transition-colors hover:bg-white/10 hover:text-white"

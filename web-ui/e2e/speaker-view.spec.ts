@@ -61,5 +61,13 @@ test("the speaker view opens from the player, shows the notes as text and follow
 
   // The timer runs.
   await expect(speaker.getByTestId("speaker-timer")).toHaveText(/^0:0[1-9]$/, { timeout: 5_000 })
+
+  // S with the keys in the deck: reveal.js's own speaker view (which cannot load from the
+  // sandbox) does not open.
+  const opened: unknown[] = []
+  page.context().on("page", (p) => opened.push(p))
+  await page.keyboard.press("s")
+  await page.waitForTimeout(1_000)
+  expect(opened).toHaveLength(0)
   await expect(speaker).not.toHaveTitle("pwned")
 })

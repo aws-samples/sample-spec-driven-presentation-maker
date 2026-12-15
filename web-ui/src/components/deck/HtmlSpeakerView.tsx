@@ -19,7 +19,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { useTranslations } from "next-intl"
 import { parseRevealMessage, revealCall, type RevealState } from "@/lib/revealMessages"
-import { previewIdentity } from "@/lib/preview"
 
 /** The speaker view's slide frames run the deck's scripts and nothing else. */
 export const SPEAKER_FRAME_SANDBOX = "allow-scripts"
@@ -116,12 +115,7 @@ export function HtmlSpeakerView({ win, deckUrl, slideSize, state, notes, onNext,
   }, [win])
 
   const ratio = `${slideSize.width}/${slideSize.height}`
-  // The URL the view opened with stays while it is the same build: a re-signed URL must not
-  // reload the slide frames.
-  const identity = previewIdentity(deckUrl)
-  const [frames, setFrames] = useState(() => ({ identity, src: `${deckUrl}${RECEIVER}` }))
-  if (frames.identity !== identity) setFrames({ identity, src: `${deckUrl}${RECEIVER}` })
-  const src = frames.src
+  const src = `${deckUrl}${RECEIVER}`
   const button: CSSProperties = {
     font: "inherit", fontSize: 13, padding: "4px 12px", borderRadius: 6,
     border: "1px solid #555", background: "#2a2a2a", color: "#eee", cursor: "pointer",
