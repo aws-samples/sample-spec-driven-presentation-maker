@@ -55,6 +55,7 @@ def _load_composer(monkeypatch):
         call_tool_with_retry=lambda client, stop=None, **kwargs: client.call_tool_sync(**kwargs),
         gate_tool_call=lambda _event: None,
         TURN_STOP_KEY="turn_stop",
+        WorkStopped=type("WorkStopped", (RuntimeError,), {}),
     )
 
     root = Path(__file__).resolve().parents[1]

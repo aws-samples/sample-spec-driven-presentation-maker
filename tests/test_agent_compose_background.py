@@ -218,6 +218,53 @@ def test_cancel_all_does_not_wait_for_compose_s_own_mcp_call(env, prefix):
     assert [t["status"] for t in background.undelivered(agent)] == ["cancelled"]
 
 
+class _FailOnce(FakeMCP):
+    """The parent client: the first call whose toolUseId starts with ``prefix`` fails with a
+    transport error, so call_tool_with_retry backs off before its next attempt."""
+
+    def __init__(self, recorder, prefix: str):
+        super().__init__(recorder, "parent")
+        self.prefix = prefix
+        self.calls: list[str] = []
+        self.failed = threading.Event()
+
+    def call_tool_sync(self, tool_use_id, name, arguments, **kwargs):
+        if tool_use_id.startswith(self.prefix):
+            self.calls.append(name)
+            if not self.failed.is_set():
+                self.failed.set()
+                raise ConnectionError("transport dropped")
+        return super().call_tool_sync(tool_use_id, name, arguments, **kwargs)
+
+
+@pytest.mark.parametrize("prefix,name", [("precheck-", "check_specs"), ("build-", "generate_pptx")])
+def test_a_stop_in_the_retry_backoff_ends_the_compose_as_cancelled(env, prefix, name):
+    """The session sets the stop before cancel_all runs (call_soon_threadsafe): a Stop in
+    a retry's backoff can end the call on its worker thread first. The compose then
+    reports cancelled, not a failed task (check_specs) or a completed deck with a
+    build_error (generate_pptx), and no retry is made."""
+    recorder, build, stop_key, background = env
+    stop = threading.Event()
+    parent = _FailOnce(recorder, prefix)
+
+    async def run():
+        agent, _ = build(PolicyModel(_finishing_composer), parent=parent)
+        await agent.invoke_async("Make the deck.", invocation_state={stop_key: stop})
+        await _until(parent.failed.is_set, timeout=10)
+        stop.set()  # the Stop alone: cancel_all has not run yet
+        await _until(lambda: background.undelivered(agent), timeout=2)
+        return agent
+
+    agent = asyncio.run(run())
+
+    (task,) = background.undelivered(agent)
+    assert task["status"] == "completed", background.result_text(task)
+    report = json.loads(background.result_text(task))
+    assert report["status"] == "cancelled" and "build_error" not in report
+    assert report["notice"].startswith("Stopped: the turn was cancelled")
+    assert parent.calls == [name]
+
+
 def test_a_cancelled_compose_reaches_the_model_as_an_empty_cancelled_result(env):
     """Pins today's delivery after the stop button: cancel_all marks the task cancelled at
     once and Strands drops what compose returns later, so the model gets the status with no

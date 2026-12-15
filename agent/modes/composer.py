@@ -22,7 +22,7 @@ from composition import resolve_parts
 from cost_logger import log_slides_composed, log_usage
 from message_hooks import DiscardThinkingOnlyMaxTokens, LiftToolResultImages, NudgeAfterMaxTokens
 from modes import MODES  # imported lazily in compose_slides if needed
-from resilience import TURN_STOP_KEY, call_tool_with_retry, gate_tool_call
+from resilience import TURN_STOP_KEY, WorkStopped, call_tool_with_retry, gate_tool_call
 from shared.compose_groups import repeated_slug_error
 from steer_inbox import SteerInbox
 
@@ -43,6 +43,14 @@ ERROR_LIMIT_PROMPT = (
 
 class GuardStopped(RuntimeError):
     """A composer was cancelled by its LoopGuard; compose_slides reports its group as failed."""
+
+
+CANCELLED_NOTICE = (
+    "Stopped: the turn was cancelled, and the deck was not built. "
+    "generated_slides lists the groups that finished; slides of the other "
+    "groups may be missing or incomplete. Do not call compose_slides again "
+    "unless the user asks."
+)
 
 
 def _start_composing_args(deck_id: str, assigned_slugs: list[str], mode: str | None) -> dict:
@@ -252,14 +260,23 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
             # (seconds, a retry backs off 2-3 s), and this generator runs on the session's
             # event loop, which a stop's cancel needs. Cancelled, the await ends at once;
             # the thread finishes its call alone and its result is dropped.
-            check_result = await asyncio.to_thread(
-                call_tool_with_retry,
-                mcp_client,
-                tool_use_id=f"precheck-{uuid.uuid4().hex[:8]}",
-                name="check_specs",
-                arguments={"deck_id": deck_id, "assigned_slugs": assigned_slugs},
-                stop=stop,
-            )
+            try:
+                check_result = await asyncio.to_thread(
+                    call_tool_with_retry,
+                    mcp_client,
+                    tool_use_id=f"precheck-{uuid.uuid4().hex[:8]}",
+                    name="check_specs",
+                    arguments={"deck_id": deck_id, "assigned_slugs": assigned_slugs},
+                    stop=stop,
+                )
+            except WorkStopped:
+                # A Stop in the retry backoff can end the call before cancel_all runs:
+                # the same cancelled report as a Stop that lands between the groups.
+                yield json.dumps({
+                    "status": "cancelled", "generated_slides": [], "failed_groups": [],
+                    "partial": False, "summaries": {}, "notice": CANCELLED_NOTICE,
+                })
+                return
             spec_result: dict = {
                 "ok": False,
                 "errors": ["check_specs returned no validation result"],
@@ -614,12 +631,7 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
             generated=len(generated), total=total, status=report["status"],
         )
         if cancelled:
-            report["notice"] = (
-                "Stopped: the turn was cancelled, and the deck was not built. "
-                "generated_slides lists the groups that finished; slides of the other "
-                "groups may be missing or incomplete. Do not call compose_slides again "
-                "unless the user asks."
-            )
+            report["notice"] = CANCELLED_NOTICE
         elif errors:
             failed_slugs = sorted({s for e in errors for s in e["slugs"]})
             report["notice"] = (
@@ -653,6 +665,10 @@ def make_compose_slides(mcp_servers: list, model, composer_mcp_factory=None, ext
                     if isinstance(item, dict) and "text" in item:
                         build_text += item["text"]
                 report["build"] = build_text
+            except WorkStopped:
+                # Stopped in the build's retry backoff (before cancel_all ran): no build.
+                report["status"] = "cancelled"
+                report["notice"] = CANCELLED_NOTICE
             except Exception as e:
                 report["build_error"] = str(e)
 
