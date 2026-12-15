@@ -11,8 +11,8 @@ and also in the overview, in the speaker view's frames and on every printed page
 the slide's element; variables stay local to the slide.
 
 - **Libraries** — declare them on the section: `data-libs="echarts d3 world"` (globals
-  `echarts`, `d3`, `world`). `world` is the land of the world at 1:110m, as GeoJSON in
-  `world.land`, for a D3 projection, with no country borders. A deck embeds a library only
+  `echarts`, `d3`, `world`). `world` is the land of the world at 1:110m, land only, as
+  GeoJSON in `world.land`, for a D3 projection. A deck embeds a library only
   when a slide declares it: ECharts adds about 1.1 MB, D3 about 280 KB, `world` about 62 KB.
 - **Elements** — `section.querySelector(…)`; listeners with `addEventListener`.
 - **Each visit** — `Reveal.on('slidechanged', function (e) { if (e.currentSlide === section) … })`

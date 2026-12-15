@@ -16,7 +16,7 @@ it are in `slide-json-html-block`. What follows held in PowerPoint for Mac (2026
 - **Elements in 3D are placed in px.** Give the scene and every element turned in it an
   absolute position and a size in px from the stage's corner, and the perspective to that
   scene or to the element's own `transform` (`perspective(…)` first). Placed this way the
-  figure stays inside its block; the same cards laid out by a CSS grid, each grid item
+  figure stays inside its block; the same elements laid out by a CSS grid, each grid item
   carrying its own `perspective`, overflowed the block once it ran.
 - **Up to about a thousand faces.** A figure of 1,152 faces turned smoothly; one of 2,048
   was slow.

@@ -106,7 +106,7 @@ lay it out in px from its own corner. The example shows the contract, not what t
   takes its font from `getComputedStyle(stage).fontFamily`.
 - Libraries: `data-libs` on the stage names what the block takes, any of `echarts` (about
   1.1 MB in the block), `d3` (280 KB) and `world` (62 KB): the land of the world at 1:110m,
-  as GeoJSON in `world.land`, for a D3 projection, with no country borders.
+  land only, as GeoJSON in `world.land`, for a D3 projection.
 - CSS: 3D transforms, transitions and animations, custom properties registered with
   `@property` (they transition like any length or number) and same-document View
   Transitions all run in PowerPoint for Mac. The picture is taken once every transition, and
@@ -123,7 +123,7 @@ already named by its slide inside the bundle: keep both paths when you copy the 
 
 - **Everything a block uses is in its file**: data in the script, deck files, `data-libs`.
 - **Pointer, wheel and pinch.** In PowerPoint for Mac a click, a drag, a double-click and
-  the wheel reach the block, and the wheel does not change slides; a trackpad pinch arrives
+  the wheel reach the block, and the wheel stays with the block; a trackpad pinch arrives
   as WebKit's `gesturestart` / `gesturechange` / `gestureend` events, whose `scale` is the
   pinch (2026-12-15). The arrow keys always change slides. Tab moves focus into the block.
 - **In a deck sdpm builds, the picture is the block's first state**, so that state reads on

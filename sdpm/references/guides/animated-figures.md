@@ -55,6 +55,7 @@ cards, panels or frames, and no ground of its own: it sits on the slide's backgr
 - **And a control that moves its time**: beside the replay button, a control the presenter
   drags to set the moment shown, back and forth across the whole run, so they can stop at a
   step, go back to an earlier one and go on. The figure at a moment is the same whether it
-  was played to or set, and setting it stops the play. The speaker notes say it is there.
+  was played to or set. It is shown throughout, while the motion plays too, and setting it
+  stops the play. The speaker notes say it is there.
 - **Quiet.** Few colours from the deck's style, and the accent on the thing the point is
   about.
