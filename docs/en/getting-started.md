@@ -310,6 +310,24 @@ On the AWS stack, the header has three buttons:
 Public decks work as PPTX decks do: anyone signed in who can view the deck can present and
 download it.
 
+## HTML blocks on PPTX slides (experimental)
+
+A PPTX slide can carry a block of HTML that runs in PowerPoint (the `htmlBlock` element): a
+figure that answers values changed in front of the audience, or one that shows a mechanism
+in motion. sdpm writes it the way PowerPoint's *Create interactive slide* feature does, a
+form Microsoft has not published, so a block may one day show only its picture.
+
+- **Where it runs.** Tried in PowerPoint for the web (2026-12-10) and PowerPoint for Mac
+  (2026-12-11 to 2026-12-15). PowerPoint for Windows and iPad, and decks built on the AWS
+  stack, were not tried. PowerPoint for Windows or Mac older than the latest Current Channel
+  or Monthly Enterprise Channel release may show only the picture.
+- **Where the picture shows instead.** iPhone and Android, a PDF, a print, and sdpm's
+  previews. The picture is the block's first state; once someone operates the block in
+  PowerPoint and saves, PowerPoint retakes it.
+- **Presenting.** On Mac you operate a block in the slide show; presenter view shows it
+  without taking input. In PowerPoint Live in Teams each attendee operates their own copy.
+  On Mac and iPad a block is drawn above everything else on its slide.
+
 ## Update and uninstall
 
 - `sdpm update` moves the install to the latest release and rebuilds what is installed.
