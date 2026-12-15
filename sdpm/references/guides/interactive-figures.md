@@ -12,6 +12,14 @@ when you hand over a deck that has one.
 
 This guide is the default. What the brief or the user asks for comes first.
 
+## What a block can draw
+
+A block draws with SVG, a 2D canvas, and HTML and CSS; builds solids with CSS 3D
+transforms; moves with CSS transitions and animations, custom properties registered with
+`@property`, View Transitions, and a script that redraws every frame. It comes with ECharts,
+D3 with its map projections, and the land of the world as data. It answers a click, a drag,
+a double-click, the wheel and a trackpad pinch.
+
 ## When it is the right part
 
 A deck used live, where what the audience says changes what is shown, takes one: an
@@ -42,11 +50,11 @@ own: it sits on the slide's background.
 
 - **One question, answered by a relation.** The figure answers the one thing the slide asks
   by showing a relation: what the result is made of, how it moves over the range of a value
-  with the current point marked, where it crosses a line that matters, or how two states
-  differ. Leave out controls that do not serve that question.
-- **The figure is the answer, not a number.** Bars of the parts, a curve with a marked point,
-  two lines and the point where they cross. A difference is a length or an area. Numbers are
-  labels on the figure and are never set large on their own.
+  and where the current value stands in it, where it passes a level that matters, or how two
+  states differ. Leave out controls that do not serve that question.
+- **The figure is the answer.** The answer reads from the figure itself, and so do what it is
+  compared with and what it is made of. Numbers are labels in the figure. Its form is chosen
+  as for any other figure of the deck.
 - **When two states are compared, shared values apart from the differing ones.** The values
   both states share are set apart from the values in which they differ, and the controls of
   the differing values carry the colour of the state they change.

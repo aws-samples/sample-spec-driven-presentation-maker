@@ -104,7 +104,14 @@ lay it out in px from its own corner. The example shows the contract, not what t
 - Colours and fonts: `--sdpm-theme-<role>` (`text`, `background`, `accent1`–`accent6`),
   `--sdpm-font`, and the `:root` tokens of `specs/art-direction.html`. Text drawn on a canvas
   takes its font from `getComputedStyle(stage).fontFamily`.
-- Libraries: `data-libs="echarts d3"` on the stage (about 1.1 MB and 280 KB in the block).
+- Libraries: `data-libs` on the stage names what the block takes, any of `echarts` (about
+  1.1 MB in the block), `d3` (280 KB) and `world` (62 KB): the land of the world at 1:110m,
+  as GeoJSON in `world.land`, for a D3 projection, with no country borders.
+- CSS: 3D transforms, transitions and animations, custom properties registered with
+  `@property` (they transition like any length or number) and same-document View
+  Transitions all run in PowerPoint for Mac. The picture is taken once every transition, and
+  every animation that ends, has finished. A figure built with 3D transforms follows
+  `slide-json-html-block-3d`.
 - Deck files: an image, stylesheet, script or `@font-face` font named by a deck-relative path
   goes into the document whole. Subset a font, and use one whose licence allows embedding.
 
@@ -115,7 +122,10 @@ already named by its slide inside the bundle: keep both paths when you copy the 
 ## What PowerPoint does
 
 - **Everything a block uses is in its file**: data in the script, deck files, `data-libs`.
-- **Pointer only.** The arrow keys always change slides. Tab moves focus into the block.
+- **Pointer, wheel and pinch.** In PowerPoint for Mac a click, a drag, a double-click and
+  the wheel reach the block, and the wheel does not change slides; a trackpad pinch arrives
+  as WebKit's `gesturestart` / `gesturechange` / `gestureend` events, whose `scale` is the
+  pinch (2026-12-15). The arrow keys always change slides. Tab moves focus into the block.
 - **In a deck sdpm builds, the picture is the block's first state**, so that state reads on
   its own: a field a control fills starts filled. Once someone operates a block in
   PowerPoint and saves, PowerPoint retakes the picture in the state it was left in.

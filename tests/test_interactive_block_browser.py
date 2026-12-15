@@ -296,6 +296,37 @@ class TestPicture:
         assert image.size == (1760, 1320)
         assert image.getpixel((1700, 1300)) == (255, 0, 0)  # the stage's ground, to the corner
 
+    def test_a_transition_that_starts_another_is_taken_at_the_end_of_both(self, tmp_path):
+        """Finishing the first transition moves ``--x`` to its end, which starts the box's own
+        transform transition; the picture waits for that one too (a stack of layers spread by
+        a registered length, each with its own transition, was taken still stacked)."""
+        text = """<div>
+          <div class="track"><div class="box"></div></div>
+          <style>
+            @property --x { syntax: "<length>"; inherits: true; initial-value: 0px; }
+            .track { position: absolute; inset: 0; --x: 0px; transition: --x 1.4s; }
+            .track.open { --x: 800px; }
+            .box { position: absolute; left: 0; top: 0; width: 100px; height: 100px; background: #00FF00;
+              transform: translateX(var(--x)); transition: transform 0.5s; }
+          </style>
+          <script>
+            var track = stage.querySelector(".track");
+            track.getBoundingClientRect(); track.classList.add("open");
+          </script>
+        </div>"""
+        shot = shoot_document(_document(text, tmp_path, width=960, height=540), size=(960, 540))
+        assert shot["status"] == "ok", shot
+        image = Image.open(io.BytesIO(shot["png"])).convert("RGB")
+        assert image.getpixel((850, 50)) == (0, 255, 0)  # at its end
+        assert image.getpixel((50, 50)) != (0, 255, 0)  # not at its start
+
+    def test_the_world_land_map_draws_on_a_projection(self, tmp_path):
+        text = ("<div data-libs='d3 world'><script>"
+                "window.got = [world.land.type, world.land.features.length > 0,"
+                " typeof d3.geoPath(d3.geoOrthographic())(world.land)];</script></div>")
+        with hosted(_document(text, tmp_path), tmp_path) as page:
+            assert page.view("w.got") == ["FeatureCollection", True, "string"]
+
     def test_a_script_error_is_reported_and_the_picture_is_still_taken(self, tmp_path):
         text = "<div style='background:#00FF00'><script>notDefinedFunction();</script></div>"
         shot = shoot_document(_document(text, tmp_path), size=(960, 540))

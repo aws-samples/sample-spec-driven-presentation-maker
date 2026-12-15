@@ -126,6 +126,7 @@ def test_clean_js_slide_has_no_diagnostics() -> None:
     ("library-unknown", "", ' data-libs="three"'),
     ("library-undeclared", "echarts.init(section.querySelector('.c'));", ""),
     ("library-undeclared", "d3.select(section);", ' data-libs="echarts"'),
+    ("library-undeclared", "path(world.land);", ' data-libs="d3"'),
     ("script-eval", "d3.csvParse(text);", ' data-libs="d3"'),
     ("script-eval", "d3.dsvFormat(';').parse(text);", ' data-libs="d3"'),
     ("script-eval", "eval('1');", ""),

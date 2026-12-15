@@ -30,8 +30,9 @@ one broken slide does not stop the others.
 
 Libraries a slide names in ``<section data-libs="echarts d3">`` (``LIBRARIES``) are
 embedded once per deck, in ``LIBRARIES`` order, each preceded by a ``/*! … */`` comment
-holding its license files (``library_script``). Paths are relative to
-``sdpm.config.VENDOR_DIR``.
+holding its license files (``library_script``). A library with data (``LIBRARY_DATA``)
+is followed by a statement that hands the vendored data file, as written, to the code that
+defines its global. Paths are relative to ``sdpm.config.VENDOR_DIR``.
 """
 
 from __future__ import annotations
@@ -43,9 +44,16 @@ LIBRARIES: dict[str, tuple[str, ...]] = {
     "echarts": ("echarts/echarts.min.js", "echarts/LICENSE", "echarts/NOTICE",
                 "echarts/licenses/LICENSE-d3"),
     "d3": ("d3/d3.min.js", "d3/LICENSE"),
+    "world": ("topojson-client/topojson-client.min.js", "topojson-client/LICENSE", "world-atlas/LICENSE"),
 }
 # The global each library defines.
-LIBRARY_GLOBALS: dict[str, str] = {"echarts": "echarts", "d3": "d3"}
+LIBRARY_GLOBALS: dict[str, str] = {"echarts": "echarts", "d3": "d3", "world": "world"}
+# name -> (data file, the statement that takes it; ``__DATA__`` is the file's text). The world
+# land map is world-atlas's TopoJSON, decoded once at load into ``world.land`` (GeoJSON).
+LIBRARY_DATA: dict[str, tuple[str, str]] = {
+    "world": ("world-atlas/land-110m.json",
+              "(function(t){window.world={land:topojson.feature(t,t.objects.land)};})(__DATA__);"),
+}
 
 _CLASSIC_TYPES = frozenset({"", "text/javascript", "application/javascript"})
 
@@ -91,7 +99,8 @@ def wrap_slide_script(slug: str, code: str) -> str:
 
 
 def library_script(name: str) -> str:
-    """The library's license comment followed by its vendored text (read at call time)."""
+    """The library's license comment followed by its vendored text and its data statement, if
+    any (read at call time)."""
     from sdpm.config import VENDOR_DIR
 
     script, *notices = LIBRARIES[name]
@@ -100,8 +109,13 @@ def library_script(name: str) -> str:
         if "*/" in text:
             raise ValueError(f"{path} contains '*/' and cannot go in a comment")
     notice = "\n\n".join(texts)
-    return f"/*!\n{notice}\n*/\n" + (VENDOR_DIR / script).read_text(encoding="utf-8")
+    text = f"/*!\n{notice}\n*/\n" + (VENDOR_DIR / script).read_text(encoding="utf-8")
+    if name in LIBRARY_DATA:
+        path, statement = LIBRARY_DATA[name]
+        data = (VENDOR_DIR / path).read_text(encoding="utf-8").strip()
+        text += "\n" + statement.replace("__DATA__", data) + "\n"
+    return text
 
 
-__all__ = ["LIBRARIES", "LIBRARY_GLOBALS", "SLIDE_HELPER", "declared_libraries", "is_slide_script",
+__all__ = ["LIBRARIES", "LIBRARY_DATA", "LIBRARY_GLOBALS", "SLIDE_HELPER", "declared_libraries", "is_slide_script",
            "library_script", "wrap_slide_script"]

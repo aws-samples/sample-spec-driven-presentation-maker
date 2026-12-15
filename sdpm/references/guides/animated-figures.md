@@ -12,6 +12,14 @@ hand over a deck that has one.
 
 This guide is the default. What the brief or the user asks for comes first.
 
+## What a block can draw
+
+A block draws with SVG, a 2D canvas, and HTML and CSS; builds solids with CSS 3D
+transforms; moves with CSS transitions and animations, custom properties registered with
+`@property`, View Transitions, and a script that redraws every frame. It comes with ECharts,
+D3 with its map projections, and the land of the world as data. It answers a click, a drag,
+a double-click, the wheel and a trackpad pinch.
+
 ## When it is the right part
 
 The point of the slide is a mechanism, and seeing it run makes it clear: motion that is
@@ -44,5 +52,9 @@ cards, panels or frames, and no ground of its own: it sits on the slide's backgr
   block, shown once the motion stops and hidden while it plays. The speaker notes say it is
   there. A press counts as operating the block, so from then on the button is what plays it
   again.
+- **And a control that moves its time**: beside the replay button, a control the presenter
+  drags to set the moment shown, back and forth across the whole run, so they can stop at a
+  step, go back to an earlier one and go on. The figure at a moment is the same whether it
+  was played to or set, and setting it stops the play. The speaker notes say it is there.
 - **Quiet.** Few colours from the deck's style, and the accent on the thing the point is
   about.

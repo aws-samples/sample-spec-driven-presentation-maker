@@ -2,6 +2,8 @@
 
 HTML decks (`deck.json` `"outputFormat": "html"`) are assembled into one offline
 `output.html`: every script and stylesheet is inlined, nothing is fetched from a CDN.
+An `htmlBlock` on a PPTX slide embeds the libraries its stage declares in `data-libs` the
+same way (`sdpm.engine.interactive.document`).
 The files below are copied verbatim from the published npm package so the assembler
 (`sdpm.engine.html.assemble`) can inline them without a network or a Node.js build.
 
@@ -100,7 +102,42 @@ cp package/dist/d3.min.js package/LICENSE "$dest/"
 node -p "require('./package/package.json').version" > "$dest/VERSION"
 ```
 
-After updating either library, update its version in `THIRD-PARTY-LICENSES` and run
+## World land map — `topojson-client/`, `world-atlas/`
+
+- Projects: https://github.com/topojson/topojson-client and https://github.com/topojson/world-atlas
+- Versions: see `topojson-client/VERSION` and `world-atlas/VERSION`
+- License: ISC — `topojson-client/LICENSE` (Copyright 2012-2019 Michael Bostock) and
+  `world-atlas/LICENSE` (Copyright 2013-2019 Michael Bostock). world-atlas is derived from
+  Natural Earth, which is in the public domain. Also listed in the repository's
+  `THIRD-PARTY-LICENSES`.
+
+Embedded only into decks whose slides declare it (`<section data-libs="world">`), once per
+deck, preceded by a `/*! … */` comment holding both `LICENSE` files. After topojson-client
+comes one statement that passes `land-110m.json`, as written, to `topojson.feature`, so the
+slide reads the land as GeoJSON in `world.land` (`LIBRARY_DATA` in
+`sdpm.engine.html.slide_js`). Only the land at 1:110m is vendored: no country borders.
+
+| File | From the npm package | Used for |
+|---|---|---|
+| `topojson-client/topojson-client.min.js` | topojson-client `dist/topojson-client.min.js` | TopoJSON decoder (UMD, global `topojson`) |
+| `topojson-client/LICENSE` | topojson-client `LICENSE` | license text |
+| `world-atlas/land-110m.json` | world-atlas `land-110m.json` | the land, 1:110m (TopoJSON, object `land`) |
+| `world-atlas/LICENSE` | world-atlas `LICENSE` | license text |
+
+### Updating
+
+```bash
+tmp=$(mktemp -d) && cd "$tmp"
+npm pack topojson-client@3 world-atlas@2
+mkdir tc wa && tar xzf topojson-client-*.tgz -C tc && tar xzf world-atlas-*.tgz -C wa
+dest=<repo>/sdpm/vendor
+cp tc/package/dist/topojson-client.min.js tc/package/LICENSE "$dest/topojson-client/"
+node -p "require('./tc/package/package.json').version" > "$dest/topojson-client/VERSION"
+cp wa/package/land-110m.json wa/package/LICENSE "$dest/world-atlas/"
+node -p "require('./wa/package/package.json').version" > "$dest/world-atlas/VERSION"
+```
+
+After updating any of these libraries, update its version in `THIRD-PARTY-LICENSES` and run
 `SDPM_AUTO_INSTALL_ASSETS=0 uv run pytest tests/test_html_assemble.py tests/test_html_csp.py`
 from the repository root.
 

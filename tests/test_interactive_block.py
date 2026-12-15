@@ -26,6 +26,7 @@ from PIL import Image
 from pptx import Presentation
 
 from sdpm import api
+from sdpm.engine.html.slide_js import LIBRARIES
 from sdpm.engine.interactive import document, package, poster
 from sdpm.engine.interactive.document import BlockSourceError, build_document, is_document
 from sdpm.engine.interactive.package import BLOCK_NAME, MC_NS, P_NS, add_block, read_block
@@ -397,7 +398,16 @@ class TestDocument:
         assert len(with_d3.html) - len(plain.html) > 200_000
         assert "Copyright" in with_d3.html  # the library's licence travels with it
         assert with_d3.warnings == ["page02(x) includes/x.html: data-libs names 'nope', which is not bundled "
-                                    "(bundled: d3, echarts)"]
+                                    "(bundled: d3, echarts, world)"]
+
+    def test_the_world_land_map_comes_with_its_decoder_and_licences(self, tmp_path):
+        """``world`` is topojson-client and world-atlas's land at 1:110m, decoded into
+        ``world.land`` at load; it carries no country borders."""
+        html = _built('<div data-libs="world">x</div>', tmp_path).html
+        assert "topojson-client v3.1.0" in html
+        assert "window.world={land:topojson.feature(t,t.objects.land)}" in html
+        assert html.count("Michael Bostock") >= 2  # both ISC notices travel with it
+        assert '"countries"' not in html
 
     def test_a_font_of_the_deck_is_handed_over_as_bytes(self, tmp_path):
         """PowerPoint's web view loads no font from a data: URL, so the rule is taken out
@@ -1072,6 +1082,8 @@ class TestGuide:
         for name in ("block.still", "block.onShow", "block.ratio", "block.width", "--sdpm-theme-", "--sdpm-font",
                      "data-libs", "includes/", "poster", "stageWidth", "stageHeight"):
             assert name in text, name
+        for name in LIBRARIES:  # every bundled library is named where data-libs is
+            assert f"`{name}`" in text, name
         runtime = document.RUNTIME
         for name in ("still:", "onShow:", "ratio:", "width:", "height:", "scale:"):
             assert name in runtime, name
