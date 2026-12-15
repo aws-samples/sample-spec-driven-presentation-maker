@@ -291,11 +291,17 @@ The deck page of an HTML deck shows an "HTML" badge and plays the deck in the pa
 slide grid shows a static thumbnail of each slide. In the local Web UI, the header has one
 **Open** button, which opens `output.html` in your default browser.
 
+Under the in-page player, **Speaker view** (or `S`, when the keys are not in the slide or a
+text box) opens a window with the current slide, the next one, the slide's notes as text and
+a timer, locally and on the AWS stack. The arrow keys and buttons there move the deck in the
+page, and the window follows the deck when you move it in the page. The browser must allow
+pop-ups for the Web UI.
+
 On the AWS stack, the header has three buttons:
 
-- **Present** opens the deck in a new tab. Press `S` there for the speaker view with notes.
-  It works only in that tab, not in the in-app player. The link is valid for 4 hours, and
-  the speaker view reloads it when it opens, so press `S` early in a talk.
+- **Present** opens the deck in a new tab. Press `S` there for reveal.js's own speaker view
+  with notes. The link is valid for 4 hours, and that speaker view reloads it when it opens,
+  so press `S` early in a talk.
 - **PDF** opens the print view in a new tab. Print it from the browser to save a PDF.
 - **HTML** (download icon) saves the single `output.html`, which works offline.
 
