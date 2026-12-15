@@ -15,14 +15,17 @@ import { test, expect } from "@playwright/test"
 
 const DECK_ID = "e2e-frame-src"
 const ELSEWHERE = "http://127.0.0.1:9/elsewhere"
+/** The deck: once loaded, it sends its own frame to ELSEWHERE. A constant, no value put in. */
+const DECK_HTML = '<!doctype html><title>away</title><p>deck</p>'
+  + '<script>setTimeout(function(){location.href="http://127.0.0.1:9/elsewhere"},300)</script>'
 // HtmlDeckPlayer's HTML_PLAYER_SANDBOX.
 const PLAYER_SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox"
 
 test.beforeAll(() => {
+  expect(DECK_HTML).toContain(ELSEWHERE)
   const dir = path.resolve(__dirname, ".tmp", "decks", DECK_ID)
   fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, "output.html"),
-    `<!doctype html><title>away</title><p>deck</p><script>setTimeout(function(){location.href=${JSON.stringify(ELSEWHERE)}},300)</script>`)
+  fs.writeFileSync(path.join(dir, "output.html"), DECK_HTML) // nosemgrep: unknown-value-with-script-tag — a constant test document written into the e2e sandbox
 })
 
 test("a page's frame-src stops a framed deck navigating its frame elsewhere", async ({ page }) => {
