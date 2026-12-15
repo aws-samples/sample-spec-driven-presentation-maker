@@ -1,0 +1,77 @@
+// Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+// SPDX-License-Identifier: MIT-0
+
+import { describe, expect, it } from "vitest"
+import { notesText, parseRevealMessage, revealCall } from "./revealMessages"
+
+const deck = {} as Window
+const other = {} as Window
+
+function event(data: unknown, source: Window | null = deck): MessageEvent {
+  return { data, source } as unknown as MessageEvent
+}
+
+const SLIDE_CHANGED = JSON.stringify({ namespace: "reveal", eventName: "slidechanged", state: { indexh: 2, indexv: 0, indexf: 1, paused: false } })
+
+describe("parseRevealMessage", () => {
+  it("reads a reveal.js event from the deck frame, keeping only the slide position", () => {
+    expect(parseRevealMessage(event(SLIDE_CHANGED), deck)).toEqual({ eventName: "slidechanged", state: { indexh: 2, indexv: 0, indexf: 1 } })
+  })
+
+  it("reads a callback's method and result", () => {
+    const data = JSON.stringify({ namespace: "reveal", eventName: "callback", method: "getSlideNotes", result: "<p>Hi</p>", state: { indexh: 0 } })
+    expect(parseRevealMessage(event(data), deck)).toEqual({ eventName: "callback", method: "getSlideNotes", result: "<p>Hi</p>", state: { indexh: 0, indexv: 0 } })
+  })
+
+  it("ignores a message from any other window, or with no source", () => {
+    expect(parseRevealMessage(event(SLIDE_CHANGED, other), deck)).toBeNull()
+    expect(parseRevealMessage(event(SLIDE_CHANGED, null), deck)).toBeNull()
+    expect(parseRevealMessage(event(SLIDE_CHANGED), null)).toBeNull()
+  })
+
+  it("ignores what is not a JSON string of a reveal.js message", () => {
+    for (const data of ["not json", "{", "null", "42", "[]", JSON.stringify({ eventName: "slidechanged" }),
+      JSON.stringify({ namespace: "other", eventName: "x" }), JSON.stringify({ namespace: "reveal", eventName: 3 }),
+      { namespace: "reveal", eventName: "slidechanged" }, "x".repeat(100_001)]) {
+      expect(parseRevealMessage(event(data), deck), String(data).slice(0, 40)).toBeNull()
+    }
+  })
+
+  it("drops a position that is not a small whole number", () => {
+    for (const indexh of [-1, 1.5, "2", 1e9, null]) {
+      const data = JSON.stringify({ namespace: "reveal", eventName: "ready", state: { indexh } })
+      expect(parseRevealMessage(event(data), deck)).toEqual({ eventName: "ready" })
+    }
+  })
+})
+
+describe("notesText", () => {
+  it("is the notes' text, with a line per block and <br>", () => {
+    expect(notesText("<p>First <b>point</b></p><ul><li>a</li><li>b</li></ul>one<br>two")).toBe("First point\na\nb\none\ntwo")
+  })
+
+  it("never keeps markup: scripts, handlers and images are text or dropped", () => {
+    const text = notesText('<img src="x" onerror="window.hacked=1">Hi<script>window.hacked=2</script><style>p{}</style>')
+    expect(text).toBe("Hi")
+    expect((window as unknown as { hacked?: number }).hacked).toBeUndefined()
+    expect(notesText("&lt;b&gt;literal&lt;/b&gt;")).toBe("<b>literal</b>")
+  })
+
+  it("reads past comments, quoted '>' in attributes and stray '<', and decodes entities", () => {
+    expect(notesText('<!-- hidden <b>x</b> --><a title="a > b" href=\'c>d\'>link</a> and 1 < 2')).toBe("link and 1 < 2")
+    expect(notesText("caf&eacute; &#233; &#x1F600; &bogus; &amp;lt;")).toBe("caf&eacute; é 😀 &bogus; &lt;")
+    expect(notesText("<SCRIPT>alert(1)</SCRIPT>ok<textarea><b>no</b></textarea>")).toBe("ok")
+    expect(notesText("unclosed <script>alert(1)")).toBe("unclosed")
+  })
+
+  it("is empty for no notes", () => {
+    for (const value of [undefined, null, "", 3, {}]) expect(notesText(value)).toBe("")
+  })
+})
+
+describe("revealCall", () => {
+  it("is reveal.js's postMessage call", () => {
+    expect(revealCall("setState", { indexh: 1 })).toBe('{"method":"setState","args":[{"indexh":1}]}')
+    expect(revealCall("next")).toBe('{"method":"next","args":[]}')
+  })
+})
