@@ -224,7 +224,9 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
   an `on*` handler or a `javascript:` URL does not run. It also sets
   `<meta name="referrer" content="no-referrer">` so slide links do not leak the signed URL.
   Thumbnails carry a CSP without scripts.
-- Slide scripts can still navigate or open tabs: no CSP directive stops that. The static
+- Slide scripts can still open tabs, and navigate a deck opened on its own (Present): no
+  directive in the deck's own policy stops that. In the Web UI the page around the player
+  stops the frame navigating to another site (`frame-src`, below). The static
   checks warn on `location`, `window.open`, `top.` and external URLs in slide scripts
   (`script-external`), and the deck always plays in the sandboxed iframe described below.
   The checks also flag `RTCPeerConnection` and `stun:` / `turn:` URLs. In the cloud each
@@ -277,6 +279,14 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
 - The local Web UI serves `output.html` with `Content-Security-Policy: sandbox allow-scripts
   allow-popups allow-popups-to-escape-sandbox` and thumbnails with
   `Content-Security-Policy: sandbox`, both `nosniff`.
+- The Web UI pages carry a Content-Security-Policy of their own, defined once in
+  `shared/outer_page_csp.json`: `frame-src` names only where decks, blocks and thumbnails
+  come from (the deck bucket's regional host, through a CloudFront response headers policy
+  on the AWS stack; `'self'` in the local Web UI, through `web-ui/next.config.ts`, on every
+  path but `/api/`). A `<meta>` policy inside a document has no say over where that document
+  navigates, and the sandbox lets a frame navigate itself; the page's `frame-src` refuses
+  that navigation, for a deck, a block and a complete document from an import alike, without
+  changing the document. `srcdoc` frames are not affected.
 - An HTML block of a PPTX slide runs in the slide view the same way: the document the build
   put into the PPTX, stored as `html/{deckId}/block/{slug}_{epoch}_{n}.html` and given to the
   Web UI as a 900 s presigned URL (`blockUrls` in `GET /decks/{id}`), in an iframe with
