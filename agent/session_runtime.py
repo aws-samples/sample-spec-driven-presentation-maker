@@ -385,8 +385,8 @@ class Session:
             self._after_stop(period)
 
     def _period_stopped(self, period: Period) -> None:
-        """stop_guard's callback for a period's stop event (SIGTERM, on the signal
-        handler's thread): non-blocking."""
+        """stop_guard's callback for a period's stop event (SIGTERM, on the guard's
+        side thread): non-blocking."""
         if period.claim_stop("sigterm"):
             self._after_stop(period)
 
