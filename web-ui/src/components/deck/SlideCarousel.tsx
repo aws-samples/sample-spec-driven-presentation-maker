@@ -39,6 +39,7 @@ import { useFollowScroll } from "@/components/deck/useFollowScroll"
 import { IS_LOCAL } from "@/lib/mode"
 import { previewIdentity } from "@/lib/preview"
 import { notifyError } from "@/lib/errors"
+import { presentPath } from "@/lib/present"
 import { useTranslations } from "next-intl"
 import { AGENT_WAIT_COLORS } from "@/components/deck/SpecWaiting"
 import { useReview } from "@/components/review/ReviewProvider"
@@ -323,22 +324,32 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
   }
 
   /**
-   * HTML decks, cloud: open Present (or the print view for PDF) in a new tab.
-   * The tab opens synchronously inside the click (popup blockers), drops its
-   * opener, then navigates to the 4-hour presigned URL once it arrives.
+   * HTML decks, cloud: Present opens the Present page in a new tab. It is a Web UI page
+   * behind the same sign-in, which fetches the deck's URL itself: no link to the deck leaves
+   * the app.
    */
-  async function handleHtmlPresent(view: "present" | "pdf") {
+  function handleHtmlPresent() {
+    if (!deckId || IS_LOCAL) return
+    window.open(presentPath(deckId), "_blank", "noopener")
+  }
+
+  /**
+   * HTML decks, cloud: open the print view in a new tab, to print it to a PDF. The tab opens
+   * synchronously inside the click (popup blockers), drops its opener, then navigates to the
+   * 15-minute presigned URL once it arrives.
+   */
+  async function handleHtmlPdf() {
     if (!deckId || IS_LOCAL) return
     const tab = window.open("about:blank", "_blank")
     if (tab) tab.opener = null
     try {
-      const { url } = await fetchHtmlUrl(deckId, "present", idToken ?? "")
-      const target = view === "pdf" ? `${url}#print-pdf` : url
+      const { url } = await fetchHtmlUrl(deckId, "print", idToken ?? "")
+      const target = `${url}#print-pdf`
       if (tab) tab.location.replace(target)
       else window.open(target, "_blank", "noopener,noreferrer")
     } catch (err) {
       tab?.close()
-      notifyError(view === "pdf" ? t("errorPdf") : t("errorPresent"), err, { retry: () => void handleHtmlPresent(view) })
+      notifyError(t("errorPdf"), err, { retry: () => void handleHtmlPdf() })
     }
   }
 
@@ -659,11 +670,11 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
               ) : (
                 <>
                   {scriptWarnings && scriptWarnings.length > 0 && <ScriptWarningBadge warnings={scriptWarnings} />}
-                  <button onClick={() => void handleHtmlPresent("present")} className={HEADER_BUTTON} aria-label={t("presentAria")} title={t("presentAria")}>
+                  <button onClick={handleHtmlPresent} className={HEADER_BUTTON} aria-label={t("presentAria")} title={t("presentAria")}>
                     <Presentation className="h-3.5 w-3.5" />
                     <span className="@max-5xl:sr-only">{t("present")}</span>
                   </button>
-                  <button onClick={() => void handleHtmlPresent("pdf")} className={HEADER_BUTTON} aria-label={t("pdfAria")} title={t("pdfAria")}>
+                  <button onClick={() => void handleHtmlPdf()} className={HEADER_BUTTON} aria-label={t("pdfAria")} title={t("pdfAria")}>
                     <Printer className="h-3.5 w-3.5" />
                     <span className="@max-5xl:sr-only">{t("pdf")}</span>
                   </button>

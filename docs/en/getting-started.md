@@ -293,19 +293,22 @@ slide grid shows a static thumbnail of each slide. In the local Web UI, the head
 
 Under the in-page player, **Speaker view** (or `S`, when the keys are not in the slide or a
 text box) opens a window with the current slide, the next one, the slide's notes as text and
-a timer, locally and on the AWS stack. The arrow keys and buttons there move the deck in the
+a timer, locally and on the AWS stack. `S` inside the slide does nothing. The arrow keys and buttons there move the deck in the
 page, and the window follows the deck when you move it in the page. The browser must allow
 pop-ups for the Web UI.
 
 On the AWS stack, the header has three buttons:
 
-- **Present** opens the deck in a new tab. Press `S` there for reveal.js's own speaker view
-  with notes. The link is valid for 4 hours, and that speaker view reloads it when it opens,
-  so press `S` early in a talk.
+- **Present** opens the Present page in a new tab: the deck fills the window and takes the
+  keys at once. The bar under it has **Speaker view** (the window above) and **Full screen**.
+  Present is for you, signed in: the page needs the same sign-in as the rest of the Web UI,
+  and it has no link to share. To present, share your screen; to give the deck to others,
+  download the PDF or the HTML.
 - **PDF** opens the print view in a new tab. Print it from the browser to save a PDF.
 - **HTML** (download icon) saves the single `output.html`, which works offline.
 
-Public decks work as PPTX decks do: anyone who can view the deck can present and download it.
+Public decks work as PPTX decks do: anyone signed in who can view the deck can present and
+download it.
 
 ## Update and uninstall
 

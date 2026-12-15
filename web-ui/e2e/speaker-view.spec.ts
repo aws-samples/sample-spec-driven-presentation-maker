@@ -4,54 +4,21 @@
  * E2E: the Web UI's speaker view of an HTML deck.
  *
  * The deck is real reveal.js: the vendored reveal.js and notes plugin, and the engine's own
- * `Reveal.initialize` script (e2e/fixtures/reveal-config.js, kept equal to the engine's by
- * tests/test_web_ui_e2e_reveal_fixture.py), served by /api/preview in the player's sandbox
+ * `Reveal.initialize` script (e2e/fixtures/reveal-deck.ts), served by /api/preview in the player's sandbox
  * like any local HTML deck. The speaker view opens from the player's button in a window of
  * its own, shows the notes as text, and follows the deck when it is moved from there.
  */
-import fs from "fs"
-import path from "path"
 import { test, expect } from "@playwright/test"
+import { revealDeckHtml, writeHtmlDeck } from "./fixtures/reveal-deck"
 
 const DECK_ID = "e2e-speaker-view"
-const VENDOR = path.resolve(__dirname, "..", "..", "sdpm", "vendor", "revealjs")
-
-/** Text for a `<script>` / `<style>`: nothing in it may close the element early. */
-function inline(text: string, tag: "script" | "style"): string {
-  return tag === "script" ? text.replace(/<\/script/gi, "<\\/script") : text.replace(/<\/style/gi, "<\\/style")
-}
-
-const VENDOR_FILES = {
-  "reveal.css": path.join(VENDOR, "reveal.css"),
-  "reveal.js": path.join(VENDOR, "reveal.js"),
-  "plugin/notes.js": path.join(VENDOR, "plugin", "notes.js"),
-}
-
-function deckHtml(): string {
-  const vendor = (name: keyof typeof VENDOR_FILES) => fs.readFileSync(VENDOR_FILES[name], "utf-8")
-  const config = fs.readFileSync(path.join(__dirname, "fixtures", "reveal-config.js"), "utf-8")
-  const slide = (title: string, notes: string) =>
-    `<section><h1>${title}</h1>${notes ? `<aside class="notes">${notes}</aside>` : ""}</section>`
-  return [
-    "<!doctype html><html><head><meta charset=\"utf-8\"><title>speaker</title>",
-    `<style>${inline(vendor("reveal.css"), "style")}</style></head><body>`,
-    "<div class=\"reveal\"><div class=\"slides\">",
-    slide("One", "<p>First <b>note</b></p><img src=\"x\" onerror=\"document.title='pwned'\">"),
-    slide("Two", "Second note"),
-    slide("Three", ""),
-    "</div></div>",
-    `<script>${inline(vendor("reveal.js"), "script")}</script>`,
-    `<script>${inline(vendor("plugin/notes.js"), "script")}</script>`,
-    `<script>${inline(config, "script")}</script>`,
-    "</body></html>",
-  ].join("\n")
-}
 
 test.beforeAll(() => {
-  const dir = path.resolve(__dirname, ".tmp", "decks", DECK_ID)
-  fs.mkdirSync(path.join(dir, "specs"), { recursive: true })
-  fs.writeFileSync(path.join(dir, "deck.json"), JSON.stringify({ name: "E2E Speaker Deck", outputFormat: "html" }))
-  fs.writeFileSync(path.join(dir, "output.html"), deckHtml()) // nosemgrep: unknown-value-with-script-tag — a test deck built from the repository's own vendored files, written into the e2e sandbox
+  writeHtmlDeck(DECK_ID, "E2E Speaker Deck", revealDeckHtml([
+    { title: "One", notes: "<p>First <b>note</b></p><img src=\"x\" onerror=\"document.title='pwned'\">" },
+    { title: "Two", notes: "Second note" },
+    { title: "Three", notes: "" },
+  ]))
 })
 
 test("the speaker view opens from the player, shows the notes as text and follows the deck", async ({ page }) => {
