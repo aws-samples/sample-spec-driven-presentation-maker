@@ -133,7 +133,9 @@ An HTML deck runs scripts, so SDPM never serves it from the Web UI's own origin.
 carries a Content-Security-Policy that allows only the scripts it was built with and blocks
 network access. The Web UI plays decks in a sandboxed iframe, and its pages carry a
 Content-Security-Policy whose `frame-src` lets that frame show only where decks come from, so
-a deck or block cannot send its frame to another site. The cloud stack serves decks
+a deck or block cannot send its frame to another site. They also send a Report-Only policy
+of what they may load (scripts, styles, images, connections), which reports a miss in the
+browser console and blocks nothing yet. The cloud stack serves decks
 through S3 presigned URLs that expire after 15 minutes. **Present** is a Web UI page behind
 the same sign-in, with no link of its own to share. For the
 details and the accepted risks, see
