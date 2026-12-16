@@ -11,14 +11,14 @@ running and writing to S3, MCP and Memory meanwhile.
 The guard, installed through the app's lifespan so it runs before uvicorn's own handler:
   1. closes the write gate (resilience.close_writes): tool calls, compose's direct MCP
      calls and Memory events (GatedMemorySessionManager) are dropped from then on;
-  2. sets every running turn's stop event, which Strands and the composers observe, and
-     runs its stop callback (a work period's callback cancels its background tasks,
-     session_runtime.py);
-  3. starts a watchdog that flushes OpenTelemetry and exits the process after
+  2. starts a watchdog that flushes OpenTelemetry and exits the process after
      EXIT_AFTER_S, whatever is still running (a composer thread blocked in a read);
-  4. closes the sessions the process keeps (session_runtime.py, through add_close_hook)
-     and the process's resident MCP clients (AWS Knowledge, and AWS Pricing's stdio
-     subprocess) on a side thread, best effort: the watchdog's exit bounds it.
+  3. on a side thread (the handler may have interrupted a lock holder): sets every
+     running turn's stop event, which Strands and the composers observe, and runs its
+     stop callback (a work period's callback cancels its background tasks,
+     session_runtime.py); then closes the sessions the process keeps (session_runtime.py,
+     through add_close_hook) and the process's resident MCP clients (AWS Knowledge, and
+     AWS Pricing's stdio subprocess), best effort: the watchdog's exit bounds it.
 basic_agent passes GRACEFUL_SHUTDOWN_S to uvicorn so it stops waiting before that.
 """
 
@@ -62,8 +62,8 @@ def add_close_hook(hook: Callable[[], object]) -> None:
 def begin_turn(on_stop: Callable[[], object] | None = None) -> threading.Event:
     """Register a running turn and return its stop event (set on SIGTERM).
 
-    ``on_stop`` runs when SIGTERM stops the turn (on the signal handler's thread, so it
-    must not block).
+    ``on_stop`` runs when SIGTERM stops the turn (on the guard's side thread; keep it
+    short, the watchdog's exit bounds it).
     Pair with end_turn() in a finally block.
     """
     stop = threading.Event()
@@ -153,6 +153,13 @@ def _exit_after(delay: float) -> None:
     os._exit(0)
 
 
+def _stop_and_close() -> None:
+    stopped = stop_all()
+    logger.warning("SIGTERM: stopped %d running turn(s); writes are closed", stopped)
+    # After the turns: closing can block (a stdio subprocess that does not exit).
+    _close_resident_clients()
+
+
 def _close_resident_clients() -> None:
     with _lock:
         hooks = list(_close_hooks)
@@ -168,14 +175,15 @@ def _close_resident_clients() -> None:
 
 
 def _on_sigterm(previous):
+    # The handler interrupts the main thread between two bytecodes, maybe inside a plain
+    # lock it would need (a stop Event's, session_runtime's _loop_lock). So it only closes
+    # the gate and starts threads; they stop the turns once the main thread lets go.
     def handler(signum, frame):
-        stopped = stop_all()
+        close_writes()
         if not _exiting.is_set():  # signal handlers run on the main thread only: no race here
             _exiting.set()
-            logger.warning("SIGTERM: stopping %d running turn(s); writes are closed", stopped)
             threading.Thread(target=_exit_after, args=(EXIT_AFTER_S,), daemon=True, name="stop-guard-exit").start()
-            # After the watchdog: closing can block (a stdio subprocess that does not exit).
-            threading.Thread(target=_close_resident_clients, daemon=True, name="stop-guard-close").start()
+            threading.Thread(target=_stop_and_close, daemon=True, name="stop-guard-close").start()
         if callable(previous):
             previous(signum, frame)  # uvicorn's handle_exit: begin the graceful shutdown
     return handler

@@ -308,3 +308,49 @@ def test_write_gate_covers_tools_of_the_resident_mcp_clients(monkeypatch):
     results = [block["toolResult"] for m in agent.messages for block in m["content"] if "toolResult" in block]
     assert results and results[0]["status"] == "error"
     assert "shutting down" in json.dumps(results[0])
+
+
+def _main_thread_holding(lock, then) -> threading.Thread:
+    """Run ``then`` on a thread that holds ``lock``: SIGTERM's handler runs on the main
+    thread between two bytecodes, so it can interrupt that thread inside a lock hold."""
+    def run():
+        with lock:
+            then()
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread
+
+
+@pytest.mark.parametrize("held", ["stop event", "runtime loop lock"])
+def test_sigterm_inside_a_lock_hold_starts_the_watchdog_and_stops_the_turn(monkeypatch, held):
+    # SIGTERM can land while the main thread is inside a turn's stop Event.set() (a Stop
+    # from the Web UI) or inside runtime_loop()'s _loop_lock (a /ws prompt). Both are plain
+    # locks: a handler that takes them waits for itself, and the watchdog never starts.
+    monkeypatch.syspath_prepend(str(AGENT_DIR))
+    import resilience
+    import session_runtime
+    import stop_guard
+
+    monkeypatch.setattr(resilience, "_writes_closed", threading.Event())
+    monkeypatch.setattr(stop_guard, "_exiting", threading.Event())
+    monkeypatch.setattr(stop_guard, "_running", {})
+    monkeypatch.setattr(stop_guard, "_close_hooks", [])
+    monkeypatch.setattr(stop_guard, "_close_resident_clients", lambda: None)
+    watchdog = threading.Event()
+    monkeypatch.setattr(stop_guard, "_exit_after", lambda delay: watchdog.set())  # no os._exit here
+    stopped = threading.Event()
+    stop = stop_guard.begin_turn(on_stop=lambda: (session_runtime.runtime_loop(), stopped.set()))
+    lock = stop._cond if held == "stop event" else session_runtime._loop_lock
+    uvicorn = []
+    handler = stop_guard._on_sigterm(lambda signum, frame: uvicorn.append(signum))
+
+    holder = _main_thread_holding(lock, lambda: handler(signal.SIGTERM, None))
+
+    holder.join(2)
+    assert not holder.is_alive(), "the SIGTERM handler waited for a lock its own thread holds"
+    assert uvicorn == [signal.SIGTERM]
+    assert watchdog.wait(1)
+    assert resilience.writes_closed()
+    assert stopped.wait(2) and stop.is_set()  # once the holder let go
+    stop_guard.end_turn(stop)
