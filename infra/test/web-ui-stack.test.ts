@@ -128,7 +128,7 @@ test("Web UI pages carry the shared outer-page policy: frame-src is the deck buc
   }
 });
 
-test("outerPagePolicy renders shared/outer_page_csp.json", () => {
+test("outerPagePolicy renders the web-ui entry of outer_page_csp.json", () => {
   assert.equal(outerPagePolicy("https://b.s3.r.amazonaws.com"), "frame-src https://b.s3.r.amazonaws.com");
 });
 

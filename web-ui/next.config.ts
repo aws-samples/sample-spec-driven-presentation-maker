@@ -7,13 +7,14 @@ import type { NextConfig } from "next"
 const isLocal = process.env.NEXT_PUBLIC_MODE === "local"
 
 /**
- * The Content-Security-Policy of the Web UI pages (shared/outer_page_csp.json, also read by
- * infra/lib/web-ui-stack.ts for the AWS stack), with `{decks}` replaced by where decks are
- * served from. Locally that is this server (`/api/preview`), so `'self'`.
+ * The Content-Security-Policy of the Web UI pages (`web-ui` in
+ * sdpm/sdpm/engine/html/outer_page_csp.json, also read by infra/lib/web-ui-stack.ts for the
+ * AWS stack), with `{decks}` replaced by where decks are served from. Locally that is this
+ * server (`/api/preview`), so `'self'`.
  */
 export function outerPagePolicy(decks: string): string {
-  const file = path.join(__dirname, "..", "shared", "outer_page_csp.json")
-  const { directives } = JSON.parse(fs.readFileSync(file, "utf-8")) as { directives: Record<string, string[]> }
+  const file = path.join(__dirname, "..", "sdpm", "sdpm", "engine", "html", "outer_page_csp.json")
+  const { "web-ui": directives } = JSON.parse(fs.readFileSync(file, "utf-8")) as { "web-ui": Record<string, string[]> }
   return Object.entries(directives)
     .map(([name, sources]) => [name, ...sources.map((s) => (s === "{decks}" ? decks : s))].join(" "))
     .join("; ")

@@ -1,7 +1,7 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * The local Web UI's pages carry the shared outer-page policy (shared/outer_page_csp.json):
+ * The local Web UI's pages carry the outer-page policy (`web-ui` in outer_page_csp.json):
  * frame-src limited to this server, so a framed deck or block cannot navigate its frame to
  * another site. /api/ responses keep their own CSP. The cloud build is a static export and
  * gets the same policy from CloudFront (infra/test/web-ui-stack.test.ts).

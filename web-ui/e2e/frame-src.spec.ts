@@ -5,8 +5,8 @@
  *
  * The deck's own `<meta>` policy has no say over where its document navigates, and the
  * sandbox lets a frame navigate itself; `frame-src` on the page around it is what stops it
- * (shared/outer_page_csp.json, served by next.config.ts locally and by CloudFront on the
- * AWS stack). The deck here is served by /api/preview like any local HTML deck, in the
+ * (`web-ui` in sdpm/sdpm/engine/html/outer_page_csp.json, served by next.config.ts locally
+ * and by CloudFront on the AWS stack). The deck here is served by /api/preview like any local HTML deck, in the
  * player's sandbox, and sends its frame to another origin once it has loaded.
  */
 import fs from "fs"
