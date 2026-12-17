@@ -793,5 +793,31 @@
     "undo": "Undo",
     "hideFailed": "Couldn't hide {name}",
     "showFailed": "Couldn't show {name}"
+  },
+  "assetRejects": {
+    "unsupported_type": "This file is not an SVG, PNG or JPEG",
+    "extension_mismatch": "The file extension does not match its contents",
+    "too_large": "Files must be between 1 byte and 5 MB",
+    "image_invalid": "The image is damaged or could not be opened",
+    "too_many_pixels": "The image is larger than 40 megapixels",
+    "svg_invalid": "The SVG could not be read",
+    "svg_active_content": "The SVG contains scripts or other active content, so it could not be added",
+    "svg_external_css": "The SVG styles load external resources, so it could not be added",
+    "name_invalid": "Use 1-64 lowercase letters, digits, \"-\" or \"_\", starting and ending with a letter or digit",
+    "source_invalid": "Use 1-32 lowercase letters, digits or \"-\", starting and ending with a letter or digit",
+    "source_reserved": "This source name is reserved",
+    "source_taken": "Another source already uses this name",
+    "name_taken": "This source already has an asset with this name",
+    "tags_invalid": "Use up to 20 tags of 1-40 characters each",
+    "description_too_long": "Descriptions can be up to 500 characters",
+    "quota_exceeded": "You have reached the asset limit. Delete some assets and try again",
+    "upload_missing": "The upload was not found. Save again to upload it again",
+    "storage_error": "Couldn't save. Try again",
+    "busy": "The source is busy. Try again",
+    "read_only": "This source can't be changed",
+    "not_found": "The source or asset was not found",
+    "invalid_request": "The request was not valid",
+    "upload_failed": "Couldn't upload the file. Try again",
+    "unknown": "Couldn't add this file"
   }
 }

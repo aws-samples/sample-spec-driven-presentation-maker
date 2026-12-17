@@ -131,7 +131,7 @@ const previewUrlCache = new Map<string, string | null>()
  *
  * @returns Base URL string ending with /
  */
-async function getApiBaseUrl(): Promise<string> {
+export async function getApiBaseUrl(): Promise<string> {
   if (IS_LOCAL) return "/api/"
   const config = await loadRuntimeConfig()
   return config.apiBaseUrl || ""
