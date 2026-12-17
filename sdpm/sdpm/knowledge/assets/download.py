@@ -309,15 +309,18 @@ def install_status() -> dict:
 def ensure_assets_installed_async() -> bool:
     """Install the official catalogs in a background thread if none is present.
 
+    Assets the Web UI manages (kind ``user``) do not count as a catalog; extra_sources and
+    hand-placed sources do (see ``catalog_installed``).
+
     Called by long-lived hosts at startup so that a clone-free setup needs no
     separate install step. Returns True when an installation was started. Never
     raises — a failure is recorded in :func:`install_status` and the host keeps
     serving; ``search_assets`` reports the state to the agent.
     """
-    from sdpm.knowledge.assets import assets_installed, invalidate_manifest_cache
+    from sdpm.knowledge.assets import catalog_installed, invalidate_manifest_cache
 
     with _background_lock:
-        if _background["state"] == "running" or assets_installed():
+        if _background["state"] == "running" or catalog_installed():
             return False
         _background["state"] = "running"
         _background["error"] = None

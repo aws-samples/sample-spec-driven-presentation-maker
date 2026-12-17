@@ -188,6 +188,16 @@ def get_hidden_builtins(kind: str) -> list[str]:
     return [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
 
 
+def get_disabled_asset_sources() -> list[str]:
+    """Names of the asset sources the user has turned off for search.
+
+    Stored in state.json under ``disabled_asset_sources``, the local counterpart of the
+    cloud's ``HIDDEN_BUILTINS.disabledAssetSources``. Only the Web UI writes it.
+    """
+    names = get_state().get("disabled_asset_sources")
+    return [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
+
+
 _LEGACY_BUILTIN_PREFIX = "builtin:"
 
 

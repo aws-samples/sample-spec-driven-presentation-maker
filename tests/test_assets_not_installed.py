@@ -23,6 +23,7 @@ def no_assets(tmp_path, monkeypatch):
     monkeypatch.setattr(assets, "ASSETS_DIR", tmp_path / "bundled")
     monkeypatch.setattr(assets, "get_user_config_dir", lambda: tmp_path / "user")
     monkeypatch.setattr(assets, "get_extra_sources", lambda: [])
+    monkeypatch.setattr(assets, "get_disabled_asset_sources", lambda: [])
     monkeypatch.setattr(config, "ASSETS_DIR", tmp_path / "bundled")
     monkeypatch.setattr(download, "assets_install_dir", lambda: tmp_path / "user" / "assets")
     assets.invalidate_manifest_cache()
@@ -116,3 +117,76 @@ def test_write_atomic_replaces_whole_file(tmp_path):
     download._write_atomic(target, "new")
     assert target.read_text() == "new"
     assert not target.with_suffix(".json.tmp").exists()
+
+
+def _web_ui_asset(root, source="my-company"):
+    """A source the Web UI wrote (managedBy: sdpm) with one logo."""
+    src = root / "user" / "assets" / source
+    src.mkdir(parents=True)
+    (src / "manifest.json").write_text(json.dumps({
+        "source": source, "managedBy": "sdpm", "recolorProtected": True,
+        "icons": [{"name": "logo", "file": "logo.svg", "tags": ["brand"], "description": "Company logo"}],
+    }))
+    (src / "logo.svg").write_text("<svg/>")
+    assets.invalidate_manifest_cache()
+
+
+def test_tool_warns_when_only_web_ui_assets_exist(no_assets, monkeypatch):
+    """User assets are searchable while the catalog is missing; the agent is told once."""
+    monkeypatch.setattr(download, "_background", {"state": "idle", "error": None, "thread": None})
+    _web_ui_asset(no_assets)
+    result = tools.search_assets("logo")
+    assert [m["ref"] for m in result["results"][0]["matches"]] == ["assets:my-company/logo"]
+    assert "download_aws_icons.py" in result["warning"]
+    assert "assets_installed" not in result and "error" not in result
+    listing = tools.search_assets("")
+    assert listing["sources"] == [{"source": "my-company", "count": 1, "description": ""}]
+    assert "warning" in listing
+
+    monkeypatch.setattr(download, "_background", {"state": "running", "error": None, "thread": None})
+    assert "retry" in tools.search_assets("logo")["warning"]
+
+
+def test_tool_answers_normally_with_a_catalog(no_assets, monkeypatch):
+    catalog = no_assets / "user" / "assets" / "aws"
+    catalog.mkdir(parents=True)
+    (catalog / "manifest.json").write_text(json.dumps({
+        "source": "aws",
+        "icons": [{"name": "cloud", "file": "cloud.svg", "tags": [], "category": "c", "type": "service"}],
+    }))
+    result = tools.search_assets("cloud")
+    assert set(result) == {"query", "results"}
+    assert [m["ref"] for m in result["results"][0]["matches"]] == ["assets:aws/cloud"]
+
+
+def test_tool_reports_all_disabled(no_assets, monkeypatch):
+    _web_ui_asset(no_assets)
+    monkeypatch.setattr(assets, "get_disabled_asset_sources", lambda: ["my-company"])
+    result = tools.search_assets("logo")
+    assert result["all_disabled"] is True
+    assert result["results"] == [{"query": "logo", "matches": [], "total": 0}]
+
+
+def test_ensure_assets_installed_async_starts_with_only_web_ui_assets(no_assets, monkeypatch):
+    monkeypatch.setattr(download, "_background", {"state": "idle", "error": None, "thread": None})
+    _web_ui_asset(no_assets)
+    assert assets.assets_installed() is True and assets.catalog_installed() is False
+    started = []
+    monkeypatch.setattr(download, "install_assets", lambda sources, dest=None: started.append(list(sources)))
+    assert download.ensure_assets_installed_async() is True
+    download._background["thread"].join(timeout=10)
+    assert started == [list(download.SUPPORTED_SOURCES)]
+
+
+def test_ensure_assets_installed_async_does_not_start_with_only_extra_sources(no_assets, monkeypatch):
+    monkeypatch.setattr(download, "_background", {"state": "idle", "error": None, "thread": None})
+    extra = no_assets / "corp"
+    extra.mkdir()
+    (extra / "manifest.json").write_text(json.dumps({"icons": [{"name": "c", "file": "c.svg"}]}))
+    monkeypatch.setattr(assets, "get_extra_sources", lambda: [{"manifest": str(extra / "manifest.json")}])
+    assets.invalidate_manifest_cache()
+    called = []
+    monkeypatch.setattr(download, "install_assets", lambda *a, **k: called.append(1))
+    assert download.ensure_assets_installed_async() is False
+    assert called == []
+    assert "warning" not in tools.search_assets("c")
