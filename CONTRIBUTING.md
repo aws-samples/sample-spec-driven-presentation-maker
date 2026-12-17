@@ -84,4 +84,8 @@ If you discover a potential security issue in this project, notify AWS/Amazon Se
 
 ## Licensing
 
-See the [LICENSE](LICENSE) file for our project's licensing. We will ask you to confirm the licensing of your contribution.
+See the [LICENSE](LICENSE) file for our project's licensing. We will ask you to confirm the licensing of your contribution: include this sentence in your pull request description (the pull request template already contains it).
+
+> By submitting this pull request, I confirm that you can use, modify, copy, and redistribute this contribution, under the terms of your choice.
+
+A CI check (`Contributor statement`) fails while the sentence is missing. Edit the description to add it and the check runs again.

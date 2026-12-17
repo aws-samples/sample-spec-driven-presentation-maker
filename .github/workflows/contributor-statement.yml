@@ -1,0 +1,36 @@
+name: Contributor statement
+
+# Every pull request must carry the contribution license statement in its
+# description (see CONTRIBUTING.md#licensing). The pull request template
+# pre-fills it; this check catches descriptions that dropped it or were
+# written without the template.
+on:
+  pull_request:
+    branches: [main, 'dev/**']
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  # Required checks must report in the merge queue too; the job is skipped
+  # there (the statement was already checked on the pull request).
+  merge_group:
+
+permissions: {}
+
+jobs:
+  check:
+    name: Contributor statement
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Require the statement in the description
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          EXPECTED: By submitting this pull request, I confirm that you can use, modify, copy, and redistribute this contribution, under the terms of your choice.
+          HELP_URL: ${{ github.server_url }}/${{ github.repository }}/blob/main/CONTRIBUTING.md#licensing
+        run: |
+          if printf '%s' "$PR_BODY" | tr -d '\r' | grep -qF -- "$EXPECTED"; then
+            echo "Contributor statement found."
+            exit 0
+          fi
+          echo "::error title=Contributor statement missing::Add this sentence to the pull request description: $EXPECTED (see $HELP_URL)"
+          exit 1
