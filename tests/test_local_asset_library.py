@@ -369,6 +369,26 @@ def test_phase1_manifest_with_a_key_v2_cannot_store_is_read_only(env):
     assert not (directory / "new.svg").exists()
 
 
+def test_managed_manifest_with_skipped_items_or_values_is_never_written(env):
+    directory = env["user"] / "brand"
+    directory.mkdir(parents=True)
+    for name in ("a.svg", "b.svg"):
+        (directory / name).write_bytes(SVG)
+    raw = json.dumps({
+        "format": "sdpm-assets/2", "source": "brand", "managedBy": "sdpm",
+        "assets": {"a": {"file": "a.svg", "kind": "banner"}, "b:c": {"file": "b.svg"}},
+    }).encode()
+    (directory / "manifest.json").write_bytes(raw)
+    [result] = lib.register("brand", [_item(env, "new")])
+    assert result["code"] == "read_only" and "fix the manifest by hand" in result["message"]
+    for call in (lambda: lib.update("brand", "a", tags=["t"]), lambda: lib.delete_asset("brand", "a")):
+        with pytest.raises(AssetRejected) as error:
+            call()
+        assert error.value.code == "read_only"
+    assert (directory / "manifest.json").read_bytes() == raw
+    assert sorted(p.name for p in directory.iterdir()) == ["a.svg", "b.svg", "manifest.json"]
+
+
 def test_folder_without_manifest_holding_files_is_read_only(env):
     plain = env["user"] / "plain"
     plain.mkdir(parents=True)

@@ -154,9 +154,12 @@ def build_manifest(local_dir: Path, source: str) -> dict:
             raise ManifestProblems([f"manifest.json: {reason}"])
         if parsed.problems:
             raise ManifestProblems(parsed.problems)
+        items = parsed.items
+        if parsed.source != source:
+            items = {key: _move_vendor_attrs(item, parsed.source, source) for key, item in items.items()}
         try:
             manifest = dump_manifest(
-                source=source, items=parsed.items, description=parsed.description,
+                source=source, items=items, description=parsed.description,
                 license=parsed.license, managed_by=parsed.managed_by, kind=parsed.kind,
                 recolor=parsed.recolor,
             )
@@ -177,6 +180,19 @@ def build_manifest(local_dir: Path, source: str) -> dict:
     if check is None or check.problems:
         raise ManifestProblems(check.problems if check else ["the generated manifest cannot be read"])
     return manifest
+
+
+def _move_vendor_attrs(item: dict, old_source: str, source: str) -> dict:
+    """``item`` with ``attrs[old_source]`` moved to ``attrs[source]``.
+
+    The engine reads ``type`` / ``category`` from ``attrs[<manifest source>]``, so the vendor
+    namespace follows the source rewrite. An existing ``attrs[source]`` is kept as it is.
+    """
+    attrs = item.get("attrs")
+    if not isinstance(attrs, dict) or old_source not in attrs or source in attrs:
+        return item
+    moved = {(source if name == old_source else name): value for name, value in attrs.items()}
+    return {**item, "attrs": moved}
 
 
 def _generate_items(local_dir: Path) -> dict[str, dict]:

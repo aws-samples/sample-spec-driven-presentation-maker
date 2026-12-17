@@ -21,6 +21,8 @@ MATERIAL_REPO_URL = "https://github.com/marella/material-symbols.git"
 MATERIAL_SVG_SUBDIR = "svg/400/outlined"
 DESCRIPTION = "Material Symbols by Google — general-purpose icons for UI and presentations (Apache 2.0)"
 LICENSE = "Apache-2.0"
+#: Seconds each git step may take before the install fails (and releases the install lock).
+GIT_TIMEOUT = 600
 
 MATERIAL_CATEGORIES: dict[str, list[str]] = {
     "action": [
@@ -125,12 +127,14 @@ def install(destination: Path) -> dict:
             ["git", "clone", "--depth=1", "--filter=blob:none", "--sparse", MATERIAL_REPO_URL, str(repo_dir)],
             check=True,
             capture_output=True,
+            timeout=GIT_TIMEOUT,
         )
         subprocess.run(  # nosec B603 # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
             ["git", "sparse-checkout", "set", MATERIAL_SVG_SUBDIR],
             cwd=str(repo_dir),
             check=True,
             capture_output=True,
+            timeout=GIT_TIMEOUT,
         )
 
         svg_dir = repo_dir / MATERIAL_SVG_SUBDIR

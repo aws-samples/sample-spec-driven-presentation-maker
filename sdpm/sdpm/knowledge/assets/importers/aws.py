@@ -27,6 +27,8 @@ __all__ = [
 
 ASSET_PACKAGE_URL = "https://d1.awsstatic.com/onedam/marketing-channels/website/aws/en_US/architecture/approved/architecture-icons/Icon-package_01302026.31b40d126ed27079b708594940ad577a86150582.zip"
 DESCRIPTION = "AWS Architecture Icons — official service and resource icons for architecture diagrams"
+#: Seconds a stalled connection may stay silent before the download fails (and releases the install lock).
+DOWNLOAD_TIMEOUT = 60
 
 AWS_ALIASES: dict[str, list[str]] = {
     "Amazon Simple Queue Service": ["sqs"],
@@ -203,7 +205,7 @@ def install(destination: Path) -> dict:
     print("Downloading AWS Architecture Icons...", file=sys.stderr)
     print(f"  URL: {ASSET_PACKAGE_URL}", file=sys.stderr)
 
-    response = urlopen(ASSET_PACKAGE_URL)  # nosec B310 - fixed https URL
+    response = urlopen(ASSET_PACKAGE_URL, timeout=DOWNLOAD_TIMEOUT)  # nosec B310 - fixed https URL
     zip_data = io.BytesIO(response.read())
     destination = Path(destination)
 

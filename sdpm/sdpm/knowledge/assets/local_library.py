@@ -198,8 +198,9 @@ def _source_lock(directory: Path):
 def _read_source_manifest(directory: Path) -> Optional[ParsedManifest]:
     """The user source's manifest (None when there is none).
 
-    read_only when the Web UI does not manage it, or manages it in a format this version
-    cannot read (a newer format, an ``assets`` object without ``format``, a broken v1).
+    read_only when the Web UI does not manage it, manages it in a format this version
+    cannot read (a newer format, an ``assets`` object without ``format``, a broken v1), or
+    the reader skipped an item or dropped a value (a rewrite would erase them).
     """
     path = directory / _MANIFEST
     try:
@@ -215,6 +216,13 @@ def _read_source_manifest(directory: Path) -> Optional[ParsedManifest]:
     if parsed is None:
         raise AssetRejected(
             "read_only", f"Source '{directory.name}' was written in a format this version cannot change"
+        )
+    if parsed.problems:
+        # A rewrite from parsed.items would drop the skipped items and values.
+        raise AssetRejected(
+            "read_only",
+            f"Source '{directory.name}' has items or values the current format cannot store "
+            f"({parsed.problems[0]}); fix the manifest by hand",
         )
     return parsed
 

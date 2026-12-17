@@ -61,6 +61,12 @@ def _uploaded_manifest(s3: FakeS3) -> dict:
     return json.loads(body)
 
 
+def _entries(manifest: dict) -> list[dict]:
+    parsed = m.parse_manifest(manifest, default_source="my-brand")
+    assert parsed is not None and parsed.problems == []
+    return m.build_entries(parsed, files_dir=None, source_kind="external")
+
+
 def test_generated_manifest_is_v2_and_passes_the_schema(tmp_path, run):
     (tmp_path / "my_logo.svg").write_text(SVG)
     (tmp_path / "sub").mkdir()
@@ -93,14 +99,19 @@ def test_v1_manifest_is_converted(tmp_path, run, capsys):
     assert manifest["source"] == "my-brand"
     assert manifest["assets"]["logo"]["name"] == "Company Logo"
     assert manifest["assets"]["logo"]["tags"] == ["brand"]
-    assert manifest["assets"]["logo"]["attrs"] == {"other": {"type": "service"}}
+    assert manifest["assets"]["logo"]["attrs"] == {"my-brand": {"type": "service"}}
+    [entry] = _entries(manifest)
+    assert entry["_type"] == "service"
 
 
 def test_valid_v2_manifest_is_rewritten_with_the_source(tmp_path, run):
     (tmp_path / "logo.svg").write_text(SVG)
     (tmp_path / "manifest.json").write_text(json.dumps({
         "format": m.FORMAT_V2, "source": "other", "kind": "logo",
-        "assets": {"logo": {"file": "logo.svg", "background": "dark"}},
+        "assets": {
+            "logo": {"file": "logo.svg", "background": "dark",
+                     "attrs": {"other": {"type": "service", "category": "Brand"}, "x": {"k": "v"}}},
+        },
     }))
     code, s3 = run(tmp_path)
     assert code == 0
@@ -108,7 +119,12 @@ def test_valid_v2_manifest_is_rewritten_with_the_source(tmp_path, run):
     assert list(VALIDATOR.iter_errors(manifest)) == []
     assert manifest["source"] == "my-brand"
     assert manifest["kind"] == "logo"
-    assert manifest["assets"] == {"logo": {"file": "logo.svg", "background": "dark"}}
+    assert manifest["assets"] == {"logo": {
+        "file": "logo.svg", "background": "dark",
+        "attrs": {"my-brand": {"type": "service", "category": "Brand"}, "x": {"k": "v"}},
+    }}
+    [entry] = _entries(manifest)
+    assert (entry["_type"], entry["_category"]) == ("service", "Brand")
 
 
 @pytest.mark.parametrize("manifest", [
