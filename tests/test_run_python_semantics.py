@@ -88,6 +88,16 @@ class TestBuildSnapshot:
         (deck_dir / "output.pptx").write_bytes(b"x")
         assert sandbox_tools._build_snapshot(deck_dir) == before
 
+    def test_skips_and_reports_a_broken_symlink(self, deck_dir: Path):
+        """A slides/ or includes/ link with no target is left out and named, not a crash (#824)."""
+        (deck_dir / "slides" / "02.json").symlink_to("missing.json")
+        (deck_dir / "includes" / "block.html").symlink_to("gone.html")
+        broken: list[str] = []
+        snap = sandbox_tools._build_snapshot(deck_dir, broken)
+        assert "slides/title.json" in snap
+        assert "slides/02.json" not in snap and "includes/block.html" not in snap
+        assert sorted(broken) == ["includes/block.html", "slides/02.json"]
+
 
 # ---------------------------------------------------------------------------
 # Local: run_python persistence & build semantics
@@ -176,6 +186,21 @@ class TestLocalRunPython:
         )
         assert "'a\\x0bb'" in out["output"]
         assert "__main__" in out["output"]
+
+    def test_broken_slide_symlink_does_not_stop_the_run(self, deck_dir: Path, monkeypatch):
+        """A dangling slides/ link used to raise FileNotFoundError before the code ran (#824)."""
+        calls = self._patch_generate(monkeypatch)
+        (deck_dir / "slides" / "02.json").symlink_to("missing.json")
+        out = json.loads(
+            sandbox_tools.run_python(
+                purpose="read deck",
+                code='print(read_json("deck.json")["template"])',
+                deck_id=str(deck_dir),
+            )
+        )
+        assert "t.pptx" in out["output"]
+        assert "slides/02.json" in out["warnings"]["brokenLinks"]
+        assert calls == []
 
     def test_committed_import_bundle_is_read_only(self, deck_dir: Path, monkeypatch):
         calls = self._patch_generate(monkeypatch)
