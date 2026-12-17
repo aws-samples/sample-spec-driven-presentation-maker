@@ -29,7 +29,7 @@ export function rejection(error: EngineRejection): Response {
 
 /** The engine did not answer (exit, timeout, bad output): 500, details only in the server log. */
 export function engineFailure(op: string, error: unknown): Response {
-  console.error(`[assets] ${op} failed:`, error instanceof Error ? error.message : error)
+  console.error("[assets] %s failed:", op, error instanceof Error ? error.message : error)
   return assetError("storage_error")
 }
 

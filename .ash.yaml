@@ -282,6 +282,41 @@ global_settings:
         URL is not user-controlled. Developer utility script only.
       expiration: "2027-03-29"
 
+    - rule_id: "python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected"
+      path: "sdpm/sdpm/knowledge/assets/importers/aws.py"
+      reason: >
+        urlopen downloads the official AWS Architecture Icons asset package from the
+        hardcoded HTTPS ASSET_PACKAGE_URL constant (bandit B310 is marked nosec inline).
+        URL is not user-controlled. Semgrep flags the call once a non-literal timeout
+        argument is passed.
+      expiration: "2027-12-17"
+
+    # --- Web UI asset import tray: RegExp from the server's own name rules ---
+    # The patterns are SOURCE_NAME_RE / ASSET_NAME_RE from sdpm/sdpm/knowledge/assets/rules.py,
+    # sent by GET /assets/sources so the tray checks match the server's. They are anchored,
+    # bounded-length patterns without nested quantifiers, and never come from the user.
+
+    - rule_id: "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp"
+      path: "web-ui/src/components/assets/trayRow.ts"
+      reason: >
+        rules.sourceNamePattern / rules.assetNamePattern are the engine's fixed name
+        patterns returned by our own asset API, not user input.
+      expiration: "2027-12-17"
+
+    - rule_id: "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp"
+      path: "web-ui/src/lib/assets/defaults.ts"
+      reason: >
+        rules.sourceNamePattern is the engine's fixed source-name pattern returned by our
+        own asset API, not user input.
+      expiration: "2027-12-17"
+
+    - rule_id: "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp"
+      path: "web-ui/src/components/assets/AssetDetailPanel.tsx"
+      reason: >
+        rules.assetNamePattern is the engine's fixed asset-name pattern returned by our
+        own asset API, not user input.
+      expiration: "2027-12-17"
+
     # --- Semgrep subprocess audit (nosemgrep inline comments not recognized by Holmes) ---
     # All subprocess calls use hardcoded commands or validated local file paths.
     # This is a CLI tool / MCP server that runs on the user's own machine or

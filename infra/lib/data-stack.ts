@@ -189,9 +189,10 @@ export class DataStack extends cdk.Stack {
                   const fs = require("fs");
                   const { execSync } = require("child_process");
                   // Download when the catalog is missing or not sdpm-assets/2 (an older install).
+                  const manifestPath = path.join(assetsDir, source, "manifest.json");
                   const current = (): boolean => {
                     try {
-                      const manifest = JSON.parse(fs.readFileSync(path.join(assetsDir, source, "manifest.json"), "utf-8"));
+                      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
                       return manifest !== null && typeof manifest === "object" && manifest.format === "sdpm-assets/2";
                     } catch {
                       return false;
