@@ -35,15 +35,23 @@ import { CommonWebAcl } from "./construct/common-web-acl";
 import { AUTH_SSM_PARAMS, WEB_UI_SITE_URL_PARAM } from "./auth-stack";
 
 /**
- * The Content-Security-Policy of the Web UI pages (`web-ui` in
- * sdpm/sdpm/engine/html/outer_page_csp.json, also read by web-ui/next.config.ts), with
- * `{decks}` replaced by where decks are served from.
+ * A Content-Security-Policy of the Web UI pages (`web-ui` or `web-ui-report-only` in
+ * sdpm/sdpm/engine/html/outer_page_csp.json, also read by web-ui/next.config.ts), with each
+ * `{name}` replaced by `values[name]` (an empty value drops the source, a repeated one is kept
+ * once): `decks` is where decks are served from, `backends` what
+ * the page calls besides itself.
  */
-export function outerPagePolicy(decks: string): string {
+export function outerPagePolicy(entry: "web-ui" | "web-ui-report-only", values: Record<string, string>): string {
   const file = path.join(__dirname, "..", "..", "sdpm", "sdpm", "engine", "html", "outer_page_csp.json");
-  const { "web-ui": directives } = JSON.parse(fs.readFileSync(file, "utf-8")) as { "web-ui": Record<string, string[]> };
+  const directives = (JSON.parse(fs.readFileSync(file, "utf-8")) as Record<string, Record<string, string[]>>)[entry];
+  const source = (s: string): string => {
+    const key = /^\{(\w+)\}$/.exec(s)?.[1];
+    if (key === undefined) return s;
+    if (!(key in values)) throw new Error(`outer_page_csp.json ${entry}: no value for {${key}}`);
+    return values[key];
+  };
   return Object.entries(directives)
-    .map(([name, sources]) => [name, ...sources.map((s) => (s === "{decks}" ? decks : s))].join(" "))
+    .map(([name, sources]) => [name, ...new Set(sources.map(source).filter((s) => s !== ""))].join(" "))
     .join("; ");
 }
 
@@ -213,17 +221,52 @@ function handler(event) {
       { Bucket: props.pptxBucket.bucketName },
     );
 
+    // --- Amazon API Gateway HTTP API (routes below; the page policy names its host) ---
+    const httpApi = new apigatewayv2.HttpApi(this, "SdpmHttpApi", {
+      apiName: "sdpm-api",
+      corsPreflight: {
+        allowOrigins: ["*"],
+        allowMethods: [apigatewayv2.CorsHttpMethod.ANY],
+        allowHeaders: ["Content-Type", "Authorization"],
+        maxAge: cdk.Duration.hours(1),
+      },
+    });
+
     // The Web UI pages frame decks, blocks and thumbnails from the deck bucket's
     // regional host (api/html_presign.py). frame-src on the page is what stops such a
     // frame navigating itself to another site; the policy is shared with the local
     // Web UI (sdpm/sdpm/engine/html/outer_page_csp.json).
+    // Content-Security-Policy-Report-Only (web-ui-report-only) is what the pages may load;
+    // the browser reports a miss in the console and blocks nothing. {backends}: the REST
+    // API, Cognito discovery and token endpoints (lib/auth.ts, oidc-client-ts), AgentCore
+    // (services/agentCoreService.js: wss session, https stop) and the bucket's global host,
+    // where the API's presigned uploads go (api/index.py s3_client).
+    const decks = cdk.Fn.join("", ["https://", s3RegionalDomain]);
+    const cognitoDomainPrefix = ssm.StringParameter.valueForStringParameter(
+      this, AUTH_SSM_PARAMS.cognitoDomainPrefix,
+    );
+    const backends = cdk.Fn.join(" ", [
+      httpApi.apiEndpoint,
+      `https://cognito-idp.${this.region}.amazonaws.com`,
+      cdk.Fn.join("", ["https://", cognitoDomainPrefix, `.auth.${this.region}.amazoncognito.com`]),
+      `https://bedrock-agentcore.${this.region}.amazonaws.com`,
+      `wss://bedrock-agentcore.${this.region}.amazonaws.com`,
+      cdk.Fn.join("", ["https://", props.pptxBucket.bucketName, ".s3.amazonaws.com"]),
+    ]);
     const pageHeaders = new cloudfront.ResponseHeadersPolicy(this, "PageHeaders", {
-      comment: "Web UI pages: CSP from outer_page_csp.json (web-ui)",
+      comment: "Web UI pages: CSP from outer_page_csp.json (web-ui, web-ui-report-only)",
       securityHeadersBehavior: {
         contentSecurityPolicy: {
-          contentSecurityPolicy: outerPagePolicy(cdk.Fn.join("", ["https://", s3RegionalDomain])),
+          contentSecurityPolicy: outerPagePolicy("web-ui", { decks }),
           override: true,
         },
+      },
+      customHeadersBehavior: {
+        customHeaders: [{
+          header: "Content-Security-Policy-Report-Only",
+          value: outerPagePolicy("web-ui-report-only", { decks, backends }),
+          override: true,
+        }],
       },
     });
 
@@ -365,17 +408,6 @@ function handler(event) {
         }));
       }
     }
-
-    // --- Amazon API Gateway HTTP API ---
-    const httpApi = new apigatewayv2.HttpApi(this, "SdpmHttpApi", {
-      apiName: "sdpm-api",
-      corsPreflight: {
-        allowOrigins: ["*"],
-        allowMethods: [apigatewayv2.CorsHttpMethod.ANY],
-        allowHeaders: ["Content-Type", "Authorization"],
-        maxAge: cdk.Duration.hours(1),
-      },
-    });
 
     const issuerUrl = `https://cognito-idp.${this.region}.amazonaws.com/${userPoolId}`;
     // The programmatic client (auth.programmaticClient) is an audience only while enabled.

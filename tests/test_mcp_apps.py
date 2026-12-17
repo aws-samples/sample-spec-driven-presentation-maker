@@ -195,11 +195,16 @@ def test_the_deck_viewer_carries_the_shared_policy_first() -> None:
 
 def test_outer_page_policy_file_holds_the_view_and_web_ui_entries() -> None:
     """One file for every outer-page policy: the MCP Apps view (``mcp-view``) and the Web UI
-    pages (``web-ui``, read by infra/lib/web-ui-stack.ts and web-ui/next.config.ts)."""
+    pages (``web-ui`` enforced, ``web-ui-report-only`` reported; read by
+    infra/lib/web-ui-stack.ts and web-ui/next.config.ts)."""
     source = Path(apps.__file__).resolve().parents[2] / "engine" / "html" / "outer_page_csp.json"
     data = json.loads(source.read_text(encoding="utf-8"))
-    assert set(data) - {"$comment"} == {"mcp-view", "web-ui"}
+    assert set(data) - {"$comment"} == {"mcp-view", "web-ui", "web-ui-report-only"}
     assert data["web-ui"] == {"frame-src": ["{decks}"]}
+    report_only = data["web-ui-report-only"]
+    assert report_only["frame-src"] == data["web-ui"]["frame-src"]
+    assert report_only["object-src"] == ["'none'"] and report_only["base-uri"] == ["'none'"]
+    assert "'unsafe-eval'" not in report_only["script-src"]
     assert not (Path(__file__).resolve().parents[1] / "shared" / "outer_page_csp.json").exists()
 
 

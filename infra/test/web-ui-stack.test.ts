@@ -129,7 +129,47 @@ test("Web UI pages carry the shared outer-page policy: frame-src is the deck buc
 });
 
 test("outerPagePolicy renders the web-ui entry of outer_page_csp.json", () => {
-  assert.equal(outerPagePolicy("https://b.s3.r.amazonaws.com"), "frame-src https://b.s3.r.amazonaws.com");
+  assert.equal(outerPagePolicy("web-ui", { decks: "https://b.s3.r.amazonaws.com" }), "frame-src https://b.s3.r.amazonaws.com");
+  assert.throws(() => outerPagePolicy("web-ui", {}), /no value for \{decks\}/);
+});
+
+test("Web UI pages carry the load policy as Content-Security-Policy-Report-Only, sized to what they call", () => {
+  // Reported, not blocked: a follow-up enforces it once the dev console shows no reports.
+  const [, policy] = Object.entries(t.findResources("AWS::CloudFront::ResponseHeadersPolicy"))[0];
+  const headers = policy.Properties.ResponseHeadersPolicyConfig.CustomHeadersConfig.Items as Array<{ Header: string; Override: boolean; Value: unknown }>;
+  assert.deepEqual(headers.map((h) => [h.Header, h.Override]), [["Content-Security-Policy-Report-Only", true]]);
+  const value = JSON.stringify(headers[0].Value);
+  const directives = new Map(
+    outerPagePolicy("web-ui-report-only", { decks: "DECKS", backends: "BACKENDS" }).split("; ").map((d) => [d.split(" ")[0], d] as const),
+  );
+  assert.deepEqual([...directives.keys()], [
+    "default-src", "script-src", "style-src", "img-src", "font-src", "connect-src", "frame-src", "object-src", "base-uri",
+  ]);
+  assert.equal(directives.get("default-src"), "default-src 'self'");
+  assert.equal(directives.get("object-src"), "object-src 'none'");
+  assert.equal(directives.get("base-uri"), "base-uri 'none'");
+  assert.equal(directives.get("img-src"), "img-src 'self' data: blob: DECKS");
+  assert.equal(directives.get("connect-src"), "connect-src 'self' BACKENDS");
+  for (const d of ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "font-src 'self'", "object-src 'none'; base-uri 'none'"]) {
+    assert.ok(value.includes(d), d);
+  }
+  // {decks}: the deck bucket's regional host, as in the enforced frame-src.
+  assert.match(value, /img-src 'self' data: blob: https:\/\/",\{"Fn::Sub":\["\$\{Bucket\}\.s3\.\$\{AWS::Region\}\.amazonaws\.com"/);
+  // {backends}: the REST API (this stack's HTTP API), Cognito, AgentCore and the bucket's global host.
+  const api = Object.keys(t.findResources("AWS::ApiGatewayV2::Api"));
+  assert.equal(api.length, 1);
+  assert.ok(value.includes(`connect-src 'self' ",{"Fn::Join":[" ",[{"Fn::GetAtt":["${api[0]}","ApiEndpoint"]}`), value);
+  for (const host of [
+    "https://cognito-idp.ap-northeast-1.amazonaws.com",
+    ".auth.ap-northeast-1.amazoncognito.com",
+    "https://bedrock-agentcore.ap-northeast-1.amazonaws.com",
+    "wss://bedrock-agentcore.ap-northeast-1.amazonaws.com",
+    ".s3.amazonaws.com",
+  ]) assert.ok(value.includes(host), host);
+  const prefixParam = Object.values(t.toJSON().Parameters as Record<string, { Default?: string }>)
+    .find((p) => p.Default === "/sdpm/auth/cognito-domain-prefix");
+  assert.ok(prefixParam, "Cognito domain prefix read from SSM");
+  assert.doesNotMatch(value, /\*|http:|'unsafe-eval'/);
 });
 
 /** The Web UI's pages as the static export serves them (each `page.tsx` under `web-ui/src/app`, route groups dropped). */
