@@ -1,0 +1,51 @@
+{
+  "$schema": "https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentation-maker/main/sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json",
+  "format": "sdpm-assets/2",
+  "source": "aws",
+  "description": "AWS Architecture Icons — official service and resource icons for architecture diagrams",
+  "kind": "icon",
+  "recolor": false,
+  "assets": {
+    "Arch_AWS-Lambda_48": {
+      "file": "Arch_AWS-Lambda_48.svg",
+      "name": "AWS Lambda",
+      "tags": [
+        "compute",
+        "service",
+        "aws",
+        "lambda"
+      ],
+      "aliases": [
+        "lambda"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "Compute",
+          "type": "service"
+        }
+      }
+    },
+    "Res_Server_48_Dark": {
+      "file": "Res_Server_48_Dark.svg",
+      "name": "Server 48 Dark",
+      "background": "dark",
+      "aspectRatio": 1,
+      "tags": [
+        "general icons",
+        "resource",
+        "server",
+        "dark"
+      ],
+      "attrs": {
+        "aws": {
+          "category": "General Icons",
+          "type": "resource"
+        }
+      }
+    },
+    "Res_Amazon-Location-Service_Map _48": {
+      "file": "Res_Amazon-Location-Service_Map _48.svg"
+    }
+  }
+}

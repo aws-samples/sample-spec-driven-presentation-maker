@@ -32,6 +32,7 @@ dev = [
     "ruff",
     "tiktoken>=0.12",  # scripts/context_size.py token counts
     "towncrier>=25.8",  # CHANGELOG.md from changelog.d/ fragments at release time
+    "jsonschema>=4.23",  # tests check asset manifests against sdpm-assets-2.schema.json
 ]
 
 [tool.ruff]

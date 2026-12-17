@@ -33,6 +33,10 @@ FORMATS = {"svg": ("image/svg+xml", ".svg"), "png": ("image/png", ".png"), "jpeg
 #: Accepted file extensions (lowercase) -> format.
 EXTENSIONS = {".svg": "svg", ".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg"}
 
+#: What an asset is (``kind``) and the background it is meant for (``background``).
+KINDS = ("icon", "logo", "photo", "illustration", "diagram")
+BACKGROUNDS = ("dark", "light")
+
 #: Every AssetRejected.code; the Web UI maps each to a message.
 REJECT_CODES = (
     "unsupported_type",
@@ -158,4 +162,6 @@ def rules_payload(reserved: Iterable[str]) -> dict:
         "maxDescriptionLength": MAX_DESCRIPTION_LENGTH,
         "formats": {fmt: {"contentType": ctype, "ext": ext} for fmt, (ctype, ext) in FORMATS.items()},
         "extensions": sorted(EXTENSIONS),
+        "kinds": list(KINDS),
+        "backgrounds": list(BACKGROUNDS),
     }
