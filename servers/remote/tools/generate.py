@@ -195,7 +195,7 @@ def _prepare_workspace(
     # Download asset manifests + referenced icons
     slide_text = json.dumps(slides)
     refs = set(re.findall(r'(?:assets:|icons:)([^"]+)', slide_text))
-    materialize_assets(refs, storage, tmpdir)
+    materialize_assets(refs, storage, tmpdir, user_id)
 
     # Resolve template
     template_path = materialize_template(deck_id, user_id, presentation, storage, tmpdir)
@@ -225,37 +225,65 @@ def pin_workspace_build_config(tmpdir: Path, build_kwargs: dict) -> None:
     (tmpdir / "deck.json").write_text(json.dumps(deck_meta, ensure_ascii=False), encoding="utf-8")
 
 
-def materialize_assets(refs: set[str], storage: Storage, dest_dir: Path) -> None:
-    """Download the asset manifests and the assets ``refs`` name into ``dest_dir/assets``.
+def materialize_assets(refs: set[str], storage: Storage, dest_dir: Path, user_id: str) -> None:
+    """Download the assets ``refs`` name: built-in ones into ``dest_dir/assets``, the
+    user's own into ``dest_dir/user-assets``.
 
     ``refs`` are asset references without the ``assets:`` / ``icons:`` prefix
     (``source/name``). The build that uses them runs inside
-    ``assets_dir_scope(dest_dir / "assets")``.
+    ``assets_dir_scope(dest_dir / "assets", user_dir=dest_dir / "user-assets")``.
+    Every ``source/name`` ref that fits the naming rules is looked up among
+    ``user_id``'s assets (disabled sources too: disabling only affects search); a
+    built-in asset of the same name still wins in the scope's load order. A failed
+    user-asset read is logged and skipped, and the build reports the asset as missing.
     """
+    from sdpm.knowledge.assets import manifest_items
+    from shared import user_assets
+
     tmpdir = dest_dir
-    assets_dir = tmpdir / "assets"
     asset_keys = storage.list_files(prefix="assets/")
+    known = set(asset_keys)
     for key in [k for k in asset_keys if k.endswith("manifest.json")]:
+        parts = key.split("/")
+        if len(parts) != 3:
+            continue
+        source = parts[1]
+        try:
+            manifest = json.loads(storage.download_file(key=key))
+        except Exception:
+            logger.warning("skipping asset manifest %s", key, exc_info=True)
+            continue
+        entries = manifest_items(manifest)
+        normalized: dict = {"source": source, "icons": entries}
+        if isinstance(manifest, dict):
+            for attr in ("recolorProtected", "description"):
+                if attr in manifest:
+                    normalized[attr] = manifest[attr]
         dest = tmpdir / key
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(storage.download_file(key=key))
-    for source_dir in assets_dir.iterdir() if assets_dir.exists() else []:
-        manifest_path = source_dir / "manifest.json"
-        if not manifest_path.exists():
-            continue
-        manifest = json.loads(manifest_path.read_text())
-        entries = manifest if isinstance(manifest, list) else manifest.get("icons", manifest.get("assets", []))
+        dest.write_text(json.dumps(normalized, ensure_ascii=False), encoding="utf-8")
         for entry in entries:
-            entry_name = entry.get("name", "")
-            entry_file = entry.get("file", "")
+            entry_name = str(entry.get("name", ""))
+            entry_file = entry["file"]
             for ref in refs:
                 name = ref.split("/", 1)[-1] if "/" in ref else ref
                 if name.lower() in entry_name.lower() or name in entry_file:
-                    s3_key = f"assets/{source_dir.name}/{entry_file}"
-                    if s3_key in asset_keys:
-                        dest = tmpdir / s3_key
-                        dest.parent.mkdir(parents=True, exist_ok=True)
-                        dest.write_bytes(storage.download_file(key=s3_key))
+                    s3_key = f"assets/{source}/{entry_file}"
+                    if s3_key in known:
+                        file_dest = tmpdir / s3_key
+                        file_dest.parent.mkdir(parents=True, exist_ok=True)
+                        file_dest.write_bytes(storage.download_file(key=s3_key))
+
+    wanted = user_assets.user_asset_refs(refs)
+    if not wanted:
+        return
+    try:
+        records = storage.get_user_asset_records(user_id, wanted)
+    except Exception:
+        logger.warning("user assets not materialized (user %s, %d refs, get_user_asset_records)",
+                       user_id, len(wanted), exc_info=True)
+        return
+    user_assets.write_user_assets(records.values(), storage.download_file_from_pptx_bucket, tmpdir)
 
 
 def materialize_template(
@@ -368,7 +396,7 @@ def generate_pptx(
         pin_workspace_build_config(tmpdir, build_kwargs)
 
         out = tmpdir / "output.pptx"
-        with assets_dir_scope(tmpdir / "assets"):
+        with assets_dir_scope(tmpdir / "assets", user_dir=tmpdir / "user-assets"):
             gen_result = api_generate(json_path=tmpdir, output_path=out)
 
         # Upload PPTX to S3

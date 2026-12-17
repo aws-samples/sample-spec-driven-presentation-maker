@@ -17,7 +17,7 @@ from typing import Any, Optional
 
 from botocore.exceptions import ClientError
 
-from shared import user_library
+from shared import user_assets, user_library
 from shared.schema import user_template_key, user_template_sk
 from storage import StaleBuildError, Storage
 
@@ -474,6 +474,24 @@ class AwsStorage(Storage):
             ExpressionAttributeNames=attr_names,
             ExpressionAttributeValues=attr_values,
         )
+
+    # --- Assets ---
+
+    def builtin_asset_catalog(self) -> tuple[list[dict], dict[str, str]]:
+        """The built-in asset catalog of the resource bucket (cached per bucket)."""
+        return user_assets.builtin_catalog(self._s3, self._resource_bucket)
+
+    def disabled_asset_sources(self, user_id: str) -> list[str]:
+        """The user's disabled asset sources from DDB."""
+        return user_assets.disabled_sources(self._table, user_id)
+
+    def user_asset_entries(self, user_id: str) -> list[dict]:
+        """The user's assets from DDB, as catalog entries."""
+        return user_assets.user_entries(user_assets.list_records(self._table, user_id))
+
+    def get_user_asset_records(self, user_id: str, keys: list[tuple[str, str]]) -> dict[tuple[str, str], dict]:
+        """The user's asset records of ``keys`` from DDB."""
+        return user_assets.get_records(self._table, user_id, keys)
 
     # --- Auth ---
     # deck_exists is inherited from Storage base class
