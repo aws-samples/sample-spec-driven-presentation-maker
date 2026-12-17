@@ -471,7 +471,48 @@ sdpm/assets/
 
 Reference formats:
 - `assets:{source}/{name}` — From a specific source (e.g., `assets:aws/Lambda`)
-- `icons:{name}` — Search all sources (backward compatible)
+- `icons:{name}` — Search by name only (backward compatible). A bare name looks in
+  `extra_sources`, the built-in sources and hand-placed sources, never in sources made on
+  the Web UI's Assets page (see **Priority order**)
+
+### The Assets page (Web UI)
+
+The Web UI's **Assets** page (both Local mode and the AWS stack) is where you add your own
+logos, icons and images and see what the agent can use:
+
+- **Sources** are listed on the left: your own, the built-in ones and, in Local mode, the
+  hand-placed ones (**External**). Pick one to see its assets; pick an asset to see it on a
+  light, dark or checkerboard background and copy its reference (`assets:<source>/<name>`).
+- **What the agent finds** runs the same search as the agent's `search_assets`.
+- **Add assets** (or drop files, folders and ZIP files anywhere on the page, or paste an
+  image) opens a tray. Each SVG, PNG or JPEG of up to 5 MB (500 files per import) gets a
+  name from its file name, a source from its top folder and tags from its sub folders; an
+  sdpm `manifest.json` at the top of the folder supplies tags and descriptions. Edit the
+  rows one by one or select several and add a tag or change the destination, then save.
+  Each row shows whether it was added or why it was not. An SVG with scripts (or CSS that
+  cannot be cleaned) is refused; comments, metadata, external images and external CSS
+  references are removed, and a row whose SVG looks different after that offers a
+  before / after view.
+- The description is what the agent reads when it searches, so say what the asset shows
+  and when to use it.
+- Every source has a switch. A disabled source leaves the agent's search; decks that
+  already use its assets keep showing them.
+- Assets of your own sources can be renamed, retagged and deleted. Renaming or deleting an
+  asset breaks the decks that use its old reference. Built-in and hand-placed sources are
+  view-only here.
+
+Names use 1-64 lowercase letters, digits, `-` or `_`; source names 1-32 lowercase letters,
+digits or `-`. Built-in source names and a few route words (`items`, `names`, `search`,
+`sources`, ...) are reserved.
+
+Where the assets live:
+
+- **Local mode:** `<user-config>/assets/<source>/` with a `manifest.json` marked
+  `"managedBy": "sdpm"`. The Web UI writes these sources; leave them to it. Disabled sources
+  are listed in `<user-config>/state.json` as `disabled_asset_sources`.
+- **AWS stack:** per user in the pptx bucket (`user-assets/{userId}/...`) and the DynamoDB
+  table; each user sees only their own assets. The agent's builds copy the assets a deck
+  refers to.
 
 ### Adding Custom Asset Sources
 
@@ -480,7 +521,9 @@ There are two ways to add a custom asset source (e.g. your company logos):
 #### Option A — Drop-in under `<user-config>/assets/` (auto-discovered)
 
 Place the source directory under the user-local assets path. It is automatically
-scanned at runtime — no config changes required:
+scanned at runtime — no config changes required. A hand-placed source (its
+`manifest.json` has no `managedBy` key) shows on the Assets page as **External**: you can
+view it and switch it on or off there, and edit it only by hand:
 
 ```
 ~/.config/sdpm/assets/my-company/     # (Windows: %APPDATA%/sdpm/assets/my-company/)
@@ -529,13 +572,19 @@ Save as `<user-config>/config.json` (see **User config** below).
 When an asset name appears in multiple sources, the earlier source wins:
 
 1. `extra_sources` from `config.json` — explicit override
-2. `<user-config>/assets/` — auto-discovered user-local sources
-3. `sdpm/assets/` — built-in sources (aws, material)
-4. Legacy `icons/` directory (only if present)
+2. `sdpm/assets/` — built-in sources (aws, material)
+3. Legacy `icons/` directory (only if present)
+4. `<user-config>/assets/` — user-local sources
 
-This lets `extra_sources` override user-local sources, which in turn override
-bundled ones. Registering a built-in name in `extra_sources` is an intentional
-way to replace a bundled icon with your own.
+A reference by name only (`icons:logo`, `assets:logo`, `logo`) skips the sources made on
+the Assets page, so an asset you add there never takes over a built-in name: refer to it as
+`assets:<source>/<name>`. Hand-placed user-local sources still resolve bare names that no
+built-in source has. Registering a built-in name in `extra_sources` is an intentional way
+to replace a bundled icon with your own.
+
+A source in `disabled_asset_sources` (`<user-config>/state.json`, written by the Assets
+page's switch) is left out of `search_assets` and the source list the agent reads. It still
+resolves, so existing decks keep their assets.
 
 ---
 
