@@ -37,7 +37,6 @@ from shared.schema import (
 
 BUILTIN_STYLES_PREFIX = "references/examples/styles/"
 BUILTIN_TEMPLATES_PREFIX = "templates/"
-ASSETS_PREFIX = "assets/"
 
 _STYLE_NAME_RE = re.compile(r"[a-zA-Z0-9_-]+")
 
@@ -207,6 +206,8 @@ def load_catalog_icons(s3: Any, resource_bucket: str, ids: Any) -> dict[str, byt
     Malformed ids are never queried. Missing icons are left out of the result.
     """
     from sdpm.knowledge.assets.style_icons import is_icon_id
+
+    from shared.user_assets import ASSETS_PREFIX
 
     wanted = sorted({i for i in ids if isinstance(i, str) and is_icon_id(i)})
     pending = [i for i in wanted if (resource_bucket, i) not in _icon_cache]
