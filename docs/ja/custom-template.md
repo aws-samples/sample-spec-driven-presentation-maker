@@ -321,12 +321,61 @@ sdpm/assets/
 ├── config.json          # Optional: user settings (gitignored, see config.example.json)
 ├── config.example.json  # Example config (git-managed)
 ├── aws/
-│   ├── manifest.json    # {"icons": [{"name": "Lambda", "file": "Lambda.svg", "tags": [...]}]}
+│   ├── manifest.json    # sdpm-assets/2（下を参照）
 │   └── *.svg
 └── material/
     ├── manifest.json
     └── *.svg
 ```
+
+ダウンロードスクリプトは、配布元ごとの取り込みスクリプト（`sdpm.knowledge.assets.importers`）でカタログを
+書きます。AWS の取り込みは、AWS 自身のファイル名の `_Dark` / `_Light`（そのアイコンを置く背景を表す）から
+`background` を入れます。
+
+#### manifest の形式（`sdpm-assets/2`）
+
+`manifest.json` は形式を名乗り、アセットを参照キーの下に置きます。
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentation-maker/main/sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json",
+  "format": "sdpm-assets/2",
+  "source": "my-company",
+  "kind": "logo",
+  "assets": {
+    "logo": {"file": "logo.svg", "name": "Company logo", "tags": ["brand"], "background": "light"},
+    "logo-white": {"file": "logo-white.svg", "name": "Company logo (white)", "background": "dark"}
+  }
+}
+```
+
+`assets` のキーがスライドから参照する名前（`assets:my-company/logo`）で、ファイル名とは別です。最上位の
+`source`・`description`・`license`・`kind`・`recolor` は任意で、`kind` と `recolor` は全項目の既定値です。
+各項目の中身:
+
+| 項目 | 意味 |
+|---|---|
+| キー（プロパティ名） | 参照キー。200 文字まで。区切りの `/` は使え、`:`・`\` は使えず、画像の拡張子で終われない |
+| `file`（必須） | manifest からの相対パス |
+| `name` | 表示名。ないときはキー |
+| `description` | エージェントが検索のときに読む説明。何が写っていて、どんなときに使うか |
+| `tags` | 検索に使う語 |
+| `aliases` | 人がこのアセットを探すときに使う別の名前（略称・旧称）。参照には使わない |
+| `kind` | `icon`・`logo`・`photo`・`illustration`・`diagram` のどれか |
+| `background` | 置くことを想定した背景。`dark` か `light` |
+| `aspectRatio` | 幅 / 高さ。ないときは 1 |
+| `recolor` | `false` にすると、ビルダーがテーマの色に塗り替えない |
+| `license` | SPDX のライセンス式 |
+| `creditText` | 表示が求められるクレジット |
+| `copyrightHolder` | 著作権者 |
+| `attrs` | 配布元固有の値（名前空間ごと）。`attrs.<source>.type` と `.category` は `search_assets` の結果に出て、`type_filter` は `type` と照合する |
+
+規則の全体は JSON Schema
+[`sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json`](../../sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json)
+にあります。エンジンが読めない項目（キーや `file` が規則に合わないもの）は警告を出して飛ばします。
+
+以前の形式（リスト、`{"icons": [...]}`、`{"assets": [...]}`。参照キーはファイル名から拡張子を除いたもの）も
+引き続き読みます。`kind` と `background` を持たないので、`search_assets` の `theme_filter` では絞られません。
 
 ### スライドからアセットを参照する
 
@@ -360,6 +409,8 @@ Web UI の **Assets** ページ（Local モードと AWS スタックの両方�
   コメント・メタデータ・外部の画像・外部の CSS 参照は除去し、除去で見た目が変わった行では変更前後を
   見られます。
 - 説明はエージェントが検索のときに読みます。何が写っていて、どんなときに使うかを書いてください。
+- 種類（アイコン・ロゴ・写真・イラスト・図）と想定する背景（暗い・明るい）は、トレイ（1 行ずつか、選んだ行に
+  まとめて）と、自分のアセットの詳細パネルで選べます。`search_assets` の `theme_filter` は背景に従います。
 - ソースごとにスイッチがあります。無効にしたソースはエージェントの検索に出ません。そのアセットを使って
   いる既存のデッキはそのまま表示されます。
 - 自分のソースのアセットは名前・タグ・説明を変えたり削除したりできます。改名や削除をすると、古い参照を
@@ -392,14 +443,15 @@ Web UI の **Assets** ページ（Local モードと AWS スタックの両方�
 └── logo.svg
 ```
 
-`manifest.json` は組み込みのものと同じ形式です。
+`manifest.json` は組み込みのものと同じ形式です（上の **manifest の形式** を参照）。
 
 ```json
 {
+  "format": "sdpm-assets/2",
   "source": "my-company",
-  "icons": [
-    {"name": "my-logo", "file": "logo.svg", "tags": ["brand", "logo"], "type": "service"}
-  ]
+  "assets": {
+    "logo": {"file": "logo.svg", "name": "my-logo", "tags": ["brand", "logo"], "kind": "logo"}
+  }
 }
 ```
 
@@ -480,6 +532,11 @@ uv run python scripts/upload_assets.py \
   --bucket <ResourceBucketName> \
   --source my-brand
 ```
+
+スクリプトはファイルを `assets/<source>/` の下に、`sdpm-assets/2` の manifest と一緒に上げます。
+ディレクトリに `manifest.json` があれば検査し（以前の形式なら変換し）、なければ各ファイルのパスから拡張子を
+除いたものを参照キーにして作ります。エンジンが飛ばすキーや `file` があると、問題を 1 件 1 行で出し、何も
+上げずに終了コード 1 で止まります。ファイル名か manifest を直して、もう一度実行してください。
 
 `--source` はリソースバケットの `assets/` の下のフォルダー名です。同梱カタログの名前
 （`aws`、`material`）は使えません。SdpmData のデプロイがこれらのフォルダーの中身を毎回置き換えるためです。

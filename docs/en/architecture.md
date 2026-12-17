@@ -129,8 +129,10 @@ HTML deck on S3.
 ```
 DynamoDB:
   USER#{userId}/DECK#{deckId}       — deck metadata
-  USER#{userId}/ASSET#{source}#{name} — one user asset (file, s3Key, format, size, tags,
-                                      description, what the SVG clean-up removed)
+  USER#{userId}/ASSET#{source}#{name} — one user asset; the sort key holds its reference key
+                                      (`key`), and the item mirrors the sdpm-assets/2 item fields
+                                      (file, tags, description, kind, background, aspectRatio)
+                                      plus s3Key, format, bytes and what the SVG clean-up removed
   USER#{userId}/HIDDEN_BUILTINS     — hidden built-ins; disabledAssetSources lists the
                                       asset sources left out of search
   TEMPLATE#{id}/META                — template metadata
@@ -180,6 +182,14 @@ results with a `warning`. The Web UI's Assets page calls the same search through
 (`GET /assets/search`), and manages user assets through `/assets/**` routes of the API Lambda
 (the Local Web UI answers the same paths under `/api/assets/**`, writing
 `<user-config>/assets/<source>/`).
+
+Asset manifests are read and written by `sdpm.knowledge.assets.manifest` only: it reads the
+earlier formats and the current one (`sdpm-assets/2`, published as a JSON Schema next to it,
+`sdpm-assets-2.schema.json`) into one item shape, and every writer (the Local library, the
+Cloud build copy of user assets, `scripts/upload_assets.py`, the download scripts) builds its
+manifest through `dump_manifest`. The engine reads only what a manifest states; what a vendor's
+file names mean (AWS categories, types, `_Dark` / `_Light`) lives in the per-vendor importers,
+`sdpm.knowledge.assets.importers`, which the download scripts and the built-in catalog install run.
 
 ### Deck Workspace
 

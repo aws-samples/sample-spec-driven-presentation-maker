@@ -452,12 +452,62 @@ sdpm/assets/
 ├── config.json          # Optional: user settings (gitignored, see config.example.json)
 ├── config.example.json  # Example config (git-managed)
 ├── aws/
-│   ├── manifest.json    # {"icons": [{"name": "Lambda", "file": "Lambda.svg", "tags": [...]}]}
+│   ├── manifest.json    # sdpm-assets/2, see below
 │   └── *.svg
 └── material/
     ├── manifest.json
     └── *.svg
 ```
+
+The download scripts write each catalog with the importer for that vendor
+(`sdpm.knowledge.assets.importers`). The AWS importer sets `background` from AWS's own
+`_Dark` / `_Light` file naming, which marks the background an icon is drawn for.
+
+#### The manifest format (`sdpm-assets/2`)
+
+A `manifest.json` names its format and keeps its assets under their reference keys:
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentation-maker/main/sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json",
+  "format": "sdpm-assets/2",
+  "source": "my-company",
+  "kind": "logo",
+  "assets": {
+    "logo": {"file": "logo.svg", "name": "Company logo", "tags": ["brand"], "background": "light"},
+    "logo-white": {"file": "logo-white.svg", "name": "Company logo (white)", "background": "dark"}
+  }
+}
+```
+
+The key under `assets` is what a slide refers to (`assets:my-company/logo`); it is separate
+from the file name. At the top level, `source`, `description`, `license`, `kind` and `recolor`
+are optional; `kind` and `recolor` are defaults for every item. Each item has:
+
+| Field | Meaning |
+|---|---|
+| key (property name) | The reference key: up to 200 characters, `/` allowed between parts, no `:` or `\`, not ending in an image extension |
+| `file` (required) | Path of the file, relative to the manifest |
+| `name` | Display name; the key when absent |
+| `description` | What the agent reads when it searches: what the asset shows and when to use it |
+| `tags` | Words to search by |
+| `aliases` | Other names people use for the asset (abbreviations, former names); not references |
+| `kind` | `icon`, `logo`, `photo`, `illustration` or `diagram` |
+| `background` | The background the asset is drawn for: `dark` or `light` |
+| `aspectRatio` | Width / height; 1 when absent |
+| `recolor` | `false` keeps the builder from recolouring the asset to the theme |
+| `license` | SPDX licence expression |
+| `creditText` | Credit line that has to be shown |
+| `copyrightHolder` | Copyright holder |
+| `attrs` | Values of the vendor's own, by namespace. `attrs.<source>.type` and `.category` show in `search_assets` results and `type_filter` matches `type` |
+
+The full rules are in the JSON Schema,
+[`sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json`](../../sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json).
+An item the engine cannot read (a bad key or file) is skipped with a warning.
+
+Earlier manifests (a list, `{"icons": [...]}` or `{"assets": [...]}`, the reference key being
+the file name without its extension) are still read. They have no `kind` or `background`, so
+`search_assets`' `theme_filter` does not narrow them.
 
 ### Referencing Assets in Slides
 
@@ -495,6 +545,9 @@ logos, icons and images and see what the agent can use:
   before / after view.
 - The description is what the agent reads when it searches, so say what the asset shows
   and when to use it.
+- The kind (icon, logo, photo, illustration, diagram) and the intended background (dark or
+  light) can be set in the tray, for one row or for the selected rows, and in the detail
+  panel of an asset of your own. `search_assets`' `theme_filter` follows the background.
 - Every source has a switch. A disabled source leaves the agent's search; decks that
   already use its assets keep showing them.
 - Assets of your own sources can be renamed, retagged and deleted. Renaming or deleting an
@@ -531,14 +584,15 @@ view it and switch it on or off there, and edit it only by hand:
 └── logo.svg
 ```
 
-`manifest.json` follows the built-in format:
+`manifest.json` follows the built-in format (see **The manifest format** above):
 
 ```json
 {
+  "format": "sdpm-assets/2",
   "source": "my-company",
-  "icons": [
-    {"name": "my-logo", "file": "logo.svg", "tags": ["brand", "logo"], "type": "service"}
-  ]
+  "assets": {
+    "logo": {"file": "logo.svg", "name": "my-logo", "tags": ["brand", "logo"], "kind": "logo"}
+  }
 }
 ```
 
@@ -622,6 +676,12 @@ uv run python scripts/upload_assets.py \
   --bucket <ResourceBucketName> \
   --source my-brand
 ```
+
+The script uploads the files under `assets/<source>/` with a `sdpm-assets/2` manifest: a
+`manifest.json` in the directory is checked (an earlier format is converted), otherwise one
+is generated with each file's path without its extension as the reference key. When a key
+or a file would be skipped by the engine, the script prints each problem, uploads nothing
+and exits with code 1; rename the file or fix the manifest and run it again.
 
 `--source` names a folder under `assets/` in the resource bucket. The bundled
 catalog names (`aws`, `material`) are refused: SdpmData deploys those folders and replaces
