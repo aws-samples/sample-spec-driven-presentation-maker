@@ -150,4 +150,6 @@ speaker view does, and it prints nowhere. **How to write them** is the `speaker-
 own workflow document. Open
 `<deck>/output.html` in a
 browser: arrow keys step through slides and fragments, `S` opens the speaker view with the
-notes, and `output.html?print-pdf` prints to PDF.
+notes, and `output.html?print-pdf` prints to PDF. With `"narration": true` in `deck.json` the deck
+also has a bar that reads the notes aloud with captions; it is not in the print view or the
+speaker view.

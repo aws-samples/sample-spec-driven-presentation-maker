@@ -217,13 +217,18 @@ needs it in the call), the WebP previews and the compose upload in the backgroun
 An HTML deck runs scripts, so it is never served from the Web UI's origin:
 
 - `output.html` carries a Content-Security-Policy `<meta>` that allows only the engine's own
-  scripts (reveal.js, the notes plugin, the config and the speaker view), the bundled
+  scripts (reveal.js, the notes plugin, the config, the speaker view and, with
+  `"narration": true`, the narration player with its phrases), the bundled
   libraries a deck declares (ECharts, D3) and each slide's inline scripts, all by sha256
   hash computed at assembly, plus `data:` images, fonts and media; `connect-src` and
   `form-action` are `'none'`. A script added to `output.html` afterwards, a `<script src>`,
   an `on*` handler or a `javascript:` URL does not run. It also sets
   `<meta name="referrer" content="no-referrer">` so slide links do not leak the signed URL.
   Thumbnails carry a CSP without scripts.
+- The narration player reads the notes with the Web Speech API and uses only an on-device
+  voice (`localService: true`) of the deck's language; with none it shows captions only.
+  `connect-src` does not reach the browser's own speech service, so an online voice would
+  send the notes' text to its provider: the player never picks one.
 - Slide scripts can still open tabs, and navigate a deck opened on its own (the HTML
   download, the PDF print view): no directive in the deck's own policy stops that. In the
   Web UI, Present included, the page around the player stops the frame navigating to another
