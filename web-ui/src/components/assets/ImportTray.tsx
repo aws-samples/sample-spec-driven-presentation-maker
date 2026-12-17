@@ -6,7 +6,7 @@
  * The import tray (design §8.3): every dropped, pasted or picked file waits here as a row
  * with its initial name, tags, description and destination. The user edits rows one by one
  * or in bulk (selection with Shift ranges and "Select all", then "Add tag" / "Change
- * destination"), and saves the rows without problems. Saving goes through `saveRows`, which
+ * destination" / "Set kind" / "Set intended background"), and saves the rows without problems. Saving goes through `saveRows`, which
  * reports each row's state; rows with a fixable reason offer "Save again". "Close" hands
  * control back to the page, which refreshes its list.
  */
@@ -21,6 +21,7 @@ import type { SkippedFile } from "@/lib/assets/collectFiles"
 import type { RulesPayload, SourceRow } from "@/services/assetService"
 import { TrayItem } from "@/components/assets/TrayItem"
 import { SourcePicker } from "@/components/assets/SourcePicker"
+import { AssetMetaSelect } from "@/components/assets/AssetMetaSelect"
 import { BeforeAfter } from "@/components/assets/BeforeAfter"
 import { BackgroundToggle, type PreviewBackground } from "@/components/assets/BackgroundToggle"
 import { hasIssues, rowIssues, type TrayRow } from "@/components/assets/trayRow"
@@ -51,6 +52,8 @@ export function ImportTray({
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkTag, setBulkTag] = useState("")
   const [bulkSource, setBulkSource] = useState("")
+  const [bulkKind, setBulkKind] = useState("")
+  const [bulkBackground, setBulkBackground] = useState("")
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [changesOf, setChangesOf] = useState<string | null>(null)
@@ -116,6 +119,11 @@ export function ImportTray({
     if (!bulkSource) return
     onSourceUsed(bulkSource)
     setRows((prev) => prev.map((r) => (selected.has(r.id) && r.state !== "available" ? { ...r, source: bulkSource } : r)))
+  }
+
+  /** Set `change` on the selected rows not stored yet ("" clears the value). */
+  const applyToSelected = (change: Partial<TrayRow>) => {
+    setRows((prev) => prev.map((r) => (selected.has(r.id) && r.state !== "available" ? { ...r, ...change } : r)))
   }
 
   /** Save `targets` (copies: `saveRows` changes its rows in place and reports each change). */
@@ -216,6 +224,18 @@ export function ImportTray({
                   />
                   <button type="button" onClick={applySource} disabled={saving || !bulkSource} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-foreground/[0.04] disabled:opacity-40">
                     {t("changeDestination")}
+                  </button>
+                </div>
+                <div className="flex items-center gap-1">
+                  <AssetMetaSelect field="kind" value={bulkKind} rules={rules} onChange={setBulkKind} disabled={saving} label={false} />
+                  <button type="button" onClick={() => applyToSelected({ kind: bulkKind })} disabled={saving} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-foreground/[0.04] disabled:opacity-40">
+                    {t("applyKind")}
+                  </button>
+                </div>
+                <div className="flex items-center gap-1">
+                  <AssetMetaSelect field="background" value={bulkBackground} rules={rules} onChange={setBulkBackground} disabled={saving} label={false} />
+                  <button type="button" onClick={() => applyToSelected({ background: bulkBackground })} disabled={saving} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-foreground/[0.04] disabled:opacity-40">
+                    {t("applyBackground")}
                   </button>
                 </div>
               </>

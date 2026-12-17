@@ -19,6 +19,8 @@ export function testRules(change: Partial<RulesPayload> = {}): RulesPayload {
       jpeg: { contentType: "image/jpeg", ext: ".jpg" },
     },
     extensions: [".jpeg", ".jpg", ".png", ".svg"],
+    kinds: ["icon", "logo", "photo", "illustration", "diagram"],
+    backgrounds: ["dark", "light"],
     ...change,
   }
 }

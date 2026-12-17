@@ -1,7 +1,13 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /** Saving tray rows: batches, states, resends, the names lookup and upload recovery (design §8.3). */
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+const service = vi.hoisted(() => ({ registerAssets: vi.fn(), registerAssetsLocal: vi.fn() }))
+vi.mock("@/services/assetService", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/services/assetService")>()
+  return { ...original, ...service }
+})
 
 import { AssetApiError, type AssetView, type RegisterResult, type UploadRequest, type UploadSlot } from "@/services/assetService"
 import {
@@ -9,6 +15,7 @@ import {
   RESEND_DELAY_MS,
   chunkRows,
   contentTypeFor,
+  defaultApi,
   saveRows,
   type QueueApi,
   type QueueRow,
@@ -25,6 +32,8 @@ function row(change: Partial<QueueRow> = {}, size = 10): QueueRow {
     source: "my-co",
     tags: [],
     description: "",
+    kind: "",
+    background: "",
     state: "queued",
     ...change,
   }
@@ -69,6 +78,36 @@ describe("contentTypeFor", () => {
     expect(contentTypeFor(".jpeg")).toBe("image/jpeg")
     expect(contentTypeFor(".jpg")).toBe("image/jpeg")
     expect(contentTypeFor(".png")).toBe("image/png")
+  })
+})
+
+describe("defaultApi", () => {
+  beforeEach(() => {
+    service.registerAssets.mockReset().mockResolvedValue([])
+    service.registerAssetsLocal.mockReset().mockResolvedValue([])
+  })
+
+  const rows = () => [
+    row({ uploadId: "a".repeat(32), kind: "logo", background: "dark" }),
+    row({ uploadId: "b".repeat(32) }),
+  ]
+
+  it("Cloud: sends kind and background only when they are set", async () => {
+    await defaultApi("cloud", "tok").register("my-co", rows())
+    const [, source, items] = service.registerAssets.mock.calls[0]
+    expect(source).toBe("my-co")
+    expect(items[0]).toMatchObject({ kind: "logo", background: "dark" })
+    expect(items[1]).not.toHaveProperty("kind")
+    expect(items[1]).not.toHaveProperty("background")
+  })
+
+  it("Local: puts kind and background into the item meta only when they are set", async () => {
+    await defaultApi("local", "tok").register("my-co", rows())
+    const [, items] = service.registerAssetsLocal.mock.calls[0]
+    expect(items[0]).toMatchObject({ kind: "logo", background: "dark" })
+    expect(items[0].file).toBeInstanceOf(Blob)
+    expect(items[1]).not.toHaveProperty("kind")
+    expect(items[1]).not.toHaveProperty("background")
   })
 })
 

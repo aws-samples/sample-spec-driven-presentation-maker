@@ -22,7 +22,7 @@ vi.mock("@/lib/local/sdpmPaths", async () => {
 import { DELETE, PATCH } from "./route"
 
 const URL_ = "http://127.0.0.1:3000/api/assets/items/my-co/logo"
-const params = (source = "my-co", name = "logo") => ({ params: Promise.resolve({ source, name }) })
+const params = (source = "my-co", key = "logo") => ({ params: Promise.resolve({ source, key }) })
 const json = { "content-type": "application/json" }
 const evil = { origin: "https://evil.example", host: "127.0.0.1:3000" }
 
@@ -33,7 +33,7 @@ beforeEach(() => {
   paths.updateState?.mockClear()
 })
 
-describe("PATCH /api/assets/items/[source]/[name]", () => {
+describe("PATCH /api/assets/items/[source]/[key]", () => {
   const patch = (body: unknown, headers: Record<string, string> = json) =>
     PATCH(new Request(URL_, { method: "PATCH", headers, body: JSON.stringify(body) }), params())
 
@@ -49,16 +49,24 @@ describe("PATCH /api/assets/items/[source]/[name]", () => {
 
   it("needs at least one field", async () => {
     expect((await patch({})).status).toBe(400)
-    expect((await patch({ name: null })).status).toBe(400)
+    expect((await patch({ key: null })).status).toBe(400)
+    // The Phase 1 rename field is not one of the fields any more.
+    expect((await patch({ name: "brand" })).status).toBe(400)
     expect(engine.calls).toHaveLength(0)
   })
 
-  it("sends the rename as new_name and answers the asset", async () => {
-    engine.handler = () => ({ asset: { name: "brand" } })
-    const res = await patch({ name: "brand", tags: ["x"] })
+  it("sends the rename as new_key and answers the asset", async () => {
+    engine.handler = () => ({ asset: { key: "brand" } })
+    const res = await patch({ key: "brand", tags: ["x"] })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ asset: { name: "brand" } })
-    expect(engine.calls[0]).toEqual({ op: "update", source: "my-co", name: "logo", new_name: "brand", tags: ["x"] })
+    expect(await res.json()).toEqual({ asset: { key: "brand" } })
+    expect(engine.calls[0]).toEqual({ op: "update", source: "my-co", key: "logo", new_key: "brand", tags: ["x"] })
+  })
+
+  it("passes kind and background on, \"\" included (it clears the value)", async () => {
+    engine.handler = () => ({ asset: { key: "logo", kind: "logo" } })
+    expect((await patch({ kind: "logo", background: "" })).status).toBe(200)
+    expect(engine.calls[0]).toEqual({ op: "update", source: "my-co", key: "logo", kind: "logo", background: "" })
   })
 
   it.each([
@@ -76,7 +84,7 @@ describe("PATCH /api/assets/items/[source]/[name]", () => {
   })
 })
 
-describe("DELETE /api/assets/items/[source]/[name]", () => {
+describe("DELETE /api/assets/items/[source]/[key]", () => {
   const del = (headers: Record<string, string> = {}, source = "my-co") =>
     DELETE(new Request(URL_, { method: "DELETE", headers }), params(source))
 
@@ -97,6 +105,7 @@ describe("DELETE /api/assets/items/[source]/[name]", () => {
     engine.handler = () => ({ source_emptied: true })
     const res = await del()
     expect(await res.json()).toEqual({ deleted: "my-co/logo", sourceEmptied: true })
+    expect(engine.calls[0]).toEqual({ op: "delete_asset", source: "my-co", key: "logo" })
     expect(paths.updateState).toHaveBeenCalledWith("disabled_asset_sources", ["aws"])
   })
 

@@ -4,8 +4,9 @@
 
 /**
  * One asset in detail: a large preview on the page's background, the reference to copy, and
- * for the user's own assets the name (renaming asks first: decks that use the old name stop
- * showing it), tags, description and delete. Built-in and external assets are view-only.
+ * for the user's own assets the name (the reference key; renaming asks first: decks that use
+ * the old name stop showing it), tags, description, kind, intended background and delete.
+ * Built-in and external assets are view-only.
  */
 
 import { useState } from "react"
@@ -15,6 +16,7 @@ import { AssetApiError, deleteAsset, updateAsset, type AssetView, type RulesPayl
 import { rejectKey } from "@/lib/assets/rejectReason"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { TagEditor } from "@/components/assets/TagEditor"
+import { AssetMetaSelect, type AssetMetaField } from "@/components/assets/AssetMetaSelect"
 import { BackgroundToggle, backgroundProps, type PreviewBackground } from "@/components/assets/BackgroundToggle"
 import { cn } from "@/lib/utils"
 
@@ -36,7 +38,8 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
 }) {
   const t = useTranslations("assetsPage")
   const tAll = useTranslations()
-  const [name, setName] = useState(asset.name)
+  const tMeta = useTranslations("assetMeta")
+  const [name, setName] = useState(asset.key)
   const [nameError, setNameError] = useState<string | null>(null)
   const [renameTo, setRenameTo] = useState<string | null>(null)
   const [tags, setTags] = useState(asset.tags)
@@ -44,8 +47,9 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [meta, setMeta] = useState({ kind: asset.kind ?? "", background: asset.background ?? "" })
   const paint = backgroundProps(bg)
-  const editable = asset.editable && asset.kind === "user"
+  const editable = asset.editable && asset.sourceKind === "user"
   const dirty = JSON.stringify(tags) !== JSON.stringify(asset.tags) || description !== asset.description
   const removed = asset.sanitized?.removed ?? []
 
@@ -60,8 +64,8 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
 
   const commitName = () => {
     const next = name.trim()
-    if (!next || next === asset.name) {
-      setName(asset.name)
+    if (!next || next === asset.key) {
+      setName(asset.key)
       setNameError(null)
       return
     }
@@ -76,7 +80,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
     setRenameTo(null)
     setSaving(true)
     try {
-      const updated = await updateAsset(idToken, asset.source, asset.name, { name: next })
+      const updated = await updateAsset(idToken, asset.source, asset.key, { key: next })
       setNameError(null)
       onUpdated(asset, updated)
     } catch (e) {
@@ -94,10 +98,28 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
     setSaving(true)
     setSaveError(null)
     try {
-      const updated = await updateAsset(idToken, asset.source, asset.name, { tags, description })
+      const updated = await updateAsset(idToken, asset.source, asset.key, { tags, description })
       onUpdated(asset, updated)
       onNotify(t("saved"))
     } catch (e) {
+      setSaveError(errorKey(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /** Save a kind or background right away ("" clears it). */
+  const saveMeta = async (field: AssetMetaField, value: string) => {
+    const before = meta
+    setMeta({ ...meta, [field]: value })
+    setSaving(true)
+    setSaveError(null)
+    try {
+      const updated = await updateAsset(idToken, asset.source, asset.key, { [field]: value })
+      onUpdated(asset, updated)
+      onNotify(t("saved"))
+    } catch (e) {
+      setMeta(before)
       setSaveError(errorKey(e))
     } finally {
       setSaving(false)
@@ -108,7 +130,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
     setConfirmDelete(false)
     setSaving(true)
     try {
-      const result = await deleteAsset(idToken, asset.source, asset.name)
+      const result = await deleteAsset(idToken, asset.source, asset.key)
       onDeleted(asset, result.sourceEmptied)
     } catch (e) {
       onNotify(tAll(errorKey(e)), "error")
@@ -116,7 +138,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
     }
   }
 
-  const meta = [
+  const facts = [
     asset.format.toUpperCase(),
     asset.width && asset.height ? t("dimensions", { width: asset.width, height: asset.height }) : null,
     asset.bytes ? t("size", { kb: Math.max(1, Math.round(asset.bytes / 1024)) }) : null,
@@ -127,7 +149,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 id="asset-detail-title" className="truncate text-sm font-semibold">{asset.name}</h2>
-          <p className="text-xs text-foreground-muted">{t(`kind.${asset.kind}`)} · {asset.source}</p>
+          <p className="text-xs text-foreground-muted">{t(`kind.${asset.sourceKind}`)} · {asset.source}</p>
         </div>
         <div className="flex items-center gap-2">
           <BackgroundToggle value={bg} onChange={onBgChange} />
@@ -140,7 +162,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
       <div className={`flex aspect-video items-center justify-center rounded-lg border border-border p-6 ${paint.className}`} style={paint.style}>
         <img src={asset.url} alt={asset.name} onError={onImageError} className="max-h-full max-w-full object-contain" />
       </div>
-      {meta && <p className="text-xs text-foreground-muted">{meta}</p>}
+      {facts && <p className="text-xs text-foreground-muted">{facts}</p>}
 
       <div className="flex items-center gap-2">
         <code className="min-w-0 flex-1 truncate rounded bg-foreground/[0.04] px-2 py-1 text-xs">{asset.ref}</code>
@@ -175,7 +197,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
               onBlur={commitName}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); commitName() }
-                if (e.key === "Escape") { setName(asset.name); setNameError(null) }
+                if (e.key === "Escape") { setName(asset.key); setNameError(null) }
               }}
               aria-invalid={!!nameError}
               className={cn(
@@ -203,6 +225,22 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
               className="resize-none rounded-md border border-border bg-foreground/[0.03] px-2 py-1 text-sm outline-none placeholder:text-foreground-muted focus:border-brand-teal/40"
             />
           </div>
+          <AssetMetaSelect
+            id="asset-detail-kind"
+            field="kind"
+            value={meta.kind}
+            rules={rules}
+            onChange={(value) => saveMeta("kind", value)}
+            disabled={saving}
+          />
+          <AssetMetaSelect
+            id="asset-detail-background"
+            field="background"
+            value={meta.background}
+            rules={rules}
+            onChange={(value) => saveMeta("background", value)}
+            disabled={saving}
+          />
           {saveError && <p className="text-xs text-red-400">{tAll(saveError)}</p>}
           <div className="flex items-center justify-between gap-2">
             <button
@@ -232,13 +270,23 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
               ? asset.tags.map((tag) => <span key={tag} className="rounded bg-foreground/[0.06] px-1.5 py-0.5 text-xs">{tag}</span>)
               : <span className="text-xs text-foreground-muted">{t("noTags")}</span>}
           </div>
+          {asset.kind && (
+            <p className="text-xs text-foreground-muted">
+              {tMeta("kindLabel")}: {tMeta.has(`kinds.${asset.kind}`) ? tMeta(`kinds.${asset.kind}`) : asset.kind}
+            </p>
+          )}
+          {asset.background && (
+            <p className="text-xs text-foreground-muted">
+              {tMeta("backgroundLabel")}: {tMeta.has(`backgrounds.${asset.background}`) ? tMeta(`backgrounds.${asset.background}`) : asset.background}
+            </p>
+          )}
           <p className="text-xs text-foreground-muted">{t("readOnlyNote")}</p>
         </div>
       )}
 
       <ConfirmDialog
         open={renameTo !== null}
-        onOpenChange={(open) => { if (!open) { setRenameTo(null); setName(asset.name) } }}
+        onOpenChange={(open) => { if (!open) { setRenameTo(null); setName(asset.key) } }}
         title={t("renameTitle", { name: renameTo ?? "" })}
         description={t("renameDescription")}
         confirmLabel={t("rename")}

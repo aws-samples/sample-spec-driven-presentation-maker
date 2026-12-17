@@ -42,6 +42,10 @@ export interface QueueRow {
   source: string
   tags: string[]
   description: string
+  /** The asset kind (one of `rules.kinds`); "" = not set. */
+  kind: string
+  /** The intended background (one of `rules.backgrounds`); "" = not set. */
+  background: string
   state: RowState
   /** Local: made when the row enters the tray. Cloud: the latest upload-url answer. */
   uploadId?: string
@@ -102,7 +106,11 @@ export interface SaveSummary {
 /** The service calls for the current mode. */
 export function defaultApi(mode: "cloud" | "local", idToken: string): QueueApi {
   const items = (rows: QueueRow[]): RegisterItem[] =>
-    rows.map((r) => ({ uploadId: r.uploadId!, ext: r.ext, name: r.name, tags: r.tags, description: r.description }))
+    rows.map((r) => ({
+      uploadId: r.uploadId!, ext: r.ext, name: r.name, tags: r.tags, description: r.description,
+      ...(r.kind ? { kind: r.kind } : {}),
+      ...(r.background ? { background: r.background } : {}),
+    }))
   return {
     requestUploadUrls: (files) => assetService.requestUploadUrls(idToken, files),
     putToS3: assetService.putToS3,

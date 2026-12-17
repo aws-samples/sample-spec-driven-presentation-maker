@@ -4,7 +4,7 @@
 
 /**
  * One import tray row: thumbnail (the original file as `<img>`), name, tags, description,
- * destination, its save state and reason. Problems show in red on the field; a rejected row
+ * destination, kind and intended background (until saved), its save state and reason. Problems show in red on the field; a rejected row
  * whose code the user can fix offers "Save again".
  */
 
@@ -15,6 +15,7 @@ import { RETRYABLE_CODES, rejectKey } from "@/lib/assets/rejectReason"
 import type { RulesPayload } from "@/services/assetService"
 import { TagEditor } from "@/components/assets/TagEditor"
 import { SourcePicker } from "@/components/assets/SourcePicker"
+import { AssetMetaSelect } from "@/components/assets/AssetMetaSelect"
 import { backgroundProps, type PreviewBackground } from "@/components/assets/BackgroundToggle"
 import { useBlobUrl } from "@/components/assets/useBlobUrl"
 import type { RowIssues, TrayRow } from "@/components/assets/trayRow"
@@ -97,6 +98,26 @@ export function TrayItem({
           />
           {issues.source && <span className="text-xs text-red-400">{tAll(issues.source)}</span>}
         </div>
+        {row.state !== "available" && (
+          <>
+            <AssetMetaSelect
+              id={fieldId("kind")}
+              field="kind"
+              value={row.kind}
+              rules={rules}
+              onChange={(kind) => onChange({ kind })}
+              disabled={locked}
+            />
+            <AssetMetaSelect
+              id={fieldId("background")}
+              field="background"
+              value={row.background}
+              rules={rules}
+              onChange={(background) => onChange({ background })}
+              disabled={locked}
+            />
+          </>
+        )}
         <div className="flex flex-col gap-1 sm:col-span-2">
           <label htmlFor={fieldId("tags")} className="text-xs text-foreground-muted">{t("tagsLabel")}</label>
           <TagEditor id={fieldId("tags")} tags={row.tags} onChange={(tags) => onChange({ tags })} disabled={locked} invalid={!!issues.tags} />

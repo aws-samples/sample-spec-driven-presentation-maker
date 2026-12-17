@@ -41,10 +41,10 @@ function source(name: string, kind: SourceRow["kind"], change: Partial<SourceRow
   return { source: name, kind, count: 1, description: "", enabled: true, editable: kind === "user", conflict: false, ...change }
 }
 
-function asset(name: string, src: string, kind: AssetView["kind"]): AssetView {
+function asset(name: string, src: string, sourceKind: AssetView["sourceKind"]): AssetView {
   return {
-    source: src, name, ref: `assets:${src}/${name}`, kind, file: `${name}.svg`, format: "svg",
-    tags: ["cloud"], description: "A lambda icon", aspectRatio: 1, editable: kind === "user",
+    source: src, key: name, name, ref: `assets:${src}/${name}`, sourceKind, file: `${name}.svg`, format: "svg",
+    tags: ["cloud"], description: "A lambda icon", aspectRatio: 1, editable: sourceKind === "user",
     url: `https://example.test/${src}/${name}.svg`,
   }
 }
@@ -52,7 +52,7 @@ function asset(name: string, src: string, kind: AssetView["kind"]): AssetView {
 describe("Assets page", () => {
   beforeEach(() => {
     for (const fn of Object.values(api)) fn.mockReset()
-    api.listAssets.mockImplementation(async (_t: string, { source: src, kind }: { source: string; kind: AssetView["kind"] }) =>
+    api.listAssets.mockImplementation(async (_t: string, { source: src, kind }: { source: string; kind: AssetView["sourceKind"] }) =>
       ({ assets: [asset("lambda", src, kind)], total: 1 }))
   })
 
@@ -74,7 +74,7 @@ describe("Assets page", () => {
 
   it("shows what the agent finds, one card per reference, with kind and image", async () => {
     api.listSources.mockResolvedValue({ sources: [source("brand", "user")], rules: testRules() })
-    const mine = { name: "logo", ref: "assets:brand/logo", source: "brand", category: "", type: "general", description: "", size_hint: "", kind: "user", url: "https://example.test/logo.svg" }
+    const mine = { name: "logo", ref: "assets:brand/logo", source: "brand", category: "", type: "general", description: "", size_hint: "", sourceKind: "user", url: "https://example.test/logo.svg" }
     api.searchAssets.mockResolvedValue({
       query: "logo",
       results: [

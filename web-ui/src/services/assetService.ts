@@ -11,7 +11,9 @@
 import { IS_LOCAL } from "@/lib/mode"
 import { getApiBaseUrl } from "@/services/deckService"
 
-export type AssetKind = "builtin" | "user" | "external"
+/** The kind of source an asset comes from (not the asset's own `kind`). */
+export type SourceKind = "builtin" | "user" | "external"
+export type AssetBackground = "dark" | "light"
 export type AssetFormat = "svg" | "png" | "jpeg"
 
 export interface AssetSanitized {
@@ -22,9 +24,16 @@ export interface AssetSanitized {
 
 export interface AssetView {
   source: string
+  /** The reference key: the routes and the copied reference use it. */
+  key: string
+  /** The display name (built-in aws: "AWS Lambda"; Web UI assets: the key). */
   name: string
   ref: string
-  kind: AssetKind
+  sourceKind: SourceKind
+  /** The asset's kind (`rules.kinds`), when set. */
+  kind?: string
+  /** The background the asset is made for, when set. */
+  background?: AssetBackground
   file: string
   format: AssetFormat
   tags: string[]
@@ -43,7 +52,7 @@ export interface AssetView {
 
 export interface SourceRow {
   source: string
-  kind: AssetKind
+  kind: SourceKind
   count: number
   description: string
   enabled: boolean
@@ -64,6 +73,10 @@ export interface RulesPayload {
   maxDescriptionLength: number
   formats: Record<AssetFormat, { contentType: string; ext: string }>
   extensions: string[]
+  /** The asset kinds the user can choose. */
+  kinds: string[]
+  /** The intended backgrounds the user can choose. */
+  backgrounds: string[]
 }
 
 export interface SourcesResponse {
@@ -86,7 +99,7 @@ export interface SearchMatch {
   type: string
   description: string
   size_hint: string
-  kind?: AssetKind
+  sourceKind?: SourceKind
   url?: string
 }
 
@@ -115,19 +128,25 @@ export interface UploadRequest {
 export interface RegisterItem {
   uploadId: string
   ext: string
+  /** The reference key (AssetView `key`). */
   name: string
   tags: string[]
   description: string
+  kind?: string
+  background?: string
 }
 
 export interface LocalRegisterItem extends RegisterItem {
   file: Blob
 }
 
+/** A change to one asset; `kind` / `background` "" clears the value. */
 export interface AssetPatch {
-  name?: string
+  key?: string
   tags?: string[]
   description?: string
+  kind?: string
+  background?: string
 }
 
 /**
@@ -207,18 +226,18 @@ export function listSources(idToken: string): Promise<SourcesResponse> {
 /** One source's assets by name, a page at a time. */
 export function listAssets(
   idToken: string,
-  { source, kind = "user", offset, limit }: { source: string; kind?: AssetKind; offset?: number; limit?: number },
+  { source, kind = "user", offset, limit }: { source: string; kind?: SourceKind; offset?: number; limit?: number },
 ): Promise<AssetPage> {
   return call(idToken, query({ source, kind, offset, limit }))
 }
 
-/** The asset names of one of the user's sources ([] when it does not exist yet). */
+/** The reference keys of one of the user's sources ([] when it does not exist yet). */
 export async function assetNames(idToken: string, source: string): Promise<string[]> {
   const data = await call<{ names: string[] }>(idToken, `/names${query({ source })}`)
   return data.names
 }
 
-/** What the agent's `search_assets` finds for `q`, each match with `kind` and `url`. */
+/** What the agent's `search_assets` finds for `q`, each match with `sourceKind` and `url`. */
 export function searchAssets(idToken: string, q: string, limit?: number): Promise<SearchResponse> {
   return call(idToken, `/search${query({ q, limit })}`)
 }
@@ -252,7 +271,9 @@ export async function registerAssets(idToken: string, source: string, items: Reg
  */
 export async function registerAssetsLocal(source: string, items: LocalRegisterItem[]): Promise<RegisterResult[]> {
   const form = new FormData()
-  const meta = items.map(({ uploadId, ext, name, tags, description }) => ({ uploadId, ext, name, tags, description }))
+  const meta = items.map(({ uploadId, ext, name, tags, description, kind, background }) => ({
+    uploadId, ext, name, tags, description, ...(kind ? { kind } : {}), ...(background ? { background } : {}),
+  }))
   form.append("meta", JSON.stringify({ source, items: meta }))
   for (const item of items) form.append(`file-${item.uploadId}`, item.file, `source${item.ext}`)
   const response = await send("/api/assets", { method: "POST", body: form })
@@ -260,15 +281,15 @@ export async function registerAssetsLocal(source: string, items: LocalRegisterIt
   return data.results
 }
 
-/** Rename an asset of the user's source and / or change its tags and description. */
-export async function updateAsset(idToken: string, source: string, name: string, patch: AssetPatch): Promise<AssetView> {
-  const data = await call<{ asset: AssetView }>(idToken, `/items/${seg(source)}/${seg(name)}`, { method: "PATCH", json: patch })
+/** Rename an asset of the user's source (by its key) and / or change its tags, description, kind and background. */
+export async function updateAsset(idToken: string, source: string, key: string, patch: AssetPatch): Promise<AssetView> {
+  const data = await call<{ asset: AssetView }>(idToken, `/items/${seg(source)}/${seg(key)}`, { method: "PATCH", json: patch })
   return data.asset
 }
 
-/** Delete one asset; `sourceEmptied` is true when it was the source's last one. */
-export function deleteAsset(idToken: string, source: string, name: string): Promise<{ deleted: string; sourceEmptied: boolean }> {
-  return call(idToken, `/items/${seg(source)}/${seg(name)}`, { method: "DELETE" })
+/** Delete one asset by its key; `sourceEmptied` is true when it was the source's last one. */
+export function deleteAsset(idToken: string, source: string, key: string): Promise<{ deleted: string; sourceEmptied: boolean }> {
+  return call(idToken, `/items/${seg(source)}/${seg(key)}`, { method: "DELETE" })
 }
 
 /** Delete one of the user's sources with every asset in it. */

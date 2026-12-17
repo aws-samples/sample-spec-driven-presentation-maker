@@ -10,15 +10,15 @@
 
 import { useTranslations } from "next-intl"
 import { Trash2 } from "lucide-react"
-import type { AssetKind, SourceRow } from "@/services/assetService"
+import type { SourceKind, SourceRow } from "@/services/assetService"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 
-const GROUPS: AssetKind[] = ["user", "builtin", "external"]
+const GROUPS: SourceKind[] = ["user", "builtin", "external"]
 
 export function SourceList({ sources, selected, onSelect, onToggle, onDelete, busy }: {
   sources: readonly SourceRow[]
-  selected: { kind: AssetKind; source: string } | null
+  selected: { kind: SourceKind; source: string } | null
   onSelect: (row: SourceRow) => void
   onToggle: (row: SourceRow, enabled: boolean) => void
   onDelete: (row: SourceRow) => void

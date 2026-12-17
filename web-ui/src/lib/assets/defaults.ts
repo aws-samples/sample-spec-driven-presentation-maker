@@ -88,9 +88,16 @@ export function uniqueName(name: string, taken: ReadonlySet<string>): string {
 
 /** One item of an sdpm manifest.json, keyed by its `file` (relative to the top folder). */
 export interface ManifestItem {
+  /** v2: the reference key (the `assets` object's key). */
+  key?: string
+  /** The display name. */
   name?: string
   tags: string[]
   description?: string
+  /** v2: the asset kind (the item's, else the manifest's default). */
+  kind?: string
+  /** v2: the intended background. */
+  background?: string
 }
 
 export interface ParsedManifest {
@@ -98,7 +105,17 @@ export interface ParsedManifest {
   byFile: Map<string, ManifestItem>
 }
 
-/** Read an sdpm manifest (list form, `{"icons": [...]}` or `{"assets": [...]}`); null when it is not one. */
+const V2_FORMAT = "sdpm-assets/2"
+
+const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined)
+const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((t): t is string => typeof t === "string") : [])
+const relativeFile = (file: string): string => file.replace(/\\/g, "/").replace(/^\.\//, "")
+
+/**
+ * Read an sdpm manifest: v2 (`{"format": "sdpm-assets/2", "assets": {<key>: {...}}}`) or v1
+ * (list form, `{"icons": [...]}` or `{"assets": [...]}`); null when it is not one. An object
+ * `assets` without the v2 `format` is not a manifest (the engine's rule).
+ */
 export function parseManifest(data: unknown): ParsedManifest | null {
   let items: unknown
   let source: string | undefined
@@ -106,8 +123,28 @@ export function parseManifest(data: unknown): ParsedManifest | null {
     items = data
   } else if (data && typeof data === "object") {
     const record = data as Record<string, unknown>
-    items = Array.isArray(record.icons) ? record.icons : record.assets
     if (typeof record.source === "string" && record.source.trim()) source = record.source.trim()
+    const assets = record.assets
+    if (assets && typeof assets === "object" && !Array.isArray(assets)) {
+      if (record.format !== V2_FORMAT) return null
+      const defaultKind = str(record.kind)
+      const byFile = new Map<string, ManifestItem>()
+      for (const [key, item] of Object.entries(assets as Record<string, unknown>)) {
+        if (!item || typeof item !== "object") continue
+        const { name, file, tags, description, kind, background } = item as Record<string, unknown>
+        if (typeof file !== "string" || !file) continue
+        byFile.set(relativeFile(file), {
+          key,
+          name: str(name),
+          tags: strings(tags),
+          description: str(description),
+          kind: str(kind) ?? defaultKind,
+          background: str(background),
+        })
+      }
+      return { source, byFile }
+    }
+    items = Array.isArray(record.icons) ? record.icons : assets
   }
   if (!Array.isArray(items)) return null
   const byFile = new Map<string, ManifestItem>()
@@ -115,10 +152,10 @@ export function parseManifest(data: unknown): ParsedManifest | null {
     if (!item || typeof item !== "object") continue
     const { name, file, tags, description } = item as Record<string, unknown>
     if (typeof file !== "string" || !file) continue
-    byFile.set(file.replace(/\\/g, "/").replace(/^\.\//, ""), {
-      name: typeof name === "string" ? name : undefined,
-      tags: Array.isArray(tags) ? tags.filter((t): t is string => typeof t === "string") : [],
-      description: typeof description === "string" ? description : undefined,
+    byFile.set(relativeFile(file), {
+      name: str(name),
+      tags: strings(tags),
+      description: str(description),
     })
   }
   return { source, byFile }
@@ -135,7 +172,14 @@ export interface DraftRow {
   source: string
   tags: string[]
   description: string
-  /** Set to the original stem when a manifest entry's stem is not a valid name: `assets:<source>/<stem>` stops resolving. */
+  /** The manifest's kind when it is one of `rules.kinds`, else "". */
+  kind: string
+  /** The manifest's background when it is one of `rules.backgrounds`, else "". */
+  background: string
+  /**
+   * Set to the manifest entry's reference key (v2) or stem (v1) when the initial name differs
+   * from it: `assets:<source>/<key>` stops resolving.
+   */
   staleRef?: string
 }
 
@@ -169,10 +213,12 @@ export function draftRows(
     const relative = [...collected.folders, collected.fileName].join("/")
     const entry = manifest?.byFile.get(relative)
     const tags: string[] = []
-    let name = slugifyName(stem)
+    // A v2 entry keeps its reference key; anything else starts from the file stem.
+    const ref = entry?.key ?? stem
+    let name = slugifyName(ref)
     if (!name) {
       name = `asset-${counter.next++}`
-      tags.push(stem)
+      tags.push(ref)
     }
     if (entry?.name && entry.name !== name) tags.push(entry.name)
     tags.push(...collected.folders, ...(entry?.tags ?? []))
@@ -190,7 +236,9 @@ export function draftRows(
       source,
       tags: defaultTags(tags, rules),
       description: defaultDescription(entry?.description, rules),
-      ...(entry && name !== stem ? { staleRef: stem } : {}),
+      kind: entry?.kind && rules.kinds.includes(entry.kind) ? entry.kind : "",
+      background: entry?.background && rules.backgrounds.includes(entry.background) ? entry.background : "",
+      ...(entry && name !== ref ? { staleRef: ref } : {}),
     }
   })
 }

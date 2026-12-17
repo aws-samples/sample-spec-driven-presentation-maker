@@ -895,6 +895,8 @@
     "addTag": "タグを追加",
     "addTagPlaceholder": "選んだ行に付けるタグ",
     "changeDestination": "保存先を変更",
+    "applyKind": "種類を設定",
+    "applyBackground": "置く背景を設定",
     "apply": "適用",
     "fileLabel": "ファイル",
     "nameLabel": "名前",
@@ -936,6 +938,23 @@
     "tagInputAria": "タグを追加",
     "removeTagAria": "タグ {tag} を削除",
     "empty": "取り込むファイルはまだありません"
+  },
+  "assetMeta": {
+    "kindLabel": "種類",
+    "backgroundLabel": "置く背景",
+    "backgroundHelp": "このアセットを置く前提の背景です。エージェントがスライドに合うものを選びます",
+    "none": "指定なし",
+    "kinds": {
+      "icon": "アイコン",
+      "logo": "ロゴ",
+      "photo": "写真",
+      "illustration": "イラスト",
+      "diagram": "図"
+    },
+    "backgrounds": {
+      "dark": "暗い背景",
+      "light": "明るい背景"
+    }
   },
   "assetRejects": {
     "unsupported_type": "SVG・PNG・JPEG 以外のファイルは取り込めません",

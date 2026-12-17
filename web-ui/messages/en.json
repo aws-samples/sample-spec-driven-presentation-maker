@@ -895,6 +895,8 @@
     "addTag": "Add tag",
     "addTagPlaceholder": "Tag for the selected rows",
     "changeDestination": "Change destination",
+    "applyKind": "Set kind",
+    "applyBackground": "Set intended background",
     "apply": "Apply",
     "fileLabel": "File",
     "nameLabel": "Name",
@@ -936,6 +938,23 @@
     "tagInputAria": "Add a tag",
     "removeTagAria": "Remove tag {tag}",
     "empty": "No files to import yet."
+  },
+  "assetMeta": {
+    "kindLabel": "Kind",
+    "backgroundLabel": "Intended background",
+    "backgroundHelp": "The background this asset is made for. The agent picks assets that match the slide.",
+    "none": "Not set",
+    "kinds": {
+      "icon": "Icon",
+      "logo": "Logo",
+      "photo": "Photo",
+      "illustration": "Illustration",
+      "diagram": "Diagram"
+    },
+    "backgrounds": {
+      "dark": "Dark background",
+      "light": "Light background"
+    }
   },
   "assetRejects": {
     "unsupported_type": "This file is not an SVG, PNG or JPEG",

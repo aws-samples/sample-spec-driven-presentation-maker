@@ -132,6 +132,30 @@ describe("parseManifest", () => {
     expect(parseManifest({ foo: 1 })).toBeNull()
     expect(parseManifest("x")).toBeNull()
   })
+
+  it("reads v2: the key, the display name, kind (item, else the top-level default) and background", () => {
+    const parsed = parseManifest({
+      format: "sdpm-assets/2",
+      source: "brand",
+      kind: "icon",
+      assets: {
+        "main-logo": { file: "./logos/main.svg", name: "Main Logo", tags: ["a"], kind: "logo", background: "dark" },
+        mark: { file: "mark.svg" },
+        broken: "not an object",
+      },
+    })!
+    expect(parsed.source).toBe("brand")
+    expect(parsed.byFile.get("logos/main.svg")).toEqual({
+      key: "main-logo", name: "Main Logo", tags: ["a"], description: undefined, kind: "logo", background: "dark",
+    })
+    expect(parsed.byFile.get("mark.svg")).toMatchObject({ key: "mark", kind: "icon", background: undefined })
+    expect(parsed.byFile.size).toBe(2)
+  })
+
+  it("does not read an object assets without the v2 format", () => {
+    expect(parseManifest({ assets: { logo: { file: "logo.svg" } } })).toBeNull()
+    expect(parseManifest({ format: "sdpm-assets/3", assets: { logo: { file: "logo.svg" } } })).toBeNull()
+  })
 })
 
 describe("draftRows", () => {
@@ -174,6 +198,31 @@ describe("draftRows", () => {
     // Same stem and display name: no extra tag, no note.
     expect(rows[1]).toMatchObject({ name: "mark", tags: [] })
     expect(rows[1].staleRef).toBeUndefined()
+  })
+
+  it("starts from a v2 entry's reference key and keeps its kind and background when the rules list them", () => {
+    const manifest = parseManifest({
+      format: "sdpm-assets/2",
+      assets: {
+        "main-logo": { file: "Main Logo.svg", name: "Main Logo", kind: "logo", background: "light" },
+        Arch_Lambda: { file: "lambda.svg", kind: "sticker", background: "grey" },
+      },
+    })!
+    const rows = draftRows(
+      [collected("Main Logo.svg", "kit"), collected("lambda.svg", "kit")],
+      new Map([["kit", manifest]]),
+      { rules },
+    )
+    // The key (not the stem "Main Logo") is the name; it is valid, so nothing stops resolving.
+    expect(rows[0]).toMatchObject({ name: "main-logo", kind: "logo", background: "light", tags: ["Main Logo"] })
+    expect(rows[0].staleRef).toBeUndefined()
+    // A key the slug changes: assets:kit/Arch_Lambda stops resolving. Unknown values start unset.
+    expect(rows[1]).toMatchObject({ name: "arch_lambda", kind: "", background: "", staleRef: "Arch_Lambda" })
+  })
+
+  it("starts kind and background unset without a manifest", () => {
+    const [row] = draftRows([collected("dark-logo.svg", "kit")], new Map(), { rules })
+    expect(row).toMatchObject({ name: "dark-logo", kind: "", background: "" })
   })
 
   it("never produces too many or too long default tags", () => {

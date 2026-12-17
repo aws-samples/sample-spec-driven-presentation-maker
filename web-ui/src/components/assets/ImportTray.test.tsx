@@ -46,6 +46,8 @@ function row(i: number, change: Partial<TrayRow> = {}): TrayRow {
     source: "brand",
     tags: [],
     description: "",
+    kind: "",
+    background: "",
     state: "queued",
     ...change,
   }
@@ -96,7 +98,7 @@ describe("ImportTray", () => {
   it("makes a new source inline and rejects invalid or reserved names", () => {
     renderWithIntl(<Harness initial={[row(1)]} />)
     const item = rowsOf()[0]
-    fireEvent.change(within(item).getByRole("combobox"), { target: { value: "__new_source__" } })
+    fireEvent.change(within(item).getByLabelText("Destination"), { target: { value: "__new_source__" } })
 
     const input = within(item).getByLabelText("New source name")
     fireEvent.change(input, { target: { value: "My_Brand" } })
@@ -109,7 +111,7 @@ describe("ImportTray", () => {
 
     fireEvent.change(input, { target: { value: "campaign" } })
     fireEvent.click(within(item).getByRole("button", { name: "Create" }))
-    expect((within(item).getByRole("combobox") as HTMLSelectElement).value).toBe("campaign")
+    expect((within(item).getByLabelText("Destination") as HTMLSelectElement).value).toBe("campaign")
   })
 
   it("warns when the destination is a disabled source", () => {
@@ -137,6 +139,49 @@ describe("ImportTray", () => {
     expect(screen.queryByText(/SERVER ENGLISH/)).toBeNull()
     expect(within(first).getByRole("button", { name: "Save again" })).toBeTruthy()
     expect(within(second).queryByRole("button", { name: "Save again" })).toBeNull()
+  })
+
+  it("lets a row choose its kind and intended background, and sends them on save", async () => {
+    api.requestUploadUrls.mockImplementation(async (_t: string, files: unknown[]) =>
+      files.map((_, i) => ({ uploadId: `${i}`.padStart(32, "a"), ext: ".svg", presignedUrl: `https://s3/${i}`, requiredHeaders: {} })),
+    )
+    api.putToS3.mockResolvedValue(undefined)
+    api.registerAssets.mockResolvedValue([{ index: 0, status: "rejected", code: "name_taken" }])
+    renderWithIntl(<Harness initial={[row(1)]} />)
+    const item = rowsOf()[0]
+    const kind = within(item).getByLabelText("Kind") as HTMLSelectElement
+    const background = within(item).getByLabelText("Intended background") as HTMLSelectElement
+    expect(kind.value).toBe("")
+    expect(within(kind).getByRole("option", { name: "Not set" })).toBeTruthy()
+    expect(within(item).getByText(/The background this asset is made for/)).toBeTruthy()
+
+    fireEvent.change(kind, { target: { value: "logo" } })
+    fireEvent.change(background, { target: { value: "dark" } })
+    expect(kind.value).toBe("logo")
+    expect(background.value).toBe("dark")
+
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save 1 asset" })) })
+    await waitFor(() => expect(api.registerAssets).toHaveBeenCalled())
+    expect(api.registerAssets.mock.calls[0][2][0]).toMatchObject({ kind: "logo", background: "dark" })
+  })
+
+  it("sets the kind and the intended background of the selected rows only", () => {
+    renderWithIntl(<Harness initial={[row(1), row(2), row(3)]} />)
+    fireEvent.click(screen.getByLabelText("Select logo-1.svg"))
+    fireEvent.click(screen.getByLabelText("Select logo-2.svg"))
+
+    const bulkKind = screen.getAllByLabelText("Kind").find((el) => !rowsOf().some((li) => li.contains(el)))!
+    const bulkBackground = screen.getAllByLabelText("Intended background").find((el) => !rowsOf().some((li) => li.contains(el)))!
+    fireEvent.change(bulkKind, { target: { value: "icon" } })
+    fireEvent.click(screen.getByRole("button", { name: "Set kind" }))
+    fireEvent.change(bulkBackground, { target: { value: "light" } })
+    fireEvent.click(screen.getByRole("button", { name: "Set intended background" }))
+
+    const values = rowsOf().map((li) => [
+      (within(li).getByLabelText("Kind") as HTMLSelectElement).value,
+      (within(li).getByLabelText("Intended background") as HTMLSelectElement).value,
+    ])
+    expect(values).toEqual([["icon", "light"], ["icon", "light"], ["", ""]])
   })
 
   it("marks a name the tray repeats in the same source and leaves it out of the save", () => {

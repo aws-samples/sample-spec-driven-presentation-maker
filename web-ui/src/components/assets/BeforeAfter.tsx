@@ -36,7 +36,7 @@ export function BeforeAfter({ file, asset, idToken, bg, onBgChange, onClose, onD
     setDeleting(true)
     setError(null)
     try {
-      await deleteAsset(idToken, asset.source, asset.name)
+      await deleteAsset(idToken, asset.source, asset.key)
       onDeleted()
     } catch (e) {
       setError(rejectKey(e instanceof AssetApiError ? e.code : null))

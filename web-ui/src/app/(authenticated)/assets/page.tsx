@@ -25,7 +25,7 @@ import {
   listSources,
   searchAssets,
   setSourceEnabled,
-  type AssetKind,
+  type SourceKind,
   type AssetPage,
   type AssetView,
   type SearchMatch,
@@ -50,7 +50,7 @@ const PAGE = 100
 const MAX_PAGE = 200
 const SEARCH_DEBOUNCE_MS = 300
 
-type Selection = { kind: AssetKind; source: string }
+type Selection = { kind: SourceKind; source: string }
 
 export default function AssetsPage() {
   const t = useTranslations("assetsPage")
@@ -254,6 +254,8 @@ export default function AssetsPage() {
       source: draft.source,
       tags: draft.tags,
       description: draft.description,
+      kind: draft.kind,
+      background: draft.background,
       state: "queued",
       ...(IS_LOCAL ? { uploadId: newUploadId() } : {}),
       ...(draft.staleRef ? { staleRef: draft.staleRef } : {}),
@@ -437,8 +439,8 @@ export default function AssetsPage() {
                           <div className="flex items-center gap-1 px-2 py-1.5">
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs text-foreground-secondary" title={match.ref}>{match.name}</p>
-                              {match.kind && (
-                                <span className="rounded bg-foreground/[0.06] px-1 text-[11px] text-foreground-muted">{t(`kind.${match.kind}`)}</span>
+                              {match.sourceKind && (
+                                <span className="rounded bg-foreground/[0.06] px-1 text-[11px] text-foreground-muted">{t(`kind.${match.sourceKind}`)}</span>
                               )}
                             </div>
                             <button
