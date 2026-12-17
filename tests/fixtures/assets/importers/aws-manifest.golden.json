@@ -1,0 +1,336 @@
+{
+  "$schema": "https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentation-maker/main/sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json",
+  "format": "sdpm-assets/2",
+  "source": "aws",
+  "description": "AWS Architecture Icons — official service and resource icons for architecture diagrams",
+  "kind": "icon",
+  "recolor": false,
+  "assets": {
+    "AWS-Cloud-logo_32": {
+      "file": "AWS-Cloud-logo_32.svg",
+      "name": "AWS Cloud logo",
+      "tags": [
+        "general",
+        "group",
+        "aws",
+        "cloud",
+        "logo"
+      ],
+      "background": "light",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "General",
+          "type": "group"
+        }
+      }
+    },
+    "AWS-Cloud-logo_32_Dark": {
+      "file": "AWS-Cloud-logo_32_Dark.svg",
+      "name": "AWS Cloud logo 32 Dark",
+      "tags": [
+        "general",
+        "group",
+        "aws",
+        "cloud",
+        "logo",
+        "dark"
+      ],
+      "background": "dark",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "General",
+          "type": "group"
+        }
+      }
+    },
+    "AWS-Cloud_32": {
+      "file": "AWS-Cloud_32.svg",
+      "name": "AWS Cloud",
+      "tags": [
+        "general",
+        "group",
+        "aws",
+        "cloud"
+      ],
+      "aliases": [
+        "cfn",
+        "cdk"
+      ],
+      "background": "light",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "General",
+          "type": "group"
+        }
+      }
+    },
+    "AWS-Cloud_32_Dark": {
+      "file": "AWS-Cloud_32_Dark.svg",
+      "name": "AWS Cloud 32 Dark",
+      "tags": [
+        "general",
+        "group",
+        "aws",
+        "cloud",
+        "dark"
+      ],
+      "background": "dark",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "General",
+          "type": "group"
+        }
+      }
+    },
+    "Arch-Category_Compute_48": {
+      "file": "Arch-Category_Compute_48.svg",
+      "name": "Arch Category Compute",
+      "tags": [
+        "general",
+        "category",
+        "arch",
+        "compute"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "General",
+          "type": "category"
+        }
+      }
+    },
+    "Arch_AWS-Compute-Optimizer_48": {
+      "file": "Arch_AWS-Compute-Optimizer_48.svg",
+      "name": "AWS Compute Optimizer",
+      "tags": [
+        "management tools",
+        "service",
+        "aws",
+        "compute",
+        "optimizer"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "Management Tools",
+          "type": "service"
+        }
+      }
+    },
+    "Arch_AWS-Lambda_48": {
+      "file": "Arch_AWS-Lambda_48.svg",
+      "name": "AWS Lambda",
+      "tags": [
+        "compute",
+        "service",
+        "aws",
+        "lambda"
+      ],
+      "aliases": [
+        "lambda"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "Compute",
+          "type": "service"
+        }
+      }
+    },
+    "Arch_AWS-Marketplace_Dark_48": {
+      "file": "Arch_AWS-Marketplace_Dark_48.svg",
+      "name": "AWS Marketplace Dark",
+      "tags": [
+        "general icons",
+        "service",
+        "aws",
+        "marketplace",
+        "dark"
+      ],
+      "background": "dark",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "General Icons",
+          "type": "service"
+        }
+      }
+    },
+    "Arch_AWS-Marketplace_Light_48": {
+      "file": "Arch_AWS-Marketplace_Light_48.svg",
+      "name": "AWS Marketplace Light",
+      "tags": [
+        "general icons",
+        "service",
+        "aws",
+        "marketplace",
+        "light"
+      ],
+      "background": "light",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "General Icons",
+          "type": "service"
+        }
+      }
+    },
+    "Arch_Amazon-Kinesis-Video-Streams_48": {
+      "file": "Arch_Amazon-Kinesis-Video-Streams_48.svg",
+      "name": "Amazon Kinesis Video Streams",
+      "tags": [
+        "analytics",
+        "service",
+        "amazon",
+        "kinesis",
+        "video",
+        "streams",
+        "media services"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "Analytics",
+          "type": "service"
+        }
+      }
+    },
+    "Arch_Amazon-Simple-Storage-Service_48": {
+      "file": "Arch_Amazon-Simple-Storage-Service_48.svg",
+      "name": "Amazon Simple Storage Service",
+      "tags": [
+        "storage",
+        "service",
+        "amazon",
+        "simple"
+      ],
+      "aliases": [
+        "s3"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "Storage",
+          "type": "service"
+        }
+      }
+    },
+    "Res_AWS-IoT_Thing_Lightbulb_48": {
+      "file": "Res_AWS-IoT_Thing_Lightbulb_48.svg",
+      "name": "AWS IoT Thing Lightbulb",
+      "tags": [
+        "iot",
+        "resource",
+        "aws",
+        "thing",
+        "lightbulb"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "IoT",
+          "type": "resource"
+        }
+      }
+    },
+    "Res_AWS-Lambda_Lambda-Function_48": {
+      "file": "Res_AWS-Lambda_Lambda-Function_48.svg",
+      "name": "AWS Lambda Lambda Function",
+      "tags": [
+        "compute",
+        "resource",
+        "aws",
+        "lambda",
+        "function"
+      ],
+      "aliases": [
+        "lambda"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "Compute",
+          "type": "resource"
+        }
+      }
+    },
+    "Res_Amazon-Location-Service_Map _48": {
+      "file": "Res_Amazon-Location-Service_Map _48.svg",
+      "name": "Amazon Location Service Map ",
+      "tags": [
+        "front end web mobile",
+        "resource",
+        "amazon",
+        "location",
+        "service",
+        "map"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "Front End Web Mobile",
+          "type": "resource"
+        }
+      }
+    },
+    "Res_Amazon-Location-Service_Track _48": {
+      "file": "Res_Amazon-Location-Service_Track _48.svg",
+      "name": "Amazon Location Service Track ",
+      "tags": [
+        "front end web mobile",
+        "resource",
+        "amazon",
+        "location",
+        "service",
+        "track"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "Front End Web Mobile",
+          "type": "resource"
+        }
+      }
+    },
+    "Res_Server_48_Dark": {
+      "file": "Res_Server_48_Dark.svg",
+      "name": "Server 48 Dark",
+      "tags": [
+        "general icons",
+        "resource",
+        "server",
+        "dark"
+      ],
+      "background": "dark",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "General Icons",
+          "type": "resource"
+        }
+      }
+    },
+    "Res_Server_48_Light": {
+      "file": "Res_Server_48_Light.svg",
+      "name": "Server 48 Light",
+      "tags": [
+        "general icons",
+        "resource",
+        "server",
+        "light"
+      ],
+      "background": "light",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "category": "General Icons",
+          "type": "resource"
+        }
+      }
+    }
+  }
+}

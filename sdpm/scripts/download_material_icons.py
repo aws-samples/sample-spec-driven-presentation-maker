@@ -10,12 +10,12 @@ _SKILL_ROOT = Path(__file__).resolve().parent.parent
 if str(_SKILL_ROOT) not in sys.path:
     sys.path.insert(0, str(_SKILL_ROOT))
 
-from sdpm.knowledge.assets.download import (  # noqa: E402
+from sdpm.knowledge.assets.download import source_main  # noqa: E402
+from sdpm.knowledge.assets.importers.material import (  # noqa: E402
     MATERIAL_CATEGORIES,
     MATERIAL_REPO_URL,
     MATERIAL_SVG_SUBDIR,
     _categorize,
-    source_main,
 )
 
 __all__ = [

@@ -1,0 +1,25 @@
+Architecture-Group-Icons_01302026/
+Architecture-Group-Icons_01302026/AWS-Cloud_32.svg
+Architecture-Group-Icons_01302026/AWS-Cloud_32_Dark.svg
+Architecture-Group-Icons_01302026/AWS-Cloud-logo_32.svg
+Architecture-Group-Icons_01302026/AWS-Cloud-logo_32_Dark.svg
+Architecture-Service-Icons_01302026/Arch_Compute/32/Arch_AWS-Lambda_32.svg
+Architecture-Service-Icons_01302026/Arch_Compute/48/Arch_AWS-Compute-Optimizer_48.svg
+Architecture-Service-Icons_01302026/Arch_Compute/48/Arch_AWS-Lambda_48.png
+Architecture-Service-Icons_01302026/Arch_Compute/48/Arch_AWS-Lambda_48.svg
+__MACOSX/Architecture-Service-Icons_01302026/Arch_Compute/48/._Arch_AWS-Lambda_48.svg
+Architecture-Service-Icons_01302026/Arch_Management-Tools/48/Arch_AWS-Compute-Optimizer_48.svg
+Architecture-Service-Icons_01302026/Arch_General-Icons/48/Arch_AWS-Marketplace_Dark_48.svg
+Architecture-Service-Icons_01302026/Arch_General-Icons/48/Arch_AWS-Marketplace_Light_48.svg
+Architecture-Service-Icons_01302026/Arch_Media-Services/48/Arch_Amazon-Kinesis-Video-Streams_48.svg
+Architecture-Service-Icons_01302026/Arch_Storage/48/Arch_Amazon-Simple-Storage-Service_48.svg
+Architecture-Service-Icons_01302026/Arch_Analytics/48/Arch_Amazon-Kinesis-Video-Streams_48.svg
+Category-Icons_01302026/Arch-Category_48/Arch-Category_Compute_48.svg
+Resource-Icons_01302026/Res_IoT/Res_AWS-IoT_Thing_Lightbulb_48.svg
+Resource-Icons_01302026/Res_Compute/Res_AWS-Lambda_Lambda-Function_48.svg
+Resource-Icons_01302026/Res_Front-End-Web-Mobile/Res_Amazon-Location-Service_Map _48.svg
+Resource-Icons_01302026/Res_Front-End-Web-Mobile/Res_Amazon-Location-Service_Track _48.svg
+Resource-Icons_01302026/Res_General-Icons/Res_48_Dark/Res_Server_48_Dark.svg
+Resource-Icons_01302026/Res_General-Icons/Res_48_Light/Res_Server_48_Light.svg
+Architecture-Service-Icons_01302026/Arch_Compute/48/._Arch_AWS-Lambda_48.svg
+Architecture-Service-Icons_01302026/Arch_Compute/48/a:b_48.svg

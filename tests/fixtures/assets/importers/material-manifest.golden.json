@@ -1,0 +1,150 @@
+{
+  "$schema": "https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentation-maker/main/sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json",
+  "format": "sdpm-assets/2",
+  "source": "material",
+  "description": "Material Symbols by Google — general-purpose icons for UI and presentations (Apache 2.0)",
+  "license": "Apache-2.0",
+  "kind": "icon",
+  "assets": {
+    "10k": {
+      "file": "10k.svg",
+      "name": "10K",
+      "tags": [
+        "general",
+        "10k"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "category": "general",
+          "type": "outlined"
+        }
+      }
+    },
+    "3d_rotation": {
+      "file": "3d_rotation.svg",
+      "name": "3D Rotation",
+      "tags": [
+        "general",
+        "3d",
+        "rotation"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "category": "general",
+          "type": "outlined"
+        }
+      }
+    },
+    "arrow_back": {
+      "file": "arrow_back.svg",
+      "name": "Arrow Back",
+      "tags": [
+        "navigation",
+        "arrow",
+        "back"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "category": "navigation",
+          "type": "outlined"
+        }
+      }
+    },
+    "check_circle": {
+      "file": "check_circle.svg",
+      "name": "Check Circle",
+      "tags": [
+        "action",
+        "check",
+        "circle"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "category": "action",
+          "type": "outlined"
+        }
+      }
+    },
+    "cloud": {
+      "file": "cloud.svg",
+      "name": "Cloud",
+      "tags": [
+        "file",
+        "cloud"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "category": "file",
+          "type": "outlined"
+        }
+      }
+    },
+    "cloud_upload": {
+      "file": "cloud_upload.svg",
+      "name": "Cloud Upload",
+      "tags": [
+        "file",
+        "cloud",
+        "upload"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "category": "file",
+          "type": "outlined"
+        }
+      }
+    },
+    "search": {
+      "file": "search.svg",
+      "name": "Search",
+      "tags": [
+        "action",
+        "search"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "category": "action",
+          "type": "outlined"
+        }
+      }
+    },
+    "warning": {
+      "file": "warning.svg",
+      "name": "Warning",
+      "tags": [
+        "alert",
+        "warning"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "category": "alert",
+          "type": "outlined"
+        }
+      }
+    },
+    "zoom_in": {
+      "file": "zoom_in.svg",
+      "name": "Zoom In",
+      "tags": [
+        "general",
+        "zoom",
+        "in"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "category": "general",
+          "type": "outlined"
+        }
+      }
+    }
+  }
+}
