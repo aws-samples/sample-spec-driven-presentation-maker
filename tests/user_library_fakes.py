@@ -202,9 +202,12 @@ class FakeTable:
         if not _holds(self.items.get(key), ConditionExpression, ExpressionAttributeNames, ExpressionAttributeValues):
             raise _condition_failed("UpdateItem")
         item = self.items.setdefault(key, dict(Key))  # UpdateItem upserts, as DynamoDB does
-        for name, value in re.findall(r"(#?\w+) = (:\w+)", UpdateExpression):
+        sets, _, removes = UpdateExpression.partition(" REMOVE ")
+        for name, value in re.findall(r"(#?\w+) = (:\w+)", sets):
             attr = (ExpressionAttributeNames or {}).get(name, name)
             item[attr] = copy.deepcopy(ExpressionAttributeValues[value])
+        for name in filter(None, (n.strip() for n in removes.split(","))):
+            item.pop((ExpressionAttributeNames or {}).get(name, name), None)
         return {"Attributes": copy.deepcopy(item)} if ReturnValues == "ALL_NEW" else {}
 
     def query(self, KeyConditionExpression, ExpressionAttributeValues, Select=None, ExclusiveStartKey=None,

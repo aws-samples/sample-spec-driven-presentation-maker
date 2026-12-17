@@ -89,18 +89,34 @@ def test_register_then_search(cfg, tmp_path):
 
     search = _ok(cfg, {"op": "search", "q": "logo"})
     matches = {m["ref"]: m for m in search["results"][0]["matches"]}
-    assert matches["assets:my-company/logo"]["kind"] == "user"
+    assert matches["assets:my-company/logo"]["sourceKind"] == "user"
     assert matches["assets:my-company/logo"]["url"] == "/api/assets/file/user/my-company/logo.svg"
-    assert matches["assets:corp/logo-mark"]["kind"] == "external"
+    assert matches["assets:corp/logo-mark"]["sourceKind"] == "external"
 
     from sdpm.tools import search_assets
     for query in ("logo", ""):
         cli = _ok(cfg, {"op": "search", "q": query})
         for result in cli.get("results", []):
             for match in result["matches"]:
-                match.pop("kind")
+                match.pop("sourceKind")
                 match.pop("url")
         assert cli == search_assets(query=query)
+
+
+def test_update_and_delete_take_key_new_key_kind_and_background(cfg, tmp_path):
+    upload = tmp_path / "up.svg"
+    upload.write_bytes(SVG)
+    [result] = _ok(cfg, {"op": "register", "source": "brand", "items": [
+        {"path": str(upload), "uploadId": uuid.uuid4().hex, "ext": ".svg", "name": "logo",
+         "kind": "logo", "background": "dark"},
+    ]})["results"]
+    assert (result["asset"]["kind"], result["asset"]["background"]) == ("logo", "dark")
+    asset = _ok(cfg, {"op": "update", "source": "brand", "key": "logo", "new_key": "mark",
+                      "kind": "icon", "background": ""})["asset"]
+    assert (asset["key"], asset["kind"]) == ("mark", "icon") and "background" not in asset
+    assert _ok(cfg, {"op": "update", "source": "brand", "key": "mark", "kind": "logos"})["error"]["code"] == \
+        "invalid_request"
+    assert _ok(cfg, {"op": "delete_asset", "source": "brand", "key": "mark"}) == {"source_emptied": True}
 
 
 def test_rejected_operation_answers_error_with_exit_0(cfg):

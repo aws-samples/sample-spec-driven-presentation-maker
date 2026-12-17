@@ -14,6 +14,7 @@ import math
 import numbers
 from typing import Any
 
+from .manifest import SDPM_NS
 from .rules import EXTENSIONS
 
 
@@ -36,8 +37,8 @@ def plain_number(value: Any) -> int | float | None:
     return int(number) if number.is_integer() else number
 
 
-def _format(entry: dict, file: str) -> str:
-    fmt = entry.get("format")
+def _format(record: dict, file: str) -> str:
+    fmt = record.get("format")
     if isinstance(fmt, str) and fmt:
         return fmt
     ext = "." + file.rsplit(".", 1)[-1].lower() if "." in file else ""
@@ -45,47 +46,58 @@ def _format(entry: dict, file: str) -> str:
 
 
 def asset_view(entry: dict, *, url: str) -> dict:
-    """The AssetView of a catalog entry (manifest item + ``_source`` / ``_kind``).
+    """The AssetView of a catalog entry (:func:`sdpm.knowledge.assets.manifest.build_entries`).
 
-    ``{source, name, ref, kind, file, format, tags, description, aspectRatio, editable, url}``
-    plus ``width`` / ``height`` / ``bytes`` / ``sanitized`` / ``createdAt`` / ``updatedAt``
-    when the entry has them (user assets do; built-in ones usually do not).
+    ``{source, key, name, ref, sourceKind, kind?, background?, file, format, tags,
+    description, aspectRatio, editable, url}`` plus ``width`` / ``height`` / ``bytes`` /
+    ``sanitized`` / ``createdAt`` / ``updatedAt`` when the entry's ``attrs.sdpm`` has them
+    (user assets do; built-in ones usually do not). ``key`` is the reference key, ``name``
+    the display name and ``sourceKind`` the kind of source (builtin / user / external).
     """
     source = entry["_source"]
-    kind = entry.get("_kind")
+    source_kind = entry.get("_kind")
     file = entry["file"]
-    stem = file.rsplit(".", 1)[0]
+    key = entry["_key"]
+    attrs = entry.get("attrs")
+    record = attrs.get(SDPM_NS) if isinstance(attrs, dict) else None
+    record = record if isinstance(record, dict) else {}
     tags = entry.get("tags")
     description = entry.get("description")
     view: dict[str, Any] = {
         "source": source,
-        "name": entry.get("name") if isinstance(entry.get("name"), str) else stem,
-        "ref": f"assets:{source}/{stem}",
-        "kind": kind,
+        "key": key,
+        "name": entry.get("name") if isinstance(entry.get("name"), str) else key,
+        "ref": f"assets:{source}/{key}",
+        "sourceKind": source_kind,
+    }
+    for name in ("kind", "background"):
+        if isinstance(entry.get(name), str) and entry[name]:
+            view[name] = entry[name]
+    view.update({
         "file": file,
-        "format": _format(entry, file),
+        "format": _format(record, file),
         "tags": [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else [],
         "description": description if isinstance(description, str) else "",
-    }
-    for key in ("width", "height"):
-        number = plain_number(entry.get(key))
+    })
+    for name in ("width", "height"):
+        number = plain_number(record.get(name))
         if number is not None:
-            view[key] = number
+            view[name] = number
     ratio = plain_number(entry.get("aspectRatio"))
     view["aspectRatio"] = ratio if ratio is not None and ratio > 0 else 1
-    size = plain_number(entry.get("bytes"))
+    size = plain_number(record.get("bytes"))
     if size is not None:
         view["bytes"] = int(size)
-    sanitized = entry.get("sanitized")
+    sanitized = record.get("sanitized")
     if isinstance(sanitized, dict):
         view["sanitized"] = {
             "changed": bool(sanitized.get("changed")),
             "visual": bool(sanitized.get("visual")),
             "removed": [r for r in sanitized.get("removed") or [] if isinstance(r, str)],
         }
-    for key in ("createdAt", "updatedAt"):
-        if isinstance(entry.get(key), str):
-            view[key] = entry[key]
-    view["editable"] = kind == "user"
+    for name in ("createdAt", "updatedAt"):
+        if isinstance(record.get(name), str):
+            view[name] = record[name]
+    view["editable"] = source_kind == "user"
     view["url"] = url
     return view

@@ -136,19 +136,6 @@ def normalize_description(value: Any) -> str:
     return text
 
 
-def manifest_entry(name: str, ext: str, *, tags: list[str], description: str, aspect_ratio: float,
-                   **extra: Any) -> dict:
-    """One manifest item: the shape of a local ``manifest.json`` entry and of a cloud search entry."""
-    return {
-        "name": name,
-        "file": f"{name}{ext}",
-        "tags": list(tags),
-        "description": description,
-        "aspectRatio": aspect_ratio,
-        **extra,
-    }
-
-
 def rules_payload(reserved: Iterable[str]) -> dict:
     """The rules for the Web UI's input checks: patterns, limits, formats and reserved names."""
     return {

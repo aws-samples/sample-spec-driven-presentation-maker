@@ -54,6 +54,34 @@ def _hidden(table, sub="u1"):
     return table.items.get((f"USER#{sub}", "HIDDEN_BUILTINS"), {}).get("disabledAssetSources", [])
 
 
+def _schema():
+    from sdpm.knowledge.assets.manifest import SCHEMA_PATH
+
+    return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def _schema_errors(instance, definition=None) -> list:
+    from jsonschema import Draft202012Validator
+
+    schema_doc = _schema()
+    if definition is not None:
+        schema_doc = {"$schema": schema_doc["$schema"], "$defs": schema_doc["$defs"],
+                      "$ref": f"#/$defs/{definition}"}
+    return list(Draft202012Validator(schema_doc).iter_errors(instance))
+
+
+def _phase1_record(sub="u1", source="my-co", name="old"):
+    """An asset record as the Phase 1 API wrote it: ``name`` is the key, no ``key``."""
+    return {
+        **schema.user_asset_key(sub, source, name), "source": source, "name": name, "file": f"{name}.svg",
+        "s3Key": f"user-assets/{sub}/{source}/{'e' * 32}.svg", "format": "svg", "bytes": Decimal("99"),
+        "aspectRatio": Decimal("3.2"), "width": Decimal("320"), "height": Decimal("100"),
+        "tags": ["brand"], "description": "Old one",
+        "sanitized": {"changed": True, "visual": False, "removed": ["script"]},
+        "uploadId": "e" * 32, "createdAt": "t1", "updatedAt": "t2",
+    }
+
+
 # --- keys --------------------------------------------------------------------
 
 
@@ -76,9 +104,19 @@ def test_register_writes_body_and_record():
     assert _bodies(s3) == [record["s3Key"]]
     assert s3.buckets[PPTX][record["s3Key"]].startswith(b"<?xml")
     stored = table.items[("USER#u1", "ASSET#my-co#logo")]
+    assert stored["key"] == "logo" and "name" not in stored
+    assert "kind" not in stored and "background" not in stored
     assert stored["file"] == "logo.svg" and stored["format"] == "svg" and stored["uploadId"] == "a" * 32
     assert stored["aspectRatio"] == Decimal("3.2") and stored["width"] == Decimal("320.0")
     assert stored["tags"] == ["brand"] and stored["createdAt"] == stored["updatedAt"] == NOW
+
+
+def test_register_writes_kind_and_background():
+    s3, table = FakeS3(), FakeTable()
+    record, _ = _register(s3, table, item=_item(kind="logo", background="dark"))
+    assert (record["kind"], record["background"]) == ("logo", "dark")
+    view = user_assets.asset_view(record, url="u")
+    assert (view["key"], view["kind"], view["background"]) == ("logo", "logo", "dark")
 
 
 def test_register_name_taken_by_another_upload_leaves_one_body():
@@ -158,9 +196,10 @@ def test_list_records_isolates_users_and_sources_and_pages():
     _register(s3, table, sub="u1", source="my", item=_item("x", "c" * 32))
     _register(s3, table, sub="u2", source="my-co", item=_item("theirs", "d" * 32))
     table.page_size = 1
-    assert [r["name"] for r in user_assets.list_records(table, "u1")] == ["x", "logo", "mark"]
-    assert [r["name"] for r in user_assets.list_records(table, "u1", "my-co")] == ["logo", "mark"]
-    assert [r["name"] for r in user_assets.list_records(table, "u2")] == ["theirs"]
+    key = user_assets.record_key
+    assert [key(r) for r in user_assets.list_records(table, "u1")] == ["x", "logo", "mark"]
+    assert [key(r) for r in user_assets.list_records(table, "u1", "my-co")] == ["logo", "mark"]
+    assert [key(r) for r in user_assets.list_records(table, "u2")] == ["theirs"]
     assert user_assets.list_records(table, "u1", "Not#Valid") == []
     assert user_assets.count(table, "u1") == 3
     assert user_assets.count(table, "u1", "my-co") == 2
@@ -192,20 +231,62 @@ def test_user_entries_and_view_turn_decimals_into_numbers():
     _register(s3, table, item=_item("icon", "b" * 32), data=_png(), filename="source.png")
     records = user_assets.list_records(table, "u1")
     assert isinstance(records[0]["aspectRatio"], Decimal)
-    entries = {e["name"]: e for e in user_assets.user_entries(records)}
+    entries = {e["_key"]: e for e in user_assets.user_entries(records)}
     logo, icon = entries["logo"], entries["icon"]
+    assert logo["name"] == "logo"
     assert logo["aspectRatio"] == 3.2 and type(logo["aspectRatio"]) is float
-    assert logo["width"] == 320 and type(logo["width"]) is int and type(logo["bytes"]) is int
+    stored = logo["attrs"]["sdpm"]
+    assert stored["width"] == 320 and type(stored["width"]) is int and type(stored["bytes"]) is int
     assert icon["aspectRatio"] == 2 and type(icon["aspectRatio"]) is int
     assert logo["_kind"] == "user" and logo["_source"] == "my-co" and logo["_recolor_protected"] is True
     assert logo["s3Key"].startswith("user-assets/u1/my-co/") and logo["uploadId"] == "a" * 32
 
     view = user_assets.asset_view(records[1], url="https://x")
     assert view["ref"] == "assets:my-co/logo" and view["editable"] is True and view["url"] == "https://x"
+    assert (view["key"], view["name"], view["sourceKind"]) == ("logo", "logo", "user")
     assert "s3Key" not in view and "uploadId" not in view
     numbers = [view[k] for k in ("width", "height", "aspectRatio", "bytes")]
     assert all(type(n) in (int, float) for n in numbers)
     json.dumps(view)
+
+
+def test_phase1_record_reads_as_a_v2_item():
+    record = _phase1_record()
+    key, item = user_assets.record_item(record)
+    assert key == "old" and user_assets.record_key(record) == "old"
+    assert item == {
+        "file": "old.svg", "tags": ["brand"], "description": "Old one", "aspectRatio": 3.2,
+        "attrs": {"sdpm": {
+            "format": "svg", "width": 320, "height": 100, "bytes": 99,
+            "sanitized": {"changed": True, "visual": False, "removed": ["script"]},
+            "uploadId": "e" * 32, "createdAt": "t1", "updatedAt": "t2",
+        }},
+    }
+    assert _schema_errors(item, "asset") == []
+    json.dumps(item)
+    # A display name other than the key is kept; key wins over name.
+    assert user_assets.record_item({**record, "key": "new"})[1]["name"] == "old"
+    assert user_assets.record_key({**record, "key": "new"}) == "new"
+
+
+def test_user_entry_is_build_entries_plus_storage_keys():
+    from sdpm.knowledge.assets.manifest import ParsedManifest, build_entries
+
+    record = {**_phase1_record(), "kind": "logo"}
+    key, item = user_assets.record_item(record)
+    parsed = ParsedManifest(version=2, source="my-co", description=None, license=None, managed_by="sdpm",
+                            kind=None, recolor=False, items={key: item}, problems=[])
+    [expected] = build_entries(parsed, files_dir=None, source_kind="user", force_protected=True)
+    entry = user_assets.user_entry(record)
+    assert entry == {**expected, "s3Key": record["s3Key"], "uploadId": "e" * 32}
+    assert entry["kind"] == "logo" and entry["_recolor_protected"] is True
+
+
+def test_get_records_reads_phase1_and_v2_records():
+    s3, table = FakeS3(), FakeTable([_phase1_record()])
+    _register(s3, table, item=_item("new"))
+    found = user_assets.get_records(table, "u1", [("my-co", "old"), ("my-co", "new")])
+    assert sorted(found) == [("my-co", "new"), ("my-co", "old")]
 
 
 def test_disabled_sources_reads_strongly_consistent():
@@ -241,6 +322,24 @@ def test_builtin_catalog_reads_every_manifest_shape(caplog):
     assert descriptions == {"aws": "AWS icons"}
     assert [r.getMessage() for r in caplog.records] == ["skipping asset manifest assets/broken/manifest.json: JSONDecodeError"]
     assert user_assets.reserved_sources(s3, RESOURCE) >= {"aws", "brand", "listed", "broken", "nomanifest", "material", "items"}
+
+
+def test_builtin_catalog_source_is_the_prefix_and_v2_is_read(caplog):
+    s3 = FakeS3({RESOURCE: {
+        "assets/corp-icons/manifest.json": json.dumps({
+            "format": "sdpm-assets/2", "source": "corp", "description": "Corp",
+            "assets": {"a": {"file": "a.svg", "attrs": {"corp": {"type": "service"}}}, "bad:key": {"file": "b.svg"}},
+        }).encode(),
+        "assets/newer/manifest.json": json.dumps({"format": "sdpm-assets/3", "assets": {}}).encode(),
+    }})
+    with caplog.at_level(logging.WARNING, logger="shared.user_assets"):
+        entries, descriptions = user_assets.builtin_catalog(s3, RESOURCE)
+    assert [(e["_source"], e["_key"], e["_type"]) for e in entries] == [("corp-icons", "a", "service")]
+    assert descriptions == {"corp-icons": "Corp"}
+    messages = [r.getMessage() for r in caplog.records]
+    assert messages[0].startswith("asset manifest assets/corp-icons/manifest.json: skipped 1 item")
+    assert messages[1] == ('asset manifest assets/newer/manifest.json: '
+                           'unsupported asset manifest format "sdpm-assets/3"; update sdpm')
 
 
 def test_builtin_catalog_is_cached_per_bucket():
@@ -281,13 +380,33 @@ def test_rename_keeps_body_and_upload_id():
     old, _ = _register(s3, table)
     _register(s3, table, item=_item("taken", "b" * 32))
     new = user_assets.rename(table, "u1", "my-co", "logo", "logo-dark", now="later")
-    assert new["name"] == "logo-dark" and new["file"] == "logo-dark.svg"
+    assert new["key"] == "logo-dark" and "name" not in new and new["file"] == "logo-dark.svg"
     assert new["uploadId"] == "a" * 32 and new["s3Key"] == old["s3Key"]
     assert ("USER#u1", "ASSET#my-co#logo") not in table.items
     with pytest.raises(user_assets.AssetNameTaken):
         user_assets.rename(table, "u1", "my-co", "logo-dark", "taken")
     with pytest.raises(user_assets.AssetNotFound):
         user_assets.rename(table, "u1", "my-co", "logo", "other")
+
+
+def test_update_sets_and_removes_kind_and_background_on_a_phase1_record():
+    table = FakeTable([_phase1_record()])
+    before = dict(table.items[("USER#u1", "ASSET#my-co#old")])
+    record = user_assets.update(table, "u1", "my-co", "old", kind="logo", background="dark", now="later")
+    assert (record["kind"], record["background"], record["updatedAt"]) == ("logo", "dark", "later")
+    assert {k: v for k, v in record.items() if k not in ("kind", "background", "updatedAt")} == \
+        {k: v for k, v in before.items() if k != "updatedAt"}
+    record = user_assets.update(table, "u1", "my-co", "old", background="", now="later")
+    assert record["kind"] == "logo" and "background" not in record
+    assert user_assets.asset_view(record, url="u")["kind"] == "logo"
+
+
+def test_rename_of_a_phase1_record_writes_key_and_drops_name():
+    table = FakeTable([_phase1_record()])
+    new = user_assets.rename(table, "u1", "my-co", "old", "renamed", now="later")
+    assert new["key"] == "renamed" and "name" not in new and new["file"] == "renamed.svg"
+    view = user_assets.asset_view(new, url="u")
+    assert (view["key"], view["name"]) == ("renamed", "renamed")
 
 
 def test_delete_last_asset_clears_the_disabled_entry():
@@ -361,10 +480,22 @@ def test_materialize_writes_bodies_and_manifest(tmp_path):
     assert sorted(p.name for p in source_dir.iterdir()) == ["logo.svg", "manifest.json"]
     assert not (tmp_path / "user-assets" / "their-co").exists()
     manifest = json.loads((source_dir / "manifest.json").read_text())
-    assert manifest["source"] == "my-co" and manifest["managedBy"] == "sdpm" and manifest["recolorProtected"] is True
-    [icon] = manifest["icons"]
-    assert icon["name"] == "logo" and icon["file"] == "logo.svg" and icon["aspectRatio"] == 3.2
-    assert "s3Key" not in icon and not any(k.startswith("_") for k in icon)
+    assert manifest["format"] == "sdpm-assets/2" and manifest["source"] == "my-co"
+    assert manifest["managedBy"] == "sdpm" and manifest["recolor"] is False
+    assert _schema_errors(manifest) == []
+    [(key, icon)] = manifest["assets"].items()
+    assert key == "logo" and "name" not in icon and icon["file"] == "logo.svg" and icon["aspectRatio"] == 3.2
+    assert "s3Key" not in json.dumps(manifest) and not any(k.startswith("_") for k in icon)
+
+
+def test_write_user_assets_skips_a_source_the_format_cannot_store(tmp_path, caplog):
+    good = _phase1_record()
+    bad = {**_phase1_record(source="other", name="x"), "key": "a:b", "file": "ab.svg"}
+    with caplog.at_level(logging.WARNING, logger="shared.user_assets"):
+        user_assets.write_user_assets([good, bad], lambda key: b"<svg/>", tmp_path)
+    assert (tmp_path / "user-assets" / "my-co" / "manifest.json").is_file()
+    assert not (tmp_path / "user-assets" / "other").exists()
+    assert any(r.getMessage().startswith("user asset source other not materialized: ") for r in caplog.records)
 
 
 def test_materialize_failures_are_skipped(tmp_path, caplog):

@@ -23,6 +23,7 @@ S3 layout:
 """
 
 import json
+import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
@@ -34,6 +35,8 @@ from shared.schema import (
     hidden_builtins_key,
     user_pk,
 )
+
+logger = logging.getLogger(__name__)
 
 BUILTIN_STYLES_PREFIX = "references/examples/styles/"
 BUILTIN_TEMPLATES_PREFIX = "templates/"
@@ -200,13 +203,18 @@ def _is_missing(exc: Exception) -> bool:
 
 
 def load_catalog_icons(s3: Any, resource_bucket: str, ids: Any) -> dict[str, bytes]:
-    """Read catalog icons ``assets/<source>/<name>.svg`` from the resource bucket.
+    """Read catalog icons ``<source>/<key>`` from the resource bucket.
 
     The loader for :func:`sdpm.knowledge.assets.style_icons.inline_style_icons_many`.
-    Malformed ids are never queried. Missing icons are left out of the result.
+    ``assets/<source>/<key>.svg`` is read first; only for the ids not found there the
+    built-in catalog is read once and the entry's file is fetched (a source whose reference
+    keys differ from its file names). Malformed ids are never queried. Missing icons are
+    left out of the result.
     """
+    from sdpm.knowledge.assets import entry_for_ref
     from sdpm.knowledge.assets.style_icons import is_icon_id
 
+    from shared import user_assets
     from shared.user_assets import ASSETS_PREFIX
 
     wanted = sorted({i for i in ids if isinstance(i, str) and is_icon_id(i)})
@@ -214,18 +222,36 @@ def load_catalog_icons(s3: Any, resource_bucket: str, ids: Any) -> dict[str, byt
     if pending:
         if len(_icon_cache) + len(pending) > _ICON_CACHE_MAX:
             _icon_cache.clear()
+        missing: list[str] = []
+
+        def read(icon_id: str, key: str) -> bool:
+            """Cache the body of ``key`` for ``icon_id``; False when it does not exist."""
+            try:
+                body = s3.get_object(Bucket=resource_bucket, Key=key)["Body"].read()
+            except Exception as exc:  # noqa: BLE001 — a failed icon is drawn as missing
+                if not _is_missing(exc):
+                    return True
+                return False
+            _icon_cache[(resource_bucket, icon_id)] = body
+            return True
 
         def fetch(icon_id: str) -> None:
-            try:
-                body = s3.get_object(Bucket=resource_bucket, Key=f"{ASSETS_PREFIX}{icon_id}.svg")["Body"].read()
-            except Exception as exc:  # noqa: BLE001 — a failed icon is drawn as missing
-                if _is_missing(exc):
-                    _icon_cache[(resource_bucket, icon_id)] = None
-                return
-            _icon_cache[(resource_bucket, icon_id)] = body
+            if not read(icon_id, f"{ASSETS_PREFIX}{icon_id}.svg"):
+                missing.append(icon_id)
 
         with ThreadPoolExecutor(max_workers=8) as pool:
             list(pool.map(fetch, pending))
+        if missing:
+            try:
+                entries, _ = user_assets.builtin_catalog(s3, resource_bucket)
+            except Exception:  # noqa: BLE001 — the icons stay missing, as before
+                logger.warning("asset catalog not read for %d style icons", len(missing), exc_info=True)
+                entries = None
+            for icon_id in missing:
+                entry = entry_for_ref(entries, f"assets:{icon_id}") if entries is not None else None
+                if entry is None or not read(icon_id, f"{ASSETS_PREFIX}{entry['_source']}/{entry['file']}"):
+                    if entries is not None:
+                        _icon_cache[(resource_bucket, icon_id)] = None
     found: dict[str, bytes] = {}
     for icon_id in wanted:
         body = _icon_cache.get((resource_bucket, icon_id))

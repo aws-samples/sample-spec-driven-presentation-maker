@@ -6,8 +6,9 @@
 User sources live in ``get_user_config_dir()/assets/<source>/`` (``manifest.json`` with
 ``managedBy: "sdpm"`` plus the files). Only this module writes them. Each write takes the
 source's ``.lock`` directory, re-reads the manifest, writes the file and then the manifest
-through a temp file and ``os.replace``. Heavy work (reading and inspecting the uploads)
-runs before the lock is taken.
+(always ``sdpm-assets/2``, a Phase 1 v1 manifest included) through a temp file and
+``os.replace``. Heavy work (reading and inspecting the uploads) runs before the lock is taken.
+A managed manifest this version cannot read, or cannot write back, is never written.
 
 Built-in and external sources (``extra_sources``, hand-placed ones) are read-only here.
 ``state.json`` (``disabled_asset_sources``) is never written: the Local Web UI's route does
@@ -30,13 +31,22 @@ from urllib.parse import quote
 
 from sdpm.knowledge import assets as catalog
 
+from .manifest import (
+    SDPM_NS,
+    ParsedManifest,
+    build_entries,
+    check_background,
+    check_kind,
+    dump_manifest,
+    parse_manifest,
+    web_item,
+)
 from .rules import (
     EXTENSIONS,
     SOURCE_NAME_RE,
     AssetRejected,
     check_asset_name,
     check_source_name,
-    manifest_entry,
     normalize_description,
     normalize_tags,
     rules_payload,
@@ -50,6 +60,8 @@ LOCK_TIMEOUT = 10.0
 LOCK_STALE_AFTER = 30.0
 
 _UPLOAD_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+#: The temp file of an interrupted file write in ``_register_one``: ``<name>.<ext>.tmp-<32 hex>``.
+_TMP_FILE_RE = re.compile(r"^.+\.[^.]+\.tmp-[0-9a-f]{32}$")
 _LOCK_NAME = ".lock"
 _MANIFEST = "manifest.json"
 
@@ -91,13 +103,38 @@ def _overview_rows(entries: list[dict]) -> list[dict]:
     )
 
 
+def _holds_content(directory: Path) -> bool:
+    """Whether ``directory`` has an entry that counts as content.
+
+    Names starting with ``.`` (the lock, ``.DS_Store``, an interrupted manifest write) and
+    the temp files of an interrupted file write do not count.
+    """
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return False
+    return any(not n.startswith(".") and not _TMP_FILE_RE.fullmatch(n) for n in names)
+
+
+def _handplaced_dir(directory: Path) -> bool:
+    """A user-local folder without a manifest that holds content: a hand-placed source."""
+    return directory.is_dir() and not (directory / _MANIFEST).exists() and _holds_content(directory)
+
+
 def _readonly_names(entries: list[dict]) -> tuple[set[str], set[str]]:
-    """(built-in source names, external source names) of the current catalog."""
+    """(built-in source names, external source names) of the current catalog.
+
+    External names include the hand-placed user-local folders without a manifest. Names
+    starting with ``.`` are never source names.
+    """
     builtin = {e["_source"] for e in entries if e.get("_kind") == catalog.KIND_BUILTIN}
     external = {e["_source"] for e in entries if e.get("_kind") == catalog.KIND_EXTERNAL}
     assets_dir = catalog._assets_dir()
     if assets_dir.is_dir():
-        builtin |= {d.name for d in assets_dir.iterdir() if d.is_dir()}
+        builtin |= {d.name for d in assets_dir.iterdir() if d.is_dir() and not d.name.startswith(".")}
+    root = _user_root()
+    if root.is_dir():
+        external |= {d.name for d in root.iterdir() if not d.name.startswith(".") and _handplaced_dir(d)}
     return builtin, external
 
 
@@ -158,8 +195,12 @@ def _source_lock(directory: Path):
             pass
 
 
-def _read_source_manifest(directory: Path) -> Optional[dict]:
-    """The user source's manifest (None when there is none); read_only if not Web UI managed."""
+def _read_source_manifest(directory: Path) -> Optional[ParsedManifest]:
+    """The user source's manifest (None when there is none).
+
+    read_only when the Web UI does not manage it, or manages it in a format this version
+    cannot read (a newer format, an ``assets`` object without ``format``, a broken v1).
+    """
     path = directory / _MANIFEST
     try:
         with open(path, encoding="utf-8") as f:
@@ -170,9 +211,29 @@ def _read_source_manifest(directory: Path) -> Optional[dict]:
         raise AssetRejected("storage_error", f"The manifest of '{directory.name}' cannot be read: {error}")
     if not isinstance(data, dict) or data.get("managedBy") != catalog.MANAGED_BY:
         raise AssetRejected("read_only", f"Source '{directory.name}' is not managed by the Web UI")
-    if not isinstance(data.get("icons"), list):
-        data["icons"] = []
-    return data
+    parsed = parse_manifest(data, default_source=directory.name)
+    if parsed is None:
+        raise AssetRejected(
+            "read_only", f"Source '{directory.name}' was written in a format this version cannot change"
+        )
+    return parsed
+
+
+def _manifest_doc(source: str, parsed: Optional[ParsedManifest], items: dict[str, dict]) -> dict:
+    """The v2 manifest of ``items``, keeping the source's description, license and kind."""
+    try:
+        return dump_manifest(
+            source=source, items=items,
+            description=parsed.description if parsed is not None else None,
+            license=parsed.license if parsed is not None else None,
+            kind=parsed.kind if parsed is not None else None,
+            managed_by=catalog.MANAGED_BY, recolor=False,
+        )
+    except ValueError:
+        raise AssetRejected(
+            "read_only",
+            f"Source '{source}' has an asset key the current format cannot store; fix the manifest by hand",
+        )
 
 
 def _write_manifest(directory: Path, manifest: dict) -> None:
@@ -186,15 +247,23 @@ def _write_manifest(directory: Path, manifest: dict) -> None:
         raise
 
 
-def _find_item(manifest: dict, name: str) -> Optional[dict]:
-    for item in manifest["icons"]:
-        if isinstance(item, dict) and item.get("name") == name:
-            return item
-    return None
+def _items(parsed: Optional[ParsedManifest]) -> dict[str, dict]:
+    return dict(parsed.items) if parsed is not None else {}
 
 
-def _user_entry(source: str, directory: Path, item: dict) -> dict:
-    return {**item, "_source": source, "_dir": directory, "_kind": catalog.KIND_USER}
+def _upload_id(item: dict) -> Any:
+    record = item.get("attrs", {}).get(SDPM_NS)
+    return record.get("uploadId") if isinstance(record, dict) else None
+
+
+def _user_entry(source: str, directory: Path, parsed: Optional[ParsedManifest], key: str, item: dict) -> dict:
+    """The catalog entry of one item, as the catalog would load it."""
+    one = ParsedManifest(
+        version=2, source=parsed.source if parsed is not None else source, description=None, license=None,
+        managed_by=catalog.MANAGED_BY, kind=parsed.kind if parsed is not None else None, recolor=False,
+        items={key: item}, problems=[],
+    )
+    return build_entries(one, files_dir=directory, source_kind=catalog.KIND_USER, source_name=source)[0]
 
 
 def _within(directory: Path, file: Any) -> Optional[Path]:
@@ -236,15 +305,15 @@ def list_assets(source: str, kind: str, offset: int = 0, limit: int = 100) -> di
     if not any(r["source"] == source and r["kind"] == kind for r in _overview_rows(entries)):
         raise AssetRejected("not_found", f"Source '{source}' ({kind}) does not exist")
     matching = [e for e in entries if e.get("_source") == source and (e.get("_kind") or catalog.KIND_EXTERNAL) == kind]
-    matching.sort(key=lambda e: (str(e.get("name") or ""), e["file"]))
+    matching.sort(key=lambda e: (str(e.get("name") or ""), e["_key"]))
     return {"assets": [_view(e) for e in matching[offset:offset + limit]], "total": len(matching)}
 
 
 def asset_names(source: str) -> list[str]:
-    """The asset names of user source ``source`` ([] when it does not exist)."""
+    """The reference keys of user source ``source`` ([] when it does not exist)."""
     entries = _entries()
     return sorted({
-        str(e.get("name")) for e in entries
+        e["_key"] for e in entries
         if e.get("_source") == source and e.get("_kind") == catalog.KIND_USER
     })
 
@@ -284,17 +353,20 @@ def _check_batch(items: Any) -> None:
         if upload_id in seen:
             raise AssetRejected("invalid_request", "An uploadId appears twice in one batch")
         seen.add(upload_id)
+        check_kind(item.get("kind"))
+        check_background(item.get("background"))
 
 
 def _check_register_source(source: Any, entries: list[dict]) -> Path:
     builtin, external = _readonly_names(entries)
     directory = _user_source_dir(source)
     if directory is None and isinstance(source, str):
-        # An existing built-in / external source, or a user-local one with its own
-        # (hand-written or unreadable) manifest, is not ours to write.
-        if source in builtin or source in external or (
-            SOURCE_NAME_RE.fullmatch(source) and (_user_root() / source / _MANIFEST).exists()
-        ):
+        # An external source, or a user-local folder with its own (hand-written or
+        # unreadable) manifest or with hand-placed files and no manifest, is not ours to
+        # write. A built-in name goes on to check_source_name (source_reserved).
+        if source in external or (SOURCE_NAME_RE.fullmatch(source) and (
+            (_user_root() / source / _MANIFEST).exists() or _handplaced_dir(_user_root() / source)
+        )):
             raise AssetRejected("read_only", f"Source '{source}' cannot be changed here")
     check_source_name(source, reserved=builtin | external, taken=external)
     return directory if directory is not None else _user_root() / source
@@ -308,25 +380,29 @@ def _register_one(source: str, directory: Path, prepared: dict) -> dict:
     """One item, inside the lock: idempotent on uploadId, never overwrites a file."""
     name, upload_id, inspected = prepared["name"], prepared["uploadId"], prepared["inspected"]
     with _source_lock(directory):
-        manifest = _read_source_manifest(directory)
-        if manifest is None:
-            manifest = {"source": source, "managedBy": catalog.MANAGED_BY, "recolorProtected": True, "icons": []}
-        existing = _find_item(manifest, name)
+        parsed = _read_source_manifest(directory)
+        items = _items(parsed)
+        existing = items.get(name)
         if existing is not None:
-            if existing.get("uploadId") == upload_id:
-                return {"status": "available", "asset": _view(_user_entry(source, directory, existing))}
+            if _upload_id(existing) == upload_id:
+                return {"status": "available", "asset": _view(_user_entry(source, directory, parsed, name, existing))}
             raise AssetRejected("name_taken", f"'{source}/{name}' already exists")
         target = directory / f"{name}{inspected.ext}"
         if target.exists():
             raise AssetRejected("name_taken", f"A file named '{target.name}' already exists in '{source}'")
         now = _now()
-        item = manifest_entry(
-            name, inspected.ext,
-            tags=prepared["tags"], description=prepared["description"], aspect_ratio=inspected.aspect_ratio,
-            format=inspected.format, width=inspected.width, height=inspected.height,
-            bytes=len(inspected.data), sanitized=inspected.sanitized, uploadId=upload_id,
-            createdAt=now, updatedAt=now,
+        record = {
+            "format": inspected.format, "width": inspected.width, "height": inspected.height,
+            "bytes": len(inspected.data), "sanitized": inspected.sanitized, "uploadId": upload_id,
+            "createdAt": now, "updatedAt": now,
+        }
+        item = web_item(
+            ext=inspected.ext, key=name, tags=prepared["tags"], description=prepared["description"],
+            kind=prepared["kind"], background=prepared["background"], aspect_ratio=inspected.aspect_ratio,
+            sdpm={k: v for k, v in record.items() if v is not None},
         )
+        items[name] = item
+        manifest = _manifest_doc(source, parsed, items)  # before any file is written
         tmp = directory / f"{target.name}.tmp-{uuid.uuid4().hex}"
         try:
             tmp.write_bytes(inspected.data)
@@ -334,20 +410,20 @@ def _register_one(source: str, directory: Path, prepared: dict) -> dict:
         except OSError as error:
             tmp.unlink(missing_ok=True)
             raise AssetRejected("storage_error", f"The file cannot be written: {error}")
-        manifest["icons"].append(item)
         try:
             _write_manifest(directory, manifest)
         except OSError as error:
             target.unlink(missing_ok=True)
             raise AssetRejected("storage_error", f"The manifest cannot be written: {error}")
-    return {"status": "available", "asset": _view(_user_entry(source, directory, item))}
+    return {"status": "available", "asset": _view(_user_entry(source, directory, parsed, name, item))}
 
 
 def register(source: str, items: list[dict]) -> list[dict]:
     """Store uploaded files in user source ``source`` (created when missing).
 
-    ``items``: ``[{path, uploadId, ext, name, tags, description}]``. A malformed batch
-    (uploadId, ext, a repeated uploadId) or a source that cannot take new assets raises
+    ``items``: ``[{path, uploadId, ext, name, tags, description, kind?, background?}]``
+    (``name`` is the reference key). A malformed batch (uploadId, ext, a repeated uploadId,
+    a kind or background outside the rules) or a source that cannot take new assets raises
     AssetRejected for the whole batch. Otherwise one result per item, in input order:
     ``{status: "available", asset}`` or ``{status: "rejected", code, message}``.
     """
@@ -379,6 +455,7 @@ def register(source: str, items: list[dict]) -> list[dict]:
         prepared.append((index, {
             "name": name, "uploadId": item["uploadId"], "tags": tags,
             "description": description, "inspected": inspected,
+            "kind": check_kind(item.get("kind")), "background": check_background(item.get("background")),
         }))
 
     if prepared:
@@ -396,66 +473,91 @@ def register(source: str, items: list[dict]) -> list[dict]:
 # Update and delete
 # ---------------------------------------------------------------------------
 
-def update(source: str, name: str, *, new_name: Optional[str] = None, tags: Any = None,
-           description: Any = None) -> dict:
-    """Rename an asset of a user source and / or change its tags and description; the AssetView."""
-    if new_name is None and tags is None and description is None:
+def update(source: str, key: str, *, new_key: Optional[str] = None, tags: Any = None,
+           description: Any = None, kind: Any = None, background: Any = None) -> dict:
+    """Rename an asset of a user source and / or change its tags, description, kind and background.
+
+    ``None`` leaves a value as it is; ``""`` clears ``kind`` / ``background``. The AssetView.
+    """
+    if all(v is None for v in (new_key, tags, description, kind, background)):
         raise AssetRejected("invalid_request", "Nothing to change")
     directory = _writable_dir(source, _entries())
-    if new_name is not None:
-        check_asset_name(new_name)
+    if new_key is not None:
+        check_asset_name(new_key)
     new_tags = normalize_tags(tags) if tags is not None else None
     new_description = normalize_description(description) if description is not None else None
+    new_kind = check_kind(kind) if kind is not None else None
+    new_background = check_background(background) if background is not None else None
 
     with _source_lock(directory):
-        manifest = _read_source_manifest(directory)
-        item = _find_item(manifest, name) if manifest is not None else None
-        if item is None:
-            raise AssetRejected("not_found", f"'{source}/{name}' does not exist")
-        moved: Optional[tuple[Path, Path]] = None
-        if new_name is not None and new_name != name:
+        parsed = _read_source_manifest(directory)
+        items = _items(parsed)
+        old = items.get(key)
+        if old is None:
+            raise AssetRejected("not_found", f"'{source}/{key}' does not exist")
+        item = dict(old)
+        current = key
+        move: Optional[tuple[Path, Path]] = None
+        if new_key is not None and new_key != key:
             ext = Path(item["file"]).suffix
-            old_path, new_path = _within(directory, item["file"]), directory / f"{new_name}{ext}"
-            if _find_item(manifest, new_name) is not None or new_path.exists():
-                raise AssetRejected("name_taken", f"'{source}/{new_name}' already exists")
+            old_path, new_path = _within(directory, item["file"]), directory / f"{new_key}{ext}"
+            if new_key in items or new_path.exists():
+                raise AssetRejected("name_taken", f"'{source}/{new_key}' already exists")
             if old_path is None:
-                raise AssetRejected("storage_error", f"'{source}/{name}' has an invalid file path")
-            try:
-                os.replace(old_path, new_path)
-            except OSError as error:
-                raise AssetRejected("storage_error", f"The file cannot be renamed: {error}")
-            moved = (old_path, new_path)
-            item["name"], item["file"] = new_name, new_path.name
+                raise AssetRejected("storage_error", f"'{source}/{key}' has an invalid file path")
+            move = (old_path, new_path)
+            item["file"] = new_path.name
+            if item.get("name") == key:
+                del item["name"]
+            current = new_key
         if new_tags is not None:
             item["tags"] = new_tags
         if new_description is not None:
             item["description"] = new_description
-        item["updatedAt"] = _now()
+        for field, given, value in (("kind", kind, new_kind), ("background", background, new_background)):
+            if given is None:
+                continue
+            if value:
+                item[field] = value
+            else:
+                item.pop(field, None)
+        attrs = dict(item.get("attrs") or {})
+        record = attrs.get(SDPM_NS)
+        attrs[SDPM_NS] = {**(record if isinstance(record, dict) else {}), "updatedAt": _now()}
+        item["attrs"] = attrs
+        items = {(current if k == key else k): (item if k == key else v) for k, v in items.items()}
+        manifest = _manifest_doc(source, parsed, items)  # before the file moves
+        if move is not None:
+            try:
+                os.replace(*move)
+            except OSError as error:
+                raise AssetRejected("storage_error", f"The file cannot be renamed: {error}")
         try:
             _write_manifest(directory, manifest)
         except OSError as error:
-            if moved is not None:
+            if move is not None:
                 try:
-                    os.replace(moved[1], moved[0])
+                    os.replace(move[1], move[0])
                 except OSError:
                     pass
             raise AssetRejected("storage_error", f"The manifest cannot be written: {error}")
     catalog.invalidate_manifest_cache()
-    return _view(_user_entry(source, directory, item))
+    return _view(_user_entry(source, directory, parsed, current, item))
 
 
-def delete_asset(source: str, name: str) -> dict:
+def delete_asset(source: str, key: str) -> dict:
     """Delete one asset of a user source: ``{source_emptied}`` (True when it was the last one)."""
     directory = _writable_dir(source, _entries())
     with _source_lock(directory):
-        manifest = _read_source_manifest(directory)
-        item = _find_item(manifest, name) if manifest is not None else None
+        parsed = _read_source_manifest(directory)
+        items = _items(parsed)
+        item = items.pop(key, None)
         if item is None:
-            raise AssetRejected("not_found", f"'{source}/{name}' does not exist")
+            raise AssetRejected("not_found", f"'{source}/{key}' does not exist")
         path = _within(directory, item.get("file"))
-        manifest["icons"] = [i for i in manifest["icons"] if i is not item]
+        manifest = _manifest_doc(source, parsed, items) if items else None
         try:
-            if manifest["icons"]:
+            if manifest is not None:
                 _write_manifest(directory, manifest)
             else:
                 (directory / _MANIFEST).unlink(missing_ok=True)
@@ -463,7 +565,7 @@ def delete_asset(source: str, name: str) -> dict:
                 path.unlink(missing_ok=True)
         except OSError as error:
             raise AssetRejected("storage_error", f"The asset cannot be deleted: {error}")
-        emptied = not manifest["icons"]
+        emptied = not items
     if emptied:
         _remove_if_empty(directory)
     catalog.invalidate_manifest_cache()
@@ -477,8 +579,7 @@ def delete_source(source: str) -> dict:
     """
     directory = _writable_dir(source, _entries())
     with _source_lock(directory):
-        manifest = _read_source_manifest(directory)
-        listed = [i for i in (manifest or {}).get("icons", []) if isinstance(i, dict)]
+        listed = list(_items(_read_source_manifest(directory)).values())
         try:
             for item in listed:
                 path = _within(directory, item.get("file"))

@@ -92,13 +92,6 @@ class TestDescription:
         assert _code(rules.normalize_description, 5) == "invalid_request"
 
 
-def test_manifest_entry_shape():
-    entry = rules.manifest_entry("logo", ".svg", tags=["a"], description="d", aspect_ratio=3.2,
-                                 format="svg", width=320)
-    assert entry == {"name": "logo", "file": "logo.svg", "tags": ["a"], "description": "d",
-                     "aspectRatio": 3.2, "format": "svg", "width": 320}
-
-
 def test_rules_payload():
     payload = rules.rules_payload({"corp"})
     assert payload["sourceNamePattern"] == rules.SOURCE_NAME_RE.pattern

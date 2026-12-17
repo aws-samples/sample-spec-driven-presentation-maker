@@ -237,42 +237,54 @@ def materialize_assets(refs: set[str], storage: Storage, dest_dir: Path, user_id
     built-in asset of the same name still wins in the scope's load order. A failed
     user-asset read is logged and skipped, and the build reports the asset as missing.
     """
-    from sdpm.knowledge.assets import manifest_items
+    from sdpm.knowledge.assets.manifest import parse_manifest, problem_summary, strip_ext
     from shared import user_assets
 
     tmpdir = dest_dir
     asset_keys = storage.list_files(prefix="assets/")
     known = set(asset_keys)
+    # (source or None for a bare ref, reference key) of every ref
+    wanted_refs = set()
+    for ref in refs:
+        if "/" in ref:
+            ref_source, ref_name = ref.split("/", 1)
+            wanted_refs.add((ref_source, strip_ext(ref_name)))
+        else:
+            wanted_refs.add((None, strip_ext(ref)))
     for key in [k for k in asset_keys if k.endswith("manifest.json")]:
         parts = key.split("/")
         if len(parts) != 3:
             continue
         source = parts[1]
         try:
-            manifest = json.loads(storage.download_file(key=key))
+            raw = storage.download_file(key=key)
+            manifest = json.loads(raw)
         except Exception:
             logger.warning("skipping asset manifest %s", key, exc_info=True)
             continue
-        entries = manifest_items(manifest)
-        normalized: dict = {"source": source, "icons": entries}
-        if isinstance(manifest, dict):
-            for attr in ("recolorProtected", "description"):
-                if attr in manifest:
-                    normalized[attr] = manifest[attr]
+        # The manifest goes into the build unchanged (v1 stays v1): the engine reads both.
         dest = tmpdir / key
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(json.dumps(normalized, ensure_ascii=False), encoding="utf-8")
-        for entry in entries:
-            entry_name = str(entry.get("name", ""))
-            entry_file = entry["file"]
-            for ref in refs:
-                name = ref.split("/", 1)[-1] if "/" in ref else ref
-                if name.lower() in entry_name.lower() or name in entry_file:
-                    s3_key = f"assets/{source}/{entry_file}"
-                    if s3_key in known:
-                        file_dest = tmpdir / s3_key
-                        file_dest.parent.mkdir(parents=True, exist_ok=True)
-                        file_dest.write_bytes(storage.download_file(key=s3_key))
+        dest.write_bytes(raw if isinstance(raw, bytes) else raw.encode("utf-8"))
+        parsed = parse_manifest(manifest, default_source=source)
+        if parsed is None:
+            continue
+        summary = problem_summary(key, parsed)
+        if summary is not None:
+            logger.warning("%s", summary)
+        for item_key, item in parsed.items.items():
+            entry_file = item["file"]
+            stem = Path(entry_file).stem
+            if not any(
+                (ref_source is None or ref_source == source) and (item_key == name or stem == name)
+                for ref_source, name in wanted_refs
+            ):
+                continue
+            s3_key = f"assets/{source}/{entry_file}"
+            if s3_key in known:
+                file_dest = tmpdir / s3_key
+                file_dest.parent.mkdir(parents=True, exist_ok=True)
+                file_dest.write_bytes(storage.download_file(key=s3_key))
 
     wanted = user_assets.user_asset_refs(refs)
     if not wanted:

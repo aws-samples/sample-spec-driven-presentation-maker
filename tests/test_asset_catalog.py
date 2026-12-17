@@ -16,12 +16,24 @@ from pathlib import Path
 import pytest
 
 import sdpm.knowledge.assets as assets
+from sdpm.knowledge.assets.manifest import dump_manifest
 
 
 def _manifest(dir_path: Path, icons: list[dict], **extra) -> Path:
     dir_path.mkdir(parents=True, exist_ok=True)
     path = dir_path / "manifest.json"
     path.write_text(json.dumps({"icons": icons, **extra}))
+    return path
+
+
+def _v2(dir_path: Path, source: str, items: dict[str, dict], files=(), **top) -> Path:
+    """A v2 manifest of ``items`` plus the files it names (or ``files``)."""
+    dir_path.mkdir(parents=True, exist_ok=True)
+    for file in files or [i["file"] for i in items.values()]:
+        (dir_path / file).parent.mkdir(parents=True, exist_ok=True)
+        (dir_path / file).write_text("<svg/>")
+    path = dir_path / "manifest.json"
+    path.write_text(json.dumps(dump_manifest(source=source, items=items, **top)))
     return path
 
 
@@ -71,7 +83,7 @@ def _refs(result):
 # ---------------------------------------------------------------------------
 
 class TestSearch:
-    def test_services_rank_before_resources(self, catalog):
+    def test_matches_are_ordered_by_name_length(self, catalog):
         [res] = assets.search_assets("lambda")
         assert _refs(res) == ["assets:aws/lambda", "assets:aws/res/lambda-fn"]
         assert res["total"] == 2
@@ -88,16 +100,72 @@ class TestSearch:
         assert [r["query"] for r in out] == ["lambda", "person"]
         assert _refs(out[1]) == ["assets:material/person"]
 
-    def test_shapes_only_with_type_filter(self, catalog):
-        assert assets.search_assets("arrow")[0]["matches"] == []
+    def test_a_service_does_not_rank_before_a_shorter_name(self, catalog):
+        _v2(catalog["builtin"] / "vendor", "vendor", {
+            "svc": {"file": "svc.svg", "name": "Queue Service Long", "attrs": {"vendor": {"type": "service"}}},
+            "res": {"file": "res.svg", "name": "Queue", "attrs": {"vendor": {"type": "resource"}}},
+        })
+        assert _refs(assets.search_assets("queue")[0]) == ["assets:vendor/res", "assets:vendor/svc"]
+
+    def test_shapes_are_found_without_type_filter(self, catalog):
+        assert _refs(assets.search_assets("arrow")[0]) == ["assets:aws/arrow"]
         assert _refs(assets.search_assets("arrow", type_filter="shape")[0]) == ["assets:aws/arrow"]
+        assert assets.search_assets("arrow", type_filter="service")[0]["matches"] == []
 
     def test_source_filter(self, catalog):
         assert assets.search_assets("person", source_filter="aws")[0]["matches"] == []
 
-    def test_theme_filter(self, catalog):
-        assert _refs(assets.search_assets("logo", theme_filter="light")[0]) == ["assets:aws/logo_light"]
-        assert _refs(assets.search_assets("logo", theme_filter="dark")[0]) == ["assets:aws/logo_dark"]
+    def test_theme_filter_ignores_names(self, catalog):
+        _v2(catalog["builtin"] / "vendor", "vendor", {
+            "Res_IoT_Thing_Lightbulb_48": {"file": "Res_IoT_Thing_Lightbulb_48.svg", "name": "Thing Lightbulb"},
+            "Arch_Lightsail_48": {"file": "Arch_Lightsail_48.svg", "name": "Amazon Lightsail"},
+            "dark-mode": {"file": "dark-mode.svg", "name": "Dark Mode"},
+            "Res_Thing_Dark_48": {"file": "Res_Thing_Dark_48.svg", "name": "Thing Dark"},
+        })
+        everything = ["assets:aws/logo_dark", "assets:aws/logo_light"]
+        for theme in ("light", "dark"):
+            assert sorted(_refs(assets.search_assets("logo", theme_filter=theme)[0])) == everything
+            assert len(assets.search_assets("light dark", theme_filter=theme, source_filter="vendor")[0]["matches"]) == 2
+            assert len(assets.search_assets("thing", theme_filter=theme, source_filter="vendor")[0]["matches"]) == 2
+
+    def test_theme_filter_uses_background(self, catalog):
+        _v2(catalog["builtin"] / "brand", "brand", {
+            "mark-on-dark": {"file": "a.svg", "name": "Mark", "background": "dark"},
+            "mark-on-light": {"file": "b.svg", "name": "Mark", "background": "light"},
+            "mark": {"file": "c.svg", "name": "Mark"},
+        })
+        assert sorted(_refs(assets.search_assets("mark", theme_filter="dark")[0])) == [
+            "assets:brand/mark", "assets:brand/mark-on-dark"]
+        assert sorted(_refs(assets.search_assets("mark", theme_filter="light")[0])) == [
+            "assets:brand/mark", "assets:brand/mark-on-light"]
+        assert len(assets.search_assets("mark", theme_filter="sepia")[0]["matches"]) == 3
+        assert len(assets.search_assets("mark")[0]["matches"]) == 3
+
+    def test_aliases_match_like_tags(self, catalog):
+        _v2(catalog["builtin"] / "vendor", "vendor", {
+            "Arch_Amazon-Simple-Storage-Service_48": {
+                "file": "Arch_Amazon-Simple-Storage-Service_48.svg", "name": "Amazon Simple Storage Service",
+                "aliases": ["S3"], "tags": ["object"],
+            },
+        })
+        assert _refs(assets.search_assets("s3", source_filter="vendor")[0]) == [
+            "assets:vendor/Arch_Amazon-Simple-Storage-Service_48"]
+
+    def test_type_and_category_come_from_the_source_attrs(self, catalog):
+        _v2(catalog["builtin"] / "vendor", "vendor", {
+            "q": {"file": "q.svg", "name": "Queue", "attrs": {
+                "vendor": {"type": "service", "category": "integration"}, "other": {"type": "resource"}}},
+        })
+        [match] = assets.search_assets("queue", type_filter="service")[0]["matches"]
+        assert (match["type"], match["category"]) == ("service", "integration")
+        assert assets.search_assets("queue", type_filter="resource")[0]["matches"] == []
+
+    def test_a_key_other_than_the_file_name_resolves(self, catalog):
+        _v2(catalog["builtin"] / "brand", "brand", {"brand/logo-dark": {"file": "files/x1.svg", "name": "Logo"}})
+        target = catalog["builtin"] / "brand" / "files" / "x1.svg"
+        assert assets.resolve_asset_path("assets:brand/brand/logo-dark") == target
+        assert _refs(assets.search_assets("logo", source_filter="brand")[0]) == ["assets:brand/brand/logo-dark"]
+        assert assets.is_recolor_protected("assets:brand/brand/logo-dark") is False
 
     def test_limit_keeps_total(self, catalog):
         [res] = assets.search_assets("serverless", limit=1)
@@ -163,9 +231,21 @@ class TestResolve:
         assert assets.is_recolor_protected("lambda") is False  # bare names are never protected
 
     def test_recolor_protection_flag(self):
-        assert assets._check_recolor_protected(True, {}) is True
-        assert assets._check_recolor_protected(False, {"type": "service"}) is False
-        assert assets._check_recolor_protected({"when": {}}, {"type": "service"}) is False
+        assert assets.recolor_protected(True, None) is True
+        assert assets.recolor_protected(False, "service") is False
+        assert assets.recolor_protected({"when": {}}, "service") is False
+
+    def test_extra_source_recolor_override_replaces_the_manifest(self, catalog):
+        files = catalog["tmp"] / "corp"
+        _manifest(files, [{"name": "S", "file": "s.svg", "type": "service"},
+                          {"name": "R", "file": "r.svg", "type": "resource"}],
+                  source="corp", recolorProtected=True)
+        (files / "s.svg").write_text("<svg/>")
+        (files / "r.svg").write_text("<svg/>")
+        catalog["extra"].append({"manifest": str(files / "manifest.json"),
+                                 "recolorProtected": {"when": {"type": ["resource"]}}})
+        assert assets.is_recolor_protected("assets:corp/r") is True
+        assert assets.is_recolor_protected("assets:corp/s") is False
 
 
 # ---------------------------------------------------------------------------
@@ -320,15 +400,6 @@ class TestKinds:
 # ---------------------------------------------------------------------------
 
 class TestManifests:
-    def test_manifest_items_shapes(self):
-        item = {"name": "a", "file": "a.svg"}
-        assert assets.manifest_items([item]) == [item]
-        assert assets.manifest_items({"icons": [item]}) == [item]
-        assert assets.manifest_items({"assets": [item]}) == [item]
-        assert assets.manifest_items({"icons": [item, {"name": "x"}, {"file": ""}, "junk", {"file": 3}]}) == [item]
-        assert assets.manifest_items({"icons": "x"}) == []
-        assert assets.manifest_items("x") == [] and assets.manifest_items(None) == []
-
     def test_list_shaped_manifest_is_read_and_names_filled(self, catalog):
         listed = catalog["builtin"] / "listed"
         listed.mkdir()
@@ -357,6 +428,21 @@ class TestManifests:
         with pytest.raises(FileNotFoundError):
             assets.resolve_asset_path("loose")
         assert {r["source"] for r in assets.list_sources()} == {"aws", "material"}
+
+    def test_unreadable_format_and_bad_items_warn(self, catalog, capsys):
+        newer = catalog["builtin"] / "newer"
+        newer.mkdir()
+        (newer / "manifest.json").write_text(json.dumps({"format": "sdpm-assets/3", "assets": {}}))
+        partly = catalog["builtin"] / "partly"
+        partly.mkdir()
+        (partly / "manifest.json").write_text(json.dumps({"format": "sdpm-assets/2", "assets": {
+            "ok": {"file": "ok.svg"}, "bad:key": {"file": "b.svg"}, "x": {"file": "x.svg", "kind": "logos"}}}))
+        entries = [m for m in assets._load_manifests() if m["_source"] in ("newer", "partly")]
+        assert [(m["_key"], m.get("kind")) for m in entries] == [("ok", None), ("x", None)]
+        err = capsys.readouterr().err
+        assert (f"WARNING: asset manifest {newer / 'manifest.json'}: "
+                'unsupported asset manifest format "sdpm-assets/3"; update sdpm') in err
+        assert f"WARNING: asset manifest {partly / 'manifest.json'}: skipped 1 item, dropped 1 value" in err
 
     def test_vanished_manifest_is_skipped_with_a_warning(self, catalog, capsys):
         out: list[dict] = []
@@ -507,6 +593,14 @@ class TestScope:
 
         with assets.assets_dir_scope(build / "assets"):
             assert {m["_source"] for m in assets._load_manifests()} == {"aws"}
+        # Inside a scope a built-in source is its directory name, whatever the manifest says.
+        _manifest(build / "assets" / "corp-icons", [{"file": "c.svg"}], source="corp",
+                  recolorProtected=True, description="Corp")
+        (build / "assets" / "corp-icons" / "c.svg").write_text("<svg/>")
+        with assets.assets_dir_scope(build / "assets", user_dir=user_dir):
+            assert assets.resolve_asset_path("assets:corp-icons/c") == build / "assets" / "corp-icons" / "c.svg"
+            assert assets.is_recolor_protected("assets:corp-icons/c") is True
+            assert assets.source_descriptions()["corp-icons"] == "Corp"
         # Outside the scope the process catalog is back.
         assert {m["_source"] for m in assets._load_manifests()} == {"corp", "aws", "material", "hand"}
 
@@ -532,23 +626,32 @@ class TestViews:
     def test_user_asset_view(self):
         from decimal import Decimal
 
+        from sdpm.knowledge.assets.manifest import ParsedManifest, build_entries
         from sdpm.knowledge.assets.views import asset_view
 
-        entry = {
-            "name": "logo", "file": "logo.svg", "tags": ["a"], "description": "d",
-            "aspectRatio": Decimal("3.2"), "format": "svg", "width": Decimal("320"), "height": Decimal("100"),
-            "bytes": Decimal("18234"), "sanitized": {"changed": False, "visual": False, "removed": []},
-            "uploadId": "3f" * 16, "s3Key": "user-assets/u/my-company/x.svg", "createdAt": "t1", "updatedAt": "t2",
-            "_source": "my-company", "_kind": "user", "_dir": None, "_recolor_protected": True,
+        item = {
+            "file": "logo.svg", "tags": ["a"], "description": "d", "kind": "logo", "background": "light",
+            "aspectRatio": 3.2,
+            "attrs": {"sdpm": {
+                "format": "svg", "width": Decimal("320"), "height": Decimal("100"), "bytes": Decimal("18234"),
+                "sanitized": {"changed": False, "visual": False, "removed": []}, "uploadId": "3f" * 16,
+                "createdAt": "t1", "updatedAt": "t2",
+            }},
         }
+        parsed = ParsedManifest(version=2, source="my-company", description=None, license=None, managed_by="sdpm",
+                                kind=None, recolor=False, items={"logo": item}, problems=[])
+        [entry] = build_entries(parsed, files_dir=None, source_kind="user", force_protected=True)
+        entry["s3Key"] = "user-assets/u/my-company/x.svg"
         view = asset_view(entry, url="https://x")
         assert view == {
-            "source": "my-company", "name": "logo", "ref": "assets:my-company/logo", "kind": "user",
+            "source": "my-company", "key": "logo", "name": "logo", "ref": "assets:my-company/logo",
+            "sourceKind": "user", "kind": "logo", "background": "light",
             "file": "logo.svg", "format": "svg", "tags": ["a"], "description": "d", "width": 320,
             "height": 100, "aspectRatio": 3.2, "bytes": 18234,
             "sanitized": {"changed": False, "visual": False, "removed": []},
             "createdAt": "t1", "updatedAt": "t2", "editable": True, "url": "https://x",
         }
+        assert list(view)[:7] == ["source", "key", "name", "ref", "sourceKind", "kind", "background"]
         assert json.loads(json.dumps(view)) == view  # plain JSON, no Decimal
 
     def test_builtin_asset_view(self, catalog):
@@ -557,7 +660,15 @@ class TestViews:
         entry = assets.entry_for_ref(assets._load_manifests(), "assets:aws/s3")
         view = asset_view(entry, url="/u")
         assert view == {
-            "source": "aws", "name": "Amazon S3", "ref": "assets:aws/s3", "kind": "builtin", "file": "s3.svg",
-            "format": "svg", "tags": ["object storage"], "description": "", "aspectRatio": 2,
+            "source": "aws", "key": "s3", "name": "Amazon S3", "ref": "assets:aws/s3", "sourceKind": "builtin",
+            "file": "s3.svg", "format": "svg", "tags": ["object storage"], "description": "", "aspectRatio": 2,
             "editable": False, "url": "/u",
         }
+
+    def test_view_of_a_key_other_than_the_file_name(self, catalog):
+        from sdpm.knowledge.assets.views import asset_view
+
+        _v2(catalog["builtin"] / "brand", "brand", {"logo": {"file": "files/x1.png", "name": "Logo"}})
+        entry = assets.entry_for_ref(assets._load_manifests(), "assets:brand/logo")
+        view = asset_view(entry, url="/u")
+        assert (view["key"], view["name"], view["ref"], view["format"]) == ("logo", "Logo", "assets:brand/logo", "png")

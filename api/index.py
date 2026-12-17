@@ -65,6 +65,7 @@ from shared.review import (
 )
 from shared import user_assets, user_library
 from sdpm.knowledge.assets import entry_for_ref, search_response, source_overview
+from sdpm.knowledge.assets.manifest import check_background, check_kind
 from sdpm.knowledge.assets.rules import (
     ASSET_NAME_RE,
     EXTENSIONS,
@@ -2459,7 +2460,10 @@ def list_asset_sources() -> Any:
 
 @app.get("/assets")
 def list_assets() -> Any:
-    """One source's assets, sorted by name. Query: source, kind (builtin | user), offset, limit."""
+    """One source's assets, sorted by reference key (user) or name (built-in).
+
+    Query: source, kind (builtin | user), offset, limit.
+    """
     user_id = get_user_id(app.current_event)
     source = _asset_query_source()
     kind = app.current_event.get_query_string_value("kind", None) or "user"
@@ -2481,7 +2485,10 @@ def list_assets() -> Any:
         return _asset_error("storage_error", 500)
     if not matching:
         return _asset_error("not_found", 404, f"Source '{source}' ({kind}) does not exist")
-    matching.sort(key=lambda e: (str(e.get("name") or ""), str(e.get("file") or "")))
+    if kind == "user":
+        matching.sort(key=lambda r: (user_assets.record_key(r), str(r.get("file") or "")))
+    else:
+        matching.sort(key=lambda e: (str(e.get("name") or ""), str(e.get("file") or "")))
     page = matching[offset:offset + limit]
     if kind == "user":
         views = [_user_asset_view(r) for r in page]
@@ -2492,7 +2499,7 @@ def list_assets() -> Any:
 
 @app.get("/assets/names")
 def list_asset_names() -> Any:
-    """The asset names of one of the caller's sources ([] when it does not exist yet)."""
+    """The reference keys of one of the caller's sources ([] when it does not exist yet)."""
     user_id = get_user_id(app.current_event)
     source = _asset_query_source()
     if source is None:
@@ -2502,12 +2509,12 @@ def list_asset_names() -> Any:
     except Exception:
         _asset_storage_error(user_id, "names", source)
         return _asset_error("storage_error", 500)
-    return {"names": sorted({str(r.get("name")) for r in records})}
+    return {"names": sorted({user_assets.record_key(r) for r in records})}
 
 
 @app.get("/assets/search")
 def search_assets_api() -> Any:
-    """``search_assets`` over the built-in catalog and the caller's assets, each match with ``kind`` and ``url``.
+    """``search_assets`` over the built-in catalog and the caller's assets, each match with ``sourceKind`` and ``url``.
 
     The disabled list and the catalog must be read (503 otherwise: a result without the
     disabled list would show sources the user turned off); the user's own assets may
@@ -2541,7 +2548,7 @@ def search_assets_api() -> Any:
         for match in group["matches"]:
             entry = entry_for_ref(by_source.get(match["source"], []), match["ref"])
             if entry is not None:
-                match["kind"] = entry.get("_kind")
+                match["sourceKind"] = entry.get("_kind")
                 match["url"] = _asset_entry_url(entry)
     if warning:
         result["warning"] = warning
@@ -2689,9 +2696,11 @@ def _register_asset_item(user_id: str, source: str, index: int, item: Dict[str, 
 def register_assets() -> Any:
     """Register staged uploads into one of the caller's sources (created when missing).
 
-    Body: ``{"source", "items": [{"uploadId", "ext", "name", "tags", "description"}]}``
-    (1-20 items). A malformed batch (uploadId, ext, a repeated uploadId) or a source name
-    that cannot be created is a 400 for the whole batch. Otherwise 200 with one result per
+    Body: ``{"source", "items": [{"uploadId", "ext", "name", "tags", "description", "kind"?,
+    "background"?}]}`` (1-20 items). An item's ``name`` is the reference key (the AssetView's
+    ``key``); ``kind`` / ``background`` are optional (``""`` is none). A malformed batch
+    (uploadId, ext, a repeated uploadId, a kind or background outside the rules) or a source
+    name that cannot be created is a 400 for the whole batch. Otherwise 200 with one result per
     item in input order: ``{index, status: "available", asset}`` or ``{index, status:
     "rejected", code, message}``. The same uploadId with the same source and name creates
     at most one asset: a resend of a batch an earlier request already stored answers
@@ -2714,6 +2723,11 @@ def register_assets() -> Any:
         if upload_id in upload_ids:
             return _asset_error("invalid_request", 400, "An uploadId appears twice in one batch")
         upload_ids.add(upload_id)
+        try:
+            check_kind(item.get("kind"))
+            check_background(item.get("background"))
+        except AssetRejected as rejected:
+            return _asset_error(rejected.code, 400, rejected.message)
     source = body.get("source")
     try:
         reserved = _reserved_asset_sources()
@@ -2742,6 +2756,8 @@ def register_assets() -> Any:
                 "ext": item["ext"].lower(),
                 "tags": normalize_tags(item.get("tags")),
                 "description": normalize_description(item.get("description")),
+                "kind": check_kind(item.get("kind")),
+                "background": check_background(item.get("background")),
             }))
         except AssetRejected as rejected:
             results[index] = _asset_rejected(index, user_id, rejected.code, rejected.message)
@@ -2800,67 +2816,75 @@ def register_assets() -> Any:
     return {"results": results}
 
 
-@app.patch("/assets/items/<source>/<name>")
-def patch_asset(source: str, name: str) -> Any:
-    """Rename an asset of the caller's source and / or change its tags and description.
+@app.patch("/assets/items/<source>/<key>")
+def patch_asset(source: str, key: str) -> Any:
+    """Change an asset of the caller's source: its reference key, tags, description, kind, background.
 
-    Body: ``{"name"?, "tags"?, "description"?}`` (at least one). Answers ``{"asset": AssetView}``.
+    Body: ``{"key"?, "tags"?, "description"?, "kind"?, "background"?}`` (at least one; ``""``
+    removes ``kind`` / ``background``). Answers ``{"asset": AssetView}``.
     """
     user_id = get_user_id(app.current_event)
-    source, name = unquote(source), unquote(name)
+    source, key = unquote(source), unquote(key)
     body = _asset_json_body()
-    if not isinstance(body, dict) or not any(body.get(k) is not None for k in ("name", "tags", "description")):
-        return _asset_error("invalid_request", 400, "Give name, tags or description")
+    fields = ("key", "tags", "description", "kind", "background")
+    if not isinstance(body, dict) or not any(body.get(k) is not None for k in fields):
+        return _asset_error("invalid_request", 400, "Give key, tags, description, kind or background")
     try:
-        refused = _asset_target_error(user_id, source, name)
+        refused = _asset_target_error(user_id, source, key)
         if refused is not None:
             return refused
     except Exception:
         _asset_storage_error(user_id, "patch_lookup", source)
         return _asset_error("storage_error", 500)
     try:
-        new_name = body.get("name")
-        if new_name is not None:
-            check_asset_name(new_name)
+        new_key = body.get("key")
+        if new_key is not None:
+            check_asset_name(new_key)
         tags = normalize_tags(body["tags"]) if body.get("tags") is not None else None
         description = normalize_description(body["description"]) if body.get("description") is not None else None
+        kind = body.get("kind")
+        background = body.get("background")
+        if kind is not None:
+            kind = check_kind(kind) or ""
+        if background is not None:
+            background = check_background(background) or ""
     except AssetRejected as rejected:
         return _asset_error(rejected.code, 400, rejected.message)
     try:
-        current, record = name, None
-        if new_name is not None and new_name != name:
-            record = user_assets.rename(table, user_id, source, name, new_name, now=now_iso())
-            current = new_name
-        if record is None or tags is not None or description is not None:
+        current, record = key, None
+        if new_key is not None and new_key != key:
+            record = user_assets.rename(table, user_id, source, key, new_key, now=now_iso())
+            current = new_key
+        if record is None or any(v is not None for v in (tags, description, kind, background)):
             record = user_assets.update(table, user_id, source, current, tags=tags, description=description,
-                                        now=now_iso())
+                                        kind=kind, background=background, now=now_iso())
     except user_assets.AssetNotFound:
-        return _asset_error("not_found", 404, f"'{source}/{name}' does not exist")
+        return _asset_error("not_found", 404, f"'{source}/{key}' does not exist")
     except user_assets.AssetNameTaken:
-        return _asset_error("name_taken", 409, f"'{source}/{new_name}' already exists")
+        return _asset_error("name_taken", 409, f"'{source}/{new_key}' already exists")
     except Exception:
         _asset_storage_error(user_id, "patch", source)
         return _asset_error("storage_error", 500)
     return {"asset": _user_asset_view(record)}
 
 
-@app.delete("/assets/items/<source>/<name>")
-def delete_asset(source: str, name: str) -> Any:
-    """Delete one asset of the caller's source: ``{deleted: "source/name", sourceEmptied}``."""
+@app.delete("/assets/items/<source>/<key>")
+def delete_asset(source: str, key: str) -> Any:
+    """Delete one asset of the caller's source: ``{deleted: "source/key", sourceEmptied}``."""
     user_id = get_user_id(app.current_event)
-    source, name = unquote(source), unquote(name)
+    source, key = unquote(source), unquote(key)
     try:
-        refused = _asset_target_error(user_id, source, name)
+        refused = _asset_target_error(user_id, source, key)
         if refused is not None:
             return refused
-        emptied = user_assets.delete(s3_client, BUCKET_NAME, table, user_id, source, name)
+        emptied = user_assets.delete(s3_client, BUCKET_NAME, table, user_id, source, key)
     except user_assets.AssetNotFound:
-        return _asset_error("not_found", 404, f"'{source}/{name}' does not exist")
+        return _asset_error("not_found", 404, f"'{source}/{key}' does not exist")
     except Exception:
         _asset_storage_error(user_id, "delete", source)
         return _asset_error("storage_error", 500)
     logger.info("asset_deleted", extra={"user_id": user_id, "source": source, "count": 1})
-    return {"deleted": f"{source}/{name}", "sourceEmptied": emptied}
+    return {"deleted": f"{source}/{key}", "sourceEmptied": emptied}
 
 
 @app.delete("/assets/sources/<source>")

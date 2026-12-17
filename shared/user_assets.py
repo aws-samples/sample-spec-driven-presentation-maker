@@ -30,15 +30,18 @@ from typing import Any, Callable, Iterable, Optional
 
 from shared import schema
 
-from sdpm.knowledge.assets import (
-    KIND_BUILTIN,
-    KIND_USER,
-    MANAGED_BY,
-    _check_recolor_protected,
-    _strip_ext,
-    manifest_items,
+from sdpm.knowledge.assets import KIND_BUILTIN, KIND_USER, MANAGED_BY
+from sdpm.knowledge.assets.manifest import (
+    SDPM_NS,
+    ParsedManifest,
+    build_entries,
+    dump_manifest,
+    parse_manifest,
+    problem_summary,
+    strip_ext,
+    unreadable_reason,
 )
-from sdpm.knowledge.assets.rules import ASSET_NAME_RE, RESERVED_SOURCES, SOURCE_NAME_RE, manifest_entry
+from sdpm.knowledge.assets.rules import ASSET_NAME_RE, RESERVED_SOURCES, SOURCE_NAME_RE
 from sdpm.knowledge.assets.views import asset_view as _asset_view
 from sdpm.knowledge.assets.views import plain_number
 
@@ -57,7 +60,6 @@ _BATCH_GET_MAX = 100
 _UNPROCESSED_RETRY_DELAYS = (0.05, 0.1, 0.2)
 _sleep = time.sleep
 _MISSING_CODES = {"NoSuchKey", "404", "NotFound"}
-_STORAGE_ONLY_KEYS = ("s3Key",)
 
 
 class AssetNameTaken(Exception):
@@ -132,18 +134,19 @@ def _load_builtin(s3: Any, resource_bucket: str) -> tuple[list[dict], dict[str, 
             if not is_missing(error):
                 logger.warning("skipping asset manifest %s: %s", key, type(error).__name__)
             continue
-        meta = data if isinstance(data, dict) else {}
-        if isinstance(meta.get("description"), str):
-            descriptions[source] = meta["description"]
-        recolor_cfg = meta.get("recolorProtected", False)
-        for item in manifest_items(data):
-            if not isinstance(item.get("name"), str):
-                item["name"] = Path(item["file"]).stem
-            item["_source"] = source
-            item["_dir"] = None
-            item["_kind"] = KIND_BUILTIN
-            item["_recolor_protected"] = _check_recolor_protected(recolor_cfg, item)
-            entries.append(item)
+        parsed = parse_manifest(data, default_source=source)
+        if parsed is None:
+            reason = unreadable_reason(data)
+            if reason is not None:
+                logger.warning("asset manifest %s: %s", key, reason)
+            continue
+        summary = problem_summary(key, parsed)
+        if summary is not None:
+            logger.warning("%s", summary)
+        if parsed.description is not None:
+            descriptions[source] = parsed.description
+        # The source is the S3 prefix, whatever the manifest's own "source" says.
+        entries.extend(build_entries(parsed, files_dir=None, source_kind=KIND_BUILTIN, source_name=source))
     return entries, descriptions, frozenset(names)
 
 
@@ -159,9 +162,10 @@ def _cached_builtin(s3: Any, resource_bucket: str) -> tuple[list[dict], dict[str
 def builtin_catalog(s3: Any, resource_bucket: str) -> tuple[list[dict], dict[str, str]]:
     """The built-in catalog: ``(entries, {source: description})``, cached per bucket for an hour.
 
-    Sources are the ``assets/<source>/`` prefixes; each ``manifest.json`` is read through
-    :func:`sdpm.knowledge.assets.manifest_items` (a list, ``icons`` or ``assets``). A
-    manifest that cannot be read is skipped with a WARNING; a failed listing raises.
+    Sources are the ``assets/<source>/`` prefixes; each ``manifest.json`` (v1 or v2) is read
+    through :func:`sdpm.knowledge.assets.manifest.parse_manifest`. A manifest that cannot be
+    read is skipped with a WARNING, as are items that break the format's rules; a failed
+    listing raises.
     The cached entries are shared: callers read them and never change them.
     """
     entries, descriptions, _ = _cached_builtin(s3, resource_bucket)
@@ -229,7 +233,7 @@ def count(table: Any, sub: str, source: Optional[str] = None) -> int:
 
 
 def get_records(table: Any, sub: str, keys: list[tuple[str, str]]) -> dict[tuple[str, str], dict]:
-    """The records of ``[(source, name)]`` that exist, by ``(source, name)``.
+    """The records of ``[(source, key)]`` that exist, by ``(source, key)``.
 
     ``batch_get_item`` 100 keys at a time with ``ConsistentRead``. Unprocessed keys are
     retried after 50, 100 and 200 ms; any still unprocessed raise AssetStorageError.
@@ -243,7 +247,7 @@ def get_records(table: Any, sub: str, keys: list[tuple[str, str]]) -> dict[tuple
         while pending:
             resp = client.batch_get_item(RequestItems={table.name: {"Keys": pending, "ConsistentRead": True}})
             for item in resp.get("Responses", {}).get(table.name, []):
-                found[(item["source"], item["name"])] = item
+                found[(item["source"], record_key(item))] = item
             pending = resp.get("UnprocessedKeys", {}).get(table.name, {}).get("Keys", [])
             if pending:
                 delay = next(delays, None)
@@ -263,42 +267,72 @@ def get_record(table: Any, sub: str, source: str, name: str) -> Optional[dict]:
 # ---------------------------------------------------------------------------
 
 
-def user_entry(record: dict) -> dict:
-    """A record as a catalog entry: the manifest item shape plus ``_source`` / ``_kind="user"``.
+def record_key(record: dict) -> str:
+    """The reference key of a record: ``key``, or ``name`` for a record written before ``key`` existed."""
+    key = record.get("key")
+    return key if isinstance(key, str) and key else str(record.get("name") or "")
 
-    Numbers come back as int / float (DynamoDB returns Decimal), so no Decimal reaches a
-    JSON answer, a materialized manifest or an AssetView.
+
+def _sanitized(value: Any) -> Optional[dict]:
+    if not isinstance(value, dict):
+        return None
+    return {
+        "changed": bool(value.get("changed")),
+        "visual": bool(value.get("visual")),
+        "removed": [r for r in value.get("removed") or [] if isinstance(r, str)],
+    }
+
+
+def record_item(record: dict) -> tuple[str, dict]:
+    """``(reference key, v2 manifest item)`` of a record: the one place a record becomes an item.
+
+    The storage attributes but ``s3Key`` go to ``attrs.sdpm``; numbers come back as int /
+    float (DynamoDB returns Decimal), so no Decimal reaches a JSON answer, a materialized
+    manifest or an AssetView. ``name`` is copied only when it differs from the key.
     """
-    file = str(record.get("file") or "")
-    ext = "." + file.rsplit(".", 1)[-1] if "." in file else ""
-    ratio = plain_number(record.get("aspectRatio"))
-    size = plain_number(record.get("bytes"))
+    key = record_key(record)
     tags = record.get("tags")
     description = record.get("description")
-    extra = {
-        "format": record.get("format") if isinstance(record.get("format"), str) else None,
-        "width": plain_number(record.get("width")),
-        "height": plain_number(record.get("height")),
-        "bytes": int(size) if size is not None else None,
-    }
-    entry = manifest_entry(
-        str(record.get("name") or ""), ext,
-        tags=[t for t in tags if isinstance(t, str)] if isinstance(tags, list) else [],
-        description=description if isinstance(description, str) else "",
-        aspect_ratio=ratio if ratio is not None and ratio > 0 else 1,
-        **{k: v for k, v in extra.items() if v is not None},
+    item: dict[str, Any] = {"file": str(record.get("file") or "")}
+    name = record.get("name")
+    if isinstance(name, str) and name and name != key:
+        item["name"] = name
+    item["tags"] = [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []
+    item["description"] = description if isinstance(description, str) else ""
+    for attr in ("kind", "background"):
+        if isinstance(record.get(attr), str) and record[attr]:
+            item[attr] = record[attr]
+    ratio = plain_number(record.get("aspectRatio"))
+    item["aspectRatio"] = ratio if ratio is not None and ratio > 0 else 1
+    stored: dict[str, Any] = {}
+    if isinstance(record.get("format"), str):
+        stored["format"] = record["format"]
+    for attr in ("width", "height"):
+        number = plain_number(record.get(attr))
+        if number is not None:
+            stored[attr] = number
+    size = plain_number(record.get("bytes"))
+    if size is not None:
+        stored["bytes"] = int(size)
+    sanitized = _sanitized(record.get("sanitized"))
+    if sanitized is not None:
+        stored["sanitized"] = sanitized
+    for attr in ("uploadId", "createdAt", "updatedAt"):
+        if isinstance(record.get(attr), str):
+            stored[attr] = record[attr]
+    item["attrs"] = {SDPM_NS: stored}
+    return key, item
+
+
+def user_entry(record: dict) -> dict:
+    """A record as a catalog entry (``build_entries`` of its item) plus ``s3Key`` / ``uploadId``."""
+    key, item = record_item(record)
+    parsed = ParsedManifest(
+        version=2, source=str(record.get("source") or ""), description=None, license=None,
+        managed_by=MANAGED_BY, kind=None, recolor=False, items={key: item}, problems=[],
     )
-    sanitized = record.get("sanitized")
-    if isinstance(sanitized, dict):
-        entry["sanitized"] = {
-            "changed": bool(sanitized.get("changed")),
-            "visual": bool(sanitized.get("visual")),
-            "removed": [r for r in sanitized.get("removed") or [] if isinstance(r, str)],
-        }
-    for key in ("s3Key", "uploadId", "createdAt", "updatedAt"):
-        if isinstance(record.get(key), str):
-            entry[key] = record[key]
-    entry.update({"_source": record.get("source"), "_dir": None, "_kind": KIND_USER, "_recolor_protected": True})
+    entry = build_entries(parsed, files_dir=None, source_kind=KIND_USER, force_protected=True)[0]
+    entry["s3Key"], entry["uploadId"] = record.get("s3Key"), record.get("uploadId")
     return entry
 
 
@@ -331,8 +365,10 @@ def register(s3: Any, bucket: str, table: Any, sub: str, source: str, item: dict
              *, now: str) -> tuple[dict, bool]:
     """Store an inspected asset: ``(record, created)``.
 
-    ``item`` holds the checked ``name``, ``tags``, ``description`` and ``uploadId``;
-    ``inspected`` is a :class:`sdpm.knowledge.assets.validation.InspectedAsset`. The body
+    ``item`` holds the checked ``name`` (the reference key), ``tags``, ``description``,
+    ``uploadId`` and, when set, ``kind`` and ``background``; ``inspected`` is a
+    :class:`sdpm.knowledge.assets.validation.InspectedAsset`. The record stores the key as
+    ``key`` (no ``name``: the display name is the key). The body
     goes to a fresh key first, then the record is written only if the name is free. When
     the record write fails for any reason the new body is deleted again. A name already
     held by a record of the same ``uploadId`` (the same item registered by an earlier
@@ -350,7 +386,7 @@ def register(s3: Any, bucket: str, table: Any, sub: str, source: str, item: dict
     record = {
         **schema.user_asset_key(sub, source, name),
         "source": source,
-        "name": name,
+        "key": name,
         "file": f"{name}{inspected.ext}",
         "s3Key": key,
         "format": inspected.format,
@@ -366,6 +402,9 @@ def register(s3: Any, bucket: str, table: Any, sub: str, source: str, item: dict
     for attr, value in (("width", inspected.width), ("height", inspected.height)):
         if value is not None:
             record[attr] = _number(value)
+    for attr in ("kind", "background"):
+        if item.get(attr):
+            record[attr] = item[attr]
     try:
         table.put_item(Item=record, ConditionExpression="attribute_not_exists(PK)")
     except Exception as error:
@@ -383,25 +422,38 @@ def register(s3: Any, bucket: str, table: Any, sub: str, source: str, item: dict
 
 
 def update(table: Any, sub: str, source: str, name: str, *, tags: Optional[list[str]] = None,
-           description: Optional[str] = None, now: Optional[str] = None) -> dict:
-    """Change an asset's tags and / or description: the updated record.
+           description: Optional[str] = None, kind: Optional[str] = None, background: Optional[str] = None,
+           now: Optional[str] = None) -> dict:
+    """Change an asset's tags, description, kind and / or background: the updated record.
+
+    ``None`` leaves a value as it is; ``""`` removes ``kind`` / ``background``.
 
     Raises:
         AssetNotFound: no such asset.
     """
     from botocore.exceptions import ClientError
 
-    sets, names, values = ["#u = :u"], {"#u": "updatedAt"}, {":u": now or _now()}
+    sets, removes, names, values = ["#u = :u"], [], {"#u": "updatedAt"}, {":u": now or _now()}
     if tags is not None:
         sets.append("#t = :t")
         names["#t"], values[":t"] = "tags", list(tags)
     if description is not None:
         sets.append("#d = :d")
         names["#d"], values[":d"] = "description", description
+    for placeholder, attr, value in (("k", "kind", kind), ("b", "background", background)):
+        if value is None:
+            continue
+        names[f"#{placeholder}"] = attr
+        if value:
+            sets.append(f"#{placeholder} = :{placeholder}")
+            values[f":{placeholder}"] = value
+        else:
+            removes.append(f"#{placeholder}")
+    expression = "SET " + ", ".join(sets) + (" REMOVE " + ", ".join(removes) if removes else "")
     try:
         resp = table.update_item(
             Key=schema.user_asset_key(sub, source, name),
-            UpdateExpression="SET " + ", ".join(sets),
+            UpdateExpression=expression,
             ExpressionAttributeNames=names,
             ExpressionAttributeValues=values,
             ConditionExpression="attribute_exists(PK)",
@@ -415,10 +467,12 @@ def update(table: Any, sub: str, source: str, name: str, *, tags: Optional[list[
 
 
 def rename(table: Any, sub: str, source: str, name: str, new_name: str, *, now: Optional[str] = None) -> dict:
-    """Give an asset a new name (the body stays where it is): the new record.
+    """Give an asset a new reference key (the body stays where it is): the new record.
 
-    The new record (every attribute, ``uploadId`` included) is created only if the name
-    is free; the old one is then deleted only if it still exists, else the new one goes.
+    The new record (every attribute, ``uploadId`` included, ``key`` set to ``new_name``) is
+    created only if the key is free; the old one is then deleted only if it still exists,
+    else the new one goes. A ``name`` equal to the old key (records written before ``key``
+    existed) is dropped, so the display name follows the new key.
 
     Raises:
         AssetNotFound: no such asset (or it went away during the rename).
@@ -432,7 +486,9 @@ def rename(table: Any, sub: str, source: str, name: str, new_name: str, *, now: 
     file = str(old.get("file") or "")
     ext = "." + file.rsplit(".", 1)[-1] if "." in file else ""
     new_key = schema.user_asset_key(sub, source, new_name)
-    new = {**old, **new_key, "name": new_name, "file": f"{new_name}{ext}", "updatedAt": now or _now()}
+    new = {**old, **new_key, "key": new_name, "file": f"{new_name}{ext}", "updatedAt": now or _now()}
+    if new.get("name") == name:
+        del new["name"]
     try:
         table.put_item(Item=new, ConditionExpression="attribute_not_exists(PK)")
     except ClientError as error:
@@ -554,7 +610,7 @@ def user_asset_refs(refs: Iterable[str]) -> list[tuple[str, str]]:
         if not isinstance(ref, str) or "/" not in ref:
             continue
         source, name = ref.split("/", 1)
-        name = _strip_ext(name)
+        name = strip_ext(name)
         if SOURCE_NAME_RE.fullmatch(source) and ASSET_NAME_RE.fullmatch(name):
             keys.append((source, name))
     return list(dict.fromkeys(keys))
@@ -563,31 +619,36 @@ def user_asset_refs(refs: Iterable[str]) -> list[tuple[str, str]]:
 def write_user_assets(records: Iterable[dict], read: Callable[[str], bytes], dest_dir: Path) -> None:
     """Write each record's body to ``dest_dir/user-assets/<source>/<file>`` plus a manifest per source.
 
-    ``read`` fetches a body by its pptx-bucket key. A body that cannot be read is skipped
-    with a WARNING: the build goes on and reports the asset as not found.
+    ``read`` fetches a body by its pptx-bucket key. A body that cannot be read, or a source
+    whose manifest cannot be written in the current format, is skipped with a WARNING:
+    the build goes on and reports the asset as not found.
     """
-    by_source: dict[str, list[dict]] = {}
+    by_source: dict[str, dict[str, tuple[dict, bytes]]] = {}
     for record in records:
-        entry = user_entry(record)
-        source, file = entry["_source"], entry["file"]
+        key, item = record_item(record)
+        source, file = record.get("source"), item["file"]
         if not isinstance(source, str) or not SOURCE_NAME_RE.fullmatch(source) or Path(file).name != file:
             continue
         try:
-            data = read(entry["s3Key"])
+            data = read(record["s3Key"])
         except Exception:  # noqa: BLE001 — recoverable: the asset is reported missing, a rebuild retries
             logger.warning("user asset body not fetched", exc_info=True)
             continue
-        target = dest_dir / "user-assets" / source / file
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
-        by_source.setdefault(source, []).append(
-            {k: v for k, v in entry.items() if not k.startswith("_") and k not in _STORAGE_ONLY_KEYS}
-        )
-    for source, icons in by_source.items():
-        manifest = {"source": source, "managedBy": MANAGED_BY, "recolorProtected": True, "icons": icons}
-        (dest_dir / "user-assets" / source / "manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
-        )
+        by_source.setdefault(source, {})[key] = (item, data)
+    for source, assets in by_source.items():
+        try:
+            manifest = dump_manifest(
+                source=source, items={key: item for key, (item, _) in assets.items()},
+                managed_by=MANAGED_BY, recolor=False,
+            )
+        except ValueError as error:
+            logger.warning("user asset source %s not materialized: %s", source, error)
+            continue
+        directory = dest_dir / "user-assets" / source
+        directory.mkdir(parents=True, exist_ok=True)
+        for item, data in assets.values():
+            (directory / item["file"]).write_bytes(data)
+        (directory / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
 
 
 def materialize(s3: Any, bucket: str, table: Any, sub: str, refs: Iterable[str], dest_dir: Path) -> None:

@@ -32,7 +32,14 @@ from typing import Iterable, Optional
 from sdpm.config import ASSETS_DIR, get_disabled_asset_sources, get_extra_sources, get_user_config_dir
 from sdpm.utils.svg import _recolor_svg  # noqa: F401 - re-exported for builder
 from .download import install_assets  # noqa: F401 - public asset installation API
-_KNOWN_EXTS = (".svg", ".png", ".gif", ".jpg", ".jpeg")
+from .manifest import (
+    build_entries,
+    parse_manifest,
+    problem_summary,
+    recolor_protected,  # noqa: F401 - public: the recolorProtected rule
+    strip_ext,
+    unreadable_reason,
+)
 
 #: Entry kinds (``_kind``).
 KIND_BUILTIN, KIND_USER, KIND_EXTERNAL = "builtin", "user", "external"
@@ -40,16 +47,8 @@ KIND_BUILTIN, KIND_USER, KIND_EXTERNAL = "builtin", "user", "external"
 MANAGED_BY = "sdpm"
 
 
-def _strip_ext(name: str) -> str:
-    """Remove known image extension from asset name if present."""
-    for ext in _KNOWN_EXTS:
-        if name.endswith(ext):
-            return name[: -len(ext)]
-    return name
-
-
-def _stem(item: dict) -> str:
-    return item["file"].rsplit(".", 1)[0]
+#: In-module name of :func:`strip_ext`.
+_strip_ext = strip_ext
 
 
 # Legacy aliases for backward compatibility
@@ -112,30 +111,6 @@ def invalidate_manifest_cache() -> None:
     _invalidate_config_cache()
 
 
-def _check_recolor_protected(cfg, item: dict) -> bool:
-    """Check if an icon entry is recolor-protected based on config."""
-    if cfg is True:
-        return True
-    if isinstance(cfg, dict):
-        when = cfg.get("when", {})
-        types = when.get("type", [])
-        if types and item.get("type") in types:
-            return True
-    return False
-
-
-def manifest_items(data) -> list[dict]:
-    """A manifest's entries: a bare list, {"icons": [...]} or {"assets": [...]}; anything else → []."""
-    if isinstance(data, list):
-        items = data
-    elif isinstance(data, dict):
-        items = data.get("icons", data.get("assets", []))
-    else:
-        return []
-    return [i for i in items if isinstance(i, dict) and isinstance(i.get("file"), str) and i["file"]] \
-        if isinstance(items, list) else []
-
-
 def _read_manifest(manifest_path: Path):
     """The parsed manifest, or None (with a one-line stderr warning) when it cannot be read."""
     try:
@@ -169,36 +144,41 @@ def _load_manifest_file(
     source_override: Optional[str],
     all_assets: list[dict],
     files_dir: Optional[Path] = None,
-    recolor_protected=None,
+    recolor_override=None,
     kind: Optional[str] = KIND_EXTERNAL,
+    force_protected: bool = False,
 ) -> None:
-    """Load a single manifest.json and append entries to all_assets.
+    """Load a single manifest.json (v1 or v2) and append its entries to all_assets.
 
-    A manifest that is missing or cannot be read is skipped with a stderr warning.
+    A manifest that is missing or cannot be read is skipped with a stderr warning; items
+    and values that break the format's rules are skipped with one warning per manifest.
 
     Args:
         manifest_path: Path to manifest.json.
         source_override: If set, use this as source name instead of manifest's own.
         all_assets: List to append loaded assets to (mutated in place).
         files_dir: Directory containing the actual files. Defaults to manifest's parent.
+        recolor_override: An extra source's ``recolorProtected``; replaces the manifest's setting.
         kind: The entries' ``_kind``; None derives it from the manifest's ``managedBy``.
+        force_protected: Protect every entry from recoloring (user assets in a build scope).
     """
     data = _read_manifest(manifest_path)
     if data is None:
         return
-    meta = data if isinstance(data, dict) else {}
-    source = source_override or meta.get("source", manifest_path.parent.name)
-    resolved_dir = files_dir or manifest_path.parent
-    recolor_cfg = recolor_protected or meta.get("recolorProtected", False)
+    parsed = parse_manifest(data, default_source=manifest_path.parent.name)
+    if parsed is None:
+        reason = unreadable_reason(data)
+        if reason is not None:
+            print(f"WARNING: asset manifest {manifest_path}: {reason}", file=sys.stderr)
+        return
+    summary = problem_summary(str(manifest_path), parsed)
+    if summary is not None:
+        print(f"WARNING: {summary}", file=sys.stderr)
     entry_kind = kind if kind is not None else _manifest_kind(data)
-    for item in manifest_items(data):
-        if not isinstance(item.get("name"), str):
-            item["name"] = Path(item["file"]).stem
-        item["_source"] = source
-        item["_dir"] = resolved_dir
-        item["_kind"] = entry_kind
-        item["_recolor_protected"] = _check_recolor_protected(recolor_cfg, item)
-        all_assets.append(item)
+    all_assets.extend(build_entries(
+        parsed, files_dir=files_dir or manifest_path.parent, source_kind=entry_kind,
+        source_name=source_override, recolor_override=recolor_override, force_protected=force_protected,
+    ))
 
 
 def _load_manifests() -> list[dict]:
@@ -237,13 +217,17 @@ def _load_manifests() -> list[dict]:
             files_dir = Path(entry["files_dir"]).expanduser() if "files_dir" in entry else None
             _load_manifest_file(
                 manifest_path, source_override=source_name, all_assets=all_assets,
-                files_dir=files_dir, recolor_protected=entry.get("recolorProtected"),
+                files_dir=files_dir, recolor_override=entry.get("recolorProtected"),
             )
 
     # 2. Built-in: assets/{source}/manifest.json
+    #    Inside a scope the source is the directory name (the S3 prefix the build copied it from).
     if assets_dir.exists():
         for manifest_path in sorted(assets_dir.glob("*/manifest.json")):
-            _load_manifest_file(manifest_path, source_override=None, all_assets=all_assets, kind=KIND_BUILTIN)
+            _load_manifest_file(
+                manifest_path, source_override=manifest_path.parent.name if scope is not None else None,
+                all_assets=all_assets, kind=KIND_BUILTIN,
+            )
 
     # 3. Auto-detect legacy icons/ directory (sibling of assets/)
     legacy_manifest = assets_dir.parent / "icons" / "manifest.json"
@@ -257,7 +241,7 @@ def _load_manifests() -> list[dict]:
         for manifest_path in sorted(user_assets.glob("*/manifest.json")):
             if scope is not None:
                 _load_manifest_file(manifest_path, source_override=None, all_assets=all_assets,
-                                    recolor_protected=True, kind=KIND_USER)
+                                    kind=KIND_USER, force_protected=True)
             else:
                 _load_manifest_file(manifest_path, source_override=None, all_assets=all_assets, kind=None)
 
@@ -311,19 +295,19 @@ def _assets_not_installed_error() -> None:
 
 
 def _find_entry(source: str, name: str) -> Optional[dict]:
-    """The first entry of ``source`` whose file stem is ``name`` and whose file exists."""
+    """The first entry of ``source`` whose reference key is ``name`` and whose file exists."""
     for item in _load_manifests():
-        if item.get("_source") == source and _stem(item) == name and (item["_dir"] / item["file"]).exists():
+        if item.get("_source") == source and item["_key"] == name and (item["_dir"] / item["file"]).exists():
             return item
     return None
 
 
 def _find_entry_any(name: str) -> Optional[dict]:
-    """The first entry of any source but the user's own whose file stem is ``name`` and whose file exists."""
+    """The first entry of any source but the user's own whose reference key is ``name`` and whose file exists."""
     for item in _load_manifests():
         if item.get("_kind") == KIND_USER:
             continue
-        if _stem(item) == name and (item["_dir"] / item["file"]).exists():
+        if item["_key"] == name and (item["_dir"] / item["file"]).exists():
             return item
     return None
 
@@ -583,7 +567,7 @@ def source_descriptions() -> dict[str, str]:
     assets_dir = _assets_dir()
     if assets_dir.exists():
         for manifest_path in sorted(assets_dir.glob("*/manifest.json")):
-            take(manifest_path)
+            take(manifest_path, manifest_path.parent.name if scope is not None else None)
     user_assets = _user_assets_dir()
     if user_assets is not None and user_assets.exists():
         for manifest_path in sorted(user_assets.glob("*/manifest.json")):
@@ -614,56 +598,46 @@ def search_entries(
 ) -> list[dict]:
     """Search ``entries`` by keywords: one ``{query, matches, total}`` per space-separated term.
 
-    Entries of disabled sources are left out first. User assets (kind ``user``) pass any
-    ``type_filter`` and also match on their description and source name.
+    Entries of disabled sources are left out first. Only what the entries say is used:
+    ``theme_filter`` (``dark`` / ``light``) leaves out entries whose ``background`` is set
+    and differs, and ``type_filter`` compares the source's ``type`` attribute. User assets
+    (kind ``user``) pass any ``type_filter`` and also match on their description and
+    source name. Matches are ordered by name length, then name.
     """
     disabled = set(disabled_sources)
     active = [e for e in entries if e.get("_source") not in disabled]
     queries = query.lower().split()
+    background = theme_filter if theme_filter in ("dark", "light") else None
     all_results: list[dict] = []
 
     for q in queries:
         q_norm = q.replace(" ", "").replace("-", "").replace("_", "")
-        matches: list[tuple[tuple[int, int], dict]] = []
+        matches: list[tuple[tuple[int, str], dict]] = []
 
         for asset in active:
             is_user = asset.get("_kind") == KIND_USER
             if source_filter and asset.get("_source") != source_filter:
                 continue
-            if type_filter and not is_user and asset.get("type") != type_filter:
+            if type_filter and not is_user and asset.get("_type") != type_filter:
                 continue
-            if not type_filter and asset.get("type") == "shape":
+            if background and asset.get("background") and asset["background"] != background:
                 continue
 
             name = str(asset.get("name") or "")
-            name_norm = _norm(name)
-            tags = asset.get("tags") or []
-            tags_norm = " ".join(t for t in tags if isinstance(t, str)).lower().replace(" ", "")
-            found = q_norm in name_norm or q_norm in tags_norm
+            words = [w for w in [*(asset.get("tags") or []), *(asset.get("aliases") or [])] if isinstance(w, str)]
+            words_norm = " ".join(words).lower().replace(" ", "")
+            found = q_norm in _norm(name) or q_norm in words_norm
             if not found and is_user:
                 found = q_norm in _norm(asset.get("description")) or q_norm in _norm(asset.get("_source"))
-
             if found:
-                if theme_filter:
-                    file_lower = asset["file"].lower()
-                    name_lower = name.lower()
-                    has_light = "_light" in file_lower or " light" in name_lower
-                    has_dark = "_dark" in file_lower or " dark" in name_lower
-                    if theme_filter == "light" and has_dark and not has_light:
-                        continue
-                    if theme_filter == "dark" and has_light and not has_dark:
-                        continue
+                matches.append(((len(name), name), asset))
 
-                type_priority = 0 if asset.get("type") == "service" else 1
-                score = (type_priority, len(name))
-                matches.append((score, asset))
-
-        matches.sort(key=lambda x: (x[0], str(x[1].get("name") or "")))
+        matches.sort(key=lambda x: x[0])
 
         result_items = []
         for _, asset in matches[:limit]:
             source = asset.get("_source", "unknown")
-            ref = f"assets:{source}/{_stem(asset)}"
+            ref = f"assets:{source}/{asset['_key']}"
             ratio = asset.get("aspectRatio", 1)
             try:
                 ratio = float(ratio)
@@ -674,8 +648,8 @@ def search_entries(
                 "name": asset.get("name", ""),
                 "ref": ref,
                 "source": source,
-                "category": asset.get("category", ""),
-                "type": asset.get("type", ""),
+                "category": asset.get("_category", ""),
+                "type": asset.get("_type", ""),
                 "description": asset.get("description", ""),
                 "size_hint": f"w:100 h:{h}" if h != 100 else "",
             })
@@ -767,15 +741,15 @@ def source_overview(
 
 
 def entry_for_ref(entries: list[dict], ref: str) -> Optional[dict]:
-    """The first entry of ``assets:<source>/<stem>``'s source with that file stem, or None."""
+    """The first entry of ``assets:<source>/<key>``'s source with that reference key, or None."""
     if not ref.startswith("assets:"):
         return None
     remainder = ref.split(":", 1)[1]
     if "/" not in remainder:
         return None
-    source, stem = remainder.split("/", 1)
+    source, key = remainder.split("/", 1)
     for item in entries:
-        if item.get("_source") == source and _stem(item) == stem:
+        if item.get("_source") == source and item["_key"] == key:
             return item
     return None
 
@@ -809,7 +783,7 @@ def search_assets(
         limit: Maximum results per query term.
         source_filter: Filter by source (e.g. "aws", "material").
         type_filter: Filter by type (e.g. "service", "resource").
-        theme_filter: Filter by theme ("dark" or "light").
+        theme_filter: Background the asset is placed on: dark or light; assets that do not say stay in.
         disabled_sources: Sources to leave out; None reads state.json's ``disabled_asset_sources``.
 
     Returns:

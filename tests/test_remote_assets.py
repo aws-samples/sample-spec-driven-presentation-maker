@@ -90,10 +90,11 @@ def test_search_includes_the_callers_assets_only(cloud):
     assert set(result) == {"query", "results"}
     [group] = result["results"]
     assert set(group) == {"query", "matches", "total"}
-    assert [m["ref"] for m in group["matches"]] == ["assets:aws/Arch_AWS-Lambda_48", "assets:my-co/logo"]
-    assert set(group["matches"][1]) == {"name", "ref", "source", "category", "type", "description", "size_hint"}
+    # Ordered by name length ("logo" before "Lambda"), not by type.
+    assert [m["ref"] for m in group["matches"]] == ["assets:my-co/logo", "assets:aws/Arch_AWS-Lambda_48"]
+    assert set(group["matches"][0]) == {"name", "ref", "source", "category", "type", "description", "size_hint"}
     their = remote_assets.search_assets("logo", storage, "u2")["results"][0]["matches"]
-    assert [m["ref"] for m in their] == ["assets:aws/Arch_AWS-Lambda_48", "assets:their-co/logo"]
+    assert [m["ref"] for m in their] == ["assets:their-co/logo", "assets:aws/Arch_AWS-Lambda_48"]
 
 
 def test_search_type_filter_keeps_user_assets_and_matches_description(cloud):
@@ -213,8 +214,9 @@ def _resolved(dest: Path, refs: list[str]) -> dict:
 def test_materialize_writes_user_assets_with_numbers(cloud, tmp_path):
     generate_mod.materialize_assets({"my-co/logo"}, _storage(cloud), tmp_path, "u1")
     manifest = json.loads((tmp_path / "user-assets" / "my-co" / "manifest.json").read_text())
-    assert manifest["managedBy"] == "sdpm" and manifest["recolorProtected"] is True
-    assert manifest["icons"][0]["aspectRatio"] == 3.2 and manifest["icons"][0]["width"] == 320
+    assert manifest["format"] == "sdpm-assets/2" and manifest["managedBy"] == "sdpm"
+    logo = manifest["assets"]["logo"]
+    assert logo["aspectRatio"] == 3.2 and logo["attrs"]["sdpm"]["width"] == 320
     assert _resolved(tmp_path, ["assets:my-co/logo"]) == {"assets:my-co/logo": ("user", _body(cloud, "u1", "my-co", "logo"))}
 
 
@@ -258,12 +260,52 @@ def test_materialize_list_shaped_builtin_manifest_resolves(cloud, tmp_path):
     s3.buckets[RESOURCE]["assets/brand/mark.svg"] = _BUILTIN_SVG
     s3.buckets[RESOURCE]["assets/broken/manifest.json"] = b"{not json"
     generate_mod.materialize_assets({"brand/mark", "aws/Arch_AWS-Lambda_48"}, _storage(cloud), tmp_path, "u1")
-    written = json.loads((tmp_path / "assets" / "brand" / "manifest.json").read_text())
-    assert written == {"source": "brand", "icons": [{"name": "Mark", "file": "mark.svg"}]}
-    aws = json.loads((tmp_path / "assets" / "aws" / "manifest.json").read_text())
-    assert aws["recolorProtected"] == _AWS_MANIFEST["recolorProtected"] and aws["description"] == "AWS icons"
+    for source in ("brand", "aws"):
+        key = f"assets/{source}/manifest.json"
+        assert (tmp_path / key).read_bytes() == s3.buckets[RESOURCE][key]  # written unchanged
+    assert not (tmp_path / "assets" / "broken").exists()  # not JSON: skipped, as before
     assert _resolved(tmp_path, ["assets:brand/mark", "assets:aws/Arch_AWS-Lambda_48"]) == {
         "assets:brand/mark": ("builtin", _BUILTIN_SVG), "assets:aws/Arch_AWS-Lambda_48": ("builtin", _BUILTIN_SVG)}
+
+
+def _downloaded(tmp_path: Path) -> list[str]:
+    root = tmp_path / "assets"
+    return sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and p.name != "manifest.json")
+
+
+def test_materialize_picks_files_by_reference_key(cloud, tmp_path):
+    s3, _ = cloud
+    s3.buckets[RESOURCE]["assets/brand/manifest.json"] = json.dumps({
+        "format": "sdpm-assets/2", "source": "brand",
+        "assets": {"mark": {"file": "files/m1.svg"}, "mark-wide": {"file": "files/m2.svg"}},
+    }).encode()
+    s3.buckets[RESOURCE]["assets/brand/files/m1.svg"] = _BUILTIN_SVG
+    s3.buckets[RESOURCE]["assets/brand/files/m2.svg"] = b"<svg id='wide'/>"
+    generate_mod.materialize_assets({"brand/mark", "aws/Lambda", "Arch"}, _storage(cloud), tmp_path, "u1")
+    # No substring matches: "aws/Lambda" and "Arch" name no reference key.
+    assert _downloaded(tmp_path) == ["brand/files/m1.svg"]
+    assert _resolved(tmp_path, ["assets:brand/mark"]) == {"assets:brand/mark": ("builtin", _BUILTIN_SVG)}
+
+    generate_mod.materialize_assets({"Res_Bucket_48", "aws/Arch_AWS-Lambda_48.svg"}, _storage(cloud),
+                                    tmp_path / "b", "u1")
+    assert _downloaded(tmp_path / "b") == ["aws/Arch_AWS-Lambda_48.svg", "aws/Res_Bucket_48.svg"]
+
+
+def test_materialize_v1_manifest_with_an_operator_key_resolves_and_is_protected(cloud, tmp_path):
+    s3, _ = cloud
+    s3.buckets[RESOURCE]["assets/ops/manifest.json"] = json.dumps({
+        "source": "operators", "recolorProtected": True, "icons": [{"name": "My Logo", "file": "My Logo.svg"}],
+    }).encode()
+    s3.buckets[RESOURCE]["assets/ops/My Logo.svg"] = _BUILTIN_SVG
+    generate_mod.materialize_assets({"ops/My Logo"}, _storage(cloud), tmp_path, "u1")
+    assert (tmp_path / "assets" / "ops" / "manifest.json").read_bytes() == s3.buckets[RESOURCE]["assets/ops/manifest.json"]
+    from sdpm.knowledge.assets import is_recolor_protected
+
+    with assets_dir_scope(tmp_path / "assets", user_dir=tmp_path / "user-assets"):
+        # The build's source name is the S3 prefix, not the manifest's own "source".
+        assert resolve_asset_path("assets:ops/My Logo").read_bytes() == _BUILTIN_SVG
+        assert is_recolor_protected("assets:ops/My Logo") is True
+        assert check_asset_exists("assets:operators/My Logo") is False
 
 
 def test_builtin_name_wins_over_a_user_source_of_the_same_name(cloud, tmp_path):

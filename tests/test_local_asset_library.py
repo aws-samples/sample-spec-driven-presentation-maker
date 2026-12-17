@@ -72,6 +72,32 @@ def _read(env, source):
     return json.loads((env["user"] / source / "manifest.json").read_text())
 
 
+def _schema_errors(manifest) -> list:
+    from jsonschema import Draft202012Validator
+
+    from sdpm.knowledge.assets.manifest import SCHEMA_PATH
+
+    validator = Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")))
+    return list(validator.iter_errors(manifest))
+
+
+#: A source as the Phase 1 Web UI wrote it (v1, every attribute that version stored).
+PHASE1_ITEM = {
+    "name": "old", "file": "old.svg", "tags": ["Brand"], "description": "Old one", "aspectRatio": 3.2,
+    "format": "svg", "width": 320, "height": 100, "bytes": 99,
+    "sanitized": {"changed": False, "visual": False, "removed": []},
+    "uploadId": "ab" * 16, "createdAt": "2026-12-01T00:00:00Z", "updatedAt": "2026-12-01T00:00:00Z",
+}
+
+
+def _phase1_source(env, source="brand", items=(PHASE1_ITEM,)) -> Path:
+    directory = env["user"] / source
+    _manifest(directory, list(items), source=source, managedBy="sdpm", recolorProtected=True)
+    for item in items:
+        (directory / item["file"]).write_bytes(SVG)
+    return directory
+
+
 # ---------------------------------------------------------------------------
 # register
 # ---------------------------------------------------------------------------
@@ -81,18 +107,23 @@ def test_register_creates_a_managed_source(env):
     assert result["status"] == "available"
     asset = result["asset"]
     assert asset["ref"] == "assets:my-company/logo"
-    assert asset["kind"] == "user" and asset["editable"] is True
+    assert asset["key"] == "logo" and asset["name"] == "logo"
+    assert asset["sourceKind"] == "user" and asset["editable"] is True
+    assert "kind" not in asset and "background" not in asset
     assert asset["url"] == "/api/assets/file/user/my-company/logo.svg"
     assert asset["width"] == 320 and asset["height"] == 100 and asset["aspectRatio"] == 3.2
     assert asset["tags"] == ["Brand"] and asset["description"] == "Main"
     assert "uploadId" not in asset
 
     manifest = _read(env, "my-company")
-    assert manifest["source"] == "my-company"
-    assert manifest["managedBy"] == "sdpm" and manifest["recolorProtected"] is True
-    [entry] = manifest["icons"]
-    assert entry["file"] == "logo.svg" and entry["format"] == "svg" and entry["bytes"] > 0
-    assert entry["uploadId"] and entry["createdAt"] and entry["updatedAt"]
+    assert manifest["format"] == "sdpm-assets/2" and manifest["source"] == "my-company"
+    assert manifest["managedBy"] == "sdpm" and manifest["recolor"] is False
+    assert _schema_errors(manifest) == []
+    [(key, entry)] = manifest["assets"].items()
+    assert key == "logo" and "name" not in entry
+    record = entry["attrs"]["sdpm"]
+    assert entry["file"] == "logo.svg" and record["format"] == "svg" and record["bytes"] > 0
+    assert record["uploadId"] and record["createdAt"] and record["updatedAt"]
     assert (env["user"] / "my-company" / "logo.svg").is_file()
     assert not (env["user"] / "my-company" / ".lock").exists()
     assert assets.resolve_asset_path("assets:my-company/logo") == env["user"] / "my-company" / "logo.svg"
@@ -103,7 +134,7 @@ def test_register_same_upload_id_twice_is_one_asset(env):
     first = lib.register("brand", [item])
     second = lib.register("brand", [dict(item)])
     assert first[0]["status"] == second[0]["status"] == "available"
-    assert len(_read(env, "brand")["icons"]) == 1
+    assert len(_read(env, "brand")["assets"]) == 1
     assert sorted(p.name for p in (env["user"] / "brand").iterdir()) == ["logo.svg", "manifest.json"]
 
 
@@ -122,7 +153,7 @@ def test_register_rejects_per_item_in_input_order(env):
     assert results[3]["code"] == "name_invalid"
     assert results[4]["code"] == "name_taken"
     assert results[2]["asset"]["format"] == "png" and results[2]["asset"]["width"] == 4
-    assert [i["name"] for i in _read(env, "brand")["icons"]] == ["ok"]
+    assert list(_read(env, "brand")["assets"]) == ["ok"]
 
 
 def test_register_other_upload_id_same_name_is_name_taken(env):
@@ -166,7 +197,7 @@ def test_register_uppercase_ext_is_accepted(env):
 
 
 @pytest.mark.parametrize("source, code", [
-    ("aws", "read_only"),          # built-in
+    ("aws", "source_reserved"),    # built-in: the same answer as Cloud
     ("corp", "read_only"),         # extra_sources
     ("hand", "read_only"),         # hand-placed user-local
     ("items", "source_reserved"),  # route word
@@ -213,6 +244,167 @@ def test_manifest_write_failure_removes_the_body(env, monkeypatch):
     assert not (env["user"] / "brand" / "logo.svg").exists()
 
 
+def test_register_kind_and_background(env):
+    [result] = lib.register("brand", [_item(env, "logo", kind="logo", background="dark")])
+    assert (result["asset"]["kind"], result["asset"]["background"]) == ("logo", "dark")
+    entry = _read(env, "brand")["assets"]["logo"]
+    assert (entry["kind"], entry["background"]) == ("logo", "dark")
+    [plain] = lib.register("brand", [_item(env, "plain", kind="", background="")])
+    assert "kind" not in plain["asset"] and "background" not in _read(env, "brand")["assets"]["plain"]
+    assert _schema_errors(_read(env, "brand")) == []
+
+
+@pytest.mark.parametrize("bad", [{"kind": "logos"}, {"background": "grey"}, {"kind": 3}])
+def test_register_bad_kind_or_background_rejects_the_batch(env, bad):
+    with pytest.raises(AssetRejected) as error:
+        lib.register("brand", [_item(env, "ok"), _item(env, "logo", **bad)])
+    assert error.value.code == "invalid_request"
+    assert not (env["user"] / "brand").exists()
+
+
+def test_update_sets_and_clears_kind_and_background(env):
+    lib.register("brand", [_item(env, "logo")])
+    view = lib.update("brand", "logo", kind="logo", background="light")
+    assert (view["kind"], view["background"]) == ("logo", "light")
+    assert _read(env, "brand")["assets"]["logo"]["background"] == "light"
+    view = lib.update("brand", "logo", background="")
+    assert view["kind"] == "logo" and "background" not in view
+    assert "background" not in _read(env, "brand")["assets"]["logo"]
+    view = lib.update("brand", "logo", tags=["x"])
+    assert view["kind"] == "logo"
+    for bad in ({"kind": "logos"}, {"background": "grey"}):
+        with pytest.raises(AssetRejected) as error:
+            lib.update("brand", "logo", **bad)
+        assert error.value.code == "invalid_request"
+    with pytest.raises(AssetRejected) as error:
+        lib.update("brand", "logo")
+    assert error.value.code == "invalid_request"
+
+
+def test_phase1_manifest_becomes_v2_on_the_first_write(env):
+    directory = _phase1_source(env)
+    assert lib.list_assets("brand", "user")["assets"][0]["key"] == "old"
+    # The same uploadId answers the stored asset again.
+    [again] = lib.register("brand", [_item(env, "old", upload_id=PHASE1_ITEM["uploadId"])])
+    assert again["status"] == "available" and again["asset"]["key"] == "old"
+    assert "icons" in json.loads((directory / "manifest.json").read_text())  # nothing written yet
+    [new] = lib.register("brand", [_item(env, "new")])
+    assert new["status"] == "available"
+    manifest = _read(env, "brand")
+    assert manifest["format"] == "sdpm-assets/2" and "icons" not in manifest
+    assert list(manifest["assets"]) == ["old", "new"]
+    assert _schema_errors(manifest) == []
+    old = manifest["assets"]["old"]
+    assert "name" not in old and old["tags"] == ["Brand"] and old["description"] == "Old one"
+    assert old["attrs"]["sdpm"]["uploadId"] == PHASE1_ITEM["uploadId"]
+    assert old["attrs"]["sdpm"]["width"] == 320
+    assert assets.resolve_asset_path("assets:brand/old") == directory / "old.svg"
+    # A rename after the conversion: the display name follows the new key.
+    view = lib.update("brand", "old", new_key="renamed")
+    assert (view["key"], view["name"]) == ("renamed", "renamed")
+    assert "name" not in _read(env, "brand")["assets"]["renamed"]
+
+
+def test_rename_drops_a_name_equal_to_the_old_key(env):
+    directory = env["user"] / "brand"
+    directory.mkdir(parents=True)
+    (directory / "a.svg").write_bytes(SVG)
+    (directory / "b.svg").write_bytes(SVG)
+    (directory / "manifest.json").write_text(json.dumps({
+        "format": "sdpm-assets/2", "source": "brand", "managedBy": "sdpm",
+        "assets": {"a": {"file": "a.svg", "name": "a"}, "b": {"file": "b.svg", "name": "Bee"}}}))
+    lib.update("brand", "a", new_key="a2")
+    lib.update("brand", "b", new_key="b2")
+    manifest = _read(env, "brand")
+    assert "name" not in manifest["assets"]["a2"]
+    assert manifest["assets"]["b2"]["name"] == "Bee"
+
+
+def test_top_level_description_license_and_kind_survive_a_write(env):
+    directory = env["user"] / "brand"
+    directory.mkdir(parents=True)
+    (directory / "manifest.json").write_text(json.dumps({
+        "format": "sdpm-assets/2", "source": "brand", "description": "Our marks", "license": "CC-BY-4.0",
+        "managedBy": "sdpm", "kind": "logo", "assets": {}}))
+    [result] = lib.register("brand", [_item(env, "mark")])
+    assert result["asset"]["kind"] == "logo"
+    manifest = _read(env, "brand")
+    assert (manifest["description"], manifest["license"], manifest["kind"]) == ("Our marks", "CC-BY-4.0", "logo")
+    assert list(manifest["assets"]) == ["mark"]
+
+
+@pytest.mark.parametrize("data", [
+    {"format": "sdpm-assets/3", "source": "brand", "managedBy": "sdpm", "assets": {"a": {"file": "a.svg"}}},
+    {"source": "brand", "managedBy": "sdpm", "assets": {"a": {"file": "a.svg"}}},
+    {"format": "sdpm-assets/2", "source": "brand", "managedBy": "sdpm", "assets": [{"file": "a.svg"}]},
+    {"source": "brand", "managedBy": "sdpm", "icons": "a.svg"},
+])
+def test_managed_manifest_this_version_cannot_read_is_never_written(env, data):
+    directory = env["user"] / "brand"
+    directory.mkdir(parents=True)
+    (directory / "a.svg").write_bytes(SVG)
+    raw = json.dumps(data).encode()
+    (directory / "manifest.json").write_bytes(raw)
+    [result] = lib.register("brand", [_item(env, "b")])
+    assert result["code"] == "read_only" and "cannot change" in result["message"]
+    for call in (lambda: lib.update("brand", "a", tags=["t"]), lambda: lib.delete_asset("brand", "a"),
+                 lambda: lib.delete_source("brand")):
+        with pytest.raises(AssetRejected) as error:
+            call()
+        assert error.value.code == "read_only"
+    assert (directory / "manifest.json").read_bytes() == raw
+    assert sorted(p.name for p in directory.iterdir()) == ["a.svg", "manifest.json"]
+
+
+def test_phase1_manifest_with_a_key_v2_cannot_store_is_read_only(env):
+    bad = {**PHASE1_ITEM, "name": "a:b", "file": "a:b.svg", "uploadId": "cd" * 16}
+    directory = _phase1_source(env, items=(PHASE1_ITEM, bad))
+    raw = (directory / "manifest.json").read_bytes()
+    [result] = lib.register("brand", [_item(env, "new")])
+    assert result["code"] == "read_only" and "fix the manifest by hand" in result["message"]
+    with pytest.raises(AssetRejected) as error:
+        lib.update("brand", "old", tags=["t"])
+    assert error.value.code == "read_only"
+    assert (directory / "manifest.json").read_bytes() == raw
+    assert not (directory / "new.svg").exists()
+
+
+def test_folder_without_manifest_holding_files_is_read_only(env):
+    plain = env["user"] / "plain"
+    plain.mkdir(parents=True)
+    (plain / "thing.png").write_bytes(b"png")
+    with pytest.raises(AssetRejected) as error:
+        lib.register("plain", [_item(env, "logo")])
+    assert error.value.code == "read_only"
+    assert sorted(p.name for p in plain.iterdir()) == ["thing.png"]
+    assert "plain" in lib.overview()["rules"]["reservedSources"]
+
+
+@pytest.mark.parametrize("leftovers", [
+    [], [".lock"], [".DS_Store"], [".manifest.x.tmp"], ["logo.svg.tmp-" + "0f" * 16],
+])
+def test_folder_without_manifest_holding_no_content_can_be_registered(env, leftovers):
+    folder = env["user"] / "fresh"
+    folder.mkdir(parents=True)
+    for name in leftovers:
+        if name == ".lock":
+            (folder / name).mkdir()  # a lock left by a process that went away
+            old = time.time() - 2 * lib.LOCK_STALE_AFTER
+            os.utime(folder / name, (old, old))
+        else:
+            (folder / name).write_bytes(b"x")
+    assert lib._holds_content(folder) is False
+    assert "fresh" not in lib.overview()["rules"]["reservedSources"]
+    [result] = lib.register("fresh", [_item(env, "mark")])
+    assert result["status"] == "available"
+
+
+def test_dot_names_in_the_builtin_directory_are_not_reserved(env):
+    (env["builtin"] / ".install.lock").mkdir()
+    reserved = lib.overview()["rules"]["reservedSources"]
+    assert ".install.lock" not in reserved and "aws" in reserved
+
+
 # ---------------------------------------------------------------------------
 # lock
 # ---------------------------------------------------------------------------
@@ -249,11 +441,11 @@ def test_stale_lock_is_taken_over(env, monkeypatch):
 def test_update_renames_and_keeps_upload_id(env):
     item = _item(env, "logo")
     lib.register("brand", [item])
-    view = lib.update("brand", "logo", new_name="logo-main", tags=["a"], description="d")
-    assert view["name"] == "logo-main" and view["file"] == "logo-main.svg"
+    view = lib.update("brand", "logo", new_key="logo-main", tags=["a"], description="d")
+    assert view["key"] == view["name"] == "logo-main" and view["file"] == "logo-main.svg"
     assert view["tags"] == ["a"] and view["description"] == "d"
-    [entry] = _read(env, "brand")["icons"]
-    assert entry["uploadId"] == item["uploadId"]
+    [(key, entry)] = _read(env, "brand")["assets"].items()
+    assert key == "logo-main" and entry["attrs"]["sdpm"]["uploadId"] == item["uploadId"]
     assert (env["user"] / "brand" / "logo-main.svg").is_file()
     assert not (env["user"] / "brand" / "logo.svg").exists()
 
@@ -261,11 +453,11 @@ def test_update_renames_and_keeps_upload_id(env):
 def test_update_rename_onto_existing_name_or_file_is_name_taken(env):
     lib.register("brand", [_item(env, "a"), _item(env, "b")])
     with pytest.raises(AssetRejected) as error:
-        lib.update("brand", "a", new_name="b")
+        lib.update("brand", "a", new_key="b")
     assert error.value.code == "name_taken"
     (env["user"] / "brand" / "c.svg").write_bytes(b"hand placed")
     with pytest.raises(AssetRejected) as error:
-        lib.update("brand", "a", new_name="c")
+        lib.update("brand", "a", new_key="c")
     assert error.value.code == "name_taken"
     assert (env["user"] / "brand" / "c.svg").read_bytes() == b"hand placed"
 
@@ -274,7 +466,7 @@ def test_update_rolls_the_file_back_when_the_manifest_fails(env, monkeypatch):
     lib.register("brand", [_item(env, "a")])
     monkeypatch.setattr(lib, "_write_manifest", lambda d, m: (_ for _ in ()).throw(OSError("full")))
     with pytest.raises(AssetRejected) as error:
-        lib.update("brand", "a", new_name="z")
+        lib.update("brand", "a", new_key="z")
     assert error.value.code == "storage_error"
     assert (env["user"] / "brand" / "a.svg").is_file()
     assert not (env["user"] / "brand" / "z.svg").exists()
@@ -355,10 +547,10 @@ def test_overview_lists_every_kind(env, monkeypatch):
 def test_list_assets_and_not_found(env):
     lib.register("brand", [_item(env, "b"), _item(env, "a")])
     listing = lib.list_assets("brand", "user")
-    assert listing["total"] == 2 and [a["name"] for a in listing["assets"]] == ["a", "b"]
-    assert lib.list_assets("brand", "user", offset=1, limit=1)["assets"][0]["name"] == "b"
+    assert listing["total"] == 2 and [a["key"] for a in listing["assets"]] == ["a", "b"]
+    assert lib.list_assets("brand", "user", offset=1, limit=1)["assets"][0]["key"] == "b"
     builtin = lib.list_assets("aws", "builtin")["assets"][0]
-    assert builtin["kind"] == "builtin" and builtin["editable"] is False
+    assert builtin["sourceKind"] == "builtin" and builtin["editable"] is False
     assert builtin["url"] == "/api/assets/file/builtin/aws/s3.svg"
     for source, kind in (("missing", "user"), ("aws", "user"), ("brand", "builtin")):
         with pytest.raises(AssetRejected) as error:

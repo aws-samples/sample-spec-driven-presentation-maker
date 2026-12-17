@@ -37,7 +37,7 @@ def _search(request: dict) -> dict:
         for match in result["matches"]:
             entry = catalog.entry_for_ref(entries, match["ref"])
             if entry is not None:
-                match["kind"] = entry.get("_kind") or catalog.KIND_EXTERNAL
+                match["sourceKind"] = entry.get("_kind") or catalog.KIND_EXTERNAL
                 match["url"] = library.entry_url(entry)
     return response
 
@@ -57,10 +57,11 @@ _OPS: dict[str, Callable[[dict], Any]] = {
     "search": _search,
     "register": lambda r: {"results": library.register(r.get("source"), r.get("items"))},
     "update": lambda r: {"asset": library.update(
-        r.get("source"), r.get("name"),
-        new_name=r.get("new_name"), tags=r.get("tags"), description=r.get("description"),
+        r.get("source"), r.get("key"),
+        new_key=r.get("new_key"), tags=r.get("tags"), description=r.get("description"),
+        kind=r.get("kind"), background=r.get("background"),
     )},
-    "delete_asset": lambda r: library.delete_asset(r.get("source"), r.get("name")),
+    "delete_asset": lambda r: library.delete_asset(r.get("source"), r.get("key")),
     "delete_source": lambda r: library.delete_source(r.get("source")),
     "check_enable_target": _enable_target,
 }
