@@ -20,11 +20,13 @@ and reveal.js runs with ``margin:0``: the area around the slide, when the window
 differs from the deck's, shows the slide's base ground colour instead of the white page.
 Scripts, in order after the slides: reveal.js, the notes plugin, the libraries the
 slides declare in ``data-libs`` (``sdpm.engine.html.slide_js.LIBRARIES``, once each,
-with their license comment), the slide helper and one wrapped script per inline classic
-slide ``<script>`` (both only when a slide has one), then the ``Reveal.initialize``
-config. Slide scripts are moved out of their sections (``slide_js``); a ``<script src>``,
+with their license comment), the narration player with its phrases (only with deck.json
+``"narration": true``, ``sdpm.engine.html.narration``; its CSS is ``#sdpm-narration-css`` at the
+end of the head), the slide helper and one wrapped script per inline classic slide
+``<script>`` (both only when a slide has one), then the ``Reveal.initialize`` config. Slide scripts are moved out of their sections (``slide_js``); a ``<script src>``,
 ``type="module"`` or other type stays in its section, unhashed, so the CSP blocks it.
-A deck without slide scripts or ``data-libs`` gets exactly the three engine scripts.
+A deck without slide scripts, ``data-libs`` or narration gets exactly the three engine
+scripts.
 
 ``<meta http-equiv="Content-Security-Policy">`` (``sdpm.engine.html.csp``) follows
 ``<meta charset>``: only the hashed scripts above and the speaker view run, every
@@ -59,6 +61,7 @@ from sdpm.engine.html.csp import (
     script_hash,
     speaker_view_script,
 )
+from sdpm.engine.html.narration import NARRATION_CSS, narration_phrases, narration_script
 from sdpm.engine.html.slide_js import (
     LIBRARIES,
     SLIDE_HELPER,
@@ -126,6 +129,7 @@ class AssembleResult:
     line_map: list[tuple[int, int, str]] = field(default_factory=list)
     libraries: list[str] = field(default_factory=list)  # embedded libraries, in order
     slide_scripts: int = 0  # wrapped slide scripts emitted
+    narration: bool = False  # the narration player and captions are in html
 
 
 def style_root_css(art_direction_html: str) -> str:
@@ -714,6 +718,7 @@ def assemble_deck(
     deck_css: str | None = None,
     lang: str | None = None,
     auto_spacing: bool = True,
+    narration: bool = False,
 ) -> AssembleResult:
     """Build the single-file reveal.js deck.
 
@@ -732,10 +737,13 @@ def assemble_deck(
         auto_spacing: deck.json ``autoSpacing`` — insert half-width spaces between CJK and
             Latin text in the output (``sdpm.engine.html.spacing``), as the PPTX builder
             does; the slide files are not changed. False keeps the text as written.
+        narration: deck.json ``narration`` — add the narration player and captions
+            (``sdpm.engine.html.narration``): each slide's notes, read as phrases taken at
+            build time (after the auto spacing), go into the player's script.
 
     Returns:
         AssembleResult(html, bytes, layouts_used, warnings, slugs, previews, line_map,
-        libraries, slide_scripts) — warnings are
+        libraries, slide_scripts, narration) — warnings are
         ``"<slug>: …"`` / ``"deck.css: …"`` / ``"output.html: …"`` strings (the last one
         when the file passes ``MAX_OUTPUT_HTML_BYTES``; an embedded file over
         ``MAX_EMBEDDED_FILE_BYTES`` is warned under its slide); slugs are the included slides;
@@ -756,6 +764,7 @@ def assemble_deck(
     layouts_used: list[str] = []
     slide_scripts: list[tuple[str, str]] = []  # (slug, wrapped code), in deck order
     used_libraries: set[str] = set()
+    narrated: list[tuple[str, list[dict[str, str]]]] = []  # (slug, phrases), in deck order
     for slug, text in slides:
         parsed = parse_slide(text)
         if parsed.section is None or parsed.errors:
@@ -788,6 +797,8 @@ def assemble_deck(
         _external_links_new_tab(section)
         if auto_spacing:
             space_section(section)
+        if narration:
+            narrated.append((slug, narration_phrases(section)))
         layout = parsed.layout
         if layout and layout in layouts_by_name and layout not in layouts_used:
             layouts_used.append(layout)
@@ -823,6 +834,7 @@ def assemble_deck(
         inline_js(_vendor_text("reveal.js")),
         f"{_reveal_notice()}\n{_MARKED_NOTICE}\n{inline_js(notes_js)}",
         *(inline_js(library_script(name)) for name in libraries),
+        *([inline_js(narration_script(narrated))] if narration else []),
         *([SLIDE_HELPER] if slide_scripts else []),
         *(inline_js(code) for _, code in slide_scripts),
         _config_script(width, height),
@@ -838,6 +850,7 @@ def assemble_deck(
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f"<title>{_html.escape(title)}</title>",
         *styles(layouts_used, slide_css),
+        *([f'<style id="sdpm-narration-css">{_escape_css_text(NARRATION_CSS)}</style>'] if narration else []),
         "</head>",
     ]
     body = [
@@ -888,7 +901,8 @@ def assemble_deck(
         ]) + "\n"
     return AssembleResult(html=text, bytes=total, layouts_used=layouts_used,
                           warnings=warnings, slugs=included, previews=previews,
-                          line_map=line_map, libraries=libraries, slide_scripts=len(slide_scripts))
+                          line_map=line_map, libraries=libraries, slide_scripts=len(slide_scripts),
+                          narration=narration)
 
 
 __all__ = ["AssembleResult", "MAX_EMBEDDED_FILE_BYTES", "MAX_OUTPUT_HTML_BYTES", "ParsedSlide",

@@ -1,16 +1,27 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
 """Narration (deck.json ``"narration": true``, #881): the phrases a build takes from the
-notes, and the deck.json field."""
+notes, and what the deck carries with and without it. The player itself runs in
+``test_html_narration_browser.py``."""
 
 from __future__ import annotations
 
+import json
+import re
+from pathlib import Path
 
 import pytest
 from lxml import html as lxml_html
 
-from sdpm.engine.html.narration import CJK_LIMIT, LATIN_LIMIT, narration_phrases
+from sdpm import api
+from sdpm.engine.html.assemble import inline_js
+from sdpm.engine.html.csp import script_hash, speaker_view_script
+from sdpm.engine.html.narration import CJK_LIMIT, LATIN_LIMIT, NARRATION_JS, narration_phrases, narration_script
+from sdpm.engine.html.slide_js import SLIDE_HELPER
 from sdpm.engine.schema import validate_specs
+
+_SCRIPT_RE = re.compile(r"<script\b[^>]*>(.*?)</script[^>]*>", re.IGNORECASE | re.DOTALL)
+
 
 def phrases(notes: str, *, extra: str = "") -> list[dict[str, str]]:
     section = lxml_html.fragment_fromstring(f'<section><h1>T</h1><aside class="notes">{notes}</aside>{extra}</section>')
@@ -114,6 +125,115 @@ class TestPhrases:
         assert phrases("https://example.com") == [{"caption": "https://example.com", "speech": ""}]
 
 
+class TestScript:
+    def test_the_script_is_the_player_and_the_phrases(self):
+        script = narration_script([("cover", [{"caption": "a", "speech": "b"}]), ("empty", [])])
+        assert script.startswith(NARRATION_JS)
+        call = script[len(NARRATION_JS):].strip()
+        assert call.startswith("__sdpmNarration(") and call.endswith(");")
+        assert json.loads(call[len("__sdpmNarration("):-2]) == {
+            "slides": {"cover": [{"caption": "a", "speech": "b"}], "empty": []}}
+
+    def test_notes_cannot_close_the_script(self):
+        script = inline_js(narration_script([("s", [{"caption": "</script><!-- x", "speech": "</SCRIPT>"}])]))
+        assert "</script" not in script.lower() and "<!--" not in script
+
+    def test_non_ascii_stays_as_written(self):
+        assert "読み上げ" in narration_script([("s", [{"caption": "読み上げ", "speech": "よみあげ"}])])
+
+
+def _deck(tmp_path: Path, slides: dict[str, str], **meta_extra) -> Path:
+    deck = tmp_path / "deck"
+    api.init("t", output_dir=deck, output_format="html")
+    assert api.apply_style(deck, style="typographic", template="blank-light")["status"] == "ok"
+    outline = "# Narration\n\n" + "".join(f"- [{slug}] {slug}\n" for slug in slides)
+    (deck / "specs" / "outline.md").write_text(outline, encoding="utf-8")
+    for slug, text in slides.items():
+        (deck / "slides" / f"{slug}.html").write_text(text, encoding="utf-8")
+    meta = json.loads((deck / "deck.json").read_text(encoding="utf-8"))
+    meta.update(meta_extra)
+    (deck / "deck.json").write_text(json.dumps(meta), encoding="utf-8")
+    return deck
+
+
+SLIDES = {
+    "cover": '<section data-layout="Title Slide"><h1 data-ph="title">Hi</h1>'
+             '<aside class="notes">AWSの話です。\n---\n出典</aside></section>',
+    "chart": '<section data-layout="Title Only" data-libs="echarts"><h1 data-ph="title">C</h1>'
+             '<script>\nvar x=1;\n</script><aside class="notes">グラフ。</aside></section>',
+}
+
+
+class TestDeck:
+    def test_off_by_default_the_deck_is_as_before(self, tmp_path):
+        deck = _deck(tmp_path, {"cover": SLIDES["cover"]})
+        result = api.generate_html(deck)
+        html = (deck / "output.html").read_text(encoding="utf-8")
+        assert result["narration"] is False
+        assert len(_SCRIPT_RE.findall(html)) == 3
+        assert "sdpm-narration" not in html and "__sdpmNarration" not in html
+
+    def test_false_is_the_same_as_absent(self, tmp_path):
+        off = (api.generate_html(_deck(tmp_path / "a", {"cover": SLIDES["cover"]})), tmp_path / "a" / "deck")
+        no = (api.generate_html(_deck(tmp_path / "b", {"cover": SLIDES["cover"]}, narration=False)), tmp_path / "b" / "deck")
+        assert (off[1] / "output.html").read_bytes() == (no[1] / "output.html").read_bytes()
+
+    def test_on_adds_one_script_after_the_libraries_and_before_the_helper(self, tmp_path):
+        deck = _deck(tmp_path, SLIDES, narration=True, language="ja-JP")
+        result = api.generate_html(deck)
+        assert result["narration"] is True
+        html = (deck / "output.html").read_text(encoding="utf-8")
+        scripts = _SCRIPT_RE.findall(html)
+        # reveal, notes, echarts, narration, helper, slide script, config
+        assert len(scripts) == 7
+        assert scripts[3].startswith(inline_js(NARRATION_JS)) and scripts[4] == SLIDE_HELPER
+        data = json.loads(scripts[3][len(NARRATION_JS):].strip()[len("__sdpmNarration("):-2])
+        # The phrases are taken after the auto spacing, so they read as the slide does.
+        assert data == {"slides": {"cover": [{"caption": "AWS の話です。", "speech": "AWS の話です。"}],
+                                   "chart": [{"caption": "グラフ。", "speech": "グラフ。"}]}}
+        assert html.count('<style id="sdpm-narration-css">') == 1
+        # The notes stay whole for the speaker view.
+        assert "出典</aside>" in html
+
+    def test_every_script_is_hashed(self, tmp_path):
+        deck = _deck(tmp_path, SLIDES, narration=True)
+        api.generate_html(deck)
+        html = (deck / "output.html").read_text(encoding="utf-8")
+        policy = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', html).group(1)
+        sources = [s for d in policy.split(";") if d.strip().startswith("script-src") for s in d.split()[1:]]
+        scripts = _SCRIPT_RE.findall(html)
+        for text in scripts:
+            assert f"'{script_hash(text)}'" in sources
+        notes_js = (Path(api.__file__).resolve().parents[1] / "vendor" / "revealjs" / "plugin" / "notes.js")
+        assert f"'{script_hash(speaker_view_script(notes_js.read_text(encoding='utf-8')))}'" in sources
+        assert len(sources) == len(scripts) + 1
+
+    def test_previews_have_no_player(self, tmp_path):
+        deck = _deck(tmp_path, SLIDES, narration=True)
+        api.generate_html(deck)
+        for path in (deck / "preview").glob("*.html"):
+            text = path.read_text(encoding="utf-8")
+            assert "sdpm-narration" not in text and "__sdpmNarration" not in text
+
+    def test_the_line_map_still_points_at_the_slide_script(self, tmp_path):
+        from sdpm.config import TEMPLATES_DIR
+        from sdpm.engine.html.assemble import assemble_deck
+        from sdpm.engine.html.template import load_template_html
+
+        deck = _deck(tmp_path, SLIDES)
+        template = load_template_html(TEMPLATES_DIR / "blank-light.pptx", cache_root=tmp_path / "cache")
+        result = assemble_deck(slides=list(SLIDES.items()), template=template, art_direction_html="",
+                               default_background=None, default_text_color=None, title="t", deck_dir=deck,
+                               narration=True)
+        assert result.narration is True
+        lines = result.html.split("\n")
+        script_ranges = [(s, e) for s, e, owner in result.line_map if owner == "chart"][1:]
+        assert script_ranges
+        for start, end in script_ranges:
+            assert lines[start - 1].startswith('<script>__sdpmSlide("chart"')
+            assert "var x=1;" in "\n".join(lines[start - 1:end])
+
+
 def _minimal() -> dict:
     return {"template": "blank-light", "fonts": {"halfwidth": "Arial", "fullwidth": "Meiryo"},
             "slideSize": {"width": 1920, "height": 1080, "ptPerPx": 0.5}, "defaultTextColor": "#000000",
@@ -134,3 +254,7 @@ class TestDeckJson:
 
     def test_a_pptx_deck_takes_it_without_an_error(self):
         assert validate_specs({**_minimal(), "narration": True}, "- [a] A\n")["errors"] == []
+
+    def test_a_non_boolean_does_not_turn_it_on(self, tmp_path):
+        deck = _deck(tmp_path, {"cover": SLIDES["cover"]}, narration="yes")
+        assert api.generate_html(deck)["narration"] is False
