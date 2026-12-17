@@ -430,9 +430,10 @@ def _process_media(section, slide_index: int, resolver: _Resolver, where: str,
             path = resolver.path(ref, where)
             if path is None:
                 continue
-            # Only catalog icons are inlined; a deck SVG stays an image (inert, offline).
+            # Only catalog icons are inlined; a deck SVG and the user's own SVG assets stay
+            # images (inert, offline, and out of reach of the deck's CSS).
             if (tag == "img" and attr == "src" and url_kind(ref) == "assets"
-                    and path.suffix.lower() == ".svg"):
+                    and path.suffix.lower() == ".svg" and _asset_kind(ref) != "user"):
                 n += 1
                 svg = _inline_svg_text(path, el, f"s{slide_index}i{n}-")
                 if svg is not None:
@@ -444,6 +445,12 @@ def _process_media(section, slide_index: int, resolver: _Resolver, where: str,
                     break
                 resolver.warn(f"{where}: {ref} is not a valid SVG — embedded as an image")
             el.set(attr, _data_uri(path))
+
+
+def _asset_kind(ref: str) -> str | None:
+    from sdpm.knowledge.assets import asset_kind
+
+    return asset_kind(ref.strip())
 
 
 def _external_links_new_tab(section) -> None:
