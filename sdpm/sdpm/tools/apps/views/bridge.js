@@ -25,18 +25,22 @@
   var hostVars = [];
 
   // Paint in the host's palette. The views declare a fallback for every variable they read
-  // (:root{--bg:var(--color-background-primary,#fff)}), so without this the fallback is all
-  // they ever get and the view stays light inside a dark host.
+  // (:root{--bg:var(--color-background-primary,light-dark(…))}), so without this the fallback
+  // is all they ever get and the view keeps the Web UI's palette inside any host.
   function applyHostStyles() {
     var root = document.documentElement;
     if (themeChoice !== "default") {
       // The host's colours belong to the host's theme; under a chosen one they would fight
-      // it, so the view falls back to its own palette for the scheme now in force.
+      // it, so the view falls back to its own palette for the scheme now in force. The host
+      // page around the view does not follow the choice, so the view paints its own ground
+      // (base.css reads data-theme-choice).
       hostVars.forEach(function (name) { root.style.removeProperty(name); });
       hostVars = [];
       root.style.colorScheme = themeChoice;
+      root.dataset.themeChoice = themeChoice;
       return;
     }
+    delete root.dataset.themeChoice;
     var styles = bridge.hostContext.styles;
     var variables = styles && styles.variables;
     if (variables && typeof variables === "object") {
@@ -217,6 +221,41 @@
     button.onclick = function () { set(full() ? "inline" : "fullscreen"); };
     // refresh() says the words again, and is what a view calls once the host has answered.
     return { refresh: sync, set: set, full: full };
+  };
+
+  // --- compact or wide -----------------------------------------------------------------------
+  // ``root`` takes data-layout: "wide" when the view is at least WIDE_MIN px wide, "compact"
+  // otherwise, which the view's stylesheet reads. The width is the host's
+  // containerDimensions.width when it sends a number, and the document's own otherwise (Kiro
+  // CLI sends none). The display mode does not enter it: it decides who owns the height
+  // (data-full), and a full screen can be narrow — Claude reports fullscreen for a side panel
+  // that opens at about half the chat width — so a narrow one is the compact view at the
+  // panel's full height. 1024 px is wider than a chat column (600–800 px), where a page-wide
+  // grid of every style would be a card as tall as a page, and is where the Web UI's styles
+  // page reaches its widest grid. ``onChange(layout)`` is called when it changes, not on every
+  // resize. Returns refresh(), which measures again, and layout(), which reads it.
+  //: The narrowest view laid out as a page, in px.
+  bridge.WIDE_MIN = 1024;
+  bridge.layout = function (root, onChange) {
+    function width() {
+      var dims = bridge.hostContext.containerDimensions;
+      var given = dims && dims.width;
+      return typeof given === "number" && isFinite(given) ? given : document.documentElement.clientWidth;
+    }
+    function layout() { return root.dataset.layout; }
+    function refresh() {
+      var next = width() >= bridge.WIDE_MIN ? "wide" : "compact";
+      if (next === layout()) return;
+      root.dataset.layout = next;
+      if (onChange) onChange(next);
+    }
+    new ResizeObserver(refresh).observe(document.documentElement);
+    bridge.onHostContext(refresh);
+    // The host context of ui/initialize replaces the one the view started with, and calls no
+    // handler.
+    bridge.ready.then(refresh, function () {});
+    refresh();
+    return { refresh: refresh, layout: layout };
   };
 
   // --- a panel that hangs from a button ------------------------------------------------------

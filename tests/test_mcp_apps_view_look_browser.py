@@ -270,3 +270,41 @@ class TestTheGalleryInFullScreen:
             room, slide = _height(host, "#list"), _height(host, "#detail .thumb")
             assert slide <= room + 1, f"a slide is {slide} px in a room of {room} px"
             assert slide > room * 0.9, "the slide is smaller than the room it has"
+
+
+class TestTheLayoutFollowsTheWidth:
+    """``data-layout`` on ``#app`` is ``wide`` from 1024 px of view and ``compact`` below,
+    read off the host's container width when it sends one and off the frame otherwise. A
+    full screen does not make a view wide: a host's side panel can be full screen and
+    narrow."""
+
+    @staticmethod
+    def _layout(host, expected: str) -> str:
+        host.wait(f'document.getElementById("frame").contentDocument'
+                  f'.getElementById("app").dataset.layout === "{expected}"', timeout=3)
+        return host.attr("#app", "data-layout")
+
+    @pytest.mark.parametrize("view", VIEWS)
+    def test_wide_from_1024_px_of_frame(self, tmp_path: Path, view) -> None:
+        with mounted(apps.view_html(view), tmp_path) as host:
+            for width, expected in ((770, "compact"), (1000, "compact"), (1400, "wide"), (770, "compact")):
+                host.set_width(width)
+                assert self._layout(host, expected) == expected, width
+
+    @pytest.mark.parametrize("view", VIEWS)
+    def test_the_hosts_container_width_wins_over_the_frames(self, tmp_path: Path, view) -> None:
+        with mounted(apps.view_html(view), tmp_path) as host:
+            host.set_width(770)
+            host.context(containerDimensions={"width": 1400})
+            assert self._layout(host, "wide") == "wide"
+            host.context(containerDimensions={"width": 800})
+            assert self._layout(host, "compact") == "compact"
+
+    @pytest.mark.parametrize("view", VIEWS)
+    def test_a_narrow_full_screen_is_compact(self, tmp_path: Path, view) -> None:
+        with mounted(apps.view_html(view), tmp_path) as host:
+            host.set_width(600)
+            host.context(displayMode="fullscreen")
+            host.settle(0.3)
+            assert self._layout(host, "compact") == "compact"
+            assert host.attr("#app", "data-full") == "true"

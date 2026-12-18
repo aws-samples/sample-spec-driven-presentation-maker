@@ -512,6 +512,11 @@ header h1{font-size:14px;font-weight:600;margin:0}
     $("#fullscreen-icon").firstElementChild.setAttribute("href", full ? "#i-shrink" : "#i-expand");
   });
 
+  // --- compact or wide ---------------------------------------------------------------
+  // bridge.layout keeps data-layout on #app in step with the view's width. The layout it
+  // names changes what the stylesheet draws, so the new size is told to the host.
+  var layout = bridge.layout($("#app"), function () { bridge.reportSize(); });
+
   // --- how tall the list may be ------------------------------------------------------
   // The cards are as tall as a slide and scroll inside that (.doc in the stylesheet), so a
   // gallery of 37 styles is no taller in the conversation than a gallery of three. The

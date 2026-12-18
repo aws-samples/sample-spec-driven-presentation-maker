@@ -935,10 +935,14 @@ class TestTheDeckViewersTabs:
 
 
 def _contrast(host, selector: str) -> float:
-    """WCAG contrast of an element's own colour on its own background, as drawn."""
+    """WCAG contrast of an element's own colour on its own background, as drawn. Each colour
+    is read back off a canvas, which draws any notation (the views' fallbacks are oklch())
+    as sRGB."""
     return host.eval(
         "(function(){var n=" + DOC + ".querySelector(" + json.dumps(selector) + "),s=getComputedStyle(n);"
-        "function rgb(c){var m=c.match(/[0-9.]+/g).map(Number);if(/^color/.test(c))m=m.map(function(v){return v*255});return m}"
+        "var x=document.createElement('canvas').getContext('2d');"
+        "function rgb(c){x.clearRect(0,0,1,1);x.fillStyle=c;x.fillRect(0,0,1,1);"
+        "return Array.from(x.getImageData(0,0,1,1).data).slice(0,3)}"
         "function lum(c){var v=c.slice(0,3).map(function(x){x/=255;return x<=0.03928?x/12.92:Math.pow((x+0.055)/1.055,2.4)});"
         "return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2]}"
         "var a=lum(rgb(s.color)),b=lum(rgb(s.backgroundColor));return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)})()")

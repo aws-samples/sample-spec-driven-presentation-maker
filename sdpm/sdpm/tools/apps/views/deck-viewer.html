@@ -359,8 +359,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 #slides[data-empty="true"] #mark,#slides[data-empty="true"] #strip{display:none}
 #slides[data-empty="true"] #prev,#slides[data-empty="true"] #next,
 #slides[data-empty="true"] #mark-tool{visibility:hidden}
-.frame{position:absolute;border:2px solid var(--human);background:rgba(232,89,12,.08);pointer-events:none}
-.frame b{position:absolute;top:-2px;left:-2px;background:var(--human);color:#fff;font-size:11px;font-weight:600;padding:0 5px}
+.frame{position:absolute;border:2px solid var(--human);background:color-mix(in srgb,var(--human) 10%,transparent);pointer-events:none}
+.frame b{position:absolute;top:-2px;left:-2px;background:var(--human);color:var(--human-ink);font-size:11px;font-weight:600;padding:0 5px}
 /* With no marks on the slide the list of them is not there: empty, it still stood between
    the hint and the thumbnails as a row of no height with a gap on each side of it, 16 px
    of nothing more than the rows around it have. */
@@ -2136,6 +2136,11 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     $("#fullscreen-icon").firstElementChild.setAttribute("href", full ? "#i-shrink" : "#i-expand");
   });
   function fullscreenButton() { wholeScreen.refresh(); }
+
+  // --- compact or wide ---------------------------------------------------------------
+  // bridge.layout keeps data-layout on #app in step with the view's width. The layout it
+  // names changes what the stylesheet draws, so the new size is told to the host.
+  var layout = bridge.layout($("#app"), function () { bridge.reportSize(); });
 
   // --- folding the view away ---------------------------------------------------------
   // bridge.foldable owns the state and keeps it in step with the display mode. What is here
