@@ -206,6 +206,7 @@ web-ui/
 │   ├── app/
 │   │   ├── layout.tsx                  # RootLayout (Geist font, Toaster, PWA)
 │   │   ├── globals.css
+│   │   ├── tokens.css                  # Palette + type shared with the MCP Apps views (generated: `make tokens`)
 │   │   └── (authenticated)/
 │   │       ├── layout.tsx              # AuthProvider wrapper
 │   │       ├── page.tsx                # Root → /decks redirect

@@ -285,3 +285,36 @@ def test_on_a_wide_screen_the_thumbnails_are_a_rail_beside_the_slide(tmp_path: P
         assert set(shown) <= set(asked), "a thumbnail on screen was never fetched"
         assert len(asked) < len(slugs), f"{len(asked)} previews fetched for {len(shown)} on screen"
         assert not [line for line in host.log() if line.startswith("click")], "the rail needed a click"
+
+
+@real_browser
+@pytest.mark.parametrize("width", [1400, 770])
+def test_the_strip_follows_the_slide_on_the_stage(tmp_path: Path, width: int) -> None:
+    """Stepping through the deck with the arrows keeps the current slide's thumbnail in the
+    strip's box: the wide rail shows about six beside the stage, and the thumbnail of the
+    slide on the stage was left below its bottom edge. The row under a narrower stage scrolls
+    sideways the same way."""
+    slugs = [f"slide{index:02d}" for index in range(20)]
+    view, previews = _payloads(WIDE_BOX, slugs)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        host.set_width(width)
+        _started(host, view)
+        if width < apps_wide_min():
+            assert host.click("#strip-toggle")
+        host.settle(0.3)
+        shown = host.thumbs_in_view()
+        assert 0 < len(shown) < len(slugs), f"{len(shown)} of {len(slugs)} thumbnails are on screen"
+        steps = len(shown) + 3
+        for _ in range(steps):
+            host.press("ArrowRight")
+        assert host.wait(f'window.viewText("#stage-n") === "{steps + 1} / {len(slugs)}"'), \
+            host.eval('window.viewText("#stage-n")')
+        host.settle(0.2)
+        assert slugs[steps] in host.thumbs_in_view(), f"{slugs[steps]} is not in {host.thumbs_in_view()}"
+
+
+def apps_wide_min() -> int:
+    """bridge.WIDE_MIN, read from the file: the width from which the strip is a rail."""
+    found = re.search(r"bridge\.WIDE_MIN = (\d+);", (Path(apps.__file__).parent / "views" / "bridge.js").read_text())
+    assert found
+    return int(found.group(1))

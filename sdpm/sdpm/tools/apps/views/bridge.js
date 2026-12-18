@@ -234,13 +234,19 @@
   // grid of every style would be a card as tall as a page, and is where the Web UI's styles
   // page reaches its widest grid. ``onChange(layout)`` is called when it changes, not on every
   // resize. Returns refresh(), which measures again, and layout(), which reads it.
+  // The document's own width is the frame's, innerWidth, and not the root's clientWidth,
+  // which is a classic scrollbar narrower once the document scrolls. The wide gallery has no
+  // height cap and the compact one has: in a frame within a scrollbar of 1024 px, on a host
+  // that caps the frame's height, the wide gallery overflowed, its scrollbar took the width
+  // under WIDE_MIN, the capped compact gallery fitted and lost the scrollbar, and the two
+  // took turns.
   //: The narrowest view laid out as a page, in px.
   bridge.WIDE_MIN = 1024;
   bridge.layout = function (root, onChange) {
     function width() {
       var dims = bridge.hostContext.containerDimensions;
       var given = dims && dims.width;
-      return typeof given === "number" && isFinite(given) ? given : document.documentElement.clientWidth;
+      return typeof given === "number" && isFinite(given) ? given : window.innerWidth;
     }
     function layout() { return root.dataset.layout; }
     function refresh() {

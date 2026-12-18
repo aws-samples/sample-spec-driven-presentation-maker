@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>sdpm deck</title>
 <style>
+/*__SDPM_TOKENS__*/
 /*__SDPM_BASE_CSS__*/
 /* The path is the one thing that gives way: it shrinks, then truncates, then goes. The
    controls keep their row, because a button that drops to a second line lands under the
@@ -93,7 +94,7 @@
 .md .callout{display:flex;gap:9px;margin:0 0 11px;padding:9px 11px;
   border-radius:var(--border-radius-md,8px);border-left:3px solid var(--human);
   background:color-mix(in srgb,var(--human) 10%,transparent);line-height:1.75}
-.md .callout .mk{flex:none;color:var(--human)}
+.md .callout .mk{flex:none;color:var(--human-text)}
 .md .callout p{margin:0}
 
 /* The outline read as a storyboard: the slides lead, and the writing that explains how the
@@ -147,7 +148,7 @@
 .ck-group{display:flex;gap:9px;align-items:baseline;padding:4px 0}
 .ck-group + .ck-group{border-top:var(--border-width-regular,1px) solid var(--line)}
 .ck-group .mk{flex:none;width:14px;text-align:center}
-.ck-group .mk.warn{color:var(--human)}
+.ck-group .mk.warn{color:var(--human-text)}
 .ck-group .mk.error{color:var(--bad)}
 .ck-group .what{flex:1 1 auto;min-width:0;line-height:1.7}
 .ck-group .n{flex:none;color:var(--muted)}
@@ -155,7 +156,7 @@
 .ck-slugs button{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
   color:var(--muted);border:var(--border-width-regular,1px) solid var(--line);
   border-radius:var(--border-radius-sm,5px);padding:1px 6px}
-.ck-slugs button:hover{color:var(--human);border-color:var(--human);background:transparent}
+.ck-slugs button:hover{color:var(--human-text);border-color:var(--human);background:transparent}
 #check .note{color:var(--muted);margin-top:7px;padding-top:6px;
   border-top:var(--border-width-regular,1px) solid var(--line)}
 
@@ -193,7 +194,7 @@
 .addsub button:hover{color:var(--accent);border-color:var(--accent);border-style:solid;background:transparent}
 /* Amber on the sub-items check_specs says this slide is missing, so the finding is answered
    where the writing happens rather than only in the banner. */
-.addsub button[data-asked="true"]{border-style:solid;color:var(--human);
+.addsub button[data-asked="true"]{border-style:solid;color:var(--human-text);
   border-color:color-mix(in srgb,var(--human) 55%,var(--line))}
 .sec-card{display:flex;align-items:center;gap:8px;margin:16px 0 8px}
 .sec-card .f{font-size:16px;font-weight:600;flex:1 1 auto}
@@ -206,7 +207,7 @@
   border-radius:var(--border-radius-md,8px);padding:9px 11px}
 #ed-notes ul{margin:7px 0 0;padding:0;list-style:none}
 #ed-notes li{display:flex;gap:8px;padding:3px 0;line-height:1.6}
-#ed-notes li .mk{flex:none;color:var(--human)}
+#ed-notes li .mk{flex:none;color:var(--human-text)}
 #raw{margin-top:10px;border:var(--border-width-regular,1px) solid var(--line);
   border-radius:var(--border-radius-md,8px);overflow:hidden}
 #raw summary{cursor:pointer;padding:7px 10px;font-size:12px;color:var(--muted);background:var(--thumb)}
@@ -278,7 +279,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 #app[data-marking="true"] #stage{touch-action:none;cursor:crosshair}
 #mark-tool[aria-pressed="true"]{color:var(--fg);
   background:color-mix(in srgb,var(--human) 18%,transparent);box-shadow:inset 0 0 0 1px var(--human)}
-#mark-tool[aria-pressed="true"] .icon{color:var(--human)}
+#mark-tool[aria-pressed="true"] .icon{color:var(--human-text)}
 /* The word goes where the bar is short of room; the button keeps its name for a screen
    reader and its pin. */
 @media (max-width:480px){#mark-tool span{display:none}#mark-tool{padding:6px}}
@@ -389,7 +390,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 #comments{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 #comments:empty{display:none}
 #comments label{display:flex;gap:6px;align-items:center;font-size:12px}
-#comments label b{color:var(--human);font-weight:600}
+#comments label b{color:var(--human-text);font-weight:600}
 #comments input{flex:1;font:inherit;font-size:13px;padding:3px 6px;color:var(--fg);background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-sm,5px)}
 .hint{font-size:12px;color:var(--muted)}
 </style>
@@ -2110,6 +2111,23 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     bridge.reportSize();
   }
 
+  // The strip scrolls to the slide on the stage, by as little as brings its thumbnail into
+  // the strip's box, and not at all while it is there. Stepping through a deck with the
+  // arrows left the current thumbnail behind: the wide rail shows about six of them beside
+  // the stage. The strip is scrolled by itself, not with scrollIntoView, which also scrolls
+  // every box around it, the view's document included. A strip that is not shown (folded
+  // away, another tab) has no box to measure and is left where it is.
+  function showThumb(slug) {
+    var list = $("#thumbs");
+    var b = list.querySelector('.thumb[data-slug="' + slug + '"]');
+    if (!b || !list.clientWidth || !list.clientHeight) return;
+    var band = list.getBoundingClientRect(), box = b.getBoundingClientRect();
+    if (box.top < band.top) list.scrollTop -= band.top - box.top;
+    else if (box.bottom > band.bottom) list.scrollTop += box.bottom - band.bottom;
+    if (box.left < band.left) list.scrollLeft -= band.left - box.left;
+    else if (box.right > band.right) list.scrollLeft += box.right - band.right;
+  }
+
   function select(slug) {
     var s = slideOf(slug);
     if (!s) return;
@@ -2117,6 +2135,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     document.querySelectorAll(".thumb").forEach(function (b) {
       b.setAttribute("aria-current", b.dataset.slug === slug ? "true" : "false");
     });
+    showThumb(slug);
     var index = data.slides.indexOf(s);
     $("#stage-n").textContent = (index + 1) + " / " + data.slides.length;
     $("#stage-title").textContent = s.message;

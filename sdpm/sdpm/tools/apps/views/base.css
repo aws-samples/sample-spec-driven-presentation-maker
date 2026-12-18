@@ -1,16 +1,17 @@
-/* The fallback palette is the Web UI's (web-ui/src/app/globals.css: dark from :root, light
-   from [data-theme="light"]), so a view on a host that sends no palette looks like the Web
-   UI does; tests/test_mcp_apps_view_tokens.py fails when a value here drifts from it. The
-   line below is the light half alone, for an engine without light-dark(). --ground is what
-   the document is painted with: the host's primary background, or nothing at all. */
-:root{color-scheme:light dark;--bg:var(--color-background-primary,oklch(0.975 0.004 85));--surface:var(--color-background-secondary,oklch(0.995 0.002 85));--thumb:var(--color-background-tertiary,oklch(0.94 0.006 85));--fg:var(--color-text-primary,oklch(0.22 0.01 260));--muted:var(--color-text-secondary,oklch(0.50 0.006 260));--line:var(--color-border-primary,oklch(0.2 0.01 260 / 9%));--fill:var(--color-background-inverse,oklch(0.22 0.01 260));--on-fill:var(--color-text-inverse,oklch(0.995 0.002 85));--accent:var(--color-ring-primary,oklch(0.48 0.19 262));--bad:var(--color-text-danger,oklch(0.65 0.2 25));--good:var(--color-text-success,oklch(0.47 0.14 170));--human:oklch(0.87 0.17 95);--human-ink:oklch(0.24 0.04 95);--ground:var(--color-background-primary,transparent)}
+/* The fallback palette is the Web UI's: the colours of tokens.css, which globals.css reads
+   too, so a view on a host that sends no palette looks like the Web UI does. The line below
+   is the light half alone, for an engine without light-dark(). --ground is what the document
+   is painted with: the host's primary background, or nothing at all. Text drawn in the
+   human's colour is --human-text: --human is the Web UI's fill, a yellow that is 1.38:1 on
+   the light ground, where --human-text is 4.5:1. */
+:root{color-scheme:light dark;--bg:var(--color-background-primary,var(--light-background));--surface:var(--color-background-secondary,var(--light-card));--thumb:var(--color-background-tertiary,var(--light-muted));--fg:var(--color-text-primary,var(--light-foreground));--muted:var(--color-text-secondary,var(--light-foreground-muted));--line:var(--color-border-primary,var(--light-border));--fill:var(--color-background-inverse,var(--light-primary));--on-fill:var(--color-text-inverse,var(--light-primary-foreground));--accent:var(--color-ring-primary,var(--light-agent-layout));--bad:var(--color-text-danger,var(--light-destructive));--good:var(--color-text-success,var(--light-agent-content));--human:var(--light-human);--human-ink:var(--light-human-ink);--human-text:var(--light-human-text);--ground:var(--color-background-primary,transparent)}
 /* The host's palette arrives as the --color-* variables and wins over these fallbacks
    (bridge.js sets them on the root element, unless the reader chose a theme). Each fallback
    is a light/dark pair resolved against color-scheme: the OS by default, the host's theme
    while it says one, or the reader's choice. An engine without light-dark() (before Chrome
    123, Safari 17.5, Firefox 120) keeps the light fallbacks of the line above. */
 @supports (color:light-dark(#000,#fff)){
-:root{--bg:var(--color-background-primary,light-dark(oklch(0.975 0.004 85),oklch(0.165 0.004 70)));--surface:var(--color-background-secondary,light-dark(oklch(0.995 0.002 85),oklch(0.195 0.004 70)));--thumb:var(--color-background-tertiary,light-dark(oklch(0.94 0.006 85),oklch(0.207 0.004 70)));--fg:var(--color-text-primary,light-dark(oklch(0.22 0.01 260),oklch(0.95 0 0)));--muted:var(--color-text-secondary,light-dark(oklch(0.50 0.006 260),oklch(0.69 0.004 70)));--line:var(--color-border-primary,light-dark(oklch(0.2 0.01 260 / 9%),oklch(1 0 0 / 9%)));--fill:var(--color-background-inverse,light-dark(oklch(0.22 0.01 260),oklch(0.95 0 0)));--on-fill:var(--color-text-inverse,light-dark(oklch(0.995 0.002 85),oklch(0.165 0.004 70)));--accent:var(--color-ring-primary,light-dark(oklch(0.48 0.19 262),oklch(0.68 0.16 262)));--bad:var(--color-text-danger,light-dark(oklch(0.65 0.2 25),oklch(0.65 0.2 25)));--good:var(--color-text-success,light-dark(oklch(0.47 0.14 170),oklch(0.74 0.13 170)));--human:light-dark(oklch(0.87 0.17 95),oklch(0.87 0.17 95));--human-ink:light-dark(oklch(0.24 0.04 95),oklch(0.24 0.04 95))}
+:root{--bg:var(--color-background-primary,light-dark(var(--light-background),var(--dark-background)));--surface:var(--color-background-secondary,light-dark(var(--light-card),var(--dark-card)));--thumb:var(--color-background-tertiary,light-dark(var(--light-muted),var(--dark-muted)));--fg:var(--color-text-primary,light-dark(var(--light-foreground),var(--dark-foreground)));--muted:var(--color-text-secondary,light-dark(var(--light-foreground-muted),var(--dark-foreground-muted)));--line:var(--color-border-primary,light-dark(var(--light-border),var(--dark-border)));--fill:var(--color-background-inverse,light-dark(var(--light-primary),var(--dark-primary)));--on-fill:var(--color-text-inverse,light-dark(var(--light-primary-foreground),var(--dark-primary-foreground)));--accent:var(--color-ring-primary,light-dark(var(--light-agent-layout),var(--dark-agent-layout)));--bad:var(--color-text-danger,light-dark(var(--light-destructive),var(--dark-destructive)));--good:var(--color-text-success,light-dark(var(--light-agent-content),var(--dark-agent-content)));--human:light-dark(var(--light-human),var(--dark-human));--human-ink:light-dark(var(--light-human-ink),var(--dark-human-ink));--human-text:light-dark(var(--light-human-text),var(--dark-human-text))}
 }
 /* A theme the reader chose in the settings panel is the view's own, and the host page
    around it does not follow it: the view paints its own ground then (bridge.js marks the
@@ -24,8 +25,8 @@
    through, where a ground of the view's own was a seam against it (Kiro CLI's page is
    not the colour of any fallback). color-scheme above keeps the browser from putting an
    opaque backdrop behind a frame of another scheme. The fonts after system-ui are the
-   Web UI's Japanese ones. */
-html,body{margin:0;background:var(--ground);color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif)}
+   Web UI's Japanese ones (--font-ja, tokens.css). */
+html,body{margin:0;background:var(--ground);color:var(--fg);font:14px/1.5 var(--font-sans, system-ui,-apple-system,"Segoe UI",var(--font-ja),sans-serif)}
 /* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
 #app{padding:calc(12px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) calc(12px + var(--safe-bottom,0px)) calc(12px + var(--safe-left,0px))}
 /* The controls wrap as one block, so the row breaks after what the header opens with (the
@@ -156,7 +157,7 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
 .pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 9px;
   border-radius:999px;border:var(--border-width-regular,1px) solid var(--line);color:var(--muted)}
 .pill.ok{border-color:color-mix(in srgb,var(--good) 55%,var(--line));color:var(--good)}
-.pill.warn{border-color:color-mix(in srgb,var(--human) 55%,var(--line));color:var(--human)}
+.pill.warn{border-color:color-mix(in srgb,var(--human) 55%,var(--line));color:var(--human-text)}
 .pill.bad{border-color:color-mix(in srgb,var(--bad) 55%,var(--line));color:var(--bad)}
 
 /* A document's room: what is longer than it scrolls inside it, so a view is not as tall as

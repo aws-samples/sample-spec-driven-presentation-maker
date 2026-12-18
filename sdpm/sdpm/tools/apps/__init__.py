@@ -47,9 +47,12 @@ _VIEWS = Path(__file__).resolve().parent / "views"
 #:   the deck viewer's settled, and the two views of one server did not look like it: other
 #:   buttons, another header, another type scale. One file is what keeps them from parting
 #:   again.
+#: - ``tokens.css``: the palette and the type, the Web UI's own (``globals.css`` reads a copy
+#:   of it, ``make tokens``), which ``base.css`` draws with.
 #: - ``icons.svg``: the icons, as symbols a view draws with ``<use href="#i-…">``.
 _SHARED = (
     ("/*__SDPM_BRIDGE__*/", "bridge.js"),
+    ("/*__SDPM_TOKENS__*/", "tokens.css"),
     ("/*__SDPM_BASE_CSS__*/", "base.css"),
     ("<!--__SDPM_ICONS__-->", "icons.svg"),
 )
