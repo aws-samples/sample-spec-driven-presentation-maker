@@ -55,6 +55,13 @@ global_settings:
         12-hex-digit task ids (the shape compose_dispatch.py gives them), not credentials.
       expiration: "2027-11-08"
 
+    - rule_id: "SECRET-HEX-HIGH-ENTROPY-STRING"
+      path: "web-ui/src/lib/assets/contentHash.test.ts"
+      reason: >
+        The expected value is the published SHA-256 test vector for "abc" (FIPS 180-2),
+        checking sha256Hex; it is a hash of a constant, not a credential.
+      expiration: "2027-12-18"
+
     # --- CFn Custom Resource: urlopen to pre-signed ResponseURL ---
     # Standard pattern for CloudFormation custom resources.
     # The URL is the CFn-provided ResponseURL, not user-controlled.
@@ -297,11 +304,18 @@ global_settings:
     # bounded-length patterns without nested quantifiers, and never come from the user.
 
     - rule_id: "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp"
-      path: "web-ui/src/components/assets/trayRow.ts"
+      path: "web-ui/src/components/assets/importRow.ts"
       reason: >
-        rules.sourceNamePattern / rules.assetNamePattern are the engine's fixed name
-        patterns returned by our own asset API, not user input.
-      expiration: "2027-12-17"
+        rules.sourceNamePattern is the engine's fixed source-name pattern returned by our
+        own asset API, not user input.
+      expiration: "2027-12-18"
+
+    - rule_id: "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp"
+      path: "web-ui/src/lib/assets/keys.ts"
+      reason: >
+        assetNamePattern is the engine's fixed asset-name pattern (rules.assetNamePattern
+        from our own asset API), passed in by the Add assets dialog, not user input.
+      expiration: "2027-12-18"
 
     - rule_id: "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp"
       path: "web-ui/src/lib/assets/defaults.ts"
