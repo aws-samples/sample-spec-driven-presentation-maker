@@ -13,7 +13,8 @@ import { getApiBaseUrl } from "@/services/deckService"
 
 /** The kind of source an asset comes from (not the asset's own `kind`). */
 export type SourceKind = "builtin" | "user" | "external"
-export type AssetBackground = "dark" | "light"
+/** The background an asset is made for: "both" is either one. */
+export type AssetBackground = "dark" | "light" | "both"
 export type AssetFormat = "svg" | "png" | "jpeg"
 
 export interface AssetSanitized {

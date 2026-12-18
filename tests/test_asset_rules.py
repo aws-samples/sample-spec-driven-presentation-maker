@@ -103,7 +103,7 @@ def test_rules_payload():
     assert payload["formats"]["jpeg"] == {"contentType": "image/jpeg", "ext": ".jpg"}
     assert payload["extensions"] == [".jpeg", ".jpg", ".png", ".svg"]
     assert payload["kinds"] == ["icon", "logo", "photo", "illustration", "diagram"]
-    assert payload["backgrounds"] == ["dark", "light"]
+    assert payload["backgrounds"] == ["dark", "light", "both"]
     # The patterns work as JavaScript regular expressions too (no Python-only syntax).
     for pattern in (payload["sourceNamePattern"], payload["assetNamePattern"]):
         assert "(?P" not in pattern and "\\Z" not in pattern

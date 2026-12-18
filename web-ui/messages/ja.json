@@ -942,7 +942,7 @@
   "assetMeta": {
     "kindLabel": "種類",
     "backgroundLabel": "置く背景",
-    "backgroundHelp": "このアセットを置く前提の背景です。エージェントがスライドに合うものを選びます",
+    "backgroundHelp": "このアセットを置く前提の背景です。どちらにも合うときは両方を押します。エージェントがスライドに合うものを選びます",
     "none": "指定なし",
     "kinds": {
       "icon": "アイコン",
@@ -953,7 +953,8 @@
     },
     "backgrounds": {
       "dark": "暗い背景",
-      "light": "明るい背景"
+      "light": "明るい背景",
+      "both": "暗い背景・明るい背景のどちらでも"
     }
   },
   "assetRejects": {

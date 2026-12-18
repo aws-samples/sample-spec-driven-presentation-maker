@@ -88,12 +88,15 @@ def test_aws_background_comes_from_whole_segments_only():
     assets = aws.plan(_lines("aws-zip-paths.txt")).manifest["assets"]
     assert assets["Res_Server_48_Dark"]["background"] == "dark"
     assert assets["Arch_AWS-Marketplace_Light_48"]["background"] == "light"
-    assert "background" not in assets["Res_AWS-IoT_Thing_Lightbulb_48"]
+    # An icon without a dark / light pair is made for both backgrounds.
+    assert assets["Res_AWS-IoT_Thing_Lightbulb_48"]["background"] == "both"
+    assert assets["Arch_AWS-Lambda_48"]["background"] == "both"
     # A group icon next to its _Dark variant is the light-background one.
     assert assets["AWS-Cloud_32"]["background"] == "light"
     assert assets["AWS-Cloud-logo_32"]["background"] == "light"
     lone = aws.plan(["Architecture-Group-Icons_01302026/Region_32.svg"]).manifest["assets"]
-    assert "background" not in lone["Region_32"]
+    assert lone["Region_32"]["background"] == "both"
+    assert all(item["background"] in ("dark", "light", "both") for item in assets.values())
 
 
 def test_aws_tags_and_aliases():

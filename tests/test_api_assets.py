@@ -406,7 +406,7 @@ def test_sources_overview_and_rules(api):
     assert body["sources"][1]["description"] == "AWS icons"
     assert {"aws", "My_Brand", "items", "material"} <= set(body["rules"]["reservedSources"])
     assert body["rules"]["kinds"] == ["icon", "logo", "photo", "illustration", "diagram"]
-    assert body["rules"]["backgrounds"] == ["dark", "light"]
+    assert body["rules"]["backgrounds"] == ["dark", "light", "both"]
     assert _call(api, api.list_asset_sources, user="u2")["sources"][-1]["source"] == "aws"
 
 
@@ -573,6 +573,8 @@ def test_patch_kind_and_background(api):
     asset = _call(api, api.patch_asset, "my-co", "logo", body={"background": ""})["asset"]
     assert asset["kind"] == "logo" and "background" not in asset
     assert "background" not in api.ddb.items[("USER#u1", "ASSET#my-co#logo")]
+    asset = _call(api, api.patch_asset, "my-co", "logo", body={"background": "both"})["asset"]
+    assert asset["background"] == "both" == api.ddb.items[("USER#u1", "ASSET#my-co#logo")]["background"]
     asset = _call(api, api.patch_asset, "my-co", "logo", body={"key": "mark", "kind": "icon"})["asset"]
     assert (asset["key"], asset["kind"]) == ("mark", "icon")
     for bad in ({"kind": "logos"}, {"background": "grey"}, {"kind": 3}):

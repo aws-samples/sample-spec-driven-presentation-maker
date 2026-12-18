@@ -119,6 +119,15 @@ def test_register_writes_kind_and_background():
     assert (view["key"], view["kind"], view["background"]) == ("logo", "logo", "dark")
 
 
+def test_a_both_background_reaches_the_materialized_manifest(tmp_path):
+    s3, table = FakeS3(), FakeTable()
+    record, _ = _register(s3, table, item=_item(background="both"))
+    assert record["background"] == "both"
+    user_assets.write_user_assets([record], lambda key: b"<svg/>", tmp_path)
+    manifest = json.loads((tmp_path / "user-assets" / "my-co" / "manifest.json").read_text())
+    assert manifest["assets"]["logo"]["background"] == "both" and _schema_errors(manifest) == []
+
+
 def test_register_name_taken_by_another_upload_leaves_one_body():
     s3, table = FakeS3(), FakeTable()
     first, _ = _register(s3, table)

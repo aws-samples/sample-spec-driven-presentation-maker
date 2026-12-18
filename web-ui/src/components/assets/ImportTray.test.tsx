@@ -150,19 +150,23 @@ describe("ImportTray", () => {
     renderWithIntl(<Harness initial={[row(1)]} />)
     const item = rowsOf()[0]
     const kind = within(item).getByLabelText("Kind") as HTMLSelectElement
-    const background = within(item).getByLabelText("Intended background") as HTMLSelectElement
+    const background = within(item).getByRole("group", { name: "Intended background" })
+    const dark = within(background).getByRole("button", { name: "Dark background" })
+    const light = within(background).getByRole("button", { name: "Light background" })
     expect(kind.value).toBe("")
     expect(within(kind).getByRole("option", { name: "Not set" })).toBeTruthy()
     expect(within(item).getByText(/The background this asset is made for/)).toBeTruthy()
+    expect([dark, light].map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "false"])
 
     fireEvent.change(kind, { target: { value: "logo" } })
-    fireEvent.change(background, { target: { value: "dark" } })
+    fireEvent.click(dark)
+    fireEvent.click(light)
     expect(kind.value).toBe("logo")
-    expect(background.value).toBe("dark")
+    expect([dark, light].map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "true"])
 
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save 1 asset" })) })
     await waitFor(() => expect(api.registerAssets).toHaveBeenCalled())
-    expect(api.registerAssets.mock.calls[0][2][0]).toMatchObject({ kind: "logo", background: "dark" })
+    expect(api.registerAssets.mock.calls[0][2][0]).toMatchObject({ kind: "logo", background: "both" })
   })
 
   it("sets the kind and the intended background of the selected rows only", () => {
@@ -171,17 +175,19 @@ describe("ImportTray", () => {
     fireEvent.click(screen.getByLabelText("Select logo-2.svg"))
 
     const bulkKind = screen.getAllByLabelText("Kind").find((el) => !rowsOf().some((li) => li.contains(el)))!
-    const bulkBackground = screen.getAllByLabelText("Intended background").find((el) => !rowsOf().some((li) => li.contains(el)))!
+    const bulkBackground = screen.getAllByRole("group", { name: "Intended background" })
+      .find((el) => !rowsOf().some((li) => li.contains(el)))!
     fireEvent.change(bulkKind, { target: { value: "icon" } })
     fireEvent.click(screen.getByRole("button", { name: "Set kind" }))
-    fireEvent.change(bulkBackground, { target: { value: "light" } })
+    fireEvent.click(within(bulkBackground).getByRole("button", { name: "Light background" }))
     fireEvent.click(screen.getByRole("button", { name: "Set intended background" }))
 
     const values = rowsOf().map((li) => [
       (within(li).getByLabelText("Kind") as HTMLSelectElement).value,
-      (within(li).getByLabelText("Intended background") as HTMLSelectElement).value,
+      ...within(within(li).getByRole("group", { name: "Intended background" })).getAllByRole("button")
+        .map((b) => b.getAttribute("aria-pressed")),
     ])
-    expect(values).toEqual([["icon", "light"], ["icon", "light"], ["", ""]])
+    expect(values).toEqual([["icon", "false", "true"], ["icon", "false", "true"], ["", "false", "false"]])
   })
 
   it("marks a name the tray repeats in the same source and leaves it out of the save", () => {

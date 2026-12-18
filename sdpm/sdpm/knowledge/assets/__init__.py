@@ -600,7 +600,7 @@ def search_entries(
 
     Entries of disabled sources are left out first. Only what the entries say is used:
     ``theme_filter`` (``dark`` / ``light``) leaves out entries whose ``background`` is set
-    and differs, and ``type_filter`` compares the source's ``type`` attribute. User assets
+    to the other one (``both`` and no ``background`` stay in), and ``type_filter`` compares the source's ``type`` attribute. User assets
     (kind ``user``) pass any ``type_filter`` and also match on their description and
     source name. Matches are ordered by name length, then name.
     """
@@ -620,7 +620,7 @@ def search_entries(
                 continue
             if type_filter and not is_user and asset.get("_type") != type_filter:
                 continue
-            if background and asset.get("background") and asset["background"] != background:
+            if background and (asset.get("background") or background) not in (background, "both"):
                 continue
 
             name = str(asset.get("name") or "")
@@ -783,7 +783,7 @@ def search_assets(
         limit: Maximum results per query term.
         source_filter: Filter by source (e.g. "aws", "material").
         type_filter: Filter by type (e.g. "service", "resource").
-        theme_filter: Background the asset is placed on: dark or light; assets that do not say stay in.
+        theme_filter: Background the asset is placed on: dark or light; assets made for both, and assets that do not say, stay in.
         disabled_sources: Sources to leave out; None reads state.json's ``disabled_asset_sources``.
 
     Returns:

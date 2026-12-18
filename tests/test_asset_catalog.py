@@ -132,14 +132,15 @@ class TestSearch:
         _v2(catalog["builtin"] / "brand", "brand", {
             "mark-on-dark": {"file": "a.svg", "name": "Mark", "background": "dark"},
             "mark-on-light": {"file": "b.svg", "name": "Mark", "background": "light"},
+            "mark-on-both": {"file": "d.svg", "name": "Mark", "background": "both"},
             "mark": {"file": "c.svg", "name": "Mark"},
         })
         assert sorted(_refs(assets.search_assets("mark", theme_filter="dark")[0])) == [
-            "assets:brand/mark", "assets:brand/mark-on-dark"]
+            "assets:brand/mark", "assets:brand/mark-on-both", "assets:brand/mark-on-dark"]
         assert sorted(_refs(assets.search_assets("mark", theme_filter="light")[0])) == [
-            "assets:brand/mark", "assets:brand/mark-on-light"]
-        assert len(assets.search_assets("mark", theme_filter="sepia")[0]["matches"]) == 3
-        assert len(assets.search_assets("mark")[0]["matches"]) == 3
+            "assets:brand/mark", "assets:brand/mark-on-both", "assets:brand/mark-on-light"]
+        assert len(assets.search_assets("mark", theme_filter="sepia")[0]["matches"]) == 4
+        assert len(assets.search_assets("mark")[0]["matches"]) == 4
 
     def test_aliases_match_like_tags(self, catalog):
         _v2(catalog["builtin"] / "vendor", "vendor", {

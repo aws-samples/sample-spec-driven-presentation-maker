@@ -150,7 +150,7 @@ def search_assets(
     source_filter: Annotated[str, Field(description='Only this source.')] = "",
     type_filter: Annotated[str, Field(description='Only this asset type.')] = "",
     theme_filter: Annotated[str, Field(
-        description='Background the asset is placed on: dark or light; assets that do not say stay in.',
+        description='Background the asset is placed on: dark or light; assets made for both, and assets that do not say, stay in.',
     )] = "",
 ) -> dict[str, Any]:
     """Search icons and images, the user's own included. An empty query lists the sources

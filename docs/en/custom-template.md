@@ -493,7 +493,7 @@ are optional; `kind` and `recolor` are defaults for every item. Each item has:
 | `tags` | Words to search by |
 | `aliases` | Other names people use for the asset (abbreviations, former names); not references |
 | `kind` | `icon`, `logo`, `photo`, `illustration` or `diagram` |
-| `background` | The background the asset is drawn for: `dark` or `light` |
+| `background` | The background the asset is drawn for: `dark`, `light`, or `both` (made for either). Leave it out when it is not decided |
 | `aspectRatio` | Width / height; 1 when absent |
 | `recolor` | `false` keeps the builder from recolouring the asset to the theme |
 | `license` | SPDX licence expression |
@@ -545,9 +545,12 @@ logos, icons and images and see what the agent can use:
   before / after view.
 - The description is what the agent reads when it searches, so say what the asset shows
   and when to use it.
-- The kind (icon, logo, photo, illustration, diagram) and the intended background (dark or
-  light) can be set in the tray, for one row or for the selected rows, and in the detail
-  panel of an asset of your own. `search_assets`' `theme_filter` follows the background.
+- The kind (icon, logo, photo, illustration, diagram) and the intended background can be set
+  in the tray, for one row or for the selected rows, and in the detail panel of an asset of
+  your own. The background has two buttons, dark and light, that you press on their own:
+  both pressed means the asset is made for either background, neither means not set.
+  `search_assets`' `theme_filter` follows the background: `dark` finds assets for dark and
+  for both backgrounds, `light` likewise, and assets without a background are always found.
 - Every source has a switch. A disabled source leaves the agent's search; decks that
   already use its assets keep showing them.
 - Assets of your own sources can be renamed, retagged and deleted. Renaming or deleting an

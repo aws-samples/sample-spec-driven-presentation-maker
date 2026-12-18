@@ -20,7 +20,7 @@ export function testRules(change: Partial<RulesPayload> = {}): RulesPayload {
     },
     extensions: [".jpeg", ".jpg", ".png", ".svg"],
     kinds: ["icon", "logo", "photo", "illustration", "diagram"],
-    backgrounds: ["dark", "light"],
+    backgrounds: ["dark", "light", "both"],
     ...change,
   }
 }

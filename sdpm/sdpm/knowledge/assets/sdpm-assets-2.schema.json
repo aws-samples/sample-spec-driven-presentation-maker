@@ -65,7 +65,8 @@
     "background": {
       "enum": [
         "dark",
-        "light"
+        "light",
+        "both"
       ]
     },
     "license": {
@@ -121,7 +122,7 @@
         },
         "background": {
           "$ref": "#/$defs/background",
-          "description": "The background the asset is meant to be placed on"
+          "description": "The background the asset is meant to be placed on: dark, light, or both (made for either). Absent means not decided"
         },
         "aspectRatio": {
           "type": "number",
