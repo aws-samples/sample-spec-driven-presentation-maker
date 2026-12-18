@@ -72,6 +72,33 @@ header h1{font-size:14px;font-weight:600;margin:0}
   #app[data-full="true"] .doc{container-type:size}
   #app[data-full="true"] #detail .thumb{width:min(100%,calc(100cqh * 16 / 9))}
 }
+/* The headings that part the reader's own styles from the bundled ones. A compact grid has
+   no room to spare for a row that holds no card, so they are drawn only on a wide screen. */
+.section{display:none;margin:0}
+/* Wide (data-layout, from bridge.layout): the gallery is a page, as the Web UI's styles page
+   is, in a column centred on the screen: a 20 px title over the count, the two kinds of
+   style under headings, cards on the raised surface. Where the host owns the height (full
+   screen) the list still scrolls inside it, under the rules above. */
+#app[data-layout="wide"]{max-width:1120px;margin:0 auto;
+  padding:calc(24px + var(--safe-top,0px)) calc(32px + var(--safe-right,0px)) calc(24px + var(--safe-bottom,0px)) calc(32px + var(--safe-left,0px))}
+#app[data-layout="wide"] header{margin-bottom:16px}
+#app[data-layout="wide"] header h1{font-size:20px;font-weight:600}
+#app[data-layout="wide"] #count{font-size:14px}
+#app[data-layout="wide"] #grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+#app[data-layout="wide"] .card{border-radius:var(--border-radius-lg,10px);background:var(--surface)}
+#app[data-layout="wide"] .card:hover{border-color:color-mix(in srgb,var(--fg) 24%,transparent)}
+#app[data-layout="wide"] .section{display:block;grid-column:1/-1;font-size:12px;font-weight:600;
+  text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+#app[data-layout="wide"] .section:not(:first-child){margin-top:8px}
+/* Wide and in the conversation: every card, no cap and nothing to lift it, so the frame is
+   as tall as the cards and the host's page scrolls, as the Web UI's does. A cap of a slide's
+   height (594 px in the 1,120 px column) is two rows of cards and a part of the third. One style's slides are a grid too:
+   one slide as wide as the column is 590 px tall. The room the slides were measured against
+   (the 9999 px above) is the content's own height here. */
+#app[data-layout="wide"]:not([data-full="true"]) #list{max-height:none;min-height:0;height:auto;overflow:visible;container-type:normal}
+#app[data-layout="wide"]:not([data-full="true"]) #foot{display:none}
+#app[data-layout="wide"]:not([data-full="true"]) #detail .slides{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px}
+#app[data-layout="wide"]:not([data-full="true"]) #detail .thumb{width:100%}
 </style>
 </head>
 <body>
@@ -171,6 +198,8 @@ header h1{font-size:14px;font-weight:600;margin:0}
     back: ["Back", "戻る"],
     useThisStyle: ["Use this style", "これを使う"],
     allSlides: ["All slides", "全スライド"],
+    myStyles: ["My styles", "マイスタイル"],
+    builtinStyles: ["Built-in styles", "組み込みスタイル"],
     useNamed: [function (name) { return "Use the style " + name; },
                function (name) { return "スタイル " + name + " を使う"; }],
     allSlidesOf: [function (name) { return "All slides of " + name; },
@@ -406,8 +435,23 @@ header h1{font-size:14px;font-weight:600;margin:0}
   };
   $("#use-detail").onclick = function () { if (shownName) useStyle(shownName); };
 
+  // A heading over the reader's own styles and one over the rest, where the list holds both
+  // (the listing puts the reader's first). The stylesheet draws them on a wide screen only.
+  function section(mine) {
+    var h = document.createElement("h2");
+    h.className = "section";
+    h.dataset.section = mine ? "myStyles" : "builtinStyles";
+    h.textContent = t(mine ? "myStyles" : "builtinStyles");
+    return h;
+  }
+
   function addCards(grid, styles) {
+    var mine = styles.filter(function (s) { return s.source === "user"; }).length;
+    var both = mine > 0 && mine < styles.length;
+    var headed = {};
     styles.forEach(function (s) {
+      var kind = s.source === "user";
+      if (both && !headed[kind]) { headed[kind] = true; grid.appendChild(section(kind)); }
       cards[s.name] = card(s);
       grid.appendChild(cards[s.name]);
       if (previews[s.name]) showPreview(s.name);
@@ -512,11 +556,6 @@ header h1{font-size:14px;font-weight:600;margin:0}
     $("#fullscreen-icon").firstElementChild.setAttribute("href", full ? "#i-shrink" : "#i-expand");
   });
 
-  // --- compact or wide ---------------------------------------------------------------
-  // bridge.layout keeps data-layout on #app in step with the view's width. The layout it
-  // names changes what the stylesheet draws, so the new size is told to the host.
-  var layout = bridge.layout($("#app"), function () { bridge.reportSize(); });
-
   // --- how tall the list may be ------------------------------------------------------
   // The cards are as tall as a slide and scroll inside that (.doc in the stylesheet), so a
   // gallery of 37 styles is no taller in the conversation than a gallery of three. The
@@ -555,6 +594,12 @@ header h1{font-size:14px;font-weight:600;margin:0}
   }
   var watched = new ResizeObserver(fit);
   [list, $("#cards"), $("#detail")].forEach(function (node) { watched.observe(node); });
+
+  // --- compact or wide ---------------------------------------------------------------
+  // bridge.layout keeps data-layout on #app in step with the view's width. The layout it
+  // names changes what the stylesheet draws: a wide gallery has no cap, so the offer to lift
+  // one is measured again with the room's floor, and the new size is told to the host.
+  var layout = bridge.layout($("#app"), function () { fit(); bridge.reportSize(); });
 
   function applyText() {
     document.documentElement.lang = bridge.language();

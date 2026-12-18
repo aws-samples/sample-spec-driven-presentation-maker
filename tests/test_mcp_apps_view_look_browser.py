@@ -60,14 +60,18 @@ def _slide(text: str) -> str:
 
 
 @contextlib.contextmanager
-def _gallery(tmp_path: Path, count: int, *, width: int = 770, slides: int = 3):
-    """The gallery holding ``count`` styles, each with its preview, in a panel ``width`` wide."""
+def _gallery(tmp_path: Path, count: int, *, width: int = 770, slides: int = 3, mine: int = 0,
+             window: tuple[int, int] = (1000, 900)):
+    """The gallery holding ``count`` styles, each with its preview, in a panel ``width`` wide.
+    The first ``mine`` are the reader's own (``source: "user"``), as the listing orders them."""
     names = [f"style-{n:02d}" for n in range(count)]
-    listing = {"styles": [{"name": name, "description": "What this style is for."} for name in names]}
+    listing = {"styles": [{"name": name, "description": "What this style is for.",
+                           "source": "user" if n < mine else "builtin"} for n, name in enumerate(names)]}
     previews = {"previews": {name: {"whole": True, "slides": [_slide(f"{name} {i}") for i in range(slides)]}
                              for name in names},
                 "missing": []}
-    with mounted(apps.view_html(apps.GALLERY), tmp_path, answers={"style_previews": previews}) as host:
+    with mounted(apps.view_html(apps.GALLERY), tmp_path, answers={"style_previews": previews},
+                 window=window) as host:
         host.set_width(width)
         host.tool_result({"structuredContent": listing})
         assert host.wait(f'window.viewCount("#grid .card") === {count}'), "the gallery drew no cards"
@@ -308,3 +312,73 @@ class TestTheLayoutFollowsTheWidth:
             host.settle(0.3)
             assert self._layout(host, "compact") == "compact"
             assert host.attr("#app", "data-full") == "true"
+
+
+#: A wide panel, and a browser window it is on screen in.
+WIDE, WIDE_WINDOW = 1400, (1500, 900)
+
+
+def _columns(host, selector: str) -> int:
+    """How many columns the elements ``selector`` names are laid out in: their distinct lefts."""
+    return host.eval(
+        "(function(){var d=document.getElementById('frame').contentDocument,s={};"
+        f"d.querySelectorAll({json.dumps(selector)}).forEach(function(n){{"
+        "s[Math.round(n.getBoundingClientRect().left)]=1});return Object.keys(s).length})()")
+
+
+class TestTheGalleryOnAWideScreen:
+    """From 1024 px of view the gallery is a page, as the Web UI's styles page is: every card
+    in a grid of several columns, the frame as tall as the cards and the host's page
+    scrolling, the reader's styles and the bundled ones under headings."""
+
+    def test_every_card_is_laid_out_with_nothing_scrolling_inside(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 19, width=WIDE, window=WIDE_WINDOW) as host:
+            assert host.attr("#app", "data-layout") == "wide"
+            assert not host.scrolls("#list"), "nineteen cards and a list that scrolls inside the view"
+            assert _columns(host, "#grid .card") >= 4, host.log()
+            assert host.style("#foot", "display") == "none", "no cap, and an offer to lift one"
+            assert host.frame_height() > 900, "nineteen cards in a frame no taller than a slide"
+            _fits(host)
+            assert host.overflow("html") == 0
+
+    def test_the_title_is_a_pages(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 3, width=WIDE, window=WIDE_WINDOW) as host:
+            assert host.style("header h1", "fontSize") == "20px"
+            assert host.style("#count", "fontSize") == "14px"
+            left, _, right, _ = host.box("#app")
+            assert right - left <= 1120, "the page column is wider than the Web UI's"
+
+    def test_the_readers_styles_and_the_bundled_ones_are_under_headings(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 8, width=WIDE, mine=2, window=WIDE_WINDOW) as host:
+            assert host.count("#grid .section") == 2
+            assert host.text('#grid .section[data-section="myStyles"]') == "My styles"
+            assert host.text('#grid .section[data-section="builtinStyles"]') == "Built-in styles"
+            assert host.style('#grid .section[data-section="myStyles"]', "display") != "none"
+            mine_top = host.box('#grid .section[data-section="myStyles"]')[1]
+            bundled_top = host.box('#grid .section[data-section="builtinStyles"]')[1]
+            first_card, third_card = host.box('#grid .card[data-style="style-00"]'), \
+                host.box('#grid .card[data-style="style-02"]')
+            assert mine_top < first_card[1] < bundled_top < third_card[1], "a heading is not over its styles"
+            assert host.choose("#lang", "ja") == "ja"
+            assert host.wait('window.viewAttr("html","lang") === "ja"')
+            assert host.text('#grid .section[data-section="myStyles"]') == "マイスタイル"
+            assert host.text('#grid .section[data-section="builtinStyles"]') == "組み込みスタイル"
+            host.set_width(770)
+            host.settle(0.5)
+            assert host.style('#grid .section[data-section="myStyles"]', "display") == "none", \
+                "a heading in a compact grid"
+
+    def test_one_kind_of_style_has_no_heading(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 4, width=WIDE, window=WIDE_WINDOW) as host:
+            assert host.count("#grid .section") == 0
+
+    def test_all_slides_are_laid_out_in_columns(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 4, width=WIDE, slides=4, window=WIDE_WINDOW) as host:
+            assert host.click('#grid button[data-action="all"]')
+            assert host.wait('window.viewCount("#detail .thumb iframe") === 4'), host.log()
+            host.settle(0.6)
+            assert _columns(host, "#detail .thumb") > 1, "one slide a row on a wide screen"
+            wide, tall = host.rect("#detail .thumb")
+            assert abs(wide / tall - 16 / 9) < 0.01, "the slide lost its shape"
+            assert not host.scrolls("#list")
+            _fits(host)

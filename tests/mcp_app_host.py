@@ -565,13 +565,15 @@ def _script_literal(html: str) -> str:
 
 @contextlib.contextmanager
 def mounted(view_html: str, root: Path, *, theme: str = "dark",
-            variables: dict | None = None, answers: dict | None = None) -> Iterator[Host]:
+            variables: dict | None = None, answers: dict | None = None,
+            window: tuple[int, int] = (1000, 900)) -> Iterator[Host]:
     """Write this host page around ``view_html`` and hand back the host, once the view is up.
 
     ``answers`` is what this host returns for ``tools/call``, keyed by the ``action`` argument
     (``"deck"``, ``"slide_preview"``), or by ``"slide_preview:<slug>"`` to answer one slide
     differently. Each value is the call's ``structuredContent``. Without it every call is an
-    error, which is what the tests about the frame itself want.
+    error, which is what the tests about the frame itself want. ``window`` is the browser's
+    ``(width, height)``: a panel wider than it runs off the screen.
     """
     # A host declares its own colour scheme, as Kiro Crew's dashboard and Claude both do.
     # Without that, a frame whose scheme does not match its embedder's is given an opaque
@@ -584,7 +586,7 @@ def mounted(view_html: str, root: Path, *, theme: str = "dark",
             .replace(_VIEW_MARK, _script_literal(view_html)))
     path = root / "host.html"
     path.write_text(page, encoding="utf-8")
-    with browser.local_browser(find_browser(), 1000, 900) as endpoint, \
+    with browser.local_browser(find_browser(), *window) as endpoint, \
             CdpConnection(endpoint.url, endpoint.headers) as cdp:
         target = next(t for t in cdp.send("Target.getTargets")["targetInfos"] if t.get("type") == "page")
         session = cdp.send(
