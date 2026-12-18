@@ -62,7 +62,7 @@ test.beforeAll(() => {
 
 async function shot(page: Page, name: string) {
   if (process.env.SDPM_NARRATION_SHOTS) {
-    await page.screenshot({ path: path.join(process.env.SDPM_NARRATION_SHOTS, `webui-${name}.png`) })
+    await page.screenshot({ path: path.join(process.env.SDPM_NARRATION_SHOTS, `webui-${name}.png`) }) // nosemgrep: path-join-resolve-traversal — a constant file name under the screenshot directory the test runner sets
   }
 }
 
