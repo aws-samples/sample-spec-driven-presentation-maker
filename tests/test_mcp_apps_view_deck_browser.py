@@ -249,3 +249,39 @@ def test_a_slide_the_strip_never_showed_costs_nothing(tmp_path: Path) -> None:
         asked = host.calls("slide_preview")
         assert set(shown) <= set(asked), "a thumbnail on screen was never fetched"
         assert len(asked) < len(slugs), f"{len(asked)} previews fetched for {len(shown)} on screen"
+
+
+@real_browser
+def test_on_a_wide_screen_the_thumbnails_are_a_rail_beside_the_slide(tmp_path: Path) -> None:
+    """At 1400 px the view is a page: the thumbnails are a rail down the left of the slide, as
+    tall as the slide's column and open with no click, and the slide keeps its shape at no
+    more than 1280 px wide. Under a slide that wide, a row of thumbnails was a strip 112 px
+    tall below 650 px of slide, folded to one line until the reader opened it.
+
+    The rail scrolls on its own, so the thumbnails below its bottom edge are not fetched
+    while every one in view draws, as in the row.
+    """
+    slugs = [f"slide{index:02d}" for index in range(20)]
+    view, previews = _payloads(WIDE_BOX, slugs)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        host.set_width(1400)
+        _started(host, view)
+        assert host.wait('window.viewAttr("#app","data-layout") === "wide"')
+        host.settle(0.3)
+        strip, stage, column = host.box("#strip"), host.box("#stage"), host.box("#slides")
+        assert strip[2] <= stage[0], f"the strip {strip} is not left of the stage {stage}"
+        assert abs((strip[3] - strip[1]) - (column[3] - column[1])) <= 3, \
+            f"strip {strip[3] - strip[1]:.0f} px tall against the stage column's {column[3] - column[1]:.0f}"
+        first, second = host.box(".thumb:nth-child(1)"), host.box(".thumb:nth-child(2)")
+        assert abs(first[0] - second[0]) < 1 and second[1] >= first[3], "the thumbnails are not stacked"
+        width, height = host.rect("#stage")
+        assert width <= 1280, f"the stage is {width:.0f} px wide"
+        assert abs(height - width / WIDE_RATIO) < 1, "the stage does not have the slide's shape"
+        shown = host.thumbs_in_view()
+        assert 0 < len(shown) < len(slugs), f"{len(shown)} of {len(slugs)} thumbnails are on screen"
+        assert host.wait(f"window.viewCount('.thumb .shot iframe') >= {len(shown)}", 20), \
+            f"{host.count('.thumb .shot iframe')} drew of the {len(shown)} on screen"
+        asked = host.calls("slide_preview")
+        assert set(shown) <= set(asked), "a thumbnail on screen was never fetched"
+        assert len(asked) < len(slugs), f"{len(asked)} previews fetched for {len(shown)} on screen"
+        assert not [line for line in host.log() if line.startswith("click")], "the rail needed a click"

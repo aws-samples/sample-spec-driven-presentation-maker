@@ -322,6 +322,28 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 .thumb .dot.todo{background:var(--muted);opacity:.6}
 .thumb .dot.note{background:var(--human)}
 #strip[data-collapsed="true"] #thumbs{display:none}
+/* Wide (data-layout, from bridge.layout): the view is a page in a column centred on the
+   screen. The thumbnails are a rail down the left of the slide, always open, as tall as the
+   slide's own column and scrolling inside it; a row of them under the slide is what a chat
+   column has room for. The rail is out of the column's flow (absolute, over its padding)
+   rather than a grid column: a grid's last line is the last explicit one, so a rail spanning
+   "every row" of rows nobody declared spans the first, and the full-screen rules above size
+   the slide as a flex item of this column, which they go on doing. The reader's choice to
+   fold the row in a narrow view is kept, not overwritten: the rail just does not read it.
+   The slide is at most 1280 px wide, a 16:9 one 720 px tall. Brief and Outline are read in
+   their 74ch column, centred. */
+#app[data-layout="wide"]{max-width:1440px;margin:0 auto}
+#app[data-layout="wide"] #slides{position:relative;padding-left:216px}
+#app[data-layout="wide"] #slides[data-empty="true"]{padding-left:0}
+#app[data-layout="wide"] #strip{position:absolute;top:0;bottom:0;left:0;width:200px;margin:0;
+  padding:0 10px 0 0;border-top:0;border-right:var(--border-width-regular,1px) solid var(--line)}
+#app[data-layout="wide"] #strip-toggle{display:none}
+#app[data-layout="wide"] #thumbs,#app[data-layout="wide"] #strip[data-collapsed="true"] #thumbs{
+  display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto}
+#app[data-layout="wide"] .thumb{width:100%}
+#app[data-layout="wide"] #stage{max-width:1280px}
+#app[data-layout="wide"] #brief-wrap{justify-content:center}
+#app[data-layout="wide"] #outline > *{max-width:74ch;margin-left:auto;margin-right:auto}
 /* What dragging does and what the keys do, on one row under the slide. It was three: the
    icon is a block and sat on a line of its own, the keys are a flex box and took the next,
    and the row they were written as never was one. In a panel too narrow for the keys and

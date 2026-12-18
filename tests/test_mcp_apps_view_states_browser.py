@@ -496,7 +496,17 @@ class TestInFullScreen:
             width, height = host.rect("#stage")
             assert height > FULLSCREEN_HEIGHT * 0.6, f"the slide is {height} px of a {FULLSCREEN_HEIGHT} px screen"
             assert abs(width / height - 16 / 9) < 0.01, "the slide lost its shape"
-            # With the thumbnails shown the slide gives up the room for them.
+            # A screen this wide shows the thumbnails as a rail beside the slide, open from
+            # the start and inside the screen.
+            assert host.attr("#app", "data-layout") == "wide"
+            assert host.box("#thumbs")[3] <= FULLSCREEN_HEIGHT - PADDING + 1
+            assert host.count(".thumb") > 0 and host.rect(".thumb")[1] > 0, "the rail shows no thumbnail"
+            # Narrower than a page, the thumbnails are a row under the slide, and the slide
+            # gives up the room for them when they are shown.
+            host.set_width(1000)
+            host.settle(0.6)
+            assert host.attr("#app", "data-layout") == "compact"
+            height = host.rect("#stage")[1]
             assert host.click("#strip-toggle")
             host.settle(0.6)
             assert host.box("#thumbs")[3] <= FULLSCREEN_HEIGHT - PADDING + 1

@@ -227,7 +227,8 @@ _HOST_HTML = """<!DOCTYPE html>
     return true;
   };
   // Which thumbnails the strip is actually showing, by slug: a test may only expect the view
-  // to have drawn these.
+  // to have drawn these. Read on both axes, since the strip is a row under the slide in a
+  // narrow view and a rail beside it in a wide one.
   window.thumbsInView = function () {
     var strip = frame.contentDocument.querySelector("#thumbs");
     if (!strip || !strip.offsetParent) return "[]";
@@ -235,7 +236,8 @@ _HOST_HTML = """<!DOCTYPE html>
     var seen = [];
     frame.contentDocument.querySelectorAll(".thumb").forEach(function (b) {
       var box = b.getBoundingClientRect();
-      if (box.right > band.left && box.left < band.right) seen.push(b.dataset.slug);
+      if (box.right > band.left && box.left < band.right
+          && box.bottom > band.top && box.top < band.bottom) seen.push(b.dataset.slug);
     });
     return JSON.stringify(seen);
   };
