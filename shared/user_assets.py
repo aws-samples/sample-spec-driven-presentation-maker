@@ -366,9 +366,9 @@ def register(s3: Any, bucket: str, table: Any, sub: str, source: str, item: dict
     """Store an inspected asset: ``(record, created)``.
 
     ``item`` holds the checked ``name`` (the reference key), ``tags``, ``description``,
-    ``uploadId`` and, when set, ``kind`` and ``background``; ``inspected`` is a
+    ``uploadId`` and, when set, ``displayName``, ``kind`` and ``background``; ``inspected`` is a
     :class:`sdpm.knowledge.assets.validation.InspectedAsset`. The record stores the key as
-    ``key`` (no ``name``: the display name is the key). The body
+    ``key`` and the display name as ``name`` only when it differs from the key. The body
     goes to a fresh key first, then the record is written only if the name is free. When
     the record write fails for any reason the new body is deleted again. A name already
     held by a record of the same ``uploadId`` (the same item registered by an earlier
@@ -402,6 +402,9 @@ def register(s3: Any, bucket: str, table: Any, sub: str, source: str, item: dict
     for attr, value in (("width", inspected.width), ("height", inspected.height)):
         if value is not None:
             record[attr] = _number(value)
+    display_name = item.get("displayName")
+    if display_name and display_name != name:
+        record["name"] = display_name
     for attr in ("kind", "background"):
         if item.get(attr):
             record[attr] = item[attr]

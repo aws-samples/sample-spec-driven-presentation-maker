@@ -92,6 +92,18 @@ describe("defaultApi", () => {
     row({ uploadId: "b".repeat(32) }),
   ]
 
+  it("sends displayName only when it is set and differs from the key", async () => {
+    await defaultApi("cloud", "tok").register("my-co", [
+      row({ uploadId: "a".repeat(32), name: "asset-1", displayName: "ロゴ最終版" }),
+      row({ uploadId: "b".repeat(32), name: "logo", displayName: "logo" }),
+      row({ uploadId: "c".repeat(32) }),
+    ])
+    const [, , items] = service.registerAssets.mock.calls[0]
+    expect(items[0]).toMatchObject({ name: "asset-1", displayName: "ロゴ最終版" })
+    expect(items[1]).not.toHaveProperty("displayName")
+    expect(items[2]).not.toHaveProperty("displayName")
+  })
+
   it("Cloud: sends kind and background only when they are set", async () => {
     await defaultApi("cloud", "tok").register("my-co", rows())
     const [, source, items] = service.registerAssets.mock.calls[0]

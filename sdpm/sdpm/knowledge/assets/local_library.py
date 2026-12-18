@@ -48,6 +48,7 @@ from .rules import (
     check_asset_name,
     check_source_name,
     normalize_description,
+    normalize_display_name,
     normalize_tags,
     rules_payload,
 )
@@ -326,6 +327,14 @@ def asset_names(source: str) -> list[str]:
     })
 
 
+def tag_summary(source: str) -> list[dict]:
+    """``[{tag, count, lastUsed}]`` over user source ``source`` ([] when it does not exist)."""
+    return catalog.tag_summary([
+        e for e in _entries()
+        if e.get("_source") == source and e.get("_kind") == catalog.KIND_USER
+    ])
+
+
 def source_dirs() -> dict[str, str]:
     """``{"<kind>/<source>": absolute directory}`` in load order (first wins); for the file route only."""
     dirs: dict[str, str] = {}
@@ -407,7 +416,7 @@ def _register_one(source: str, directory: Path, prepared: dict) -> dict:
         item = web_item(
             ext=inspected.ext, key=name, tags=prepared["tags"], description=prepared["description"],
             kind=prepared["kind"], background=prepared["background"], aspect_ratio=inspected.aspect_ratio,
-            sdpm={k: v for k, v in record.items() if v is not None},
+            sdpm={k: v for k, v in record.items() if v is not None}, name=prepared.get("displayName"),
         )
         items[name] = item
         manifest = _manifest_doc(source, parsed, items)  # before any file is written
@@ -429,8 +438,9 @@ def _register_one(source: str, directory: Path, prepared: dict) -> dict:
 def register(source: str, items: list[dict]) -> list[dict]:
     """Store uploaded files in user source ``source`` (created when missing).
 
-    ``items``: ``[{path, uploadId, ext, name, tags, description, kind?, background?}]``
-    (``name`` is the reference key). A malformed batch (uploadId, ext, a repeated uploadId,
+    ``items``: ``[{path, uploadId, ext, name, displayName?, tags, description, kind?, background?}]``
+    (``name`` is the reference key; ``displayName`` the label shown and searched, kept only
+    when it differs from the key). A malformed batch (uploadId, ext, a repeated uploadId,
     a kind or background outside the rules) or a source that cannot take new assets raises
     AssetRejected for the whole batch. Otherwise one result per item, in input order:
     ``{status: "available", asset}`` or ``{status: "rejected", code, message}``.
@@ -450,6 +460,7 @@ def register(source: str, items: list[dict]) -> list[dict]:
             if name in names:
                 raise AssetRejected("name_taken", f"'{name}' appears twice in this import")
             names.add(name)
+            display_name = normalize_display_name(item.get("displayName"))
             tags = normalize_tags(item.get("tags"))
             description = normalize_description(item.get("description"))
             try:
@@ -461,7 +472,7 @@ def register(source: str, items: list[dict]) -> list[dict]:
             results[index] = _rejected(error)
             continue
         prepared.append((index, {
-            "name": name, "uploadId": item["uploadId"], "tags": tags,
+            "name": name, "displayName": display_name, "uploadId": item["uploadId"], "tags": tags,
             "description": description, "inspected": inspected,
             "kind": check_kind(item.get("kind")), "background": check_background(item.get("background")),
         }))

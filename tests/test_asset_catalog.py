@@ -529,6 +529,26 @@ class TestDisabledAndSearch:
         assert assets.summarize_sources(entries, {"b": "Bee"}, disabled_sources={"a"}) == [
             {"source": "b", "count": 2, "description": "Bee"}]
 
+    def test_tag_summary(self):
+        def entry(tags, created=None):
+            return {"tags": tags, **({"attrs": {"sdpm": {"createdAt": created}}} if created else {})}
+
+        entries = [
+            entry(["brand", "Logo"], "2026-12-01T00:00:00Z"),
+            entry(["brand", "brand"], "2026-12-03T00:00:00Z"),
+            entry(["logo"], "2026-12-02T00:00:00Z"),
+            entry(["Logo"]),
+            entry(["zeta"], "2026-12-02T00:00:00Z"),
+        ]
+        assert assets.tag_summary(entries) == [
+            {"tag": "brand", "count": 2, "lastUsed": "2026-12-03T00:00:00Z"},
+            {"tag": "Logo", "count": 2, "lastUsed": "2026-12-01T00:00:00Z"},
+            {"tag": "logo", "count": 1, "lastUsed": "2026-12-02T00:00:00Z"},
+            {"tag": "zeta", "count": 1, "lastUsed": "2026-12-02T00:00:00Z"},
+        ]
+        assert assets.tag_summary([entry(["a"])]) == [{"tag": "a", "count": 1, "lastUsed": ""}]
+        assert assets.tag_summary([]) == []
+
     def test_source_overview(self):
         entries = [
             {"_source": "aws", "_kind": "builtin", "file": "a.svg"},

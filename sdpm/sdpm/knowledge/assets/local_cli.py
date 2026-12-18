@@ -53,6 +53,7 @@ _OPS: dict[str, Callable[[dict], Any]] = {
         r.get("source"), r.get("kind", catalog.KIND_USER), r.get("offset", 0), r.get("limit", 100)
     ),
     "names": lambda r: {"names": library.asset_names(r.get("source"))},
+    "tags": lambda r: {"tags": library.tag_summary(r.get("source"))},
     "source_dirs": lambda r: library.source_dirs(),
     "search": _search,
     "register": lambda r: {"results": library.register(r.get("source"), r.get("items"))},

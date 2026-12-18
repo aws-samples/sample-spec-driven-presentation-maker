@@ -27,7 +27,7 @@ export interface AssetView {
   source: string
   /** The reference key: the routes and the copied reference use it. */
   key: string
-  /** The display name (built-in aws: "AWS Lambda"; Web UI assets: the key). */
+  /** The display name (built-in aws: "AWS Lambda"; Web UI assets: the display name given at import, else the key). */
   name: string
   ref: string
   sourceKind: SourceKind
@@ -72,6 +72,7 @@ export interface RulesPayload {
   maxTags: number
   maxTagLength: number
   maxDescriptionLength: number
+  maxDisplayNameLength: number
   formats: Record<AssetFormat, { contentType: string; ext: string }>
   extensions: string[]
   /** The asset kinds the user can choose. */
@@ -131,6 +132,8 @@ export interface RegisterItem {
   ext: string
   /** The reference key (AssetView `key`). */
   name: string
+  /** The display name, sent only when it differs from the key. */
+  displayName?: string
   tags: string[]
   description: string
   kind?: string
@@ -238,6 +241,19 @@ export async function assetNames(idToken: string, source: string): Promise<strin
   return data.names
 }
 
+/** One tag spelling of a source: how many assets carry it and the newest of their `createdAt`. */
+export interface TagCount {
+  tag: string
+  count: number
+  lastUsed: string
+}
+
+/** The tags of one of the user's sources with their counts ([] when it does not exist yet). */
+export async function assetTags(idToken: string, source: string): Promise<TagCount[]> {
+  const data = await call<{ tags: TagCount[] }>(idToken, `/tags${query({ source })}`)
+  return data.tags
+}
+
 /** What the agent's `search_assets` finds for `q`, each match with `sourceKind` and `url`. */
 export function searchAssets(idToken: string, q: string, limit?: number): Promise<SearchResponse> {
   return call(idToken, `/search${query({ q, limit })}`)
@@ -272,8 +288,9 @@ export async function registerAssets(idToken: string, source: string, items: Reg
  */
 export async function registerAssetsLocal(source: string, items: LocalRegisterItem[]): Promise<RegisterResult[]> {
   const form = new FormData()
-  const meta = items.map(({ uploadId, ext, name, tags, description, kind, background }) => ({
-    uploadId, ext, name, tags, description, ...(kind ? { kind } : {}), ...(background ? { background } : {}),
+  const meta = items.map(({ uploadId, ext, name, displayName, tags, description, kind, background }) => ({
+    uploadId, ext, name, ...(displayName ? { displayName } : {}), tags, description,
+    ...(kind ? { kind } : {}), ...(background ? { background } : {}),
   }))
   form.append("meta", JSON.stringify({ source, items: meta }))
   for (const item of items) form.append(`file-${item.uploadId}`, item.file, `source${item.ext}`)

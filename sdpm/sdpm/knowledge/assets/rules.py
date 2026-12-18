@@ -13,13 +13,13 @@ sources may use any name.
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable
+from typing import Any, Iterable, Optional
 
 SOURCE_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$")
 ASSET_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$")
 
 #: Fixed path segments of the REST and Local routes; a source of that name would collide.
-ROUTE_WORDS = frozenset({"items", "sources", "names", "search", "upload-url", "file", "enable"})
+ROUTE_WORDS = frozenset({"items", "sources", "names", "tags", "search", "upload-url", "file", "enable"})
 RESERVED_SOURCES = frozenset({"aws", "material", "icons-legacy"}) | ROUTE_WORDS
 
 MAX_ASSET_BYTES = 5 * 1024 * 1024
@@ -27,6 +27,8 @@ MAX_ASSET_BYTES = 5 * 1024 * 1024
 MAX_ASSET_PIXELS = 40_000_000
 MAX_FILES_PER_IMPORT = 500
 MAX_TAGS, MAX_TAG_LENGTH, MAX_DESCRIPTION_LENGTH = 20, 40, 500
+#: Same value as the manifest's ``name`` limit.
+MAX_DISPLAY_NAME_LENGTH = 200
 
 #: format -> (content type, canonical extension)
 FORMATS = {"svg": ("image/svg+xml", ".svg"), "png": ("image/png", ".png"), "jpeg": ("image/jpeg", ".jpg")}
@@ -137,6 +139,18 @@ def normalize_description(value: Any) -> str:
     return text
 
 
+def normalize_display_name(value: Any) -> Optional[str]:
+    """A display name without control characters, trimmed; ``None`` or empty is no display name."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise AssetRejected("invalid_request", "The display name must be a string")
+    text = _TAG_CONTROL.sub("", value).strip()
+    if len(text) > MAX_DISPLAY_NAME_LENGTH:
+        raise AssetRejected("invalid_request", f"The display name is at most {MAX_DISPLAY_NAME_LENGTH} characters")
+    return text or None
+
+
 def rules_payload(reserved: Iterable[str]) -> dict:
     """The rules for the Web UI's input checks: patterns, limits, formats and reserved names."""
     return {
@@ -148,6 +162,7 @@ def rules_payload(reserved: Iterable[str]) -> dict:
         "maxTags": MAX_TAGS,
         "maxTagLength": MAX_TAG_LENGTH,
         "maxDescriptionLength": MAX_DESCRIPTION_LENGTH,
+        "maxDisplayNameLength": MAX_DISPLAY_NAME_LENGTH,
         "formats": {fmt: {"contentType": ctype, "ext": ext} for fmt, (ctype, ext) in FORMATS.items()},
         "extensions": sorted(EXTENSIONS),
         "kinds": list(KINDS),

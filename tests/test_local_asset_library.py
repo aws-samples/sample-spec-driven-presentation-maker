@@ -254,6 +254,30 @@ def test_register_kind_and_background(env):
     assert _schema_errors(_read(env, "brand")) == []
 
 
+def test_register_display_name(env):
+    [result] = lib.register("brand", [_item(env, "asset-1", displayName=" ロゴ最終版 ")])
+    assert result["asset"]["key"] == "asset-1" and result["asset"]["name"] == "ロゴ最終版"
+    assert _read(env, "brand")["assets"]["asset-1"]["name"] == "ロゴ最終版"
+    [same] = lib.register("brand", [_item(env, "logo", displayName="logo")])
+    assert "name" not in _read(env, "brand")["assets"]["logo"] and same["asset"]["name"] == "logo"
+    assert _schema_errors(_read(env, "brand")) == []
+    refs = [m["ref"] for m in assets.search_assets("ロゴ最終版")[0]["matches"]]
+    assert refs == ["assets:brand/asset-1"]
+
+
+def test_register_bad_display_name_rejects_that_item(env):
+    bad, ok = lib.register("brand", [_item(env, "a", displayName=3), _item(env, "b", displayName="B")])
+    assert bad["code"] == "invalid_request" and ok["status"] == "available"
+
+
+def test_tag_summary(env):
+    lib.register("brand", [_item(env, "a", tags=["logo", "brand"]), _item(env, "b", tags=["brand"])])
+    rows = lib.tag_summary("brand")
+    assert [(r["tag"], r["count"]) for r in rows] == [("brand", 2), ("logo", 1)]
+    assert all(r["lastUsed"] for r in rows)
+    assert lib.tag_summary("missing") == [] and lib.tag_summary("corp") == []
+
+
 @pytest.mark.parametrize("bad", [{"kind": "logos"}, {"background": "grey"}, {"kind": 3}])
 def test_register_bad_kind_or_background_rejects_the_batch(env, bad):
     with pytest.raises(AssetRejected) as error:

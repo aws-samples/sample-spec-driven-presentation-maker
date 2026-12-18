@@ -139,6 +139,7 @@ def test_asset_routes_are_the_designed_set(api):
         ("GET", "/assets/sources", "list_asset_sources"),
         ("GET", "/assets", "list_assets"),
         ("GET", "/assets/names", "list_asset_names"),
+        ("GET", "/assets/tags", "list_asset_tags"),
         ("GET", "/assets/search", "search_assets_api"),
         ("POST", "/assets/upload-url", "presign_asset_uploads"),
         ("POST", "/assets", "register_assets"),
@@ -252,6 +253,18 @@ def test_register_kind_and_background(api):
     plain = _wire(_save(api, "plain", kind="", background=""))["asset"]
     assert "kind" not in plain and "background" not in plain
     assert "kind" not in api.ddb.items[("USER#u1", "ASSET#my-co#plain")]
+
+
+def test_register_display_name(api):
+    view = _wire(_save(api, "asset-1", displayName=" ロゴ最終版 "))["asset"]
+    assert (view["key"], view["name"]) == ("asset-1", "ロゴ最終版")
+    assert api.ddb.items[("USER#u1", "ASSET#my-co#asset-1")]["name"] == "ロゴ最終版"
+    found = _call(api, api.search_assets_api, query={"q": "ロゴ最終版"})
+    assert [m["ref"] for m in found["results"][0]["matches"]] == ["assets:my-co/asset-1"]
+    _save(api, "logo", displayName="logo")
+    assert "name" not in api.ddb.items[("USER#u1", "ASSET#my-co#logo")]
+    bad = _save(api, "bad", displayName=7)
+    assert (bad["status"], bad["code"]) == ("rejected", "invalid_request")
 
 
 @pytest.mark.parametrize("bad", [{"kind": "logos"}, {"background": "grey"}, {"kind": 1}])
@@ -479,6 +492,17 @@ def test_names(api):
     assert _call(api, api.list_asset_names, query={"source": "new-one"}) == {"names": []}
     assert _call(api, api.list_asset_names, query={"source": "aws"}) == {"names": []}
     assert _call(api, api.list_asset_names, query={})[1] == 400
+
+
+def test_tags(api):
+    _save(api, "logo", tags=["brand", "logo"])
+    _save(api, "mark", tags=["brand"])
+    rows = _wire(_call(api, api.list_asset_tags, query={"source": "my-co"}))["tags"]
+    assert [(r["tag"], r["count"]) for r in rows] == [("brand", 2), ("logo", 1)]
+    assert all(r["lastUsed"] for r in rows)
+    assert _call(api, api.list_asset_tags, query={"source": "new-one"}) == {"tags": []}
+    assert _call(api, api.list_asset_tags, user="u2", query={"source": "my-co"}) == {"tags": []}
+    assert _call(api, api.list_asset_tags, query={})[1] == 400
 
 
 def test_other_users_assets_are_invisible(api):
