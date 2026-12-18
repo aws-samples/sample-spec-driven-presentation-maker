@@ -571,8 +571,12 @@ path above.
 uv run python scripts/upload_assets.py \
   --dir ./my-icons/ \
   --bucket <ResourceBucketName> \
-  --category icons
+  --source my-brand
 ```
+
+`--source` names a folder under `assets/` in the resource bucket. The bundled
+catalog names (`aws`, `material`) are refused: SdpmData deploys those folders and replaces
+their contents on every deploy.
 
 ---
 

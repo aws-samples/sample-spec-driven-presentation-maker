@@ -12,6 +12,9 @@ Upload assets to S3 resource bucket with source-based manifest.
 Uploads asset files (SVG, PNG, etc.) to assets/{source}/ in S3 and
 generates a manifest.json compatible with search_assets_tool.
 
+The bundled catalog names (aws, material) are refused: SdpmData deploys those
+prefixes and prunes them on every deploy, so an upload there would be deleted.
+
 Manifest schema (Layer 1 compatible):
     [{"name": "Amazon S3", "file": "s3.svg", "tags": ["storage"]}]
 
@@ -28,6 +31,7 @@ import json
 from pathlib import Path
 
 import boto3
+from sdpm.knowledge.assets.download import SUPPORTED_SOURCES
 
 SUPPORTED_EXTENSIONS = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
@@ -37,9 +41,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Upload assets to spec-driven-presentation-maker")
     parser.add_argument("--dir", required=True, help="Local directory with asset files")
     parser.add_argument("--bucket", required=True, help="S3 resource bucket name")
-    parser.add_argument("--source", required=True, help="Asset source name (e.g. aws, material, my-brand)")
+    parser.add_argument("--source", required=True, help="Asset source name (e.g. my-brand)")
     parser.add_argument("--region", default="us-east-1", help="AWS region")
     args = parser.parse_args()
+    problem = source_problem(args.source)
+    if problem:
+        parser.error(problem)
 
     s3 = boto3.client("s3", region_name=args.region)
     local_dir = Path(args.dir)
@@ -86,6 +93,27 @@ def main() -> None:
     )
 
     print(f"\nDone: {uploaded} files uploaded, manifest at s3://{args.bucket}/{manifest_key}")
+
+
+def source_problem(source: str) -> str | None:
+    """Why ``source`` cannot be uploaded, or None when it can.
+
+    Args:
+        source: Asset source name; the upload goes to assets/{source}/.
+
+    Returns:
+        An error message for a bundled catalog name or a name that is not one
+        path segment, otherwise None.
+    """
+    if not source or source in (".", "..") or "/" in source or "\\" in source:
+        return f"--source {source!r}: use a single name without '/' (e.g. my-brand)"
+    if source.lower() in SUPPORTED_SOURCES:
+        return (
+            f"--source {source!r} is a bundled catalog name; SdpmData deploys "
+            f"assets/{source.lower()}/ and replaces its contents on every deploy. "
+            f"Choose another name (reserved: {', '.join(SUPPORTED_SOURCES)})"
+        )
+    return None
 
 
 def _generate_manifest(local_dir: Path) -> list[dict]:
