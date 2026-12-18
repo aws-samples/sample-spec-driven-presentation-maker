@@ -1,7 +1,7 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 import { describe, expect, it } from "vitest"
-import { fireEvent, screen } from "@testing-library/react"
+import { fireEvent, screen, within } from "@testing-library/react"
 import { useState } from "react"
 
 import { renderWithIntl } from "@/test/renderWithIntl"
@@ -38,10 +38,25 @@ const rows = () => JSON.parse(screen.getByTestId("rows").textContent!)
 const six = () => Array.from({ length: 6 }, (_, i) => importRow(i + 1))
 
 describe("SelectionBar", () => {
+  it("shows the kind and the background as buttons that open a panel", () => {
+    renderWithIntl(<Harness initial={six()} />, { locale: "ja" })
+    const bar = screen.getByRole("toolbar")
+    expect(within(bar).getAllByRole("button").map((b) => b.textContent || b.getAttribute("aria-label")))
+      .toEqual(["名前", "種類", "背景", "タグ", "外す", "選択を解除"])
+    expect(within(bar).queryByRole("button", { name: "写真" })).toBeNull()
+    const kind = within(bar).getByRole("button", { name: "種類" })
+    expect(kind.getAttribute("aria-expanded")).toBe("false")
+    fireEvent.click(kind)
+    expect(kind.getAttribute("aria-expanded")).toBe("true")
+    expect(screen.getByRole("dialog", { name: "種類" })).toBeTruthy()
+  })
+
   it("sets the kind on every selected file and clears it on a second press", () => {
     renderWithIntl(<Harness initial={six()} />, { locale: "ja" })
     expect(screen.getByText("6 件を選択")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "種類" }))
     const photo = screen.getByRole("button", { name: "写真" })
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "アイコン" }))
     fireEvent.click(photo)
     expect(rows().every((r: string[]) => r[1] === "photo")).toBe(true)
     expect(photo.getAttribute("aria-pressed")).toBe("true")
@@ -49,12 +64,46 @@ describe("SelectionBar", () => {
     expect(rows().every((r: string[]) => r[1] === "")).toBe(true)
   })
 
+  it("shows nothing pressed when the files differ, and pressing sets it on all", () => {
+    renderWithIntl(<Harness initial={[importRow(1, { kind: "photo" }), importRow(2, { kind: "logo" })]} />, { locale: "ja" })
+    fireEvent.click(screen.getByRole("button", { name: "種類" }))
+    const panel = screen.getByRole("dialog", { name: "種類" })
+    expect(within(panel).getAllByRole("button").every((b) => b.getAttribute("aria-pressed") === "false")).toBe(true)
+    fireEvent.click(within(panel).getByRole("button", { name: "写真" }))
+    expect(rows().map((r: string[]) => r[1])).toEqual(["photo", "photo"])
+  })
+
   it("turns each background side on and off for all", () => {
     renderWithIntl(<Harness initial={[importRow(1, { background: "light" }), importRow(2)]} />, { locale: "ja" })
-    fireEvent.click(screen.getByRole("button", { name: "暗い背景" }))
+    fireEvent.click(screen.getByRole("button", { name: "背景" }))
+    const panel = screen.getByRole("dialog", { name: "背景" })
+    expect(within(panel).getAllByRole("button").every((b) => b.getAttribute("aria-pressed") === "false")).toBe(true)
+    fireEvent.click(within(panel).getByRole("button", { name: "暗い背景" }))
     expect(rows().map((r: string[]) => r[2])).toEqual(["both", "dark"])
-    fireEvent.click(screen.getByRole("button", { name: "暗い背景" }))
-    expect(rows().map((r: string[]) => r[2])).toEqual(["light", ""])
+    fireEvent.click(within(panel).getByRole("button", { name: "明るい背景" }))
+    expect(rows().map((r: string[]) => r[2])).toEqual(["both", "both"])
+    expect(within(panel).getAllByRole("button").every((b) => b.getAttribute("aria-pressed") === "true")).toBe(true)
+    fireEvent.click(within(panel).getByRole("button", { name: "暗い背景" }))
+    expect(rows().map((r: string[]) => r[2])).toEqual(["light", "light"])
+  })
+
+  it("keeps one panel open at a time; Esc and a click outside close it", () => {
+    renderWithIntl(<Harness initial={six()} />, { locale: "ja" })
+    const kind = screen.getByRole("button", { name: "種類" })
+    fireEvent.click(kind)
+    fireEvent.click(screen.getByRole("button", { name: "背景" }))
+    expect(screen.queryByRole("dialog", { name: "種類" })).toBeNull()
+    expect(screen.getByRole("dialog", { name: "背景" })).toBeTruthy()
+
+    fireEvent.click(kind)
+    fireEvent.keyDown(screen.getByRole("button", { name: "写真" }), { key: "Escape" })
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(document.activeElement).toBe(kind)
+
+    fireEvent.click(kind)
+    fireEvent.mouseDown(screen.getByTestId("rows"))
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(kind.getAttribute("aria-expanded")).toBe("false")
   })
 
   it("names the files from a pattern, skipping taken names", () => {

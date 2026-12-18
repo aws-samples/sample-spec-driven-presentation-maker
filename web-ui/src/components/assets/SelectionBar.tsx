@@ -4,10 +4,12 @@
 
 /**
  * The bar that floats at the bottom of the import dialog while files are selected: name them
- * from a pattern, the kind and the background in one click (pressed when every selected file
- * has the value; pressing a pressed one takes it off all), tags, leave them out, clear.
+ * from a pattern, the kind and the background (each opens a small panel with the detail's
+ * option buttons: pressed when every selected file has the value, pressing one sets it on all,
+ * pressing a pressed one takes it off all), tags, leave them out, clear.
  */
 
+import { useEffect, useRef, type KeyboardEvent } from "react"
 import { useTranslations } from "next-intl"
 import { X } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -15,12 +17,12 @@ import type { FixedField, PoolTag, WordValue } from "@/lib/assets/tagMatch"
 import type { RulesPayload } from "@/services/assetService"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { toggleBackground } from "@/components/assets/AssetBackgroundButtons"
-import { ChoiceButtons } from "@/components/assets/ChoiceButtons"
+import { ChoiceButtons, type ChoiceOption } from "@/components/assets/ChoiceButtons"
 import { NamePatternPopover } from "@/components/assets/NamePatternPopover"
 import { TagField } from "@/components/assets/TagField"
 import type { ImportRow } from "@/components/assets/importRow"
 
-export type BarPop = "name" | "tags" | null
+export type BarPop = "name" | "kind" | "background" | "tags" | null
 
 const hasSide = (value: string, side: string) => value === side || value === "both"
 
@@ -59,10 +61,28 @@ export function SelectionBar({
       ? { background: toggleBackground(r.background, side as "dark" | "light") }
       : {}))
   }
+  const bar = useRef<HTMLDivElement | null>(null)
+  const triggers = useRef<Partial<Record<Exclude<BarPop, null>, HTMLButtonElement | null>>>({})
+  const choicePop = pop === "kind" || pop === "background"
+  useEffect(() => {
+    if (!choicePop) return
+    const onDown = (e: MouseEvent) => {
+      if (!bar.current?.contains(e.target as Node)) onPop(null)
+    }
+    document.addEventListener("mousedown", onDown)
+    return () => document.removeEventListener("mousedown", onDown)
+  }, [choicePop, onPop])
+  const closeChoices = () => {
+    const trigger = triggers.current[pop as "kind" | "background"]
+    onPop(null)
+    trigger?.focus()
+  }
+
   const common = rows.length ? rows[0].ownTags.filter((tag) => rows.every((r) => r.ownTags.includes(tag))) : []
   const sep = <span aria-hidden className="mx-1 h-[18px] w-px bg-border-hover" />
   const popButton = (which: Exclude<BarPop, null>, label: string, extra?: number) => (
     <button
+      ref={(el) => { triggers.current[which] = el }}
       type="button"
       aria-pressed={pop === which}
       aria-expanded={pop === which}
@@ -80,6 +100,7 @@ export function SelectionBar({
   return (
     <div className="absolute bottom-6 left-1/2 z-30 w-max max-w-[calc(100%-48px)] -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 duration-150">
       <div
+        ref={bar}
         role="toolbar"
         aria-label={t("aria")}
         className="relative flex flex-wrap items-center justify-center gap-x-0.5 gap-y-1 whitespace-nowrap rounded-full border border-border bg-popover p-1.5 text-popover-foreground shadow-[var(--shadow-float)]"
@@ -87,25 +108,8 @@ export function SelectionBar({
         <span className="pl-3 pr-2.5 text-sm font-medium tabular-nums">{t("selected", { count: rows.length })}</span>
         {sep}
         {popButton("name", t("name"))}
-        {sep}
-        <span className="pl-2 pr-1.5 text-xs text-foreground-muted">{t("kind")}</span>
-        <ChoiceButtons
-          size="sm"
-          label={t("kind")}
-          options={rules.kinds.map((v) => ({ value: v, label: tMeta.has(`kinds.${v}`) ? tMeta(`kinds.${v}`) : v }))}
-          isPressed={(v) => pressed("kind", v)}
-          onPress={pressKind}
-        />
-        {sep}
-        <span className="pl-2 pr-1.5 text-xs text-foreground-muted">{t("background")}</span>
-        <ChoiceButtons
-          size="sm"
-          label={t("background")}
-          options={(["dark", "light"] as const).map((v) => ({ value: v, label: tMeta(`backgrounds.${v}`) }))}
-          isPressed={(v) => pressed("background", v)}
-          onPress={(v) => pressSide(v)}
-        />
-        {sep}
+        {popButton("kind", t("kind"))}
+        {popButton("background", t("background"))}
         {popButton("tags", t("tags"), common.length)}
         <Tooltip>
           <TooltipTrigger asChild>
@@ -142,6 +146,24 @@ export function SelectionBar({
             onClose={() => onPop(null)}
           />
         )}
+        {pop === "kind" && (
+          <ChoicePanel
+            label={t("kind")}
+            options={rules.kinds.map((v) => ({ value: v, label: tMeta.has(`kinds.${v}`) ? tMeta(`kinds.${v}`) : v }))}
+            isPressed={(v) => pressed("kind", v)}
+            onPress={pressKind}
+            onClose={closeChoices}
+          />
+        )}
+        {pop === "background" && (
+          <ChoicePanel
+            label={t("background")}
+            options={(["dark", "light"] as const).map((v) => ({ value: v, label: tMeta(`backgrounds.${v}`) }))}
+            isPressed={(v) => pressed("background", v)}
+            onPress={(v) => pressSide(v)}
+            onClose={closeChoices}
+          />
+        )}
         {pop === "tags" && (
           <div className="absolute bottom-[calc(100%+10px)] left-1/2 z-40 grid w-[440px] -translate-x-1/2 rounded-2xl border border-border bg-popover p-2 text-popover-foreground shadow-[var(--shadow-float)]">
             <TagField
@@ -169,6 +191,39 @@ export function SelectionBar({
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/** The kind or background options above the bar; focus moves into it, Esc closes it. */
+function ChoicePanel({ label, options, isPressed, onPress, onClose }: {
+  label: string
+  options: readonly ChoiceOption[]
+  isPressed: (value: string) => boolean
+  onPress: (value: string) => void
+  onClose: () => void
+}) {
+  const panel = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const buttons = panel.current?.querySelectorAll<HTMLButtonElement>("button")
+    const first = buttons ? [...buttons].find((b) => b.getAttribute("aria-pressed") === "true") ?? buttons[0] : null
+    first?.focus()
+  }, [])
+  const keys = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return
+    e.preventDefault()
+    e.stopPropagation()
+    onClose()
+  }
+  return (
+    <div
+      ref={panel}
+      role="dialog"
+      aria-label={label}
+      onKeyDown={keys}
+      className="absolute bottom-[calc(100%+10px)] left-1/2 z-40 w-max -translate-x-1/2 rounded-2xl border border-border bg-popover p-2 text-popover-foreground shadow-[var(--shadow-float)]"
+    >
+      <ChoiceButtons label={label} options={options} isPressed={isPressed} onPress={onPress} />
     </div>
   )
 }
