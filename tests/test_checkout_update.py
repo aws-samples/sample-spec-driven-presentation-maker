@@ -72,6 +72,12 @@ if args[:1] == ["run"]:
             with open(target[target.index("--record") + 1], "w") as handle:
                 handle.write(os.environ.get("FAKE_UV_RECORD", "{{}}"))
         sys.exit(int(os.environ.get("FAKE_UV_CLIENTS_RC", "0")))
+    if target and target[0].endswith("_icons.py"):
+        state = os.environ.get("FAKE_UV_STATE")
+        if log and state and os.path.exists(state):
+            with open(state) as source, open(log + ".state", "a") as handle:
+                handle.write(source.read())
+        sys.exit(int(os.environ.get("FAKE_UV_ICONS_RC", "0")))
 sys.exit(0)
 '''
 
@@ -774,6 +780,115 @@ def test_finish_passes_since_not_previous_to_refresh(world):
     call = _client_calls(world)[-1]
     assert call[call.index("--since") + 1] == world.base
     assert world.head() == released
+
+
+# ---------------------------------------------------------------------------
+# finish: the icon catalogs (after the sentinel, last)
+# ---------------------------------------------------------------------------
+
+ICONS_V1 = json.dumps({"source": "aws", "icons": [{"name": "x", "file": "x.svg"}]})
+ICONS_V2 = json.dumps({"format": "sdpm-assets/2", "source": "aws", "description": "アイコン — 記号",
+                       "assets": {}}, ensure_ascii=False)
+
+
+def _icons(checkout: Path, folder: str, text: str) -> Path:
+    path = checkout / "sdpm" / "assets" / folder / "manifest.json"
+    write(path, text)
+    return path
+
+
+def _icon_scripts(world):
+    return [Path(c[-1]).name for c in world.calls() if c and str(c[-1]).endswith("_icons.py")]
+
+
+@POSIX_ONLY
+def test_install_downloads_missing_and_outdated_icon_catalogs(world):
+    world.tag("v0.13.0", world.base)
+    world.install()
+    _icons(world.checkout, "aws", ICONS_V1)
+    assert world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "no") == 0
+    assert _icon_scripts(world) == ["download_aws_icons.py", "download_material_icons.py"]
+    world.log.unlink()
+    _icons(world.checkout, "aws", ICONS_V2)
+    _icons(world.checkout, "material", ICONS_V2)
+    assert world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "no") == 0
+    assert _icon_scripts(world) == []
+
+
+@POSIX_ONLY
+@pytest.mark.parametrize("text, downloaded", [
+    (ICONS_V1, ["download_aws_icons.py"]),
+    ("{not json", ["download_aws_icons.py"]),
+    ('["x"]', ["download_aws_icons.py"]),
+    (json.dumps({"format": "sdpm-assets/3", "assets": {}}), ["download_aws_icons.py"]),
+    (ICONS_V2, []),
+])
+def test_update_downloads_only_outdated_icon_catalogs(world, text, downloaded):
+    world.tag("v0.13.0", world.base)
+    world.install()
+    _icons(world.checkout, "aws", text)  # material is missing: update leaves it to first use
+    assert world.update() == 0
+    assert _icon_scripts(world) == downloaded
+
+
+@POSIX_ONLY
+def test_a_failed_icon_download_keeps_the_update_exit_code(world, monkeypatch, capfd):
+    world.tag("v0.13.0", world.base)
+    world.install()
+    _icons(world.checkout, "aws", ICONS_V1)
+    monkeypatch.setenv("FAKE_UV_ICONS_RC", "1")
+    assert world.update() == 0
+    assert _icon_scripts(world) == ["download_aws_icons.py"]
+    assert "The AWS Architecture icons were not downloaded; they install on first use." in capfd.readouterr().err
+
+
+@POSIX_ONLY
+def test_a_rolled_back_update_leaves_the_icon_catalogs_alone(world, monkeypatch, tmp_path):
+    world.install()
+    before = world.head()
+    cu.write_state(world.home, channel="release", profile="full", agent_name="sdpm", commit=before, tag=None,
+                   clients=[])
+    _webui(world.checkout, before)
+    manifest = _icons(world.checkout, "aws", ICONS_V1)  # untracked, as sdpm/assets is git-ignored
+    world.commit("release")
+    world.tag("v0.13.0")
+    monkeypatch.setenv("PATH", str(_fake_npm(tmp_path, 1)) + os.pathsep + os.environ["PATH"])
+    assert world.update() == 1
+    assert world.head() == before
+    assert manifest.read_text(encoding="utf-8") == ICONS_V1
+    assert _icon_scripts(world) == []
+
+
+@POSIX_ONLY
+def test_icons_download_after_the_clients_and_the_state(world, monkeypatch):
+    world.install()
+    released = world.commit("release")
+    world.tag("v0.13.0")
+    _icons(world.checkout, "aws", ICONS_V1)
+    monkeypatch.setenv("FAKE_UV_STATE", str(world.home / "state.json"))
+    assert world.update() == 0
+    calls = world.calls()
+    refresh = max(i for i, c in enumerate(calls) if any(str(a).endswith("client_config.py") for a in c))
+    icons = [i for i, c in enumerate(calls) if c and str(c[-1]).endswith("download_aws_icons.py")]
+    assert icons and icons[0] > refresh
+    at_download = json.loads((world.tmp / "uv.log.state").read_text(encoding="utf-8"))
+    assert at_download["version"]["commit"] == released
+
+
+def test_icons_outdated_reads_the_manifest_as_utf_8(tmp_path, monkeypatch):
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(ICONS_V2, encoding="utf-8")
+    real = Path.read_text
+
+    def strict(self, *args, **kwargs):
+        if kwargs.get("encoding") != "utf-8":
+            raise UnicodeDecodeError("cp932", b"\x80", 0, 1, "locale encoding")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", strict)
+    assert cu._icons_outdated(manifest) is False
+    manifest.write_text(ICONS_V1, encoding="utf-8")
+    assert cu._icons_outdated(manifest) is True
 
 
 # ---------------------------------------------------------------------------

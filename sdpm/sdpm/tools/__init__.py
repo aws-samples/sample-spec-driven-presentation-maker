@@ -149,50 +149,55 @@ def search_assets(
     limit: Annotated[int, Field(description='Max results.')] = 20,
     source_filter: Annotated[str, Field(description='Only this source.')] = "",
     type_filter: Annotated[str, Field(description='Only this asset type.')] = "",
-    theme_filter: Annotated[str, Field(description='dark or light.')] = "",
+    theme_filter: Annotated[str, Field(
+        description='Background the asset is placed on: dark or light; assets that do not say stay in.',
+    )] = "",
 ) -> dict[str, Any]:
-    """Search icons and images. An empty query lists the sources with their types and
-    themes."""
+    """Search icons and images, the user's own included. An empty query lists the sources
+    with their types and themes."""
     from sdpm.knowledge.assets import (
-        AssetsNotInstalledError,
+        _load_manifests,
+        assets_install_command,
+        catalog_installed,
+        get_disabled_asset_sources,
         invalidate_manifest_cache,
-        list_sources,
-        search_assets as _search,
+        search_response,
+        source_descriptions,
     )
     from sdpm.knowledge.assets.download import install_status
 
     invalidate_manifest_cache()
-
-    try:
-        if not query.strip():
-            sources = list_sources()
-            if not sources:
-                raise AssetsNotInstalledError()
-            return {"query": "", "sources": sources}
-        return {
-            "query": query,
-            "results": _search(
-                query,
-                limit=limit,
-                source_filter=source_filter or None,
-                type_filter=type_filter or None,
-                theme_filter=theme_filter or None,
-            ),
-        }
-    except AssetsNotInstalledError as error:
+    entries = _load_manifests()
+    if not entries:
         status = install_status()
-        if status["state"] == "running":
-            hint = "Icon catalogs are being installed in the background; retry in a moment."
-        else:
-            hint = f"Icon catalogs are not installed. Run: {error.install_command}"
         return {
             "query": query,
             "results": [],
             "sources": [],
             "assets_installed": False,
             "install_status": status,
-            "error": hint,
+            "error": _catalog_hint(status, assets_install_command()),
         }
+    response = search_response(
+        entries,
+        source_descriptions(),
+        query,
+        limit=limit,
+        source_filter=source_filter,
+        type_filter=type_filter,
+        theme_filter=theme_filter,
+        disabled_sources=get_disabled_asset_sources(),
+    )
+    if not catalog_installed():
+        response["warning"] = _catalog_hint(install_status(), assets_install_command())
+    return response
+
+
+def _catalog_hint(status: dict, install_command: str) -> str:
+    """What to tell the agent when the icon catalogs are missing."""
+    if status["state"] == "running":
+        return "Icon catalogs are being installed in the background; retry in a moment."
+    return f"Icon catalogs are not installed. Run: {install_command}"
 
 
 def list_styles() -> dict[str, Any]:

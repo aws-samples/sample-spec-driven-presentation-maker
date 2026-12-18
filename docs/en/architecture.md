@@ -129,6 +129,12 @@ HTML deck on S3.
 ```
 DynamoDB:
   USER#{userId}/DECK#{deckId}       — deck metadata
+  USER#{userId}/ASSET#{source}#{name} — one user asset; the sort key holds its reference key
+                                      (`key`), and the item mirrors the sdpm-assets/2 item fields
+                                      (file, tags, description, kind, background, aspectRatio)
+                                      plus s3Key, format, bytes and what the SVG clean-up removed
+  USER#{userId}/HIDDEN_BUILTINS     — hidden built-ins; disabledAssetSources lists the
+                                      asset sources left out of search
   TEMPLATE#{id}/META                — template metadata
 
 S3 (pptx bucket):
@@ -148,12 +154,42 @@ S3 (pptx bucket):
   template-html-cache/{cacheKey}/   — template HTML conversion (theme.css, template.json,
                                       layouts/*.svg); expires after 30 days
   user-prompts/{userId}/{id}.json   — Web UI prompt presets ({title, description, body})
+  uploads/{userId}/{uploadId}/source{ext} — an asset file staged by a presigned PUT; the
+                                      register call checks it, then deletes it
+  user-assets/{userId}/{source}/{assetId}{ext} — a checked user asset (SVGs cleaned up)
 
 S3 (resource bucket):
   references/                       — examples, workflows, guides
   templates/                        — .pptx template files
   assets/                           — icons and images
 ```
+
+### Asset resolution
+
+Assets resolve per request, never through process-wide state. Each remote build (`generate_pptx`,
+the PPTX refresh after `run_python`, the HTML refresh and finalize) copies the built-in
+manifests and the files its deck refers to into a temporary directory, adds the caller's own
+assets referred to as `assets:<source>/<name>` under a `user-assets/` sub directory, and
+resolves inside `assets_dir_scope(directory, user_dir=...)` (a ContextVar), so overlapping
+builds each see their own copy. A bare name (`icons:logo`) never resolves a user asset, on
+either server, so a deck resolves the same way in Local mode and on AWS.
+
+`search_assets` answers in the same shape on both servers (`sdpm.knowledge.assets.search_response`):
+`results` with `matches` for a query, `sources` for an empty one. The remote server searches the
+built-in catalog of the resource bucket plus the caller's records in DynamoDB, without the
+caller's disabled sources; when only the user part cannot be read it answers the built-in
+results with a `warning`. The Web UI's Assets page calls the same search through the REST API
+(`GET /assets/search`), and manages user assets through `/assets/**` routes of the API Lambda
+(the Local Web UI answers the same paths under `/api/assets/**`, writing
+`<user-config>/assets/<source>/`).
+
+Asset manifests are read and written by `sdpm.knowledge.assets.manifest` only: it reads the
+earlier formats and the current one (`sdpm-assets/2`, published as a JSON Schema next to it,
+`sdpm-assets-2.schema.json`) into one item shape, and every writer (the Local library, the
+Cloud build copy of user assets, `scripts/upload_assets.py`, the download scripts) builds its
+manifest through `dump_manifest`. The engine reads only what a manifest states; what a vendor's
+file names mean (AWS categories, types, `_Dark` / `_Light`) lives in the per-vendor importers,
+`sdpm.knowledge.assets.importers`, which the download scripts and the built-in catalog install run.
 
 ### Deck Workspace
 

@@ -452,12 +452,62 @@ sdpm/assets/
 ├── config.json          # Optional: user settings (gitignored, see config.example.json)
 ├── config.example.json  # Example config (git-managed)
 ├── aws/
-│   ├── manifest.json    # {"icons": [{"name": "Lambda", "file": "Lambda.svg", "tags": [...]}]}
+│   ├── manifest.json    # sdpm-assets/2, see below
 │   └── *.svg
 └── material/
     ├── manifest.json
     └── *.svg
 ```
+
+The download scripts write each catalog with the importer for that vendor
+(`sdpm.knowledge.assets.importers`). The AWS importer sets `background` from AWS's own
+`_Dark` / `_Light` file naming, which marks the background an icon is drawn for.
+
+#### The manifest format (`sdpm-assets/2`)
+
+A `manifest.json` names its format and keeps its assets under their reference keys:
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentation-maker/main/sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json",
+  "format": "sdpm-assets/2",
+  "source": "my-company",
+  "kind": "logo",
+  "assets": {
+    "logo": {"file": "logo.svg", "name": "Company logo", "tags": ["brand"], "background": "light"},
+    "logo-white": {"file": "logo-white.svg", "name": "Company logo (white)", "background": "dark"}
+  }
+}
+```
+
+The key under `assets` is what a slide refers to (`assets:my-company/logo`); it is separate
+from the file name. At the top level, `source`, `description`, `license`, `kind` and `recolor`
+are optional; `kind` and `recolor` are defaults for every item. Each item has:
+
+| Field | Meaning |
+|---|---|
+| key (property name) | The reference key: up to 200 characters, `/` allowed between parts, no `:` or `\`, not ending in an image extension |
+| `file` (required) | Path of the file, relative to the manifest |
+| `name` | Display name; the key when absent |
+| `description` | What the agent reads when it searches: what the asset shows and when to use it |
+| `tags` | Words to search by |
+| `aliases` | Other names people use for the asset (abbreviations, former names); not references |
+| `kind` | `icon`, `logo`, `photo`, `illustration` or `diagram` |
+| `background` | The background the asset is drawn for: `dark` or `light` |
+| `aspectRatio` | Width / height; 1 when absent |
+| `recolor` | `false` keeps the builder from recolouring the asset to the theme |
+| `license` | SPDX licence expression |
+| `creditText` | Credit line that has to be shown |
+| `copyrightHolder` | Copyright holder |
+| `attrs` | Values of the vendor's own, by namespace. `attrs.<source>.type` and `.category` show in `search_assets` results and `type_filter` matches `type` |
+
+The full rules are in the JSON Schema,
+[`sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json`](../../sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json).
+An item the engine cannot read (a bad key or file) is skipped with a warning.
+
+Earlier manifests (a list, `{"icons": [...]}` or `{"assets": [...]}`, the reference key being
+the file name without its extension) are still read. They have no `kind` or `background`, so
+`search_assets`' `theme_filter` does not narrow them.
 
 ### Referencing Assets in Slides
 
@@ -471,7 +521,51 @@ sdpm/assets/
 
 Reference formats:
 - `assets:{source}/{name}` — From a specific source (e.g., `assets:aws/Lambda`)
-- `icons:{name}` — Search all sources (backward compatible)
+- `icons:{name}` — Search by name only (backward compatible). A bare name looks in
+  `extra_sources`, the built-in sources and hand-placed sources, never in sources made on
+  the Web UI's Assets page (see **Priority order**)
+
+### The Assets page (Web UI)
+
+The Web UI's **Assets** page (both Local mode and the AWS stack) is where you add your own
+logos, icons and images and see what the agent can use:
+
+- **Sources** are listed on the left: your own, the built-in ones and, in Local mode, the
+  hand-placed ones (**External**). Pick one to see its assets; pick an asset to see it on a
+  light, dark or checkerboard background and copy its reference (`assets:<source>/<name>`).
+- **What the agent finds** runs the same search as the agent's `search_assets`.
+- **Add assets** (or drop files, folders and ZIP files anywhere on the page, or paste an
+  image) opens a tray. Each SVG, PNG or JPEG of up to 5 MB (500 files per import) gets a
+  name from its file name, a source from its top folder and tags from its sub folders; an
+  sdpm `manifest.json` at the top of the folder supplies tags and descriptions. Edit the
+  rows one by one or select several and add a tag or change the destination, then save.
+  Each row shows whether it was added or why it was not. An SVG with scripts (or CSS that
+  cannot be cleaned) is refused; comments, metadata, external images and external CSS
+  references are removed, and a row whose SVG looks different after that offers a
+  before / after view.
+- The description is what the agent reads when it searches, so say what the asset shows
+  and when to use it.
+- The kind (icon, logo, photo, illustration, diagram) and the intended background (dark or
+  light) can be set in the tray, for one row or for the selected rows, and in the detail
+  panel of an asset of your own. `search_assets`' `theme_filter` follows the background.
+- Every source has a switch. A disabled source leaves the agent's search; decks that
+  already use its assets keep showing them.
+- Assets of your own sources can be renamed, retagged and deleted. Renaming or deleting an
+  asset breaks the decks that use its old reference. Built-in and hand-placed sources are
+  view-only here.
+
+Names use 1-64 lowercase letters, digits, `-` or `_`; source names 1-32 lowercase letters,
+digits or `-`. Built-in source names and a few route words (`items`, `names`, `search`,
+`sources`, ...) are reserved.
+
+Where the assets live:
+
+- **Local mode:** `<user-config>/assets/<source>/` with a `manifest.json` marked
+  `"managedBy": "sdpm"`. The Web UI writes these sources; leave them to it. Disabled sources
+  are listed in `<user-config>/state.json` as `disabled_asset_sources`.
+- **AWS stack:** per user in the pptx bucket (`user-assets/{userId}/...`) and the DynamoDB
+  table; each user sees only their own assets. The agent's builds copy the assets a deck
+  refers to.
 
 ### Adding Custom Asset Sources
 
@@ -480,7 +574,9 @@ There are two ways to add a custom asset source (e.g. your company logos):
 #### Option A — Drop-in under `<user-config>/assets/` (auto-discovered)
 
 Place the source directory under the user-local assets path. It is automatically
-scanned at runtime — no config changes required:
+scanned at runtime — no config changes required. A hand-placed source (its
+`manifest.json` has no `managedBy` key) shows on the Assets page as **External**: you can
+view it and switch it on or off there, and edit it only by hand:
 
 ```
 ~/.config/sdpm/assets/my-company/     # (Windows: %APPDATA%/sdpm/assets/my-company/)
@@ -488,14 +584,15 @@ scanned at runtime — no config changes required:
 └── logo.svg
 ```
 
-`manifest.json` follows the built-in format:
+`manifest.json` follows the built-in format (see **The manifest format** above):
 
 ```json
 {
+  "format": "sdpm-assets/2",
   "source": "my-company",
-  "icons": [
-    {"name": "my-logo", "file": "logo.svg", "tags": ["brand", "logo"], "type": "service"}
-  ]
+  "assets": {
+    "logo": {"file": "logo.svg", "name": "my-logo", "tags": ["brand", "logo"], "kind": "logo"}
+  }
 }
 ```
 
@@ -529,13 +626,19 @@ Save as `<user-config>/config.json` (see **User config** below).
 When an asset name appears in multiple sources, the earlier source wins:
 
 1. `extra_sources` from `config.json` — explicit override
-2. `<user-config>/assets/` — auto-discovered user-local sources
-3. `sdpm/assets/` — built-in sources (aws, material)
-4. Legacy `icons/` directory (only if present)
+2. `sdpm/assets/` — built-in sources (aws, material)
+3. Legacy `icons/` directory (only if present)
+4. `<user-config>/assets/` — user-local sources
 
-This lets `extra_sources` override user-local sources, which in turn override
-bundled ones. Registering a built-in name in `extra_sources` is an intentional
-way to replace a bundled icon with your own.
+A reference by name only (`icons:logo`, `assets:logo`, `logo`) skips the sources made on
+the Assets page, so an asset you add there never takes over a built-in name: refer to it as
+`assets:<source>/<name>`. Hand-placed user-local sources still resolve bare names that no
+built-in source has. Registering a built-in name in `extra_sources` is an intentional way
+to replace a bundled icon with your own.
+
+A source in `disabled_asset_sources` (`<user-config>/state.json`, written by the Assets
+page's switch) is left out of `search_assets` and the source list the agent reads. It still
+resolves, so existing decks keep their assets.
 
 ---
 
@@ -573,6 +676,12 @@ uv run python scripts/upload_assets.py \
   --bucket <ResourceBucketName> \
   --source my-brand
 ```
+
+The script uploads the files under `assets/<source>/` with a `sdpm-assets/2` manifest: a
+`manifest.json` in the directory is checked (an earlier format is converted), otherwise one
+is generated with each file's path without its extension as the reference key. When a key
+or a file would be skipped by the engine, the script prints each problem, uploads nothing
+and exits with code 1; rename the file or fix the manifest and run it again.
 
 `--source` names a folder under `assets/` in the resource bucket. The bundled
 catalog names (`aws`, `material`) are refused: SdpmData deploys those folders and replaces

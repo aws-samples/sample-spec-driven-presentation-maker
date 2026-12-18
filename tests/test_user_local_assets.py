@@ -128,7 +128,7 @@ def test_invalidate_also_clears_config_cache(
 
 
 # ---------------------------------------------------------------------------
-# Priority order: extra_sources > user-local > built-in
+# Priority order: extra_sources > built-in > legacy > user-local
 # ---------------------------------------------------------------------------
 
 
@@ -295,3 +295,65 @@ def test_overlapping_asset_scopes_each_resolve_their_own_directory(
     assert resolved == {call: dirs[call] / "aws" / "Icon.svg" for call in dirs}
     with pytest.raises(FileNotFoundError):
         resolve_asset_path("assets:aws/Icon")
+
+
+# ---------------------------------------------------------------------------
+# Web UI sources (managedBy: sdpm) and disabled sources in state.json
+# ---------------------------------------------------------------------------
+
+
+def test_web_ui_source_is_kind_user_and_hand_placed_is_external(
+    isolated_user_config: Path,
+) -> None:
+    """managedBy: sdpm marks a source the Web UI owns; without it the source is external."""
+    from sdpm.knowledge.assets import _load_manifests, asset_kind, resolve_asset_path
+
+    web = isolated_user_config / "assets" / "my-company"
+    web.mkdir(parents=True)
+    (web / "manifest.json").write_text(json.dumps({
+        "source": "my-company", "managedBy": "sdpm", "recolorProtected": True,
+        "icons": [{"name": "logo", "file": "logo.svg"}],
+    }))
+    (web / "logo.svg").write_text("<svg/>")
+    _write_manifest(isolated_user_config / "assets" / "hand", "hand", [{"name": "Mark", "file": "mark.svg"}])
+    (isolated_user_config / "assets" / "hand" / "mark.svg").write_text("<svg/>")
+
+    kinds = {m["_source"]: m["_kind"] for m in _load_manifests()}
+    assert kinds["my-company"] == "user" and kinds["hand"] == "external"
+    assert asset_kind("assets:my-company/logo") == "user"
+    assert resolve_asset_path("assets:my-company/logo") == web / "logo.svg"
+    with pytest.raises(FileNotFoundError):
+        resolve_asset_path("logo")
+    assert resolve_asset_path("mark") == isolated_user_config / "assets" / "hand" / "mark.svg"
+
+
+def test_disabled_sources_come_from_state_json(
+    isolated_user_config: Path,
+) -> None:
+    """state.json's disabled_asset_sources leaves search and listing; resolution is unchanged."""
+    from sdpm.config import get_disabled_asset_sources
+    from sdpm.knowledge.assets import invalidate_manifest_cache, list_sources, resolve_asset_path, search_assets
+
+    for source in ("team-a", "team-b"):
+        _write_manifest(isolated_user_config / "assets" / source, source,
+                        [{"name": "Badge", "file": "badge.svg", "type": "service"}])
+        (isolated_user_config / "assets" / source / "badge.svg").write_text("<svg/>")
+    (isolated_user_config / "state.json").write_text(json.dumps(
+        {"disabled_asset_sources": ["team-a", 3, None]}))
+    invalidate_manifest_cache()
+
+    assert get_disabled_asset_sources() == ["team-a"]
+    sources = {s["source"] for s in list_sources()}
+    assert "team-b" in sources and "team-a" not in sources
+    refs = [m["ref"] for m in search_assets("badge")[0]["matches"]]
+    assert "assets:team-b/badge" in refs and "assets:team-a/badge" not in refs
+    assert resolve_asset_path("assets:team-a/badge") == isolated_user_config / "assets" / "team-a" / "badge.svg"
+
+
+def test_disabled_asset_sources_tolerates_other_shapes(isolated_user_config: Path) -> None:
+    from sdpm.config import get_disabled_asset_sources
+
+    assert get_disabled_asset_sources() == []
+    isolated_user_config.mkdir(parents=True, exist_ok=True)
+    (isolated_user_config / "state.json").write_text(json.dumps({"disabled_asset_sources": "team-a"}))
+    assert get_disabled_asset_sources() == []

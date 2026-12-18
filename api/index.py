@@ -19,11 +19,13 @@ import io
 import json
 import os
 import re
+import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, unquote, urlencode
 
 import boto3
 from aws_lambda_powertools import Logger, Metrics
@@ -61,7 +63,25 @@ from shared.review import (
     slide_size_of,
     validate_review_submission,
 )
-from shared import user_library
+from shared import user_assets, user_library
+from sdpm.knowledge.assets import entry_for_ref, search_response, source_overview
+from sdpm.knowledge.assets.manifest import check_background, check_kind
+from sdpm.knowledge.assets.rules import (
+    ASSET_NAME_RE,
+    EXTENSIONS,
+    FORMATS,
+    MAX_ASSET_BYTES,
+    RESERVED_SOURCES,
+    ROUTE_WORDS,
+    SOURCE_NAME_RE,
+    AssetRejected,
+    check_asset_name,
+    check_source_name,
+    normalize_description,
+    normalize_tags,
+    rules_payload,
+)
+from sdpm.knowledge.assets.views import asset_view as _entry_asset_view
 from shared.session_owner import belongs_to
 from shared.schema import (
     deck_pk, deck_sk, fav_sk,
@@ -2292,6 +2312,625 @@ def presign_attachment() -> Dict[str, Any]:
             "x-amz-tagging": "sdpm-class=attachment-source",
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# Asset endpoints
+# ---------------------------------------------------------------------------
+#
+# The user's own assets (shared.user_assets: DynamoDB records, bodies under
+# user-assets/{sub}/ in the pptx bucket) next to the built-in catalog of the resource
+# bucket. Every key is built from the JWT sub: no request names a user or an S3 key.
+# Naming rules and the inspection of uploaded files come from sdpm.knowledge.assets.
+# Logs carry codes, sources and sizes only, never file names, tags, descriptions or content.
+
+ASSET_MAX_PER_USER = int(os.environ.get("ASSET_MAX_PER_USER", "5000"))
+ASSET_UPLOAD_TAGGING = "sdpm-class=asset-source"
+ASSET_PRESIGN_MAX_FILES = 50
+ASSET_REGISTER_MAX_ITEMS = 20
+ASSET_QUERY_MAX_LENGTH = 200
+_ASSET_UPLOAD_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+_ASSET_KINDS = ("builtin", "user")
+_ASSET_REGISTER_WORKERS = 4
+# Sanitizing parses an SVG twice; two at a time keeps large lxml trees inside the Lambda's memory.
+# Raster checks read only headers, so they are not limited.
+_ASSET_SVG_SLOTS = threading.Semaphore(2)
+_USER_ASSETS_UNAVAILABLE = "Your own assets could not be loaded this time; retry to include them."
+
+
+def _asset_error(code: str, status: int, message: str = "") -> tuple:
+    body: Dict[str, Any] = {"error": code}
+    if message:
+        body["message"] = message
+    return body, status
+
+
+def _asset_json_body() -> Any:
+    try:
+        return app.current_event.json_body
+    except (TypeError, ValueError):
+        return None
+
+
+def _asset_query_int(name: str, default: int, low: int, high: Optional[int]) -> int:
+    raw = app.current_event.get_query_string_value(name, None)
+    if raw is None or raw == "":
+        return default
+    if not isinstance(raw, str) or not re.fullmatch(r"\d{1,9}", raw):
+        raise ValueError(name)
+    value = int(raw)
+    if value < low or (high is not None and value > high):
+        raise ValueError(name)
+    return value
+
+
+def _asset_query_source() -> Optional[str]:
+    source = app.current_event.get_query_string_value("source", None)
+    if not isinstance(source, str) or not 1 <= len(source) <= ASSET_QUERY_MAX_LENGTH:
+        return None
+    return source
+
+
+def _asset_storage_error(user_id: str, operation: str, source: Optional[str] = None) -> None:
+    logger.exception("asset_storage_error", extra={"user_id": user_id, "source": source, "operation": operation})
+
+
+def _asset_mime(file: str) -> str:
+    ext = "." + file.rsplit(".", 1)[-1].lower() if "." in file else ""
+    fmt = EXTENSIONS.get(ext)
+    return FORMATS[fmt][0] if fmt else "application/octet-stream"
+
+
+def _asset_get_url(bucket: str, key: str, file: str) -> str:
+    """15-minute presigned GET, typed as the asset's format and served as an attachment.
+
+    ``attachment`` keeps a URL opened directly from rendering on the S3 origin; an
+    ``<img>`` is not affected by the disposition.
+    """
+    return s3_client.generate_presigned_url(
+        "get_object",
+        Params={
+            "Bucket": bucket,
+            "Key": key,
+            "ResponseContentType": _asset_mime(file),
+            "ResponseContentDisposition": "attachment",
+        },
+        ExpiresIn=PRESIGNED_URL_EXPIRY,
+    )
+
+
+def _asset_entry_url(entry: Dict[str, Any]) -> str:
+    """The presigned GET of a catalog entry: a user asset body or a built-in catalog file."""
+    if entry.get("_kind") == "user":
+        return _asset_get_url(BUCKET_NAME, entry["s3Key"], entry["file"])
+    key = f"{user_assets.ASSETS_PREFIX}{entry['_source']}/{entry['file']}"
+    return _asset_get_url(RESOURCE_BUCKET, key, entry["file"])
+
+
+def _user_asset_view(record: Dict[str, Any]) -> Dict[str, Any]:
+    return user_assets.asset_view(
+        record, url=_asset_get_url(BUCKET_NAME, str(record.get("s3Key")), str(record.get("file") or ""))
+    )
+
+
+def _builtin_asset_catalog() -> tuple:
+    if not RESOURCE_BUCKET:
+        return [], {}
+    return user_assets.builtin_catalog(s3_client, RESOURCE_BUCKET)
+
+
+def _reserved_asset_sources() -> set:
+    if not RESOURCE_BUCKET:
+        return set(RESERVED_SOURCES)
+    return user_assets.reserved_sources(s3_client, RESOURCE_BUCKET)
+
+
+def _asset_target_error(user_id: str, source: str, name: Optional[str] = None) -> Optional[tuple]:
+    """None when ``source`` is one of the caller's sources; else the error response.
+
+    Judged in this order: the caller's own source, a built-in source (403 read_only), a
+    name that breaks the rules (400), anything else (404).
+    """
+    if user_assets.count(table, user_id, source) > 0:
+        return None
+    if source in _reserved_asset_sources() - ROUTE_WORDS:
+        return _asset_error("read_only", 403, f"Source '{source}' cannot be changed")
+    if not SOURCE_NAME_RE.fullmatch(source):
+        return _asset_error("source_invalid", 400, "Invalid source name")
+    if name is not None and not ASSET_NAME_RE.fullmatch(name):
+        return _asset_error("name_invalid", 400, "Invalid asset name")
+    return _asset_error("not_found", 404, f"Source '{source}' does not exist")
+
+
+@app.get("/assets/sources")
+def list_asset_sources() -> Any:
+    """Every source the caller sees (built-in and own, disabled ones included) and the naming rules."""
+    user_id = get_user_id(app.current_event)
+    try:
+        entries, descriptions = _builtin_asset_catalog()
+        records = user_assets.list_records(table, user_id)
+        disabled = user_assets.disabled_sources(table, user_id)
+        reserved = _reserved_asset_sources()
+    except Exception:
+        _asset_storage_error(user_id, "list_sources")
+        return _asset_error("storage_error", 500)
+    rows = source_overview(entries + user_assets.user_entries(records), descriptions, disabled_sources=disabled)
+    return {"sources": rows, "rules": rules_payload(reserved)}
+
+
+@app.get("/assets")
+def list_assets() -> Any:
+    """One source's assets, sorted by reference key (user) or name (built-in).
+
+    Query: source, kind (builtin | user), offset, limit.
+    """
+    user_id = get_user_id(app.current_event)
+    source = _asset_query_source()
+    kind = app.current_event.get_query_string_value("kind", None) or "user"
+    try:
+        offset = _asset_query_int("offset", 0, 0, None)
+        limit = _asset_query_int("limit", 100, 1, 200)
+    except ValueError:
+        return _asset_error("invalid_request", 400, "offset must be >= 0 and limit 1-200")
+    if source is None or kind not in _ASSET_KINDS:
+        return _asset_error("invalid_request", 400, "source (1-200 characters) and kind (builtin | user) are required")
+    try:
+        if kind == "user":
+            matching = user_assets.list_records(table, user_id, source)
+        else:
+            entries, _ = _builtin_asset_catalog()
+            matching = [e for e in entries if e.get("_source") == source]
+    except Exception:
+        _asset_storage_error(user_id, "list", source)
+        return _asset_error("storage_error", 500)
+    if not matching:
+        return _asset_error("not_found", 404, f"Source '{source}' ({kind}) does not exist")
+    if kind == "user":
+        matching.sort(key=lambda r: (user_assets.record_key(r), str(r.get("file") or "")))
+    else:
+        matching.sort(key=lambda e: (str(e.get("name") or ""), str(e.get("file") or "")))
+    page = matching[offset:offset + limit]
+    if kind == "user":
+        views = [_user_asset_view(r) for r in page]
+    else:
+        views = [_entry_asset_view(e, url=_asset_entry_url(e)) for e in page]
+    return {"assets": views, "total": len(matching)}
+
+
+@app.get("/assets/names")
+def list_asset_names() -> Any:
+    """The reference keys of one of the caller's sources ([] when it does not exist yet)."""
+    user_id = get_user_id(app.current_event)
+    source = _asset_query_source()
+    if source is None:
+        return _asset_error("invalid_request", 400, "source (1-200 characters) is required")
+    try:
+        records = user_assets.list_records(table, user_id, source)
+    except Exception:
+        _asset_storage_error(user_id, "names", source)
+        return _asset_error("storage_error", 500)
+    return {"names": sorted({user_assets.record_key(r) for r in records})}
+
+
+@app.get("/assets/search")
+def search_assets_api() -> Any:
+    """``search_assets`` over the built-in catalog and the caller's assets, each match with ``sourceKind`` and ``url``.
+
+    The disabled list and the catalog must be read (503 otherwise: a result without the
+    disabled list would show sources the user turned off); the user's own assets may
+    fail, which adds ``warning``.
+    """
+    user_id = get_user_id(app.current_event)
+    query = app.current_event.get_query_string_value("q", None) or ""
+    try:
+        limit = _asset_query_int("limit", 20, 1, 50)
+    except ValueError:
+        return _asset_error("invalid_request", 400, "limit must be 1-50")
+    if not isinstance(query, str) or len(query) > ASSET_QUERY_MAX_LENGTH:
+        return _asset_error("invalid_request", 400, "q is at most 200 characters")
+    try:
+        entries, descriptions = _builtin_asset_catalog()
+        disabled = user_assets.disabled_sources(table, user_id)
+    except Exception:
+        _asset_storage_error(user_id, "search")
+        return _asset_error("storage_error", 503)
+    warning = None
+    try:
+        entries = entries + user_assets.user_entries(user_assets.list_records(table, user_id))
+    except Exception:
+        _asset_storage_error(user_id, "search_user_assets")
+        warning = _USER_ASSETS_UNAVAILABLE
+    result = search_response(entries, descriptions, query, limit=limit, disabled_sources=disabled)
+    by_source: Dict[Any, List[Dict[str, Any]]] = {}
+    for entry in entries:
+        by_source.setdefault(entry.get("_source"), []).append(entry)
+    for group in result.get("results", []):
+        for match in group["matches"]:
+            entry = entry_for_ref(by_source.get(match["source"], []), match["ref"])
+            if entry is not None:
+                match["sourceKind"] = entry.get("_kind")
+                match["url"] = _asset_entry_url(entry)
+    if warning:
+        result["warning"] = warning
+    return result
+
+
+@app.post("/assets/upload-url")
+def presign_asset_uploads() -> Any:
+    """Presign one staging PUT per file. Body: ``{"files": [{"ext", "size", "contentType"}]}`` (1-50).
+
+    The answer lists the files in input order: ``{uploadId, ext, presignedUrl,
+    requiredHeaders}`` or ``{error: unsupported_type | too_large}``. The signature
+    covers the declared size and type, If-None-Match and the tag, so S3 refuses any other
+    upload. 429 when the uploads would exceed the raw attachment quota.
+    """
+    user_id = get_user_id(app.current_event)
+    body = _asset_json_body()
+    files = body.get("files") if isinstance(body, dict) else None
+    if not isinstance(files, list) or not 1 <= len(files) <= ASSET_PRESIGN_MAX_FILES:
+        return _asset_error("invalid_request", 400, f"files must list 1-{ASSET_PRESIGN_MAX_FILES} files")
+    for file in files:
+        if (not isinstance(file, dict) or not isinstance(file.get("ext"), str)
+                or not isinstance(file.get("contentType"), str)
+                or isinstance(file.get("size"), bool) or not isinstance(file.get("size"), int)):
+            return _asset_error("invalid_request", 400, "Each file needs ext, size and contentType")
+
+    uploads: List[Optional[Dict[str, Any]]] = []
+    valid: List[tuple] = []
+    for index, file in enumerate(files):
+        ext = file["ext"].lower()
+        fmt = EXTENSIONS.get(ext)
+        content_type = FORMATS[fmt][0] if fmt else ""
+        if fmt is None or file["contentType"].strip().lower() != content_type:
+            uploads.append({"error": "unsupported_type"})
+        elif not 1 <= file["size"] <= MAX_ASSET_BYTES:
+            uploads.append({"error": "too_large"})
+        else:
+            uploads.append(None)
+            valid.append((index, ext, file["size"], content_type))
+
+    if valid:
+        object_count, stored_bytes = _raw_attachment_usage(user_id)
+        if (object_count + len(valid) > CLOUD_RAW_MAX_OBJECTS
+                or stored_bytes + sum(size for _, _, size, _ in valid) > CLOUD_RAW_MAX_BYTES):
+            logger.info("asset_upload_quota_exceeded", extra={"user_id": user_id})
+            return _asset_error("quota_exceeded", 429)
+    for index, ext, size, content_type in valid:
+        upload_id = uuid.uuid4().hex
+        url = s3_client.generate_presigned_url(
+            "put_object",
+            Params={
+                "Bucket": BUCKET_NAME,
+                "Key": user_assets.asset_upload_key(user_id, upload_id, ext),
+                "ContentType": content_type,
+                "ContentLength": size,
+                "IfNoneMatch": "*",
+                "Tagging": ASSET_UPLOAD_TAGGING,
+            },
+            ExpiresIn=PRESIGNED_URL_EXPIRY,
+        )
+        uploads[index] = {
+            "uploadId": upload_id,
+            "ext": ext,
+            "presignedUrl": url,
+            "requiredHeaders": {
+                "Content-Type": content_type,
+                "If-None-Match": "*",
+                "x-amz-tagging": ASSET_UPLOAD_TAGGING,
+            },
+        }
+    return {"uploads": uploads}
+
+
+def _asset_available(index: int, record: Dict[str, Any]) -> Dict[str, Any]:
+    return {"index": index, "status": "available", "asset": _user_asset_view(record)}
+
+
+def _asset_rejected(index: int, user_id: str, code: str, message: str, fmt: Optional[str] = None) -> Dict[str, Any]:
+    extra: Dict[str, Any] = {"user_id": user_id, "code": code}
+    if fmt:
+        extra["format"] = fmt
+    if code == "storage_error":
+        logger.error("asset_rejected", extra=extra)
+    else:
+        logger.info("asset_rejected", extra=extra)
+    return {"index": index, "status": "rejected", "code": code, "message": message}
+
+
+def _delete_asset_staging(user_id: str, upload_id: str, ext: str) -> None:
+    try:
+        s3_client.delete_object(Bucket=BUCKET_NAME, Key=user_assets.asset_upload_key(user_id, upload_id, ext))
+    except Exception:  # noqa: BLE001 — the uploads/ lifecycle rule removes it later
+        logger.warning("asset staging object not deleted", extra={"user_id": user_id})
+
+
+def _register_asset_item(user_id: str, source: str, index: int, item: Dict[str, Any]) -> Dict[str, Any]:
+    """Steps 4.1-4.4 of one new item: read the staged file, inspect it, store it, drop the staging object."""
+    from sdpm.knowledge.assets.validation import inspect_asset
+
+    fmt: Optional[str] = None
+    try:
+        try:
+            staged = s3_client.get_object(
+                Bucket=BUCKET_NAME, Key=user_assets.asset_upload_key(user_id, item["uploadId"], item["ext"])
+            )
+        except Exception as error:
+            if not user_assets.is_missing(error):
+                raise
+            # An earlier request for the same item may have finished and removed its staging object.
+            record = user_assets.get_record(table, user_id, source, item["name"])
+            if record is not None and record.get("uploadId") == item["uploadId"]:
+                return _asset_available(index, record)
+            return _asset_rejected(index, user_id, "upload_missing", "The uploaded file was not found; upload it again")
+        if int(staged.get("ContentLength") or 0) > MAX_ASSET_BYTES:
+            return _asset_rejected(index, user_id, "too_large", "The file is larger than 5 MiB")
+        data = staged["Body"].read()
+        if item["ext"] == ".svg":
+            with _ASSET_SVG_SLOTS:
+                inspected = inspect_asset(data, f"source{item['ext']}")
+        else:
+            inspected = inspect_asset(data, f"source{item['ext']}")
+        fmt = inspected.format
+        record, created = user_assets.register(
+            s3_client, BUCKET_NAME, table, user_id, source, item, inspected, now=now_iso()
+        )
+        if created:
+            logger.info("asset_registered", extra={
+                "user_id": user_id, "source": source, "format": inspected.format, "bytes": len(inspected.data),
+                "sanitized_changed": bool(inspected.sanitized.get("changed")),
+                "sanitized_visual": bool(inspected.sanitized.get("visual")),
+            })
+        return _asset_available(index, record)
+    except AssetRejected as rejected:
+        return _asset_rejected(index, user_id, rejected.code, rejected.message, fmt)
+    except user_assets.AssetNameTaken:
+        return _asset_rejected(index, user_id, "name_taken", f"'{source}/{item['name']}' already exists", fmt)
+    except Exception:
+        _asset_storage_error(user_id, "register", source)
+        return _asset_rejected(index, user_id, "storage_error", "The asset could not be stored; try again", fmt)
+    finally:
+        _delete_asset_staging(user_id, item["uploadId"], item["ext"])
+
+
+@app.post("/assets")
+def register_assets() -> Any:
+    """Register staged uploads into one of the caller's sources (created when missing).
+
+    Body: ``{"source", "items": [{"uploadId", "ext", "name", "tags", "description", "kind"?,
+    "background"?}]}`` (1-20 items). An item's ``name`` is the reference key (the AssetView's
+    ``key``); ``kind`` / ``background`` are optional (``""`` is none). A malformed batch
+    (uploadId, ext, a repeated uploadId, a kind or background outside the rules) or a source
+    name that cannot be created is a 400 for the whole batch. Otherwise 200 with one result per
+    item in input order: ``{index, status: "available", asset}`` or ``{index, status:
+    "rejected", code, message}``. The same uploadId with the same source and name creates
+    at most one asset: a resend of a batch an earlier request already stored answers
+    ``available`` again.
+    """
+    user_id = get_user_id(app.current_event)
+    body = _asset_json_body()
+    items = body.get("items") if isinstance(body, dict) else None
+    if not isinstance(items, list) or not 1 <= len(items) <= ASSET_REGISTER_MAX_ITEMS:
+        return _asset_error("invalid_request", 400, f"items must list 1-{ASSET_REGISTER_MAX_ITEMS} items")
+    upload_ids: set = set()
+    for item in items:
+        if not isinstance(item, dict):
+            return _asset_error("invalid_request", 400, "Each item must be an object")
+        upload_id, ext = item.get("uploadId"), item.get("ext")
+        if not isinstance(upload_id, str) or not _ASSET_UPLOAD_ID_RE.fullmatch(upload_id):
+            return _asset_error("invalid_request", 400, "uploadId must be 32 lowercase hex digits")
+        if not isinstance(ext, str) or ext.lower() not in EXTENSIONS:
+            return _asset_error("invalid_request", 400, "ext must be .svg, .png, .jpg or .jpeg")
+        if upload_id in upload_ids:
+            return _asset_error("invalid_request", 400, "An uploadId appears twice in one batch")
+        upload_ids.add(upload_id)
+        try:
+            check_kind(item.get("kind"))
+            check_background(item.get("background"))
+        except AssetRejected as rejected:
+            return _asset_error(rejected.code, 400, rejected.message)
+    source = body.get("source")
+    try:
+        reserved = _reserved_asset_sources()
+    except Exception:
+        _asset_storage_error(user_id, "register_reserved")
+        return _asset_error("storage_error", 503)
+    try:
+        check_source_name(source, reserved=reserved)
+    except AssetRejected as rejected:
+        return _asset_error(rejected.code, 400, rejected.message)
+
+    results: List[Optional[Dict[str, Any]]] = [None] * len(items)
+    # 1. Names and metadata, checked before they are used in a key.
+    checked: List[tuple] = []
+    names: set = set()
+    for index, item in enumerate(items):
+        try:
+            name = item.get("name")
+            check_asset_name(name)
+            if name in names:
+                raise AssetRejected("name_taken", f"'{name}' appears twice in this import")
+            names.add(name)
+            checked.append((index, {
+                "name": name,
+                "uploadId": item["uploadId"],
+                "ext": item["ext"].lower(),
+                "tags": normalize_tags(item.get("tags")),
+                "description": normalize_description(item.get("description")),
+                "kind": check_kind(item.get("kind")),
+                "background": check_background(item.get("background")),
+            }))
+        except AssetRejected as rejected:
+            results[index] = _asset_rejected(index, user_id, rejected.code, rejected.message)
+
+    # 2. Items an earlier request already stored (same uploadId) answer available again.
+    fresh: List[tuple] = []
+    if checked:
+        try:
+            existing = user_assets.get_records(table, user_id, [(source, i["name"]) for _, i in checked])
+        except Exception:
+            _asset_storage_error(user_id, "register_lookup", source)
+            existing = None
+        for index, item in checked:
+            if existing is None:
+                results[index] = _asset_rejected(index, user_id, "storage_error", "The assets could not be checked; try again")
+                continue
+            record = existing.get((source, item["name"]))
+            if record is None:
+                fresh.append((index, item))
+            elif record.get("uploadId") == item["uploadId"]:
+                results[index] = _asset_available(index, record)
+            else:
+                results[index] = _asset_rejected(index, user_id, "name_taken", f"'{source}/{item['name']}' already exists")
+
+    # 3. The per-user cap counts new items only, so a resend near the cap still succeeds.
+    if fresh:
+        try:
+            room = max(ASSET_MAX_PER_USER - user_assets.count(table, user_id), 0)
+        except Exception:
+            _asset_storage_error(user_id, "register_count", source)
+            room = None
+        if room is None:
+            for index, _ in fresh:
+                results[index] = _asset_rejected(index, user_id, "storage_error", "The assets could not be counted; try again")
+            fresh = []
+        else:
+            for index, _ in fresh[room:]:
+                results[index] = _asset_rejected(
+                    index, user_id, "quota_exceeded", f"At most {ASSET_MAX_PER_USER} assets per user")
+            fresh = fresh[:room]
+
+    # 4. Inspect and store the new items.
+    if fresh:
+        with ThreadPoolExecutor(max_workers=_ASSET_REGISTER_WORKERS) as pool:
+            done = list(pool.map(lambda pair: _register_asset_item(user_id, source, *pair), fresh))
+        for (index, _), result in zip(fresh, done):
+            results[index] = result
+
+    # Staging objects of items rejected before step 4 go only now, after the pool has
+    # finished. Items answered available in step 2 are left to the request that stored them.
+    processed = {index for index, _ in fresh}
+    for index, item in enumerate(items):
+        result = results[index]
+        if index not in processed and result is not None and result["status"] == "rejected":
+            _delete_asset_staging(user_id, item["uploadId"], item["ext"].lower())
+    return {"results": results}
+
+
+@app.patch("/assets/items/<source>/<key>")
+def patch_asset(source: str, key: str) -> Any:
+    """Change an asset of the caller's source: its reference key, tags, description, kind, background.
+
+    Body: ``{"key"?, "tags"?, "description"?, "kind"?, "background"?}`` (at least one; ``""``
+    removes ``kind`` / ``background``). Answers ``{"asset": AssetView}``.
+    """
+    user_id = get_user_id(app.current_event)
+    source, key = unquote(source), unquote(key)
+    body = _asset_json_body()
+    fields = ("key", "tags", "description", "kind", "background")
+    if not isinstance(body, dict) or not any(body.get(k) is not None for k in fields):
+        return _asset_error("invalid_request", 400, "Give key, tags, description, kind or background")
+    try:
+        refused = _asset_target_error(user_id, source, key)
+        if refused is not None:
+            return refused
+    except Exception:
+        _asset_storage_error(user_id, "patch_lookup", source)
+        return _asset_error("storage_error", 500)
+    try:
+        new_key = body.get("key")
+        if new_key is not None:
+            check_asset_name(new_key)
+        tags = normalize_tags(body["tags"]) if body.get("tags") is not None else None
+        description = normalize_description(body["description"]) if body.get("description") is not None else None
+        kind = body.get("kind")
+        background = body.get("background")
+        if kind is not None:
+            kind = check_kind(kind) or ""
+        if background is not None:
+            background = check_background(background) or ""
+    except AssetRejected as rejected:
+        return _asset_error(rejected.code, 400, rejected.message)
+    try:
+        current, record = key, None
+        if new_key is not None and new_key != key:
+            record = user_assets.rename(table, user_id, source, key, new_key, now=now_iso())
+            current = new_key
+        if record is None or any(v is not None for v in (tags, description, kind, background)):
+            record = user_assets.update(table, user_id, source, current, tags=tags, description=description,
+                                        kind=kind, background=background, now=now_iso())
+    except user_assets.AssetNotFound:
+        return _asset_error("not_found", 404, f"'{source}/{key}' does not exist")
+    except user_assets.AssetNameTaken:
+        return _asset_error("name_taken", 409, f"'{source}/{new_key}' already exists")
+    except Exception:
+        _asset_storage_error(user_id, "patch", source)
+        return _asset_error("storage_error", 500)
+    return {"asset": _user_asset_view(record)}
+
+
+@app.delete("/assets/items/<source>/<key>")
+def delete_asset(source: str, key: str) -> Any:
+    """Delete one asset of the caller's source: ``{deleted: "source/key", sourceEmptied}``."""
+    user_id = get_user_id(app.current_event)
+    source, key = unquote(source), unquote(key)
+    try:
+        refused = _asset_target_error(user_id, source, key)
+        if refused is not None:
+            return refused
+        emptied = user_assets.delete(s3_client, BUCKET_NAME, table, user_id, source, key)
+    except user_assets.AssetNotFound:
+        return _asset_error("not_found", 404, f"'{source}/{key}' does not exist")
+    except Exception:
+        _asset_storage_error(user_id, "delete", source)
+        return _asset_error("storage_error", 500)
+    logger.info("asset_deleted", extra={"user_id": user_id, "source": source, "count": 1})
+    return {"deleted": f"{source}/{key}", "sourceEmptied": emptied}
+
+
+@app.delete("/assets/sources/<source>")
+def delete_asset_source(source: str) -> Any:
+    """Delete one of the caller's sources with every asset in it: ``{deleted: source, count}``."""
+    user_id = get_user_id(app.current_event)
+    source = unquote(source)
+    try:
+        refused = _asset_target_error(user_id, source)
+        if refused is not None:
+            return refused
+        deleted = user_assets.delete_source(s3_client, BUCKET_NAME, table, user_id, source)
+    except user_assets.AssetNotFound:
+        return _asset_error("not_found", 404, f"Source '{source}' does not exist")
+    except Exception:
+        _asset_storage_error(user_id, "delete_source", source)
+        return _asset_error("storage_error", 500)
+    logger.info("asset_source_deleted", extra={"user_id": user_id, "source": source, "count": deleted})
+    return {"deleted": source, "count": deleted}
+
+
+@app.post("/assets/sources/enable")
+def enable_asset_source() -> Any:
+    """Enable or disable a source (built-in or own) for search. Body: ``{"source", "enabled": bool}``."""
+    user_id = get_user_id(app.current_event)
+    body = _asset_json_body()
+    source = body.get("source") if isinstance(body, dict) else None
+    enabled = body.get("enabled") if isinstance(body, dict) else None
+    if not isinstance(source, str) or not 1 <= len(source) <= ASSET_QUERY_MAX_LENGTH or not isinstance(enabled, bool):
+        return _asset_error("invalid_request", 400, "source and enabled are required")
+    try:
+        entries, _ = _builtin_asset_catalog()
+        exists = any(e.get("_source") == source for e in entries) or user_assets.count(table, user_id, source) > 0
+    except Exception:
+        _asset_storage_error(user_id, "enable_lookup", source)
+        return _asset_error("storage_error", 500)
+    if not exists:
+        return _asset_error("not_found", 404, f"Source '{source}' does not exist")
+    try:
+        disabled = user_assets.set_enabled(table, user_id, source, enabled)
+    except user_library.HiddenConflict:
+        return _asset_error("busy", 409, "The disabled sources changed at the same time; try again")
+    except Exception:
+        _asset_storage_error(user_id, "enable", source)
+        return _asset_error("storage_error", 500)
+    return {"disabled": disabled}
 
 
 # ---------------------------------------------------------------------------

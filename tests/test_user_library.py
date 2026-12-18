@@ -150,14 +150,54 @@ class _CountingS3(FakeS3):
 
 @pytest.fixture()
 def icon_s3(monkeypatch):
+    from shared import user_assets
+
     monkeypatch.setattr(user_library, "_icon_cache", {})
+    monkeypatch.setattr(user_assets, "_catalog_cache", {})
     return _CountingS3({RESOURCE: {"assets/material/hub.svg": b"<svg/>", "assets/aws/Arch_X_48.svg": b"<svg id='a'/>"}})
+
+
+_MANIFESTS = ["assets/aws/manifest.json", "assets/material/manifest.json"]
+
+
+def test_load_catalog_icons_found_by_key_never_reads_the_catalog(icon_s3):
+    got = user_library.load_catalog_icons(icon_s3, RESOURCE, {"material/hub", "aws/Arch_X_48"})
+    assert got == {"material/hub": b"<svg/>", "aws/Arch_X_48": b"<svg id='a'/>"}
+    assert sorted(icon_s3.reads) == ["assets/aws/Arch_X_48.svg", "assets/material/hub.svg"]
 
 
 def test_load_catalog_icons_hit_and_miss(icon_s3):
     got = user_library.load_catalog_icons(icon_s3, RESOURCE, {"material/hub", "aws/Arch_X_48", "material/nope"})
     assert got == {"material/hub": b"<svg/>", "aws/Arch_X_48": b"<svg id='a'/>"}
-    assert sorted(icon_s3.reads) == ["assets/aws/Arch_X_48.svg", "assets/material/hub.svg", "assets/material/nope.svg"]
+    assert sorted(icon_s3.reads) == sorted(
+        ["assets/aws/Arch_X_48.svg", "assets/material/hub.svg", "assets/material/nope.svg", *_MANIFESTS])
+
+
+def test_load_catalog_icons_resolves_a_key_other_than_the_file_name(icon_s3):
+    icon_s3.buckets[RESOURCE]["assets/corp/manifest.json"] = json.dumps({
+        "format": "sdpm-assets/2", "source": "corp", "assets": {"mark": {"file": "files/m1.svg"}},
+    }).encode()
+    icon_s3.buckets[RESOURCE]["assets/corp/files/m1.svg"] = b"<svg id='m'/>"
+    assert user_library.load_catalog_icons(icon_s3, RESOURCE, {"corp/mark", "corp/none"}) == {
+        "corp/mark": b"<svg id='m'/>"}
+    icon_s3.reads.clear()
+    assert user_library.load_catalog_icons(icon_s3, RESOURCE, {"corp/mark", "corp/none"}) == {
+        "corp/mark": b"<svg id='m'/>"}
+    assert icon_s3.reads == []  # both answers are cached
+
+
+def test_load_catalog_icons_catalog_failure_leaves_the_id_missing(icon_s3, caplog):
+    import logging
+
+    def broken(operation):
+        raise RuntimeError("S3 down")
+
+    icon_s3.get_paginator = broken
+    with caplog.at_level(logging.WARNING, logger="shared.user_library"):
+        got = user_library.load_catalog_icons(icon_s3, RESOURCE, {"material/hub", "corp/mark"})
+    assert got == {"material/hub": b"<svg/>"}
+    assert any("asset catalog not read" in r.getMessage() for r in caplog.records)
+    assert (RESOURCE, "corp/mark") not in user_library._icon_cache  # tried again next time
 
 
 def test_load_catalog_icons_caches_hits_and_misses_not_errors(icon_s3):

@@ -341,3 +341,25 @@ class Storage(ABC):
             name: Template name.
             updates: Fields to update (e.g. {"description": "new desc"}).
         """
+
+    # --- Assets ---
+
+    @abstractmethod
+    def builtin_asset_catalog(self) -> tuple[list[dict], dict[str, str]]:
+        """The built-in asset catalog of the resource bucket.
+
+        Returns:
+            ``(entries, {source: description})``; entries are shared and read-only.
+        """
+
+    @abstractmethod
+    def disabled_asset_sources(self, user_id: str) -> list[str]:
+        """The asset sources the user disabled for search (read strongly consistent)."""
+
+    @abstractmethod
+    def user_asset_entries(self, user_id: str) -> list[dict]:
+        """The user's own assets as catalog entries (``_kind == "user"``), never cached."""
+
+    @abstractmethod
+    def get_user_asset_records(self, user_id: str, keys: list[tuple[str, str]]) -> dict[tuple[str, str], dict]:
+        """The user's asset records of ``[(source, name)]`` that exist, by ``(source, name)``."""

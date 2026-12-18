@@ -124,7 +124,7 @@ def prepare_html_workspace(
                 logger.info("html deck %s: %s not on S3", deck_id, rel)
         assets = {ref.removeprefix("assets:") for ref in refs["assets"]}
         if assets:  # manifests are large; fetch them only when a slide names an asset
-            materialize_assets(assets, storage, tmpdir)
+            materialize_assets(assets, storage, tmpdir, user_id)
 
         try:
             template_path = materialize_template(deck_id, user_id, deck_meta, storage, tmpdir)
@@ -326,7 +326,7 @@ def refresh_html_deck(
         logger.warning("HTML workspace preparation failed for %s", deck_id, exc_info=True)
         return {"html_error": f"HTML build failed — the deck's HTML is stale: {e}"}
     try:
-        with assets_dir_scope(tmpdir / "assets"):
+        with assets_dir_scope(tmpdir / "assets", user_dir=tmpdir / "user-assets"):
             built = refresh_html(tmpdir, changed_paths, measure_slides, template_cache=cache_root)
         if "html_error" in built:
             return {"html_error": built["html_error"]}
@@ -434,7 +434,7 @@ def finalize_html_deck(
     epoch = storage.next_build_rev(deck_id, user_id)  # before the snapshot, as in refresh_html_deck
     tmpdir, _ = prepare_html_workspace(deck_id, user_id, storage, cache_root)
     try:
-        with assets_dir_scope(tmpdir / "assets"):
+        with assets_dir_scope(tmpdir / "assets", user_dir=tmpdir / "user-assets"):
             gen = generate_html(tmpdir, template_cache=cache_root)
         previews: dict[str, str] = gen.get("previews") or {}
         order = _outline_order(tmpdir, previews)

@@ -850,14 +850,17 @@ def search_assets(
     source_filter: Annotated[str, Field(description='Only this source.')] = "",
     limit: Annotated[int, Field(description='Max results per keyword.')] = 20,
     type_filter: Annotated[str, Field(description='Only this asset type.')] = "",
-    theme_filter: Annotated[str, Field(description='dark or light.')] = "",
+    theme_filter: Annotated[str, Field(
+        description='Background the asset is placed on: dark or light; assets that do not say stay in.',
+    )] = "",
 ) -> str:
-    """Search icons and images. An empty query lists the sources with their types and
-    themes."""
+    """Search icons and images, the user's own included. An empty query lists the sources
+    with their types and themes."""
     return json.dumps(
         assets.search_assets(
             query=query,
             storage=_storage,
+            user_id=_get_user_id(),
             source_filter=source_filter,
             limit=limit,
             type_filter=type_filter,
@@ -1209,7 +1212,7 @@ def _refresh_pptx_deck(
         epoch = _storage.next_build_rev(deck_id, user_id)
         tmpdir, slides, build_kwargs = _prepare_workspace(deck_id, user_id, _storage)
         # This call's own assets, for the build here and the background job it starts.
-        scope.enter_context(assets_dir_scope(tmpdir / "assets"))
+        scope.enter_context(assets_dir_scope(tmpdir / "assets", user_dir=tmpdir / "user-assets"))
         pin_workspace_build_config(tmpdir, build_kwargs)
         prefix = compose_prefix(deck_id)
         old_keys = _storage.list_files(prefix=prefix, bucket=_storage.pptx_bucket)

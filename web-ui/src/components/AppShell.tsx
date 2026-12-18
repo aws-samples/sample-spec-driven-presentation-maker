@@ -19,7 +19,7 @@ import { ReactNode, useState, useRef, useEffect, useCallback } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useAuth } from "@/hooks/useAuth"
-import { ChevronLeft, CircleUser, LogOut, Settings as SettingsIcon, Palette, GalleryVerticalEnd, LayoutTemplate, MessageSquareText } from "lucide-react"
+import { ChevronLeft, CircleUser, LogOut, Settings as SettingsIcon, Palette, GalleryVerticalEnd, LayoutTemplate, MessageSquareText, Shapes } from "lucide-react"
 import { Settings } from "@/components/Settings"
 import { SdpmMark } from "@/components/SdpmMark"
 import { CloudOnly } from "@/lib/mode"
@@ -30,6 +30,7 @@ const NAV_ITEMS = [
   { href: "/decks/", key: "decks", icon: GalleryVerticalEnd },
   { href: "/styles/", key: "styles", icon: Palette },
   { href: "/templates/", key: "templates", icon: LayoutTemplate },
+  { href: "/assets/", key: "assets", icon: Shapes },
   { href: "/prompts/", key: "prompts", icon: MessageSquareText },
 ] as const
 

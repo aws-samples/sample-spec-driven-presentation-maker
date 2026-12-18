@@ -1,0 +1,114 @@
+// Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+// SPDX-License-Identifier: MIT-0
+/**
+ * Assets page: guidance when the user has no sources, the disabled-source banner, search
+ * results with their kind and image, the search warning, and the read-only detail panel of a
+ * built-in asset.
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { renderWithIntl } from "@/test/renderWithIntl"
+import { testRules } from "@/test/assetRules"
+import type { AssetView, SourceRow } from "@/services/assetService"
+
+const api = vi.hoisted(() => ({
+  listSources: vi.fn(),
+  listAssets: vi.fn(),
+  assetNames: vi.fn(),
+  searchAssets: vi.fn(),
+  setSourceEnabled: vi.fn(),
+  deleteSource: vi.fn(),
+  deleteAsset: vi.fn(),
+  updateAsset: vi.fn(),
+}))
+
+vi.mock("@/hooks/useAuth", () => {
+  const auth = { isAuthenticated: true, user: { id_token: "tok", profile: { sub: "u1" } } }
+  return { useAuth: () => auth }
+})
+vi.mock("@/components/AppShell", () => ({
+  AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+vi.mock("@/services/assetService", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/services/assetService")>()
+  return { ...original, ...api }
+})
+
+import AssetsPage from "./page"
+
+function source(name: string, kind: SourceRow["kind"], change: Partial<SourceRow> = {}): SourceRow {
+  return { source: name, kind, count: 1, description: "", enabled: true, editable: kind === "user", conflict: false, ...change }
+}
+
+function asset(name: string, src: string, sourceKind: AssetView["sourceKind"]): AssetView {
+  return {
+    source: src, key: name, name, ref: `assets:${src}/${name}`, sourceKind, file: `${name}.svg`, format: "svg",
+    tags: ["cloud"], description: "A lambda icon", aspectRatio: 1, editable: sourceKind === "user",
+    url: `https://example.test/${src}/${name}.svg`,
+  }
+}
+
+describe("Assets page", () => {
+  beforeEach(() => {
+    for (const fn of Object.values(api)) fn.mockReset()
+    api.listAssets.mockImplementation(async (_t: string, { source: src, kind }: { source: string; kind: AssetView["sourceKind"] }) =>
+      ({ assets: [asset("lambda", src, kind)], total: 1 }))
+  })
+
+  it("guides a user without sources to drop files", async () => {
+    api.listSources.mockResolvedValue({ sources: [source("aws", "builtin")], rules: testRules() })
+    renderWithIntl(<AssetsPage />)
+    expect(await screen.findByText(/Drop logos or images here and the agent can use them/)).toBeTruthy()
+  })
+
+  it("shows the banner on a disabled source", async () => {
+    api.listSources.mockResolvedValue({
+      sources: [source("brand", "user", { enabled: false }), source("aws", "builtin")],
+      rules: testRules(),
+    })
+    renderWithIntl(<AssetsPage />)
+    expect(await screen.findByText(/This source is disabled/)).toBeTruthy()
+    expect(screen.queryByText(/Drop logos or images here/)).toBeNull()
+  })
+
+  it("shows what the agent finds, one card per reference, with kind and image", async () => {
+    api.listSources.mockResolvedValue({ sources: [source("brand", "user")], rules: testRules() })
+    const mine = { name: "logo", ref: "assets:brand/logo", source: "brand", category: "", type: "general", description: "", size_hint: "", sourceKind: "user", url: "https://example.test/logo.svg" }
+    api.searchAssets.mockResolvedValue({
+      query: "logo",
+      results: [
+        { query: "logo", matches: [mine], total: 1 },
+        { query: "brand", matches: [mine], total: 1 },
+      ],
+      warning: "Your own assets could not be loaded this time; retry to include them.",
+    })
+    renderWithIntl(<AssetsPage />)
+    await screen.findByText("My sources")
+
+    fireEvent.change(screen.getByLabelText("What the agent finds"), { target: { value: "logo" } })
+
+    const results = await screen.findByTestId("search-results", {}, { timeout: 2000 })
+    expect(api.searchAssets).toHaveBeenCalledWith("tok", "logo")
+    const cards = within(results).getAllByRole("listitem")
+    expect(cards).toHaveLength(1)
+    expect(within(cards[0]).getByText("Mine")).toBeTruthy()
+    expect(within(cards[0]).getByRole("img").getAttribute("src")).toBe("https://example.test/logo.svg")
+    expect(screen.getByText("Your own assets could not be loaded. Try again.")).toBeTruthy()
+    expect(screen.queryByText(/retry to include them/)).toBeNull()
+  })
+
+  it("opens a built-in asset read-only", async () => {
+    api.listSources.mockResolvedValue({ sources: [source("aws", "builtin")], rules: testRules() })
+    renderWithIntl(<AssetsPage />)
+
+    fireEvent.click(await screen.findByRole("button", { name: "Show details of lambda" }))
+
+    const panel = await screen.findByRole("complementary")
+    expect(within(panel).getByText("Built-in and external assets can only be viewed.")).toBeTruthy()
+    expect(within(panel).getByText("assets:aws/lambda")).toBeTruthy()
+    expect(within(panel).queryByLabelText("Name")).toBeNull()
+    expect(within(panel).queryByRole("button", { name: "Delete asset" })).toBeNull()
+    await waitFor(() => expect(api.listAssets).toHaveBeenCalledWith("tok", expect.objectContaining({ source: "aws", kind: "builtin" })))
+  })
+})

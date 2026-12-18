@@ -15,6 +15,7 @@ const sideEffect = vi.fn()
 vi.mock("@/lib/local/acp-process", () => new Proxy({}, { get: (_t, key) => (key === "then" ? undefined : key === "pendingOrigins" ? new Map() : sideEffect) }))
 vi.mock("@/lib/local/kiro-sessions", () => ({ findSession: sideEffect, listSessions: sideEffect }))
 vi.mock("@/lib/local/sdpmPaths", () => ({ getState: sideEffect, updateState: sideEffect, getUserStylesDir: sideEffect, getUserGuidesDir: sideEffect, getUserPromptsDir: sideEffect, getUserConfigDir: sideEffect, getConfiguredOutputDir: () => null, SDPM_ROOT: "/nonexistent" }))
+vi.mock("@/lib/local/assetEngine", () => ({ runOp: sideEffect, setSourceEnabled: sideEffect, clearDisabled: sideEffect, sourceDirs: sideEffect, resetAssetEngineCache: sideEffect }))
 vi.mock("child_process", () => ({ execFile: sideEffect, execFileSync: sideEffect, default: { execFile: sideEffect, execFileSync: sideEffect } }))
 
 const routes: [string, () => Promise<{ POST: (req: Request) => Promise<Response> | Response }>][] = [
@@ -24,6 +25,8 @@ const routes: [string, () => Promise<{ POST: (req: Request) => Promise<Response>
   ["agent/sessions/fork", () => import("./agent/sessions/fork/route")],
   ["agent/stop", () => import("./agent/stop/route")],
   ["agent/steer", () => import("./agent/steer/route")],
+  ["assets", () => import("./assets/route")],
+  ["assets/sources/enable", () => import("./assets/sources/enable/route")],
   ["attachments", () => import("./attachments/route")],
   ["open", () => import("./open/route")],
   ["guides/user", () => import("./guides/user/route")],

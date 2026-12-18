@@ -1,278 +1,26 @@
 # SPDX-License-Identifier: MIT-0
-"""Download official asset catalogs into an SDPM asset directory."""
+"""Install the official asset catalogs into an SDPM asset directory.
+
+This module only launches installs; each vendor's rules live in ``importers`` (imported lazily,
+so the generic asset modules never load them).
+"""
 
 from __future__ import annotations
 
 import argparse
-import io
 import json
-import re
-import shutil
-import subprocess
+import os
 import sys
-import tempfile
 import threading
-import zipfile
+import time
 from pathlib import Path
-from urllib.request import urlopen
+from typing import Literal, Optional
 
 from sdpm.config import assets_install_dir
 
-ASSET_PACKAGE_URL = "https://d1.awsstatic.com/onedam/marketing-channels/website/aws/en_US/architecture/approved/architecture-icons/Icon-package_01302026.31b40d126ed27079b708594940ad577a86150582.zip"
-MATERIAL_REPO_URL = "https://github.com/marella/material-symbols.git"
-MATERIAL_SVG_SUBDIR = "svg/400/outlined"
+from .manifest import FORMAT_V2
+
 SUPPORTED_SOURCES = ("aws", "material")
-
-AWS_ALIASES: dict[str, list[str]] = {
-    "Amazon Simple Queue Service": ["sqs"],
-    "Amazon Simple Notification Service": ["sns"],
-    "Amazon Simple Email Service": ["ses"],
-    "Amazon Simple Storage Service": ["s3"],
-    "Amazon Elastic Block Store": ["ebs"],
-    "Amazon Elastic File System": ["efs"],
-    "Elastic Load Balancing": ["elb"],
-    "Amazon Elastic Container Registry": ["ecr"],
-    "Amazon Elastic Container Service": ["ecs"],
-    "Amazon Elastic Kubernetes Service": ["eks"],
-    "Amazon Virtual Private Cloud": ["vpc"],
-    "AWS Identity and Access Management": ["iam"],
-    "AWS Key Management Service": ["kms"],
-    "AWS Certificate Manager": ["acm"],
-    "AWS WAF": ["waf"],
-    "AWS Systems Manager": ["ssm"],
-    "AWS CloudFormation": ["cfn"],
-    "AWS Cloud Development Kit": ["cdk"],
-    "AWS Command Line Interface": ["cli"],
-    "Amazon DynamoDB": ["ddb", "dynamodb"],
-    "Amazon Managed Streaming for Apache Kafka": ["msk"],
-    "Amazon Managed Workflows for Apache Airflow": ["mwaa"],
-    "Amazon EMR": ["emr", "elastic mapreduce"],
-    "AWS Lambda": ["lambda"],
-}
-
-_CATEGORY_PATTERN = re.compile(r"Architecture-Service-Icons_\d+/Arch_(.+?)/")
-_RESOURCE_CATEGORY_PATTERN = re.compile(r"Resource-Icons_\d+/Res_(.+?)/")
-
-MATERIAL_CATEGORIES: dict[str, list[str]] = {
-    "action": [
-        "search", "home", "settings", "delete", "done", "info", "check_circle",
-        "visibility", "favorite", "bookmark", "lock", "thumb_up", "build",
-        "code", "bug_report", "schedule", "trending_up", "analytics",
-        "dashboard", "receipt", "assignment", "launch", "open_in_new",
-        "power_settings_new", "shopping_cart", "account_balance",
-    ],
-    "communication": [
-        "email", "chat", "phone", "message", "forum", "call",
-        "contact_mail", "contact_phone", "notifications",
-    ],
-    "content": [
-        "add", "remove", "create", "save", "send", "link", "flag",
-        "filter_list", "sort", "copy", "paste", "undo", "redo",
-    ],
-    "navigation": [
-        "arrow_back", "arrow_forward", "arrow_upward", "arrow_downward",
-        "chevron_left", "chevron_right", "expand_more", "expand_less",
-        "menu", "close", "refresh", "fullscreen", "more_vert", "more_horiz",
-    ],
-    "file": [
-        "folder", "file", "upload", "download", "cloud", "cloud_upload",
-        "cloud_download", "attach_file", "description",
-    ],
-    "hardware": [
-        "computer", "phone_android", "phone_iphone", "tablet", "tv",
-        "keyboard", "mouse", "memory", "storage", "dns", "router",
-    ],
-    "social": [
-        "person", "group", "people", "share", "public", "school",
-        "work", "business", "engineering",
-    ],
-    "alert": ["warning", "error", "notification_important"],
-    "editor": [
-        "format_bold", "format_italic", "format_list_bulleted",
-        "format_list_numbered", "title", "table_chart",
-    ],
-    "maps": ["place", "map", "directions", "local_shipping", "flight", "hotel"],
-}
-
-_ICON_TO_CATEGORY = {
-    icon: category
-    for category, icons in MATERIAL_CATEGORIES.items()
-    for icon in icons
-}
-
-
-def _extract_category(zip_path: str) -> str:
-    """Extract an AWS icon category from its ZIP path."""
-    match = _CATEGORY_PATTERN.search(zip_path)
-    if match:
-        return match.group(1).replace("-", " ").replace("_", " ")
-    match = _RESOURCE_CATEGORY_PATTERN.search(zip_path)
-    if match:
-        return match.group(1).replace("-", " ").replace("_", " ")
-    return "General"
-
-
-def _classify_type(filename: str, zip_path: str) -> str:
-    """Classify an AWS icon as service, resource, category, group, or general."""
-    if "Arch_" in filename:
-        return "service"
-    if "Res_" in filename:
-        return "resource"
-    if "Category" in zip_path:
-        return "category"
-    if "Group" in zip_path:
-        return "group"
-    return "general"
-
-
-def _is_target_entry(zip_path: str) -> bool:
-    """Return whether a ZIP entry is the desired SVG size variant."""
-    if not zip_path.endswith(".svg"):
-        return False
-    if "Architecture-Group-Icons" in zip_path:
-        return "_32" in zip_path
-    return "_48" in zip_path
-
-
-def _name_from_filename(filename: str) -> str:
-    """Convert an AWS icon filename to a human-readable name."""
-    stem = filename.rsplit(".", 1)[0]
-    stem = re.sub(r"_\d+$", "", stem)
-    stem = re.sub(r"^(Arch_|Res_)", "", stem)
-    return stem.replace("-", " ").replace("_", " ")
-
-
-def _generate_aws_tags(name: str, category: str, icon_type: str) -> list[str]:
-    tags = []
-    if category:
-        tags.append(category.lower())
-    if icon_type:
-        tags.append(icon_type)
-    for full_name, aliases in AWS_ALIASES.items():
-        if full_name.lower() in name.lower() or name.lower() in full_name.lower():
-            tags.extend(aliases)
-    for word in name.lower().split():
-        if len(word) > 2 and word not in tags:
-            tags.append(word)
-    return tags
-
-
-def _categorize(name: str) -> str:
-    """Return the category for a Material Symbol."""
-    return _ICON_TO_CATEGORY.get(name, "general")
-
-
-def _generate_material_tags(name: str, category: str) -> list[str]:
-    tags = [category]
-    for word in name.replace("_", " ").split():
-        if len(word) > 1 and word not in tags:
-            tags.append(word)
-    return tags
-
-
-def _write_atomic(path: Path, text: str) -> None:
-    """Write the manifest last and atomically — readers see either no catalog or a complete one."""
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(path)
-
-
-def _install_aws(destination: Path) -> dict:
-    print("Downloading AWS Architecture Icons...", file=sys.stderr)
-    print(f"  URL: {ASSET_PACKAGE_URL}", file=sys.stderr)
-
-    response = urlopen(ASSET_PACKAGE_URL)  # nosec B310
-    zip_data = io.BytesIO(response.read())
-    destination.mkdir(parents=True, exist_ok=True)
-
-    icons: list[dict] = []
-    with zipfile.ZipFile(zip_data) as archive:
-        for info in archive.infolist():
-            if info.is_dir() or not _is_target_entry(info.filename):
-                continue
-            filename = Path(info.filename).name
-            if filename.startswith("._"):
-                continue
-            category = _extract_category(info.filename)
-            icon_type = _classify_type(filename, info.filename)
-            name = _name_from_filename(filename)
-            (destination / filename).write_bytes(archive.read(info))
-            icons.append({
-                "name": name,
-                "file": filename,
-                "tags": _generate_aws_tags(name, category, icon_type),
-                "category": category,
-                "type": icon_type,
-                "aspectRatio": 1,
-            })
-
-    icons.sort(key=lambda item: (item["category"], item["name"]))
-    manifest = {
-        "source": "aws",
-        "description": "AWS Architecture Icons — official service and resource icons for architecture diagrams",
-        "recolorProtected": True,
-        "icons": icons,
-    }
-    manifest_path = destination / "manifest.json"
-    _write_atomic(manifest_path, json.dumps(manifest, indent=2, ensure_ascii=False))
-
-    print(f"  Extracted: {len(icons)} SVG icons", file=sys.stderr)
-    print(f"  Manifest: {manifest_path} ({len(icons)} entries)", file=sys.stderr)
-    print("  Done!", file=sys.stderr)
-    return {"source": "aws", "count": len(icons), "manifest": str(manifest_path)}
-
-
-def _install_material(destination: Path) -> dict:
-    print("Downloading Material Symbols (outlined, weight 400)...", file=sys.stderr)
-
-    with tempfile.TemporaryDirectory() as tmp:
-        repo_dir = Path(tmp) / "material-symbols"
-        print("  Cloning (sparse)...", file=sys.stderr)
-        subprocess.run(  # nosec B603 # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-            ["git", "clone", "--depth=1", "--filter=blob:none", "--sparse", MATERIAL_REPO_URL, str(repo_dir)],
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(  # nosec B603 # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-            ["git", "sparse-checkout", "set", MATERIAL_SVG_SUBDIR],
-            cwd=str(repo_dir),
-            check=True,
-            capture_output=True,
-        )
-
-        svg_dir = repo_dir / MATERIAL_SVG_SUBDIR
-        if not svg_dir.exists():
-            print(f"  Error: {MATERIAL_SVG_SUBDIR} not found in repo", file=sys.stderr)
-            sys.exit(1)
-        destination.mkdir(parents=True, exist_ok=True)
-
-        icons: list[dict] = []
-        for svg_file in sorted(svg_dir.glob("*.svg")):
-            name = svg_file.stem
-            category = _categorize(name)
-            shutil.copy2(svg_file, destination / svg_file.name)
-            icons.append({
-                "name": name.replace("_", " ").title(),
-                "file": svg_file.name,
-                "tags": _generate_material_tags(name, category),
-                "category": category,
-                "type": "outlined",
-                "aspectRatio": 1,
-            })
-
-    icons.sort(key=lambda item: (item["category"], item["name"]))
-    manifest = {
-        "source": "material",
-        "description": "Material Symbols by Google — general-purpose icons for UI and presentations (Apache 2.0)",
-        "icons": icons,
-    }
-    manifest_path = destination / "manifest.json"
-    _write_atomic(manifest_path, json.dumps(manifest, indent=2, ensure_ascii=False))
-
-    print(f"  Extracted: {len(icons)} SVG icons", file=sys.stderr)
-    print(f"  Manifest: {manifest_path} ({len(icons)} entries)", file=sys.stderr)
-    print("  Done!", file=sys.stderr)
-    return {"source": "material", "count": len(icons), "manifest": str(manifest_path)}
 
 
 def install_assets(sources: list[str], dest: Path | None = None) -> dict:
@@ -291,51 +39,184 @@ def install_assets(sources: list[str], dest: Path | None = None) -> dict:
     if not normalized:
         raise ValueError("At least one asset source is required")
 
+    from .importers import aws, material
+
     base = Path(dest).expanduser() if dest is not None else assets_install_dir()
-    installers = {"aws": _install_aws, "material": _install_material}
+    installers = {"aws": aws.install, "material": material.install}
     results = [installers[source](base / source) for source in normalized]
     return {"destination": str(base), "sources": results}
 
 
-_background: dict = {"state": "idle", "error": None, "thread": None}
+#: The background install's owner touches the lock this often (seconds) ...
+INSTALL_LOCK_HEARTBEAT = 30
+#: ... and a lock untouched for longer than this (seconds) is left over from a process that ended.
+INSTALL_LOCK_STALE_AFTER = 120
+_INSTALL_LOCK = ".install.lock"
+
+_background: dict = {"state": "idle", "error": None, "thread": None, "waiter": None}
 _background_lock = threading.Lock()
 
 
+def _lock_path() -> Path:
+    return assets_install_dir() / _INSTALL_LOCK
+
+
+def _lock_is_fresh(lock: Path) -> bool:
+    """True when another process holds ``lock`` and touched it within INSTALL_LOCK_STALE_AFTER."""
+    try:
+        mtime = lock.stat().st_mtime
+    except OSError:
+        return False
+    return time.time() - mtime <= INSTALL_LOCK_STALE_AFTER
+
+
 def install_status() -> dict:
-    """State of the background installation: idle | running | done | failed."""
+    """State of the background installation: idle | running | done | failed.
+
+    ``running`` also when another process holds a fresh install lock.
+    """
+    if _background["state"] != "running" and _lock_is_fresh(_lock_path()):
+        return {"state": "running", "error": None}
     return {"state": _background["state"], "error": _background["error"]}
 
 
-def ensure_assets_installed_async() -> bool:
-    """Install the official catalogs in a background thread if none is present.
+def _outdated_sources(sources=SUPPORTED_SOURCES) -> list[str]:
+    """Installed catalogs among ``sources`` whose manifest is not ``sdpm-assets/2`` (or unreadable)."""
+    base = assets_install_dir()
+    outdated = []
+    for source in sources:
+        path = base / source / "manifest.json"
+        if not path.exists():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            outdated.append(source)
+            continue
+        if not isinstance(data, dict) or data.get("format") != FORMAT_V2:
+            outdated.append(source)
+    return outdated
 
-    Called by long-lived hosts at startup so that a clone-free setup needs no
-    separate install step. Returns True when an installation was started. Never
-    raises — a failure is recorded in :func:`install_status` and the host keeps
-    serving; ``search_assets`` reports the state to the agent.
+
+def _take_lock() -> Optional[Path]:
+    """The install lock if this process got it, else None (fresh lock held elsewhere, or an error)."""
+    lock = _lock_path()
+    try:
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.mkdir(lock)
+            return lock
+        except FileExistsError:
+            if _lock_is_fresh(lock):
+                return None
+        try:
+            os.rmdir(lock)  # left over from a process that ended
+        except FileNotFoundError:
+            pass
+        os.mkdir(lock)
+        return lock
+    except FileExistsError:
+        return None
+    except OSError as error:
+        print(f"WARNING: asset install lock: {error}", file=sys.stderr)
+        return None
+
+
+def _heartbeat(lock: Path, stop: threading.Event) -> None:
+    while not stop.wait(INSTALL_LOCK_HEARTBEAT):
+        try:
+            os.utime(lock)
+        except OSError as error:
+            print(f"WARNING: asset install lock: {error}", file=sys.stderr)
+            return
+
+
+def _try_start(sources=SUPPORTED_SOURCES) -> Literal["started", "locked", "not_needed"]:
+    """Start the background install of what ``sources`` need, if anything and if the lock is free.
+
+    A missing catalog installs every source; otherwise the outdated ones are re-installed.
     """
-    from sdpm.knowledge.assets import assets_installed, invalidate_manifest_cache
+    from sdpm.knowledge.assets import catalog_installed, invalidate_manifest_cache
 
     with _background_lock:
-        if _background["state"] == "running" or assets_installed():
-            return False
+        if _background["state"] == "running":
+            return "locked"
+        todo = list(sources) if not catalog_installed() else _outdated_sources(sources)
+        if not todo:
+            return "not_needed"
+        lock = _take_lock()
+        if lock is None:
+            return "locked"
         _background["state"] = "running"
         _background["error"] = None
+        stop = threading.Event()
 
-    def _run() -> None:
-        try:
-            install_assets(list(SUPPORTED_SOURCES))
-            invalidate_manifest_cache()
-            _background["state"] = "done"
-        except Exception as error:  # noqa: BLE001 - reported through install_status
-            _background["error"] = str(error)
-            _background["state"] = "failed"
-            print(f"Asset installation failed: {error}", file=sys.stderr)
+        def _run() -> None:
+            try:
+                install_assets(todo)
+                invalidate_manifest_cache()
+                _background["state"] = "done"
+            except Exception as error:  # noqa: BLE001 - reported through install_status
+                _background["error"] = str(error)
+                _background["state"] = "failed"
+                print(f"Asset installation failed: {error}", file=sys.stderr)
+            finally:
+                stop.set()
+                try:
+                    os.rmdir(lock)
+                except FileNotFoundError:
+                    pass
 
-    thread = threading.Thread(target=_run, name="sdpm-install-assets", daemon=True)
-    _background["thread"] = thread
-    thread.start()
-    return True
+        thread = threading.Thread(target=_run, name="sdpm-install-assets", daemon=True)
+        _background["thread"] = thread
+        threading.Thread(target=_heartbeat, args=(lock, stop), name="sdpm-install-assets-heartbeat",
+                         daemon=True).start()
+        thread.start()
+    return "started"
+
+
+def _wait_for_lock() -> None:
+    """Retry every INSTALL_LOCK_HEARTBEAT seconds until this process starts the install or none is needed."""
+    from sdpm.knowledge.assets import invalidate_manifest_cache
+
+    while True:
+        time.sleep(INSTALL_LOCK_HEARTBEAT)
+        if _background["state"] == "running":
+            return
+        invalidate_manifest_cache()
+        if _try_start() != "locked":
+            return
+
+
+def _start_waiter() -> None:
+    with _background_lock:
+        waiter = _background.get("waiter")
+        if waiter is not None and waiter.is_alive():
+            return
+        waiter = threading.Thread(target=_wait_for_lock, name="sdpm-install-assets-waiter", daemon=True)
+        _background["waiter"] = waiter
+        waiter.start()
+
+
+def ensure_assets_installed_async() -> bool:
+    """Install the official catalogs in a background thread if none is present or one is outdated.
+
+    Assets the Web UI manages (kind ``user``) do not count as a catalog; extra_sources and
+    hand-placed sources do (see ``catalog_installed``). An installed catalog whose manifest is
+    not ``sdpm-assets/2`` is re-installed.
+
+    Called by long-lived hosts at startup so that a clone-free setup needs no
+    separate install step. Returns True when an installation was started. Local servers start
+    in numbers, so the install takes ``.install.lock`` in :func:`assets_install_dir` first; a
+    process that finds a fresh lock starts nothing and keeps one waiter thread that retries
+    until the owner is done (or its lock goes stale). Never raises — a failure is recorded in
+    :func:`install_status` and the host keeps serving; ``search_assets`` reports the state to
+    the agent.
+    """
+    result = _try_start()
+    if result == "locked" and _background["state"] != "running":
+        _start_waiter()
+    return result == "started"
 
 
 def _parse_sources(value: str) -> list[str]:

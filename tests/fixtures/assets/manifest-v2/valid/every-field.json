@@ -1,0 +1,51 @@
+{
+  "$schema": "https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentation-maker/main/sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json",
+  "format": "sdpm-assets/2",
+  "source": "brand",
+  "description": "Brand assets",
+  "license": "CC-BY-4.0 OR MIT",
+  "managedBy": "sdpm",
+  "kind": "logo",
+  "recolor": true,
+  "assets": {
+    "sub/logo mark": {
+      "file": "sub/logo mark.png",
+      "name": "Logo mark",
+      "description": "The mark",
+      "tags": [
+        "brand"
+      ],
+      "aliases": [
+        "mark"
+      ],
+      "kind": "logo",
+      "background": "light",
+      "aspectRatio": 2.5,
+      "recolor": false,
+      "license": "Apache-2.0",
+      "creditText": "Photo: A. Person",
+      "copyrightHolder": "Example Corp",
+      "attrs": {
+        "brand": {
+          "type": "primary"
+        },
+        "sdpm": {
+          "format": "png",
+          "width": 500,
+          "height": 200,
+          "bytes": 1234,
+          "sanitized": false,
+          "uploadId": "u1",
+          "createdAt": "2026-12-17T00:00:00Z",
+          "updatedAt": "2026-12-17T00:00:00Z"
+        },
+        "x.y_z-1": {}
+      }
+    },
+    "photo": {
+      "file": "photo.jpg",
+      "kind": "photo",
+      "description": ""
+    }
+  }
+}

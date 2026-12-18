@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, Literal
 
+from sdpm.knowledge.assets.svg_sanitize import CSS_RESOURCE_FUNCTION as _CSS_RESOURCE_FUNCTION
 from sdpm.tools.attachment.errors import SourceLimitExceeded, SourceTypeMismatch, SourceValidationError
 from sdpm.tools.attachment.limits import (
     ALLOWED_MEDIA_TYPES,
@@ -559,8 +560,6 @@ _SVG_ANIMATION_TAGS = frozenset({"set", "animate", "animatetransform", "animatem
 # Elements whose href may embed a raster image as a data: URL.
 _SVG_IMAGE_TAGS = frozenset({"image", "feimage"})
 _SVG_NS_PREFIX = "{http://www.w3.org/2000/svg}"
-# CSS functions that load a resource from a string argument (no url() needed).
-_CSS_RESOURCE_FUNCTION = re.compile(r"(?<![\w-])(?:-webkit-)?(?:image-set|image|cross-fade|src)\(")
 _CSS_URL = re.compile(r"(?<![\w-])url\(\s*['\"]?\s*(.)?")
 
 
