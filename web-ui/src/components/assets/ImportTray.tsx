@@ -21,7 +21,8 @@ import type { SkippedFile } from "@/lib/assets/collectFiles"
 import type { RulesPayload, SourceRow } from "@/services/assetService"
 import { TrayItem } from "@/components/assets/TrayItem"
 import { SourcePicker } from "@/components/assets/SourcePicker"
-import { AssetMetaSelect } from "@/components/assets/AssetMetaSelect"
+import { AssetKindSelect } from "@/components/assets/AssetKindSelect"
+import { AssetBackgroundButtons } from "@/components/assets/AssetBackgroundButtons"
 import { BeforeAfter } from "@/components/assets/BeforeAfter"
 import { BackgroundToggle, type PreviewBackground } from "@/components/assets/BackgroundToggle"
 import { hasIssues, rowIssues, type TrayRow } from "@/components/assets/trayRow"
@@ -227,13 +228,13 @@ export function ImportTray({
                   </button>
                 </div>
                 <div className="flex items-center gap-1">
-                  <AssetMetaSelect field="kind" value={bulkKind} rules={rules} onChange={setBulkKind} disabled={saving} label={false} />
+                  <AssetKindSelect value={bulkKind} rules={rules} onChange={setBulkKind} disabled={saving} label={false} />
                   <button type="button" onClick={() => applyToSelected({ kind: bulkKind })} disabled={saving} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-foreground/[0.04] disabled:opacity-40">
                     {t("applyKind")}
                   </button>
                 </div>
                 <div className="flex items-center gap-1">
-                  <AssetMetaSelect field="background" value={bulkBackground} rules={rules} onChange={setBulkBackground} disabled={saving} label={false} />
+                  <AssetBackgroundButtons value={bulkBackground} onChange={setBulkBackground} disabled={saving} label={false} />
                   <button type="button" onClick={() => applyToSelected({ background: bulkBackground })} disabled={saving} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-foreground/[0.04] disabled:opacity-40">
                     {t("applyBackground")}
                   </button>

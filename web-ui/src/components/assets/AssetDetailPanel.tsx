@@ -16,7 +16,8 @@ import { AssetApiError, deleteAsset, updateAsset, type AssetView, type RulesPayl
 import { rejectKey } from "@/lib/assets/rejectReason"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { TagEditor } from "@/components/assets/TagEditor"
-import { AssetMetaSelect, type AssetMetaField } from "@/components/assets/AssetMetaSelect"
+import { AssetKindSelect } from "@/components/assets/AssetKindSelect"
+import { AssetBackgroundButtons } from "@/components/assets/AssetBackgroundButtons"
 import { BackgroundToggle, backgroundProps, type PreviewBackground } from "@/components/assets/BackgroundToggle"
 import { cn } from "@/lib/utils"
 
@@ -109,7 +110,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
   }
 
   /** Save a kind or background right away ("" clears it). */
-  const saveMeta = async (field: AssetMetaField, value: string) => {
+  const saveMeta = async (field: "kind" | "background", value: string) => {
     const before = meta
     setMeta({ ...meta, [field]: value })
     setSaving(true)
@@ -225,19 +226,16 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
               className="resize-none rounded-md border border-border bg-foreground/[0.03] px-2 py-1 text-sm outline-none placeholder:text-foreground-muted focus:border-brand-teal/40"
             />
           </div>
-          <AssetMetaSelect
+          <AssetKindSelect
             id="asset-detail-kind"
-            field="kind"
             value={meta.kind}
             rules={rules}
             onChange={(value) => saveMeta("kind", value)}
             disabled={saving}
           />
-          <AssetMetaSelect
+          <AssetBackgroundButtons
             id="asset-detail-background"
-            field="background"
             value={meta.background}
-            rules={rules}
             onChange={(value) => saveMeta("background", value)}
             disabled={saving}
           />

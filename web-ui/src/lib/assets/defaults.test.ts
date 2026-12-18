@@ -206,10 +206,11 @@ describe("draftRows", () => {
       assets: {
         "main-logo": { file: "Main Logo.svg", name: "Main Logo", kind: "logo", background: "light" },
         Arch_Lambda: { file: "lambda.svg", kind: "sticker", background: "grey" },
+        mark: { file: "mark.svg", background: "both" },
       },
     })!
     const rows = draftRows(
-      [collected("Main Logo.svg", "kit"), collected("lambda.svg", "kit")],
+      [collected("Main Logo.svg", "kit"), collected("lambda.svg", "kit"), collected("mark.svg", "kit")],
       new Map([["kit", manifest]]),
       { rules },
     )
@@ -218,6 +219,7 @@ describe("draftRows", () => {
     expect(rows[0].staleRef).toBeUndefined()
     // A key the slug changes: assets:kit/Arch_Lambda stops resolving. Unknown values start unset.
     expect(rows[1]).toMatchObject({ name: "arch_lambda", kind: "", background: "", staleRef: "Arch_Lambda" })
+    expect(rows[2]).toMatchObject({ name: "mark", background: "both" })
   })
 
   it("starts kind and background unset without a manifest", () => {

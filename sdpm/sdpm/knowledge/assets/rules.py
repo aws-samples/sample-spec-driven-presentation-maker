@@ -33,9 +33,10 @@ FORMATS = {"svg": ("image/svg+xml", ".svg"), "png": ("image/png", ".png"), "jpeg
 #: Accepted file extensions (lowercase) -> format.
 EXTENSIONS = {".svg": "svg", ".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg"}
 
-#: What an asset is (``kind``) and the background it is meant for (``background``).
+#: What an asset is (``kind``) and the background it is meant for (``background``: ``both`` is
+#: made for either; no value is not decided).
 KINDS = ("icon", "logo", "photo", "illustration", "diagram")
-BACKGROUNDS = ("dark", "light")
+BACKGROUNDS = ("dark", "light", "both")
 
 #: Every AssetRejected.code; the Web UI maps each to a message.
 REJECT_CODES = (

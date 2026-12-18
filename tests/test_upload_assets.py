@@ -106,11 +106,13 @@ def test_v1_manifest_is_converted(tmp_path, run, capsys):
 
 def test_valid_v2_manifest_is_rewritten_with_the_source(tmp_path, run):
     (tmp_path / "logo.svg").write_text(SVG)
+    (tmp_path / "mark.svg").write_text(SVG)
     (tmp_path / "manifest.json").write_text(json.dumps({
         "format": m.FORMAT_V2, "source": "other", "kind": "logo",
         "assets": {
             "logo": {"file": "logo.svg", "background": "dark",
                      "attrs": {"other": {"type": "service", "category": "Brand"}, "x": {"k": "v"}}},
+            "mark": {"file": "mark.svg", "background": "both"},
         },
     }))
     code, s3 = run(tmp_path)
@@ -122,9 +124,10 @@ def test_valid_v2_manifest_is_rewritten_with_the_source(tmp_path, run):
     assert manifest["assets"] == {"logo": {
         "file": "logo.svg", "background": "dark",
         "attrs": {"my-brand": {"type": "service", "category": "Brand"}, "x": {"k": "v"}},
-    }}
-    [entry] = _entries(manifest)
+    }, "mark": {"file": "mark.svg", "background": "both"}}
+    entry, mark = _entries(manifest)
     assert (entry["_type"], entry["_category"]) == ("service", "Brand")
+    assert mark["background"] == "both"
 
 
 @pytest.mark.parametrize("manifest", [

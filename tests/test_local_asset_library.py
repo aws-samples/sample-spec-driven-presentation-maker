@@ -272,6 +272,9 @@ def test_update_sets_and_clears_kind_and_background(env):
     assert "background" not in _read(env, "brand")["assets"]["logo"]
     view = lib.update("brand", "logo", tags=["x"])
     assert view["kind"] == "logo"
+    view = lib.update("brand", "logo", background="both")
+    assert view["background"] == "both" == _read(env, "brand")["assets"]["logo"]["background"]
+    assert _schema_errors(_read(env, "brand")) == []
     for bad in ({"kind": "logos"}, {"background": "grey"}):
         with pytest.raises(AssetRejected) as error:
             lib.update("brand", "logo", **bad)

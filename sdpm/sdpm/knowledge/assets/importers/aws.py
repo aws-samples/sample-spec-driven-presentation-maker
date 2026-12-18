@@ -4,6 +4,8 @@
 The AWS-specific rules live here and nowhere else: which ZIP members are icons, their names,
 categories, types, tags and aliases, and the intended background read from AWS's ``_Dark`` /
 ``_Light`` file name segments (AWS's For-Dark-BG / For-Light-BG toolkits use them that way).
+An icon without a dark / light pair is ``both``: AWS designs its service and resource icons for
+both backgrounds and pairs only some of them.
 """
 
 from __future__ import annotations
@@ -126,11 +128,12 @@ def _aliases(name: str) -> list[str]:
     return aliases
 
 
-def _background(stem: str, icon_type: str, directory: str, targets: set[str]) -> str | None:
-    """``dark`` / ``light`` from AWS's ``_Dark`` / ``_Light`` segments (case-sensitive).
+def _background(stem: str, icon_type: str, directory: str, targets: set[str]) -> str:
+    """``dark`` / ``light`` from AWS's ``_Dark`` / ``_Light`` segments (case-sensitive), else ``both``.
 
     A group icon without either segment is the light-background variant when ``<stem>_Dark``
     sits next to it (AWS's For-Light-BG toolkit uses it, the For-Dark-BG one the ``_Dark`` file).
+    Every other icon has no pair and is made for both backgrounds (AWS's toolkits say so).
     """
     segments = stem.split("_")
     if "Dark" in segments:
@@ -139,7 +142,7 @@ def _background(stem: str, icon_type: str, directory: str, targets: set[str]) ->
         return "light"
     if icon_type == "group" and posixpath.join(directory, f"{stem}_Dark.svg") in targets:
         return "light"
-    return None
+    return "both"
 
 
 @dataclass
@@ -187,9 +190,7 @@ def plan(zip_paths: list[str]) -> AwsPlan:
         aliases = _aliases(name)
         if aliases:
             item["aliases"] = aliases
-        background = _background(stem, icon_type, posixpath.dirname(chosen), target_set)
-        if background:
-            item["background"] = background
+        item["background"] = _background(stem, icon_type, posixpath.dirname(chosen), target_set)
         item["aspectRatio"] = 1
         item["attrs"] = {"aws": {"category": category, "type": icon_type}}
         items[stem] = item

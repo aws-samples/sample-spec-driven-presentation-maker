@@ -95,6 +95,7 @@
         "arch",
         "compute"
       ],
+      "background": "both",
       "aspectRatio": 1,
       "attrs": {
         "aws": {
@@ -113,6 +114,7 @@
         "compute",
         "optimizer"
       ],
+      "background": "both",
       "aspectRatio": 1,
       "attrs": {
         "aws": {
@@ -133,6 +135,7 @@
       "aliases": [
         "lambda"
       ],
+      "background": "both",
       "aspectRatio": 1,
       "attrs": {
         "aws": {
@@ -191,6 +194,7 @@
         "streams",
         "media services"
       ],
+      "background": "both",
       "aspectRatio": 1,
       "attrs": {
         "aws": {
@@ -211,6 +215,7 @@
       "aliases": [
         "s3"
       ],
+      "background": "both",
       "aspectRatio": 1,
       "attrs": {
         "aws": {
@@ -229,6 +234,7 @@
         "thing",
         "lightbulb"
       ],
+      "background": "both",
       "aspectRatio": 1,
       "attrs": {
         "aws": {
@@ -250,6 +256,7 @@
       "aliases": [
         "lambda"
       ],
+      "background": "both",
       "aspectRatio": 1,
       "attrs": {
         "aws": {
@@ -269,6 +276,7 @@
         "service",
         "map"
       ],
+      "background": "both",
       "aspectRatio": 1,
       "attrs": {
         "aws": {
@@ -288,6 +296,7 @@
         "service",
         "track"
       ],
+      "background": "both",
       "aspectRatio": 1,
       "attrs": {
         "aws": {

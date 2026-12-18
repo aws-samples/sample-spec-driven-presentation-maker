@@ -7,7 +7,7 @@ Readers call :func:`parse_manifest`, which turns a v2 manifest (``"format": "sdp
 the three v1 shapes (a bare list, ``{"icons": [...]}``, ``{"assets": [...]}``) into a
 :class:`ParsedManifest` of normalized v2 items, then :func:`build_entries` for the entries that
 resolution, search and the asset views use. Converting v1 copies only what is written: nothing is
-derived from names or file names, so ``kind`` and ``background`` stay empty. Writers build every
+derived from names or file names, so ``kind`` and ``background`` stay empty (not decided). Writers build every
 manifest with :func:`dump_manifest`, which refuses keys and files the reader would drop.
 
 The format is published as a JSON Schema (``sdpm-assets-2.schema.json``, next to this module).

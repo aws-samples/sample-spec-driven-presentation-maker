@@ -942,7 +942,7 @@
   "assetMeta": {
     "kindLabel": "Kind",
     "backgroundLabel": "Intended background",
-    "backgroundHelp": "The background this asset is made for. The agent picks assets that match the slide.",
+    "backgroundHelp": "The background this asset is made for. Press both when it works on either. The agent picks assets that match the slide.",
     "none": "Not set",
     "kinds": {
       "icon": "Icon",
@@ -953,7 +953,8 @@
     },
     "backgrounds": {
       "dark": "Dark background",
-      "light": "Light background"
+      "light": "Light background",
+      "both": "Dark or light background"
     }
   },
   "assetRejects": {

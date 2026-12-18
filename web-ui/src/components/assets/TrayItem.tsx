@@ -15,7 +15,8 @@ import { RETRYABLE_CODES, rejectKey } from "@/lib/assets/rejectReason"
 import type { RulesPayload } from "@/services/assetService"
 import { TagEditor } from "@/components/assets/TagEditor"
 import { SourcePicker } from "@/components/assets/SourcePicker"
-import { AssetMetaSelect } from "@/components/assets/AssetMetaSelect"
+import { AssetKindSelect } from "@/components/assets/AssetKindSelect"
+import { AssetBackgroundButtons } from "@/components/assets/AssetBackgroundButtons"
 import { backgroundProps, type PreviewBackground } from "@/components/assets/BackgroundToggle"
 import { useBlobUrl } from "@/components/assets/useBlobUrl"
 import type { RowIssues, TrayRow } from "@/components/assets/trayRow"
@@ -100,19 +101,16 @@ export function TrayItem({
         </div>
         {row.state !== "available" && (
           <>
-            <AssetMetaSelect
+            <AssetKindSelect
               id={fieldId("kind")}
-              field="kind"
               value={row.kind}
               rules={rules}
               onChange={(kind) => onChange({ kind })}
               disabled={locked}
             />
-            <AssetMetaSelect
+            <AssetBackgroundButtons
               id={fieldId("background")}
-              field="background"
               value={row.background}
-              rules={rules}
               onChange={(background) => onChange({ background })}
               disabled={locked}
             />
