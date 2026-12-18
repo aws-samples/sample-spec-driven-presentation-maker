@@ -185,6 +185,11 @@ describe("AddAssetsDialog", () => {
     expect(within(dialog).getByText("3 件を選択")).toBeTruthy()
     // "Select all" turns into "Clear selection" and the bar has its own clear button.
     expect(within(dialog).getAllByRole("button", { name: "選択を解除" })).toHaveLength(2)
+    // Keys also work when the focus is on the dialog box (after a focused popover went away).
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    expect(within(dialog).queryByRole("toolbar")).toBeNull()
+    fireEvent.keyDown(dialog, { key: "a", metaKey: true })
+    expect(within(dialog).getByRole("toolbar")).toBeTruthy()
   })
 
   it("shows the folder tag and takes it off every file", async () => {

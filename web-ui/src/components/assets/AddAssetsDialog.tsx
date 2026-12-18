@@ -12,7 +12,7 @@
  * Cancel closes, asking first when something was entered.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MutableRefObject } from "react"
 import { useTranslations } from "next-intl"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { ArrowLeft, Upload, X } from "lucide-react"
@@ -45,6 +45,9 @@ export function AddAssetsDialog({ imp, rules, sources, allSources, disabledSourc
   disabledSources: ReadonlySet<string>
 }) {
   const t = useTranslations("assetAdd")
+  // Keys are handled on the dialog box itself: when a focused popover or tile goes away,
+  // Radix moves the focus to the box, and Esc / ⌘A must still work from there.
+  const keys = useRef<((e: KeyboardEvent<HTMLDivElement>) => void) | null>(null)
   return (
     <DialogPrimitive.Root open={imp.open}>
       <DialogPrimitive.Portal>
@@ -63,22 +66,24 @@ export function AddAssetsDialog({ imp, rules, sources, allSources, disabledSourc
           aria-describedby={undefined}
           onEscapeKeyDown={(e) => e.preventDefault()}
           onInteractOutside={(e) => e.preventDefault()}
+          onKeyDown={(e) => keys.current?.(e)}
           className="fixed left-1/2 top-1/2 z-50 flex h-[90vh] w-[min(90vw,1200px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[20px] border border-border bg-background text-foreground shadow-[var(--shadow-float)] outline-none animate-in fade-in-0 slide-in-from-bottom-2 duration-200"
         >
           <DialogPrimitive.Title className="sr-only">{t("title")}</DialogPrimitive.Title>
-          <DialogBody imp={imp} rules={rules} sources={sources} allSources={allSources} disabledSources={disabledSources} />
+          <DialogBody imp={imp} rules={rules} sources={sources} allSources={allSources} disabledSources={disabledSources} keys={keys} />
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   )
 }
 
-function DialogBody({ imp, rules, sources, allSources, disabledSources }: {
+function DialogBody({ imp, rules, sources, allSources, disabledSources, keys }: {
   imp: UseAssetImport
   rules: RulesPayload
   sources: readonly SourceRow[]
   allSources: readonly string[]
   disabledSources: ReadonlySet<string>
+  keys: MutableRefObject<((e: KeyboardEvent<HTMLDivElement>) => void) | null>
 }) {
   const t = useTranslations("assetAdd")
   const tAll = useTranslations()
@@ -237,6 +242,7 @@ function DialogBody({ imp, rules, sources, allSources, disabledSources }: {
     else if (detail) backToList()
     else if (selection.size) setSelection(new Set())
   }
+  useEffect(() => { keys.current = onKeyDown })
 
   const pickedFiles = (files: FileList | null) => {
     const raws = rawFilesFromInput(files ?? [])
@@ -325,7 +331,6 @@ function DialogBody({ imp, rules, sources, allSources, disabledSources }: {
   return (
     <div
       className="relative flex min-h-0 flex-1 flex-col text-sm"
-      onKeyDown={onKeyDown}
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
