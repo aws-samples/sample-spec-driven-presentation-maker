@@ -110,6 +110,41 @@ describe("AddAssetsDialog", () => {
     expect(imp.open).toBe(false)
   })
 
+  it("locks Cancel, the destination and the files while saving, then reports", async () => {
+    let finish: () => void = () => {}
+    api.registerAssetsLocal.mockImplementation((_source: string, items: { name: string }[]) => new Promise((resolve) => {
+      finish = () => resolve(items.map((item, index) => ({ index, status: "available", asset: { key: item.name, name: item.name } })))
+    }))
+    const dialog = await withFiles(["a.svg", "b.svg"])
+    act(() => imp.updateRow(imp.rows[0].id, { displayName: "ロゴ" }))
+    fireEvent.click(within(dialog).getByRole("button", { name: "2 件を保存" }))
+    await waitFor(() => expect(api.registerAssetsLocal).toHaveBeenCalled())
+
+    const cancel = within(dialog).getByRole("button", { name: "キャンセル" }) as HTMLButtonElement
+    expect(cancel.disabled).toBe(true)
+    fireEvent.click(cancel)
+    expect(within(dialog).queryByRole("alertdialog")).toBeNull()
+    act(() => imp.cancel())
+    expect(imp.open).toBe(true)
+    expect((within(dialog).getByRole("button", { name: /brand/ }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(within(dialog).getByText("b"))
+    expect(within(dialog).queryByTestId("tray-detail")).toBeNull()
+    fireEvent.keyDown(within(dialog).getByTestId("tray-grid"), { key: "a", metaKey: true })
+    expect(within(dialog).queryByRole("toolbar")).toBeNull()
+
+    await act(async () => finish())
+    await waitFor(() => expect(imp.open).toBe(false))
+    expect(imp.result?.added).toHaveLength(2)
+  })
+
+  it("keeps ⌘A from selecting the page text in an opened file", async () => {
+    const dialog = await withFiles(["a.svg", "b.svg"])
+    fireEvent.click(within(dialog).getByText("a"))
+    const done = within(dialog).getByRole("button", { name: "完了" })
+    expect(fireEvent.keyDown(done, { key: "a", metaKey: true })).toBe(false)
+    expect(within(dialog).queryByRole("toolbar")).toBeNull()
+  })
+
   it("selects everything with ⌘A and shows the bar", async () => {
     const dialog = await withFiles(["a.svg", "b.svg", "c.svg"])
     fireEvent.keyDown(within(dialog).getByTestId("tray-grid"), { key: "a", metaKey: true })

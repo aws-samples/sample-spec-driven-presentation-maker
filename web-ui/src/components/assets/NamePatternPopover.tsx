@@ -11,11 +11,13 @@ import { useRef, useState, type KeyboardEvent } from "react"
 import { useTranslations } from "next-intl"
 import { patternNames } from "@/lib/assets/namePattern"
 
-export function NamePatternPopover({ stems, taken, onApply, onClose }: {
+export function NamePatternPopover({ stems, taken, maxLength, onApply, onClose }: {
   /** The selected files' stems, in screen order. */
   stems: readonly string[]
   /** Names to skip (other files of the import, keys of the destination). */
   taken: ReadonlySet<string>
+  /** The display name limit; longer names are cut. */
+  maxLength: number
   onApply: (names: string[]) => void
   onClose: () => void
 }) {
@@ -25,7 +27,7 @@ export function NamePatternPopover({ stems, taken, onApply, onClose }: {
   const input = useRef<HTMLInputElement | null>(null)
   const tokens = { numberToken: t("numberToken"), nameToken: t("nameToken") }
   const text = pattern.trim()
-  const names = text ? patternNames(text, start, stems, tokens, taken) : []
+  const names = text ? patternNames(text, start, stems, tokens, taken, maxLength) : []
   const shown = names.length > 4 ? [...names.slice(0, 3), "…", names[names.length - 1]] : names
 
   const apply = () => {

@@ -209,6 +209,9 @@ export function useAssetImport({ rules, idToken, ownSources, onSaved }: {
     savingRef.current = true
     const mine = session.current
     const dest = destRef.current
+    // The dialog locks (Cancel, destination, edits) from here, before the keys are fetched.
+    setSaving({ done: 0, total: rowsRef.current.filter((row) => row.state !== "available").length })
+    let finishedSave = false
     try {
       const existing = await keysOf(dest)
       if (mine !== session.current) return
@@ -246,8 +249,10 @@ export function useAssetImport({ rules, idToken, ownSources, onSaved }: {
           }
         },
       })
+      finishedSave = true
     } finally {
       savingRef.current = false
+      if (!finishedSave && mine === session.current) setSaving(null)
     }
     if (mine !== session.current) return
     const saved = rowsRef.current
@@ -396,6 +401,8 @@ export function useAssetImport({ rules, idToken, ownSources, onSaved }: {
   }, [])
 
   const cancel = useCallback(() => {
+    // A running save cannot be taken back; it ends with its own result line.
+    if (savingRef.current) return
     reset(destRef.current)
     openRef.current = false
     setOpen(false)

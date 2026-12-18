@@ -545,9 +545,10 @@ logos, icons and images and see what the agent can use:
   can be taken off. An sdpm `manifest.json` at the top of the folder supplies names, keys,
   tags and descriptions.
 - File names stay as display names, Japanese ones included; the agent searches them too.
-  The reference key (`assets:<source>/<key>`) is made when you save: a name in plain ASCII
-  letters and digits becomes its key (`logo_final(2)` → `logo_final-2`), any other name gets
-  `asset-<n>`, numbered on from the largest `asset-<n>` of the destination in the order the
+  The reference key (`assets:<source>/<key>`) is made when you save: a name written only in
+  ASCII characters (letters, digits, spaces and symbols) with at least one letter becomes its
+  key, lowercased, with every other run of characters turned into `-` (`logo_final(2)` →
+  `logo_final-2`). Any other name (`2026`, a Japanese name) gets `asset-<n>`, numbered on from the largest `asset-<n>` of the destination in the order the
   files arrived, and a key that is already taken gets `-2`. Opening a file shows its key.
 - Select tiles (Shift for a range, ⌘A / Ctrl+A or **Select all** for everything) and the bar
   at the bottom names them from a pattern (`office-{number}`), sets the kind or the
@@ -574,7 +575,8 @@ logos, icons and images and see what the agent can use:
   asset breaks the decks that use its old reference. Built-in and hand-placed sources are
   view-only here.
 
-Names use 1-64 lowercase letters, digits, `-` or `_`; source names 1-32 lowercase letters,
+Display names are free text up to 200 characters. Reference keys use 1-64 lowercase letters,
+digits, `-` or `_`; source names 1-32 lowercase letters,
 digits or `-`. Built-in source names and a few route words (`items`, `names`, `tags`,
 `search`, `sources`, ...) are reserved.
 

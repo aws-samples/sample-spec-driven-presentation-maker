@@ -151,9 +151,11 @@ function DialogBody({ imp, rules, sources, allSources, disabledSources }: {
 
   const orderRef = useRef(order)
   const selectionRef = useRef(selection)
-  useEffect(() => { orderRef.current = order; selectionRef.current = selection })
+  const savingRef = useRef(!!saving)
+  useEffect(() => { orderRef.current = order; selectionRef.current = selection; savingRef.current = !!saving })
 
   const toggle = useCallback((id: string, shift: boolean) => {
+    if (savingRef.current) return
     const ids = orderRef.current.map((r) => r.id)
     setSelection((prev) => {
       const next = new Set(prev)
@@ -175,6 +177,8 @@ function DialogBody({ imp, rules, sources, allSources, disabledSources }: {
     setDetail({ id, sequence: orderRef.current.map((r) => r.id) })
   }, [])
   const onTileClick = useCallback((id: string, shift: boolean) => {
+    // While saving, the files are fixed: nothing opens or gets selected.
+    if (savingRef.current) return
     if (selectionRef.current.size > 0 || shift) toggle(id, shift)
     else openDetail(id)
   }, [toggle, openDetail])
@@ -213,8 +217,8 @@ function DialogBody({ imp, rules, sources, allSources, disabledSources }: {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const inField = !!(e.target as HTMLElement).closest("input, textarea")
     if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "a" && !inField) {
-      if (detail || saving || rows.length === 0) return
       e.preventDefault()
+      if (detail || saving || rows.length === 0) return
       selectAll(true)
       return
     }
@@ -264,6 +268,7 @@ function DialogBody({ imp, rules, sources, allSources, disabledSources }: {
       allSources={allSources}
       rules={rules}
       disabledTarget={!!destinationRow && disabledSources.has(destinationRow.source)}
+      disabled={!!saving}
       onChoose={imp.setDestination}
     />
   )
@@ -281,8 +286,8 @@ function DialogBody({ imp, rules, sources, allSources, disabledSources }: {
     </button>
   ) : (
     <>
-      <button type="button" onClick={cancel} aria-expanded={confirm} className={ghost}>{tAll("common.cancel")}</button>
-      {confirm && (
+      <button type="button" onClick={cancel} disabled={!!saving} aria-expanded={confirm && !saving} className={cn(ghost, "disabled:pointer-events-none disabled:opacity-35")}>{tAll("common.cancel")}</button>
+      {confirm && !saving && (
         <div role="alertdialog" aria-label={t("confirm.message")} className="absolute left-0 top-[calc(100%+6px)] z-40 grid w-max gap-3 rounded-2xl border border-border bg-popover px-4 py-3.5 text-popover-foreground shadow-[var(--shadow-float)]">
           <span className="text-sm">{t("confirm.message")}</span>
           <div className="flex gap-2">
@@ -338,8 +343,9 @@ function DialogBody({ imp, rules, sources, allSources, disabledSources }: {
                     <button
                       type="button"
                       onClick={() => imp.removeFolderTag(top)}
+                      disabled={!!saving}
                       aria-label={t("allFilesTags.removeAria", { tag: top })}
-                      className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-foreground-muted hover:text-foreground"
+                      className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-foreground-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
                     >
                       <X className="h-3 w-3" strokeWidth={2.2} />
                     </button>

@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils"
 import type { RulesPayload, SourceRow } from "@/services/assetService"
 import { newSourceIssue } from "@/components/assets/importRow"
 
-export function DestinationPicker({ destination, isNew, newSource, sources, allSources, rules, disabledTarget, onChoose }: {
+export function DestinationPicker({ destination, isNew, newSource, sources, allSources, rules, disabledTarget, disabled = false, onChoose }: {
   destination: string
   isNew: boolean
   /** A source named in this dialog, listed after the user's sources. */
@@ -27,6 +27,8 @@ export function DestinationPicker({ destination, isNew, newSource, sources, allS
   rules: RulesPayload
   /** The destination is a turned-off source. */
   disabledTarget: boolean
+  /** Saving: the destination is fixed and the picker cannot open. */
+  disabled?: boolean
   onChoose: (name: string) => void
 }) {
   const t = useTranslations("assetAdd.destination")
@@ -95,7 +97,7 @@ export function DestinationPicker({ destination, isNew, newSource, sources, allS
     <div ref={wrap} className={cn("relative flex flex-col", naming !== null && "pb-5")}>
       <div className="flex items-center gap-2">
         <span className="text-sm text-foreground-muted">{t("label")}</span>
-        {naming !== null ? (
+        {naming !== null && !disabled ? (
           <div className="relative flex items-center gap-1.5">
             <input
               autoFocus
@@ -139,10 +141,11 @@ export function DestinationPicker({ destination, isNew, newSource, sources, allS
             ref={picker}
             type="button"
             aria-haspopup="listbox"
-            aria-expanded={open}
+            aria-expanded={open && !disabled}
+            disabled={disabled}
             onClick={() => setOpen((v) => !v)}
             onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false) } }}
-            className={cn("inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium hover:bg-background-hover", open && "bg-background-hover")}
+            className={cn("inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium hover:bg-background-hover", open && !disabled && "bg-background-hover", "disabled:pointer-events-none disabled:opacity-60")}
           >
             {isNew && <span className="font-normal text-foreground-muted">{t("newLabel")}</span>}
             {destination}
@@ -150,8 +153,8 @@ export function DestinationPicker({ destination, isNew, newSource, sources, allS
           </button>
         )}
       </div>
-      {disabledTarget && naming === null && <p className="mt-1 text-xs text-foreground-muted">{t("disabledTarget")}</p>}
-      {open && naming === null && (
+      {disabledTarget && (naming === null || disabled) && <p className="mt-1 text-xs text-foreground-muted">{t("disabledTarget")}</p>}
+      {open && naming === null && !disabled && (
         <div
           role="listbox"
           aria-label={t("listAria")}

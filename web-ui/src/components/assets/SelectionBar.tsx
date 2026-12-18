@@ -133,6 +133,7 @@ export function SelectionBar({
           <NamePatternPopover
             stems={rows.map((r) => r.stem)}
             taken={taken}
+            maxLength={rules.maxDisplayNameLength ?? 200}
             onApply={(names) => {
               const byId = new Map(rows.map((r, i) => [r.id, names[i]]))
               onUpdate((r) => ({ displayName: byId.get(r.id) || r.displayName }))
