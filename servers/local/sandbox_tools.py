@@ -44,13 +44,17 @@ def _similar_decks(deck_id: str, limit: int = 5) -> list[str]:
     return [str(p) for p in sorted(found, key=lambda p: p.name, reverse=True)[:limit]]
 
 
-def _build_snapshot(deck_dir: Path) -> dict[str, tuple[int, int]]:
+def _build_snapshot(deck_dir: Path, broken_links: list[str] | None = None) -> dict[str, tuple[int, int]]:
     """Snapshot (mtime_ns, size) of files that affect the built PPTX.
 
     Used to detect whether a run_python execution changed the deck, so the
     output.pptx artifact can be rebuilt automatically. specs/outline.md is
     included because slide order comes from the outline. HTML decks also
     watch slides/*.html, specs/art-direction.html and deck.css (output.html).
+
+    A symlink whose target is missing is left out of the snapshot; its deck-relative
+    path is appended to *broken_links* when that list is given, so the caller can
+    report it.
     """
     from sdpm.engine.schema import read_deck_format
 
@@ -74,7 +78,13 @@ def _build_snapshot(deck_dir: Path) -> dict[str, tuple[int, int]]:
         d = deck_dir / sub
         if d.is_dir():
             for p in d.glob(pattern):
-                st = p.stat()
+                try:
+                    st = p.stat()
+                except FileNotFoundError:
+                    # glob() lists a symlink whose target is missing; stat() follows it.
+                    if broken_links is not None:
+                        broken_links.append(f"{sub}/{p.name}")
+                    continue
                 snap[f"{sub}/{p.name}"] = (st.st_mtime_ns, st.st_size)
     return snap
 
@@ -238,7 +248,8 @@ def run_python(
         result["output"] = _rejection_message(violations)
         return json.dumps(result, ensure_ascii=False)
 
-    pre_snap = _build_snapshot(Path(cwd))
+    broken_links: list[str] = []
+    pre_snap = _build_snapshot(Path(cwd), broken_links)
     unkept_before = _unkept_snapshot(Path(cwd))
 
     try:
@@ -268,6 +279,12 @@ def run_python(
     not_saved = sorted(p for p, st in unkept_after.items() if unkept_before.get(p) != st)
     if not_saved:
         result["notSaved"] = _not_saved_notice(not_saved)
+
+    if broken_links:
+        result.setdefault("warnings", {})["brokenLinks"] = (
+            f"Skipped symlinks whose target is missing: {', '.join(sorted(broken_links))}. "
+            "They are not part of the build; remove them or restore their targets."
+        )
 
     # Lint outline.md
     outline_path = deck_dir / "specs" / "outline.md"
