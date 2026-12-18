@@ -15,7 +15,20 @@ import type { RawFile } from "@/lib/assets/collectFiles"
 import type { SourceRow } from "@/services/assetService"
 
 const api = vi.hoisted(() => ({ assetNames: vi.fn(), assetTags: vi.fn(), registerAssetsLocal: vi.fn() }))
+// Hashing the files past `hash.after` waits for `hash.wait`, so a test can hold the reading open.
+const hash = vi.hoisted(() => ({ count: 0, after: Infinity, wait: null as Promise<void> | null }))
 vi.mock("@/lib/mode", () => ({ IS_LOCAL: true }))
+vi.mock("@/lib/assets/contentHash", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/assets/contentHash")>()
+  return {
+    ...original,
+    sha256Hex: async () => {
+      const n = ++hash.count
+      if (n > hash.after && hash.wait) await hash.wait
+      return `h${n}`
+    },
+  }
+})
 vi.mock("@/services/assetService", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/services/assetService")>()
   return { ...original, ...api }
@@ -44,6 +57,7 @@ async function withFiles(paths: string[]) {
 }
 
 beforeEach(() => {
+  Object.assign(hash, { count: 0, after: Infinity, wait: null })
   for (const fn of Object.values(api)) fn.mockReset()
   api.assetNames.mockResolvedValue([])
   api.assetTags.mockResolvedValue([])
@@ -135,6 +149,25 @@ describe("AddAssetsDialog", () => {
     await act(async () => finish())
     await waitFor(() => expect(imp.open).toBe(false))
     expect(imp.result?.added).toHaveLength(2)
+  })
+
+  it("goes back to the list when a save queued during reading starts", async () => {
+    let read: () => void = () => {}
+    Object.assign(hash, { after: 20, wait: new Promise<void>((resolve) => { read = resolve }) })
+    api.registerAssetsLocal.mockImplementation(() => new Promise(() => {}))
+    renderWithIntl(<Harness />, { locale: "ja" })
+    act(() => imp.addFiles(Array.from({ length: 25 }, (_, i) => raw(`f${i}.svg`)), "brand"))
+    await waitFor(() => expect(imp.rows).toHaveLength(20))
+    const dialog = screen.getByRole("dialog")
+    fireEvent.click(within(dialog).getByRole("button", { name: "20 件を保存" }))
+    expect(within(dialog).getByRole("button", { name: "読み込み後に保存" })).toBeTruthy()
+    fireEvent.click(within(dialog).getByText("f0"))
+    expect(within(dialog).getByTestId("tray-detail")).toBeTruthy()
+
+    await act(async () => read())
+    await waitFor(() => expect(api.registerAssetsLocal).toHaveBeenCalled())
+    expect(within(dialog).queryByTestId("tray-detail")).toBeNull()
+    expect(within(dialog).getByText(/保存中/)).toBeTruthy()
   })
 
   it("keeps ⌘A from selecting the page text in an opened file", async () => {

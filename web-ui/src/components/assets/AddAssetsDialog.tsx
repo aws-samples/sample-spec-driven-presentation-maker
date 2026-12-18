@@ -154,6 +154,15 @@ function DialogBody({ imp, rules, sources, allSources, disabledSources }: {
   const savingRef = useRef(!!saving)
   useEffect(() => { orderRef.current = order; selectionRef.current = selection; savingRef.current = !!saving })
 
+  // A save queued while loading starts later: an opened file goes back to the list then,
+  // so nothing stays editable while the files upload.
+  const isSaving = !!saving
+  useEffect(() => {
+    if (!isSaving) return
+    setBarPop(null)
+    setDetail(null)
+  }, [isSaving])
+
   const toggle = useCallback((id: string, shift: boolean) => {
     if (savingRef.current) return
     const ids = orderRef.current.map((r) => r.id)
