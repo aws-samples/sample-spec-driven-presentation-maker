@@ -117,12 +117,16 @@ async function expandZip(zip: Blob, zipName: string, rules: RulesPayload, skippe
 
 /**
  * Sort raw files into accepted files, manifests and skipped files. ZIPs are expanded in place.
- * `already` is how many files the tray holds, so the total stays within `rules.maxFilesPerImport`.
+ * `already` is how many files the import holds, so the total stays within `rules.maxFilesPerImport`.
  */
 export async function collectFiles(
   raws: RawFile[],
   rules: RulesPayload,
-  { already = 0 }: { already?: number } = {},
+  { already = 0, onZipExpanded }: {
+    already?: number
+    /** Called with the number of entries each expanded ZIP holds. */
+    onZipExpanded?: (entries: number) => void
+  } = {},
 ): Promise<CollectResult> {
   const result: CollectResult = { files: [], manifests: new Map(), skipped: [], overflow: 0 }
   const allowed = new Set(rules.extensions)
@@ -140,6 +144,7 @@ export async function collectFiles(
         continue
       }
       const expanded = await expandZip(raw.file, fileName, rules, result.skipped)
+      onZipExpanded?.(expanded.length)
       queue.splice(i + 1, 0, ...expanded.map((r) => ({ raw: r, fromZip: true })))
       continue
     }

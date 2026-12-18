@@ -1,56 +1,20 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * Initial values of the import tray rows, without AI (design §8.3 "初期値"): names and sources
- * slugified from file and folder names, tags from sub folders, an sdpm manifest.json's tags and
- * descriptions, and `-2`, `-3` suffixes against names already taken. Limits come from the
- * `rules` of `GET /assets/sources`; the user still edits every value before saving.
+ * Initial values of the import dialog's files, without AI: the file name kept as the display
+ * name, an sdpm manifest.json's name, key, tags, description, kind and background, and the
+ * new source a dropped folder proposes. Limits come from the `rules` of `GET /assets/sources`.
  */
 import type { RulesPayload } from "@/services/assetService"
 import type { CollectedFile } from "@/lib/assets/collectFiles"
 
 /** Longest asset name (`ASSET_NAME_RE`: 1-64 characters). */
 export const MAX_NAME_LENGTH = 64
-/** Longest source name (`SOURCE_NAME_RE`: 1-32 characters). */
-export const MAX_SOURCE_LENGTH = 32
 /** Source of single files and pastes when the user has none yet. */
 export const FALLBACK_SOURCE = "my-assets"
 
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g
-
-/** An asset name from a file stem: NFKC, lowercase, `[a-z0-9_-]` only, cut to 64, no `-`/`_` at the ends. */
-export function slugifyName(stem: string): string {
-  return stem
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, "-")
-    .replace(/-+/g, "-")
-    .slice(0, MAX_NAME_LENGTH)
-    .replace(/^[-_]+|[-_]+$/g, "")
-}
-
-/** A source name from a folder name: the same steps with `_` turned into `-` and a 32-character cut. */
-export function slugifySource(folder: string): string {
-  return folder
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, "-")
-    .replace(/-+/g, "-")
-    .slice(0, MAX_SOURCE_LENGTH)
-    .replace(/^-+|-+$/g, "")
-}
-
-/**
- * The initial source for a dropped top folder: its slug, or "" (the user picks one) when the
- * slug breaks the source rule or is reserved (built-in, route word or Local external source).
- */
-export function sourceFromFolder(folder: string, rules: RulesPayload): string {
-  const slug = slugifySource(folder)
-  if (!slug || !new RegExp(rules.sourceNamePattern).test(slug)) return ""
-  if (rules.reservedSources.includes(slug)) return ""
-  return slug
-}
 
 /** Tags trimmed, cut to `maxTagLength`, deduplicated case-insensitively (first spelling kept), first `maxTags` kept. */
 export function defaultTags(tags: unknown[], rules: RulesPayload): string[] {
@@ -161,105 +125,75 @@ export function parseManifest(data: unknown): ParsedManifest | null {
   return { source, byFile }
 }
 
-/** A tray row before the user edits it. */
-export interface DraftRow {
-  file: Blob
-  /** The original file name (shown in the tray). */
-  fileName: string
-  /** Lowercased extension (`.svg`, `.png`, `.jpg`, `.jpeg`). */
-  ext: string
-  name: string
-  source: string
-  tags: string[]
-  description: string
-  /** The manifest's kind when it is one of `rules.kinds`, else "". */
-  kind: string
-  /** The manifest's background when it is one of `rules.backgrounds`, else "". */
-  background: string
-  /**
-   * Set to the manifest entry's reference key (v2) or stem (v1) when the initial name differs
-   * from it: `assets:<source>/<key>` stops resolving.
-   */
-  staleRef?: string
-}
-
-export interface DraftContext {
-  rules: RulesPayload
-  /** Source for single files and pastes: the user's last used source. */
-  lastSource?: string
-  /** Counter for `asset-<n>` names; shared across calls so the numbers keep increasing. */
-  counter?: { next: number }
-}
-
 function stemOf(fileName: string): string {
   const dot = fileName.lastIndexOf(".")
   return dot > 0 ? fileName.slice(0, dot) : fileName
 }
 
-/**
- * Initial rows for collected files. `manifests` maps a top folder name to its parsed
- * manifest.json. Names are not yet made unique; call `assignUniqueNames` with the existing names.
- */
-export function draftRows(
+/** A file of the import dialog before the user edits it. */
+export interface ImportDraft {
+  file: Blob
+  /** The original file name. */
+  fileName: string
+  /** Lowercased extension (`.svg`, `.png`, `.jpg`, `.jpeg`). */
+  ext: string
+  /** The file name without its extension. */
+  stem: string
+  /** The manifest's `name`, else the stem, cut to `maxDisplayNameLength`. */
+  displayName: string
+  /** The reference key of the file's sdpm manifest entry (v2 key, v1 stem). */
+  fixedKey?: string
+  top: string | null
+  folders: string[]
+  /** Tags from the file's sdpm manifest entry (folder names are added on screen, not here). */
+  ownTags: string[]
+  description: string
+  kind: string
+  background: string
+}
+
+/** Initial values of the dialog's files; `manifests` maps a top folder to its parsed manifest.json. */
+export function draftImportRows(
   files: CollectedFile[],
   manifests: ReadonlyMap<string, ParsedManifest>,
-  ctx: DraftContext,
-): DraftRow[] {
-  const { rules } = ctx
-  const counter = ctx.counter ?? { next: 1 }
+  rules: RulesPayload,
+): ImportDraft[] {
+  const maxName = rules.maxDisplayNameLength ?? 200
   return files.map((collected) => {
     const stem = stemOf(collected.fileName)
     const manifest = collected.top !== null ? manifests.get(collected.top) : undefined
-    const relative = [...collected.folders, collected.fileName].join("/")
-    const entry = manifest?.byFile.get(relative)
-    const tags: string[] = []
-    // A v2 entry keeps its reference key; anything else starts from the file stem.
-    const ref = entry?.key ?? stem
-    let name = slugifyName(ref)
-    if (!name) {
-      name = `asset-${counter.next++}`
-      tags.push(ref)
-    }
-    if (entry?.name && entry.name !== name) tags.push(entry.name)
-    tags.push(...collected.folders, ...(entry?.tags ?? []))
-    let source: string
-    if (collected.top === null) {
-      source = ctx.lastSource || FALLBACK_SOURCE
-    } else {
-      source = sourceFromFolder(manifest?.source ?? collected.top, rules)
-    }
+    const entry = manifest?.byFile.get([...collected.folders, collected.fileName].join("/"))
+    const named = (entry?.name ?? "").replace(CONTROL, "").trim()
     return {
       file: collected.file,
       fileName: collected.fileName,
       ext: collected.ext,
-      name,
-      source,
-      tags: defaultTags(tags, rules),
+      stem,
+      displayName: (named || stem).slice(0, maxName).trim() || stem,
+      ...(entry ? { fixedKey: entry.key ?? stem } : {}),
+      top: collected.top,
+      folders: collected.folders,
+      ownTags: defaultTags(entry?.tags ?? [], rules),
       description: defaultDescription(entry?.description, rules),
       kind: entry?.kind && rules.kinds.includes(entry.kind) ? entry.kind : "",
       background: entry?.background && rules.backgrounds.includes(entry.background) ? entry.background : "",
-      ...(entry && name !== ref ? { staleRef: ref } : {}),
     }
   })
 }
 
 /**
- * Give every row a name that is free in its source: against earlier rows of the same source
- * and `existing[source]` (`GET /assets/names`). Rows are changed in place and returned.
+ * The new source a dropped folder proposes: the manifest's `source`, else the folder name,
+ * only as it is (no slugifying) and only when it follows the source rule, is not reserved and
+ * is not an existing source; "" otherwise.
  */
-export function assignUniqueNames<T extends { name: string; source: string }>(
-  rows: T[],
-  existing: Readonly<Record<string, readonly string[]>>,
-): T[] {
-  const taken = new Map<string, Set<string>>()
-  for (const row of rows) {
-    let names = taken.get(row.source)
-    if (!names) {
-      names = new Set(existing[row.source] ?? [])
-      taken.set(row.source, names)
-    }
-    row.name = uniqueName(row.name, names)
-    names.add(row.name)
-  }
-  return rows
+export function proposeSource(
+  top: string,
+  manifestSource: string | undefined,
+  rules: RulesPayload,
+  existingSources: readonly string[],
+): string {
+  const name = manifestSource ?? top
+  if (!new RegExp(rules.sourceNamePattern).test(name)) return ""
+  if (rules.reservedSources.includes(name) || existingSources.includes(name)) return ""
+  return name
 }
