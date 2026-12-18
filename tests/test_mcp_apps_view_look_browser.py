@@ -160,92 +160,105 @@ class TestTheHeader:
             assert host.style("#settings-panel", "display") == "none"
 
 
+def _shown(host, selector: str) -> int:
+    """How many of the elements ``selector`` names are drawn (not display:none)."""
+    return host.eval(
+        "(function(){var d=document.getElementById('frame').contentDocument,n=0;"
+        f"d.querySelectorAll({json.dumps(selector)}).forEach(function(e){{"
+        "if(e.getClientRects().length)n++});return n})()")
+
+
 class TestHowTallTheGalleryIs:
-    def test_a_long_list_is_as_tall_as_a_slide_and_scrolls_inside_it(self, tmp_path: Path) -> None:
+    """In a conversation nothing scrolls inside the gallery (MCP Apps, Claude and OpenAI
+    inline guidelines): it shows the first two rows of cards and "Show all (n)" under them,
+    and the frame grows to the rest when the reader asks. The cards used to scroll in a box a
+    slide high, inside a conversation that scrolls too."""
+
+    def test_a_long_list_shows_its_first_two_rows_and_scrolls_nowhere(self, tmp_path: Path) -> None:
         with _gallery(tmp_path, 12) as host:
-            slide = host.rect("header")[0] * 9 / 16
-            assert abs(_height(host, "#list") - slide) <= 1, \
-                f'the list is {_height(host, "#list")} px and a slide here is {slide} px'
-            assert host.scrolls("#list"), "twelve cards and nothing to scroll"
+            columns = _columns(host, "#grid .card")
+            assert columns == 3, f"{columns} columns at 770 px"
+            assert _shown(host, "#grid .card") == 2 * columns
+            assert not host.scrolls("#list"), "a list that scrolls inside the conversation"
+            assert host.style("#foot", "display") != "none"
+            assert host.text("#list-open") == "Show all (12)"
             _fits(host)
             assert host.overflow("html") == 0
 
     def test_the_frame_is_no_taller_for_more_styles(self, tmp_path: Path) -> None:
-        with _gallery(tmp_path, 6) as host:
-            six = host.frame_height()
+        with _gallery(tmp_path, 12) as host:
+            twelve = host.frame_height()
         with _gallery(tmp_path, 30) as host:
-            assert host.frame_height() == six
+            assert host.frame_height() == twelve
 
-    def test_show_all_lifts_the_cap_and_gives_it_back(self, tmp_path: Path) -> None:
+    def test_show_all_grows_the_frame_to_every_card_and_gives_it_back(self, tmp_path: Path) -> None:
         with _gallery(tmp_path, 12) as host:
             capped = host.frame_height()
-            assert host.text("#list-open") == "Show all"
             assert host.attr("#list-open", "aria-expanded") == "false"
             assert host.click("#list-open")
             host.settle(0.6)
-            assert not host.scrolls("#list"), "the cap is lifted and the list still scrolls"
+            assert _shown(host, "#grid .card") == 12
+            assert not host.scrolls("#list")
             assert host.frame_height() > capped + 300, host.log()
             _fits(host)
             assert host.attr("#list-open", "aria-expanded") == "true"
-            assert host.text("#list-open") == "Fit to a slide's height"
+            assert host.text("#list-open") == "Show fewer"
             assert host.click("#list-open")
             host.settle(0.6)
-            assert host.scrolls("#list")
-            # A slide's height again, at the width the view has now: this browser draws a
-            # scrollbar beside a view whose frame is catching up, 15 px that a slide's
-            # height follows, so the frame is compared with a slide and not with before.
-            assert abs(_height(host, "#list") - host.rect("header")[0] * 9 / 16) <= 1
-            assert abs(host.frame_height() - capped) <= 15, \
-                f"{host.frame_height()} px after, {capped} px before: {host.log()}"
+            assert _shown(host, "#grid .card") == 6
+            assert host.frame_height() == capped, f"{host.frame_height()} px after, {capped} px before: {host.log()}"
 
-    def test_a_list_that_fits_offers_nothing_to_show(self, tmp_path: Path) -> None:
-        with _gallery(tmp_path, 2) as host:
+    @pytest.mark.parametrize("count", [2, 6])
+    def test_a_list_that_fits_in_two_rows_offers_nothing_to_show(self, tmp_path: Path, count) -> None:
+        with _gallery(tmp_path, count) as host:
+            assert _shown(host, "#grid .card") == count
             assert not host.scrolls("#list")
-            assert host.style("#foot", "visibility") == "hidden", "two cards, and an offer to show all"
+            assert host.style("#foot", "display") == "none", f"{count} cards, and an offer to show all"
+            _fits(host)
 
-    @pytest.mark.parametrize("width", [480, 300])
-    def test_in_a_narrow_panel_the_room_is_one_card_and_the_top_of_the_next(
-            self, tmp_path: Path, width) -> None:
-        """A slide's height there is less than a card's: 155 px in a 300 px panel, which
-        showed a thumbnail and nothing under it."""
+    @pytest.mark.parametrize(("width", "columns"), [(480, 2), (300, 1)])
+    def test_a_narrow_panel_shows_two_rows_of_its_columns(self, tmp_path: Path, width, columns) -> None:
         with _gallery(tmp_path, 12, width=width) as host:
-            card, room = _height(host, "#grid .card"), _height(host, "#list")
-            assert room > host.rect("header")[0] * 9 / 16, "no taller than a slide"
-            assert card < room <= card + 60, f"a card is {card} px and the room {room} px"
-            assert host.scrolls("#list")
+            assert _columns(host, "#grid .card") == columns
+            assert _shown(host, "#grid .card") == 2 * columns
+            assert not host.scrolls("#list")
+            _fits(host)
 
-    @pytest.mark.parametrize("width", [770, 300])
-    def test_all_slides_of_a_style_are_read_one_at_a_time(self, tmp_path: Path, width) -> None:
-        """A slide is as large as lets all of it show in the room under the bar that names the
-        style. In a wide panel that is the room's height; in a narrow one the panel's width
-        binds first, and the room, which is still the cards' (one card and the top of the
-        next), has the start of the next slide in it."""
+    @pytest.mark.parametrize(("width", "shown"), [(770, 3), (300, 2)])
+    def test_all_slides_of_a_style_are_a_grid_with_nothing_scrolling(self, tmp_path: Path, width, shown) -> None:
+        """One style's slides take the cards' place as a grid of the same columns and two
+        rows, under the bar that names the style; more than that is behind the same
+        "Show all (n)"."""
         with _gallery(tmp_path, 12, width=width) as host:
             assert host.click('#grid button[data-action="all"]')
             assert host.wait('window.viewCount("#detail .thumb iframe") === 3'), host.log()
             host.settle(0.5)
             assert host.text("#detail-name") == "style-00"
             assert host.text("#detail-count") == "3 slides"
-            room, (wide, slide) = _height(host, "#list"), host.rect("#detail .thumb")
-            assert slide <= room + 1, f"a slide is {slide} px and the room {room} px"
+            wide, slide = host.rect("#detail .thumb")
             assert abs(wide / slide - 16 / 9) < 0.01, "the slide lost its shape"
-            if width == 770:
-                assert room <= slide + 1, f"a slide is {slide} px in a room of {room} px it could fill"
-            assert host.scrolls("#list"), "three slides and nothing to scroll"
+            assert _shown(host, "#detail .thumb") == shown
+            assert not host.scrolls("#list"), "the slides scroll inside the conversation"
+            if shown < 3:
+                assert host.text("#list-open") == "Show all (3)"
+                assert host.click("#list-open")
+                host.settle(0.5)
+                assert _shown(host, "#detail .thumb") == 3
+            else:
+                assert host.style("#foot", "display") == "none"
             _fits(host)
 
-    def test_back_returns_to_where_the_reader_was_in_the_list(self, tmp_path: Path) -> None:
+    def test_back_shows_the_cards_as_the_reader_left_them(self, tmp_path: Path) -> None:
         with _gallery(tmp_path, 12) as host:
-            at = host.eval(
-                "(function(){var l=document.getElementById('frame').contentDocument"
-                ".getElementById('list');l.scrollTop=200;return l.scrollTop})()")
-            assert at == 200
+            assert host.click("#list-open")
+            host.settle(0.4)
             assert host.click('#grid button[data-action="all"]')
             host.settle(0.4)
+            assert host.attr("#app", "data-doc-open") == "false", "the slides open with all of the cards shown"
             assert host.click("#back")
             host.settle(0.4)
-            assert host.eval("document.getElementById('frame').contentDocument"
-                             ".getElementById('list').scrollTop") == 200
+            assert _shown(host, "#grid .card") == 12
+            assert host.text("#list-open") == "Show fewer"
 
 
 class TestTheGalleryInFullScreen:
@@ -261,6 +274,28 @@ class TestTheGalleryInFullScreen:
             assert host.scrolls("#list")
             assert host.overflow("html") == 0, "the page scrolls under a list that scrolls"
             assert host.style("#foot", "display") == "none", "nothing to lift where the host owns the height"
+
+    def test_back_returns_to_where_the_reader_was_in_the_list(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 12) as host:
+            assert host.click("#fullscreen"), host.log()
+            assert host.wait('window.hostLog.join("|").indexOf("display mode fullscreen") >= 0'), host.log()
+            host.settle(0.5)
+            at = host.eval(
+                "(function(){var l=document.getElementById('frame').contentDocument"
+                ".getElementById('list');l.scrollTop=200;return l.scrollTop})()")
+            assert at == 200
+            assert host.click('#grid button[data-action="all"]')
+            host.settle(0.4)
+            assert host.click("#back")
+            host.settle(0.4)
+            assert host.eval("document.getElementById('frame').contentDocument"
+                             ".getElementById('list').scrollTop") == 200
+
+    def test_every_card_is_in_the_room(self, tmp_path: Path) -> None:
+        with _gallery(tmp_path, 12) as host:
+            host.context(displayMode="fullscreen")
+            host.settle(0.5)
+            assert _shown(host, "#grid .card") == 12
 
     def test_a_slide_is_no_taller_than_the_room_on_a_wide_screen(self, tmp_path: Path) -> None:
         """A screen is wider than it is tall, and a slide as wide as one is taller than it:
@@ -319,11 +354,12 @@ WIDE, WIDE_WINDOW = 1400, (1500, 900)
 
 
 def _columns(host, selector: str) -> int:
-    """How many columns the elements ``selector`` names are laid out in: their distinct lefts."""
+    """How many columns the drawn elements ``selector`` names are laid out in: their distinct lefts."""
     return host.eval(
         "(function(){var d=document.getElementById('frame').contentDocument,s={};"
         f"d.querySelectorAll({json.dumps(selector)}).forEach(function(n){{"
-        "s[Math.round(n.getBoundingClientRect().left)]=1});return Object.keys(s).length})()")
+        "if(n.getClientRects().length)s[Math.round(n.getBoundingClientRect().left)]=1});"
+        "return Object.keys(s).length})()")
 
 
 class TestTheGalleryOnAWideScreen:

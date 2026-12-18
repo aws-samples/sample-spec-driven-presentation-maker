@@ -162,36 +162,25 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
 
 /* A document's room: what is longer than it scrolls inside it, so a view is not as tall as
    what it holds. The brief of a real deck is 102 lines, and the view grew to 2300 px on it.
-   The room is a slide's height at most. The gallery's list is this, and .tall, so exactly
-   this. The deck viewer's Brief and Outline were this, and are now stretched to the Slides
-   tab instead (#panels in its own stylesheet), since a cap left three heights for three
-   tabs. The stage says a slide's size as a WIDTH, and its aspect-ratio gives the height; a
-   max-height cannot read that back, so the height is spelled out. Both arms match the
-   stage's: the band binds a deck taller than it is wide, the panel's own width binds every
-   other, and test_a_long_list_is_as_tall_as_a_slide_and_scrolls_inside_it holds the
-   arithmetic to a slide's.
+   The room is a slide's height at most. The deck viewer's Brief and Outline were this, and
+   are now stretched to the Slides tab instead (#panels in its own stylesheet), since a cap
+   left three heights for three tabs; the gallery's list is this only in full screen, where
+   the host owns the height (inline, nothing in it scrolls). The stage says a slide's size as
+   a WIDTH, and its aspect-ratio gives the height; a max-height cannot read that back, so the
+   height is spelled out. Both arms match the stage's: the band binds a deck taller than it
+   is wide, the panel's own width binds every other.
    The panel's width is asked for as 100cqi, not 100vw, because a view whose own document
    scrolls is a scrollbar narrower than its viewport — which the stage's 100% knows and vw
    does not, and it showed as 8 px. An engine with no container queries keeps the vw form:
    out by that scrollbar, and still bounded.
-   --doc-min is a floor for a view whose document is not text: a slide's height is 155 px in
-   a 300 px panel, which is less than one card of the style gallery. The deck viewer sets
-   none, and max() of nothing and the cap is the cap.
-   --doc-less is what a view puts above its document some of the time and wants the whole to
-   stay one height through: the gallery's bar over one style's slides is that much taken off
-   the room under it. */
+   --doc-min is a floor and --doc-less an amount taken off the room, for a view whose
+   document is not text or has something above it some of the time. No view sets either
+   now, and max() of nothing and the cap is the cap. */
 .doc{max-height:calc(max(var(--doc-min,0px),min(var(--band,62vw),calc(100vw * var(--slide-h,9) / var(--slide-w,16)))) - var(--doc-less,0px));
   overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
 @supports (container-type:inline-size){
   #app{container-type:inline-size}
   .doc{max-height:calc(max(var(--doc-min,0px),min(var(--band,62vw),calc(100cqi * var(--slide-h,9) / var(--slide-w,16)))) - var(--doc-less,0px))}
-}
-/* .doc.tall is that tall whatever it holds, where .doc alone is that tall at most: a list
-   that is as high as a slide before anything is in it does not change height when it
-   fills, or when it holds two things and when it holds forty. */
-.doc.tall{min-height:calc(max(var(--doc-min,0px),min(var(--band,62vw),calc(100vw * var(--slide-h,9) / var(--slide-w,16)))) - var(--doc-less,0px))}
-@supports (container-type:inline-size){
-  .doc.tall{min-height:calc(max(var(--doc-min,0px),min(var(--band,62vw),calc(100cqi * var(--slide-h,9) / var(--slide-w,16)))) - var(--doc-less,0px))}
 }
 #app[data-doc-open="true"] .doc{max-height:none;overflow-y:visible}
 .doc-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;
