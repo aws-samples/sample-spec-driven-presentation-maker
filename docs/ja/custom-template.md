@@ -437,8 +437,11 @@ Windows なら `%APPDATA%/sdpm/config.json`）に置きます。このファイ�
 uv run python scripts/upload_assets.py \
   --dir ./my-icons/ \
   --bucket <ResourceBucketName> \
-  --category icons
+  --source my-brand
 ```
+
+`--source` はリソースバケットの `assets/` の下のフォルダー名です。同梱カタログの名前
+（`aws`、`material`）は使えません。SdpmData のデプロイがこれらのフォルダーの中身を毎回置き換えるためです。
 
 ---
 
