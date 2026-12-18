@@ -1,5 +1,5 @@
 ---
-description: "deck.json fields — template, fonts, colours, slide size, output format, document properties, speaker notes, auto-spacing: required or optional, default, who writes each, which format it affects"
+description: "deck.json fields — template, fonts, colours, slide size, output format, document properties, speaker notes, narration, auto-spacing: required or optional, default, who writes each, which format it affects"
 tags: [orchestrator]
 ---
 
@@ -56,6 +56,10 @@ The list covers PPTX and HTML decks; each field says which format it affects.
   write the Markdown file, and a full `"pptx"` build removes one left by an earlier
   `"markdown"` build. The slide files keep their `notes` with either value, so composing is
   the same. PPTX decks; an HTML deck keeps its `<aside class="notes">`.
+- `narration` — optional, `true` or `false` (default when absent). Adds a bar that reads each
+  slide's notes aloud with the browser's on-device voice for the deck's `language`, with
+  captions, moving to the next slide as it goes. Set on the user's request. HTML decks; a
+  PPTX deck ignores it. What is read is in `speaker-notes`.
 - `autoSpacing` — optional, `true` (default when absent) or `false`. Inserts a half-width space
   between CJK and Latin text. The PPTX import writes `false` so imported text keeps its exact
   spacing. Both formats.

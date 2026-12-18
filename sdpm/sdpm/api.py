@@ -1191,6 +1191,8 @@ def _generate_html(
         # attribute off, the same as no language at all. The PPTX path does not need this —
         # python-pptx stores a non-string as its repr.
         lang=_html_lang(deck_meta.get("language")),
+        # Only a literal true: check_specs reports any other value.
+        narration=deck_meta.get("narration") is True,
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(assembled.html, encoding="utf-8", newline="\n")
@@ -1250,6 +1252,7 @@ def _generate_html(
         "diagnostics": diagnostics,
         "previews": previews,
         "libraries": assembled.libraries,
+        "narration": assembled.narration,
         "script_external": [{"slug": d["slug"], "kinds": d["kinds"]}
                             for d in diagnostics if d["rule"] == "script-external"],
     }

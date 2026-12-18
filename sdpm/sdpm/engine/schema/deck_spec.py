@@ -273,6 +273,9 @@ def validate_specs(
         except ValueError:
             errors.append('deck.json speakerNotes must be "pptx" or "markdown"')
 
+    if "narration" in deck_json and not isinstance(deck_json.get("narration"), bool):
+        errors.append("deck.json narration must be true or false")
+
     # The PPTX build falls back to the first slide's title placeholder, which a cover
     # drawn with elements does not keep, so the document title is often left empty.
     if output_format != "html" and not _is_non_empty(deck_json.get("title")):
