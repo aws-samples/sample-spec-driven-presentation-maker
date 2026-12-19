@@ -42,7 +42,6 @@ const LIGHT_DECORATION = "Decoration of the light scheme; it did not break on an
 const NO_DOCUMENT = "Fallback when there is no document to read the token from"
 
 // pending
-const TOAST_TEXT = "Error toast text is red-300; text-danger-text (red-400) would darken it"
 const DISCARD_HOVER = "Hover tint is red-50 / red-950; hover:bg-danger/10 is a different tint"
 const SWITCH_THUMB = "The switch thumb is white in both schemes; bg-background would darken it in the dark scheme"
 const KEY_ON_HUMAN = "Key outline on the human fill is black at 20%; human-ink at 20% is a slightly different line"
@@ -186,9 +185,6 @@ export const FIXED_COLOURS: FixedColour[] = [
 
   ...fixed(NO_DOCUMENT, "components/deck/agentAnimation.ts", "oklch(0.6 0 0)"),
 
-  ...pending(TOAST_TEXT, "app/(authenticated)/styles/page.tsx", "text-red-300"),
-  ...pending(TOAST_TEXT, "app/(authenticated)/templates/page.tsx", "text-red-300"),
-  ...pending(TOAST_TEXT, "app/(authenticated)/assets/page.tsx", "text-red-300"),
   ...pending(DISCARD_HOVER, "components/chat/SessionPickerDialog.tsx", "hover:bg-red-50", "dark:hover:bg-red-950"),
   ...pending(SWITCH_THUMB, "components/chat/SessionPickerDialog.tsx", "bg-white"),
   ...pending(SWITCH_THUMB, "components/chat/ChatPanel.tsx", "bg-white"),
