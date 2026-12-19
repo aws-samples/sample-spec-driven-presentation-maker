@@ -8,11 +8,14 @@
    composes them, and the shadows and the gradients stay there. --font-ja is the Japanese
    fallback after each one's Latin face.
 
-   The source is sdpm/sdpm/tools/apps/views/tokens.css, in the sdpm package, where a view finds
-   it in every install, one with no Node and no web-ui included. web-ui/src/app/tokens.css is
-   the same file, written by `make tokens`: the Web UI's build sees web-ui/ alone (the AWS
-   stack bundles that directory by itself). Edit the source and run `make tokens`; the tests
-   fail while the two differ. */
+   Generated: do not edit. The values are the default colour theme "ink", derived from
+   sdpm/sdpm/knowledge/themes/builtin/ink.json by `make tokens`
+   (scripts/build_theme_tokens.py). This file is written twice. One is
+   sdpm/sdpm/tools/apps/views/tokens.css, in the sdpm package, where a view finds it in every
+   install, one with no Node and no web-ui included. The other is web-ui/src/app/tokens.css:
+   the Web UI's build sees web-ui/ alone (the AWS stack bundles that directory by itself). The
+   other themes are in web-ui/src/app/themes.css. Edit the theme and run `make tokens`; the
+   tests fail while a generated file differs from what the themes give. */
 :root {
   --font-ja: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo;
   --dark-agent-layout: oklch(0.68 0.16 262);
@@ -21,110 +24,156 @@
   --light-agent-content: oklch(0.47 0.14 170);
   --dark-agent-visual: oklch(0.71 0.17 300);
   --light-agent-visual: oklch(0.48 0.21 300);
-  --dark-agent-data: oklch(0.79 0.14 75);
-  --light-agent-data: oklch(0.48 0.14 70);
+  --dark-agent-data: oklch(0.8 0.12 205);
+  --light-agent-data: oklch(0.48 0.1 205);
   --dark-agent-decorator: oklch(0.72 0.16 330);
-  --light-agent-decorator: oklch(0.48 0.20 330);
+  --light-agent-decorator: oklch(0.48 0.2 330);
   /* An agent with no hue of its own. */
-  --dark-agent-neutral: oklch(0.55 0 0);
-  --light-agent-neutral: oklch(0.45 0 0);
+  --dark-agent-neutral: oklch(0.5579 0.0195 255);
+  --light-agent-neutral: oklch(0.585 0.025 255);
   --dark-state-error: oklch(0.65 0.2 25);
-  --light-state-error: oklch(0.65 0.2 25);
+  --light-state-error: oklch(0.53 0.21 18);
   --dark-human: oklch(0.87 0.17 95);
   --light-human: oklch(0.87 0.17 95);
   --dark-human-ink: oklch(0.24 0.04 95);
   --light-human-ink: oklch(0.24 0.04 95);
   --dark-human-text: oklch(0.87 0.17 95);
-  --light-human-text: oklch(0.55 0.12 95);
-  --dark-background: oklch(0.165 0.004 70);
-  --light-background: oklch(0.975 0.004 85);
-  --dark-background-raised: oklch(0.195 0.004 70);
-  --light-background-raised: oklch(0.995 0.002 85);
-  --dark-background-hover: oklch(0.219 0.004 70);
-  --light-background-hover: oklch(0.955 0.005 85);
-  --dark-background-panel: oklch(0.183 0.004 70);
-  --light-background-panel: oklch(0.945 0.006 85);
-  --dark-foreground: oklch(0.95 0 0);
-  --light-foreground: oklch(0.22 0.01 260);
-  --dark-foreground-secondary: oklch(0.79 0.004 70);
-  --light-foreground-secondary: oklch(0.42 0.008 260);
-  --dark-foreground-muted: oklch(0.69 0.004 70);
-  --light-foreground-muted: oklch(0.50 0.006 260);
-  --dark-brand: oklch(0.95 0 0);
-  --light-brand: oklch(0.22 0.01 260);
-  --dark-brand-soft: oklch(1 0 0 / 8%);
-  --light-brand-soft: oklch(0.2 0.01 260 / 7%);
-  --dark-card: oklch(0.195 0.004 70);
-  --light-card: oklch(0.995 0.002 85);
-  --dark-card-foreground: oklch(0.95 0 0);
-  --light-card-foreground: oklch(0.22 0.01 260);
-  --dark-popover: oklch(0.225 0.004 70);
-  --light-popover: oklch(0.995 0.002 85);
-  --dark-popover-foreground: oklch(0.95 0 0);
-  --light-popover-foreground: oklch(0.22 0.01 260);
-  --dark-primary: oklch(0.95 0 0);
-  --light-primary: oklch(0.22 0.01 260);
-  --dark-primary-foreground: oklch(0.165 0.004 70);
-  --light-primary-foreground: oklch(0.995 0.002 85);
-  /* The strongest neutral (slide numbers, tooltips); primary is the main button and what is selected. */
-  --dark-inverse: oklch(0.95 0 0);
-  --light-inverse: oklch(0.22 0.01 260);
-  --dark-inverse-foreground: oklch(0.165 0.004 70);
-  --light-inverse-foreground: oklch(0.995 0.002 85);
-  --dark-secondary: oklch(0.225 0.004 70);
-  --light-secondary: oklch(0.92 0.006 85);
-  --dark-secondary-foreground: oklch(0.88 0 0);
-  --light-secondary-foreground: oklch(0.28 0.01 260);
-  --dark-muted: oklch(0.207 0.004 70);
-  --light-muted: oklch(0.94 0.006 85);
-  --dark-muted-foreground: oklch(0.69 0.004 70);
-  --light-muted-foreground: oklch(0.48 0.008 260);
-  --dark-accent: oklch(0.225 0.004 70);
-  --light-accent: oklch(0.92 0.006 85);
-  --dark-accent-foreground: oklch(0.95 0 0);
-  --light-accent-foreground: oklch(0.22 0.01 260);
+  --light-human-text: oklch(0.5245 0.1078 95);
+  --dark-background: oklch(0.195 0.028 255);
+  --light-background: oklch(0.975 0.008 255);
+  --dark-background-raised: oklch(0.24 0.0308 255);
+  --light-background-raised: oklch(0.995 0.002 255);
+  --dark-background-hover: oklch(0.275 0.0336 255);
+  --light-background-hover: oklch(0.93 0.02 255);
+  --dark-background-panel: oklch(0.23 0.0308 255);
+  --light-background-panel: oklch(0.945 0.0152 255);
+  --dark-foreground: oklch(0.96 0.01 255);
+  --light-foreground: oklch(0.24 0.04 255);
+  --dark-foreground-secondary: oklch(0.8022 0.0137 255);
+  --light-foreground-secondary: oklch(0.3769 0.034 255);
+  --dark-foreground-muted: oklch(0.6507 0.0173 255);
+  --light-foreground-muted: oklch(0.5066 0.0284 255);
+  /* What marks where the reader is: the current tab, the selection, focus. here is a line, a
+     word or an icon; primary is the same idea as a fill, with primary-foreground on it. */
+  --dark-here: oklch(0.76 0.16 50);
+  --light-here: oklch(0.53 0.16 48);
+  --dark-here-soft: oklch(0.76 0.16 50 / 16%);
+  --light-here-soft: oklch(0.53 0.16 48 / 12%);
+  /* A soft surface with no hue (the reader's own bubble, the tile of a plain icon). */
+  --dark-neutral-soft: oklch(0.96 0.01 255 / 8%);
+  --light-neutral-soft: oklch(0.24 0.04 255 / 7%);
+  --dark-card: oklch(0.24 0.0308 255);
+  --light-card: oklch(0.995 0.002 255);
+  --dark-card-foreground: oklch(0.96 0.01 255);
+  --light-card-foreground: oklch(0.24 0.04 255);
+  --dark-popover: oklch(0.27 0.0308 255);
+  --light-popover: oklch(0.995 0.002 255);
+  --dark-popover-foreground: oklch(0.96 0.01 255);
+  --light-popover-foreground: oklch(0.24 0.04 255);
+  --dark-primary: oklch(0.76 0.16 50);
+  --light-primary: oklch(0.53 0.16 48);
+  --dark-primary-foreground: oklch(0.22 0.04 50);
+  --light-primary-foreground: oklch(0.99 0.005 48);
+  /* The strongest neutral (slide numbers, tooltips); primary is the main button. */
+  --dark-inverse: oklch(0.96 0.01 255);
+  --light-inverse: oklch(0.24 0.04 255);
+  --dark-inverse-foreground: oklch(0.195 0.028 255);
+  --light-inverse-foreground: oklch(0.995 0.002 255);
+  --dark-secondary: oklch(0.255 0.0322 255);
+  --light-secondary: oklch(0.92 0.02 255);
+  --dark-secondary-foreground: oklch(0.8835 0.0118 255);
+  --light-secondary-foreground: oklch(0.3135 0.0368 255);
+  --dark-muted: oklch(0.235 0.0308 255);
+  --light-muted: oklch(0.945 0.0152 255);
+  --dark-muted-foreground: oklch(0.6507 0.0173 255);
+  --light-muted-foreground: oklch(0.5066 0.0284 255);
+  --dark-accent: oklch(0.255 0.0322 255);
+  --light-accent: oklch(0.92 0.02 255);
+  --dark-accent-foreground: oklch(0.96 0.01 255);
+  --light-accent-foreground: oklch(0.24 0.04 255);
   --dark-destructive: oklch(0.65 0.2 25);
-  --light-destructive: oklch(0.55 0.2 25);
+  --light-destructive: oklch(0.53 0.21 18);
   /* Status roles. The bare name is the fill and the line; -text is the colour of words and
-     icons on the ground (as human / human-text). attachment-file is the document icon of an
-     attachment. */
-  --dark-danger: oklch(63.7% 0.237 25.331);
-  --light-danger: oklch(63.7% 0.237 25.331);
-  --dark-danger-text: oklch(70.4% 0.191 22.216);
-  --light-danger-text: oklch(70.4% 0.191 22.216);
-  --dark-warning: oklch(76.9% 0.188 70.08);
-  --light-warning: oklch(76.9% 0.188 70.08);
-  --dark-warning-text: oklch(87.9% 0.169 91.605);
-  --light-warning-text: oklch(66.6% 0.179 58.318);
-  --dark-success: oklch(72.3% 0.219 149.579);
-  --light-success: oklch(72.3% 0.219 149.579);
-  --dark-success-text: oklch(79.2% 0.209 151.711);
-  --light-success-text: oklch(79.2% 0.209 151.711);
-  --dark-info: oklch(62.3% 0.214 259.815);
-  --light-info: oklch(62.3% 0.214 259.815);
-  --dark-info-text: oklch(70.7% 0.165 254.624);
-  --light-info-text: oklch(70.7% 0.165 254.624);
-  --dark-attachment-file: oklch(75% 0.183 55.934);
-  --light-attachment-file: oklch(75% 0.183 55.934);
-  --dark-border: oklch(1 0 0 / 9%);
-  --light-border: oklch(0.2 0.01 260 / 9%);
-  --dark-border-hover: oklch(1 0 0 / 16%);
-  --light-border-hover: oklch(0.2 0.01 260 / 18%);
-  --dark-input: oklch(1 0 0 / 11%);
-  --light-input: oklch(0.2 0.01 260 / 12%);
-  --dark-ring: oklch(0.65 0 0 / 40%);
-  --light-ring: oklch(0.22 0.01 260 / 40%);
+     icons on the ground (as human / human-text). attention draws the eye (a favourite's
+     star, a warning's icon); attachment-file is the document icon of an attachment. */
+  --dark-danger: oklch(0.637 0.237 25.3);
+  --light-danger: oklch(0.53 0.21 18);
+  --dark-danger-text: oklch(0.65 0.2 25);
+  --light-danger-text: oklch(0.53 0.21 18);
+  --dark-warning: oklch(0.85 0.16 90);
+  --light-warning: oklch(0.8 0.16 90);
+  --dark-warning-text: oklch(0.879 0.169 90);
+  --light-warning-text: oklch(0.5257 0.1075 90);
+  --dark-success: oklch(0.723 0.219 149.6);
+  --light-success: oklch(0.723 0.219 149.6);
+  --dark-success-text: oklch(0.792 0.209 151.7);
+  --light-success-text: oklch(0.5098 0.1351 151.7);
+  --dark-info: oklch(0.623 0.214 259.8);
+  --light-info: oklch(0.623 0.214 259.8);
+  --dark-info-text: oklch(0.707 0.165 254.6);
+  --light-info-text: oklch(0.5277 0.165 254.6);
+  --dark-attention: oklch(0.879 0.169 90);
+  --light-attention: oklch(0.5257 0.1075 90);
+  --dark-attachment-file: oklch(0.75 0.183 55.9);
+  --light-attachment-file: oklch(0.6247 0.1531 55.9);
+  --dark-border: oklch(0.96 0.01 255 / 12%);
+  --light-border: oklch(0.24 0.04 255 / 12%);
+  --dark-border-hover: oklch(0.96 0.01 255 / 22%);
+  --light-border-hover: oklch(0.24 0.04 255 / 22%);
+  --dark-input: oklch(0.96 0.01 255 / 16%);
+  --light-input: oklch(0.24 0.04 255 / 16%);
+  --dark-ring: oklch(0.76 0.16 50 / 45%);
+  --light-ring: oklch(0.53 0.16 48 / 45%);
   /* What a translucent tint or hairline is a share of (globals.css mixes it with transparent). */
-  --dark-overlay: oklch(1 0 0);
-  --light-overlay: oklch(0.2 0.01 260);
+  --dark-overlay: oklch(0.96 0.01 255);
+  --light-overlay: oklch(0.24 0.04 255);
+  /* The hairline around a slide and a thumbnail. */
+  --dark-slide-edge: oklch(0.96 0.01 255 / 16%);
+  --light-slide-edge: oklch(0.24 0.04 255 / 8%);
+  /* The navigation: its ground and what is drawn on it. */
+  --dark-nav: oklch(0.155 0.03 255);
+  --light-nav: oklch(0.27 0.05 255);
+  --dark-nav-foreground: oklch(0.96 0.01 255);
+  --light-nav-foreground: oklch(0.96 0.01 255);
+  --dark-nav-foreground-secondary: oklch(0.7239 0.0159 255);
+  --light-nav-foreground-secondary: oklch(0.7972 0.0194 255);
+  --dark-nav-foreground-muted: oklch(0.6021 0.0189 255);
+  --light-nav-foreground-muted: oklch(0.6678 0.0269 255);
+  --dark-nav-hover: oklch(0.96 0.01 255 / 10%);
+  --light-nav-hover: oklch(0.96 0.01 255 / 10%);
+  --dark-nav-border: oklch(0.96 0.01 255 / 12%);
+  --light-nav-border: oklch(0.96 0.01 255 / 12%);
+  --dark-nav-here: oklch(0.76 0.16 50);
+  --light-nav-here: oklch(0.76 0.16 50);
+  --dark-nav-here-soft: oklch(0.76 0.16 50 / 20%);
+  --light-nav-here-soft: oklch(0.76 0.16 50 / 20%);
+  --dark-nav-mark-visual: #b385fb;
+  --light-nav-mark-visual: #b385fb;
+  --dark-nav-mark-content: #3bc59e;
+  --light-nav-mark-content: #3bc59e;
+  --dark-nav-mark-data: #efac44;
+  --light-nav-mark-data: #efac44;
+  /* Chapters of an outline. */
+  --dark-chapter-1: oklch(0.8 0.11 145);
+  --light-chapter-1: oklch(0.52 0.14 145);
+  --dark-chapter-2: oklch(0.8 0.11 180);
+  --light-chapter-2: oklch(0.52 0.0944 180);
+  --dark-chapter-3: oklch(0.8 0.11 210);
+  --light-chapter-3: oklch(0.52 0.09 210);
+  --dark-chapter-4: oklch(0.8 0.11 240);
+  --light-chapter-4: oklch(0.52 0.14 240);
+  --dark-chapter-5: oklch(0.8 0.11 270);
+  --light-chapter-5: oklch(0.52 0.14 270);
+  --dark-chapter-6: oklch(0.8 0.11 300);
+  --light-chapter-6: oklch(0.52 0.14 300);
   /* Storyboard: the second and third strengths of text on the paper. */
-  --dark-storyboard-ink-2: oklch(0.78 0 0);
-  --light-storyboard-ink-2: oklch(0.42 0.008 260);
-  --dark-storyboard-ink-3: oklch(0.62 0 0);
-  --light-storyboard-ink-3: oklch(0.55 0.006 260);
+  --dark-storyboard-ink-2: oklch(0.8022 0.0137 255);
+  --light-storyboard-ink-2: oklch(0.3769 0.034 255);
+  --dark-storyboard-ink-3: oklch(0.6507 0.0173 255);
+  --light-storyboard-ink-3: oklch(0.5066 0.0284 255);
   /* Hearing card: the ground of an option row. */
-  --dark-hearing-option: oklch(0.231 0.004 70);
-  --light-hearing-option: oklch(0.975 0.004 85);
+  --dark-hearing-option: oklch(0.26 0.0308 255);
+  --light-hearing-option: oklch(0.975 0.008 255);
   /* SDPM mark: the app icon's three hues, darker on a light ground. */
   --dark-mark-visual: #b385fb;
   --light-mark-visual: #7a3fd0;

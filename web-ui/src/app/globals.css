@@ -1,7 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-/* The palette and the type, shared with the MCP Apps views (see the file). */
+/* The palette and the type, shared with the MCP Apps views (see the file): the default colour
+   theme. themes.css holds the other themes, under :root[data-color-theme]. Both are generated. */
 @import "./tokens.css";
+@import "./themes.css";
 
 @plugin "@tailwindcss/typography";
 
@@ -21,12 +23,17 @@
   --color-foreground-muted: var(--foreground-muted);
   --font-sans: var(--font-ui);
   --font-mono: var(--font-geist-mono);
-  /* Compatibility names are achromatic now; color belongs to the agents. */
-  --color-brand-teal: var(--brand);
+  /* "Here" marks where the reader is (the current tab, the selection, focus) as a line, a word
+     or an icon; the same idea as a fill is primary. neutral-soft is a soft surface with no hue. */
+  --color-here: var(--here);
+  --color-here-soft: var(--here-soft);
+  --color-neutral-soft: var(--neutral-soft);
+  /* Compatibility names: the brand-teal classes read "here", the brand-amber ones "attention". */
+  --color-brand-teal: var(--here);
   --color-brand-teal-bright: var(--foreground);
-  --color-brand-teal-soft: var(--brand-soft);
-  --color-brand-amber: var(--agent-data);
-  --color-brand-amber-soft: color-mix(in oklab, var(--agent-data) 15%, transparent);
+  --color-brand-teal-soft: var(--here-soft);
+  --color-brand-amber: var(--attention);
+  --color-brand-amber-soft: color-mix(in oklab, var(--attention) 15%, transparent);
   --color-agent-layout: var(--agent-layout);
   --color-agent-content: var(--agent-content);
   --color-agent-visual: var(--agent-visual);
@@ -50,6 +57,7 @@
   --color-success-text: var(--success-text);
   --color-info: var(--info);
   --color-info-text: var(--info-text);
+  --color-attention: var(--attention);
   --color-attachment-file: var(--attachment-file);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -66,6 +74,24 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-overlay: var(--overlay);
+  --color-slide-edge: var(--slide-edge);
+  --color-nav: var(--nav);
+  --color-nav-foreground: var(--nav-foreground);
+  --color-nav-foreground-secondary: var(--nav-foreground-secondary);
+  --color-nav-foreground-muted: var(--nav-foreground-muted);
+  --color-nav-hover: var(--nav-hover);
+  --color-nav-border: var(--nav-border);
+  --color-nav-here: var(--nav-here);
+  --color-nav-here-soft: var(--nav-here-soft);
+  --color-nav-mark-visual: var(--nav-mark-visual);
+  --color-nav-mark-content: var(--nav-mark-content);
+  --color-nav-mark-data: var(--nav-mark-data);
+  --color-chapter-1: var(--chapter-1);
+  --color-chapter-2: var(--chapter-2);
+  --color-chapter-3: var(--chapter-3);
+  --color-chapter-4: var(--chapter-4);
+  --color-chapter-5: var(--chapter-5);
+  --color-chapter-6: var(--chapter-6);
   --color-storyboard-ink-2: var(--storyboard-ink-2);
   --color-storyboard-ink-3: var(--storyboard-ink-3);
   --color-hearing-option: var(--hearing-option);
@@ -130,7 +156,7 @@
   --shadow-sheet: inset 0 1px 0 oklch(1 0 0 / 7%), -2px 0 8px oklch(0 0 0 / 35%);
   --shadow-float: inset 0 1px 0 oklch(1 0 0 / 8%), 0 0 0 1px oklch(0 0 0 / 45%), 0 2px 6px oklch(0 0 0 / 30%), 0 16px 40px oklch(0 0 0 / 50%);
   --shadow-lift: inset 0 1px 0 oklch(1 0 0 / 6%), 0 2px 4px oklch(0 0 0 / 30%), 0 16px 40px oklch(0 0 0 / 35%);
-  --shadow-slide: 0 4px 24px oklch(0 0 0 / 45%), 0 0 0 1px oklch(1 0 0 / 6%);
+  --shadow-slide: 0 4px 24px oklch(0 0 0 / 45%), 0 0 0 1px var(--slide-edge);
   --storyboard-ink: var(--foreground);
   --storyboard-ink-2: var(--dark-storyboard-ink-2);
   --storyboard-ink-3: var(--dark-storyboard-ink-3);
@@ -144,8 +170,9 @@
   --foreground: var(--dark-foreground);
   --foreground-secondary: var(--dark-foreground-secondary);
   --foreground-muted: var(--dark-foreground-muted);
-  --brand: var(--dark-brand);
-  --brand-soft: var(--dark-brand-soft);
+  --here: var(--dark-here);
+  --here-soft: var(--dark-here-soft);
+  --neutral-soft: var(--dark-neutral-soft);
   --glow: none;
   --noise-opacity: 0;
   --card: var(--dark-card);
@@ -172,11 +199,32 @@
   --success-text: var(--dark-success-text);
   --info: var(--dark-info);
   --info-text: var(--dark-info-text);
+  --attention: var(--dark-attention);
   --attachment-file: var(--dark-attachment-file);
   --border: var(--dark-border);
   --border-hover: var(--dark-border-hover);
   --input: var(--dark-input);
   --ring: var(--dark-ring);
+  /* The hairline around a slide, the navigation's own colours (its ground and what is drawn on
+     it) and the chapters' colours. */
+  --slide-edge: var(--dark-slide-edge);
+  --nav: var(--dark-nav);
+  --nav-foreground: var(--dark-nav-foreground);
+  --nav-foreground-secondary: var(--dark-nav-foreground-secondary);
+  --nav-foreground-muted: var(--dark-nav-foreground-muted);
+  --nav-hover: var(--dark-nav-hover);
+  --nav-border: var(--dark-nav-border);
+  --nav-here: var(--dark-nav-here);
+  --nav-here-soft: var(--dark-nav-here-soft);
+  --nav-mark-visual: var(--dark-nav-mark-visual);
+  --nav-mark-content: var(--dark-nav-mark-content);
+  --nav-mark-data: var(--dark-nav-mark-data);
+  --chapter-1: var(--dark-chapter-1);
+  --chapter-2: var(--dark-chapter-2);
+  --chapter-3: var(--dark-chapter-3);
+  --chapter-4: var(--dark-chapter-4);
+  --chapter-5: var(--dark-chapter-5);
+  --chapter-6: var(--dark-chapter-6);
   /* Hearing card: lifted off the chat background, option rows clearly outlined */
   --hearing-card: var(--muted);
   --hearing-option: var(--dark-hearing-option);
@@ -231,7 +279,7 @@
   --shadow-lift: 0 2px 4px oklch(0.2 0.02 260 / 10%), 0 16px 48px oklch(0.2 0.02 260 / 14%);
   --shadow-sheet: -1px 0 6px oklch(0.2 0.02 260 / 8%);
   --shadow-float: 0 0 0 1px oklch(0.2 0.02 260 / 6%), 0 2px 6px oklch(0.2 0.02 260 / 8%), 0 16px 40px oklch(0.2 0.02 260 / 16%);
-  --shadow-slide: 0 6px 28px oklch(0.2 0.02 260 / 18%), 0 0 0 1px oklch(0.2 0.02 260 / 6%);
+  --shadow-slide: 0 6px 28px oklch(0.2 0.02 260 / 18%), 0 0 0 1px var(--slide-edge);
   --storyboard-paper: var(--card);
   --storyboard-ink: var(--foreground);
   --storyboard-ink-2: var(--light-storyboard-ink-2);
@@ -244,8 +292,9 @@
   --foreground: var(--light-foreground);
   --foreground-secondary: var(--light-foreground-secondary);
   --foreground-muted: var(--light-foreground-muted);
-  --brand: var(--light-brand);
-  --brand-soft: var(--light-brand-soft);
+  --here: var(--light-here);
+  --here-soft: var(--light-here-soft);
+  --neutral-soft: var(--light-neutral-soft);
   --glow: radial-gradient(ellipse at 30% -10%, oklch(0.2 0.02 260 / 2%) 0%, transparent 55%);
   --noise-opacity: 0.018;
   --card: var(--light-card);
@@ -271,11 +320,30 @@
   --success-text: var(--light-success-text);
   --info: var(--light-info);
   --info-text: var(--light-info-text);
+  --attention: var(--light-attention);
   --attachment-file: var(--light-attachment-file);
   --border: var(--light-border);
   --border-hover: var(--light-border-hover);
   --input: var(--light-input);
   --ring: var(--light-ring);
+  --slide-edge: var(--light-slide-edge);
+  --nav: var(--light-nav);
+  --nav-foreground: var(--light-nav-foreground);
+  --nav-foreground-secondary: var(--light-nav-foreground-secondary);
+  --nav-foreground-muted: var(--light-nav-foreground-muted);
+  --nav-hover: var(--light-nav-hover);
+  --nav-border: var(--light-nav-border);
+  --nav-here: var(--light-nav-here);
+  --nav-here-soft: var(--light-nav-here-soft);
+  --nav-mark-visual: var(--light-nav-mark-visual);
+  --nav-mark-content: var(--light-nav-mark-content);
+  --nav-mark-data: var(--light-nav-mark-data);
+  --chapter-1: var(--light-chapter-1);
+  --chapter-2: var(--light-chapter-2);
+  --chapter-3: var(--light-chapter-3);
+  --chapter-4: var(--light-chapter-4);
+  --chapter-5: var(--light-chapter-5);
+  --chapter-6: var(--light-chapter-6);
   --hearing-card: var(--card);
   --hearing-option: var(--light-hearing-option);
   /* Mixed values, last in the rule as in :root. */
@@ -1213,7 +1281,7 @@ body {
   to { opacity: 1; transform: none; }
 }
 @keyframes slash-landed {
-  0% { box-shadow: 0 0 0 1px var(--brand), 0 0 24px color-mix(in oklab, var(--brand) 18%, transparent); }
+  0% { box-shadow: 0 0 0 1px var(--here), 0 0 24px color-mix(in oklab, var(--here) 18%, transparent); }
   100% { box-shadow: 0 0 0 1px var(--border-hover), 0 0 24px color-mix(in oklab, var(--foreground) 4%, transparent); }
 }
 .search-glow[data-landed] {
@@ -1421,15 +1489,15 @@ body {
 
 /* A steer the agent just read: its bubble glows once where it landed */
 @keyframes steer-arrived {
-  0%   { box-shadow: 0 0 0 0 color-mix(in oklab, var(--brand) 0%, transparent); }
-  20%  { box-shadow: 0 0 0 3px color-mix(in oklab, var(--brand) 35%, transparent); }
-  100% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--brand) 0%, transparent); }
+  0%   { box-shadow: 0 0 0 0 color-mix(in oklab, var(--here) 0%, transparent); }
+  20%  { box-shadow: 0 0 0 3px color-mix(in oklab, var(--here) 35%, transparent); }
+  100% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--here) 0%, transparent); }
 }
 .steer-arrived {
   animation: steer-arrived 1.6s ease-out both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .steer-arrived { animation: none; outline: 2px solid color-mix(in oklab, var(--brand) 35%, transparent); outline-offset: 1px; }
+  .steer-arrived { animation: none; outline: 2px solid color-mix(in oklab, var(--here) 35%, transparent); outline-offset: 1px; }
 }
 
 /* --- AnimatedSlidePreview keyframes --- */

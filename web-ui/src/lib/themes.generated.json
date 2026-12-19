@@ -1,0 +1,106 @@
+{
+  "format": 1,
+  "default": "ink",
+  "themes": [
+    {
+      "id": "ink",
+      "name": "Navy + Orange",
+      "kind": "builtin",
+      "chrome": {
+        "dark": "#040d19",
+        "light": "#15273e"
+      },
+      "swatch": {
+        "dark": {
+          "ground": "#0c1521",
+          "nav": "#040d19",
+          "surface": "#15202e",
+          "text": "#edf2f9",
+          "here": "#ff8f49"
+        },
+        "light": {
+          "ground": "#f3f7fc",
+          "nav": "#15273e",
+          "surface": "#fcfdff",
+          "text": "#122032",
+          "here": "#b14500"
+        }
+      }
+    },
+    {
+      "id": "violet",
+      "name": "Violet",
+      "kind": "builtin",
+      "chrome": {
+        "dark": "#19161d",
+        "light": "#211d25"
+      },
+      "swatch": {
+        "dark": {
+          "ground": "#211d25",
+          "nav": "#19161d",
+          "surface": "#28242e",
+          "text": "#ffffff",
+          "here": "#b080ff"
+        },
+        "light": {
+          "ground": "#f2f1f4",
+          "nav": "#211d25",
+          "surface": "#ffffff",
+          "text": "#352f3d",
+          "here": "#7138cc"
+        }
+      }
+    },
+    {
+      "id": "mono",
+      "name": "Monochrome",
+      "kind": "builtin",
+      "chrome": {
+        "dark": "#0f0e0c",
+        "light": "#f8f7f4"
+      },
+      "swatch": {
+        "dark": {
+          "ground": "#0f0e0c",
+          "nav": "#0f0e0c",
+          "surface": "#161513",
+          "text": "#eeeeee",
+          "here": "#eeeeee"
+        },
+        "light": {
+          "ground": "#f8f7f4",
+          "nav": "#f8f7f4",
+          "surface": "#fefdfc",
+          "text": "#181b1f",
+          "here": "#181b1f"
+        }
+      }
+    },
+    {
+      "id": "gruvbox",
+      "name": "Gruvbox",
+      "kind": "builtin",
+      "chrome": {
+        "dark": "#1d2021",
+        "light": "#ebdbb2"
+      },
+      "swatch": {
+        "dark": {
+          "ground": "#282828",
+          "nav": "#1d2021",
+          "surface": "#32302f",
+          "text": "#ebdbb2",
+          "here": "#fe8019"
+        },
+        "light": {
+          "ground": "#fbf1c7",
+          "nav": "#ebdbb2",
+          "surface": "#f9f5d7",
+          "text": "#3c3836",
+          "here": "#af3a03"
+        }
+      }
+    }
+  ]
+}
