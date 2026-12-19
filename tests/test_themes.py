@@ -23,7 +23,7 @@ import pytest
 from sdpm.knowledge import themes
 from sdpm.knowledge.themes import colour
 from sdpm.knowledge.themes.__main__ import main
-from sdpm.knowledge.themes.derive import TRANSLUCENT
+from sdpm.knowledge.themes.derive import TRANSLUCENT, word_grounds
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILTIN_DIR = ROOT / "sdpm" / "sdpm" / "knowledge" / "themes" / "builtin"
@@ -63,7 +63,7 @@ def test_the_package_carries_the_bundled_themes() -> None:
 def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> None:
     report = themes.check(themes.load(BUILTIN_DIR / f"{theme_id}.json"))
     rows = [row for row in report.rows if row.brightness == brightness]
-    assert len(rows) == 157
+    assert len(rows) == 162
     assert [row.sentence() for row in rows if not row.ok] == []
 
 
@@ -78,6 +78,11 @@ def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> N
     ("dim-overridden-words", "dark: card-foreground on card is 2.18:1, needs 4.5:1"),
     ("dim-overridden-words", "dark: popover-foreground on popover is 1.99:1, needs 4.5:1"),
     ("dim-overridden-words", "dark: accent-foreground on accent is 2.08:1, needs 4.5:1"),
+    # An agent colour drawn as small words is measured as words, on the tint under them.
+    ("agent-words-too-faint", "dark: agent-content-text on foreground 6% over card is 3.51:1, needs 4.5:1"),
+    ("agent-words-too-faint", "dark: agent-data-text on agent-data 16% over hearing-option is 2.97:1, needs 4.5:1"),
+    ("agent-words-too-faint",
+     "dark: agent-data-text on agent-data 16% over a chosen hearing-option is 2.58:1, needs 4.5:1"),
 ])
 def test_a_theme_short_of_a_check_is_refused_with_the_pair_and_both_numbers(fixture: str, reason: str) -> None:
     report = themes.check(themes.load(FIXTURES / f"{fixture}.json", kind="user"))
@@ -245,8 +250,8 @@ def test_a_file_that_is_too_large_or_missing_is_refused(tmp_path: Path) -> None:
 # --- derivation ------------------------------------------------------------------------------
 
 
-def test_there_are_72_tokens_each_once() -> None:
-    assert len(themes.TOKENS) == 72 == len(set(themes.TOKENS))
+def test_there_are_74_tokens_each_once() -> None:
+    assert len(themes.TOKENS) == 74 == len(set(themes.TOKENS))
 
 
 @pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
@@ -260,6 +265,26 @@ def test_three_roles_give_every_token_and_a_theme_that_can_be_used(brightness: s
         assert WRITTEN.fullmatch(written), f"{name}: {written}"
         # What is written is accepted back and says the same colour.
         assert colour.parse(written, alpha=True).css() == written
+    assert themes.check(theme).ok
+
+
+@pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
+def test_agent_words_follow_what_a_theme_overrides(brightness: str) -> None:
+    """A theme written before the ``agent-*-text`` tokens states none of them. Its words are
+    made readable on the grounds and the agent colours it does state, overrides included."""
+    data = _minimal()
+    # Agent colours that pass as shapes (3:1) and are short as words, on rows of the theme's own.
+    data["dark"]["overrides"] = {"agent-content": "oklch(0.6 0.13 170)", "agent-data": "oklch(0.6 0.14 75)",
+                                 "hearing-option": "oklch(0.3 0.02 255)"}
+    data["light"]["overrides"] = {"agent-content": "oklch(0.6 0.13 170)", "agent-data": "oklch(0.6 0.14 75)",
+                                  "hearing-option": "oklch(0.9 0.01 255)"}
+    theme = themes.load(data, kind="user")
+    tokens = themes.derive(theme, brightness)
+    for words, agent in (("agent-content-text", "agent-content"), ("agent-data-text", "agent-data")):
+        assert tokens[words] != tokens[agent]
+        assert tokens[words].h == pytest.approx(tokens[agent].h, abs=0.5)
+        for ground in word_grounds(tokens, brightness)[words].values():
+            assert colour.contrast(tokens[agent], ground) < themes.TEXT <= colour.contrast(tokens[words], ground)
     assert themes.check(theme).ok
 
 
@@ -359,7 +384,7 @@ def test_the_list_of_themes_is_values_only() -> None:
 
 def test_the_command_passes_a_bundled_theme(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["check", str(BUILTIN_DIR / "ink.json")]) == 0
-    assert capsys.readouterr().out == "ink.json: theme ink passes 314 checks\n"
+    assert capsys.readouterr().out == "ink.json: theme ink passes 324 checks\n"
 
 
 def test_the_command_says_which_pair_is_short_and_by_how_much(capsys: pytest.CaptureFixture[str]) -> None:

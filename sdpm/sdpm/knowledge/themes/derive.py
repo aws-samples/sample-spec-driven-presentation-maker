@@ -11,6 +11,7 @@ surfaces. ``overrides`` replace derived values as they are.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from .colour import Colour, contrast, lightness_for, mix, parse, toward_ground
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 #: stylesheet twice, as ``--dark-NAME`` and ``--light-NAME``.
 TOKENS: tuple[str, ...] = (
     "agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator", "agent-neutral",
+    "agent-content-text", "agent-data-text",
     "human", "human-ink", "human-text",
     "background", "background-raised", "background-hover", "background-panel",
     "foreground", "foreground-secondary", "foreground-muted",
@@ -84,6 +86,34 @@ _MARK = {
 }
 _MARK_PARTS = ("visual", "content", "data")
 _CHAPTER_HUES = (145, 180, 210, 240, 270, 300)
+
+
+# An agent colour drawn as small words (globals.css): the token of the words, the agent colour
+# they are a readable form of, and the tint under them as (token, share).
+_AGENT_WORDS = (
+    ("agent-content-text", "agent-content", ("foreground", 0.06)),   # inline code in prose
+    ("agent-data-text", "agent-data", ("agent-data", 0.16)),         # the hearing card's "recommended" badge
+)
+
+
+def word_grounds(tokens: Mapping[str, Colour], brightness: str) -> dict[str, dict[str, Colour]]:
+    """What the words of each ``agent-*-text`` token are drawn on, by the name a check reports
+    it under: the tint globals.css lays under them, over each ground it can be on. Inline code
+    is in prose on the page's surfaces; the badge is on an option row of the hearing card, and
+    a chosen row is the card's ground with a tenth of "here" mixed in."""
+    hearing_card = tokens["muted" if brightness == "dark" else "card"]
+    under = {
+        "agent-content-text": {name: tokens[name] for name in ("background", "card", "background-panel")},
+        "agent-data-text": {
+            "hearing-option": tokens["hearing-option"],
+            "a chosen hearing-option": mix(hearing_card, tokens["here"], 0.10),
+        },
+    }
+    return {
+        name: {f"{tint} {share:.0%} over {label}": tokens[tint].with_alpha(share).over(ground)
+               for label, ground in under[name].items()}
+        for name, _, (tint, share) in _AGENT_WORDS
+    }
 
 
 def _step(base: Colour, lightness: float, chroma: float = 1.0, *, ceiling: float = 1.0) -> Colour:
@@ -192,4 +222,9 @@ def derive(theme: Theme, brightness: str) -> dict[str, Colour]:
         t[f"chapter-{number}"] = lightness_for(chapter, [ground, surface], _TEXT_GOAL)
 
     t.update(roles.overrides)
+    # After the overrides: a theme that overrides a ground or an agent colour and does not
+    # state these words still gets words that can be read on what it stated.
+    for name, agent, _ in _AGENT_WORDS:
+        if name not in roles.overrides:
+            t[name] = lightness_for(t[agent], list(word_grounds(t, brightness)[name].values()), _TEXT_GOAL)
     return {name: t[name].quantised() for name in TOKENS}

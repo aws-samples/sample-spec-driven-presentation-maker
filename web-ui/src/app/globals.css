@@ -40,6 +40,8 @@
   --color-agent-data: var(--agent-data);
   --color-agent-decorator: var(--agent-decorator);
   --color-agent-neutral: var(--agent-neutral);
+  --color-agent-content-text: var(--agent-content-text);
+  --color-agent-data-text: var(--agent-data-text);
   --color-human: var(--human);
   --color-human-ink: var(--human-ink);
   --color-human-text: var(--human-text);
@@ -124,6 +126,9 @@
   --agent-data: var(--dark-agent-data);
   --agent-decorator: var(--dark-agent-decorator);
   --agent-neutral: var(--dark-agent-neutral);
+  /* An agent colour as small words on a tint: inline code, the hearing card's badge. */
+  --agent-content-text: var(--dark-agent-content-text);
+  --agent-data-text: var(--dark-agent-data-text);
   --team-gradient: linear-gradient(90deg, var(--agent-layout), var(--agent-content), var(--agent-visual), var(--agent-data), var(--agent-decorator));
   --team-spine-gradient: linear-gradient(180deg, var(--agent-layout), var(--agent-content), var(--agent-visual), var(--agent-data), var(--agent-decorator));
   /* SDPM mark (SdpmMark.tsx): the app icon's colours, drawn without its tile. */
@@ -246,6 +251,8 @@
   --agent-data: var(--light-agent-data);
   --agent-decorator: var(--light-agent-decorator);
   --agent-neutral: var(--light-agent-neutral);
+  --agent-content-text: var(--light-agent-content-text);
+  --agent-data-text: var(--light-agent-data-text);
   --human-text: var(--light-human-text);
   --human: var(--light-human);
   --human-ink: var(--light-human-ink);
@@ -1300,7 +1307,7 @@ body {
   color: var(--primary-foreground);
 }
 .hearing-rec {
-  color: var(--agent-data);
+  color: var(--agent-data-text);
   background: color-mix(in oklab, var(--agent-data) 16%, transparent);
 }
 .hearing-kbd {
@@ -1377,7 +1384,7 @@ body {
   --tw-prose-headings: var(--foreground);
   --tw-prose-links: var(--foreground-secondary);
   --tw-prose-bold: var(--foreground);
-  --tw-prose-code: var(--agent-content);
+  --tw-prose-code: var(--agent-content-text);
   --tw-prose-pre-bg: var(--background-panel);
   --tw-prose-pre-code: var(--foreground-secondary);
   --tw-prose-th-borders: var(--border-hover);

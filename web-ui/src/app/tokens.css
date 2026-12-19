@@ -31,6 +31,12 @@
   /* An agent with no hue of its own. */
   --dark-agent-neutral: oklch(0.5579 0.0195 255);
   --light-agent-neutral: oklch(0.585 0.025 255);
+  /* An agent colour as small words on a tint (inline code, the hearing card's badge), as
+     human-text is to human. */
+  --dark-agent-content-text: oklch(0.74 0.13 170);
+  --light-agent-content-text: oklch(0.47 0.0931 170);
+  --dark-agent-data-text: oklch(0.8 0.12 205);
+  --light-agent-data-text: oklch(0.4633 0.0792 205);
   --dark-human: oklch(0.87 0.17 95);
   --light-human: oklch(0.87 0.17 95);
   --dark-human-ink: oklch(0.24 0.04 95);

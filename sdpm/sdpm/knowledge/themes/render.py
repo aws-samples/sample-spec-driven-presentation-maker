@@ -51,6 +51,8 @@ _THEMES_HEADER = """\
 # A note above the token it explains (tokens.css only).
 _NOTES = {
     "agent-neutral": "An agent with no hue of its own.",
+    "agent-content-text": "An agent colour as small words on a tint (inline code, the hearing card's badge), as\n"
+                          "     human-text is to human.",
     "here": 'What marks where the reader is: the current tab, the selection, focus. here is a line, a\n'
             '     word or an icon; primary is the same idea as a fill, with primary-foreground on it.',
     "neutral-soft": "A soft surface with no hue (the reader's own bubble, the tile of a plain icon).",
