@@ -677,6 +677,32 @@ def summarize_sources(
     return [{"source": s, "count": c, "description": descriptions.get(s, "")} for s, c in sorted(counts.items())]
 
 
+def tag_summary(entries: list[dict]) -> list[dict]:
+    """``[{tag, count, lastUsed}]``: one row per exact tag spelling over ``entries``.
+
+    ``count`` is the number of entries carrying the tag; ``lastUsed`` the newest
+    ``attrs.sdpm.createdAt`` among them ("" when none has one). Sorted by count, then
+    lastUsed (both descending), then tag.
+    """
+    counts: dict[str, int] = {}
+    last: dict[str, str] = {}
+    for item in entries:
+        attrs = item.get("attrs")
+        record = attrs.get("sdpm") if isinstance(attrs, dict) else None
+        created = record.get("createdAt") if isinstance(record, dict) else None
+        created = created if isinstance(created, str) else ""
+        for tag in dict.fromkeys(t for t in item.get("tags") or [] if isinstance(t, str) and t):
+            counts[tag] = counts.get(tag, 0) + 1
+            if created > last.get(tag, ""):
+                last[tag] = created
+            else:
+                last.setdefault(tag, "")
+    rows = [{"tag": tag, "count": count, "lastUsed": last[tag]} for tag, count in counts.items()]
+    rows.sort(key=lambda r: r["tag"])
+    rows.sort(key=lambda r: (r["count"], r["lastUsed"]), reverse=True)
+    return rows
+
+
 def search_response(
     entries: list[dict],
     descriptions: dict[str, str],

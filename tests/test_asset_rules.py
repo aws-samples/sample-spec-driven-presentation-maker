@@ -34,7 +34,7 @@ class TestSourceName:
         assert _code(rules.check_source_name, name, reserved=set()) == "source_reserved"
 
     def test_route_words_are_reserved(self):
-        assert rules.ROUTE_WORDS == {"items", "sources", "names", "search", "upload-url", "file", "enable"}
+        assert rules.ROUTE_WORDS == {"items", "sources", "names", "tags", "search", "upload-url", "file", "enable"}
         assert rules.ROUTE_WORDS <= rules.RESERVED_SOURCES
         assert {"aws", "material", "icons-legacy"} <= rules.RESERVED_SOURCES
 
@@ -100,6 +100,8 @@ def test_rules_payload():
     assert payload["reservedSources"] == sorted(payload["reservedSources"])
     assert (payload["maxAssetBytes"], payload["maxFilesPerImport"]) == (5 * 1024 * 1024, 500)
     assert (payload["maxTags"], payload["maxTagLength"], payload["maxDescriptionLength"]) == (20, 40, 500)
+    assert payload["maxDisplayNameLength"] == 200
+    assert "tags" in payload["reservedSources"]
     assert payload["formats"]["jpeg"] == {"contentType": "image/jpeg", "ext": ".jpg"}
     assert payload["extensions"] == [".jpeg", ".jpg", ".png", ".svg"]
     assert payload["kinds"] == ["icon", "logo", "photo", "illustration", "diagram"]
@@ -108,6 +110,21 @@ def test_rules_payload():
     for pattern in (payload["sourceNamePattern"], payload["assetNamePattern"]):
         assert "(?P" not in pattern and "\\Z" not in pattern
         re.compile(pattern)
+
+
+@pytest.mark.parametrize("value,expected", [
+    (None, None), ("", None), ("  ", None), (" ロゴ最終版 ", "ロゴ最終版"), ("a\x00b\nc\x7f", "abc"),
+    ("x" * 200, "x" * 200),
+])
+def test_normalize_display_name(value, expected):
+    assert rules.normalize_display_name(value) == expected
+
+
+@pytest.mark.parametrize("value", [3, ["a"], "x" * 201])
+def test_normalize_display_name_rejects(value):
+    with pytest.raises(rules.AssetRejected) as error:
+        rules.normalize_display_name(value)
+    assert error.value.code == "invalid_request"
 
 
 def test_reject_codes_cover_the_table():

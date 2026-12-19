@@ -16,12 +16,14 @@ function carriesFiles(dt: DataTransfer | null): boolean {
   return !!dt && Array.from(dt.types ?? []).includes("Files")
 }
 
-export function AssetDropTarget({ onFiles, disabled, children }: {
+export function AssetDropTarget({ onFiles, disabled, destination, children }: {
   onFiles: (raws: RawFile[]) => void
   disabled?: boolean
+  /** Where a drop is saved unless changed in the dialog. */
+  destination: string
   children: ReactNode
 }) {
-  const t = useTranslations("assetsPage")
+  const t = useTranslations("assetAdd.pageDrop")
   const [over, setOver] = useState(false)
   const depth = useRef(0)
   const latest = useRef({ onFiles, disabled })
@@ -69,11 +71,10 @@ export function AssetDropTarget({ onFiles, disabled, children }: {
     <div className="relative flex min-h-0 flex-1 flex-col" onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {children}
       {over && !disabled && (
-        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-brand-teal/[0.06] p-6">
-          <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-brand-teal/50">
-            <Upload className="h-8 w-8 text-brand-teal/70" />
-            <span className="text-sm font-medium text-brand-teal">{t("dropOverlay")}</span>
-          </div>
+        <div className="pointer-events-none fixed inset-0 z-40 flex flex-col items-center justify-center gap-2 bg-background/90 text-foreground-secondary animate-in fade-in duration-100 before:absolute before:inset-3 before:rounded-2xl before:border-[1.5px] before:border-foreground-muted">
+          <Upload className="mb-1 h-7 w-7 text-foreground-muted" strokeWidth={1.6} />
+          <span className="text-[15px] font-medium text-foreground">{t("title")}</span>
+          <span className="text-xs text-foreground-muted">{t("hint", { source: destination })}</span>
         </div>
       )}
     </div>

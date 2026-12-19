@@ -86,6 +86,9 @@ def test_register_then_search(cfg, tmp_path):
 
     names = _ok(cfg, {"op": "names", "source": "my-company"})
     assert names == {"names": ["logo"]}
+    tags = _ok(cfg, {"op": "tags", "source": "my-company"})
+    assert [(t["tag"], t["count"]) for t in tags["tags"]] == [("brand", 1)]
+    assert _ok(cfg, {"op": "tags", "source": "missing"}) == {"tags": []}
 
     search = _ok(cfg, {"op": "search", "q": "logo"})
     matches = {m["ref"]: m for m in search["results"][0]["matches"]}

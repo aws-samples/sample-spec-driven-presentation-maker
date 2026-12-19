@@ -534,19 +534,37 @@ logos, icons and images and see what the agent can use:
   hand-placed ones (**External**). Pick one to see its assets; pick an asset to see it on a
   light, dark or checkerboard background and copy its reference (`assets:<source>/<name>`).
 - **What the agent finds** runs the same search as the agent's `search_assets`.
-- **Add assets** (or drop files, folders and ZIP files anywhere on the page, or paste an
-  image) opens a tray. Each SVG, PNG or JPEG of up to 5 MB (500 files per import) gets a
-  name from its file name, a source from its top folder and tags from its sub folders; an
-  sdpm `manifest.json` at the top of the folder supplies tags and descriptions. Edit the
-  rows one by one or select several and add a tag or change the destination, then save.
-  Each row shows whether it was added or why it was not. An SVG with scripts (or CSS that
-  cannot be cleaned) is refused; comments, metadata, external images and external CSS
-  references are removed, and a row whose SVG looks different after that offers a
-  before / after view.
+- **Add assets** opens a large dialog: drop files, folders or ZIP files on it, choose them,
+  or paste an image. Dropping on the page (or pasting) opens the dialog with the files
+  already in it. Each SVG, PNG or JPEG of up to 5 MB (500 files per import) shows as a tile;
+  other files stay dimmed at the end and are not saved, and a file with the same bytes as an
+  earlier one says so under its name. Everything goes to one destination: one of your
+  sources, or a new source named on the spot (a dropped folder whose name already follows
+  the source rule is proposed as one). The folder's name (and each sub folder's, except a
+  kind word) becomes a tag of every file from it; it shows once next to the destination and
+  can be taken off. An sdpm `manifest.json` at the top of the folder supplies names, keys,
+  tags and descriptions.
+- File names stay as display names, Japanese ones included; the agent searches them too.
+  The reference key (`assets:<source>/<key>`) is made when you save: a name written only in
+  ASCII characters (letters, digits, spaces and symbols) with at least one letter becomes its
+  key, lowercased, with every other run of characters turned into `-` (`logo_final(2)` →
+  `logo_final-2`). Any other name (`2026`, a Japanese name) gets `asset-<n>`, numbered on from the largest `asset-<n>` of the destination in the order the
+  files arrived, and a key that is already taken gets `-2`. Opening a file shows its key.
+- Select tiles (Shift for a range, ⌘A / Ctrl+A or **Select all** for everything) and the bar
+  at the bottom names them from a pattern (`office-{number}`), sets the kind or the
+  background in one click, adds tags or leaves them out. Open one file to name it from the
+  keyboard: Enter saves the name and goes to the next file. Tag suggestions come from the
+  destination's tags and the tags of this import; typing a kind or background word offers
+  that value instead.
+- After saving, one line on the page says how many were added and, in red, how many could
+  not be, with the reasons on request and **Add again** when saving again can fix them. An
+  SVG with scripts (or CSS that cannot be cleaned) is refused; comments, metadata, external
+  images and external CSS references are removed, and the line lists the SVGs that look
+  different after that with a before / after view.
 - The description is what the agent reads when it searches, so say what the asset shows
   and when to use it.
 - The kind (icon, logo, photo, illustration, diagram) and the intended background can be set
-  in the tray, for one row or for the selected rows, and in the detail panel of an asset of
+  in the dialog, for one file or for the selected files, and in the detail panel of an asset of
   your own. The background has two buttons, dark and light, that you press on their own:
   both pressed means the asset is made for either background, neither means not set.
   `search_assets`' `theme_filter` follows the background: `dark` finds assets for dark and
@@ -557,9 +575,10 @@ logos, icons and images and see what the agent can use:
   asset breaks the decks that use its old reference. Built-in and hand-placed sources are
   view-only here.
 
-Names use 1-64 lowercase letters, digits, `-` or `_`; source names 1-32 lowercase letters,
-digits or `-`. Built-in source names and a few route words (`items`, `names`, `search`,
-`sources`, ...) are reserved.
+Display names are free text up to 200 characters. Reference keys use 1-64 lowercase letters,
+digits, `-` or `_`; source names 1-32 lowercase letters,
+digits or `-`. Built-in source names and a few route words (`items`, `names`, `tags`,
+`search`, `sources`, ...) are reserved.
 
 Where the assets live:
 

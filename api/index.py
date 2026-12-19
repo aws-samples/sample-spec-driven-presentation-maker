@@ -64,7 +64,7 @@ from shared.review import (
     validate_review_submission,
 )
 from shared import user_assets, user_library
-from sdpm.knowledge.assets import entry_for_ref, search_response, source_overview
+from sdpm.knowledge.assets import entry_for_ref, search_response, source_overview, tag_summary
 from sdpm.knowledge.assets.manifest import check_background, check_kind
 from sdpm.knowledge.assets.rules import (
     ASSET_NAME_RE,
@@ -78,6 +78,7 @@ from sdpm.knowledge.assets.rules import (
     check_asset_name,
     check_source_name,
     normalize_description,
+    normalize_display_name,
     normalize_tags,
     rules_payload,
 )
@@ -2512,6 +2513,21 @@ def list_asset_names() -> Any:
     return {"names": sorted({user_assets.record_key(r) for r in records})}
 
 
+@app.get("/assets/tags")
+def list_asset_tags() -> Any:
+    """``{tags: [{tag, count, lastUsed}]}`` over one of the caller's sources ([] when it does not exist yet)."""
+    user_id = get_user_id(app.current_event)
+    source = _asset_query_source()
+    if source is None:
+        return _asset_error("invalid_request", 400, "source (1-200 characters) is required")
+    try:
+        records = user_assets.list_records(table, user_id, source)
+    except Exception:
+        _asset_storage_error(user_id, "tags", source)
+        return _asset_error("storage_error", 500)
+    return {"tags": tag_summary(user_assets.user_entries(records))}
+
+
 @app.get("/assets/search")
 def search_assets_api() -> Any:
     """``search_assets`` over the built-in catalog and the caller's assets, each match with ``sourceKind`` and ``url``.
@@ -2696,9 +2712,10 @@ def _register_asset_item(user_id: str, source: str, index: int, item: Dict[str, 
 def register_assets() -> Any:
     """Register staged uploads into one of the caller's sources (created when missing).
 
-    Body: ``{"source", "items": [{"uploadId", "ext", "name", "tags", "description", "kind"?,
-    "background"?}]}`` (1-20 items). An item's ``name`` is the reference key (the AssetView's
-    ``key``); ``kind`` / ``background`` are optional (``""`` is none). A malformed batch
+    Body: ``{"source", "items": [{"uploadId", "ext", "name", "displayName"?, "tags", "description",
+    "kind"?, "background"?}]}`` (1-20 items). An item's ``name`` is the reference key (the AssetView's
+    ``key``); ``displayName`` is the label shown and searched (kept only when it differs from the
+    key); ``kind`` / ``background`` are optional (``""`` is none). A malformed batch
     (uploadId, ext, a repeated uploadId, a kind or background outside the rules) or a source
     name that cannot be created is a 400 for the whole batch. Otherwise 200 with one result per
     item in input order: ``{index, status: "available", asset}`` or ``{index, status:
@@ -2752,6 +2769,7 @@ def register_assets() -> Any:
             names.add(name)
             checked.append((index, {
                 "name": name,
+                "displayName": normalize_display_name(item.get("displayName")),
                 "uploadId": item["uploadId"],
                 "ext": item["ext"].lower(),
                 "tags": normalize_tags(item.get("tags")),

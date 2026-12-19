@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * Assets page: guidance when the user has no sources, the disabled-source banner, search
- * results with their kind and image, the search warning, and the read-only detail panel of a
- * built-in asset.
+ * results with their kind and image, the search warning, the read-only detail panel of a
+ * built-in asset, and the "Add assets" dialog with the one-line result it leaves.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { renderWithIntl } from "@/test/renderWithIntl"
 import { testRules } from "@/test/assetRules"
 import type { AssetView, SourceRow } from "@/services/assetService"
@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   listSources: vi.fn(),
   listAssets: vi.fn(),
   assetNames: vi.fn(),
+  assetTags: vi.fn(),
+  registerAssetsLocal: vi.fn(),
   searchAssets: vi.fn(),
   setSourceEnabled: vi.fn(),
   deleteSource: vi.fn(),
@@ -23,6 +25,12 @@ const api = vi.hoisted(() => ({
   updateAsset: vi.fn(),
 }))
 
+const mode = vi.hoisted(() => ({ local: false }))
+vi.mock("@/lib/mode", () => ({
+  get IS_LOCAL() { return mode.local },
+  LocalOnly: () => null,
+  CloudOnly: () => null,
+}))
 vi.mock("@/hooks/useAuth", () => {
   const auth = { isAuthenticated: true, user: { id_token: "tok", profile: { sub: "u1" } } }
   return { useAuth: () => auth }
@@ -52,8 +60,11 @@ function asset(name: string, src: string, sourceKind: AssetView["sourceKind"]): 
 describe("Assets page", () => {
   beforeEach(() => {
     for (const fn of Object.values(api)) fn.mockReset()
+    mode.local = false
     api.listAssets.mockImplementation(async (_t: string, { source: src, kind }: { source: string; kind: AssetView["sourceKind"] }) =>
       ({ assets: [asset("lambda", src, kind)], total: 1 }))
+    api.assetNames.mockResolvedValue([])
+    api.assetTags.mockResolvedValue([])
   })
 
   it("guides a user without sources to drop files", async () => {
@@ -110,5 +121,42 @@ describe("Assets page", () => {
     expect(within(panel).queryByLabelText("Name")).toBeNull()
     expect(within(panel).queryByRole("button", { name: "Delete asset" })).toBeNull()
     await waitFor(() => expect(api.listAssets).toHaveBeenCalledWith("tok", expect.objectContaining({ source: "aws", kind: "builtin" })))
+  })
+
+  it("opens the empty dialog from Add assets", async () => {
+    api.listSources.mockResolvedValue({ sources: [source("brand", "user")], rules: testRules() })
+    renderWithIntl(<AssetsPage />, { locale: "ja" })
+    await screen.findByText("自分のソース")
+    fireEvent.click(screen.getAllByRole("button", { name: "アセットを追加" })[0])
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).getByText("ファイルやフォルダをここにドロップ")).toBeTruthy()
+    expect(within(dialog).getByRole("button", { name: /保存先|brand/ }).textContent).toContain("brand")
+  })
+
+  it("opens the dialog with the files dropped on the page and leaves one result line after saving", async () => {
+    mode.local = true
+    api.listSources.mockResolvedValue({ sources: [source("brand", "user")], rules: testRules() })
+    api.registerAssetsLocal.mockImplementation(async (_s: string, items: { name: string }[]) => [
+      { index: 0, status: "available", asset: { ...asset(items[0].name, "brand", "user") } },
+      { index: 1, status: "rejected", code: "svg_active_content" },
+    ])
+    renderWithIntl(<AssetsPage />, { locale: "ja" })
+    await screen.findByText("自分のソース")
+    // Read in name order: bad.svg, then logo.svg (the one the server refuses).
+    const files = [new File(["<svg/>"], "logo.svg"), new File(["<svg/>"], "bad.svg")]
+    const target = screen.getByText("アセット", { selector: "h1" }).closest("div.relative")!
+    await act(async () => {
+      fireEvent.drop(target, { dataTransfer: { types: ["Files"], items: [], files } })
+    })
+    const dialog = await screen.findByRole("dialog")
+    await within(dialog).findByText("2 件を保存")
+    fireEvent.click(within(dialog).getByText("2 件を保存"))
+    const result = await screen.findByTestId("import-result")
+    expect(within(result).getByText("1 件を brand に追加しました")).toBeTruthy()
+    expect(within(result).getByText("1 件は追加できませんでした")).toBeTruthy()
+    fireEvent.click(within(result).getByRole("button", { name: "理由を見る" }))
+    expect(within(result).getByText("logo.svg")).toBeTruthy()
+    expect(within(result).getByText(/スクリプト|script/i)).toBeTruthy()
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 })

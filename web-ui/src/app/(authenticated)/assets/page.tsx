@@ -4,22 +4,21 @@
  * Assets page (design §8.2): what the agent can place on slides. Sources on the left (own,
  * built-in, Local external) with their switches, the selected source's assets as a grid, a
  * detail panel, and a search box that shows what the agent's `search_assets` finds. Files,
- * folders and ZIPs dropped anywhere on the page (or pasted, or picked with "Add assets") go
- * to the import tray first. User SVGs are only ever shown as `<img>`.
+ * folders and ZIPs dropped anywhere on the page (or pasted) open the "Add assets" dialog with
+ * them; "Add assets" opens it empty. User SVGs are only ever shown as `<img>`.
  */
 
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslations } from "next-intl"
-import { ChevronDown, Copy, Search, Upload, X } from "lucide-react"
+import { Copy, Plus, Search, Upload, X } from "lucide-react"
 import { useAuth } from "@/hooks/useAuth"
 import { AppShell } from "@/components/AppShell"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { IS_LOCAL } from "@/lib/mode"
 import {
   AssetApiError,
-  assetNames,
   deleteSource,
   listAssets,
   listSources,
@@ -32,17 +31,16 @@ import {
   type SourceRow,
   type SourcesResponse,
 } from "@/services/assetService"
-import { collectFiles, rawFilesFromInput, type RawFile, type SkippedFile } from "@/lib/assets/collectFiles"
-import { assignUniqueNames, draftRows } from "@/lib/assets/defaults"
-import { newUploadId } from "@/lib/assets/importQueue"
+import { FALLBACK_SOURCE } from "@/lib/assets/defaults"
 import { rejectKey } from "@/lib/assets/rejectReason"
 import { SourceList } from "@/components/assets/SourceList"
 import { AssetGrid } from "@/components/assets/AssetGrid"
 import { AssetDetailPanel } from "@/components/assets/AssetDetailPanel"
 import { AssetDropTarget } from "@/components/assets/AssetDropTarget"
-import { ImportTray } from "@/components/assets/ImportTray"
+import { AddAssetsDialog } from "@/components/assets/AddAssetsDialog"
+import { ImportResult } from "@/components/assets/ImportResult"
+import { useAssetImport } from "@/components/assets/useAssetImport"
 import { BackgroundToggle, backgroundProps, type PreviewBackground } from "@/components/assets/BackgroundToggle"
-import type { TrayRow } from "@/components/assets/trayRow"
 
 /** Assets shown per "Show more". */
 const PAGE = 100
@@ -70,29 +68,13 @@ export default function AssetsPage() {
   const [search, setSearch] = useState<{ query: string; matches: SearchMatch[]; warning: boolean } | null>(null)
   const [searching, setSearching] = useState(false)
   const [searchFailed, setSearchFailed] = useState(false)
-  const [trayOpen, setTrayOpen] = useState(false)
-  const [trayRows, setTrayRows] = useState<TrayRow[]>([])
-  const [skipped, setSkipped] = useState<SkippedFile[]>([])
-  const [overflow, setOverflow] = useState(0)
-  const [existingNames, setExistingNames] = useState<Record<string, string[]>>({})
   const [lastSource, setLastSource] = useState("")
   const [sourceToDelete, setSourceToDelete] = useState<SourceRow | null>(null)
   const [toggling, setToggling] = useState<string | null>(null)
-  const [addMenu, setAddMenu] = useState(false)
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null)
 
   const imageRetried = useRef(false)
   const loadSeq = useRef(0)
-  const nameCounter = useRef({ next: 1 })
-  const trayRowsRef = useRef(trayRows)
-  const existingRef = useRef(existingNames)
-  const savedTo = useRef<string | null>(null)
-  const fileInput = useRef<HTMLInputElement | null>(null)
-  const folderInput = useRef<HTMLInputElement | null>(null)
-  useEffect(() => {
-    trayRowsRef.current = trayRows
-    existingRef.current = existingNames
-  })
 
   const showToast = useCallback((message: string, type: "success" | "error" = "success") => {
     setToast({ message, type })
@@ -215,70 +197,6 @@ export default function AssetsPage() {
     }
   }, [query, idToken])
 
-  /** Fetch the stored names of `sources` not known yet (a missing source has none). */
-  const knowNames = useCallback(async (sources: string[]): Promise<Record<string, string[]>> => {
-    const known = { ...existingRef.current }
-    const missing = sources.filter((s) => s && !(s in known))
-    if (missing.length === 0 || !idToken) return known
-    await Promise.all(missing.map(async (source) => {
-      try {
-        known[source] = await assetNames(idToken, source)
-      } catch {
-        known[source] = []
-      }
-    }))
-    existingRef.current = known
-    setExistingNames(known)
-    return known
-  }, [idToken])
-
-  /** Sort dropped / pasted / picked files into tray rows with their initial values. */
-  const addToTray = useCallback(async (raws: RawFile[]) => {
-    if (!overview || !idToken) return
-    const rules = overview.rules
-    setTrayOpen(true)
-    const collected = await collectFiles(raws, rules, { already: trayRowsRef.current.length })
-    const fallback = lastSource || (selected?.kind === "user" ? selected.source : "")
-    const drafts = draftRows(collected.files, collected.manifests, { rules, lastSource: fallback, counter: nameCounter.current })
-    const known = await knowNames([...new Set(drafts.map((d) => d.source))])
-    const taken: Record<string, string[]> = {}
-    for (const [source, names] of Object.entries(known)) taken[source] = [...names]
-    for (const row of trayRowsRef.current) (taken[row.source] ??= []).push(row.name)
-    assignUniqueNames(drafts, taken)
-    const rows: TrayRow[] = drafts.map((draft) => ({
-      id: newUploadId(),
-      file: draft.file,
-      fileName: draft.fileName,
-      ext: draft.ext,
-      name: draft.name,
-      source: draft.source,
-      tags: draft.tags,
-      description: draft.description,
-      kind: draft.kind,
-      background: draft.background,
-      state: "queued",
-      ...(IS_LOCAL ? { uploadId: newUploadId() } : {}),
-      ...(draft.staleRef ? { staleRef: draft.staleRef } : {}),
-    }))
-    trayRowsRef.current = [...trayRowsRef.current, ...rows]
-    setTrayRows((prev) => [...prev, ...rows])
-    setSkipped((prev) => [...prev, ...collected.skipped])
-    setOverflow((prev) => prev + collected.overflow)
-  }, [overview, idToken, lastSource, selected, knowNames])
-
-  const closeTray = () => {
-    setTrayOpen(false)
-    setTrayRows([])
-    setSkipped([])
-    setOverflow(0)
-    setExistingNames({})
-    existingRef.current = {}
-    const target = savedTo.current
-    savedTo.current = null
-    // A new selection object reloads the list even when the source stays the same.
-    refreshSources(target ? { kind: "user", source: target } : selected ? { ...selected } : undefined)
-  }
-
   const toggleSource = async (row: SourceRow, enabled: boolean) => {
     if (!idToken) return
     setToggling(row.source)
@@ -315,6 +233,18 @@ export default function AssetsPage() {
 
   const sources = overview?.sources ?? []
   const ownSources = sources.filter((s) => s.kind === "user")
+  const ownNames = ownSources.map((s) => s.source)
+  const imp = useAssetImport({
+    rules: overview?.rules ?? null,
+    idToken,
+    ownSources: ownNames,
+    onSaved: (destination) => {
+      setLastSource(destination)
+      refreshSources({ kind: "user", source: destination })
+    },
+  })
+  // The destination a new import starts with: the own source on screen, else the last one used.
+  const startDestination = (selected?.kind === "user" ? selected.source : "") || lastSource || FALLBACK_SOURCE
   const selectedRow = selected ? sources.find((s) => s.kind === selected.kind && s.source === selected.source) : undefined
   const notice = IS_LOCAL && overview?.catalog_installed === false
     ? t("notices.catalogMissing")
@@ -325,7 +255,7 @@ export default function AssetsPage() {
 
   return (
     <AppShell>
-      <AssetDropTarget onFiles={addToTray} disabled={!overview}>
+      <AssetDropTarget onFiles={(raws) => imp.addFiles(raws, startDestination)} disabled={!overview} destination={startDestination}>
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
             <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -333,61 +263,26 @@ export default function AssetsPage() {
                 <h1 className="text-3xl font-semibold leading-tight tracking-[-0.03em]">{t("title")}</h1>
                 <p className="mt-1 text-sm text-foreground-muted">{t("subtitle")}</p>
               </div>
-              <div
-                className="relative"
-                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAddMenu(false) }}
+              <button
+                type="button"
+                onClick={() => imp.openEmpty(startDestination)}
+                disabled={!overview}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border-hover px-4 text-sm font-medium text-foreground transition-colors hover:bg-background-hover disabled:opacity-40"
               >
-                <button
-                  type="button"
-                  onClick={() => setAddMenu((open) => !open)}
-                  disabled={!overview}
-                  aria-expanded={addMenu}
-                  aria-haspopup="menu"
-                  className="flex items-center gap-1.5 rounded-lg bg-brand-teal/20 px-3 py-1.5 text-sm font-medium text-brand-teal hover:bg-brand-teal/30 disabled:opacity-40"
-                >
-                  <Upload className="h-4 w-4" />
-                  {t("addAssets")}
-                  <ChevronDown className="h-3.5 w-3.5" />
-                </button>
-                {addMenu && (
-                  <div role="menu" className="absolute right-0 z-30 mt-1 flex w-44 flex-col rounded-lg border border-border bg-popover p-1 shadow-[var(--shadow-lift)]">
-                    <button type="button" role="menuitem" onClick={() => { setAddMenu(false); fileInput.current?.click() }} className="rounded-md px-2 py-1.5 text-left text-sm hover:bg-foreground/[0.05]">
-                      {t("addFiles")}
-                    </button>
-                    <button type="button" role="menuitem" onClick={() => { setAddMenu(false); folderInput.current?.click() }} className="rounded-md px-2 py-1.5 text-left text-sm hover:bg-foreground/[0.05]">
-                      {t("addFolder")}
-                    </button>
-                  </div>
-                )}
-                <input
-                  ref={fileInput}
-                  type="file"
-                  multiple
-                  accept=".svg,.png,.jpg,.jpeg,.zip,image/svg+xml,image/png,image/jpeg,application/zip"
-                  className="hidden"
-                  data-testid="asset-file-input"
-                  onChange={(e) => {
-                    const raws = rawFilesFromInput(e.target.files ?? [])
-                    e.target.value = ""
-                    if (raws.length) addToTray(raws)
-                  }}
-                />
-                <input
-                  ref={(el) => {
-                    folderInput.current = el
-                    el?.setAttribute("webkitdirectory", "")
-                  }}
-                  type="file"
-                  multiple
-                  className="hidden"
-                  onChange={(e) => {
-                    const raws = rawFilesFromInput(e.target.files ?? [])
-                    e.target.value = ""
-                    if (raws.length) addToTray(raws)
-                  }}
-                />
-              </div>
+                <Plus className="h-4 w-4" />
+                {t("addAssets")}
+              </button>
             </div>
+
+            {imp.result && idToken && (
+              <ImportResult
+                result={imp.result}
+                idToken={idToken}
+                onRetry={imp.retryFailed}
+                onDismiss={imp.dismissResult}
+                onDeleted={() => refreshSources()}
+              />
+            )}
 
             {notice && (
               <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-600 dark:text-amber-300">
@@ -476,7 +371,7 @@ export default function AssetsPage() {
                 {ownSources.length === 0 && (
                   <button
                     type="button"
-                    onClick={() => fileInput.current?.click()}
+                    onClick={() => imp.openEmpty(startDestination)}
                     className="mb-6 flex w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-border px-6 py-12 text-center transition-colors hover:border-brand-teal/30 hover:bg-brand-teal/[0.03]"
                   >
                     <Upload className="h-8 w-8 text-brand-teal/40" />
@@ -556,29 +451,17 @@ export default function AssetsPage() {
           </div>
         </div>
 
-        {trayOpen && overview && idToken && (
-          <ImportTray
-            rows={trayRows}
-            setRows={setTrayRows}
-            skipped={skipped}
-            overflow={overflow}
-            rules={overview.rules}
-            sources={sources}
-            existingNames={existingNames}
-            onSourceUsed={(source) => { knowNames([source]) }}
-            idToken={idToken}
-            bg={bg}
-            onBgChange={setBg}
-            onSaved={(saved) => {
-              if (saved.length === 0) return
-              const source = saved[saved.length - 1]
-              savedTo.current = source
-              setLastSource(source)
-            }}
-            onClose={closeTray}
-          />
-        )}
       </AssetDropTarget>
+
+      {overview && (
+        <AddAssetsDialog
+          imp={imp}
+          rules={overview.rules}
+          sources={ownSources.filter((s) => !s.conflict)}
+          allSources={sources.map((s) => s.source)}
+          disabledSources={new Set(sources.filter((s) => !s.enabled).map((s) => s.source))}
+        />
+      )}
 
       <ConfirmDialog
         open={!!sourceToDelete}

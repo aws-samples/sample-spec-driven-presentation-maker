@@ -69,6 +69,13 @@ describe("collectFiles", () => {
       expect(await result.files[0].file.text()).toBe("<svg/>")
     })
 
+    it("reports how many entries each ZIP expanded into", async () => {
+      const zip = zipBlob({ "a.svg": strToU8("<svg/>"), "b.svg": strToU8("<svg/>"), "c.pdf": strToU8("x") })
+      const seen: number[] = []
+      await collectFiles([{ file: zip, path: ["kit.zip"] }], rules, { onZipExpanded: (n) => seen.push(n) })
+      expect(seen).toEqual([2])
+    })
+
     it("uses the single top folder inside the ZIP", async () => {
       const zip = zipBlob({ "Corp/a.svg": strToU8("<svg/>"), "Corp/sub/b.svg": strToU8("<svg/>") })
       const result = await collectFiles([{ file: zip, path: ["download.zip"] }], rules)

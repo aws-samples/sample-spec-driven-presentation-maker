@@ -119,6 +119,15 @@ def test_register_writes_kind_and_background():
     assert (view["key"], view["kind"], view["background"]) == ("logo", "logo", "dark")
 
 
+def test_register_writes_a_differing_display_name():
+    s3, table = FakeS3(), FakeTable()
+    record, _ = _register(s3, table, item=_item("asset-1", displayName="ロゴ最終版"))
+    assert record["name"] == "ロゴ最終版" and record["key"] == "asset-1"
+    assert user_assets.asset_view(record, url="u")["name"] == "ロゴ最終版"
+    same, _ = _register(s3, table, item=_item("logo", upload_id="b" * 32, displayName="logo"))
+    assert "name" not in same
+
+
 def test_a_both_background_reaches_the_materialized_manifest(tmp_path):
     s3, table = FakeS3(), FakeTable()
     record, _ = _register(s3, table, item=_item(background="both"))

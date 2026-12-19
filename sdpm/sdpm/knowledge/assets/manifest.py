@@ -478,9 +478,13 @@ def dump_manifest(*, source: str, items: dict[str, dict], description=None, lice
 
 
 def web_item(*, ext: str, key: str, tags: list[str], description: str, kind: Optional[str],
-             background: Optional[str], aspect_ratio: float, sdpm: dict) -> dict:
-    """An item the Web UI writes. No ``name``: the display name is the reference key."""
-    item: dict[str, Any] = {"file": f"{key}{ext}", "tags": list(tags), "description": description}
+             background: Optional[str], aspect_ratio: float, sdpm: dict, name: Optional[str] = None) -> dict:
+    """An item the Web UI writes. ``name`` (the display name) is written only when it differs from the key."""
+    item: dict[str, Any] = {"file": f"{key}{ext}"}
+    if name and name != key:
+        item["name"] = name
+    item["tags"] = list(tags)
+    item["description"] = description
     if kind:
         item["kind"] = kind
     if background:

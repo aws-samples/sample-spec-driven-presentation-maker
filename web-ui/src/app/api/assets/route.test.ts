@@ -22,6 +22,7 @@ vi.mock("@/lib/local/sdpmPaths", () => ({ SDPM_ROOT: "/nonexistent", getState: (
 import { GET, POST } from "./route"
 import { GET as names } from "./names/route"
 import { GET as search } from "./search/route"
+import { GET as tags } from "./tags/route"
 import { GET as overview } from "./sources/route"
 
 const ID_A = "a".repeat(32)
@@ -91,6 +92,14 @@ describe("names, search and overview", () => {
     expect(engine.calls[0]).toEqual({ op: "names", source: "my-co" })
   })
 
+  it("tags needs a source", async () => {
+    expect((await tags(new Request(`${BASE}/tags`))).status).toBe(400)
+    engine.handler = () => ({ tags: [{ tag: "brand", count: 2, lastUsed: "" }] })
+    const res = await tags(new Request(`${BASE}/tags?source=my-co`))
+    expect(await res.json()).toEqual({ tags: [{ tag: "brand", count: 2, lastUsed: "" }] })
+    expect(engine.calls[0]).toEqual({ op: "tags", source: "my-co" })
+  })
+
   it("search checks q and limit", async () => {
     expect((await search(new Request(`${BASE}/search?limit=51`))).status).toBe(400)
     expect((await search(new Request(`${BASE}/search?q=${"q".repeat(201)}`))).status).toBe(400)
@@ -111,7 +120,7 @@ describe("POST /api/assets (multipart register)", () => {
   const meta = {
     source: "my-co",
     items: [
-      { uploadId: ID_A, ext: ".svg", name: "logo", tags: ["brand"], description: "" },
+      { uploadId: ID_A, ext: ".svg", name: "asset-1", displayName: "ロゴ最終版", tags: ["brand"], description: "" },
       { uploadId: ID_B, ext: ".svg", name: "mark", tags: [], description: "d" },
     ],
   }
@@ -129,13 +138,13 @@ describe("POST /api/assets (multipart register)", () => {
     engine.handler = (request) => {
       const items = request.items as { path: string }[]
       seen = { paths: items.map((i) => i.path), contents: items.map((i) => fs.readFileSync(i.path, "utf-8")) }
-      return { results: [{ status: "available", asset: { name: "logo" } }, { status: "rejected", code: "name_taken", message: "m" }] }
+      return { results: [{ status: "available", asset: { name: "ロゴ最終版" } }, { status: "rejected", code: "name_taken", message: "m" }] }
     }
     const res = await POST(registerRequest(meta, { [`file-${ID_A}`]: svg(), [`file-${ID_B}`]: new Blob(["two"]) }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
       results: [
-        { index: 0, status: "available", asset: { name: "logo" } },
+        { index: 0, status: "available", asset: { name: "ロゴ最終版" } },
         { index: 1, status: "rejected", code: "name_taken", message: "m" },
       ],
     })

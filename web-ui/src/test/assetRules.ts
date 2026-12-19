@@ -7,12 +7,13 @@ export function testRules(change: Partial<RulesPayload> = {}): RulesPayload {
   return {
     sourceNamePattern: "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$",
     assetNamePattern: "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$",
-    reservedSources: ["aws", "enable", "file", "icons-legacy", "items", "material", "names", "search", "sources", "upload-url"],
+    reservedSources: ["aws", "enable", "file", "icons-legacy", "items", "material", "names", "search", "sources", "tags", "upload-url"],
     maxAssetBytes: 5242880,
     maxFilesPerImport: 500,
     maxTags: 20,
     maxTagLength: 40,
     maxDescriptionLength: 500,
+    maxDisplayNameLength: 200,
     formats: {
       svg: { contentType: "image/svg+xml", ext: ".svg" },
       png: { contentType: "image/png", ext: ".png" },

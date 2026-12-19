@@ -457,6 +457,12 @@ class TestWriting:
         bare = m.web_item(ext=".svg", key="x", tags=[], description="", kind=None, background="dark",
                           aspect_ratio=1, sdpm={})
         assert "kind" not in bare and bare["background"] == "dark" and "name" not in bare
+        named = m.web_item(ext=".png", key="asset-1", tags=[], description="", kind=None, background=None,
+                           aspect_ratio=1, sdpm={}, name="ロゴ最終版")
+        assert list(named)[:2] == ["file", "name"] and named["name"] == "ロゴ最終版"
+        same = m.web_item(ext=".png", key="logo", tags=[], description="", kind=None, background=None,
+                          aspect_ratio=1, sdpm={}, name="logo")
+        assert "name" not in same
 
     @pytest.mark.parametrize("fn,members", [(m.check_kind, m.KINDS), (m.check_background, m.BACKGROUNDS)])
     def test_check_kind_and_background(self, fn, members):

@@ -3,8 +3,8 @@
 /**
  * Local asset library: GET one source's assets, POST (multipart) to register files.
  *
- * POST body: a `meta` JSON part `{source, items: [{uploadId, ext, name, tags, description, kind?,
- * background?}]}` (1-20 items; `name` is the reference key) and one `file-<uploadId>` part per item. The files go to a private temp
+ * POST body: a `meta` JSON part `{source, items: [{uploadId, ext, name, displayName?, tags, description, kind?,
+ * background?}]}` (1-20 items; `name` is the reference key, `displayName` the label) and one `file-<uploadId>` part per item. The files go to a private temp
  * directory that is always removed once the engine has answered.
  */
 import fs from "fs"
@@ -36,6 +36,7 @@ interface MetaItem {
   uploadId: string
   ext: unknown
   name: unknown
+  displayName?: unknown
   tags: unknown
   description: unknown
   kind?: unknown
@@ -84,7 +85,9 @@ export async function POST(req: Request) {
       const file = path.join(tmp, `${i}.upload`)
       await fs.promises.writeFile(file, Buffer.from(await files[i].arrayBuffer()), { mode: 0o600 })
       items.push({
-        path: file, uploadId: item.uploadId, ext: item.ext, name: item.name, tags: item.tags, description: item.description,
+        path: file, uploadId: item.uploadId, ext: item.ext, name: item.name,
+        ...(item.displayName !== undefined ? { displayName: item.displayName } : {}),
+        tags: item.tags, description: item.description,
         ...(item.kind !== undefined ? { kind: item.kind } : {}),
         ...(item.background !== undefined ? { background: item.background } : {}),
       })

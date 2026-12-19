@@ -38,7 +38,10 @@ export interface QueueRow {
   file: Blob
   /** Lowercased extension (`.svg`, `.png`, `.jpg`, `.jpeg`). */
   ext: string
+  /** The reference key. */
   name: string
+  /** The display name; sent only when set and different from the key. */
+  displayName?: string
   source: string
   tags: string[]
   description: string
@@ -107,7 +110,9 @@ export interface SaveSummary {
 export function defaultApi(mode: "cloud" | "local", idToken: string): QueueApi {
   const items = (rows: QueueRow[]): RegisterItem[] =>
     rows.map((r) => ({
-      uploadId: r.uploadId!, ext: r.ext, name: r.name, tags: r.tags, description: r.description,
+      uploadId: r.uploadId!, ext: r.ext, name: r.name,
+      ...(r.displayName && r.displayName !== r.name ? { displayName: r.displayName } : {}),
+      tags: r.tags, description: r.description,
       ...(r.kind ? { kind: r.kind } : {}),
       ...(r.background ? { background: r.background } : {}),
     }))
