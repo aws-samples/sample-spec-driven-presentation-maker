@@ -21,7 +21,9 @@ _LOCAL = _ROOT / "servers" / "local"
 
 # Per-tool ceiling on the description text. run_python carries its helper list because
 # a composer calls it on nearly every turn and must not pay a round trip to learn it.
-_DESC_MAX = {"run_python": 700, "read_guides": 700, "hearing": 600}
+# search_assets says the user's own assets are named and tagged in the user's language;
+# without that sentence agents searched only English words for Japanese-tagged assets.
+_DESC_MAX = {"run_python": 700, "read_guides": 700, "hearing": 600, "search_assets": 580}
 _DESC_MAX_DEFAULT = 560
 _TOTAL_MAX = 16_000  # description + schema, all tools, characters (~4K tokens); ACP adds hearing
 

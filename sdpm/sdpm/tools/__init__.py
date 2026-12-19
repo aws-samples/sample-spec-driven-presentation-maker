@@ -180,9 +180,9 @@ def search_assets(
     name, key, tags or description from a word's start, even across words; a non-ASCII word may
     also match inside them or contain one of 2+ characters; case, width and kana are ignored.
     Order: all words whole in name, key or tags; the rest; description only; ties: exact name or
-    key, the user's own, shorter names. Bundled ones are in English; the user's own may be in
-    their language. Empty queries list each source's kinds and tags. type is each source's own
-    classification."""
+    key, the user's own, shorter names. Bundled ones are in English; the user's own may be named
+    and tagged in the user's language. Empty queries list each source's kinds and tags. type is
+    each source's own classification."""
     from sdpm.knowledge.assets import (
         _load_manifests,
         assets_install_command,
