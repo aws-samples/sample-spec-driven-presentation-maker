@@ -34,7 +34,33 @@ const UTILITY = new RegExp(
 )
 const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g
 // `_` may come before it: an arbitrary value in a class writes a space as `_`.
-const COLOUR_FUNCTION = /(?<![A-Za-z0-9-])(?:rgba?|hsla?|oklch|oklab|lab|lch)\(/g
+const COLOUR_FUNCTION = /(?<![A-Za-z0-9-])(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\(/g
+// A variable of Tailwind's own palette, which reads past the tokens.
+const PALETTE_VARIABLE = new RegExp(`--color-(?:(?:${PALETTE})-(?:50|[1-9]00|950)|black|white)(?![\\w-])`, "g")
+// The colours CSS knows by name. `transparent`, `currentColor` and `inherit` are not colours of
+// their own and stay allowed.
+const NAMED_COLOUR = new RegExp(
+  "(?<![A-Za-z0-9-])(?:" +
+    "aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|" +
+    "cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|darkblue|darkcyan|darkgoldenrod|" +
+    "darkgr[ae]y|darkgreen|darkkhaki|darkmagenta|darkolivegreen|darkorange|darkorchid|darkred|darksalmon|darkseagreen|" +
+    "darkslateblue|darkslategr[ae]y|darkturquoise|darkviolet|deeppink|deepskyblue|dimgr[ae]y|dodgerblue|firebrick|" +
+    "floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gr[ae]y|green|greenyellow|honeydew|hotpink|" +
+    "indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lightblue|lightcoral|lightcyan|" +
+    "lightgoldenrodyellow|lightgr[ae]y|lightgreen|lightpink|lightsalmon|lightseagreen|lightskyblue|lightslategr[ae]y|" +
+    "lightsteelblue|lightyellow|lime|limegreen|linen|magenta|maroon|mediumaquamarine|mediumblue|mediumorchid|" +
+    "mediumpurple|mediumseagreen|mediumslateblue|mediumspringgreen|mediumturquoise|mediumvioletred|midnightblue|" +
+    "mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|palegoldenrod|" +
+    "palegreen|paleturquoise|palevioletred|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|" +
+    "rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategr[ae]y|" +
+    "snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen" +
+    ")(?![A-Za-z0-9-(])",
+  "gi",
+)
+// Where a word is a colour and not prose: a style key or an SVG paint attribute in a component,
+// a CSS property (or a custom property) in the stylesheet, and the arbitrary value of a colour class.
+const COLOUR_KEY = /^--|colou?r|background|border|outline|fill|stroke|filter|caret|accent|mask|shadow|decoration/i
+const ARBITRARY_VALUE = new RegExp(`(?<![A-Za-z0-9_])(?:${PROPERTY})(?:-[trblxyse])?-\\[[^\\]\\s]*\\]`, "g")
 const CLASS_END = /[\s"'`{}$,]/
 // A color-mix() in a space with a hue angle; `_` stands for the space in an arbitrary value.
 const POLAR_MIX = /color-mix\([\s_]*in[\s_]+(?:oklch|lch|hsl|hwb)(?![\w-])/g
@@ -52,26 +78,60 @@ function filesUnder(dir = SRC): string[] {
 
 const sourceFiles = () => filesUnder().filter((file) => /\.tsx?$/.test(file) && !SKIPPED.some((skip) => skip.test(file)))
 
-/** The text of `source` with everything but its strings, templates and JSX text blanked:
- *  a class name or a colour literal is always in one of those, and a comment never is. */
-function stringsOnly(file: string, source: string): string {
+type Found = { index: number; token: string }
+
+const matches = (text: string, pattern: RegExp, offset = 0): Found[] =>
+  [...text.matchAll(pattern)].map((m) => ({ index: offset + m.index, token: m[0] }))
+
+/** The key a string is the value of, through `a ? "x" : "y"`, `a || "x"` and a template: the
+ *  name of the JSX attribute or of the object property (a style key), or "" for any other string. */
+function keyOf(node: ts.Node): string {
+  let child = node
+  let parent = node.parent
+  while (
+    ts.isConditionalExpression(parent) ||
+    ts.isBinaryExpression(parent) ||
+    ts.isParenthesizedExpression(parent) ||
+    ts.isJsxExpression(parent) ||
+    ts.isTemplateExpression(parent) ||
+    ts.isTemplateSpan(parent) ||
+    ts.isAsExpression(parent)
+  ) {
+    child = parent
+    parent = parent.parent
+  }
+  if (ts.isJsxAttribute(parent)) return parent.name.getText()
+  if (!ts.isPropertyAssignment(parent) || parent.initializer !== child) return ""
+  return ts.isIdentifier(parent.name) || ts.isStringLiteralLike(parent.name) ? parent.name.text : ""
+}
+
+/** A component source read two ways: `text` is the source with everything but its strings,
+ *  templates and JSX text blanked (a class name or a colour literal is always in one of those,
+ *  and a comment never is); `named` is the colour names in the strings that are colour values. */
+function strings(file: string, source: string): { text: string; named: Found[] } {
   const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind)
   const out = source.replace(/[^\n]/g, " ").split("")
+  const named: Found[] = []
   const visit = (node: ts.Node) => {
     if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node) || ts.isJsxText(node)) {
-      for (let i = node.getStart(tree); i < node.end; i++) out[i] = source[i]
+      const start = node.getStart(tree)
+      for (let i = start; i < node.end; i++) out[i] = source[i]
+      if (!ts.isJsxText(node) && COLOUR_KEY.test(keyOf(node))) {
+        named.push(...matches(source.slice(start, node.end), NAMED_COLOUR, start))
+      }
     } else {
       node.forEachChild(visit)
     }
   }
   visit(tree)
-  return out.join("")
+  return { text: out.join(""), named }
 }
 
-/** The colour literals in `text`: a hex colour, or a colour function up to its closing bracket. */
-function literals(text: string, original = text): { index: number; token: string }[] {
-  const found = [...text.matchAll(HEX)].map((m) => ({ index: m.index, token: m[0] }))
+/** The colour literals in `text`: a hex colour, a variable of Tailwind's palette, or a colour
+ *  function up to its closing bracket. */
+function literals(text: string, original = text): Found[] {
+  const found = [...matches(text, HEX), ...matches(text, PALETTE_VARIABLE)]
   for (const match of text.matchAll(COLOUR_FUNCTION)) {
     let end = match.index + match[0].length
     for (let depth = 1; depth > 0 && end < text.length && text[end] !== "\n"; end++) {
@@ -83,12 +143,13 @@ function literals(text: string, original = text): { index: number; token: string
   return found
 }
 
-/** Every Tailwind colour-name class (whole, with its variants and opacity) and every colour
- *  literal in a component source. */
+/** Every Tailwind colour-name class (whole, with its variants and opacity), every colour
+ *  literal and every colour written by its CSS name in a component source. */
 function sourceFindings(file: string): Finding[] {
   const source = fs.readFileSync(path.join(SRC, file), "utf-8")
-  const text = stringsOnly(file, source)
-  const found = literals(text, source)
+  const { text, named } = strings(file, source)
+  const found = [...literals(text, source), ...named]
+  for (const value of matches(text, ARBITRARY_VALUE)) found.push(...matches(value.token, NAMED_COLOUR, value.index))
   for (const match of text.matchAll(UTILITY)) {
     let start = match.index
     let end = match.index + match[0].length
@@ -114,7 +175,10 @@ function declarations(css: string): Declaration[] {
     const colon = chunk.indexOf(":")
     if (colon < 0 || chunk.trimStart().startsWith("@")) return
     const value = chunk.slice(colon + 1)
-    const first = literals(value)[0]
+    // A colour name counts where the property takes a colour, and not inside a quoted string.
+    const unquoted = value.replace(/"[^"]*"|'[^']*'/g, (quoted) => " ".repeat(quoted.length))
+    const named = COLOUR_KEY.test(chunk.slice(0, colon).trim()) ? matches(unquoted, NAMED_COLOUR) : []
+    const first = [...literals(value), ...named].sort((a, b) => a.index - b.index)[0]
     out.push({
       line: lineAt(text, start + (first ? colon + 1 + first.index : chunk.length - chunk.trimStart().length)),
       key: `${rules.join(" ")} { ${chunk.slice(0, colon).trim()} }`,
@@ -163,12 +227,12 @@ const HOW_TO_FIX =
   "or, when the colour must stay as it is, add an entry with its reason to src/test/fixed-colours.ts."
 
 describe("colours come from tokens", () => {
-  it("no component names a Tailwind palette colour or writes a colour literal", () => {
+  it("no component names a Tailwind palette colour, writes a colour literal or names a CSS colour", () => {
     const found = unlisted([...FINDINGS.keys()].filter((file) => file !== GLOBALS_CSS))
     expect(found, `${HOW_TO_FIX}\n${found.join("\n")}`).toEqual([])
   })
 
-  it("globals.css writes a colour literal only in the listed declarations", () => {
+  it("globals.css writes a colour literal or a colour name only in the listed declarations", () => {
     const found = unlisted([GLOBALS_CSS])
     expect(found, `${HOW_TO_FIX}\n${found.join("\n")}`).toEqual([])
   })
