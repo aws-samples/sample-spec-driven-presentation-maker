@@ -873,9 +873,56 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* ── Frosted glass header ── */
+/* ── Navigation ──
+   A scope: inside it the ordinary role names point at the navigation's own values, so what is
+   drawn there keeps its classes (text-foreground-muted, hover:bg-background-hover, border-border,
+   bg-here-soft) and reads on a navigation that is darker or lighter than the page. */
 .header-glass {
+  --background: var(--nav);
+  --foreground: var(--nav-foreground);
+  --foreground-secondary: var(--nav-foreground-secondary);
+  --foreground-muted: var(--nav-foreground-muted);
+  --background-hover: var(--nav-hover);
+  --border: var(--nav-border);
+  --here: var(--nav-here);
+  --here-soft: var(--nav-here-soft);
+  --mark-frame: var(--nav-foreground);
+  --mark-visual: var(--nav-mark-visual);
+  --mark-content: var(--nav-mark-content);
+  --mark-data: var(--nav-mark-data);
+  color: var(--foreground);
   background: var(--background);
+}
+/* What opens from the navigation and floats over the page (the user menu) is the page again:
+   the same names, back on the page's values (colour-themes.test.ts keeps the two lists equal). */
+.page-scope {
+  --background: var(--dark-background);
+  --foreground: var(--dark-foreground);
+  --foreground-secondary: var(--dark-foreground-secondary);
+  --foreground-muted: var(--dark-foreground-muted);
+  --background-hover: var(--dark-background-hover);
+  --border: var(--dark-border);
+  --here: var(--dark-here);
+  --here-soft: var(--dark-here-soft);
+  --mark-frame: var(--dark-foreground);
+  --mark-visual: var(--dark-mark-visual);
+  --mark-content: var(--dark-mark-content);
+  --mark-data: var(--dark-mark-data);
+  color: var(--foreground);
+}
+[data-theme="light"] .page-scope {
+  --background: var(--light-background);
+  --foreground: var(--light-foreground);
+  --foreground-secondary: var(--light-foreground-secondary);
+  --foreground-muted: var(--light-foreground-muted);
+  --background-hover: var(--light-background-hover);
+  --border: var(--light-border);
+  --here: var(--light-here);
+  --here-soft: var(--light-here-soft);
+  --mark-frame: var(--light-foreground);
+  --mark-visual: var(--light-mark-visual);
+  --mark-content: var(--light-mark-content);
+  --mark-data: var(--light-mark-data);
 }
 
 /* ── Elevation 3: everything that floats over the page ── */
