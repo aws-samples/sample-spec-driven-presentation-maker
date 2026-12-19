@@ -64,7 +64,7 @@ The core presentation engine. No network, no AWS, no MCP — just Python.
 
 - **sdpm/sdpm/engine/** — json↔pptx conversion: builder, converter, layout engine, schema lint, preview, checks, diff, analyzer
 - **sdpm/sdpm/engine/html/** — HTML output mode: converts a .pptx template to `theme.css` / `template.json` / decoration SVGs, assembles slide HTML files into a single offline `output.html` (vendored reveal.js under `sdpm/vendor/revealjs/`), and runs the static slide checks
-- **sdpm/sdpm/knowledge/** — knowledge retrieval: references (guides/workflows/examples) and asset search
+- **sdpm/sdpm/knowledge/** — knowledge retrieval: references (guides/workflows/examples) and asset search; colour themes ([Colour themes](#colour-themes))
 - **sdpm/sdpm/tools/** — the MCP tool contract: every tool's name, schema, docstring, and logic defined once; both servers register these functions directly
 - **sdpm/references/** — workflows (role documents: orchestrator/composer/style),
   spec (slide JSON schema), guides (design rules), examples (bundled styles)
@@ -77,6 +77,97 @@ Key capabilities:
 - Generate PPTX files from `presentation.json`
 - Convert existing PPTX back to JSON (via upload-time conversion)
 - Multi-source asset search (AWS icons, Material Symbols, custom)
+
+### Colour themes
+
+The Web UI and the MCP Apps views draw with 74 colour tokens, each with a dark and a light value
+(`--dark-NAME` / `--light-NAME`). A colour theme is one set of those values. Themes are data:
+`sdpm.knowledge.themes` reads a theme file, derives the tokens from it and checks the result, and
+this is the one implementation. A browser reads generated values and computes no colour.
+
+**Format 1.** One JSON file per theme (`sdpm/sdpm/knowledge/themes/builtin/<id>.json`): `format`,
+`id`, `name`, and the roles for `dark` and for `light`. It holds values only.
+
+| Role | Stated | When it is left out |
+|---|---|---|
+| `ground`, `text`, `here` (the colour of the current tab, the selection, the main button) | required | — |
+| `nav` (the navigation's ground) | optional | the ground |
+| `surface`, `panel`, `hover` | optional | steps of lightness from the ground |
+| `textSecondary`, `textMuted` | optional | points between the text and the ground that reach a contrast target |
+| `line` (what borders and faint surfaces are tinted with) | optional | the text |
+| `hereFill`, `hereInk` (a button filled with "here", and the words on it) | optional | `here`, and the dark or pale ink that reads better on it |
+| `navHere` | optional | `here`, moved in lightness until it reads on the navigation |
+| `comment`, `error`, `warning`, `success`, `info` | optional | the product's standard colours |
+| `agents` (`layout`, `content`, `visual`, `data`, `decorator`) | optional | the standard colours; only the ones stated change |
+| `chapters` (six colours) | optional | six cool and green hues |
+| `overrides` (token name → value) | optional | the derived value is used |
+
+- A colour is `#rrggbb` or `oklch(L C H)`; `line` and `overrides` also take an alpha
+  (`oklch(L C H / A%)`, `#rrggbbaa`). The whole string has to match, so `var(…)`, `url(…)`, `;` or
+  `}` are refused. What is written to a stylesheet is built again from the numbers; nothing a file
+  says is copied.
+- `id` is `[a-z][a-z0-9-]{0,31}`, `name` at most 40 characters, the file at most 32 KB. An unknown
+  key or role, a missing required role or a `chapters` list that is not six colours is refused
+  with every reason. An unknown name under `overrides` is skipped and reported, so a theme written
+  for other token names still loads.
+- `format` is an integer. A reader accepts its own format and lower ones and refuses a higher one.
+
+**Derivation** (`derive(theme, "dark" | "light")`). Surfaces are steps of lightness and chroma
+from the ground. The secondary and supporting text are points on the line from the text to the
+ground, placed where the lowest contrast over the reading surfaces meets a target (4.6:1 for the
+supporting text). Borders, the overlay and the faint surfaces are shares of `line`. The "here"
+colour gives the focus ring and its faint surface; a filled button takes `hereFill` and the ink
+that reads on it. The navigation has its own text, hover, border and "here" values, computed on
+its ground. Meaning colours (the comment yellow, the five agent colours, error, warning, success,
+info) and the chapter colours start from the standard or the stated colour and move in lightness
+only, by the smallest step that reaches their contrast target. Derivation never moves a hue: a
+meaning colour that sits too close to "here" fails the check, and the theme states another one.
+
+**Checks** (`check(theme)`, 166 measurements per brightness, on the values as they are written to
+the stylesheet). One pair short refuses the whole theme, and every short pair is reported with
+what was measured and what is needed.
+
+- Contrast, WCAG 2, a translucent colour laid over the ground first. 4.5:1: the three text levels
+  on every surface they are read on, `here` on the ground, the card and the chat panel, the ink
+  on each fill, the navigation's text and "here" on the navigation, the status text colours and
+  the chapter colours. 3:1: the agent colours and the attachment icon (shapes).
+- Distance in OKLab of 0.10 or more: `here`, `nav-here` and `primary` from each of the 18 meaning
+  colours, and each chapter colour from `here`, the error red and the comment yellow.
+- Not checked: the comment frame `human` (its words are `human-text`), the status fills (their
+  words are the `-text` tokens), hairlines, the mark, and the distance between two meaning
+  colours.
+
+```bash
+uv run python -m sdpm.knowledge.themes check path/to/theme.json
+# exit 0: "theme <id> passes 332 checks"; exit 1 with every reason, for example
+#   dark: foreground-muted on background is 3.73:1, needs 4.5:1
+```
+
+**Generated files** (`make tokens`, i.e. `scripts/build_theme_tokens.py`; committed, and
+`tests/test_mcp_apps_view_tokens.py` fails on drift): `sdpm/sdpm/tools/apps/views/tokens.css`
+(the default theme), `web-ui/src/app/tokens.css` (the same file; the Web UI's build sees `web-ui/`
+alone), `web-ui/src/app/themes.css` (every other theme under `:root[data-color-theme="<id>"]`) and
+`web-ui/src/lib/themes.generated.json` (the list the Web UI offers: id, name, kind, swatch
+colours, the browser's theme colour). A bundled theme that fails its checks stops the build.
+
+**In the Web UI** the theme is `<html data-color-theme="<id>">` (no attribute for the default),
+next to next-themes' `data-theme` for brightness. The id is kept in `localStorage`
+(`sdpm-color-theme`), and a script in `<head>` puts the attribute on before the first paint; every
+theme's values are in the stylesheet from the start. The navigation is a scope (`.header-glass`)
+in which the ordinary names (`--background`, `--foreground`, `--here`, …) point at the `nav-*`
+tokens, so components inside it keep their classes.
+
+**Adding a bundled theme**: put `<id>.json` in `sdpm/sdpm/knowledge/themes/builtin/`, add the id
+to `BUILTIN` in `sdpm/sdpm/knowledge/themes/__init__.py`, run `make tokens`, and name it in
+`web-ui/messages/en.json` and `ja.json` (`settings.colorThemes.<id>`). `tests/test_themes.py`
+checks every bundled theme in both brightnesses.
+
+**Organisation and user themes** are planned, not built. The format, the checks, the `check`
+command and the `kind` of a theme (`builtin`, `org`, `user`) are what they will use. An
+organisation's themes are to travel in the organisation pack and be checked where the pack is
+installed or deployed; a user's theme is to be checked by the server that receives it. In both
+cases the browser gets a table of token name → colour value and sets only names it knows, with
+values that match the colour grammar.
 
 ---
 
@@ -567,6 +658,10 @@ placeholder comment when it serves a view: `bridge.js` (the protocol, and the co
 has: `bridge.foldable`, `bridge.fullScreen`, `bridge.menu` for the settings, `bridge.styleSlide`
 for one slide of a style), `base.css` (the
 palette, the header row, the buttons, the settings panel, the scrolling document) and `icons.svg`.
+The colours come from `tokens.css`, the default colour theme ([Colour themes](#colour-themes)):
+`view_html` puts in only the tokens that view reads (14 colours in each brightness, about 1.2 KB),
+not the file. A view draws the default theme whatever the Web UI's setting is, and a host that
+passes its own `--color-*` variables still wins.
 A view's own `<style>` holds only what the other view does not have, and
 `tests/test_mcp_apps_view_look_browser.py` reads the header and its controls off both rendered views
 and holds them equal. The full-screen button is the one thing in a view that asks the host for a

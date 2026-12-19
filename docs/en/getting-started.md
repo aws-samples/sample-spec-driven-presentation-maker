@@ -236,6 +236,10 @@ itself (MCP Apps).
   from a copy of another.
 - **Continue from a Kiro CLI session.** Start a deck from an earlier `kiro-cli` chat on this
   computer ([details](../../web-ui/README.md#continue-from-a-kiro-cli-session)).
+- **Choose the colours.** **Settings** → **Appearance** has **Brightness** (light, dark or
+  the system's) and **Colour theme**: Navy + Orange (the default), Violet, Monochrome (the look
+  before colour themes) and Gruvbox. Each theme has a light and a dark form. The choice is kept
+  in this browser.
 
 Local mode keeps decks in `~/Documents/SDPM-Presentations`. To use another folder, set
 `output_dir` in `~/.config/sdpm/config.json` ([User config](custom-template.md#user-config));

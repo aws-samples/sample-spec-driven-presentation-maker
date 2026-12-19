@@ -206,7 +206,8 @@ web-ui/
 │   ├── app/
 │   │   ├── layout.tsx                  # RootLayout (Geist font, Toaster, PWA)
 │   │   ├── globals.css
-│   │   ├── tokens.css                  # Palette + type shared with the MCP Apps views (generated: `make tokens`)
+│   │   ├── tokens.css                  # The default colour theme + type, shared with the MCP Apps views (generated: `make tokens`)
+│   │   ├── themes.css                  # The other colour themes, under :root[data-color-theme="<id>"] (generated: `make tokens`)
 │   │   └── (authenticated)/
 │   │       ├── layout.tsx              # AuthProvider wrapper
 │   │       ├── page.tsx                # Root → /decks redirect
@@ -218,7 +219,7 @@ web-ui/
 │   │   ├── deck/                       # DeckCard, SlideCarousel, OutlineView, DeckListView, etc.
 │   │   └── AppShell.tsx                # Header + layout shell
 │   ├── hooks/                          # useAuth, useDeckList, useWorkspace, useSwipe, etc.
-│   ├── lib/                            # auth.ts (Cognito config), utils.ts
+│   ├── lib/                            # auth.ts (Cognito config), utils.ts, colorTheme.ts + themes.generated.json (the colour themes offered; generated: `make tokens`)
 │   ├── services/                       # deckService, uploadService, agentCoreService, parsers
 │   └── types/
 ├── public/
