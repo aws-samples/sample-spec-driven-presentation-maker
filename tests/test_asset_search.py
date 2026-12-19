@@ -84,7 +84,7 @@ def test_words_split_at_anything_but_letters_and_digits_and_fold_width_case_and_
     assert [m["ref"] for m in result["matches"]] == ["assets:aws/api-gateway"]
 
 
-def test_a_non_ascii_word_matches_inside_a_field_or_when_it_contains_one():
+def test_a_non_ascii_word_matches_inside_a_field_or_when_it_contains_one_of_two_characters():
     entries = [
         _e("logo", source="acme", owner="user", name="アクメ ロゴ", tags=["ロゴ"]),
         _e("office", source="acme", owner="user", name="本社オフィス外観"),
@@ -95,9 +95,11 @@ def test_a_non_ascii_word_matches_inside_a_field_or_when_it_contains_one():
     assert _refs(entries, "オフィス") == ["assets:acme/office"]
     assert _refs(entries, "クメロ") == ["assets:acme/logo"]
     assert _refs(entries, "会社のロゴ") == ["assets:acme/logo"]
-    # A field of any length and script inside the word counts: a one-character tag, an ASCII alias.
-    assert _refs(entries, "アイコン") == ["assets:acme/mark"]
+    # A field of 2 or more characters in any script inside the word counts: an ASCII alias.
     assert _refs(entries, "S3バケット") == ["assets:aws/bucket"]
+    # A one-character tag does not: it matches only a word it starts or equals.
+    assert _refs(entries, "アイコン") == []
+    assert _refs(entries, "ア") == ["assets:acme/mark", "assets:acme/logo"]
     # An ASCII word does neither.
     assert _refs(entries, "microservices") == []
     assert _refs(entries, "ervice") == []
@@ -134,13 +136,15 @@ def test_order_needs_every_word_whole_and_a_name_match_lifts_a_description_word(
     assert _refs(entries, "bucket storage") == ["assets:aws/y1", "assets:aws/y2"]
 
 
-def test_ties_put_the_users_own_first_then_shorter_names():
+def test_ties_put_a_name_or_key_equal_to_the_query_first_then_the_users_own_then_shorter_names():
     entries = [
         _e("mark-long", name="Mark Longer"), _e("mark-b", name="Mark B"),
         _e("mark-u", source="acme", owner="user", name="Mark Longest Name"),
         _e("mark-x", source="corp", owner="external", name="Mark Longest Name"),
+        _e("mark", name="Mark Pen With The Longest Name"), _e("Arch_Mark_48", name="MARK"),
     ]
     assert _refs(entries, "mark") == [
+        "assets:aws/Arch_Mark_48", "assets:aws/mark",
         "assets:acme/mark-u", "assets:corp/mark-x", "assets:aws/mark-b", "assets:aws/mark-long"]
 
 

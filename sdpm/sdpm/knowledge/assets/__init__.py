@@ -643,7 +643,7 @@ class _Field:
 
         A word may run on into the following words (``route53`` is whole words of "Route 53").
         A non-ASCII word (a script written without spaces) is level 2 anywhere in the joined
-        words, and when it contains them.
+        words, and when it contains them and they are 2 or more characters.
         """
         found = None
         at = self.text.find(word)
@@ -655,7 +655,7 @@ class _Field:
             at = self.text.find(word, at + 1)
         if found:
             return found
-        if self.text and not word.isascii() and (word in self.text or self.text in word):
+        if self.text and not word.isascii() and (word in self.text or (len(self.text) >= 2 and self.text in word)):
             return 2
         return None
 
@@ -755,7 +755,8 @@ def _search_one(
         if rank is not None:
             entry = item.entry
             name = str(entry.get("name") or "")
-            ranked.append(((rank, 0 if _owner(entry) == "user" else 1, len(name), name), entry))
+            exact = 0 if "".join(folded_words) in (_fold(name), _fold(entry.get("_key"))) else 1
+            ranked.append(((rank, exact, 0 if _owner(entry) == "user" else 1, len(name), name), entry))
     ranked.sort(key=lambda pair: pair[0])
     total = len(ranked)
     result: dict = {"query": query, "total": total, "matches": [_match_item(e) for _, e in ranked[:limit]]}
@@ -873,8 +874,9 @@ def search_response(
     ``{results: [{query, total, matches, hint?}]}``. Each search is words (:func:`_words`) that
     must all match: start at a word's start in the name, key, a tag or alias, or the description,
     possibly running on into the following words; a non-ASCII word also matches inside one of
-    them or when it contains one. Ordered by
-    :func:`_rank`, then the user's own first, then shorter names.
+    them or when it contains one of 2 or more characters. Ordered by :func:`_rank`, then a name
+    or key equal to the whole query (its words joined) first, then the user's own, then shorter
+    names.
     No search left after dropping blank ones lists the sources: ``{sources}``
     (:func:`source_vocabulary`), filters not applied. A filter value outside the allowed ones,
     or more than :data:`MAX_QUERIES` searches, answers ``{results: [], error, allowed?}``
