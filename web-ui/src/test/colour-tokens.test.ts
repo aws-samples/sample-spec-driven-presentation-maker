@@ -21,21 +21,24 @@ const GLOBALS_CSS = "app/globals.css"
 // Upstream primitives, tests and their helpers, and the code that runs on the server only.
 const SKIPPED = [/^components\/ui\//, /\.test\.[^/]+$/, /^test\//, /^lib\/local\//, /^app\/api\//, /^proxy\.ts$/]
 
-const PALETTE =
-  "red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone"
+// Tailwind's own colours (`red-500`, `black`), read from the installed Tailwind: a list copied
+// here would not know the next palette Tailwind adds.
+const TAILWIND_COLOURS = [
+  ...fs
+    .readFileSync(path.resolve(process.cwd(), "node_modules/tailwindcss/theme.css"), "utf-8")
+    .matchAll(/^\s*--color-([a-z]+(?:-\d+)?):/gm),
+].map((match) => match[1])
+const PALETTE = TAILWIND_COLOURS.join("|")
 const PROPERTY =
   "text|bg|border|ring|ring-offset|outline|fill|stroke|from|via|to|shadow|divide|decoration|caret|accent|placeholder"
 // The part of a class that names a Tailwind colour: a property, a side if any, then a palette
 // name with its shade, or black or white.
-const UTILITY = new RegExp(
-  `(?<![A-Za-z0-9_])(?:${PROPERTY})(?:-[trblxyse])?-(?:(?:${PALETTE})-(?:50|[1-9]00|950)|black|white)(?![\\w-])`,
-  "g",
-)
+const UTILITY = new RegExp(`(?<![A-Za-z0-9_])(?:${PROPERTY})(?:-[trblxyse])?-(?:${PALETTE})(?![\\w-])`, "g")
 const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g
 // `_` may come before it: an arbitrary value in a class writes a space as `_`.
 const COLOUR_FUNCTION = /(?<![A-Za-z0-9-])(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\(/g
 // A variable of Tailwind's own palette, which reads past the tokens.
-const PALETTE_VARIABLE = new RegExp(`--color-(?:(?:${PALETTE})-(?:50|[1-9]00|950)|black|white)(?![\\w-])`, "g")
+const PALETTE_VARIABLE = new RegExp(`--color-(?:${PALETTE})(?![\\w-])`, "g")
 // The colours CSS knows by name. `transparent`, `currentColor` and `inherit` are not colours of
 // their own and stay allowed.
 const NAMED_COLOUR = new RegExp(
@@ -250,6 +253,11 @@ describe("colours come from tokens", () => {
       return times === count ? [] : [`src/${file}  ${match}: listed ${count} time(s), found ${times}`]
     })
     expect(stale, `Update src/test/fixed-colours.ts: remove what is gone, do not widen what stays.\n${stale.join("\n")}`).toEqual([])
+  })
+
+  it("the palette colours are those of the installed Tailwind", () => {
+    // An empty read would leave the class and variable patterns with nothing to find.
+    expect(TAILWIND_COLOURS).toEqual(expect.arrayContaining(["red-50", "red-500", "red-950", "black", "white"]))
   })
 
   it("Tailwind builds no class from the test helpers", () => {
