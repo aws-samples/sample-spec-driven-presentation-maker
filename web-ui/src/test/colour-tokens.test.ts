@@ -5,6 +5,9 @@
  * Tailwind. A component names a role (`text-danger-text`, `var(--state-error)`), so a theme
  * changes the palette alone. The sites that keep a colour of their own are listed, each with
  * its reason, in fixed-colours.ts; this test reads the sources and fails on any other.
+ *
+ * A color-mix() interpolates in oklab. In a space with a hue angle a colour that has no hue
+ * (a grey, `transparent`) takes hue 0, so a mix of greys came out pink.
  */
 import { describe, expect, it } from "vitest"
 import fs from "fs"
@@ -33,19 +36,21 @@ const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\
 // `_` may come before it: an arbitrary value in a class writes a space as `_`.
 const COLOUR_FUNCTION = /(?<![A-Za-z0-9-])(?:rgba?|hsla?|oklch|oklab|lab|lch)\(/g
 const CLASS_END = /[\s"'`{}$,]/
+// A color-mix() in a space with a hue angle; `_` stands for the space in an arbitrary value.
+const POLAR_MIX = /color-mix\([\s_]*in[\s_]+(?:oklch|lch|hsl|hwb)(?![\w-])/g
 
 type Finding = { line: number; token: string }
 
 const lineAt = (text: string, index: number) => text.slice(0, index).split("\n").length
 
-function sourceFiles(dir = SRC): string[] {
+function filesUnder(dir = SRC): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) return sourceFiles(full)
-    const file = path.relative(SRC, full).split(path.sep).join("/")
-    return /\.tsx?$/.test(file) && !SKIPPED.some((skip) => skip.test(file)) ? [file] : []
+    return entry.isDirectory() ? filesUnder(full) : [path.relative(SRC, full).split(path.sep).join("/")]
   })
 }
+
+const sourceFiles = () => filesUnder().filter((file) => /\.tsx?$/.test(file) && !SKIPPED.some((skip) => skip.test(file)))
 
 /** The text of `source` with everything but its strings, templates and JSX text blanked:
  *  a class name or a colour literal is always in one of those, and a comment never is. */
@@ -187,5 +192,19 @@ describe("colours come from tokens", () => {
     )
     expect(tooltip.get('[data-slot="tooltip-content"] { --primary }')).toBe("var(--inverse)")
     expect(tooltip.get('[data-slot="tooltip-content"] { --primary-foreground }')).toBe("var(--inverse-foreground)")
+  })
+
+  it("no color-mix() interpolates in a space with a hue angle", () => {
+    // Every source, the upstream primitives and the tests included: the rule has no exception.
+    const found = filesUnder()
+      .filter((file) => /\.(?:tsx?|css)$/.test(file))
+      .flatMap((file) => {
+        const text = fs.readFileSync(path.join(SRC, file), "utf-8")
+        return [...text.matchAll(POLAR_MIX)].map((match) => `src/${file}:${lineAt(text, match.index)}  ${match[0]}`)
+      })
+    const why =
+      "In oklch, lch, hsl and hwb a colour with no hue (a grey, or transparent) lands on hue 0, " +
+      "so a mix of greys comes out pink. Write `color-mix(in oklab, …)`: it has no hue to lose."
+    expect(found, `${why}\n${found.join("\n")}`).toEqual([])
   })
 })

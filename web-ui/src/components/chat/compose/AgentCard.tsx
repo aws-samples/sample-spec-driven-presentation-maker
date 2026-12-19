@@ -54,7 +54,7 @@ export function AgentCard({
       className="compose-agent-enter rounded-lg transition-colors duration-200"
       style={{
         "--compose-delay": `${indexDelay * 55}ms`,
-        background: expanded ? `color-mix(in oklch, ${latestColor} 5%, transparent)` : "transparent",
+        background: expanded ? `color-mix(in oklab, ${latestColor} 5%, transparent)` : "transparent",
         boxShadow: expanded ? `inset 2px 0 0 ${latestColor}` : "none",
       } as React.CSSProperties}
     >
@@ -205,7 +205,7 @@ function LatestActivityInline({
     return (
       <span
         className="flex min-w-0 items-center justify-end gap-1.5 truncate text-[11px]"
-        style={{ color: active ? `color-mix(in oklch, ${color} 82%, var(--foreground))` : `color-mix(in oklch, ${color} 58%, var(--foreground-secondary))` }}
+        style={{ color: active ? `color-mix(in oklab, ${color} 82%, var(--foreground))` : `color-mix(in oklab, ${color} 58%, var(--foreground-secondary))` }}
       >
         <meta.Icon className="h-3 w-3 flex-none" aria-hidden="true" />
         <span className="truncate">{latestActivity.label}{active && <span className="thinking-dots" aria-hidden="true" />}</span>
@@ -240,8 +240,8 @@ function ActivityTimeline({ activity, showThinking }: { activity: AgentState["ac
         const labelColor = error
           ? STATE.error
           : active
-            ? `color-mix(in oklch, ${color} 82%, var(--foreground))`
-            : `color-mix(in oklch, ${color} 58%, var(--foreground-secondary))`
+            ? `color-mix(in oklab, ${color} 82%, var(--foreground))`
+            : `color-mix(in oklab, ${color} 58%, var(--foreground-secondary))`
 
         return (
           <li key={entry.toolUseId} className="relative flex min-h-7 items-center gap-2 py-0.5">

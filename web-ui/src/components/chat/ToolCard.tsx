@@ -51,7 +51,7 @@ interface ToolMeta {
 }
 
 
-const ERR = { accent: "var(--state-error)", bg: "color-mix(in oklch, var(--state-error) 6%, transparent)", border: "color-mix(in oklch, var(--state-error) 18%, transparent)" }
+const ERR = { accent: "var(--state-error)", bg: "color-mix(in oklab, var(--state-error) 6%, transparent)", border: "color-mix(in oklab, var(--state-error) 18%, transparent)" }
 
 /** Agent display names keyed by category (for active cursor name tag). */
 const AGENT_NAMES: Record<ToolCategory, string> = {
@@ -283,7 +283,7 @@ export function ToolCard({ name, input, status, result, isActive = false, stream
           {isActive && (
             <span
               className="rounded-sm px-1.5 py-0.5 text-[11px] font-semibold leading-none"
-              style={{ color: colors.accent, background: `color-mix(in oklch, ${colors.accent} 10%, transparent)` }}
+              style={{ color: colors.accent, background: `color-mix(in oklab, ${colors.accent} 10%, transparent)` }}
             >
               {agentName}
             </span>
@@ -334,7 +334,7 @@ export function ToolCard({ name, input, status, result, isActive = false, stream
                 const groupAccent = isErr ? ERR.accent : colors.accent
 
                 return (
-                  <div key={g} className="ledger-sub relative pl-3 border-l transition-colors duration-300" style={{ borderColor: `color-mix(in oklch, ${groupAccent} 20%, transparent)` }}>
+                  <div key={g} className="ledger-sub relative pl-3 border-l transition-colors duration-300" style={{ borderColor: `color-mix(in oklab, ${groupAccent} 20%, transparent)` }}>
                     {/* Group header with nested marker */}
                     <div className="flex items-center gap-1.5 py-0.5">
                       {/* Sub-marker */}
@@ -351,7 +351,7 @@ export function ToolCard({ name, input, status, result, isActive = false, stream
                           </svg>
                         )}
                       </div>
-                      <span className="text-[11px] font-medium tracking-[-0.01em]" style={{ color: `color-mix(in oklch, ${groupAccent} 80%, transparent)` }}>
+                      <span className="text-[11px] font-medium tracking-[-0.01em]" style={{ color: `color-mix(in oklab, ${groupAccent} 80%, transparent)` }}>
                         {isRetrying ? `Retrying (${retryAttempt})` : `Group ${g}/${totalGroups}`} · {String(slugs)}
                         {isRetrying && !!gStatus?.error && (
                           <span className="ml-1 opacity-60" title={String(gStatus.error)}>— {String(gStatus.error).slice(0, 300)}</span>

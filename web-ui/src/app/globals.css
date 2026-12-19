@@ -22,7 +22,7 @@
   --color-brand-teal-bright: var(--foreground);
   --color-brand-teal-soft: var(--brand-soft);
   --color-brand-amber: var(--agent-data);
-  --color-brand-amber-soft: color-mix(in oklch, var(--agent-data) 15%, transparent);
+  --color-brand-amber-soft: color-mix(in oklab, var(--agent-data) 15%, transparent);
   --color-agent-layout: var(--agent-layout);
   --color-agent-content: var(--agent-content);
   --color-agent-visual: var(--agent-visual);
@@ -362,7 +362,7 @@ body {
   min-height: 48px;
   margin: 0 -28px 18px;
   padding: 8px 28px;
-  background: color-mix(in oklch, var(--background) 94%, transparent);
+  background: color-mix(in oklab, var(--background) 94%, transparent);
   border-bottom: 1px solid transparent;
   backdrop-filter: blur(14px);
   transition: border-color 200ms ease;
@@ -567,7 +567,7 @@ body {
   padding: 0 0.4em;
   margin: 0 0.15em;
   color: var(--storyboard-ink);
-  border: 1px solid color-mix(in oklch, var(--storyboard-ink) 28%, transparent);
+  border: 1px solid color-mix(in oklab, var(--storyboard-ink) 28%, transparent);
   border-radius: 4px;
   font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-size: 0.85em;
@@ -611,7 +611,7 @@ body {
 }
 .brief-waiting { animation: brief-page-in 0.6s ease-out both; }
 .brief-waiting:hover .brief-cursor-glow {
-  box-shadow: 0 0 20px var(--agent-layout), 0 0 40px color-mix(in oklch, var(--agent-layout) 30%, transparent);
+  box-shadow: 0 0 20px var(--agent-layout), 0 0 40px color-mix(in oklab, var(--agent-layout) 30%, transparent);
 }
 .brief-waiting:hover .brief-line-el { animation-duration: 2s; }
 
@@ -828,7 +828,7 @@ body {
 
 /* ── Phase track: the first open step is half lit ── */
 .step-track-next {
-  background: linear-gradient(90deg, color-mix(in oklch, var(--foreground) 55%, transparent) 50%, color-mix(in oklch, var(--foreground) 12%, transparent) 50%);
+  background: linear-gradient(90deg, color-mix(in oklab, var(--foreground) 55%, transparent) 50%, color-mix(in oklab, var(--foreground) 12%, transparent) 50%);
 }
 
 /* ── Home conversation → chat sheet (ChatPanelShell, lib/motion) ── */
@@ -865,7 +865,7 @@ body {
 }
 .search-glow:focus-within {
   border-color: var(--border-hover);
-  box-shadow: 0 0 0 1px var(--border-hover), 0 0 24px color-mix(in oklch, var(--foreground) 4%, transparent);
+  box-shadow: 0 0 0 1px var(--border-hover), 0 0 24px color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
 /* ── Tab underline ── */
@@ -1033,7 +1033,7 @@ body {
 
 /* ── Slide update glow highlight ── */
 @keyframes slide-update-glow {
-  0%   { box-shadow: 0 0 0 1px color-mix(in oklch, var(--agent-layout) 60%, transparent), 0 0 16px color-mix(in oklch, var(--agent-layout) 25%, transparent); }
+  0%   { box-shadow: 0 0 0 1px color-mix(in oklab, var(--agent-layout) 60%, transparent), 0 0 16px color-mix(in oklab, var(--agent-layout) 25%, transparent); }
   100% { box-shadow: 0 0 0 1px transparent, 0 0 0 transparent; }
 }
 .slide-updated {
@@ -1078,7 +1078,7 @@ body {
   background: var(--card);
   border: 2px solid transparent;
   background-clip: padding-box;
-  box-shadow: 0 0 12px -4px color-mix(in oklch, var(--agent-layout) 25%, transparent);
+  box-shadow: 0 0 12px -4px color-mix(in oklab, var(--agent-layout) 25%, transparent);
 }
 .team-action-btn::before {
   content: "";
@@ -1154,9 +1154,9 @@ body {
   background: var(--hearing-option);
   border: 1px solid var(--hearing-option-border);
 }
-.hearing-row:hover { border-color: color-mix(in oklch, var(--foreground) 40%, transparent); }
+.hearing-row:hover { border-color: color-mix(in oklab, var(--foreground) 40%, transparent); }
 .hearing-row[aria-checked="true"] {
-  background: color-mix(in oklch, var(--foreground) 10%, var(--hearing-card));
+  background: color-mix(in oklab, var(--foreground) 10%, var(--hearing-card));
   border-color: var(--foreground);
 }
 .hearing-ind {
@@ -1177,7 +1177,7 @@ body {
 }
 .hearing-rec {
   color: var(--agent-data);
-  background: color-mix(in oklch, var(--agent-data) 16%, transparent);
+  background: color-mix(in oklab, var(--agent-data) 16%, transparent);
 }
 .hearing-kbd {
   font-family: inherit;
@@ -1191,7 +1191,7 @@ body {
   outline: none;
 }
 .hearing-field::placeholder { color: var(--foreground-muted); }
-.hearing-field:focus { border-color: color-mix(in oklch, var(--foreground) 50%, transparent); }
+.hearing-field:focus { border-color: color-mix(in oklab, var(--foreground) 50%, transparent); }
 .hearing-primary {
   background: var(--foreground);
   color: var(--background);
@@ -1203,8 +1203,8 @@ body {
   to { opacity: 1; transform: none; }
 }
 @keyframes slash-landed {
-  0% { box-shadow: 0 0 0 1px var(--brand), 0 0 24px color-mix(in oklch, var(--brand) 18%, transparent); }
-  100% { box-shadow: 0 0 0 1px var(--border-hover), 0 0 24px color-mix(in oklch, var(--foreground) 4%, transparent); }
+  0% { box-shadow: 0 0 0 1px var(--brand), 0 0 24px color-mix(in oklab, var(--brand) 18%, transparent); }
+  100% { box-shadow: 0 0 0 1px var(--border-hover), 0 0 24px color-mix(in oklab, var(--foreground) 4%, transparent); }
 }
 .search-glow[data-landed] {
   animation: slash-landed 400ms ease-out;
@@ -1278,7 +1278,7 @@ body {
   background: var(--surface-subtle);
 }
 .prose.prose-invert code:not(pre code) {
-  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 0.85em;
@@ -1357,8 +1357,8 @@ body {
 
 /* Active node pulse ring */
 @keyframes outline-node-pulse {
-  0%, 100% { box-shadow: 0 0 0 4px color-mix(in oklch, var(--foreground) 10%, transparent); }
-  50%      { box-shadow: 0 0 0 6px color-mix(in oklch, var(--foreground) 18%, transparent); }
+  0%, 100% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--foreground) 10%, transparent); }
+  50%      { box-shadow: 0 0 0 6px color-mix(in oklab, var(--foreground) 18%, transparent); }
 }
 .outline-node-pulse {
   animation: outline-node-pulse 2.5s ease-in-out infinite;
@@ -1411,15 +1411,15 @@ body {
 
 /* A steer the agent just read: its bubble glows once where it landed */
 @keyframes steer-arrived {
-  0%   { box-shadow: 0 0 0 0 color-mix(in oklch, var(--brand) 0%, transparent); }
-  20%  { box-shadow: 0 0 0 3px color-mix(in oklch, var(--brand) 35%, transparent); }
-  100% { box-shadow: 0 0 0 6px color-mix(in oklch, var(--brand) 0%, transparent); }
+  0%   { box-shadow: 0 0 0 0 color-mix(in oklab, var(--brand) 0%, transparent); }
+  20%  { box-shadow: 0 0 0 3px color-mix(in oklab, var(--brand) 35%, transparent); }
+  100% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--brand) 0%, transparent); }
 }
 .steer-arrived {
   animation: steer-arrived 1.6s ease-out both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .steer-arrived { animation: none; outline: 2px solid color-mix(in oklch, var(--brand) 35%, transparent); outline-offset: 1px; }
+  .steer-arrived { animation: none; outline: 2px solid color-mix(in oklab, var(--brand) 35%, transparent); outline-offset: 1px; }
 }
 
 /* --- AnimatedSlidePreview keyframes --- */
@@ -1445,10 +1445,10 @@ body {
   transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 .storyboard-edit::placeholder { color: var(--storyboard-ink-3); opacity: 0.72; }
-.storyboard-edit:hover { box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--storyboard-ink) 28%, transparent); }
+.storyboard-edit:hover { box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--storyboard-ink) 28%, transparent); }
 .storyboard-edit:focus {
-  background: color-mix(in oklch, var(--storyboard-ink) 4%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--storyboard-ink) 35%, transparent);
+  background: color-mix(in oklab, var(--storyboard-ink) 4%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--storyboard-ink) 35%, transparent);
 }
 .storyboard-title-edit {
   font: inherit;
@@ -1532,7 +1532,7 @@ body {
   display: flex;
   gap: 2px;
   padding: 2px;
-  background: color-mix(in oklch, var(--storyboard-ink) 4%, transparent);
+  background: color-mix(in oklab, var(--storyboard-ink) 4%, transparent);
   border-radius: 8px;
   opacity: 0;
   transition: opacity 150ms ease;
@@ -1547,7 +1547,7 @@ body {
   border-radius: 6px;
   place-items: center;
 }
-.storyboard-card-tools button:hover { color: var(--storyboard-ink); background: color-mix(in oklch, var(--storyboard-ink) 7%, transparent); }
+.storyboard-card-tools button:hover { color: var(--storyboard-ink); background: color-mix(in oklab, var(--storyboard-ink) 7%, transparent); }
 .storyboard-card-tools button:last-child:hover { color: var(--destructive); }
 .storyboard-card-tools svg { width: 14px; height: 14px; }
 .storyboard-edit-footer { display: grid; }
@@ -1573,7 +1573,7 @@ body {
 .storyboard-ghost:focus-visible,
 .storyboard-ghost[data-drop-target="true"] {
   color: var(--foreground);
-  background: color-mix(in oklch, var(--storyboard-paper) 50%, transparent);
+  background: color-mix(in oklab, var(--storyboard-paper) 50%, transparent);
   border-color: var(--foreground-muted);
   outline: none;
 }
@@ -1616,7 +1616,7 @@ body {
   padding: 5px 13px;
   margin: 34px 0 -80px auto;
   color: var(--foreground-muted);
-  background: color-mix(in oklch, var(--background) 92%, transparent);
+  background: color-mix(in oklab, var(--background) 92%, transparent);
   border: 1px solid var(--border);
   border-radius: 999px;
   backdrop-filter: blur(6px);
@@ -1708,12 +1708,12 @@ body {
 
 /* ── Comment tool: frames on the preview and the comment card (mock: region / #pop) ── */
 .review-tooling {
-  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--human) 35%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--human) 35%, transparent);
 }
 .review-temp {
   position: absolute;
   border: 1.5px solid var(--human);
-  background: color-mix(in oklch, var(--human) 8%, transparent);
+  background: color-mix(in oklab, var(--human) 8%, transparent);
   border-radius: 3px;
   pointer-events: none;
 }
@@ -1721,20 +1721,20 @@ body {
   position: absolute;
   border: 1.5px solid var(--human);
   border-radius: 3px;
-  background: color-mix(in oklch, var(--human) 8%, transparent);
+  background: color-mix(in oklab, var(--human) 8%, transparent);
   pointer-events: auto;
   cursor: grab;
   touch-action: none;
   transition: background 0.15s, box-shadow 0.15s;
 }
-.review-frame:hover { background: color-mix(in oklch, var(--human) 14%, transparent); }
+.review-frame:hover { background: color-mix(in oklab, var(--human) 14%, transparent); }
 .review-frame[data-selected="true"] {
-  background: color-mix(in oklch, var(--human) 14%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in oklch, var(--human) 35%, transparent);
+  background: color-mix(in oklab, var(--human) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--human) 35%, transparent);
 }
 .review-frame[data-highlight="true"] {
-  background: color-mix(in oklch, var(--human) 14%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in oklch, var(--human) 35%, transparent);
+  background: color-mix(in oklab, var(--human) 14%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--human) 35%, transparent);
 }
 .review-tag {
   position: absolute;
@@ -1789,8 +1789,8 @@ body {
 .review-card[data-mode="peek"] { pointer-events: none; box-shadow: 0 10px 28px oklch(0 0 0 / 40%); }
 /* Editing: the card takes on the frame's colour, so it reads as "this frame is open". */
 .review-card[data-mode="edit"] {
-  border-color: color-mix(in oklch, var(--human) 45%, transparent);
-  box-shadow: 0 16px 48px oklch(0 0 0 / 50%), 0 0 0 3px color-mix(in oklch, var(--human) 10%, transparent);
+  border-color: color-mix(in oklab, var(--human) 45%, transparent);
+  box-shadow: 0 16px 48px oklch(0 0 0 / 50%), 0 0 0 3px color-mix(in oklab, var(--human) 10%, transparent);
 }
 .review-card[data-glide="true"] {
   transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
