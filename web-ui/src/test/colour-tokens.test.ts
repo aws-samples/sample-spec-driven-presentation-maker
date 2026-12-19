@@ -160,14 +160,17 @@ function sourceFindings(file: string): Finding[] {
   return found.sort((a, b) => a.index - b.index).map(({ index, token }) => ({ line: lineAt(source, index), token }))
 }
 
-type Declaration = { line: number; key: string; value: string; literal: boolean }
+type Declaration = { line: number; key: string; value: string; literal: boolean; rule: number }
 
 /** The declarations of a stylesheet, each named `selector { property }` (an at-rule or an
- *  outer rule comes first in the selector). */
+ *  outer rule comes first in the selector). `rule` tells the blocks apart: two with one selector
+ *  are two rules. */
 function declarations(css: string): Declaration[] {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
   const out: Declaration[] = []
   const rules: string[] = []
+  const blocks: number[] = []
+  let opened = 0
   let start = 0
   let depth = 0
   const declare = (end: number) => {
@@ -184,6 +187,7 @@ function declarations(css: string): Declaration[] {
       key: `${rules.join(" ")} { ${chunk.slice(0, colon).trim()} }`,
       value: value.trim().replace(/\s+/g, " "),
       literal: first !== undefined,
+      rule: blocks[blocks.length - 1] ?? 0,
     })
   }
   for (let i = 0; i < text.length; i++) {
@@ -193,9 +197,13 @@ function declarations(css: string): Declaration[] {
     if (depth > 0 || !"{};".includes(ch)) continue
     if (ch === "{") {
       rules.push(text.slice(start, i).trim().replace(/\s+/g, " "))
+      blocks.push(++opened)
     } else {
       declare(i)
-      if (ch === "}") rules.pop()
+      if (ch === "}") {
+        rules.pop()
+        blocks.pop()
+      }
     }
     start = i + 1
   }
@@ -258,17 +266,22 @@ describe("colours come from tokens", () => {
     expect(tooltip.get('[data-slot="tooltip-content"] { --primary-foreground }')).toBe("var(--inverse-foreground)")
   })
 
-  it("a theme block declares its color-mix() values last, after every colour literal", () => {
-    // Lightning CSS (the build) ends a rule's lab() form at its first color-mix(): a literal
-    // declared from there on is served as 8-bit hex only.
-    const late = [":root", '[data-theme="light"]'].flatMap((rule) => {
-      const block = GLOBALS.filter(({ key }) => key.startsWith(`${rule} {`))
+  it("a rule declares its color-mix() custom properties last, after every colour literal", () => {
+    // Lightning CSS (the build) ends a rule's lab() form at its first color-mix(): a custom
+    // property's literal declared from there on is served as 8-bit hex only. Every rule is
+    // read, whatever its selector: a theme block is one of them.
+    const custom = new Map<number, Declaration[]>()
+    for (const declaration of GLOBALS) {
+      if (!declaration.key.includes("{ --")) continue
+      custom.set(declaration.rule, [...(custom.get(declaration.rule) ?? []), declaration])
+    }
+    const late = [...custom.values()].flatMap((block) => {
       const firstMix = block.findIndex(({ value }) => value.includes("color-mix("))
       const fromMix = firstMix < 0 ? [] : block.slice(firstMix)
       return fromMix.filter(({ literal }) => literal).map(({ line, key }) => `src/${GLOBALS_CSS}:${line}  ${key}`)
     })
     const why =
-      "A colour literal declared after a color-mix() in the same rule loses its lab() form in the build, " +
+      "A custom property's colour literal declared after a color-mix() in the same rule loses its lab() form in the build, " +
       "so a shadow's or a gradient's alpha rounds one level off. Keep the color-mix() declarations the last of the rule."
     expect(late, `${why}\n${late.join("\n")}`).toEqual([])
   })
