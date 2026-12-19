@@ -93,24 +93,39 @@ export interface AssetPage {
   total: number
 }
 
+/** Who an asset belongs to in search results. */
+export type AssetOwner = "user" | "builtin" | "org"
+
+/** One `search_assets` match: `ref` and `owner` always, the rest only when set (`name` only when it differs from the key). */
 export interface SearchMatch {
-  name: string
   ref: string
-  source: string
-  category: string
-  type: string
-  description: string
-  size_hint: string
+  owner: AssetOwner
+  name?: string
+  kind?: string
+  background?: AssetBackground
+  category?: string
+  type?: string
+  description?: string
+  size_hint?: string
+  tags?: string[]
   sourceKind?: SourceKind
   url?: string
 }
 
-export interface SearchResponse {
+export interface SearchResult {
   query: string
-  results?: { query: string; matches: SearchMatch[]; total: number }[]
-  sources?: { source: string; count: number; description: string }[]
+  total: number
+  matches: SearchMatch[]
+  hint?: { words: Record<string, number>; next: string }
+}
+
+export interface SearchResponse {
+  results?: SearchResult[]
+  sources?: { source: string; owner: AssetOwner; count: number; description?: string; kinds?: string[]; tags?: string[] }[]
   all_disabled?: boolean
   warning?: string
+  error?: string
+  allowed?: Record<string, string[]>
 }
 
 export type RegisterResult =
