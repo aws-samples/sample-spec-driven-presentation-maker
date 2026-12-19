@@ -50,9 +50,9 @@ _XSSI_PREFIX = ")]}'"
 _MAX_CATEGORY = 100
 
 
-def _fetch_metadata(url: str) -> bytes:
-    """The metadata body at ``url``; ValueError when it is larger than :data:`MAX_METADATA_BYTES`."""
-    with urlopen(url, timeout=METADATA_TIMEOUT) as response:  # nosec B310 - fixed https URL
+def _fetch_metadata() -> bytes:
+    """The body at :data:`METADATA_URL`; ValueError when it is larger than :data:`MAX_METADATA_BYTES`."""
+    with urlopen(METADATA_URL, timeout=METADATA_TIMEOUT) as response:  # nosec B310 - fixed https URL
         body = response.read(MAX_METADATA_BYTES + 1)
     if len(body) > MAX_METADATA_BYTES:
         raise ValueError(f"metadata is larger than {MAX_METADATA_BYTES // (1024 * 1024)} MB")
@@ -107,15 +107,16 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _load_categories(url: str = METADATA_URL) -> tuple[Optional[dict[str, list[str]]], dict]:
+def _load_categories() -> tuple[Optional[dict[str, list[str]]], dict]:
     """The name -> categories table (None when unavailable) and the record of the fetch.
 
     A failure is not fatal: it is printed and recorded (``error``), and the catalog is
     imported without categories.
     """
+    url = METADATA_URL
     fetched_at = _now()
     try:
-        body = _fetch_metadata(url)
+        body = _fetch_metadata()
         table, skipped, max_version = parse_metadata(body)
     except Exception as error:  # noqa: BLE001 - any failure imports without categories
         reason = f"{type(error).__name__}: {error}"
