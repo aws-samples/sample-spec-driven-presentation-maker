@@ -667,7 +667,7 @@ class _Folded:
 
     def __init__(self, entry: dict):
         self.entry = entry
-        values = [entry.get("name"), entry.get("_key")]
+        values = [entry.get("label"), entry.get("_key")]
         values += [v for v in (entry.get("tags") or []) + (entry.get("aliases") or []) if isinstance(v, str)]
         self.fields = [_Field(v) for v in values]
         self.description = _Field(entry.get("description"))
@@ -706,9 +706,9 @@ def _match_item(entry: dict) -> dict:
     key = entry["_key"]
     owner = _owner(entry)
     item: dict = {"ref": f"assets:{source}/{key}", "owner": owner}
-    name = entry.get("name")
-    if name and name != key:
-        item["name"] = name
+    label = entry.get("label")
+    if label and label != key:
+        item["name"] = label
     for field, value in (
         ("kind", entry.get("kind")),
         ("background", entry.get("background")),
@@ -754,7 +754,7 @@ def _search_one(
         rank = _rank(item, folded_words)
         if rank is not None:
             entry = item.entry
-            name = str(entry.get("name") or "")
+            name = str(entry.get("label") or "")
             exact = 0 if "".join(folded_words) in (_fold(name), _fold(entry.get("_key"))) else 1
             ranked.append(((rank, exact, 0 if _owner(entry) == "user" else 1, len(name), name), entry))
     ranked.sort(key=lambda pair: pair[0])

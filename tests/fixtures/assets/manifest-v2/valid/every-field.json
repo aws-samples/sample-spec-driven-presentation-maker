@@ -10,12 +10,12 @@
   "assets": {
     "sub/logo mark": {
       "file": "sub/logo mark.png",
-      "name": "Logo mark",
       "description": "The mark",
       "tags": [
         "brand"
       ],
       "aliases": [
+        "Logo mark",
         "mark"
       ],
       "kind": "logo",

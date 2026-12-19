@@ -65,7 +65,7 @@ def cloud():
 
 
 def _add(s3, table, sub, source, name, data=_LOGO, filename="source.svg", upload_id=None, **meta):
-    item = {"name": name, "uploadId": upload_id or (name.encode().hex() + "0" * 32)[:32],
+    item = {"key": name, "uploadId": upload_id or (name.encode().hex() + "0" * 32)[:32],
             "tags": meta.get("tags", []), "description": meta.get("description", "")}
     record, _ = user_assets.register(s3, PPTX, table, sub, source, item, inspect_asset(data, filename), now="t")
     return record

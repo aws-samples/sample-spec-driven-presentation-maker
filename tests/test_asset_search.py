@@ -13,7 +13,7 @@ from sdpm.knowledge.assets import KINDS, MAX_QUERIES, ref_parts, search_response
 
 
 def _e(key, source="aws", owner="builtin", **fields):
-    entry = {"_key": key, "_source": source, "_kind": owner, "name": fields.pop("name", key),
+    entry = {"_key": key, "_source": source, "_kind": owner, "label": fields.pop("name", key),
              "tags": fields.pop("tags", []), "aliases": fields.pop("aliases", []),
              "description": fields.pop("description", "")}
     entry.update(fields)

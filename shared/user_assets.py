@@ -32,6 +32,7 @@ from shared import schema
 
 from sdpm.knowledge.assets import KIND_BUILTIN, KIND_USER, MANAGED_BY
 from sdpm.knowledge.assets.manifest import (
+    KEY_RE,
     SDPM_NS,
     ParsedManifest,
     build_entries,
@@ -199,14 +200,21 @@ def _prefix(source: Optional[str]) -> str:
 
 
 def list_records(table: Any, sub: str, source: Optional[str] = None) -> list[dict]:
-    """The user's asset records (of one source when given), strongly consistent, every page."""
+    """The user's asset records (of one source when given), strongly consistent, every page.
+
+    Records without a valid ``key`` (:func:`record_key` None) are skipped, with one warning per call.
+    """
     if source is not None and not SOURCE_NAME_RE.fullmatch(source):
         return []
-    return _query_all(
+    records = _query_all(
         table,
         KeyConditionExpression="PK = :pk AND begins_with(SK, :prefix)",
         ExpressionAttributeValues={":pk": schema.user_pk(sub), ":prefix": _prefix(source)},
     )
+    kept = [r for r in records if record_key(r) is not None]
+    if len(kept) != len(records):
+        logger.warning("skipped %d user asset records without a valid key", len(records) - len(kept))
+    return kept
 
 
 def _count(table: Any, sub: str, source: Optional[str] = None) -> int:
@@ -233,7 +241,7 @@ def count(table: Any, sub: str, source: Optional[str] = None) -> int:
 
 
 def get_records(table: Any, sub: str, keys: list[tuple[str, str]]) -> dict[tuple[str, str], dict]:
-    """The records of ``[(source, key)]`` that exist, by ``(source, key)``.
+    """The records of ``[(source, key)]`` that exist and have a valid ``key``, by ``(source, key)``.
 
     ``batch_get_item`` 100 keys at a time with ``ConsistentRead``. Unprocessed keys are
     retried after 50, 100 and 200 ms; any still unprocessed raise AssetStorageError.
@@ -247,7 +255,9 @@ def get_records(table: Any, sub: str, keys: list[tuple[str, str]]) -> dict[tuple
         while pending:
             resp = client.batch_get_item(RequestItems={table.name: {"Keys": pending, "ConsistentRead": True}})
             for item in resp.get("Responses", {}).get(table.name, []):
-                found[(item["source"], record_key(item))] = item
+                key = record_key(item)
+                if key is not None:
+                    found[(item["source"], key)] = item
             pending = resp.get("UnprocessedKeys", {}).get(table.name, {}).get("Keys", [])
             if pending:
                 delay = next(delays, None)
@@ -267,10 +277,10 @@ def get_record(table: Any, sub: str, source: str, name: str) -> Optional[dict]:
 # ---------------------------------------------------------------------------
 
 
-def record_key(record: dict) -> str:
-    """The reference key of a record: ``key``, or ``name`` for a record written before ``key`` existed."""
+def record_key(record: dict) -> Optional[str]:
+    """The reference key of a record, or None when ``key`` is missing or not a KEY_RE key."""
     key = record.get("key")
-    return key if isinstance(key, str) and key else str(record.get("name") or "")
+    return key if isinstance(key, str) and KEY_RE.fullmatch(key) else None
 
 
 def _sanitized(value: Any) -> Optional[dict]:
@@ -288,15 +298,19 @@ def record_item(record: dict) -> tuple[str, dict]:
 
     The storage attributes but ``s3Key`` go to ``attrs.sdpm``; numbers come back as int /
     float (DynamoDB returns Decimal), so no Decimal reaches a JSON answer, a materialized
-    manifest or an AssetView. ``name`` is copied only when it differs from the key.
+    manifest or an AssetView. ``aliases`` (strings only) are copied when there are any. Only
+    records with a valid ``key`` reach here (:func:`list_records` and :func:`get_records` skip the rest).
     """
     key = record_key(record)
+    assert key is not None
     tags = record.get("tags")
+    aliases = record.get("aliases")
     description = record.get("description")
     item: dict[str, Any] = {"file": str(record.get("file") or "")}
-    name = record.get("name")
-    if isinstance(name, str) and name and name != key:
-        item["name"] = name
+    if isinstance(aliases, list):
+        kept = [a for a in aliases if isinstance(a, str)]
+        if kept:
+            item["aliases"] = kept
     item["tags"] = [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []
     item["description"] = description if isinstance(description, str) else ""
     for attr in ("kind", "background"):
@@ -365,10 +379,10 @@ def register(s3: Any, bucket: str, table: Any, sub: str, source: str, item: dict
              *, now: str) -> tuple[dict, bool]:
     """Store an inspected asset: ``(record, created)``.
 
-    ``item`` holds the checked ``name`` (the reference key), ``tags``, ``description``,
-    ``uploadId`` and, when set, ``displayName``, ``kind`` and ``background``; ``inspected`` is a
+    ``item`` holds the checked ``key`` (the reference key), ``aliases``, ``tags``, ``description``,
+    ``uploadId`` and, when set, ``kind`` and ``background``; ``inspected`` is a
     :class:`sdpm.knowledge.assets.validation.InspectedAsset`. The record stores the key as
-    ``key`` and the display name as ``name`` only when it differs from the key. The body
+    ``key`` and ``aliases`` only when there are any. The body
     goes to a fresh key first, then the record is written only if the name is free. When
     the record write fails for any reason the new body is deleted again. A name already
     held by a record of the same ``uploadId`` (the same item registered by an earlier
@@ -380,7 +394,7 @@ def register(s3: Any, bucket: str, table: Any, sub: str, source: str, item: dict
     """
     from botocore.exceptions import ClientError
 
-    name = item["name"]
+    name = item["key"]
     key = user_asset_key(sub, source, uuid.uuid4().hex, inspected.ext)
     s3.put_object(Bucket=bucket, Key=key, Body=inspected.data, ContentType=inspected.content_type)
     record = {
@@ -402,9 +416,9 @@ def register(s3: Any, bucket: str, table: Any, sub: str, source: str, item: dict
     for attr, value in (("width", inspected.width), ("height", inspected.height)):
         if value is not None:
             record[attr] = _number(value)
-    display_name = item.get("displayName")
-    if display_name and display_name != name:
-        record["name"] = display_name
+    aliases = item.get("aliases")
+    if aliases:
+        record["aliases"] = list(aliases)
     for attr in ("kind", "background"):
         if item.get(attr):
             record[attr] = item[attr]
@@ -432,11 +446,12 @@ def update(table: Any, sub: str, source: str, name: str, *, tags: Optional[list[
     ``None`` leaves a value as it is; ``""`` removes ``kind`` / ``background``.
 
     Raises:
-        AssetNotFound: no such asset.
+        AssetNotFound: no such asset (or its record has no ``key``).
     """
     from botocore.exceptions import ClientError
 
-    sets, removes, names, values = ["#u = :u"], [], {"#u": "updatedAt"}, {":u": now or _now()}
+    sets, removes, values = ["#u = :u"], [], {":u": now or _now()}
+    names = {"#u": "updatedAt", "#key": "key"}
     if tags is not None:
         sets.append("#t = :t")
         names["#t"], values[":t"] = "tags", list(tags)
@@ -459,7 +474,7 @@ def update(table: Any, sub: str, source: str, name: str, *, tags: Optional[list[
             UpdateExpression=expression,
             ExpressionAttributeNames=names,
             ExpressionAttributeValues=values,
-            ConditionExpression="attribute_exists(PK)",
+            ConditionExpression="attribute_exists(PK) AND attribute_exists(#key)",
             ReturnValues="ALL_NEW",
         )
     except ClientError as error:
@@ -474,24 +489,21 @@ def rename(table: Any, sub: str, source: str, name: str, new_name: str, *, now: 
 
     The new record (every attribute, ``uploadId`` included, ``key`` set to ``new_name``) is
     created only if the key is free; the old one is then deleted only if it still exists,
-    else the new one goes. A ``name`` equal to the old key (records written before ``key``
-    existed) is dropped, so the display name follows the new key.
+    else the new one goes. ``aliases`` stay as they are.
 
     Raises:
-        AssetNotFound: no such asset (or it went away during the rename).
+        AssetNotFound: no such asset, its record has no valid ``key``, or it went away during the rename.
         AssetNameTaken: ``new_name`` is held.
     """
     from botocore.exceptions import ClientError
 
     old = get_record(table, sub, source, name)
-    if old is None:
+    if old is None or record_key(old) is None:
         raise AssetNotFound(f"{source}/{name}")
     file = str(old.get("file") or "")
     ext = "." + file.rsplit(".", 1)[-1] if "." in file else ""
     new_key = schema.user_asset_key(sub, source, new_name)
     new = {**old, **new_key, "key": new_name, "file": f"{new_name}{ext}", "updatedAt": now or _now()}
-    if new.get("name") == name:
-        del new["name"]
     try:
         table.put_item(Item=new, ConditionExpression="attribute_not_exists(PK)")
     except ClientError as error:

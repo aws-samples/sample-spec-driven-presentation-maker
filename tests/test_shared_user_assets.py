@@ -38,8 +38,8 @@ def _fresh_catalog_cache(monkeypatch):
     monkeypatch.setattr(user_assets, "_sleep", lambda s: None)
 
 
-def _item(name="logo", upload_id="a" * 32, **extra):
-    return {"name": name, "uploadId": upload_id, "tags": ["brand"], "description": "Our logo", **extra}
+def _item(key="logo", upload_id="a" * 32, **extra):
+    return {"key": key, "uploadId": upload_id, "tags": ["brand"], "description": "Our logo", **extra}
 
 
 def _register(s3, table, sub="u1", source="my-co", item=None, data=_SVG, filename="source.svg"):
@@ -82,6 +82,12 @@ def _phase1_record(sub="u1", source="my-co", name="old"):
     }
 
 
+def _record(sub="u1", source="my-co", key="old", **extra):
+    """An asset record with a ``key`` (as this version and #888 write it)."""
+    record = {k: v for k, v in _phase1_record(sub, source, key).items() if k != "name"}
+    return {**record, "key": key, **extra}
+
+
 # --- keys --------------------------------------------------------------------
 
 
@@ -104,7 +110,7 @@ def test_register_writes_body_and_record():
     assert _bodies(s3) == [record["s3Key"]]
     assert s3.buckets[PPTX][record["s3Key"]].startswith(b"<?xml")
     stored = table.items[("USER#u1", "ASSET#my-co#logo")]
-    assert stored["key"] == "logo" and "name" not in stored
+    assert stored["key"] == "logo" and "name" not in stored and "aliases" not in stored
     assert "kind" not in stored and "background" not in stored
     assert stored["file"] == "logo.svg" and stored["format"] == "svg" and stored["uploadId"] == "a" * 32
     assert stored["aspectRatio"] == Decimal("3.2") and stored["width"] == Decimal("320.0")
@@ -119,13 +125,15 @@ def test_register_writes_kind_and_background():
     assert (view["key"], view["kind"], view["background"]) == ("logo", "logo", "dark")
 
 
-def test_register_writes_a_differing_display_name():
+def test_register_writes_aliases_and_no_name():
     s3, table = FakeS3(), FakeTable()
-    record, _ = _register(s3, table, item=_item("asset-1", displayName="ロゴ最終版"))
-    assert record["name"] == "ロゴ最終版" and record["key"] == "asset-1"
-    assert user_assets.asset_view(record, url="u")["name"] == "ロゴ最終版"
-    same, _ = _register(s3, table, item=_item("logo", upload_id="b" * 32, displayName="logo"))
-    assert "name" not in same
+    record, _ = _register(s3, table, item=_item("asset-1", aliases=["ロゴ最終版", "mark"]))
+    stored = table.items[("USER#u1", "ASSET#my-co#asset-1")]
+    assert stored["aliases"] == ["ロゴ最終版", "mark"] and stored["key"] == "asset-1" and "name" not in stored
+    view = user_assets.asset_view(record, url="u")
+    assert (view["label"], view["aliases"]) == ("ロゴ最終版", ["ロゴ最終版", "mark"]) and "name" not in view
+    none, _ = _register(s3, table, item=_item("logo", upload_id="b" * 32, aliases=[]))
+    assert "aliases" not in none and "name" not in none
 
 
 def test_a_both_background_reaches_the_materialized_manifest(tmp_path):
@@ -224,6 +232,29 @@ def test_list_records_isolates_users_and_sources_and_pages():
     assert all(q.get("ConsistentRead") is True for q in table.queries)
 
 
+def test_list_records_skips_records_without_a_valid_key_with_one_warning(caplog):
+    s3, table = FakeS3(), FakeTable([
+        _phase1_record(name="old"), _record(key="a:b"), _record(key=""), _record(key=3), _record(key="fine")])
+    _register(s3, table)
+    with caplog.at_level(logging.WARNING, logger="shared.user_assets"):
+        records = user_assets.list_records(table, "u1")
+    assert sorted(user_assets.record_key(r) for r in records) == ["fine", "logo"]
+    assert [r.getMessage() for r in caplog.records] == ["skipped 4 user asset records without a valid key"]
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="shared.user_assets"):
+        user_assets.list_records(table, "u1", "my-co")
+    assert len(caplog.records) == 1
+    # count is the number of records (the per-user cap and "is the source empty").
+    assert user_assets.count(table, "u1") == 6 and user_assets.count(table, "u1", "my-co") == 6
+
+
+def test_record_key_is_the_key_only_when_it_is_a_reference_key():
+    assert user_assets.record_key(_record(key="logo")) == "logo"
+    assert user_assets.record_key(_record(key="sub/logo mark")) == "sub/logo mark"
+    for bad in (_phase1_record(), _record(key=""), _record(key="a:b"), _record(key=None), _record(key=["x"])):
+        assert user_assets.record_key(bad) is None
+
+
 def test_get_records_batches_retries_and_gives_up():
     s3, table = FakeS3(), FakeTable()
     _register(s3, table)
@@ -251,7 +282,7 @@ def test_user_entries_and_view_turn_decimals_into_numbers():
     assert isinstance(records[0]["aspectRatio"], Decimal)
     entries = {e["_key"]: e for e in user_assets.user_entries(records)}
     logo, icon = entries["logo"], entries["icon"]
-    assert logo["name"] == "logo"
+    assert (logo["label"], logo["aliases"]) == ("logo", [])
     assert logo["aspectRatio"] == 3.2 and type(logo["aspectRatio"]) is float
     stored = logo["attrs"]["sdpm"]
     assert stored["width"] == 320 and type(stored["width"]) is int and type(stored["bytes"]) is int
@@ -261,15 +292,15 @@ def test_user_entries_and_view_turn_decimals_into_numbers():
 
     view = user_assets.asset_view(records[1], url="https://x")
     assert view["ref"] == "assets:my-co/logo" and view["editable"] is True and view["url"] == "https://x"
-    assert (view["key"], view["name"], view["sourceKind"]) == ("logo", "logo", "user")
+    assert (view["key"], view["label"], view["sourceKind"]) == ("logo", "logo", "user")
     assert "s3Key" not in view and "uploadId" not in view
     numbers = [view[k] for k in ("width", "height", "aspectRatio", "bytes")]
     assert all(type(n) in (int, float) for n in numbers)
     json.dumps(view)
 
 
-def test_phase1_record_reads_as_a_v2_item():
-    record = _phase1_record()
+def test_record_reads_as_a_v2_item():
+    record = {**_record(), "name": "Old Name"}  # a #888 record's name is not read
     key, item = user_assets.record_item(record)
     assert key == "old" and user_assets.record_key(record) == "old"
     assert item == {
@@ -282,15 +313,17 @@ def test_phase1_record_reads_as_a_v2_item():
     }
     assert _schema_errors(item, "asset") == []
     json.dumps(item)
-    # A display name other than the key is kept; key wins over name.
-    assert user_assets.record_item({**record, "key": "new"})[1]["name"] == "old"
-    assert user_assets.record_key({**record, "key": "new"}) == "new"
+    # Aliases are copied (strings only).
+    _, named = user_assets.record_item({**record, "aliases": ["Old", 3, "Older"]})
+    assert named["aliases"] == ["Old", "Older"] and list(named)[:2] == ["file", "aliases"]
+    assert "aliases" not in user_assets.record_item({**record, "aliases": [3]})[1]
+    assert _schema_errors(named, "asset") == []
 
 
 def test_user_entry_is_build_entries_plus_storage_keys():
     from sdpm.knowledge.assets.manifest import ParsedManifest, build_entries
 
-    record = {**_phase1_record(), "kind": "logo"}
+    record = _record(kind="logo", aliases=["Old"])
     key, item = user_assets.record_item(record)
     parsed = ParsedManifest(version=2, source="my-co", description=None, license=None, managed_by="sdpm",
                             kind=None, recolor=False, items={key: item}, problems=[])
@@ -298,13 +331,14 @@ def test_user_entry_is_build_entries_plus_storage_keys():
     entry = user_assets.user_entry(record)
     assert entry == {**expected, "s3Key": record["s3Key"], "uploadId": "e" * 32}
     assert entry["kind"] == "logo" and entry["_recolor_protected"] is True
+    assert (entry["label"], entry["aliases"]) == ("Old", ["Old"])
 
 
-def test_get_records_reads_phase1_and_v2_records():
-    s3, table = FakeS3(), FakeTable([_phase1_record()])
+def test_get_records_skips_records_without_a_valid_key():
+    s3, table = FakeS3(), FakeTable([_phase1_record(), _record(key="kept")])
     _register(s3, table, item=_item("new"))
-    found = user_assets.get_records(table, "u1", [("my-co", "old"), ("my-co", "new")])
-    assert sorted(found) == [("my-co", "new"), ("my-co", "old")]
+    found = user_assets.get_records(table, "u1", [("my-co", "old"), ("my-co", "new"), ("my-co", "kept")])
+    assert sorted(found) == [("my-co", "kept"), ("my-co", "new")]
 
 
 def test_disabled_sources_reads_strongly_consistent():
@@ -333,7 +367,7 @@ def test_builtin_catalog_reads_every_manifest_shape(caplog):
     s3 = _catalog_s3()
     with caplog.at_level(logging.WARNING, logger="shared.user_assets"):
         entries, descriptions = user_assets.builtin_catalog(s3, RESOURCE)
-    assert sorted((e["_source"], e["name"]) for e in entries) == [
+    assert sorted((e["_source"], e["label"]) for e in entries) == [
         ("aws", "Lambda"), ("brand", "Mark"), ("listed", "one")]
     assert all(e["_kind"] == "builtin" and e["_dir"] is None for e in entries)
     assert {e["_source"]: e["_recolor_protected"] for e in entries} == {"aws": True, "brand": False, "listed": False}
@@ -407,8 +441,25 @@ def test_rename_keeps_body_and_upload_id():
         user_assets.rename(table, "u1", "my-co", "logo", "other")
 
 
-def test_update_sets_and_removes_kind_and_background_on_a_phase1_record():
+def test_update_and_rename_of_a_record_without_a_key_are_not_found():
     table = FakeTable([_phase1_record()])
+    before = dict(table.items)
+    with pytest.raises(user_assets.AssetNotFound):
+        user_assets.update(table, "u1", "my-co", "old", tags=["x"])
+    with pytest.raises(user_assets.AssetNotFound):
+        user_assets.rename(table, "u1", "my-co", "old", "renamed")
+    assert table.items == before
+
+
+def test_delete_removes_a_record_without_a_key():
+    s3 = FakeS3({PPTX: {_phase1_record()["s3Key"]: _SVG}})
+    table = FakeTable([_phase1_record()])
+    assert user_assets.delete(s3, PPTX, table, "u1", "my-co", "old") is True
+    assert table.items == {} and _bodies(s3) == []
+
+
+def test_update_sets_and_removes_kind_and_background():
+    table = FakeTable([_record()])
     before = dict(table.items[("USER#u1", "ASSET#my-co#old")])
     record = user_assets.update(table, "u1", "my-co", "old", kind="logo", background="dark", now="later")
     assert (record["kind"], record["background"], record["updatedAt"]) == ("logo", "dark", "later")
@@ -419,12 +470,12 @@ def test_update_sets_and_removes_kind_and_background_on_a_phase1_record():
     assert user_assets.asset_view(record, url="u")["kind"] == "logo"
 
 
-def test_rename_of_a_phase1_record_writes_key_and_drops_name():
-    table = FakeTable([_phase1_record()])
+def test_rename_keeps_the_aliases():
+    table = FakeTable([_record(aliases=["Old", "old-logo"])])
     new = user_assets.rename(table, "u1", "my-co", "old", "renamed", now="later")
-    assert new["key"] == "renamed" and "name" not in new and new["file"] == "renamed.svg"
+    assert new["key"] == "renamed" and new["aliases"] == ["Old", "old-logo"] and new["file"] == "renamed.svg"
     view = user_assets.asset_view(new, url="u")
-    assert (view["key"], view["name"]) == ("renamed", "renamed")
+    assert (view["key"], view["label"], view["aliases"]) == ("renamed", "Old", ["Old", "old-logo"])
 
 
 def test_delete_last_asset_clears_the_disabled_entry():
@@ -507,8 +558,8 @@ def test_materialize_writes_bodies_and_manifest(tmp_path):
 
 
 def test_write_user_assets_skips_a_source_the_format_cannot_store(tmp_path, caplog):
-    good = _phase1_record()
-    bad = {**_phase1_record(source="other", name="x"), "key": "a:b", "file": "ab.svg"}
+    good = _record()
+    bad = _record(source="other", key="x", file="a\\b.svg")
     with caplog.at_level(logging.WARNING, logger="shared.user_assets"):
         user_assets.write_user_assets([good, bad], lambda key: b"<svg/>", tmp_path)
     assert (tmp_path / "user-assets" / "my-co" / "manifest.json").is_file()

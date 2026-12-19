@@ -13,7 +13,7 @@ sources may use any name.
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable
 
 SOURCE_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$")
 ASSET_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$")
@@ -27,8 +27,8 @@ MAX_ASSET_BYTES = 5 * 1024 * 1024
 MAX_ASSET_PIXELS = 40_000_000
 MAX_FILES_PER_IMPORT = 500
 MAX_TAGS, MAX_TAG_LENGTH, MAX_DESCRIPTION_LENGTH = 20, 40, 500
-#: Same value as the manifest's ``name`` limit.
-MAX_DISPLAY_NAME_LENGTH = 200
+#: Same values as the manifest's ``aliases`` limits.
+MAX_ALIAS_LENGTH, MAX_ALIASES = 200, 50
 
 #: format -> (content type, canonical extension)
 FORMATS = {"svg": ("image/svg+xml", ".svg"), "png": ("image/png", ".png"), "jpeg": ("image/jpeg", ".jpg")}
@@ -139,16 +139,38 @@ def normalize_description(value: Any) -> str:
     return text
 
 
-def normalize_display_name(value: Any) -> Optional[str]:
-    """A display name without control characters, trimmed; ``None`` or empty is no display name."""
+def normalize_aliases(value: Any, *, key: str) -> list[str]:
+    """Aliases without control characters, trimmed, empty ones dropped, case-insensitively
+    deduplicated (first spelling kept); ``None`` is no aliases.
+
+    The first alias is the label. Later aliases equal to ``key`` are dropped, and ``[key]`` alone
+    becomes ``[]``: the label stays the same either way.
+    """
     if value is None:
-        return None
-    if not isinstance(value, str):
-        raise AssetRejected("invalid_request", "The display name must be a string")
-    text = _TAG_CONTROL.sub("", value).strip()
-    if len(text) > MAX_DISPLAY_NAME_LENGTH:
-        raise AssetRejected("invalid_request", f"The display name is at most {MAX_DISPLAY_NAME_LENGTH} characters")
-    return text or None
+        return []
+    if not isinstance(value, list):
+        raise AssetRejected("invalid_request", "Aliases must be a list of strings")
+    aliases: list[str] = []
+    seen: set[str] = set()
+    for raw in value:
+        if not isinstance(raw, str):
+            raise AssetRejected("invalid_request", "Aliases must be a list of strings")
+        alias = _TAG_CONTROL.sub("", raw).strip()
+        if not alias:
+            continue
+        if len(alias) > MAX_ALIAS_LENGTH:
+            raise AssetRejected("invalid_request", f"Each alias is at most {MAX_ALIAS_LENGTH} characters")
+        folded = alias.casefold()
+        if folded in seen:
+            continue
+        seen.add(folded)
+        aliases.append(alias)
+    aliases = aliases[:1] + [a for a in aliases[1:] if a != key]
+    if aliases == [key]:
+        aliases = []
+    if len(aliases) > MAX_ALIASES:
+        raise AssetRejected("invalid_request", f"At most {MAX_ALIASES} aliases")
+    return aliases
 
 
 def rules_payload(reserved: Iterable[str]) -> dict:
@@ -162,7 +184,8 @@ def rules_payload(reserved: Iterable[str]) -> dict:
         "maxTags": MAX_TAGS,
         "maxTagLength": MAX_TAG_LENGTH,
         "maxDescriptionLength": MAX_DESCRIPTION_LENGTH,
-        "maxDisplayNameLength": MAX_DISPLAY_NAME_LENGTH,
+        "maxAliasLength": MAX_ALIAS_LENGTH,
+        "maxAliases": MAX_ALIASES,
         "formats": {fmt: {"contentType": ctype, "ext": ext} for fmt, (ctype, ext) in FORMATS.items()},
         "extensions": sorted(EXTENSIONS),
         "kinds": list(KINDS),

@@ -8,7 +8,6 @@
   "assets": {
     "Arch_AWS-Lambda_48": {
       "file": "Arch_AWS-Lambda_48.svg",
-      "name": "AWS Lambda",
       "tags": [
         "compute",
         "service",
@@ -16,6 +15,7 @@
         "lambda"
       ],
       "aliases": [
+        "AWS Lambda",
         "lambda"
       ],
       "aspectRatio": 1,
@@ -28,7 +28,9 @@
     },
     "Res_Server_48_Dark": {
       "file": "Res_Server_48_Dark.svg",
-      "name": "Server 48 Dark",
+      "aliases": [
+        "Server 48 Dark"
+      ],
       "background": "dark",
       "aspectRatio": 1,
       "tags": [

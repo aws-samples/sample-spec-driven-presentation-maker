@@ -88,7 +88,7 @@ class TestSearch:
         assert _refs(res) == ["assets:aws/lambda", "assets:aws/res/lambda-fn"]
         assert res["total"] == 2
         top = res["matches"][0]
-        assert (top["category"], top["type"], top["description"]) == ("compute", "service", "Run code")
+        assert (top["type"], top["description"]) == ("service", "Run code") and "category" not in top
 
     def test_tag_match_and_normalised_query(self, catalog):
         [res] = assets.search_assets("object-storage")
@@ -106,15 +106,15 @@ class TestSearch:
 
     def test_a_service_does_not_rank_before_a_shorter_name(self, catalog):
         _v2(catalog["builtin"] / "vendor", "vendor", {
-            "svc": {"file": "svc.svg", "name": "Queue Service Long", "attrs": {"vendor": {"type": "service"}}},
-            "res": {"file": "res.svg", "name": "Queue", "attrs": {"vendor": {"type": "resource"}}},
+            "svc": {"file": "svc.svg", "aliases": ["Queue Service Long"], "attrs": {"vendor": {"type": "service"}}},
+            "res": {"file": "res.svg", "aliases": ["Queue"], "attrs": {"vendor": {"type": "resource"}}},
         })
         assert _refs(assets.search_assets("queue")[0]) == ["assets:vendor/res", "assets:vendor/svc"]
 
     def test_kind_filter_matches_kind_and_keeps_assets_without_one(self, catalog):
         _v2(catalog["builtin"] / "vendor", "vendor", {
-            "arrow-icon": {"file": "a.svg", "name": "Arrow Icon", "kind": "icon"},
-            "arrow-diagram": {"file": "b.svg", "name": "Arrow Diagram", "kind": "diagram"},
+            "arrow-icon": {"file": "a.svg", "aliases": ["Arrow Icon"], "kind": "icon"},
+            "arrow-diagram": {"file": "b.svg", "aliases": ["Arrow Diagram"], "kind": "diagram"},
         })
         assert _refs(assets.search_assets("arrow", kind_filter="icon")[0]) == ["assets:aws/arrow", "assets:vendor/arrow-icon"]
         assert _refs(assets.search_assets("arrow", kind_filter="diagram")[0]) == [
@@ -129,10 +129,10 @@ class TestSearch:
 
     def test_theme_filter_ignores_names(self, catalog):
         _v2(catalog["builtin"] / "vendor", "vendor", {
-            "Res_IoT_Thing_Lightbulb_48": {"file": "Res_IoT_Thing_Lightbulb_48.svg", "name": "Thing Lightbulb"},
-            "Arch_Lightsail_48": {"file": "Arch_Lightsail_48.svg", "name": "Amazon Lightsail"},
-            "dark-mode": {"file": "dark-mode.svg", "name": "Dark Mode"},
-            "Res_Thing_Dark_48": {"file": "Res_Thing_Dark_48.svg", "name": "Thing Dark"},
+            "Res_IoT_Thing_Lightbulb_48": {"file": "Res_IoT_Thing_Lightbulb_48.svg", "aliases": ["Thing Lightbulb"]},
+            "Arch_Lightsail_48": {"file": "Arch_Lightsail_48.svg", "aliases": ["Amazon Lightsail"]},
+            "dark-mode": {"file": "dark-mode.svg", "aliases": ["Dark Mode"]},
+            "Res_Thing_Dark_48": {"file": "Res_Thing_Dark_48.svg", "aliases": ["Thing Dark"]},
         })
         everything = ["assets:aws/logo_dark", "assets:aws/logo_light"]
         for theme in ("light", "dark"):
@@ -143,10 +143,10 @@ class TestSearch:
 
     def test_theme_filter_uses_background(self, catalog):
         _v2(catalog["builtin"] / "brand", "brand", {
-            "mark-on-dark": {"file": "a.svg", "name": "Mark", "background": "dark"},
-            "mark-on-light": {"file": "b.svg", "name": "Mark", "background": "light"},
-            "mark-on-both": {"file": "d.svg", "name": "Mark", "background": "both"},
-            "mark": {"file": "c.svg", "name": "Mark"},
+            "mark-on-dark": {"file": "a.svg", "aliases": ["Mark"], "background": "dark"},
+            "mark-on-light": {"file": "b.svg", "aliases": ["Mark"], "background": "light"},
+            "mark-on-both": {"file": "d.svg", "aliases": ["Mark"], "background": "both"},
+            "mark": {"file": "c.svg", "aliases": ["Mark"]},
         })
         assert sorted(_refs(assets.search_assets("mark", theme_filter="dark")[0])) == [
             "assets:brand/mark", "assets:brand/mark-on-both", "assets:brand/mark-on-dark"]
@@ -159,23 +159,23 @@ class TestSearch:
     def test_aliases_match_like_tags(self, catalog):
         _v2(catalog["builtin"] / "vendor", "vendor", {
             "Arch_Amazon-Simple-Storage-Service_48": {
-                "file": "Arch_Amazon-Simple-Storage-Service_48.svg", "name": "Amazon Simple Storage Service",
-                "aliases": ["S3"], "tags": ["object"],
+                "file": "Arch_Amazon-Simple-Storage-Service_48.svg",
+                "aliases": ["Amazon Simple Storage Service", "S3"], "tags": ["object"],
             },
         })
         assert _refs(assets.search_assets("s3", source_filter="vendor")[0]) == [
             "assets:vendor/Arch_Amazon-Simple-Storage-Service_48"]
 
-    def test_type_and_category_come_from_the_source_attrs(self, catalog):
+    def test_type_comes_from_the_source_attrs(self, catalog):
         _v2(catalog["builtin"] / "vendor", "vendor", {
-            "q": {"file": "q.svg", "name": "Queue", "attrs": {
+            "q": {"file": "q.svg", "aliases": ["Queue"], "attrs": {
                 "vendor": {"type": "service", "category": "integration"}, "other": {"type": "resource"}}},
         })
         [match] = assets.search_assets("queue")[0]["matches"]
-        assert (match["type"], match["category"]) == ("service", "integration")
+        assert match["type"] == "service" and "category" not in match
 
     def test_a_key_other_than_the_file_name_resolves(self, catalog):
-        _v2(catalog["builtin"] / "brand", "brand", {"brand/logo-dark": {"file": "files/x1.svg", "name": "Logo"}})
+        _v2(catalog["builtin"] / "brand", "brand", {"brand/logo-dark": {"file": "files/x1.svg", "aliases": ["Logo"]}})
         target = catalog["builtin"] / "brand" / "files" / "x1.svg"
         assert assets.resolve_asset_path("assets:brand/brand/logo-dark") == target
         assert _refs(assets.search_assets("logo", source_filter="brand")[0]) == ["assets:brand/brand/logo-dark"]
@@ -197,7 +197,7 @@ class TestSearch:
         assets.print_search_results(assets.search_assets("serverless", limit=1), limit=1)
         out = capsys.readouterr().out
         assert "# serverless" in out
-        assert "AWS Lambda [compute/service]" in out
+        assert "AWS Lambda [service]" in out
         assert "Run code" in out and "assets:aws/lambda" in out
         assert "... and 1 more" in out
         assert "Showing 1 of 2" in out
@@ -422,7 +422,7 @@ class TestManifests:
         (listed / "sub").mkdir()
         (listed / "sub" / "pic.png").write_bytes(b"png")
         entries = [m for m in assets._load_manifests() if m["_source"] == "listed"]
-        assert [(m["name"], m["_kind"]) for m in entries] == [("pic", "builtin"), ("B", "builtin")]
+        assert [(m["label"], m["_kind"]) for m in entries] == [("pic", "builtin"), ("B", "builtin")]
         assert assets.resolve_asset_path("assets:listed/sub/pic") == listed / "sub" / "pic.png"
 
     def test_broken_manifest_skips_only_that_source(self, catalog, capsys):
@@ -510,7 +510,7 @@ class TestDisabledAndSearch:
         assert found["results"][0]["query"] == "lambda" and found["results"][0]["total"] == 2
         assert [m["ref"] for m in found["results"][0]["matches"]] == ["assets:aws/lambda"]
         assert set(found["results"][0]["matches"][0]) == {
-            "ref", "owner", "name", "category", "type", "description"}
+            "ref", "owner", "name", "type", "description"}
         assert assets.search_response(entries, descriptions, ["  "], disabled_sources=["aws"]) == {
             "sources": [{"source": "material", "owner": "builtin", "count": 1, "tags": ["user"]}]}
 
@@ -584,7 +584,7 @@ class TestDisabledAndSearch:
 
     def test_entry_for_ref(self, catalog):
         entries = assets._load_manifests()
-        assert assets.entry_for_ref(entries, "assets:aws/res/lambda-fn")["name"] == "Lambda Function"
+        assert assets.entry_for_ref(entries, "assets:aws/res/lambda-fn")["label"] == "Lambda Function"
         assert assets.entry_for_ref(entries, "assets:material/lambda") is None
         assert assets.entry_for_ref(entries, "icons:lambda") is None
         assert assets.entry_for_ref(entries, "assets:lambda") is None
@@ -678,14 +678,14 @@ class TestViews:
         entry["s3Key"] = "user-assets/u/my-company/x.svg"
         view = asset_view(entry, url="https://x")
         assert view == {
-            "source": "my-company", "key": "logo", "name": "logo", "ref": "assets:my-company/logo",
+            "source": "my-company", "key": "logo", "label": "logo", "aliases": [], "ref": "assets:my-company/logo",
             "sourceKind": "user", "kind": "logo", "background": "light",
             "file": "logo.svg", "format": "svg", "tags": ["a"], "description": "d", "width": 320,
             "height": 100, "aspectRatio": 3.2, "bytes": 18234,
             "sanitized": {"changed": False, "visual": False, "removed": []},
             "createdAt": "t1", "updatedAt": "t2", "editable": True, "url": "https://x",
         }
-        assert list(view)[:7] == ["source", "key", "name", "ref", "sourceKind", "kind", "background"]
+        assert list(view)[:8] == ["source", "key", "label", "aliases", "ref", "sourceKind", "kind", "background"]
         assert json.loads(json.dumps(view)) == view  # plain JSON, no Decimal
 
     def test_builtin_asset_view(self, catalog):
@@ -694,7 +694,8 @@ class TestViews:
         entry = assets.entry_for_ref(assets._load_manifests(), "assets:aws/s3")
         view = asset_view(entry, url="/u")
         assert view == {
-            "source": "aws", "key": "s3", "name": "Amazon S3", "ref": "assets:aws/s3", "sourceKind": "builtin",
+            "source": "aws", "key": "s3", "label": "Amazon S3", "aliases": ["Amazon S3"], "ref": "assets:aws/s3",
+            "sourceKind": "builtin",
             "file": "s3.svg", "format": "svg", "tags": ["object storage"], "description": "", "aspectRatio": 2,
             "editable": False, "url": "/u",
         }
@@ -702,7 +703,8 @@ class TestViews:
     def test_view_of_a_key_other_than_the_file_name(self, catalog):
         from sdpm.knowledge.assets.views import asset_view
 
-        _v2(catalog["builtin"] / "brand", "brand", {"logo": {"file": "files/x1.png", "name": "Logo"}})
+        _v2(catalog["builtin"] / "brand", "brand", {"logo": {"file": "files/x1.png", "aliases": ["Logo"]}})
         entry = assets.entry_for_ref(assets._load_manifests(), "assets:brand/logo")
         view = asset_view(entry, url="/u")
-        assert (view["key"], view["name"], view["ref"], view["format"]) == ("logo", "Logo", "assets:brand/logo", "png")
+        assert (view["key"], view["label"], view["aliases"], view["ref"], view["format"]) == (
+            "logo", "Logo", ["Logo"], "assets:brand/logo", "png")

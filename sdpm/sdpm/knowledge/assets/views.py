@@ -48,11 +48,12 @@ def _format(record: dict, file: str) -> str:
 def asset_view(entry: dict, *, url: str) -> dict:
     """The AssetView of a catalog entry (:func:`sdpm.knowledge.assets.manifest.build_entries`).
 
-    ``{source, key, name, ref, sourceKind, kind?, background?, file, format, tags,
+    ``{source, key, label, aliases, ref, sourceKind, kind?, background?, file, format, tags,
     description, aspectRatio, editable, url}`` plus ``width`` / ``height`` / ``bytes`` /
     ``sanitized`` / ``createdAt`` / ``updatedAt`` when the entry's ``attrs.sdpm`` has them
-    (user assets do; built-in ones usually do not). ``key`` is the reference key, ``name``
-    the display name and ``sourceKind`` the kind of source (builtin / user / external).
+    (user assets do; built-in ones usually do not). ``key`` is the reference key, ``label``
+    the first alias (else the key), ``aliases`` every name people search for and
+    ``sourceKind`` the kind of source (builtin / user / external).
     """
     source = entry["_source"]
     source_kind = entry.get("_kind")
@@ -62,11 +63,13 @@ def asset_view(entry: dict, *, url: str) -> dict:
     record = attrs.get(SDPM_NS) if isinstance(attrs, dict) else None
     record = record if isinstance(record, dict) else {}
     tags = entry.get("tags")
+    aliases = entry.get("aliases")
     description = entry.get("description")
     view: dict[str, Any] = {
         "source": source,
         "key": key,
-        "name": entry.get("name") if isinstance(entry.get("name"), str) else key,
+        "label": entry.get("label") if isinstance(entry.get("label"), str) else key,
+        "aliases": [a for a in aliases if isinstance(a, str)] if isinstance(aliases, list) else [],
         "ref": f"assets:{source}/{key}",
         "sourceKind": source_kind,
     }

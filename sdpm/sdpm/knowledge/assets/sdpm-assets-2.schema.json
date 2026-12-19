@@ -98,12 +98,6 @@
           "pattern": "^(?!/)(?![\\s\\S]*(?:^|/)\\.\\.(?:/|(?![\\s\\S])))[^\\\\]{1,512}(?![\\s\\S])",
           "description": "Path relative to the manifest's directory"
         },
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200,
-          "description": "Display name; defaults to the reference key"
-        },
         "description": {
           "type": "string",
           "maxLength": 2000
@@ -115,7 +109,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
-          }
+          },
+          "description": "Categories. search_assets' tag_filter selects assets by them; query words do not match them"
         },
         "aliases": {
           "type": "array",
@@ -123,9 +118,9 @@
           "items": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100
+            "maxLength": 200
           },
-          "description": "Other names people search for; not reference keys"
+          "description": "Names people search for; the first is the label shown (the reference key when there is none). Not reference keys"
         },
         "kind": {
           "$ref": "#/$defs/kind"
@@ -161,7 +156,7 @@
           "additionalProperties": {
             "type": "object"
           },
-          "description": "Source-specific values by namespace; attrs[<source>].type and .category are shown in search, attrs.sdpm is the Web UI's record"
+          "description": "Source-specific values by namespace; attrs[<source>].type is shown in search as type; attrs.sdpm is the Web UI's record"
         }
       }
     }

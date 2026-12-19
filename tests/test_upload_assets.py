@@ -78,9 +78,10 @@ def test_generated_manifest_is_v2_and_passes_the_schema(tmp_path, run):
     assert manifest["format"] == m.FORMAT_V2
     assert manifest["source"] == "my-brand"
     assert manifest["assets"] == {
-        "my_logo": {"file": "my_logo.svg", "name": "My Logo", "tags": []},
-        "sub/team-photo": {"file": "sub/team-photo.png", "name": "Team Photo", "tags": []},
+        "my_logo": {"file": "my_logo.svg", "tags": []},
+        "sub/team-photo": {"file": "sub/team-photo.png", "tags": []},
     }
+    assert [e["label"] for e in _entries(manifest)] == ["my_logo", "sub/team-photo"]
     keys = sorted(c[2] for c in s3.calls if c[0] == "upload_file")
     assert keys == ["assets/my-brand/my_logo.svg", "assets/my-brand/sub/team-photo.png"]
 
@@ -97,11 +98,12 @@ def test_v1_manifest_is_converted(tmp_path, run, capsys):
     manifest = _uploaded_manifest(s3)
     assert list(VALIDATOR.iter_errors(manifest)) == []
     assert manifest["source"] == "my-brand"
-    assert manifest["assets"]["logo"]["name"] == "Company Logo"
+    assert "name" not in manifest["assets"]["logo"]
+    assert manifest["assets"]["logo"]["aliases"][0] == "Company Logo"
     assert manifest["assets"]["logo"]["tags"] == ["brand"]
     assert manifest["assets"]["logo"]["attrs"] == {"my-brand": {"type": "service"}}
     [entry] = _entries(manifest)
-    assert entry["_type"] == "service"
+    assert (entry["_type"], entry["label"]) == ("service", "Company Logo")
 
 
 def test_valid_v2_manifest_is_rewritten_with_the_source(tmp_path, run):
@@ -126,7 +128,7 @@ def test_valid_v2_manifest_is_rewritten_with_the_source(tmp_path, run):
         "attrs": {"my-brand": {"type": "service", "category": "Brand"}, "x": {"k": "v"}},
     }, "mark": {"file": "mark.svg", "background": "both"}}
     entry, mark = _entries(manifest)
-    assert (entry["_type"], entry["_category"]) == ("service", "Brand")
+    assert entry["_type"] == "service" and "_category" not in entry
     assert mark["background"] == "both"
 
 
