@@ -513,6 +513,8 @@ body {
   font-size: 12px;
 }
 .storyboard-chapter-number {
+  /* The chapter's colour, set on the chapter's group by OutlineView. */
+  color: var(--chapter, var(--foreground-muted));
   font-weight: 500;
   letter-spacing: 0.1em;
 }
