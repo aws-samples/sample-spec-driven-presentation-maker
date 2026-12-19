@@ -28,6 +28,7 @@
   --color-agent-visual: var(--agent-visual);
   --color-agent-data: var(--agent-data);
   --color-agent-decorator: var(--agent-decorator);
+  --color-agent-neutral: var(--agent-neutral);
   --color-state-error: var(--state-error);
   --color-human: var(--human);
   --color-human-ink: var(--human-ink);
@@ -51,6 +52,13 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-overlay: var(--overlay);
+  --color-storyboard-ink-2: var(--storyboard-ink-2);
+  --color-storyboard-ink-3: var(--storyboard-ink-3);
+  --color-hearing-option: var(--hearing-option);
+  --color-mark-visual: var(--mark-visual);
+  --color-mark-content: var(--mark-content);
+  --color-mark-data: var(--mark-data);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -75,14 +83,14 @@
   --agent-visual: var(--dark-agent-visual);
   --agent-data: var(--dark-agent-data);
   --agent-decorator: var(--dark-agent-decorator);
-  --agent-neutral: oklch(0.55 0 0);
+  --agent-neutral: var(--dark-agent-neutral);
   --team-gradient: linear-gradient(90deg, var(--agent-layout), var(--agent-content), var(--agent-visual), var(--agent-data), var(--agent-decorator));
   --team-spine-gradient: linear-gradient(180deg, var(--agent-layout), var(--agent-content), var(--agent-visual), var(--agent-data), var(--agent-decorator));
   /* SDPM mark (SdpmMark.tsx): the app icon's colours, drawn without its tile. */
-  --mark-frame: #eeeeee;
-  --mark-visual: #b385fb;
-  --mark-content: #3bc59e;
-  --mark-data: #efac44;
+  --mark-frame: var(--foreground);
+  --mark-visual: var(--dark-mark-visual);
+  --mark-content: var(--dark-mark-content);
+  --mark-data: var(--dark-mark-data);
   --mark-slot-opacity: 0.22;
   --entry-action-spectrum: conic-gradient(
     from var(--team-angle, 0deg),
@@ -101,8 +109,8 @@
   --human: var(--dark-human);
   --human-ink: var(--dark-human-ink);
   --human-text: var(--dark-human-text);
-  --surface-subtle: oklch(1 0 0 / 4%);
-  --surface-stage: oklch(0.156 0.004 70);
+  /* What a tint or a hairline is a share of; the mixes are at the end of this rule. */
+  --overlay: var(--dark-overlay);
   /* Elevation: 0 chrome · 1 canvas · 2 objects (cards, input) · 3 floating (menus, dialogs).
      Higher = lighter + a 1px top highlight; shadows only grow from 2 upward. */
   --shadow-card: inset 0 1px 0 oklch(1 0 0 / 6%), 0 1px 2px oklch(0 0 0 / 30%), 0 6px 16px oklch(0 0 0 / 20%);
@@ -110,11 +118,9 @@
   --shadow-float: inset 0 1px 0 oklch(1 0 0 / 8%), 0 0 0 1px oklch(0 0 0 / 45%), 0 2px 6px oklch(0 0 0 / 30%), 0 16px 40px oklch(0 0 0 / 50%);
   --shadow-lift: inset 0 1px 0 oklch(1 0 0 / 6%), 0 2px 4px oklch(0 0 0 / 30%), 0 16px 40px oklch(0 0 0 / 35%);
   --shadow-slide: 0 4px 24px oklch(0 0 0 / 45%), 0 0 0 1px oklch(1 0 0 / 6%);
-  --storyboard-paper: oklch(0.213 0.004 70);
-  --storyboard-ink: oklch(0.95 0 0);
-  --storyboard-ink-2: oklch(0.78 0 0);
-  --storyboard-ink-3: oklch(0.62 0 0);
-  --storyboard-rule: oklch(1 0 0 / 10%);
+  --storyboard-ink: var(--foreground);
+  --storyboard-ink-2: var(--dark-storyboard-ink-2);
+  --storyboard-ink-3: var(--dark-storyboard-ink-3);
   --storyboard-shadow: 0 4px 24px oklch(0 0 0 / 55%), 0 0 0 1px oklch(1 0 0 / 10%);
 
   /* Agent identity tokens are used directly; no waiting-color aliases needed. */
@@ -149,10 +155,17 @@
   --input: var(--dark-input);
   --ring: var(--dark-ring);
   /* Hearing card: lifted off the chat background, option rows clearly outlined */
-  --hearing-card: oklch(0.207 0.004 70);
-  --hearing-option: oklch(0.231 0.004 70);
-  --hearing-option-border: oklch(1 0 0 / 14%);
-  --hearing-field: oklch(0.174 0.004 70);
+  --hearing-card: var(--muted);
+  --hearing-option: var(--dark-hearing-option);
+  /* Mixed from the tokens above: a tint or a hairline is a share of --overlay. These stay the
+     last declarations of the rule. Lightning CSS (the build) ends a rule's lab() form at its
+     first color-mix(), so a colour written after one is served as 8-bit hex only, and a
+     shadow's or a gradient's alpha rounds one level off. */
+  --surface-subtle: color-mix(in oklab, var(--overlay) 4%, transparent);
+  --storyboard-paper: color-mix(in oklab, var(--card), var(--background-hover) 75%);
+  --storyboard-rule: color-mix(in oklab, var(--overlay) 10%, transparent);
+  --hearing-option-border: color-mix(in oklab, var(--overlay) 14%, transparent);
+  --hearing-field: color-mix(in oklab, var(--background), var(--background-panel));
 }
 
 [data-theme="light"] {
@@ -162,16 +175,15 @@
   --agent-visual: var(--light-agent-visual);
   --agent-data: var(--light-agent-data);
   --agent-decorator: var(--light-agent-decorator);
-  --agent-neutral: oklch(0.45 0 0);
+  --agent-neutral: var(--light-agent-neutral);
   --human-text: var(--light-human-text);
   --state-error: var(--light-state-error);
   --human: var(--light-human);
   --human-ink: var(--light-human-ink);
   /* Darker versions of the same mark hues, for light backgrounds. */
-  --mark-frame: #181b1f;
-  --mark-visual: #7a3fd0;
-  --mark-content: #0a9478;
-  --mark-data: #c77a00;
+  --mark-visual: var(--light-mark-visual);
+  --mark-content: var(--light-mark-content);
+  --mark-data: var(--light-mark-data);
   --mark-slot-opacity: 0.2;
   --entry-action-spectrum: conic-gradient(
     from var(--team-angle, 0deg),
@@ -187,18 +199,15 @@
     oklch(0.60 0.23 300) 324deg,
     oklch(0.60 0.22 262) 360deg
   );
-  --surface-subtle: oklch(0.2 0.01 260 / 3%);
-  --surface-stage: oklch(0.93 0.008 85);
+  --overlay: var(--light-overlay);
   --shadow-card: 0 1px 2px oklch(0.2 0.02 260 / 8%), 0 8px 24px oklch(0.2 0.02 260 / 8%);
   --shadow-lift: 0 2px 4px oklch(0.2 0.02 260 / 10%), 0 16px 48px oklch(0.2 0.02 260 / 14%);
   --shadow-sheet: -1px 0 6px oklch(0.2 0.02 260 / 8%);
   --shadow-float: 0 0 0 1px oklch(0.2 0.02 260 / 6%), 0 2px 6px oklch(0.2 0.02 260 / 8%), 0 16px 40px oklch(0.2 0.02 260 / 16%);
   --shadow-slide: 0 6px 28px oklch(0.2 0.02 260 / 18%), 0 0 0 1px oklch(0.2 0.02 260 / 6%);
   --storyboard-paper: var(--card);
-  --storyboard-ink: oklch(0.22 0.01 260);
-  --storyboard-ink-2: oklch(0.42 0.008 260);
-  --storyboard-ink-3: oklch(0.55 0.006 260);
-  --storyboard-rule: oklch(0.2 0.01 260 / 10%);
+  --storyboard-ink-2: var(--light-storyboard-ink-2);
+  --storyboard-ink-3: var(--light-storyboard-ink-3);
   --storyboard-shadow: var(--shadow-slide);
   --background: var(--light-background);
   --background-raised: var(--light-background-raised);
@@ -230,10 +239,12 @@
   --border-hover: var(--light-border-hover);
   --input: var(--light-input);
   --ring: var(--light-ring);
-  --hearing-card: oklch(0.995 0.002 85);
-  --hearing-option: oklch(0.975 0.004 85);
-  --hearing-option-border: oklch(0.2 0.01 260 / 16%);
-  --hearing-field: oklch(0.985 0.003 85);
+  --hearing-card: var(--card);
+  --hearing-option: var(--light-hearing-option);
+  /* Mixed values, last in the rule as in :root. */
+  --surface-subtle: color-mix(in oklab, var(--overlay) 3%, transparent);
+  --hearing-option-border: color-mix(in oklab, var(--overlay) 16%, transparent);
+  --hearing-field: color-mix(in oklab, var(--background), var(--card));
 }
 
 /* The tooltip primitive (components/ui/tooltip.tsx, upstream code, not edited) is drawn with
