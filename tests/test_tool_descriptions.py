@@ -21,7 +21,9 @@ _LOCAL = _ROOT / "servers" / "local"
 
 # Per-tool ceiling on the description text. run_python carries its helper list because
 # a composer calls it on nearly every turn and must not pay a round trip to learn it.
-_DESC_MAX = {"run_python": 700, "read_guides": 700, "hearing": 600}
+# search_assets says the user's own assets are named and tagged in the user's language;
+# without that sentence agents searched only English words for Japanese-tagged assets.
+_DESC_MAX = {"run_python": 700, "read_guides": 700, "hearing": 600, "search_assets": 580}
 _DESC_MAX_DEFAULT = 560
 _TOTAL_MAX = 16_000  # description + schema, all tools, characters (~4K tokens); ACP adds hearing
 
@@ -54,8 +56,13 @@ def _tools(module) -> dict:
 
 
 @pytest.fixture(scope="module")
-def local_tools():
-    return _tools(_load("sdpm_local_server_desc_test", _LOCAL / "server.py", [_LOCAL, _ROOT / "sdpm"]))
+def local_server():
+    return _load("sdpm_local_server_desc_test", _LOCAL / "server.py", [_LOCAL, _ROOT / "sdpm"])
+
+
+@pytest.fixture(scope="module")
+def local_tools(local_server):
+    return _tools(local_server)
 
 
 @pytest.fixture(scope="module")
@@ -202,3 +209,32 @@ def test_both_servers_expose_the_tool_contract_and_nothing_else(local_tools, rem
 
     assert set(local_tools) == contract | _SANDBOX_TOOLS
     assert set(remote_tools) == (contract - _REMOTE_UNBOUND) | _SANDBOX_TOOLS | _REMOTE_ONLY
+
+
+def test_search_assets_takes_the_same_arguments_on_both_servers(local_tools, remote_tools):
+    assert local_tools["search_assets"].input_schema == remote_tools["search_assets"].input_schema
+
+
+def test_search_assets_queries_is_a_plain_bounded_array(local_tools):
+    schema = local_tools["search_assets"].input_schema
+    queries = schema["properties"]["queries"]
+    assert (queries["type"], queries["items"]["type"], queries["maxItems"]) == ("array", "string", 10)
+    text = json.dumps(schema)
+    assert not any(k in text for k in ('"anyOf"', '"oneOf"', '"allOf"')), text
+    assert set(schema["properties"]) == {"queries", "limit", "source_filter", "kind_filter", "theme_filter"}
+
+
+def test_search_assets_accepts_a_string_through_mcp(local_server, monkeypatch):
+    from sdpm.knowledge import assets
+
+    entry = {"_key": "lambda", "_source": "aws", "_kind": "builtin", "name": "lambda", "tags": [],
+             "aliases": [], "description": ""}
+    monkeypatch.setattr(assets, "_load_manifests", lambda: [entry])
+    monkeypatch.setattr(assets, "source_descriptions", lambda: {})
+    monkeypatch.setattr(assets, "get_disabled_asset_sources", lambda: [])
+    monkeypatch.setattr(assets, "catalog_installed", lambda: True)
+    for queries in ("lambda", ["lambda"]):
+        result = asyncio.run(local_server.mcp.call_tool("search_assets", {"queries": queries}))
+        assert not result.is_error, result
+        answer = result.structured_content or json.loads(result.content[0].text)
+        assert [m["ref"] for m in answer["results"][0]["matches"]] == ["assets:aws/lambda"]

@@ -22,28 +22,28 @@ _USER_ASSETS_UNAVAILABLE = "Your own assets could not be loaded this time; retry
 
 
 def search_assets(
-    query: str,
+    queries: Any,
     storage: Storage,
     user_id: str,
     source_filter: str = "",
     limit: int = 20,
-    type_filter: str = "",
+    kind_filter: str = "",
     theme_filter: str = "",
 ) -> dict[str, Any]:
     """Search the built-in catalog and ``user_id``'s assets.
 
     Returns:
-        ``{query: "", sources}`` for an empty query, else ``{query, results}``; plus
-        ``warning`` when the user's assets could not be read, ``all_disabled`` when every
-        source is disabled, or ``{query, results: [], sources: [], error}`` when the
-        catalog or the disabled list could not be read.
+        :func:`search_response`'s answer (``{sources}`` for no queries, else ``{results}``);
+        plus ``warning`` when the user's assets could not be read, or
+        ``{results: [], sources: [], error}`` when the catalog or the disabled list could
+        not be read.
     """
     try:
         entries, descriptions = storage.builtin_asset_catalog()
         disabled = storage.disabled_asset_sources(user_id)
     except Exception:
         logger.exception("search_assets: catalog or disabled sources unavailable")
-        return {"query": query, "results": [], "sources": [], "error": _UNAVAILABLE}
+        return {"results": [], "sources": [], "error": _UNAVAILABLE}
     warning = None
     try:
         entries = entries + storage.user_asset_entries(user_id)
@@ -51,8 +51,8 @@ def search_assets(
         logger.exception("search_assets: user assets unavailable")
         warning = _USER_ASSETS_UNAVAILABLE
     result = search_response(
-        entries, descriptions, query, limit=limit, source_filter=source_filter,
-        type_filter=type_filter, theme_filter=theme_filter, disabled_sources=disabled,
+        entries, descriptions, queries, limit=limit, source_filter=source_filter,
+        kind_filter=kind_filter, theme_filter=theme_filter, disabled_sources=disabled,
     )
     if warning:
         result["warning"] = warning

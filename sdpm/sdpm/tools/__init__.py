@@ -17,7 +17,7 @@ their own infrastructure-specific variants.
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 
 
@@ -144,17 +144,45 @@ def generate_pptx(deck_id: Annotated[str, Field(description='Deck directory path
     return built
 
 
+def _one_or_many(value: Any) -> Any:
+    """``queries`` given as one string is one search; None is none."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return value
+
+
+#: Argument types of ``search_assets``; the remote server's wrapper uses the same ones.
+AssetQueries = Annotated[list[str], BeforeValidator(_one_or_many), Field(
+    max_length=10,
+    description='Searches to run, at most 10; each is space-separated words that must all match. '
+                'Empty lists every source with its kinds and tags.',
+)]
+AssetLimit = Annotated[int, Field(description='Max matches per query.')]
+AssetSourceFilter = Annotated[str, Field(description='Only this source; names from the empty-queries listing.')]
+AssetKindFilter = Annotated[str, Field(
+    description='Only this kind: icon, logo, photo, illustration or diagram; assets that do not say stay in.',
+)]
+AssetThemeFilter = Annotated[str, Field(
+    description='Background the asset is placed on: dark or light; assets made for both, and assets that do not say, stay in.',
+)]
+
+
 def search_assets(
-    query: Annotated[str, Field(description='Keyword; empty lists the sources.')] = "",
-    limit: Annotated[int, Field(description='Max results.')] = 20,
-    source_filter: Annotated[str, Field(description='Only this source.')] = "",
-    type_filter: Annotated[str, Field(description='Only this asset type.')] = "",
-    theme_filter: Annotated[str, Field(
-        description='Background the asset is placed on: dark or light; assets made for both, and assets that do not say, stay in.',
-    )] = "",
+    queries: AssetQueries = [],
+    limit: AssetLimit = 20,
+    source_filter: AssetSourceFilter = "",
+    kind_filter: AssetKindFilter = "",
+    theme_filter: AssetThemeFilter = "",
 ) -> dict[str, Any]:
-    """Search icons and images, the user's own included. An empty query lists the sources
-    with their types and themes."""
+    """Search icons, logos and images, bundled and the user's own. Each query word must match
+    name, key, tags or description from a word's start, even across words; a non-ASCII word may
+    also match inside them or contain one of 2+ characters; case, width and kana are ignored.
+    Order: all words whole in name, key or tags; the rest; description only; ties: exact name or
+    key, the user's own, shorter names. Bundled ones are in English; the user's own may be named
+    and tagged in the user's language. Empty queries list each source's kinds and tags. type is
+    each source's own classification."""
     from sdpm.knowledge.assets import (
         _load_manifests,
         assets_install_command,
@@ -171,7 +199,6 @@ def search_assets(
     if not entries:
         status = install_status()
         return {
-            "query": query,
             "results": [],
             "sources": [],
             "assets_installed": False,
@@ -181,10 +208,10 @@ def search_assets(
     response = search_response(
         entries,
         source_descriptions(),
-        query,
+        _one_or_many(queries),
         limit=limit,
         source_filter=source_filter,
-        type_filter=type_filter,
+        kind_filter=kind_filter,
         theme_filter=theme_filter,
         disabled_sources=get_disabled_asset_sources(),
     )

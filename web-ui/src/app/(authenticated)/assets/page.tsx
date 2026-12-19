@@ -48,6 +48,12 @@ const PAGE = 100
 const MAX_PAGE = 200
 const SEARCH_DEBOUNCE_MS = 300
 
+/** The reference key of `assets:<source>/<key>`: what a match without its own `name` is called. */
+function refKey(ref: string): string {
+  const slash = ref.indexOf("/")
+  return slash < 0 ? ref : ref.slice(slash + 1)
+}
+
 type Selection = { kind: SourceKind; source: string }
 
 export default function AssetsPage() {
@@ -329,11 +335,11 @@ export default function AssetsPage() {
                       {search.matches.map((match) => (
                         <li key={match.ref} className="flex flex-col overflow-hidden rounded-lg border border-border">
                           <div className={`flex aspect-square items-center justify-center p-3 ${paint.className}`} style={paint.style}>
-                            {match.url && <img src={match.url} alt={match.name} loading="lazy" className="max-h-full max-w-full object-contain" />}
+                            {match.url && <img src={match.url} alt={match.name ?? refKey(match.ref)} loading="lazy" className="max-h-full max-w-full object-contain" />}
                           </div>
                           <div className="flex items-center gap-1 px-2 py-1.5">
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs text-foreground-secondary" title={match.ref}>{match.name}</p>
+                              <p className="truncate text-xs text-foreground-secondary" title={match.ref}>{match.name ?? refKey(match.ref)}</p>
                               {match.sourceKind && (
                                 <span className="rounded bg-foreground/[0.06] px-1 text-[11px] text-foreground-muted">{t(`kind.${match.sourceKind}`)}</span>
                               )}

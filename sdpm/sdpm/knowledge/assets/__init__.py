@@ -23,7 +23,9 @@ Disabled sources (state.json ``disabled_asset_sources``) only leave search and l
 
 import json
 import math
+import re
 import sys
+import unicodedata
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -33,6 +35,7 @@ from sdpm.config import ASSETS_DIR, get_disabled_asset_sources, get_extra_source
 from sdpm.utils.svg import _recolor_svg  # noqa: F401 - re-exported for builder
 from .download import install_assets  # noqa: F401 - public asset installation API
 from .manifest import (
+    KINDS,
     build_entries,
     parse_manifest,
     problem_summary,
@@ -582,85 +585,236 @@ def source_descriptions() -> dict[str, str]:
 # Search: pure functions over a list of entries
 # ---------------------------------------------------------------------------
 
-def _norm(value) -> str:
-    return str(value or "").lower().replace(" ", "").replace("-", "").replace("_", "")
+#: Most searches one ``search_assets`` call runs.
+MAX_QUERIES = 10
+#: ``theme_filter`` values.
+THEMES = ("dark", "light")
+#: Tags listed per source in the vocabulary.
+VOCABULARY_TAGS = 20
+
+# Katakana (U+30A1-U+30F6, U+30FD-U+30FE) to the hiragana 0x60 below.
+_KANA_TO_HIRAGANA = {c: c - 0x60 for c in [*range(0x30A1, 0x30F7), *range(0x30FD, 0x30FF)]}
 
 
-def search_entries(
-    entries: list[dict],
-    query: str,
-    *,
-    limit: int = 20,
-    source_filter: Optional[str] = None,
-    type_filter: Optional[str] = None,
-    theme_filter: Optional[str] = None,
-    disabled_sources: Iterable[str] = (),
+_WORD = re.compile(r"[^\W_]+")
+
+
+def _words(value) -> list[str]:
+    """The words of a value: NFKC, lower case, katakana as hiragana, split at every character that is not a letter or digit."""
+    text = unicodedata.normalize("NFKC", str(value or "")).lower().translate(_KANA_TO_HIRAGANA)
+    return _WORD.findall(text)
+
+
+def _fold(value) -> str:
+    """A value's words joined: the form a query word is compared in."""
+    return "".join(_words(value))
+
+
+def _owner(entry: dict) -> str:
+    """``builtin`` for the bundled catalogs, ``user`` for everything the user placed or configured."""
+    return "builtin" if entry.get("_kind") == KIND_BUILTIN else "user"
+
+
+def _queries(value) -> list:
+    """``queries`` as a list: a string is one search, None is none."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return list(value)
+
+
+class _Field:
+    """One name, key, tag, alias or description: its words (:func:`_words`) joined, with the offsets where each starts and ends."""
+
+    __slots__ = ("text", "starts", "ends")
+
+    def __init__(self, value):
+        self.text = ""
+        self.starts: set[int] = set()
+        self.ends: set[int] = set()
+        for word in _words(value):
+            self.starts.add(len(self.text))
+            self.text += word
+            self.ends.add(len(self.text))
+
+    def level(self, word: str) -> Optional[int]:
+        """1 the word is whole words here, 2 it starts at a word's start, else None.
+
+        A word may run on into the following words (``route53`` is whole words of "Route 53").
+        A non-ASCII word (a script written without spaces) is level 2 anywhere in the joined
+        words, and when it contains them and they are 2 or more characters.
+        """
+        found = None
+        at = self.text.find(word)
+        while at >= 0:
+            if at in self.starts and at + len(word) in self.ends:
+                return 1
+            if at in self.starts:
+                found = 2
+            at = self.text.find(word, at + 1)
+        if found:
+            return found
+        if self.text and not word.isascii() and (word in self.text or (len(self.text) >= 2 and self.text in word)):
+            return 2
+        return None
+
+
+class _Folded:
+    """One entry's fields in words, computed once per call."""
+
+    __slots__ = ("entry", "fields", "description")
+
+    def __init__(self, entry: dict):
+        self.entry = entry
+        values = [entry.get("name"), entry.get("_key")]
+        values += [v for v in (entry.get("tags") or []) + (entry.get("aliases") or []) if isinstance(v, str)]
+        self.fields = [_Field(v) for v in values]
+        self.description = _Field(entry.get("description"))
+
+    def level(self, word: str) -> Optional[int]:
+        """Where a folded word matches: 1 whole words, 2 from a word's start (name, key, tag or alias), 3 the description."""
+        best = None
+        for field in self.fields:
+            found = field.level(word)
+            if found == 1:
+                return 1
+            best = found or best
+        if best:
+            return best
+        if self.description.level(word):
+            return 3
+        return None
+
+
+def _rank(item: _Folded, words: list[str]) -> Optional[int]:
+    """1 every word is whole words, 3 every word only in the description, 2 the rest; None when a word misses."""
+    levels = set()
+    for word in words:
+        found = item.level(word)
+        if found is None:
+            return None
+        levels.add(found)
+    if not levels:
+        return None
+    return 1 if levels == {1} else 3 if levels == {3} else 2
+
+
+def _match_item(entry: dict) -> dict:
+    """One match: ``ref`` and ``owner`` always, the other fields only when they say something."""
+    source = entry.get("_source", "unknown")
+    key = entry["_key"]
+    owner = _owner(entry)
+    item: dict = {"ref": f"assets:{source}/{key}", "owner": owner}
+    name = entry.get("name")
+    if name and name != key:
+        item["name"] = name
+    for field, value in (
+        ("kind", entry.get("kind")),
+        ("background", entry.get("background")),
+        ("category", entry.get("_category")),
+        ("type", entry.get("_type")),
+        ("description", entry.get("description")),
+    ):
+        if value:
+            item[field] = value
+    ratio = entry.get("aspectRatio", 1)
+    try:
+        ratio = float(ratio)
+    except (TypeError, ValueError):
+        ratio = 1.0
+    h = int(100 / ratio) if ratio > 0 and math.isfinite(ratio) else 100
+    if h != 100:
+        item["size_hint"] = f"w:100 h:{h}"
+    if owner == "user":
+        tags = [t for t in entry.get("tags") or [] if isinstance(t, str) and t]
+        if tags:
+            item["tags"] = tags
+    return item
+
+
+def _passes(entry: dict, source_filter: str, kind_filter: str, theme_filter: str) -> bool:
+    if source_filter and entry.get("_source") != source_filter:
+        return False
+    if kind_filter and entry.get("kind") and entry.get("kind") != kind_filter:
+        return False
+    if theme_filter and (entry.get("background") or theme_filter) not in (theme_filter, "both"):
+        return False
+    return True
+
+
+def _search_one(
+    query: str, folded: list[_Folded], unfiltered: list[_Folded], *, limit: int, filtered: bool
+) -> dict:
+    """One query's ``{query, total, matches, hint?}`` over the filtered entries ``folded``."""
+    words = [w for w in _WORD.findall(unicodedata.normalize("NFKC", query)) if _fold(w)]
+    folded_words = [_fold(w) for w in words]
+    ranked = []
+    for item in folded:
+        rank = _rank(item, folded_words)
+        if rank is not None:
+            entry = item.entry
+            name = str(entry.get("name") or "")
+            exact = 0 if "".join(folded_words) in (_fold(name), _fold(entry.get("_key"))) else 1
+            ranked.append(((rank, exact, 0 if _owner(entry) == "user" else 1, len(name), name), entry))
+    ranked.sort(key=lambda pair: pair[0])
+    total = len(ranked)
+    result: dict = {"query": query, "total": total, "matches": [_match_item(e) for _, e in ranked[:limit]]}
+    if total == 0 or total > limit:
+        counts = {w: sum(1 for item in folded if item.level(f) is not None) for w, f in zip(words, folded_words)}
+        sentences = []
+        if total == 0:
+            missing = [w for w, n in counts.items() if n == 0]
+            if missing:
+                sentences.append(f"No asset matches: {', '.join(missing)}.")
+            elif len(counts) >= 2:
+                sentences.append(
+                    "Each word matches on its own, but no asset matches all of them: search them as separate queries."
+                )
+            without = 0
+            if filtered and folded_words:
+                without = sum(1 for item in unfiltered if _rank(item, folded_words) is not None)
+                if without:
+                    sentences.append(f"{without} match without the filters.")
+            if not without and (missing or len(counts) < 2):
+                sentences.append("An empty queries lists every source with its kinds and tags.")
+        else:
+            sentences.append(f"Showing {limit} of {total}: add a word or a filter, or raise limit.")
+        result["hint"] = {"words": counts, "next": " ".join(sentences)}
+    return result
+
+
+def source_vocabulary(
+    entries: list[dict], descriptions: dict[str, str], *, disabled_sources: Iterable[str] = ()
 ) -> list[dict]:
-    """Search ``entries`` by keywords: one ``{query, matches, total}`` per space-separated term.
+    """``[{source, owner, count, description?, kinds?, tags?}]``: one row per (source, owner) of enabled entries.
 
-    Entries of disabled sources are left out first. Only what the entries say is used:
-    ``theme_filter`` (``dark`` / ``light``) leaves out entries whose ``background`` is set
-    to the other one (``both`` and no ``background`` stay in), and ``type_filter`` compares the source's ``type`` attribute. User assets
-    (kind ``user``) pass any ``type_filter`` and also match on their description and
-    source name. Matches are ordered by name length, then name.
+    ``kinds`` are the row's asset kinds, most common first; ``tags`` the first
+    :data:`VOCABULARY_TAGS` of :func:`tag_summary`. Sorted by source, then owner.
     """
     disabled = set(disabled_sources)
-    active = [e for e in entries if e.get("_source") not in disabled]
-    queries = query.lower().split()
-    background = theme_filter if theme_filter in ("dark", "light") else None
-    all_results: list[dict] = []
-
-    for q in queries:
-        q_norm = q.replace(" ", "").replace("-", "").replace("_", "")
-        matches: list[tuple[tuple[int, str], dict]] = []
-
-        for asset in active:
-            is_user = asset.get("_kind") == KIND_USER
-            if source_filter and asset.get("_source") != source_filter:
-                continue
-            if type_filter and not is_user and asset.get("_type") != type_filter:
-                continue
-            if background and (asset.get("background") or background) not in (background, "both"):
-                continue
-
-            name = str(asset.get("name") or "")
-            words = [w for w in [*(asset.get("tags") or []), *(asset.get("aliases") or [])] if isinstance(w, str)]
-            words_norm = " ".join(words).lower().replace(" ", "")
-            found = q_norm in _norm(name) or q_norm in words_norm
-            if not found and is_user:
-                found = q_norm in _norm(asset.get("description")) or q_norm in _norm(asset.get("_source"))
-            if found:
-                matches.append(((len(name), name), asset))
-
-        matches.sort(key=lambda x: x[0])
-
-        result_items = []
-        for _, asset in matches[:limit]:
-            source = asset.get("_source", "unknown")
-            ref = f"assets:{source}/{asset['_key']}"
-            ratio = asset.get("aspectRatio", 1)
-            try:
-                ratio = float(ratio)
-            except (TypeError, ValueError):
-                ratio = 1.0
-            h = int(100 / ratio) if ratio > 0 and math.isfinite(ratio) else 100
-            result_items.append({
-                "name": asset.get("name", ""),
-                "ref": ref,
-                "source": source,
-                "category": asset.get("_category", ""),
-                "type": asset.get("_type", ""),
-                "description": asset.get("description", ""),
-                "size_hint": f"w:100 h:{h}" if h != 100 else "",
-            })
-
-        all_results.append({
-            "query": q,
-            "matches": result_items,
-            "total": len(matches),
-        })
-
-    return all_results
+    rows: dict[tuple[str, str], list[dict]] = {}
+    for entry in entries:
+        source = str(entry.get("_source", "unknown"))
+        if source in disabled:
+            continue
+        rows.setdefault((source, _owner(entry)), []).append(entry)
+    out = []
+    for (source, owner), group in sorted(rows.items(), key=lambda kv: kv[0]):
+        row: dict = {"source": source, "owner": owner, "count": len(group)}
+        if descriptions.get(source):
+            row["description"] = descriptions[source]
+        kinds: dict[str, int] = {}
+        for entry in group:
+            if entry.get("kind"):
+                kinds[entry["kind"]] = kinds.get(entry["kind"], 0) + 1
+        if kinds:
+            row["kinds"] = sorted(kinds, key=lambda k: (-kinds[k], k))
+        tags = [r["tag"] for r in tag_summary(group)[:VOCABULARY_TAGS]]
+        if tags:
+            row["tags"] = tags
+        out.append(row)
+    return out
 
 
 def summarize_sources(
@@ -706,32 +860,61 @@ def tag_summary(entries: list[dict]) -> list[dict]:
 def search_response(
     entries: list[dict],
     descriptions: dict[str, str],
-    query: str,
+    queries,
     *,
     limit: int = 20,
     source_filter: str = "",
-    type_filter: str = "",
+    kind_filter: str = "",
     theme_filter: str = "",
     disabled_sources: Iterable[str] = (),
 ) -> dict:
-    """The ``search_assets`` answer: ``{query: "", sources}`` for an empty query, else ``{query, results}``.
+    """The ``search_assets`` answer.
 
-    ``all_disabled: True`` is added when there are entries but every one is in a disabled source.
+    ``queries`` (a list; a string is one search) runs each search over the enabled entries:
+    ``{results: [{query, total, matches, hint?}]}``. Each search is words (:func:`_words`) that
+    must all match: start at a word's start in the name, key, a tag or alias, or the description,
+    possibly running on into the following words; a non-ASCII word also matches inside one of
+    them or when it contains one of 2 or more characters. Ordered by :func:`_rank`, then a name
+    or key equal to the whole query (its words joined) first, then the user's own, then shorter
+    names.
+    No search left after dropping blank ones lists the sources: ``{sources}``
+    (:func:`source_vocabulary`), filters not applied. A filter value outside the allowed ones,
+    or more than :data:`MAX_QUERIES` searches, answers ``{results: [], error, allowed?}``
+    without searching. ``all_disabled: True`` is added when there are entries but every one is
+    in a disabled source.
     """
     disabled = set(disabled_sources)
-    if not query.strip():
-        response: dict = {"query": "", "sources": summarize_sources(entries, descriptions, disabled_sources=disabled)}
+    raw = _queries(queries)
+    response: dict
+    searches = [q for q in raw if isinstance(q, str) and q.strip()]
+    if len(raw) > MAX_QUERIES:
+        response = {"results": [], "error": f"queries takes at most {MAX_QUERIES} searches"}
+    elif not searches:
+        response = {"sources": source_vocabulary(entries, descriptions, disabled_sources=disabled)}
     else:
-        response = {
-            "query": query,
-            "results": search_entries(
-                entries, query, limit=limit,
-                source_filter=source_filter or None,
-                type_filter=type_filter or None,
-                theme_filter=theme_filter or None,
-                disabled_sources=disabled,
-            ),
+        active = [e for e in entries if e.get("_source") not in disabled]
+        allowed_values = {
+            "source_filter": sorted({str(e.get("_source", "unknown")) for e in active}),
+            "kind_filter": list(KINDS),
+            "theme_filter": list(THEMES),
         }
+        given = {"source_filter": source_filter, "kind_filter": kind_filter, "theme_filter": theme_filter}
+        invalid = [arg for arg, value in given.items() if value and value not in allowed_values[arg]]
+        if invalid:
+            response = {
+                "results": [],
+                "error": " ".join(f"{arg} '{given[arg]}' is not one of the allowed values." for arg in invalid),
+                "allowed": {arg: allowed_values[arg] for arg in invalid},
+            }
+        else:
+            unfiltered = [_Folded(e) for e in active]
+            folded = [f for f in unfiltered if _passes(f.entry, source_filter, kind_filter, theme_filter)]
+            filtered = bool(source_filter or kind_filter or theme_filter)
+            response = {
+                "results": [
+                    _search_one(q, folded, unfiltered, limit=limit, filtered=filtered) for q in searches
+                ],
+            }
     if entries and all(item.get("_source") in disabled for item in entries):
         response["all_disabled"] = True
     return response
@@ -766,14 +949,23 @@ def source_overview(
     return rows
 
 
-def entry_for_ref(entries: list[dict], ref: str) -> Optional[dict]:
-    """The first entry of ``assets:<source>/<key>``'s source with that reference key, or None."""
-    if not ref.startswith("assets:"):
+def ref_parts(ref: str) -> Optional[tuple[str, str]]:
+    """``(source, key)`` of ``assets:<source>/<key>``, or None for any other form."""
+    if not isinstance(ref, str) or not ref.startswith("assets:"):
         return None
     remainder = ref.split(":", 1)[1]
     if "/" not in remainder:
         return None
     source, key = remainder.split("/", 1)
+    return source, key
+
+
+def entry_for_ref(entries: list[dict], ref: str) -> Optional[dict]:
+    """The first entry of ``assets:<source>/<key>``'s source with that reference key, or None."""
+    parts = ref_parts(ref)
+    if parts is None:
+        return None
+    source, key = parts
     for item in entries:
         if item.get("_source") == source and item["_key"] == key:
             return item
@@ -795,38 +987,42 @@ def list_sources(disabled_sources: Optional[Iterable[str]] = None) -> list[dict]
 
 
 def search_assets(
-    query: str,
+    queries,
     limit: int = 20,
     source_filter: Optional[str] = None,
-    type_filter: Optional[str] = None,
+    kind_filter: Optional[str] = None,
     theme_filter: Optional[str] = None,
     disabled_sources: Optional[Iterable[str]] = None,
 ) -> list[dict]:
-    """Search assets by keywords using merged manifests.
+    """Run ``queries`` over the merged manifests (:func:`search_response`).
 
     Args:
-        query: Search keyword(s), space-separated for multiple queries.
-        limit: Maximum results per query term.
-        source_filter: Filter by source (e.g. "aws", "material").
-        type_filter: Filter by type (e.g. "service", "resource").
+        queries: Searches (a string is one); each is words that must all match.
+        limit: Maximum matches per search.
+        source_filter: Only this source.
+        kind_filter: Only this asset kind; assets without a kind stay in.
         theme_filter: Background the asset is placed on: dark or light; assets made for both, and assets that do not say, stay in.
         disabled_sources: Sources to leave out; None reads state.json's ``disabled_asset_sources``.
 
     Returns:
-        List of result dicts, each with 'query' and 'matches' keys.
+        One ``{query, total, matches, hint?}`` per search.
 
     Raises:
         AssetsNotInstalledError: No asset of any source is discoverable.
+        ValueError: A filter value is not allowed, or there are more than MAX_QUERIES searches.
     """
     manifests = _load_manifests()
     if not manifests:
         _assets_not_installed_error()
     if disabled_sources is None:
         disabled_sources = get_disabled_asset_sources()
-    return search_entries(
-        manifests, query, limit=limit, source_filter=source_filter, type_filter=type_filter,
-        theme_filter=theme_filter, disabled_sources=disabled_sources,
+    response = search_response(
+        manifests, source_descriptions(), queries, limit=limit, source_filter=source_filter or "",
+        kind_filter=kind_filter or "", theme_filter=theme_filter or "", disabled_sources=disabled_sources,
     )
+    if "error" in response:
+        raise ValueError(response["error"])
+    return response.get("results", [])
 
 
 def print_search_results(results: list[dict], limit: int = 20) -> None:
@@ -839,19 +1035,19 @@ def print_search_results(results: list[dict], limit: int = 20) -> None:
     for result in results:
         print(f"# {result['query']}")
         for m in result["matches"]:
-            label_parts = [m["source"]]
-            if m["category"]:
-                label_parts.append(m["category"])
-            if m["type"]:
-                label_parts.append(m["type"])
-            label = f"{m['name']} [{'/'.join(label_parts)}]"
-            size_str = f"  ({m['size_hint']})" if m["size_hint"] else ""
+            label_parts = [m[field] for field in ("kind", "background", "category", "type") if m.get(field)]
+            name = m.get("name") or m["ref"].rsplit("/", 1)[-1]
+            label = f"{name} [{'/'.join(label_parts)}]" if label_parts else name
+            size_str = f"  ({m['size_hint']})" if m.get("size_hint") else ""
             print(f"  {label:<60}{size_str}")
-            if m["description"]:
+            if m.get("description"):
                 print(f"    {m['description']}")
             print(f"    {m['ref']}")
         if result["total"] > limit:
             print(f"  ... and {result['total'] - limit} more")
+        hint = result.get("hint")
+        if hint and hint.get("next"):
+            print(f"  {hint['next']}")
         print()
 
 

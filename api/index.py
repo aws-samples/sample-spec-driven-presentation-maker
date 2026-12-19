@@ -64,7 +64,7 @@ from shared.review import (
     validate_review_submission,
 )
 from shared import user_assets, user_library
-from sdpm.knowledge.assets import entry_for_ref, search_response, source_overview, tag_summary
+from sdpm.knowledge.assets import entry_for_ref, ref_parts, search_response, source_overview, tag_summary
 from sdpm.knowledge.assets.manifest import check_background, check_kind
 from sdpm.knowledge.assets.rules import (
     ASSET_NAME_RE,
@@ -2556,13 +2556,16 @@ def search_assets_api() -> Any:
     except Exception:
         _asset_storage_error(user_id, "search_user_assets")
         warning = _USER_ASSETS_UNAVAILABLE
-    result = search_response(entries, descriptions, query, limit=limit, disabled_sources=disabled)
+    result = search_response(
+        entries, descriptions, [query] if query.strip() else [], limit=limit, disabled_sources=disabled,
+    )
     by_source: Dict[Any, List[Dict[str, Any]]] = {}
     for entry in entries:
         by_source.setdefault(entry.get("_source"), []).append(entry)
     for group in result.get("results", []):
         for match in group["matches"]:
-            entry = entry_for_ref(by_source.get(match["source"], []), match["ref"])
+            parts = ref_parts(match["ref"])
+            entry = entry_for_ref(by_source.get(parts[0], []), match["ref"]) if parts else None
             if entry is not None:
                 match["sourceKind"] = entry.get("_kind")
                 match["url"] = _asset_entry_url(entry)

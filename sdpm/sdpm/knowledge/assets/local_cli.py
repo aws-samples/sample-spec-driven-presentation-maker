@@ -30,7 +30,7 @@ def _search(request: dict) -> dict:
     if not isinstance(query, str) or isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
         raise AssetRejected("invalid_request", "q must be a string and limit a positive integer")
     response = catalog.search_response(
-        entries, catalog.source_descriptions(), query, limit=limit,
+        entries, catalog.source_descriptions(), [query], limit=limit,
         disabled_sources=catalog.get_disabled_asset_sources(),
     )
     for result in response.get("results", []):

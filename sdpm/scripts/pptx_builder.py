@@ -289,14 +289,18 @@ def _html_slugs(deck_dir):
 
 
 def cmd_search_assets(args):
-    """Search assets (icons, images, etc.) by keywords."""
-    results = search_assets(
-        query=args.query,
-        limit=args.limit,
-        source_filter=args.source,
-        type_filter=args.type,
-        theme_filter=args.theme,
-    )
+    """Search assets (icons, images, etc.): each argument is one search whose words must all match."""
+    try:
+        results = search_assets(
+            queries=args.queries,
+            limit=args.limit,
+            source_filter=args.source,
+            kind_filter=args.kind,
+            theme_filter=args.theme,
+        )
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(2)
     print_search_results(results, limit=args.limit)
 
 
@@ -691,10 +695,10 @@ def main():
     p_meas.add_argument("-p", "--pages", help="Slide numbers to measure (e.g. 1,3,5)")
 
     p_search = subparsers.add_parser("search_assets", help="Search assets (icons, images, etc.)")
-    p_search.add_argument("query", help="Search keywords (space-separated)")
-    p_search.add_argument("-n", "--limit", type=int, default=20, help="Max results (default: 20)")
+    p_search.add_argument("queries", nargs="+", help="Searches; each argument is one search whose space-separated words must all match")
+    p_search.add_argument("-n", "--limit", type=int, default=20, help="Max results per search (default: 20)")
     p_search.add_argument("-s", "--source", help="Filter by source (e.g. aws, material)")
-    p_search.add_argument("-t", "--type", help="Filter by type (e.g. service, resource)")
+    p_search.add_argument("-k", "--kind", help="Filter by asset kind (icon, logo, photo, illustration, diagram)")
     p_search.add_argument("--theme", choices=["light", "dark"], help="Filter by theme (light/dark)")
 
     # Backward-compatible alias removed (icon-search was alias for search-assets)

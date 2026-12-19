@@ -108,7 +108,7 @@ The style tile is read as coordinates, so the format is constrained:
   `search_assets` and render everywhere.
 - Icons are references to the asset catalog. Draw one with
   `<svg class="icon"><use href="#<source>/<name>"/></svg>`, the id being the `search_assets`
-  name, so the JSON `src` is `assets:` + the id. The file holds only these references; the
+  match's `ref` without `assets:`, so the JSON `src` is the `ref`. The file holds only these references; the
   gallery and the Web UI draw each shape from the catalog. Its colour is `fill` from a token
   (the JSON `iconColor`). Multi-colour service icons (`aws/…`) keep their own colours.
 

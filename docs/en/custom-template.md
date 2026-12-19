@@ -492,14 +492,14 @@ are optional; `kind` and `recolor` are defaults for every item. Each item has:
 | `description` | What the agent reads when it searches: what the asset shows and when to use it |
 | `tags` | Words to search by |
 | `aliases` | Other names people use for the asset (abbreviations, former names); not references |
-| `kind` | `icon`, `logo`, `photo`, `illustration` or `diagram` |
+| `kind` | `icon`, `logo`, `photo`, `illustration` or `diagram`. `search_assets`' `kind_filter` matches it |
 | `background` | The background the asset is drawn for: `dark`, `light`, or `both` (made for either). Leave it out when it is not decided |
 | `aspectRatio` | Width / height; 1 when absent |
 | `recolor` | `false` keeps the builder from recolouring the asset to the theme |
 | `license` | SPDX licence expression |
 | `creditText` | Credit line that has to be shown |
 | `copyrightHolder` | Copyright holder |
-| `attrs` | Values of the vendor's own, by namespace. `attrs.<source>.type` and `.category` show in `search_assets` results and `type_filter` matches `type` |
+| `attrs` | Values of the vendor's own, by namespace. `attrs.<source>.type` and `.category` show in `search_assets` results as `type` and `category` |
 
 The full rules are in the JSON Schema,
 [`sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json`](../../sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json).
