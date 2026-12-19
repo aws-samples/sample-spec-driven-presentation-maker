@@ -5,7 +5,8 @@
 A theme states roles (the ground, the main text, the "here" colour, and optionally more) for
 the dark and the light brightness. It holds values only: every colour is read by full match
 (:func:`sdpm.knowledge.themes.colour.parse`) and kept as numbers, so nothing a file says is
-ever copied into a stylesheet. A file that is not exactly this shape is refused with every
+ever copied into a stylesheet. A colour is opaque unless it is ``line`` or, under
+``overrides``, a tint or a hairline (:data:`sdpm.knowledge.themes.derive.TRANSLUCENT`). A file that is not exactly this shape is refused with every
 reason found (:class:`ThemeRefused`); the one exception is a name under ``overrides`` that
 this reader does not know, which is skipped and reported as a notice, so a theme written for
 other token names still loads.
@@ -21,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .colour import Colour, NotAColour, parse
-from .derive import BRIGHTNESSES, TOKENS
+from .derive import BRIGHTNESSES, TOKENS, TRANSLUCENT
 
 #: The format this reader writes and the highest it reads. A file of a higher format is
 #: refused; adding or changing a role raises it.
@@ -137,7 +138,7 @@ def _roles(data: object, brightness: str, reasons: list[str], notices: list[str]
         if name not in TOKENS:
             notices.append(f"{brightness}.overrides.{_plain(name)}: is not a token this version draws with; skipped")
             continue
-        colour = _colour(value, f"{brightness}.overrides.{name}", reasons, alpha=True)
+        colour = _colour(value, f"{brightness}.overrides.{name}", reasons, alpha=name in TRANSLUCENT)
         if colour is not None:
             overrides[name] = colour
     return Roles(colours, agents, tuple(chapters), overrides)

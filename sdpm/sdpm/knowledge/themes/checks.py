@@ -7,8 +7,9 @@ values a stylesheet gets, for both brightnesses. A bundled theme and a loaded on
 the same function. One pair short is a failure of the whole theme, and every pair that is
 short is reported with what was measured and what is needed.
 
-- Contrast is WCAG 2, with a translucent colour laid over the ground first: 4.5:1 for words,
-  3:1 for shapes and large words.
+- Contrast is WCAG 2: 4.5:1 for words, 3:1 for shapes and large words. Every colour that is
+  measured is opaque: a theme may state only tints and hairlines as translucent
+  (:data:`sdpm.knowledge.themes.derive.TRANSLUCENT`), and none of those is measured.
 - Two colours are apart when their distance in OKLab is 0.10 or more. The "here" colours are
   held apart from every colour that carries a meaning, and the chapter colours from "here",
   the error red and the comment yellow.
@@ -40,6 +41,9 @@ _CHAPTERS = tuple(f"chapter-{n}" for n in range(1, 7))
 _CONTRAST: tuple[tuple[tuple[str, ...], tuple[str, ...], float], ...] = (
     (("foreground", "foreground-secondary"), _EVERY, TEXT),
     (("foreground-muted", "muted-foreground"), _READING, TEXT),
+    (("card-foreground",), ("card",), TEXT),
+    (("popover-foreground",), ("popover",), TEXT),
+    (("accent-foreground",), ("accent",), TEXT),
     (("secondary-foreground",), ("secondary",), TEXT),
     (("here",), _WORDS, TEXT),
     (("primary-foreground",), ("primary",), TEXT),
@@ -111,15 +115,12 @@ def check(theme: Theme) -> Report:
     rows: list[Row] = []
     for brightness in BRIGHTNESSES:
         tokens = derive(theme, brightness)
-        ground = tokens["background"]
         for fores, backs, least in _CONTRAST:
             for fore in fores:
                 for back in backs:
-                    rows.append(Row(brightness, "contrast", fore, back,
-                                    contrast(tokens[fore], tokens[back], ground), least))
+                    rows.append(Row(brightness, "contrast", fore, back, contrast(tokens[fore], tokens[back]), least))
         for these, those in _APART:
             for this in these:
                 for that in those:
-                    rows.append(Row(brightness, "apart", this, that,
-                                    distance(tokens[this].over(ground), tokens[that].over(ground)), APART))
+                    rows.append(Row(brightness, "apart", this, that, distance(tokens[this], tokens[that]), APART))
     return Report(tuple(rows), theme.notices)

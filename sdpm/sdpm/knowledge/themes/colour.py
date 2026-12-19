@@ -14,8 +14,8 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-# A number is short and plain: no sign, no exponent.
-_NUMBER = r"(?:\d{1,3}(?:\.\d{1,6})?|\.\d{1,6})"
+# A number is short and plain: ASCII digits, no sign, no exponent.
+_NUMBER = r"(?:[0-9]{1,3}(?:\.[0-9]{1,6})?|\.[0-9]{1,6})"
 _HEX = re.compile(r"#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?")
 _OKLCH = re.compile(rf"oklch\( *({_NUMBER})(%?) +({_NUMBER}) +({_NUMBER}) *(?:/ *({_NUMBER})% *)?\)")
 
@@ -178,11 +178,9 @@ def parse(text: object, *, alpha: bool = False) -> Colour:
     return Colour.lch(lightness, chroma, hue, opacity)
 
 
-def contrast(fore: Colour, back: Colour, ground: Colour | None = None) -> float:
-    """WCAG 2 contrast of ``fore`` on ``back``. A translucent ``back`` is laid over ``ground``
-    first, and a translucent ``fore`` over that."""
-    if ground is not None:
-        back = back.over(ground)
+def contrast(fore: Colour, back: Colour) -> float:
+    """WCAG 2 contrast of ``fore`` on the opaque ``back``; a translucent ``fore`` is laid over
+    it first."""
     hi, lo = sorted((fore.over(back).luminance(), back.luminance()), reverse=True)
     return (hi + 0.05) / (lo + 0.05)
 

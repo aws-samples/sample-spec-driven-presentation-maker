@@ -40,6 +40,14 @@ TOKENS: tuple[str, ...] = (
     "mark-visual", "mark-content", "mark-data",
 )
 
+#: The tokens that are a share of a colour, a tint or a hairline laid over whatever is under
+#: it. Only these may be translucent; a ground, a word and an icon are opaque, so what the
+#: checks measure is what a screen shows.
+TRANSLUCENT = frozenset({
+    "here-soft", "neutral-soft", "border", "border-hover", "input", "ring", "overlay", "slide-edge",
+    "nav-hover", "nav-border", "nav-here-soft",
+})
+
 BRIGHTNESSES = ("dark", "light")
 
 # Contrast a derived colour is brought to: a little over what the checks ask (checks.py), so

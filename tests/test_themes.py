@@ -23,6 +23,7 @@ import pytest
 from sdpm.knowledge import themes
 from sdpm.knowledge.themes import colour
 from sdpm.knowledge.themes.__main__ import main
+from sdpm.knowledge.themes.derive import TRANSLUCENT
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILTIN_DIR = ROOT / "sdpm" / "sdpm" / "knowledge" / "themes" / "builtin"
@@ -62,7 +63,7 @@ def test_the_package_carries_the_bundled_themes() -> None:
 def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> None:
     report = themes.check(themes.load(BUILTIN_DIR / f"{theme_id}.json"))
     rows = [row for row in report.rows if row.brightness == brightness]
-    assert len(rows) == 166
+    assert len(rows) == 169
     assert [row.sentence() for row in rows if not row.ok] == []
 
 
@@ -73,6 +74,10 @@ def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> N
     ("pale-supporting-text", "dark: foreground-muted on background is 3.73:1, needs 4.5:1"),
     ("here-is-agent-visual", "dark: here is too close to agent-visual: OKLab distance 0.000, needs 0.10"),
     ("error-on-here", "dark: here is too close to state-error: OKLab distance 0.026, needs 0.10"),
+    # Words whose colour only `overrides` can set apart from the main text.
+    ("dim-overridden-words", "dark: card-foreground on card is 2.18:1, needs 4.5:1"),
+    ("dim-overridden-words", "dark: popover-foreground on popover is 1.99:1, needs 4.5:1"),
+    ("dim-overridden-words", "dark: accent-foreground on accent is 2.08:1, needs 4.5:1"),
 ])
 def test_a_theme_short_of_a_check_is_refused_with_the_pair_and_both_numbers(fixture: str, reason: str) -> None:
     report = themes.check(themes.load(FIXTURES / f"{fixture}.json", kind="user"))
@@ -108,6 +113,7 @@ def test_a_value_just_under_the_bar_does_not_read_as_the_bar() -> None:
     "oklch(0.5 0.9 20)",
     "oklch(0.5 0.1 400)",
     "oklch(5e-1 0.1 20)",
+    "oklch(\u0660.\u0665 0.1 20)",   # digits that are not ASCII
     " oklch(0.5 0.1 20)",
     "",
     5,
@@ -132,7 +138,7 @@ def test_a_value_that_is_not_a_colour_is_refused_wherever_it_is(where: str) -> N
     assert len(reasons) == 1 and reasons[0].startswith(f"light.{where}")
 
 
-def test_translucent_colours_are_for_line_and_overrides() -> None:
+def test_translucent_colours_are_for_line_and_for_tints_and_hairlines() -> None:
     data = _minimal()
     data["dark"]["line"] = "oklch(1 0 0 / 50%)"
     data["dark"]["overrides"] = {"border": "#ffffff20", "ring": "oklch(0.65 0 0 / 40%)"}
@@ -140,6 +146,26 @@ def test_translucent_colours_are_for_line_and_overrides() -> None:
     assert dark["overlay"].css() == "oklch(1 0 0 / 50%)"
     assert dark["border"].css() == "#ffffff20"
     assert dark["ring"].css() == "oklch(0.65 0 0 / 40%)"
+
+
+@pytest.mark.parametrize("token", sorted(set(themes.TOKENS) - TRANSLUCENT))
+def test_a_ground_a_word_and_an_icon_may_not_be_translucent(token: str) -> None:
+    """A ground that lets the page through would be measured as a colour no screen shows."""
+    data = _minimal()
+    data["light"]["overrides"] = {token: "#ffffff00"}
+    assert _refusal(data) == (f'light.overrides.{token}: "#ffffff00" may not be translucent',)
+    data["light"]["overrides"] = {token: "oklch(0.2 0.02 255 / 90%)"}
+    assert _refusal(data) == (f'light.overrides.{token}: "oklch(0.2 0.02 255 / 90%)" may not be translucent',)
+
+
+def test_every_colour_the_checks_measure_is_opaque() -> None:
+    measured = {token for row in themes.check(themes.load(_minimal(), kind="user")).rows
+                for token in (row.token, row.against)}
+    assert measured and not measured & TRANSLUCENT
+    for theme in themes.builtin():
+        for brightness in themes.BRIGHTNESSES:
+            tokens = themes.derive(theme, brightness)
+            assert {name for name, value in tokens.items() if value.alpha < 1} <= TRANSLUCENT
 
 
 def _set(path: str, value: object):
@@ -333,7 +359,7 @@ def test_the_list_of_themes_is_values_only() -> None:
 
 def test_the_command_passes_a_bundled_theme(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["check", str(BUILTIN_DIR / "ink.json")]) == 0
-    assert capsys.readouterr().out == "ink.json: theme ink passes 332 checks\n"
+    assert capsys.readouterr().out == "ink.json: theme ink passes 338 checks\n"
 
 
 def test_the_command_says_which_pair_is_short_and_by_how_much(capsys: pytest.CaptureFixture[str]) -> None:
