@@ -1344,7 +1344,27 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     docOpen($("#app").dataset.docOpen === "true");
     drawBlank();
     if (data) render();
+    fitTabs();
   }
+
+  // --- the tabs' words, where the header's row holds them ------------------------------
+  // The row is laid out once with the words and looked at: with the toolbar under the tabs,
+  // or the row running off the side, the words go and the icons stay (base.css; each tab
+  // keeps its aria-label). Measured rather than read off a width, because the words are as
+  // wide as the reader's font draws them. It is looked at again whenever the header, the
+  // tabs or the toolbar change size, and when the words themselves change (a language whose
+  // words are shorter may fit where the last one did not, and hidden words change no size).
+  var headerRow = document.querySelector("header");
+  function fitTabs() {
+    var tabs = headerRow.querySelector('[role="tablist"]'), controls = $("#controls");
+    delete headerRow.dataset.tabs;
+    var under = controls.offsetTop >= tabs.offsetTop + tabs.offsetHeight - 4;
+    if (under || headerRow.scrollWidth > headerRow.clientWidth) headerRow.dataset.tabs = "icons";
+  }
+  (function () {
+    var seen = new ResizeObserver(fitTabs);
+    [headerRow, headerRow.querySelector('[role="tablist"]'), $("#controls")].forEach(function (n) { seen.observe(n); });
+  })();
 
   $("#lang").onchange = function () {
     bridge.setLanguage($("#lang").value);

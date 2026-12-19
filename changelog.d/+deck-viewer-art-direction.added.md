@@ -6,6 +6,7 @@
   gallery (`list_styles`) and the agent. A viewer left open draws another style by itself
   once it is applied. The tab also names the template the deck uses, and a style file that
   is there and cannot be read says so. The app-only `app_action` tool gains the action
-  `art_direction`, and its `deck` result an `art_direction` stamp and the `template` name. With a fourth tab the tabs are icons below
-  600 px (690 px in Japanese), where their words and the toolbar no longer share a row.
+  `art_direction`, and its `deck` result an `art_direction` stamp and the `template` name. With a fourth tab the tabs are icons
+  wherever their words and the toolbar no longer share a row: the view measures the row, so
+  this holds with any font.
   Local mode and the AWS stack (SdpmRuntime).

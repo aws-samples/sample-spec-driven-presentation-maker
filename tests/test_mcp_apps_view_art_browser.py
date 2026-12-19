@@ -306,10 +306,15 @@ def test_a_style_that_cannot_be_read_says_why_and_is_read_again_on_a_reload(tmp_
 @pytest.mark.parametrize("language", ["en", "ja"])
 @pytest.mark.parametrize("width", [320, 400, 481, 600, 601, 690, 691, 770])
 def test_four_tabs_and_a_local_servers_toolbar_share_a_row(tmp_path: Path, language, width) -> None:
-    """The fourth tab is 116 px of words in English and 163 px in Japanese, and the toolbar
-    dropped under the tabs for it between 480 px and 596 (684 in Japanese), and again under
-    348 px. The words give way where they do not fit, and the buttons close up at the
-    narrowest, so the header is one row at every width it was one row at."""
+    """The fourth tab is 116 px of words in English and 163 px in Japanese on the system it
+    was measured on, and the toolbar dropped under the tabs for it between 480 px and 596
+    (684 in Japanese), and again under 348 px. The words give way where they do not fit, and
+    the buttons close up at the narrowest, so the header is one row at every width.
+
+    Where they fit depends on the font that draws them (a CI machine's letters are wider and
+    the row that held at 601 px here did not hold there), so the view measures its row, and
+    this asks what must hold with any font: one row; words only given up where the row
+    could not hold them; words at a width with room to spare, none at the narrowest."""
     view, answers = _deck_with(_style(2))
     view["open"] = {"file": True, "folder": True}
     with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
@@ -321,8 +326,43 @@ def test_four_tabs_and_a_local_servers_toolbar_share_a_row(tmp_path: Path, langu
         tabs, controls = host.box('[role="tablist"]'), host.box("#controls")
         assert abs(tabs[1] - controls[1]) < 12, f"the toolbar is on a row of its own: {tabs} vs {controls}"
         assert host.overflow("html") == 0, "the header runs off the side of the panel"
-        worded = width > (690 if language == "ja" else 600)
-        assert (host.style("#tab-art .tab-label", "display") != "none") is worded
+        worded = host.style("#tab-art .tab-label", "display") != "none"
+        if width >= 770:
+            assert worded, "the tabs lost their words with room for them"
+        if width <= 400:
+            assert not worded, "the tabs kept their words at the narrowest"
+        if not worded:
+            # With its words back the row does not hold: giving them up was needed.
+            holds = host.eval(
+                "(function(){var d=document.getElementById('frame').contentDocument;"
+                "var h=d.querySelector('header'),t=h.querySelector('[role=tablist]'),c=d.getElementById('controls');"
+                "delete h.dataset.tabs;"
+                "var ok=c.offsetTop<t.offsetTop+t.offsetHeight-4&&h.scrollWidth<=h.clientWidth;"
+                "h.dataset.tabs='icons';return ok})()")
+            assert holds is False, f"the tabs gave up their words at {width} px with room for them"
         assert host.attr("#tab-art", "aria-label"), "a tab that is only its icon has no name"
         # The smallest thing to press in the row is still a target of 24 px.
         assert min(host.rect("#tab-art")) >= 24 and min(host.rect("#fold")) >= 24
+
+
+@pytest.mark.parametrize("language", ["en", "ja"])
+@pytest.mark.parametrize("width", [481, 601, 691, 770, 900])
+def test_the_header_is_one_row_whatever_font_draws_its_words(tmp_path: Path, language, width) -> None:
+    """The widths the words used to give way at (600 px, 690 in Japanese) were found with one
+    system's letters. A CI machine's are wider: there the tabs kept their words at 601 px and
+    the toolbar went under them. The words here are drawn a fifth wider than this machine
+    draws them, which is what another font does, and the row has to hold all the same."""
+    view, answers = _deck_with(_style(2))
+    view["open"] = {"file": True, "folder": True}
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        _started(host, view)
+        assert host.choose("#lang", language) == language
+        assert host.eval(
+            "(function(){var d=document.getElementById('frame').contentDocument;"
+            "var n=d.querySelectorAll('header .tab-label');"
+            "Array.prototype.forEach.call(n,function(e){e.style.letterSpacing='2.4px'});return n.length})()") == 4
+        host.set_width(width)
+        host.settle(0.4)
+        tabs, controls = host.box('[role="tablist"]'), host.box("#controls")
+        assert abs(tabs[1] - controls[1]) < 12, f"the toolbar is on a row of its own: {tabs} vs {controls}"
+        assert host.overflow("html") == 0, "the header runs off the side of the panel"

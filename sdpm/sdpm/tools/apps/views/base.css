@@ -56,12 +56,13 @@ header > [role="tablist"],#controls{flex:none}
      the 24 px this gives back is what makes it 320 again. */
   header [role="tablist"] button{padding:5px 7px}
 }
-/* The deck viewer has four tabs, and their words and a toolbar at its longest (a local
-   server's, on a host that offers full screen) share a row from 596 px in English and from
-   684 px in Japanese, whose words are wider. Narrower than that the words go, by the rule
-   above: a toolbar under the tabs reads as theirs, and makes the view a row taller. */
-@media (max-width:600px){.tab-label{display:none}}
-@media (max-width:690px){:lang(ja) .tab-label{display:none}}
+/* The deck viewer has four tabs, and their words and its toolbar share a row: a toolbar
+   under the tabs reads as theirs, and makes the view a row taller. Where the row cannot hold
+   the words they go and the icons stay. The view marks its header when that is so (fitTabs
+   in the deck viewer), from the row as it is laid out and not from a width: the words are as
+   wide as the reader's font draws them, and a width that was right for one system's letters
+   (596 px in English, 684 in Japanese) left the toolbar under the tabs on another's. */
+header[data-tabs="icons"] .tab-label{display:none}
 /* Four tabs as icons and that toolbar are 326 px, and a panel of 320 has 296: the row holds
    there with every button in it 26 px where it was 30 or 28, which is still a target of
    24 px and more. Only this narrow, so a wider panel keeps the sizes it had. */
