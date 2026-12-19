@@ -220,8 +220,36 @@ def test_an_engine_without_light_dark_gets_the_light_half(view: str, token: str)
     assert BASE_PLAIN.get(view) == f"var(--light-{token})"
 
 
-@pytest.mark.parametrize("view", ["style-gallery", "deck-viewer"])
-def test_a_served_view_carries_tokens_css(view: str) -> None:
+def _served_tokens(view: str) -> tuple[str, dict[str, str]]:
+    """The rule a served view declares its tokens in, and what it declares."""
     html = apps.view_html(view)
     assert "__SDPM_TOKENS__" not in html
-    assert TOKENS_CSS.read_text(encoding="utf-8") in html
+    rules = re.findall(r":root\{--font-ja:[^}]*\}", html)
+    assert len(rules) == 1, f"{view} declares its tokens {len(rules)} times"
+    return rules[0], _declarations(rules[0][len(":root{"):-1])
+
+
+@pytest.mark.parametrize("view", ["style-gallery", "deck-viewer"])
+def test_a_served_view_declares_exactly_the_tokens_it_reads(view: str) -> None:
+    """tokens.css holds every colour of the Web UI; a view draws with a few. It carries those
+    and no other, each with the value tokens.css gives it."""
+    _, declared = _served_tokens(view)
+    read = set(re.findall(r"var\(\s*(--(?:dark|light)-[\w-]+)", apps.view_html(view)))
+    assert read, f"{view} reads no token"
+    assert set(declared) == read | {"--font-ja"}
+    assert declared == {name: TOKENS[name] for name in declared}
+    # Both halves of each colour the fallbacks pair up (base.css).
+    assert {name[len("--dark-"):] for name in read if name.startswith("--dark-")} == set(MAPPED.values())
+    assert {name[len("--light-"):] for name in read if name.startswith("--light-")} == set(MAPPED.values())
+
+
+@pytest.mark.parametrize("view", ["style-gallery", "deck-viewer"])
+def test_the_token_block_of_a_served_view_is_under_2_kb(view: str) -> None:
+    rule, _ = _served_tokens(view)
+    assert len(rule.encode("utf-8")) < 2048
+    assert len(rule.encode("utf-8")) < len(TOKENS_CSS.read_bytes()) / 4
+
+
+def test_a_view_that_reads_no_token_gets_the_type_alone() -> None:
+    assert apps.view_tokens(TOKENS_CSS.read_text(encoding="utf-8"), "<p>no colour</p>") == (
+        ":root{--font-ja:" + TOKENS["--font-ja"] + "}")
