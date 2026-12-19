@@ -139,9 +139,10 @@ def test_the_deck_viewer_carries_the_bridge_and_fetches_nothing() -> None:
     assert not re.search(r"\ssrc\s*=", html)
     assert ".innerHTML" not in html
     assert apps.APP_TOOL in html
-    for action in ('"deck"', '"slide_preview"', '"submit_review"', '"outline_edit"', '"open"'):
+    for action in ('"deck"', '"art_direction"', '"slide_preview"', '"submit_review"', '"outline_edit"', '"open"'):
         assert f"action: {action}" in html, action
-    for hook in ('data-tab="brief"', 'data-tab="outline"', 'data-tab="slides"', "aria-selected",
+    for hook in ('data-tab="brief"', 'data-tab="art"', 'data-tab="outline"', 'data-tab="slides"', "aria-selected",
+                 'id="art-slides"', 'id="art-open"', 'id="art-count"', "data.art_direction",
                  'id="refresh"', 'id="fullscreen"', 'id="open-file" hidden', 'id="open-folder" hidden',
                  "data.open", 'id="status" role="status"', 'id="brief"',
                  'id="brief" class="md"', 'id="toc"', 'id="brief-open"', 'id="outline-open"',
@@ -172,6 +173,32 @@ def test_the_deck_viewer_carries_the_bridge_and_fetches_nothing() -> None:
 
 
 _VIEWS = Path(apps.__file__).resolve().parent / "views"
+
+
+def test_the_deck_viewers_tabs_are_the_web_uis_four_steps() -> None:
+    """Brief, Art direction, Outline, Slides, in the order the Web UI's deck page has them."""
+    written = (_VIEWS / f"{apps.DECK_VIEWER}.html").read_text(encoding="utf-8")
+    tabs = re.findall(r'<button role="tab" id="tab-(\w+)" data-tab="(\w+)" aria-controls="panel-(\w+)"', written)
+    assert tabs == [(name, name, name) for name in ("brief", "art", "outline", "slides")]
+    assert re.findall(r'<section id="panel-(\w+)" role="tabpanel" aria-labelledby="tab-(\w+)"', written) == [
+        (name, name) for name in ("brief", "art", "outline", "slides")]
+
+
+def test_both_views_draw_a_styles_slide_the_same_way() -> None:
+    """The gallery's cards and "All slides" and the deck viewer's Art direction tab show a
+    style's slide with one function and one box (``bridge.styleSlide``, ``.style-slide``), so
+    a deck's style looks in the viewer as it did in the gallery it was picked from. The
+    viewer only shows it: picking a style is the gallery's, and applying one the agent's."""
+    bridge = (_VIEWS / "bridge.js").read_text(encoding="utf-8")
+    assert bridge.count("bridge.styleSlide = function") == 1
+    assert 'frame.setAttribute("sandbox", "")' in bridge.split("bridge.styleSlide = function")[1].split("};")[0]
+    assert "\n.style-slide{" in (_VIEWS / "base.css").read_text(encoding="utf-8")
+    for name in (apps.GALLERY, apps.DECK_VIEWER):
+        own = (_VIEWS / f"{name}.html").read_text(encoding="utf-8")
+        assert "bridge.styleSlide(" in own, f"{name} draws a style's slide its own way"
+        assert "data-preview-reset" not in own and "\n.style-slide{" not in own, name
+    viewer = (_VIEWS / f"{apps.DECK_VIEWER}.html").read_text(encoding="utf-8")
+    assert "apply_style" not in viewer and "style_previews" not in viewer
 
 
 def test_the_deck_viewer_carries_the_shared_policy_first() -> None:

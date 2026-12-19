@@ -37,7 +37,7 @@ pytestmark = pytest.mark.skipif(
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 VIEWS = [apps.DECK_VIEWER, apps.GALLERY]
-TABS = ["brief", "outline", "slides"]
+TABS = ["brief", "art", "outline", "slides"]
 #: The padding #app puts round its content.
 PADDING = 12
 #: How long the slow host of these tests takes to answer, in ms, and how long to wait for it.
@@ -128,7 +128,7 @@ class TestOneHeightForTheTabs:
             tall = host.frame_height()
             _fits(host)
             reported = len(host.sizes())
-            for tab in ("brief", "outline", "slides", "outline", "brief"):
+            for tab in ("brief", "art", "outline", "slides", "outline", "art", "brief"):
                 _press(host, tab)
                 assert host.frame_height() == tall, f"{tab} is {host.frame_height()} px, Slides was {tall}"
                 _fits(host)
@@ -583,7 +583,7 @@ class TestWhatWentWrongIsDrawnAsThat:
             # Something that went as asked is said in the grey of a caption, as before.
             assert host.wait('window.viewAttr("#outline-ok","disabled") === null')
             assert host.click("#outline-ok")
-            assert host.wait('window.viewText("#status").indexOf("Sent") === 0'), host.text("#status")
+            assert host.wait('window.viewText("#status").indexOf("Passed to the chat") === 0'), host.text("#status")
             assert host.attr("#status", "data-kind") is None
             assert host.style("#status", "color") == host.token("--muted")
 
@@ -593,7 +593,7 @@ class TestWhatWentWrongIsDrawnAsThat:
             assert host.text("#status") == "Previews could not be loaded for 3 styles."
             assert host.style("#status", "color") == host.token("--bad")
             assert host.click('#grid .card button[data-action="use"]')
-            assert host.wait('window.viewText("#status").indexOf("Sent") === 0'), host.text("#status")
+            assert host.wait('window.viewText("#status").indexOf("Passed to the chat") === 0'), host.text("#status")
             assert host.style("#status", "color") == host.token("--muted")
 
 
@@ -922,6 +922,7 @@ class TestTheDeckViewersTabs:
         with _deck(tmp_path, view, previews, width=400) as host:
             assert host.style("#tab-slides .tab-label", "display") == "none"
             assert host.attr("#tab-brief", "aria-label") == "Brief (specs/brief.md)"
+            assert host.attr("#tab-art", "aria-label") == "Art direction (specs/art-direction.html)"
             assert host.attr("#tab-outline", "aria-label") == "Outline (specs/outline.md)"
             assert host.attr("#tab-slides", "aria-label") == "Slides"
 

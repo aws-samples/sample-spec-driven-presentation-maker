@@ -8,6 +8,7 @@ import base64
 import io
 import json
 import re
+import zlib
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ from compose_fixture import BULLET, MASTER_IMAGE_ID, SLUGS, UNUSED_BULLET, compo
 from PIL import Image
 
 from sdpm.engine.schema import validate_specs
-from sdpm.tools.apps import deck
+from sdpm.tools.apps import deck, gallery
 from shared.review import slide_size_of
 
 OUTLINE = """# Deck
@@ -66,6 +67,16 @@ class Fake:
         self.block_data: dict[str, bytes] = {}
         self.block_asks: list[tuple[str, str]] = []
         self.block_reads: list[str] = []
+        self.text_reads: list[str] = []
+
+    def read_text(self, deck_id: str, rel: str) -> str | None:
+        self.text_reads.append(rel)
+        return self.files.get(rel)
+
+    def art_stamp(self, deck_id: str) -> str | None:
+        """A stamp of specs/art-direction.html that changes with its text, as a server's does."""
+        text = self.files.get(deck.ART_DIRECTION)
+        return None if text is None else f"art-{zlib.crc32(text.encode('utf-8'))}"
 
     def use_fixture(self) -> None:
         """The compose payloads of tests/compose_fixture.py, under stamps like the remote's keys."""
@@ -106,7 +117,8 @@ class Fake:
 
         kw = dict(
             open=open_,
-            read_text=lambda d, rel: self.files.get(rel),
+            read_text=self.read_text,
+            art_direction=self.art_stamp,
             slide_slugs=lambda d: set(self.built),
             previews=lambda d, fmt: {s: f"stamp-{s}" for s in self.images},
             read_preview=lambda d, fmt, slug, stamp: self.images.get(slug),
@@ -187,6 +199,86 @@ def test_bad_deck_ids(value) -> None:
 def test_a_good_deck_id_is_kept_as_given() -> None:
     assert deck._deck_id("/home/me/My Deck") == "/home/me/My Deck"
     assert deck._deck_id("x" * 1024)
+
+
+# --- art_direction -----------------------------------------------------------------------
+
+#: A style of two sample slides, the second with a catalog icon to draw in.
+STYLE = ('<!DOCTYPE html><html><head><title>Deck style</title><style>.slide{width:1920px}</style></head><body>\n'
+         '<div class="slide">first-sample</div>\n'
+         '<div class="slide">second-sample <svg class="icon"><use href="#t/x"/></svg></div>\n</body></html>')
+ICON = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24"/></svg>'
+
+
+def test_the_deck_payload_carries_a_stamp_of_the_art_direction_and_not_the_style() -> None:
+    """The viewer reads the deck again every few seconds; a style is 30-60 KB."""
+    fake = Fake()
+    assert deck.deck_view("d1", fake.access())["art_direction"] is None
+    fake.files[deck.ART_DIRECTION] = STYLE
+    got = deck.deck_view("d1", fake.access())
+    assert got["art_direction"] == fake.art_stamp("d1")
+    assert deck.ART_DIRECTION not in fake.text_reads, "reading the deck read the style"
+    assert "first-sample" not in json.dumps(got)
+    fake.files[deck.ART_DIRECTION] = STYLE.replace("first-sample", "another-style")
+    assert deck.deck_view("d1", fake.access())["art_direction"] != got["art_direction"]
+
+
+def test_the_art_direction_is_the_style_cut_as_the_gallery_cuts_one() -> None:
+    fake = Fake()
+    fake.files[deck.ART_DIRECTION] = STYLE
+    asked = []
+
+    def load(ids):
+        asked.append(set(ids))
+        return {"t/x": ICON}
+
+    got = deck.art_direction("d1", fake.access(), load)
+    assert fake.opened == [("d1", False)]
+    assert got["available"] is True and got["stamp"] == fake.art_stamp("d1")
+    assert len(got["slides"]) == 2
+    assert "first-sample" in got["slides"][0] and "second-sample" in got["slides"][1]
+    assert ".slide{width:1920px}" in got["head"]
+    assert asked == [{"t/x"}] and '<symbol id="t/x" viewBox="0 0 24 24">' in got["prelude"]
+    listed = gallery.style_previews(["a"], lambda names: {"a": STYLE}, load)["previews"]["a"]
+    assert {key: got[key] for key in listed} == listed
+    assert "<symbol" not in fake.files[deck.ART_DIRECTION]  # the deck's file stays reference-only
+
+
+@pytest.mark.parametrize("deck_json, name", [
+    ('{"template": "blank-dark"}', "blank-dark"), ("{}", None), ('{"template": 3}', None), ('{"template": ""}', None),
+    ("not json", None),
+])
+def test_the_deck_names_its_template(deck_json: str, name: str | None) -> None:
+    fake = Fake(files={"deck.json": deck_json})
+    assert deck.deck_view("d1", fake.access())["template"] == name
+
+
+def test_a_deck_without_an_art_direction_has_none_to_show() -> None:
+    fake = Fake()
+    assert deck.art_direction("d1", fake.access()) == {"available": False, "stamp": None}
+    assert deck.ART_DIRECTION not in fake.text_reads
+    # One the server lists and then cannot read (taken away in between) is none as well.
+    assert deck.art_direction("d1", fake.access(art_direction=lambda d: "s")) == {"available": False, "stamp": None}
+
+
+def test_a_server_that_gives_no_stamp_has_no_art_direction() -> None:
+    fake = Fake()
+    fake.files[deck.ART_DIRECTION] = STYLE
+    kw = {name: getattr(fake.access(), name) for name in
+          ("open", "read_text", "slide_slugs", "previews", "read_preview", "submit_review")}
+    bare = deck.DeckAccess(**kw)
+    assert deck.deck_view("d1", bare)["art_direction"] is None
+    assert deck.art_direction("d1", bare) == {"available": False, "stamp": None}
+
+
+@pytest.mark.parametrize("value", ["nope", "", None, 3, "a\x00b", "x" * 1025])
+def test_the_art_direction_of_a_deck_the_caller_may_not_read_is_not_read(value) -> None:
+    fake = Fake()
+    fake.files[deck.ART_DIRECTION] = STYLE
+    with pytest.raises(ValueError):
+        deck.art_direction(value, fake.access())
+    assert fake.text_reads == []
+    assert fake.opened == ([("nope", False)] if value == "nope" else [])
 
 
 # --- slide_preview -----------------------------------------------------------------------

@@ -12,7 +12,9 @@ Neither thing here can be seen without laying the view out:
 - the slide's box has the shape the preview draws, leaving no band of the view's own background
   above and below the slide (a deck whose template is not 16:9 was drawn inside a 16:9 box);
 - every thumbnail the strip shows draws itself with no click, while a slide the strip has not
-  scrolled to is not fetched at all.
+  scrolled to is not fetched at all;
+- a slide made while the view is open appears by itself, and a view nobody can see asks
+  for nothing.
 """
 
 from __future__ import annotations
@@ -67,28 +69,34 @@ def _deck_json(declare_size: bool) -> dict:
 
 
 def _payloads(view_box: str, slugs: list[str], *, declare_size: bool = False,
-              outline: str | None = None, brief: str = "Brief line\n") -> tuple[dict, dict]:
+              outline: str | None = None, brief: str = "Brief line\n",
+              made: list[str] | None = None, revision: int = 100) -> tuple[dict, dict]:
     """``(deck payload, preview payload per slug)`` for a deck of ``slugs`` drawn at ``view_box``.
 
     ``outline`` and ``brief`` are the deck's own specs where a test needs particular writing
-    in them; by default each slide is one line and the brief is one.
+    in them; by default each slide is one line and the brief is one. ``made`` are the slides
+    composed so far (all of them by default): the others are in the outline and nowhere else.
+    ``revision`` numbers the build the slides came from: another one is the slides made again.
     """
     if outline is None:
         outline = "# Deck\n" + "".join(f"- [{slug}] Slide {slug}\n" for slug in slugs)
     fake = Fake(files={"deck.json": json.dumps(_deck_json(declare_size)),
                        "specs/brief.md": brief, "specs/outline.md": outline})
-    fake.built = set(slugs)
+    made = slugs if made is None else made
+    fake.built = set(made)
     fake.images = {}
     source = {name.rsplit("_", 1)[0]: data for name, data in compose_files().items()}
     for index, slug in enumerate(["defs", *slugs]):
+        if slug != "defs" and slug not in made:
+            continue
         payload = json.loads(source["defs" if slug == "defs" else "cover"])
         if "viewBox" in payload:
             payload["viewBox"] = view_box
-        stamp = f"decks/d1/compose/{slug}_{100 + index}.json"
+        stamp = f"decks/d1/compose/{slug}_{revision + index}.json"
         fake.compose[slug] = stamp
         fake.compose_data[stamp] = json.dumps(payload).encode("utf-8")
     access = fake.access()
-    return deck.deck_view("d1", access), {slug: deck.slide_preview("d1", slug, access) for slug in slugs}
+    return deck.deck_view("d1", access), {slug: deck.slide_preview("d1", slug, access) for slug in made}
 
 
 def _answers(view: dict, previews: dict) -> dict:
@@ -311,6 +319,164 @@ def test_the_strip_follows_the_slide_on_the_stage(tmp_path: Path, width: int) ->
             host.eval('window.viewText("#stage-n")')
         host.settle(0.2)
         assert slugs[steps] in host.thumbs_in_view(), f"{slugs[steps]} is not in {host.thumbs_in_view()}"
+
+
+@real_browser
+def test_a_slide_made_while_the_view_is_open_appears_by_itself(tmp_path: Path) -> None:
+    """The composers write the slides after the view was opened for the outline's review, so
+    the view reads the deck again by itself: the count says how far the deck has got, a slide
+    that was made draws its thumbnail and loses "not composed yet" in the outline, and the
+    slide already on screen is not fetched a second time. Nothing here is pressed but the
+    strip's own toggle."""
+    slugs = ["cover", "points", "third"]
+    before, first = _payloads(WIDE_BOX, slugs, made=["cover"])
+    after, previews = _payloads(WIDE_BOX, slugs)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(before, first)) as host:
+        _started(host, before)
+        assert host.click("#strip-toggle")
+        assert host.wait("window.viewCount('.thumb .shot iframe') === 1", 15)
+        assert host.text("#strip-count") == "1 of 3 slides"
+        assert host.count(".ol-slide .state") == 2, "two slides are not composed yet"
+        host.answers(_answers(after, previews))
+        assert host.wait(f"window.viewCount('.thumb .shot iframe') === {len(slugs)}", 20), \
+            f"{host.count('.thumb .shot iframe')} of {len(slugs)} thumbnails drew without a reload"
+        assert host.text("#strip-count") == "3 slides"
+        assert host.count(".ol-slide .state") == 0
+        assert host.count('.thumb[data-arrived="true"]') == 2, "the two that arrived are marked as arriving"
+        assert sorted(host.calls("slide_preview")) == sorted(slugs), "one preview per slide, no more"
+        assert [line for line in host.log() if line.startswith("click")] == ["click Show"]
+
+
+@real_browser
+def test_the_stage_moves_to_the_first_slide_that_has_something_to_show(tmp_path: Path) -> None:
+    """Opened before any slide exists, the stage is on the first slide and says it is not
+    composed yet. The first slide to be made is not always that one; the stage goes to it,
+    unless the reader has picked a slide themselves."""
+    slugs = ["cover", "points", "third"]
+    before, _ = _payloads(WIDE_BOX, slugs, made=[])
+    after, previews = _payloads(WIDE_BOX, slugs, made=["points"])
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(before, {})) as host:
+        host.tool_result({"structuredContent": {"deck_id": before["deck_id"], "tab": "slides"}})
+        assert host.wait('window.viewText("#stage-n") === "1 / 3"')
+        host.answers(_answers(after, previews))
+        assert host.wait('window.viewText("#stage-n") === "2 / 3"', 20), host.text("#stage-n")
+        assert host.wait("window.viewCount('#stage iframe, #stage img') > 0"), "the slide that was made is not drawn"
+
+
+@real_browser
+def test_a_slide_made_again_is_drawn_again(tmp_path: Path) -> None:
+    """The agent changes a slide the reader is looking at: the stage draws the new one by
+    itself. Here the second build draws at another shape, which is how the two are told apart."""
+    slugs = ["cover", "points"]
+    view, previews = _payloads(WIDE_BOX, slugs, declare_size=True)
+    again, redrawn = _payloads(SIXTEEN_NINE_BOX, slugs, declare_size=True, revision=200)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _started(host, view)
+        assert _drawn_box(host) == WIDE_BOX
+        host.answers(_answers(again, redrawn))
+        for _ in range(100):
+            if _drawn_box(host) == SIXTEEN_NINE_BOX:
+                break
+            host.settle(0.2)
+        assert _drawn_box(host) == SIXTEEN_NINE_BOX, "the slide on the stage is still the first build"
+        assert host.calls("slide_preview").count("cover") == 2, "the slide on the stage is fetched once per build"
+        assert not [line for line in host.log() if line.startswith("click")]
+
+
+@real_browser
+def test_the_view_goes_to_the_slides_when_the_first_one_is_made(tmp_path: Path) -> None:
+    """Opened for the outline's review, the view is on the Outline tab when composing starts.
+    The first slide takes it to the Slides tab, once; the tab says how far the deck has got,
+    and a reader who went back to the outline is left there when the next slide arrives."""
+    slugs = ["cover", "points", "third"]
+    none, _ = _payloads(WIDE_BOX, slugs, made=[], declare_size=True)
+    one, first = _payloads(WIDE_BOX, slugs, made=["cover"], declare_size=True)
+    two, second = _payloads(WIDE_BOX, slugs, made=["cover", "points"], declare_size=True)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(none, {})) as host:
+        host.tool_result({"structuredContent": {"deck_id": none["deck_id"]}})
+        assert host.wait("window.viewCount('.ol-slide') === 3"), "the outline was not drawn"
+        assert host.attr("#tab-outline", "aria-selected") == "true"
+        assert host.text("#slides-so-far") == ""
+        host.answers(_answers(one, first))
+        assert host.wait('window.viewText("#slides-so-far") === "1/3"', 20), host.text("#slides-so-far")
+        assert host.attr("#tab-slides", "aria-selected") == "true", "the first slide did not open the Slides tab"
+        assert host.wait("window.viewCount('#stage iframe, #stage img') > 0"), "the first slide is not on the stage"
+        assert host.click("#tab-outline")
+        host.answers(_answers(two, second))
+        assert host.wait('window.viewText("#slides-so-far") === "2/3"', 20), host.text("#slides-so-far")
+        assert host.attr("#tab-outline", "aria-selected") == "true", "the reader was taken off the outline again"
+
+
+@real_browser
+def test_a_view_nobody_can_see_asks_for_nothing(tmp_path: Path) -> None:
+    """Reading the deck again is a tool call. A view that has scrolled out of the conversation
+    makes none, and reads at once when it is scrolled back to."""
+    slugs = ["cover", "points"]
+    view, previews = _payloads(WIDE_BOX, slugs)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        _started(host, view)
+        assert host.wait('window.hostLog.filter(function (l) { return l === "tools/call deck"; }).length >= 2', 15), \
+            "the view never read the deck again"
+        host.eval("document.getElementById('frame').style.marginTop = '4000px'; 0")
+        host.settle(1.0)
+        asked = len(host.calls("deck"))
+        host.settle(5.0)
+        assert len(host.calls("deck")) == asked, "the view read the deck while it was out of sight"
+        host.eval("document.getElementById('frame').style.marginTop = '0'; 0")
+        assert host.wait(f'window.hostLog.filter(function (l) {{ return l === "tools/call deck"; }}).length > {asked}', 3), \
+            "the view did not read the deck when it came back"
+
+
+@real_browser
+def test_on_a_wide_screen_the_outline_is_a_storyboard(tmp_path: Path) -> None:
+    """From bridge.WIDE_MIN the outline is drawn as the Web UI draws it: a chapter is a numbered
+    heading, and a slide is a card with its body, visual and evidence written out, so a
+    reviewer reads the whole outline without opening anything, and nothing scrolls inside it.
+    Narrower it is the list it was, with a chip per sub-item."""
+    outline = ("# Deck\n\n## Opening\n- [cover] The claim of the cover\n  - body: What the cover says.\n"
+               "  - visual: One icon.\n  - evidence: The article.\n"
+               "## Middle\n- [points] Three points\n  - body: The three.\n")
+    view, previews = _payloads(WIDE_BOX, ["cover", "points"], outline=outline)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        host.set_width(apps_wide_min() + 376)
+        host.tool_result({"structuredContent": {"deck_id": view["deck_id"]}})
+        assert host.wait("window.viewCount('.ol-slide') === 2"), "the outline was not drawn"
+        assert host.style(".ol-full", "display") == "block"
+        assert host.style(".ol-slide .chips", "display") == "none"
+        assert host.text(".ol-sec .no") == "01"
+        assert host.text(".ol-full .body") == "What the cover says."
+        assert host.text(".ol-foot dd") == "One icon."
+        assert not host.scrolls("#outline"), "the outline scrolls inside the page"
+        host.set_width(770)
+        host.settle(0.6)
+        assert host.style(".ol-full", "display") == "none"
+        assert host.style(".ol-slide .chips", "display") == "flex"
+        assert host.style(".ol-sec .no", "display") == "none"
+
+
+@real_browser
+def test_drawing_a_mark_goes_to_the_field_its_comment_is_written_in(tmp_path: Path) -> None:
+    """A comment is written under the slide, and under a wide screen's slide that is below what
+    the window shows: a mark was drawn and nothing seemed to follow. After the drag the caret
+    is in the mark's field, and the page has scrolled the field into the window, also though
+    the frame only becomes tall enough for it once the host has applied the view's new size."""
+    view, previews = _payloads(SIXTEEN_NINE_BOX, ["cover", "points"], declare_size=True)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews),
+                 window=(1400, 800)) as host:
+        _started(host, view)
+        left, top, right, bottom = host.page_box("#stage")
+        assert bottom > 700, "the slide does not reach the bottom of the window: this measures nothing"
+        assert host.click("#mark-tool")
+        host.drag((left + (right - left) * 0.3, top + (bottom - top) * 0.3),
+                  (left + (right - left) * 0.6, top + (bottom - top) * 0.6))
+        assert host.wait("window.viewCount('#comments input') === 1"), "no mark was drawn"
+        doc = "document.getElementById('frame').contentDocument"
+        assert host.eval(f"{doc}.activeElement === {doc}.querySelector('#comments input')"), \
+            "the caret is not in the comment's field"
+        host.settle(1.5)
+        _, field_top, _, field_bottom = host.page_box("#comments input")
+        assert 0 <= field_top and field_bottom <= host.eval("innerHeight"), \
+            f"the field is at {field_top:.0f}..{field_bottom:.0f} of a window {host.eval('innerHeight')} tall"
 
 
 def apps_wide_min() -> int:

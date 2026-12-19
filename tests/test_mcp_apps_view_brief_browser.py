@@ -309,13 +309,22 @@ class TestTheHeaderOfALocalDeck:
         view, previews = _brief_deck()
         with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
             _opened(host, view)
-            host.set_width(770)
-            host.settle(0.3)
             assert host.text("#deck-name .base") == DECK_PATH.rsplit("/", 1)[1]
+            assert host.attr("#deck-name", "title") == DECK_PATH
+            # How much room the path has depends on the font that draws the tabs' words beside
+            # it, so the width is one with room for the name on any: 1000 px, with four tabs.
+            host.set_width(1000)
+            host.settle(0.3)
             assert host.overflow("#deck-name .base") == 0, "the deck's own name is cut off"
             assert host.overflow("#deck-name .dir") > 0, \
                 "the whole path fits at this width, so this is not the case it is about"
-            assert host.attr("#deck-name", "title") == DECK_PATH
+            # Narrower, the name itself may no longer fit. It is cut only once no folder is
+            # left to take from.
+            host.set_width(770)
+            host.settle(0.3)
+            if host.overflow("#deck-name .base") > 0:
+                dirs = host.box("#deck-name .dir")
+                assert dirs[2] - dirs[0] < 1, "the deck's own name is cut off while folders are still shown"
 
     def test_the_settings_open_inside_the_view_however_narrow_it_is(self, tmp_path: Path) -> None:
         view, previews = _brief_deck()

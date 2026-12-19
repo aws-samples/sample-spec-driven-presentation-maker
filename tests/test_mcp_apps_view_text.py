@@ -119,15 +119,15 @@ def test_every_key_says_it_in_both_languages(name: str) -> None:
 def test_every_word_the_view_asks_for_is_in_the_dictionary(name: str) -> None:
     source = _view(name)
     entries = _entries(_dictionary(source))
-    # t("key") and the two it builds from a name: t("fit" + pair[1]) over Brief and Outline.
+    # t("key") and the ones it builds from a name: t("fit" + pair[1]) over Brief, Art and Outline.
     asked = set(re.findall(r'\bt\("(\w+)"', source))
     # t(something ? "thisWord" : "thatWord"), which the view uses for a two-state control.
     for pair in re.findall(r'\bt\([^)\n]*?\?\s*"(\w+)"\s*:\s*"(\w+)"\s*\)', source):
         asked |= set(pair)
     asked |= {stem + part for stem in re.findall(r'\bt\((?:on \? )?"(\w+?)" \+ pair\[1\]', source)
-              for part in ("Brief", "Outline")}
+              for part in ("Brief", "Art", "Outline")}
     asked |= {stem + part for stem in re.findall(r'"(\w+?)" \+ pair\[1\]', source)
-              for part in ("Brief", "Outline")}
+              for part in ("Brief", "Art", "Outline")}
     # Keys the view holds in a table and passes to t() later (which file cannot be opened).
     asked |= set(re.findall(r'OPEN_UNAVAILABLE = \{ file: "(\w+)"', source))
     asked |= set(re.findall(r'OPEN_UNAVAILABLE = \{ file: "\w+", folder: "(\w+)"', source))

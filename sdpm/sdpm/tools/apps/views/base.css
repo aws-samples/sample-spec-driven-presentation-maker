@@ -44,8 +44,8 @@ header > [role="tablist"],#controls{flex:none}
 /* For a view whose header opens with tabs, which is the deck viewer. Under 480px the
    controls no longer fit beside the tabs' words and the row ran off the side of the panel:
    158px of it at 300px, with the last controls cut off. The tabs keep their icons and drop
-   their labels, which holds one row down to about 320px. Each tab carries an aria-label, so
-   hiding the word keeps its name. */
+   their labels (the rule after this one, since the fourth tab), which holds one row down to
+   about 320px. Each tab carries an aria-label, so hiding the word keeps its name. */
 @media (max-width:480px){
   header{gap:4px}
   #controls{gap:4px}
@@ -55,7 +55,22 @@ header > [role="tablist"],#controls{flex:none}
      server's toolbar (which adds the two "open" buttons) held one row only down to 344 px;
      the 24 px this gives back is what makes it 320 again. */
   header [role="tablist"] button{padding:5px 7px}
-  .tab-label{display:none}
+}
+/* The deck viewer has four tabs, and their words and its toolbar share a row: a toolbar
+   under the tabs reads as theirs, and makes the view a row taller. Where the row cannot hold
+   the words they go and the icons stay. The view marks its header when that is so (fitTabs
+   in the deck viewer), from the row as it is laid out and not from a width: the words are as
+   wide as the reader's font draws them, and a width that was right for one system's letters
+   (596 px in English, 684 in Japanese) left the toolbar under the tabs on another's. */
+header[data-tabs="icons"] .tab-label{display:none}
+/* Four tabs as icons and that toolbar are 326 px, and a panel of 320 has 296: the row holds
+   there with every button in it 26 px where it was 30 or 28, which is still a target of
+   24 px and more. Only this narrow, so a wider panel keeps the sizes it had. */
+@media (max-width:360px){
+  header [role="tablist"]{gap:1px}
+  header [role="tablist"] button{padding:5px}
+  [role="tablist"] ~ #controls{gap:3px}
+  [role="tablist"] ~ #controls button.icon-only{padding:5px}
 }
 /* Language and colour theme are settings, not things to reach for while reading: two
    drop-downs sitting in the header competed with what the view is for, and in the deck
@@ -152,6 +167,10 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
 @media (prefers-reduced-motion:reduce){
   .spin,.wait{animation:none}
 }
+/* One slide of a style (bridge.styleSlide): a 16:9 box as wide as what holds it, with the
+   slide drawn at 1920 × 1080 in a frame that is scaled down to it. */
+.style-slide{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--thumb)}
+.style-slide iframe{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
 .slug{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--muted)}
 .sub{font-size:12px;color:var(--muted)}
 .pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 9px;
