@@ -97,6 +97,19 @@
 .md .callout .mk{flex:none;color:var(--human-text)}
 .md .callout p{margin:0}
 
+/* specs/art-direction.html, the style this deck is drawn in, as its sample slides: numbered,
+   in the order the style has them, each in the box the style gallery draws a slide in
+   (.style-slide, base.css). In a chat column they are a grid of small ones that scrolls in
+   the tab's room, like the brief; the wide rules further down make them a page. */
+#art-slides{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.art-slide{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:start;min-width:0}
+.art-slide .num{font:12px/1.6 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
+  color:var(--faint,var(--muted));min-width:2ch;text-align:right;font-variant-numeric:tabular-nums}
+.art-slide .style-slide{border-radius:var(--border-radius-md,8px);
+  border:var(--border-width-regular,1px) solid var(--line)}
+#art-hint{margin:0}
+#art-hint[data-kind="bad"]{color:var(--bad)}
+
 /* The outline read as a storyboard: the slides lead, and the writing that explains how the
    deck was planned folds away. Spelled out in full, this deck's three opening paragraphs
    filled the whole band and not one slide was on screen. */
@@ -224,14 +237,15 @@
 #raw pre .add{color:var(--good)}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--fg);background:var(--bg);border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px);padding:6px}
-/* --- one height for the three tabs -----------------------------------------------------
+/* --- one height for the tabs -----------------------------------------------------------
    The tabs share one cell, so the cell is as tall as the tallest thing in it, and that is
    the Slides tab: it keeps its place in the cell while another tab is shown (drawn, but
    not visible), and Brief and Outline are stretched to it, with their document scrolling
    in what is left under their bar. So pressing a tab changes what is in the view and not
    how tall the view is, and the view is that tall from its first frame, before there is a
    deck in it.
-   It used to be three heights: 561, 556 and 669 px for one deck in a 770 px panel. The
+   It used to be three heights for three tabs: 561, 556 and 669 px for one deck in a 770 px
+   panel. The Art direction tab, which came later, is a document like the brief. The
    Slides tab has rows under its slide that a document has not; a document was only capped
    at a slide's height, so an outline 5 px short of that was 5 px shorter and a three-line
    brief was 229 px; and before any of them there was 141 px of an empty Outline tab, which
@@ -242,7 +256,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 #panels{display:grid;min-width:0}
 #panels > *{grid-area:1/1;min-width:0}
 #panels > #panel-slides[hidden]{display:block!important;visibility:hidden}
-#panel-brief,#panel-outline,#outline-view,#outline-editor{display:flex;flex-direction:column;min-height:0}
+#panel-brief,#panel-art,#panel-outline,#outline-view,#outline-editor{display:flex;flex-direction:column;min-height:0}
 #outline-view,#outline-editor{flex:1 1 auto}
 #panels .doc{flex:1 1 0;min-height:120px;max-height:none}
 #app[data-doc-open="true"] #panels .doc{flex:0 0 auto}
@@ -382,6 +396,14 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 #app[data-layout="wide"] .ol-slide .msg{font-size:16px;font-weight:600;line-height:1.5}
 #app[data-layout="wide"] .ol-slide .chips,#app[data-layout="wide"] .ol-slide .shown{display:none}
 #app[data-layout="wide"] .ol-full{display:block}
+/* Wide: the art direction is a page of the style's sample slides, as the Web UI's is: larger,
+   two to a row in the outline's column, each under its number. Nothing scrolls inside it. */
+#app[data-layout="wide"] #art-slides{grid-template-columns:repeat(auto-fill,minmax(480px,1fr));
+  gap:16px 20px;max-width:1120px;margin:0 auto}
+#app[data-layout="wide"] #art-hint{max-width:1120px;margin:0 auto}
+#app[data-layout="wide"]:not([data-full="true"]) #panels #art{flex:0 0 auto;max-height:none;overflow:visible;padding-right:0}
+#app[data-layout="wide"]:not([data-full="true"]) #art-open{display:none}
+#app[data-layout="wide"] .art-slide .style-slide{border-radius:var(--border-radius-lg,10px)}
 /* What dragging does and what the keys do, on one row under the slide. It was three: the
    icon is a block and sat on a line of its own, the keys are a flex box and took the next,
    and the row they were written as never was one. In a panel too narrow for the keys and
@@ -438,6 +460,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   <header>
     <div role="tablist">
       <button role="tab" id="tab-brief" data-tab="brief" aria-controls="panel-brief" aria-selected="false" aria-label="Brief (specs/brief.md)"><svg class="icon"><use href="#i-brief"/></svg><span class="tab-label">Brief</span></button>
+      <button role="tab" id="tab-art" data-tab="art" aria-controls="panel-art" aria-selected="false"><svg class="icon"><use href="#i-palette"/></svg><span class="tab-label"></span></button>
       <button role="tab" id="tab-outline" data-tab="outline" aria-controls="panel-outline" aria-selected="false"><svg class="icon"><use href="#i-outline"/></svg><span class="tab-label"></span></button>
       <button role="tab" id="tab-slides" data-tab="slides" aria-controls="panel-slides" aria-selected="false"><svg class="icon"><use href="#i-slides"/></svg><span class="tab-label"></span><span class="tab-count" id="slides-so-far"></span></button>
     </div>
@@ -487,6 +510,19 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
         <div id="brief" class="md"></div>
         <nav id="toc" hidden><div class="t"></div><div id="toc-list"></div></nav>
       </div>
+    </div>
+  </section>
+
+  <section id="panel-art" role="tabpanel" aria-labelledby="tab-art" hidden>
+    <div class="doc-bar">
+      <span class="name">specs/art-direction.html</span>
+      <span class="count" id="art-count"></span>
+      <span class="spacer"></span>
+      <button class="icon-only quiet" id="art-open" aria-expanded="false"><svg class="icon"><use href="#i-unfold"/></svg></button>
+    </div>
+    <div class="doc" id="art">
+      <p class="hint" id="art-hint" hidden></p>
+      <div id="art-slides"></div>
     </div>
   </section>
 
@@ -575,8 +611,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 /*__SDPM_BRIDGE__*/
 </script>
 <script>
-// The deck viewer: Brief / Outline / Slides of one deck. The deck comes from app_action
-// (action "deck"), each slide preview from action "slide_preview" (compose SVG drawn in a
+// The deck viewer: Brief / Art direction / Outline / Slides of one deck. The deck comes from
+// app_action (action "deck"), its art direction's sample slides from action "art_direction",
+// each slide preview from action "slide_preview" (compose SVG drawn in a
 // sandboxed srcdoc frame, or a JPEG); comments are saved with "submit_review" and outline
 // edits turned into a diff with "outline_edit", and both go back to the conversation with
 // ui/message. On a server that offers "open" (the deck payload's "open"), the header opens
@@ -626,6 +663,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   // Brief and Outline name specs/brief.md and specs/outline.md, so they keep their names.
   var TEXT = {
     tabSlides: ["Slides", "スライド"],
+    tabArt: ["Art direction", "アートディレクション"],
+    tabArtLabel: ["Art direction (specs/art-direction.html)", "アートディレクション（specs/art-direction.html）"],
     tabOutline: ["Outline", "アウトライン"],
     tabOutlineLabel: ["Outline (specs/outline.md)", "アウトライン（specs/outline.md）"],
     tryAgain: ["Try again", "もう一度読み込む"],
@@ -658,6 +697,19 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     fitBrief: ["Fit the brief to the slide's height", "brief をスライドの高さに収める"],
     showWholeOutline: ["Show the whole outline", "アウトラインを全部表示する"],
     fitOutline: ["Fit the outline to the slide's height", "アウトラインをスライドの高さに収める"],
+    showWholeArt: ["Show every sample slide", "サンプルを全部表示する"],
+    fitArt: ["Fit the sample slides to the slide's height", "サンプルをスライドの高さに収める"],
+    sampleSlides: [function (n) { return n + (n === 1 ? " sample slide" : " sample slides"); },
+                   function (n) { return "サンプル " + n + " 枚"; }],
+    sampleSlide: [function (n) { return "Sample slide " + n; },
+                  function (n) { return "サンプル " + n; }],
+    noArt: ["No art direction yet (specs/art-direction.html). "
+            + "It is shown here once a style is applied to the deck.",
+            "アートディレクションはまだありません（specs/art-direction.html）。"
+            + "デッキにスタイルを適用するとここに表示されます。"],
+    loadingArt: ["Loading the art direction\u2026", "アートディレクションを読み込んでいます…"],
+    couldNotLoadArt: [function (why) { return "Could not load the art direction: " + why; },
+                      function (why) { return "アートディレクションを読み込めませんでした: " + why; }],
     inThisBrief: ["In this brief", "この brief の中身"],
     noBrief: ["No brief yet (specs/brief.md).", "brief はまだありません（specs/brief.md）。"],
     noOutline: ["No outline yet (specs/outline.md).", "アウトラインはまだありません（specs/outline.md）。"],
@@ -869,7 +921,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     document.querySelectorAll('button[role="tab"]').forEach(function (b) {
       b.setAttribute("aria-selected", b.dataset.tab === name ? "true" : "false");
     });
-    ["brief", "outline", "slides"].forEach(function (n) { $("#panel-" + n).hidden = n !== name; });
+    ["brief", "art", "outline", "slides"].forEach(function (n) { $("#panel-" + n).hidden = n !== name; });
+    // Shown again, the art direction is asked for again even where the last read of it failed.
+    if (name === "art" && data) { art.gaveUp = null; followArt(); }
     if (name === "slides" && data && !current && data.slides.length) select(firstShown());
     if (name === "slides") watchStrip();
     blocksFollow();
@@ -1216,6 +1270,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   // One place for each fixed word: a selector, which part of the element it is, and its key.
   var SAYS = [
+    ['[role="tab"][data-tab="art"] .tab-label', "text", "tabArt"],
+    ["#tab-art", "label", "tabArtLabel"],
     ['[role="tab"][data-tab="outline"] .tab-label', "text", "tabOutline"],
     ["#tab-outline", "label", "tabOutlineLabel"],
     ['[role="tab"][data-tab="slides"] .tab-label', "text", "tabSlides"],
@@ -1292,13 +1348,13 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   bridge.menu($("#settings"), $("#settings-panel"));
 
   // --- how tall a document may be ----------------------------------------------------
-  // Brief and Outline are as tall as this deck's slide and scroll inside that, so opening a
-  // tab never makes the view taller than the Slides tab. The reader can lift the cap, and
+  // Brief, Art direction and Outline are as tall as this deck's slide and scroll inside that,
+  // so opening a tab never makes the view taller than the Slides tab. The reader can lift the cap, and
   // then the frame grows to the whole document: a choice, not what a tab does on its own.
 
   function docOpen(on) {
     $("#app").dataset.docOpen = on ? "true" : "false";
-    [["#brief-open", "Brief"], ["#outline-open", "Outline"]].forEach(function (pair) {
+    [["#brief-open", "Brief"], ["#art-open", "Art"], ["#outline-open", "Outline"]].forEach(function (pair) {
       var button = $(pair[0]);
       button.setAttribute("aria-expanded", on ? "true" : "false");
       button.title = t(on ? "fit" + pair[1] : "showWhole" + pair[1]);
@@ -1308,7 +1364,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     bridge.reportSize();
   }
 
-  ["#brief-open", "#outline-open"].forEach(function (selector) {
+  ["#brief-open", "#art-open", "#outline-open"].forEach(function (selector) {
     $(selector).onclick = function () {
       docOpen($("#app").dataset.docOpen !== "true");
     };
@@ -1361,6 +1417,97 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     });
     $("#toc").hidden = heads.length < 2;
     $("#brief-count").textContent = t("lines", data.brief.split("\n").length);
+  }
+
+  // --- the art direction --------------------------------------------------------------
+  // specs/art-direction.html is the style this deck is drawn in, a document of sample slides.
+  // It is shown, not chosen here: a style is picked in the style gallery and applied by the
+  // agent. The deck payload says only whether there is one, as a stamp that changes when the
+  // file does (data.art_direction): a style is 30 to 60 KB, and the deck is read again every
+  // few seconds. The slides are asked for (action "art_direction") when this tab is shown,
+  // and again when the stamp has changed while it is showing or by the next time it is.
+  // ``parts`` is what is drawn and ``stamp`` the stamp it was asked for at; ``asked`` is the
+  // stamp of a read on its way; ``gaveUp`` is a stamp whose read failed, which is not read
+  // again until the tab is shown again or the deck reloaded; ``failed`` says why it failed.
+  var art = { parts: null, stamp: null, asked: null, gaveUp: null, failed: null };
+
+  function artStamp() { return (data && data.art_direction) || null; }
+
+  // What the tab says around its slides: how many there are, each one's name, and, where
+  // there are none to show, why. Said again in the language now in force.
+  function sayArt() {
+    var stamp = artStamp();
+    $("#art-count").textContent = stamp && art.parts ? t("sampleSlides", art.parts.slides.length) : "";
+    var frames = $("#art-slides").querySelectorAll("iframe");
+    for (var i = 0; i < frames.length; i++) frames[i].title = t("sampleSlide", i + 1);
+    var hint = $("#art-hint");
+    var bad = !!stamp && !art.parts && !!art.failed;
+    hint.textContent = !stamp ? t("noArt") : art.parts ? "" : bad ? art.failed()
+      : art.asked ? t("loadingArt") : "";
+    hint.hidden = !hint.textContent;
+    if (bad) hint.dataset.kind = "bad";
+    else delete hint.dataset.kind;
+  }
+
+  function drawArt(parts) {
+    art.parts = parts;
+    var list = $("#art-slides");
+    list.textContent = "";
+    ((parts && parts.slides) || []).forEach(function (_, i) {
+      var item = el("div", "art-slide");
+      item.appendChild(el("span", "num", String(i + 1)));
+      item.appendChild(bridge.styleSlide(parts, i, t("sampleSlide", i + 1)));
+      list.appendChild(item);
+    });
+    sayArt();
+    bridge.reportSize();
+  }
+
+  // The read of ``stamp`` failed. Slides that are on screen stay, with the reason on the
+  // line under the view; with none, the reason stands where they would be.
+  function artFailed(stamp, why) {
+    art.asked = null;
+    art.gaveUp = stamp;
+    art.failed = function () { return t("couldNotLoadArt", why); };
+    if (art.parts) status(art.failed(), true);
+    sayArt();
+    bridge.reportSize();
+  }
+
+  // Bring the tab in step with the deck: nothing where the deck has no art direction, and a
+  // read of it where the tab is showing and what it holds is not the stamp the deck says.
+  function followArt() {
+    var stamp = artStamp();
+    if (!stamp) {
+      art.stamp = art.asked = art.gaveUp = art.failed = null;
+      if (art.parts || $("#art-slides").firstChild) drawArt(null);
+      else sayArt();
+      return;
+    }
+    if (tab !== "art" || stamp === art.stamp || stamp === art.asked || stamp === art.gaveUp) {
+      sayArt();
+      return;
+    }
+    art.asked = stamp;
+    art.failed = null;
+    sayArt();
+    bridge.callTool("app_action", { action: "art_direction", deck_id: deckId }).then(function (r) {
+      if (art.asked !== stamp) return; // the file changed meanwhile, and that read carries on
+      if (!r || r.isError) { artFailed(stamp, errorText(r)); return; }
+      var got = r.structuredContent || payload(r);
+      art.asked = null;
+      if (got.available === false) {
+        // Taken away since the deck was read: the deck's next reading will say so too.
+        data.art_direction = null;
+        followArt();
+        return;
+      }
+      if (!Array.isArray(got.slides)) { artFailed(stamp, errorText(null)); return; }
+      art.stamp = stamp;
+      drawArt(got);
+    }, function (e) {
+      if (art.asked === stamp) artFailed(stamp, e.message);
+    });
   }
 
   function renderOutline() {
@@ -1624,6 +1771,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     $("#stage").style.aspectRatio = shape[0] + " / " + shape[1];
     renderOpen();
     renderBrief();
+    followArt();
     if ($("#outline-editor").hidden) renderOutline();
     else showCheck(data.check);
     renderSlides();
@@ -1719,6 +1867,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
         return;
       }
       data = r.structuredContent || payload(r);
+      art.gaveUp = null;
       render();
       status("");
       follow();
@@ -1740,8 +1889,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   // The agent's composers write the slides while this view is open: it was opened for the
   // outline's review, and the slides are made after that. So the view reads the deck again
   // by itself (the same few KB the reload button reads) and draws what changed: a slide's
-  // dot, its thumbnail, its line in the outline, the count, and the slide on the stage when
-  // it is that one. Nothing else is drawn again, so what the reader is reading stays where
+  // dot, its thumbnail, its line in the outline, the count, the slide on the stage when
+  // it is that one, and the art direction when that tab is showing (another style was
+  // applied). Nothing else is drawn again, so what the reader is reading stays where
   // it is. Only a change to the deck's own writing (brief, outline, which slides there are)
   // draws the view anew, as the reload button does.
   //
@@ -1839,9 +1989,11 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     });
     var opens = JSON.stringify(prev.open) !== JSON.stringify(next.open);
     var env = JSON.stringify(prev.preview_environment) !== JSON.stringify(next.preview_environment);
-    if (!moved.length && !opens && !env) return false;
+    var style = (prev.art_direction || null) !== (next.art_direction || null);
+    if (!moved.length && !opens && !env && !style) return false;
     data = next;
     if (opens) renderOpen();
+    if (style) followArt();
     moved.forEach(arrived);
     countSlides();
     if (starts) toSlides();

@@ -13,6 +13,7 @@ declaration lists ``app_action``.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import importlib.util
 import json
 import os
@@ -177,7 +178,8 @@ def test_a_client_with_mcp_apps_sees_the_app_tool(which, declaration, request) -
     assert tool.meta == {"ui": {"visibility": ["app"]}}
     props = tool.input_schema["properties"]
     assert all(p.get("description") for p in props.values()), props
-    actions = ["style_previews", "deck", "slide_preview", "slide_blocks", "submit_review", "outline_edit"]
+    actions = ["style_previews", "deck", "art_direction", "slide_preview", "slide_blocks", "submit_review",
+               "outline_edit"]
     # Only the local server opens a deck's file or folder for the user.
     assert props["action"]["enum"] == actions + (["open"] if which == "local" else [])
     assert ("open:" in tool.description) == (which == "local")
@@ -449,6 +451,35 @@ def test_local_show_deck_and_the_deck_payload(local, local_deck, extensions) -> 
     assert len([e for e in got["outline"] if e["type"] == "section"]) == 4
 
 
+#: A deck's art direction: a style of two sample slides.
+_ART = ('<!DOCTYPE html><html><head><title>Deck style</title><style>.slide{width:1920px}</style></head><body>\n'
+        '<div class="slide">sample-one</div>\n<div class="slide">sample-two</div>\n</body></html>')
+
+
+def _assert_art(got: dict, stamp: str) -> None:
+    assert got["available"] is True and got["stamp"] == stamp
+    assert [("sample-one" in s, "sample-two" in s) for s in got["slides"]] == [(True, False), (False, True)]
+    assert ".slide{width:1920px}" in got["head"]
+
+
+def test_local_art_direction_is_the_decks_style_as_slides(local, local_deck) -> None:
+    deck_id = str(local_deck)
+    assert _ok(_act(local, {"action": "deck", "deck_id": deck_id}))["art_direction"] is None
+    assert _ok(_act(local, {"action": "art_direction", "deck_id": deck_id})) == {"available": False, "stamp": None}
+    path = local_deck / "specs" / "art-direction.html"
+    path.write_text(_ART, encoding="utf-8")
+    listed = _ok(_act(local, {"action": "deck", "deck_id": deck_id}))
+    stamp = listed["art_direction"]
+    assert isinstance(stamp, str) and stamp
+    # The deck is read every few seconds: it says there is a style, and does not carry it.
+    assert "sample-one" not in json.dumps(listed)
+    _assert_art(_ok(_act(local, {"action": "art_direction", "deck_id": deck_id})), stamp)
+    # Another style applied: the stamp the viewer follows changes with the file.
+    path.write_text(_ART.replace("sample-two", "sample-two of another style"), encoding="utf-8")
+    assert _ok(_act(local, {"action": "deck", "deck_id": deck_id}))["art_direction"] != stamp
+    assert _act(local, {"action": "art_direction", "deck_id": str(local_deck / "nowhere")}).is_error
+
+
 def test_local_slide_preview_is_a_jpeg(local, local_deck) -> None:
     slug = _slugs()[0]
     got = _ok(_act(local, {"action": "slide_preview", "deck_id": str(local_deck), "slug": slug}))
@@ -586,6 +617,7 @@ def test_local_outline_edit_returns_a_diff_and_writes_nothing(local, local_deck)
 @pytest.mark.parametrize("arguments", [
     {"action": "deck", "deck_id": "/nowhere/at/all"},
     {"action": "deck"},
+    {"action": "art_direction"},
     {"action": "slide_preview", "deck_id": "DECK", "slug": "../x"},
     {"action": "submit_review", "deck_id": "DECK", "review": {"comments": []}},
     {"action": "outline_edit", "deck_id": "DECK", "base": "a", "text": "a"},
@@ -759,9 +791,16 @@ def remote_deck(remote, monkeypatch: pytest.MonkeyPatch):
             self.objects = objects
             self.deleted: list[str] = []
             self.written: list[str] = []
+            self.downloads: list[str] = []
+            self.heads: list[str] = []
 
         def download_file_from_pptx_bucket(self, key: str) -> bytes:
+            self.downloads.append(key)
             return self.objects[key]
+
+        def head_object(self, key: str) -> dict:
+            self.heads.append(key)
+            return {"ETag": '"' + hashlib.md5(self.objects[key], usedforsecurity=False).hexdigest() + '"'}
 
         def get_deck_json(self, deck_id: str) -> dict:
             return json.loads(self.objects[f"decks/{deck_id}/deck.json"])
@@ -819,6 +858,36 @@ def test_remote_show_deck_and_the_deck_payload(remote, remote_deck, extensions) 
     assert got["check"]["ok"] is True
     assert got["preview_environment"] is None
     assert checks == [("d1", "read"), ("d1", "read")]
+
+
+def test_remote_art_direction_is_the_decks_style_as_slides(remote, remote_deck) -> None:
+    storage, checks = remote_deck
+    key = "decks/d1/specs/art-direction.html"
+    assert _ok(_act(remote, {"action": "deck", "deck_id": "d1"}))["art_direction"] is None
+    assert _ok(_act(remote, {"action": "art_direction", "deck_id": "d1"})) == {"available": False, "stamp": None}
+    storage.objects[key] = _ART.encode("utf-8")
+    del storage.downloads[:]
+    listed = _ok(_act(remote, {"action": "deck", "deck_id": "d1"}))
+    stamp = listed["art_direction"]
+    assert stamp == hashlib.md5(_ART.encode("utf-8"), usedforsecurity=False).hexdigest()
+    # The deck is read every few seconds: the style's object is asked about, not downloaded.
+    assert key not in storage.downloads and "sample-one" not in json.dumps(listed)
+    _assert_art(_ok(_act(remote, {"action": "art_direction", "deck_id": "d1"})), stamp)
+    assert storage.downloads[-1] == key
+    storage.objects[key] = _ART.replace("sample-two", "sample-two of another style").encode("utf-8")
+    assert _ok(_act(remote, {"action": "deck", "deck_id": "d1"}))["art_direction"] != stamp
+    assert checks == [("d1", "read")] * 5
+
+
+def test_remote_art_direction_needs_permission_before_anything_is_read(remote, remote_deck) -> None:
+    storage, checks = remote_deck
+    storage.objects["decks/other/specs/art-direction.html"] = b'<div class="slide">theirs</div>'
+    del storage.downloads[:]
+    denied = _act(remote, {"action": "art_direction", "deck_id": "other"})
+    assert denied.is_error and "theirs" not in str(denied.content)
+    assert denied.structured_content is None
+    assert storage.downloads == [] and storage.heads == []
+    assert checks == [("other", "read")]
 
 
 def test_remote_slide_preview_is_a_jpeg_of_the_webp(remote, remote_deck) -> None:
@@ -927,6 +996,7 @@ def test_remote_submit_review(remote, remote_deck) -> None:
 
 @pytest.mark.parametrize("arguments", [
     {"action": "deck", "deck_id": "other"},
+    {"action": "art_direction", "deck_id": "other"},
     {"action": "slide_preview", "deck_id": "other", "slug": "cover"},
     {"action": "slide_blocks", "deck_id": "other", "slug": "cover"},
     {"action": "outline_edit", "deck_id": "other", "base": "a", "text": "b"},

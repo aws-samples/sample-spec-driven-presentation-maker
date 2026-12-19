@@ -27,8 +27,6 @@ header h1{font-size:14px;font-weight:600;margin:0}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .card{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px);
   overflow:hidden;display:flex;flex-direction:column}
-.thumb{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--thumb)}
-.thumb iframe{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
 .meta{padding:8px 10px 4px;display:flex;flex-direction:column;gap:3px;flex:1}
 .name{font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
 .badge{font-size:11px;line-height:1.6;font-weight:400;color:var(--muted);padding:0 7px;border-radius:999px;white-space:nowrap;
@@ -151,7 +149,6 @@ header h1{font-size:14px;font-weight:600;margin:0}
   "use strict";
   var bridge = window.sdpmBridge;
   var BATCH = 3;
-  var RESET = "<style data-preview-reset>html,body{margin:0!important;padding:0!important;zoom:1!important;overflow:hidden!important}.slide{margin:0 auto!important}</style>";
   var previews = {};
   var lastResult = null;
   var cards = {};
@@ -241,22 +238,11 @@ header h1{font-size:14px;font-weight:600;margin:0}
     return { styles: [] };
   }
 
-  function slideDoc(p, i) {
-    if (p.whole) return p.slides[0];
-    return "<!DOCTYPE html><html><head>" + p.head + RESET + "</head><body>" + p.prelude + p.slides[i] + "</body></html>";
-  }
-
-  function thumb(doc) {
-    var box = document.createElement("div");
-    box.className = "thumb";
-    if (doc == null) return box;
-    var frame = document.createElement("iframe");
-    frame.setAttribute("sandbox", ""); // a style is static HTML: no scripts, no same-origin
-    frame.setAttribute("title", t("preview"));
-    frame.setAttribute("tabindex", "-1");
-    frame.srcdoc = doc;
-    box.appendChild(frame);
-    new ResizeObserver(function () { frame.style.transform = "scale(" + (box.clientWidth / 1920) + ")"; }).observe(box);
+  // Slide i of a style's preview p in its box (bridge.styleSlide, which the deck viewer draws
+  // a deck's art direction with too); without p, the box of a picture that is on its way.
+  function thumb(p, i) {
+    var box = bridge.styleSlide(p, i, t("preview"));
+    box.classList.add("thumb");
     return box;
   }
 
@@ -281,7 +267,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
     el.className = "card";
     el.dataset.style = s.name;
     // The picture is on its way until its preview lands or the fetch for it has ended.
-    el.appendChild(thumb(null)).classList.add("wait");
+    el.appendChild(thumb(null, 0)).classList.add("wait");
     var meta = document.createElement("div");
     meta.className = "meta";
     var name = document.createElement("div");
@@ -336,7 +322,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
     var el = cards[name];
     var p = previews[name];
     if (!el || !p) return;
-    var picture = thumb(slideDoc(p, 0));
+    var picture = thumb(p, 0);
     picture.classList.add("opens");
     picture.onclick = function () { openDetail(name); };
     el.replaceChild(picture, el.firstChild);
@@ -405,7 +391,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
     sayDetail();
     var slides = $("#detail .slides");
     slides.textContent = "";
-    p.slides.forEach(function (_, i) { slides.appendChild(thumb(slideDoc(p, i))); });
+    p.slides.forEach(function (_, i) { slides.appendChild(thumb(p, i)); });
     list.scrollTop = 0;
     listOpen(false);
   }

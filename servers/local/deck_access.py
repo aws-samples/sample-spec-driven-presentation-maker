@@ -3,7 +3,8 @@
 """Local storage for the deck viewer (``sdpm.tools.apps.deck.DeckAccess``): the deck directory.
 
 Slide previews come from ``compose/<slug>_<epoch>.json`` (newest per slug, as the Web UI's
-Local deck route picks them) and ``preview/<slug>.png``.
+Local deck route picks them) and ``preview/<slug>.png``. The art direction's stamp is the
+file's time and size, so the viewer's repeated read of the deck does not read the style.
 
 ``deck_id`` is the deck directory, as for every local deck tool. Reviews are written the way
 the Web UI's Local review route writes them (old files under ``reviews/`` removed, the new
@@ -25,7 +26,7 @@ from pathlib import Path
 
 from sdpm.api import _get_output_base_dir
 from sdpm.engine.schema import SLUG_RE, read_deck_format
-from sdpm.tools.apps.deck import DECK_FILES, DeckAccess
+from sdpm.tools.apps.deck import ART_DIRECTION, DECK_FILES, DeckAccess
 from shared.artifact_keys import BLOCK_NAME_RE, COMPOSE_NAME_RE, block_keys_of, latest_compose_keys
 from shared.review import create_review, older_review_files
 
@@ -138,6 +139,17 @@ def _preview_environment(fmt: str) -> dict | None:
     return preview_unavailable()
 
 
+def _art_direction(deck_id: str) -> str | None:
+    path = _deck(deck_id) / ART_DIRECTION
+    try:
+        if not path.is_file():
+            return None
+        st = path.stat()
+    except OSError:
+        return None
+    return f"{st.st_mtime_ns}-{st.st_size}"
+
+
 def _same_dir(a: Path, b: Path) -> bool:
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
@@ -209,6 +221,7 @@ ACCESS = DeckAccess(
     read_preview=_read_preview,
     submit_review=_submit_review,
     preview_environment=_preview_environment,
+    art_direction=_art_direction,
     compose=_compose,
     read_compose=_read_compose,
     blocks=_blocks,

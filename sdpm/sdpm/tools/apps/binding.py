@@ -29,17 +29,18 @@ from sdpm.tools import apps
 from sdpm.tools.apps import deck as _deck
 from sdpm.tools.apps import gallery
 
-_ACTIONS = ("style_previews", "deck", "slide_preview", "slide_blocks", "submit_review", "outline_edit")
+_ACTIONS = ("style_previews", "deck", "art_direction", "slide_preview", "slide_blocks", "submit_review", "outline_edit")
 # Offered only with a deck access that opens files (``DeckAccess.opens``: the Local server).
 _OPEN = "open"
 _DESCRIPTION = """Data for sdpm's MCP Apps views; only the views call it.
 style_previews: the named styles cut into slides, icons drawn in.
 deck: brief, outline, check result and slide list (no images).
-slide_preview: one slide as compose SVG parts, or as a JPEG when it has none.
-slide_blocks: the documents and boxes of one slide's HTML blocks.
+art_direction: the deck's style, cut into slides.
+slide_preview: one slide as compose SVG parts, else a JPEG.
+slide_blocks: one slide's HTML blocks: documents and boxes.
 submit_review: save slide comments as reviews/<id>.json; returns the chat message.
 outline_edit: an outline edit as a diff for the chat; writes nothing."""
-_OPEN_DESCRIPTION = "\nopen: open the deck's built file or folder (target) with the OS default app."
+_OPEN_DESCRIPTION = "\nopen: open the deck's built file or folder (target)."
 
 
 def caller_declared(request_context: Any) -> bool:
@@ -119,9 +120,9 @@ def _register_deck_viewer(mcp: Any, access: _deck.DeckAccess) -> None:
     async def show_deck(
         deck_id: Annotated[str, Field(description="Deck ID (the deck_id init_deck_workspace returned).")],
     ) -> types.CallToolResult:
-        """Show the deck to the user in the chat: Brief, Outline and Slides tabs, with each slide's
-        preview. The user's slide comments (saved to reviews/<id>.json), outline edits (a diff for
-        you to apply) and confirmations arrive as their next message.
+        """Show the deck to the user in the chat: Brief, Art direction, Outline and Slides tabs, with
+        each slide's preview. The user's slide comments (saved to reviews/<id>.json), outline edits
+        (a diff for you to apply) and confirmations arrive as their next message.
         """
         deck_id = _deck._deck_id(deck_id)
         await asyncio.to_thread(access.open, deck_id, False)
@@ -189,6 +190,9 @@ def register(mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck:
         if action == "deck":
             payload = await asyncio.to_thread(_deck.deck_view, deck_id, access)
             return _text(f"deck {payload['deck_id']}: {len(payload['slides'])} slides", payload)
+        if action == "art_direction":
+            payload = await asyncio.to_thread(_deck.art_direction, deck_id, access, load_icons)
+            return _text(f"art direction: {len(payload.get('slides', []))} sample slides", payload)
         if action == "slide_preview":
             payload = await asyncio.to_thread(_deck.slide_preview, deck_id, slug, access)
             return _text(f"preview of {payload['slug']}", payload)

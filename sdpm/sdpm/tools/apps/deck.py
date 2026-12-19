@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""The deck viewer's operations (``app_action`` with ``action`` deck / slide_preview /
-slide_blocks / submit_review / outline_edit / open).
+"""The deck viewer's operations (``app_action`` with ``action`` deck / art_direction /
+slide_preview / slide_blocks / submit_review / outline_edit / open).
 
 Pure: the server passes in a ``DeckAccess`` that reads its own storage (the deck directory on
 the Local server, S3 with the caller's permission check on the remote). Arguments from the
@@ -17,6 +17,11 @@ view's call results (Kiro Crew's credential detector does), which would break a 
 A PPTX slide's HTML blocks (``htmlBlock``) run in the view over that preview: the preview
 says where they are, and ``slide_blocks`` hands over the documents the build put into the
 PPTX, which the servers store beside the compose payload for the Web UI's slide view.
+
+The deck's art direction (``specs/art-direction.html``, the style ``apply_style`` wrote) is
+shown as its sample slides. It is 30-60 KB, and the viewer reads ``deck`` again every few
+seconds while the deck is being made, so ``deck`` carries only a stamp of it and
+``art_direction`` returns the slides, cut the way the style gallery's are.
 """
 
 from __future__ import annotations
@@ -34,8 +39,11 @@ from pathlib import Path
 from typing import Any
 
 from sdpm.engine.schema import OUTLINE_SLUG_RE, SLUG_RE, deck_output_format, parse_outline_entries, validate_specs
+from sdpm.knowledge.assets.style_icons import IconLoader
+from sdpm.tools.apps.gallery import display_parts
 
-DECK_FILES = ("deck.json", "specs/brief.md", "specs/outline.md")
+ART_DIRECTION = "specs/art-direction.html"
+DECK_FILES = ("deck.json", "specs/brief.md", "specs/outline.md", ART_DIRECTION)
 MAX_TEXT = 200_000
 MAX_DECK_ID = 1024
 PREVIEW_EDGE = 1280
@@ -57,6 +65,10 @@ OPEN_TARGETS = ("file", "folder")
 
 
 def _no_environment(fmt: str) -> dict | None:
+    return None
+
+
+def _no_art_direction(deck_id: str) -> str | None:
     return None
 
 
@@ -91,6 +103,8 @@ class DeckAccess:
       ``shared.review.create_review``, return ``{"id", "message"}``
     - ``preview_environment(fmt)``: what the server lacks to make previews
       (``preview_unavailable()``'s shape), or None
+    - ``art_direction(deck_id)``: a stamp of ``specs/art-direction.html`` that changes whenever
+      the file does, read without reading the file; None when the deck has none
     - ``compose(deck_id)``: ``{slug: stamp}`` of the newest ``compose/<slug>_<epoch>.json`` per
       slug (``COMPOSE_DEFS`` is the deck's defs), the Web UI's live-preview payloads
     - ``read_compose(deck_id, stamp)``: that file's bytes, or None
@@ -111,6 +125,7 @@ class DeckAccess:
     read_preview: Callable[[str, str, str, str], bytes | None]
     submit_review: Callable[[str, dict], dict]
     preview_environment: Callable[[str], dict | None] = field(default=_no_environment)
+    art_direction: Callable[[str], str | None] = field(default=_no_art_direction)
     compose: Callable[[str], dict[str, str]] = field(default=_no_compose)
     read_compose: Callable[[str, str], bytes | None] = field(default=_no_compose_file)
     blocks: Callable[[str, str, str], list[str]] = field(default=_no_blocks)
@@ -248,6 +263,8 @@ def deck_view(deck_id: Any, access: DeckAccess) -> dict[str, Any]:
     16:9 is drawn at its own shape instead of inside a 16:9 box. None when nothing was measured.
     ``open`` is ``{"file": bool, "folder": bool}``, which of the two the ``open`` action can open
     now, on a server that offers it; None on one that does not.
+    ``art_direction`` is the stamp of ``specs/art-direction.html`` (None without one): the viewer
+    asks for the slides (``art_direction``) when it shows them and when the stamp has changed.
     """
     deck_id = _deck_id(deck_id)
     access.open(deck_id, False)
@@ -280,9 +297,28 @@ def deck_view(deck_id: Any, access: DeckAccess) -> dict[str, Any]:
         "outline": entries,
         "slides": slides,
         "check": _check(deck_text, deck_json, failed, outline_text),
+        "art_direction": access.art_direction(deck_id),
         "preview_environment": access.preview_environment(fmt) if lacking else None,
         "open": {t: access.locate(deck_id, t) is not None for t in OPEN_TARGETS} if access.opens else None,
     }
+
+
+def art_direction(deck_id: Any, access: DeckAccess, load_icons: IconLoader | None = None) -> dict[str, Any]:
+    """The deck's art direction as its sample slides, or ``{"available": False, "stamp": None}``.
+
+    ``specs/art-direction.html`` is the style the deck is drawn in. It comes cut into ``head``,
+    ``prelude`` and ``slides`` with its icons drawn in (``gallery.display_parts``, what
+    ``style_previews`` returns for a style), so the viewer draws it as the gallery draws a
+    style's slides. ``stamp`` is the one ``deck_view`` lists, read before the file: a file
+    that changed in between is drawn under the older stamp and fetched again.
+    """
+    deck_id = _deck_id(deck_id)
+    access.open(deck_id, False)
+    stamp = access.art_direction(deck_id)
+    html = access.read_text(deck_id, ART_DIRECTION) if stamp is not None else None
+    if html is None:
+        return {"available": False, "stamp": None}
+    return {"available": True, "stamp": stamp, **display_parts([html], load_icons)[0]}
 
 
 def _jpeg(data: bytes) -> str | None:

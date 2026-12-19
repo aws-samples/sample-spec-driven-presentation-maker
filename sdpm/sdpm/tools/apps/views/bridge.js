@@ -296,6 +296,32 @@
     return { open: open };
   };
 
+  // --- one slide of a style -----------------------------------------------------------------
+  // A style is one document of sample slides, and a view shows it a slide at a time, from the
+  // parts app_action cuts it into: {head, prelude, slides}, or the document whole. The gallery
+  // draws a card's picture and "All slides" with this, and the deck viewer the deck's own art
+  // direction, so a style looks the same wherever it is shown. ``styleSlide(parts, i, title)``
+  // is a box (.style-slide, base.css) with slide ``i`` in a frame named ``title``: a style
+  // is static HTML, so the frame has no scripts and no origin, and it is drawn at the size a
+  // style is written at and scaled to the box's width. Without parts it is the empty box, for
+  // a picture that is on its way.
+  var STYLE_RESET = "<style data-preview-reset>html,body{margin:0!important;padding:0!important;zoom:1!important;overflow:hidden!important}.slide{margin:0 auto!important}</style>";
+  var STYLE_WIDTH = 1920;
+  bridge.styleSlide = function (parts, i, title) {
+    var box = document.createElement("div");
+    box.className = "style-slide";
+    if (!parts) return box;
+    var frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "");
+    frame.setAttribute("title", title);
+    frame.setAttribute("tabindex", "-1");
+    frame.srcdoc = parts.whole ? parts.slides[0]
+      : "<!DOCTYPE html><html><head>" + parts.head + STYLE_RESET + "</head><body>" + parts.prelude + parts.slides[i] + "</body></html>";
+    box.appendChild(frame);
+    new ResizeObserver(function () { frame.style.transform = "scale(" + (box.clientWidth / STYLE_WIDTH) + ")"; }).observe(box);
+    return box;
+  };
+
   bridge.onToolResult = function (fn) {
     toolResultHandlers.push(fn);
     if (lastToolResult) fn(lastToolResult);
