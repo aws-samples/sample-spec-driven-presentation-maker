@@ -84,6 +84,14 @@ describe("ToolCard", () => {
     expect(el.textContent).toContain('"chart"')
   })
 
+  it("shows search_assets queries when active", () => {
+    const { container } = renderWithIntl(
+      <ToolCard name="search_assets" input={{ queries: ["s3", "", "lambda"] }} isActive />
+    )
+    const el = container.querySelector("[role='status']") as HTMLElement
+    expect(el.textContent).toContain('"s3 / lambda"')
+  })
+
   it("shows result summary when complete", () => {
     const { container } = renderWithIntl(
       <ToolCard name="search_icons" input={{ keyword: "chart" }} status="success" result={{ results: [{}, {}, {}] }} />

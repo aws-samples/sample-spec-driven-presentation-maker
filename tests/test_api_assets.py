@@ -569,7 +569,7 @@ def test_search_user_assets_failure_adds_warning(api, monkeypatch):
     _save(api, "lambda-logo")
     _call(api, api.enable_asset_source, body={"source": "My_Brand", "enabled": False})
     monkeypatch.setattr(api.user_assets, "list_records", lambda *a, **k: (_ for _ in ()).throw(RuntimeError()))
-    body = _call(api, api.search_assets_api, query={"q": "a"})
+    body = _call(api, api.search_assets_api, query={"q": "lambda"})
     assert body["warning"]
     assert {m["ref"].split(":", 1)[1].split("/", 1)[0] for m in body["results"][0]["matches"]} == {"aws"}
 

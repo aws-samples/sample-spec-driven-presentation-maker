@@ -39,7 +39,7 @@ def test_every_word_of_a_query_must_match():
     assert _refs(entries, "lambda storage") == []
 
 
-def test_words_match_name_key_tag_alias_description_and_source():
+def test_words_match_name_key_tag_alias_and_description_not_the_source():
     entries = [
         _e("k1", name="Display Name"), _e("k2", tags=["tagword"]), _e("k3", aliases=["aliasword"]),
         _e("k4", description="described here"), _e("k5", source="vendorsource"),
@@ -49,14 +49,30 @@ def test_words_match_name_key_tag_alias_description_and_source():
     assert _refs(entries, "tagword") == ["assets:aws/k2"]
     assert _refs(entries, "aliasword") == ["assets:aws/k3"]
     assert _refs(entries, "described") == ["assets:aws/k4"]
-    assert _refs(entries, "vendorsource") == ["assets:vendorsource/k5"]
+    assert _refs(entries, "vendorsource") == []
 
 
-def test_fold_ignores_width_case_kana_type_spaces_hyphens_and_underscores():
+def test_a_word_matches_from_the_start_of_a_word_only():
+    entries = [
+        _e("Arch_Amazon-Simple-Storage-Service_48", name="Amazon Simple Storage Service", aliases=["s3"]),
+        _e("Server-contents_32", name="Server contents"), _e("looks_3", name="Looks 3"),
+        _e("d", name="Desc", description="glass3 and Servers"),
+    ]
+    assert _refs(entries, "s3") == ["assets:aws/Arch_Amazon-Simple-Storage-Service_48"]
+    assert _refs(entries, "stor") == ["assets:aws/Arch_Amazon-Simple-Storage-Service_48"]
+    assert _refs(entries, "ass3") == []
+    # The description matches from a word's start too.
+    assert _refs(entries, "serv") == [
+        "assets:aws/Server-contents_32", "assets:aws/Arch_Amazon-Simple-Storage-Service_48", "assets:aws/d"]
+    # A query word does not run on into the next word.
+    assert _refs(entries, "simplestorage") == []
+
+
+def test_words_split_at_anything_but_letters_and_digits_and_fold_width_case_and_kana():
     entries = [_e("api-gateway", name="API Gateway"), _e("logo", source="acme", owner="user", tags=["ロゴ"])]
     assert _refs(entries, "ＡＰＩ") == ["assets:aws/api-gateway"]
-    assert _refs(entries, "apigateway") == ["assets:aws/api-gateway"]
-    assert _refs(entries, "API_Gate-way") == ["assets:aws/api-gateway"]
+    assert _refs(entries, "API_Gate-way") == []
+    assert _refs(entries, "api-gate") == ["assets:aws/api-gateway"]
     assert _refs(entries, "ろご") == ["assets:acme/logo"]
     assert _refs(entries, "ﾛｺﾞ") == ["assets:acme/logo"]
     # A full-width space separates words.
@@ -64,15 +80,18 @@ def test_fold_ignores_width_case_kana_type_spaces_hyphens_and_underscores():
     assert [m["ref"] for m in result["matches"]] == ["assets:aws/api-gateway"]
 
 
-def test_a_non_ascii_tag_also_matches_a_word_that_contains_it():
+def test_a_non_ascii_word_matches_inside_a_field_or_when_it_contains_one():
     entries = [
-        _e("logo", source="acme", owner="user", tags=["ロゴ", "ア"]),
+        _e("logo", source="acme", owner="user", name="アクメ ロゴ", tags=["ロゴ"]),
+        _e("office", source="acme", owner="user", name="本社オフィス外観"),
         _e("svc", tags=["service"]),
     ]
+    assert _refs(entries, "オフィス") == ["assets:acme/office"]
+    assert _refs(entries, "クメロ") == ["assets:acme/logo"]
     assert _refs(entries, "会社のロゴ") == ["assets:acme/logo"]
-    # A one-character tag and an ASCII tag do not.
-    assert _refs(entries, "アイコン") == []
+    # An ASCII word does neither.
     assert _refs(entries, "microservices") == []
+    assert _refs(entries, "ervice") == []
 
 
 def test_builtin_and_user_assets_match_the_same_fields():
@@ -83,27 +102,27 @@ def test_builtin_and_user_assets_match_the_same_fields():
 # --- order ------------------------------------------------------------------------
 
 
-def test_rank_exact_prefix_part_tag_description_source():
+def test_order_whole_words_then_word_starts_then_the_description_only():
     entries = [
-        _e("z-source", source="queue-pack"),
         _e("z-desc", description="a queue"),
-        _e("z-tag", tags=["queue"]),
-        _e("z-part", name="Simple Queue"),
-        _e("z-prefix", name="Queue Service"),
+        _e("z-start", name="Queueing"),
+        _e("z-part", name="Simple Queue Service"),
+        _e("z-tag", name="Tagged", tags=["queue"]),
         _e("z-exact", name="Queue"),
     ]
     assert _refs(entries, "queue") == [
-        "assets:aws/z-exact", "assets:aws/z-prefix", "assets:aws/z-part", "assets:aws/z-tag",
-        "assets:aws/z-desc", "assets:queue-pack/z-source"]
+        "assets:aws/z-exact", "assets:aws/z-tag", "assets:aws/z-part", "assets:aws/z-start", "assets:aws/z-desc"]
 
 
-def test_rank_uses_the_whole_query_and_the_worst_word():
-    entries = [_e("x1", name="Amazon S3", tags=["storage"]), _e("x2", name="Amazon S3 Glacier")]
-    # "amazon s3" folds to the name of x1 (rank 0), a prefix of x2's (rank 1).
+def test_order_needs_every_word_whole_and_a_name_match_lifts_a_description_word():
+    entries = [
+        _e("x1", name="Amazon S3 Glacier"), _e("x2", name="Amazon S3G"),
+        _e("y1", name="Bucket", description="for storage"), _e("y2", name="Description only", description="bucket storage"),
+    ]
+    # Every word whole beats one word as a word start, whatever the length.
     assert _refs(entries, "amazon s3") == ["assets:aws/x1", "assets:aws/x2"]
-    # One word only in a tag: the entry ranks as a tag match.
-    entries = [_e("y1", name="Bucket", tags=["storage"]), _e("y2", name="Storage Bucket")]
-    assert _refs(entries, "bucket storage") == ["assets:aws/y2", "assets:aws/y1"]
+    # A word only in the description with another in the name ranks above every word in the description.
+    assert _refs(entries, "bucket storage") == ["assets:aws/y1", "assets:aws/y2"]
 
 
 def test_ties_put_the_users_own_first_then_shorter_names():

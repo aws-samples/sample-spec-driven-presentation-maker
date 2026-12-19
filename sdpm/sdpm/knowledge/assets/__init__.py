@@ -23,6 +23,7 @@ Disabled sources (state.json ``disabled_asset_sources``) only leave search and l
 
 import json
 import math
+import re
 import sys
 import unicodedata
 from contextlib import contextmanager
@@ -595,10 +596,18 @@ VOCABULARY_TAGS = 20
 _KANA_TO_HIRAGANA = {c: c - 0x60 for c in [*range(0x30A1, 0x30F7), *range(0x30FD, 0x30FF)]}
 
 
-def _fold(value) -> str:
-    """The form every comparison uses: NFKC, lower case, katakana as hiragana, no spaces, ``-`` or ``_``."""
+_WORD = re.compile(r"[^\W_]+")
+
+
+def _words(value) -> list[str]:
+    """The words of a value: NFKC, lower case, katakana as hiragana, split at every character that is not a letter or digit."""
     text = unicodedata.normalize("NFKC", str(value or "")).lower().translate(_KANA_TO_HIRAGANA)
-    return "".join(c for c in text if not c.isspace() and c not in "-_")
+    return _WORD.findall(text)
+
+
+def _fold(value) -> str:
+    """A value's words joined: the form a query word is compared in."""
+    return "".join(_words(value))
 
 
 def _owner(entry: dict) -> str:
@@ -615,51 +624,68 @@ def _queries(value) -> list:
     return list(value)
 
 
-class _Folded:
-    """One entry's fields in folded form, computed once per call."""
+class _Field:
+    """One name, key, tag, alias or description in words (:func:`_words`)."""
 
-    __slots__ = ("entry", "name", "key", "words", "reverse", "description", "source")
+    __slots__ = ("words", "text")
+
+    def __init__(self, value):
+        self.words = _words(value)
+        self.text = "".join(self.words)
+
+    def level(self, word: str) -> Optional[int]:
+        """1 the word is one of the words, 2 it starts one, else None.
+
+        A non-ASCII word (a script written without spaces) is level 2 anywhere in the
+        joined words, and when it contains them.
+        """
+        if word in self.words:
+            return 1
+        if any(w.startswith(word) for w in self.words):
+            return 2
+        if self.text and not word.isascii() and (word in self.text or self.text in word):
+            return 2
+        return None
+
+
+class _Folded:
+    """One entry's fields in words, computed once per call."""
+
+    __slots__ = ("entry", "fields", "description")
 
     def __init__(self, entry: dict):
         self.entry = entry
-        self.name = _fold(entry.get("name"))
-        self.key = _fold(entry.get("_key"))
-        tags = [_fold(t) for t in entry.get("tags") or [] if isinstance(t, str)]
-        aliases = [_fold(a) for a in entry.get("aliases") or [] if isinstance(a, str)]
-        self.words = [w for w in tags + aliases if w]
-        # Tags in a script without spaces between words also match a word that contains them.
-        self.reverse = [t for t in tags if len(t) >= 2 and not t.isascii()]
-        self.description = _fold(entry.get("description"))
-        self.source = _fold(entry.get("_source"))
+        values = [entry.get("name"), entry.get("_key")]
+        values += [v for v in (entry.get("tags") or []) + (entry.get("aliases") or []) if isinstance(v, str)]
+        self.fields = [_Field(v) for v in values]
+        self.description = _Field(entry.get("description"))
 
-    def location(self, word: str) -> Optional[int]:
-        """Where a folded word matches: 2 name or key, 3 tag or alias, 4 description, 5 source name."""
-        if word in self.name or word in self.key:
-            return 2
-        if any(word in w for w in self.words) or any(t in word for t in self.reverse):
+    def level(self, word: str) -> Optional[int]:
+        """Where a folded word matches: 1 a whole word, 2 a word's start (name, key, tag or alias), 3 the description."""
+        best = None
+        for field in self.fields:
+            found = field.level(word)
+            if found == 1:
+                return 1
+            best = found or best
+        if best:
+            return best
+        if self.description.level(word):
             return 3
-        if word in self.description:
-            return 4
-        if word in self.source:
-            return 5
         return None
 
 
-def _rank(item: _Folded, whole: str, words: list[str]) -> Optional[int]:
-    """0 whole query equals the name or key, 1 is a prefix of one, else the worst word's location."""
-    worst = 0
+def _rank(item: _Folded, words: list[str]) -> Optional[int]:
+    """1 every word is a whole word, 3 every word only in the description, 2 the rest; None when a word misses."""
+    levels = set()
     for word in words:
-        found = item.location(word)
+        found = item.level(word)
         if found is None:
             return None
-        worst = max(worst, found)
-    if not words:
+        levels.add(found)
+    if not levels:
         return None
-    if whole in (item.name, item.key):
-        return 0
-    if item.name.startswith(whole) or item.key.startswith(whole):
-        return 1
-    return worst
+    return 1 if levels == {1} else 3 if levels == {3} else 2
 
 
 def _match_item(entry: dict) -> dict:
@@ -709,12 +735,11 @@ def _search_one(
     query: str, folded: list[_Folded], unfiltered: list[_Folded], *, limit: int, filtered: bool
 ) -> dict:
     """One query's ``{query, total, matches, hint?}`` over the filtered entries ``folded``."""
-    words = [w for w in unicodedata.normalize("NFKC", query).split() if _fold(w)]
+    words = [w for w in _WORD.findall(unicodedata.normalize("NFKC", query)) if _fold(w)]
     folded_words = [_fold(w) for w in words]
-    whole = "".join(folded_words)
     ranked = []
     for item in folded:
-        rank = _rank(item, whole, folded_words)
+        rank = _rank(item, folded_words)
         if rank is not None:
             entry = item.entry
             name = str(entry.get("name") or "")
@@ -723,7 +748,7 @@ def _search_one(
     total = len(ranked)
     result: dict = {"query": query, "total": total, "matches": [_match_item(e) for _, e in ranked[:limit]]}
     if total == 0 or total > limit:
-        counts = {w: sum(1 for item in folded if item.location(f) is not None) for w, f in zip(words, folded_words)}
+        counts = {w: sum(1 for item in folded if item.level(f) is not None) for w, f in zip(words, folded_words)}
         sentences = []
         if total == 0:
             missing = [w for w, n in counts.items() if n == 0]
@@ -735,7 +760,7 @@ def _search_one(
                 )
             without = 0
             if filtered and folded_words:
-                without = sum(1 for item in unfiltered if _rank(item, whole, folded_words) is not None)
+                without = sum(1 for item in unfiltered if _rank(item, folded_words) is not None)
                 if without:
                     sentences.append(f"{without} match without the filters.")
             if not without and (missing or len(counts) < 2):
@@ -833,9 +858,10 @@ def search_response(
     """The ``search_assets`` answer.
 
     ``queries`` (a list; a string is one search) runs each search over the enabled entries:
-    ``{results: [{query, total, matches, hint?}]}``. Each search is whitespace-separated words
-    that must all match (name, key, tag or alias, description, source name; compared in
-    :func:`_fold` form; a non-ASCII tag of 2+ characters also matches a word that contains it).
+    ``{results: [{query, total, matches, hint?}]}``. Each search is words (:func:`_words`) that
+    must all match: equal or start a word of the name, key, a tag or alias, or the description;
+    a non-ASCII word also matches inside one of them or when it contains one. Ordered by
+    :func:`_rank`, then the user's own first, then shorter names.
     No search left after dropping blank ones lists the sources: ``{sources}``
     (:func:`source_vocabulary`), filters not applied. A filter value outside the allowed ones,
     or more than :data:`MAX_QUERIES` searches, answers ``{results: [], error, allowed?}``
@@ -956,7 +982,7 @@ def search_assets(
     """Run ``queries`` over the merged manifests (:func:`search_response`).
 
     Args:
-        queries: Searches (a string is one); each is whitespace-separated words that must all match.
+        queries: Searches (a string is one); each is words that must all match.
         limit: Maximum matches per search.
         source_filter: Only this source.
         kind_filter: Only this asset kind; assets without a kind stay in.

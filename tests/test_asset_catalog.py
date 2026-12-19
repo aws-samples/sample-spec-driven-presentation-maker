@@ -525,13 +525,13 @@ class TestDisabledAndSearch:
         assert "all_disabled" not in assets.search_response(entries, {}, [], disabled_sources=["aws"])
         assert "all_disabled" not in assets.search_response([], {}, [])
 
-    def test_every_owner_matches_description_and_source(self, catalog):
+    def test_every_owner_matches_description_not_source(self, catalog):
         _web_ui_source(catalog["user"] / "assets", "acme-corp", [
             {"name": "logo", "file": "logo.svg", "tags": [], "description": "Primary wordmark"},
         ])
         assert _refs(assets.search_assets("logo", kind_filter="logo")[0])[0] == "assets:acme-corp/logo"
         assert _refs(assets.search_assets("wordmark")[0]) == ["assets:acme-corp/logo"]
-        assert _refs(assets.search_assets("acmecorp")[0]) == ["assets:acme-corp/logo"]
+        assert _refs(assets.search_assets("acmecorp")[0]) == []
         assert _refs(assets.search_assets("run")[0]) == ["assets:aws/lambda"]
         [match] = assets.search_assets("wordmark")[0]["matches"]
         assert match == {"ref": "assets:acme-corp/logo", "owner": "user", "description": "Primary wordmark"}
