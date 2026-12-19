@@ -1,0 +1,17 @@
+- **Breaking: search_assets takes queries.** `search_assets(queries=[...])` runs up to 10
+  searches in one call; the words of each search must all match (until now every word was a
+  separate search). The argument `query` is gone, and `kind_filter` (`icon`, `logo`, `photo`,
+  `illustration`, `diagram`; assets without a kind stay in) replaces `type_filter`. A filter
+  value outside the allowed ones answers `error` with the `allowed` values. Each match carries
+  `ref` and `owner` (`user` or `builtin`), and `name` only when it differs from the reference
+  key, `kind`, `background`, `category`, `type`, `description` and `size_hint` only when set,
+  and `tags` for the user's own assets; `source` and the top-level `query` are gone. Words match
+  the name, reference key, tags, description and source name of every asset alike, with case,
+  width and katakana / hiragana ignored, and a Japanese tag also matches a word that contains
+  it. Matches are ordered by where the words match (name exact, prefix, part; tag;
+  description), then the user's own first, then shorter names. A search with no match or a cut
+  list carries a `hint` with the count for each word and what to try next. Empty `queries`
+  lists each source with its owner, kinds and most used tags. The CLI takes
+  `search_assets <query>...` (one argument per search) and `-k/--kind` in place of `-t/--type`.
+  The bundled guides use the new form. Local mode and the AWS stack (SdpmData, SdpmRuntime,
+  SdpmWebUi).

@@ -175,7 +175,11 @@ builds each see their own copy. A bare name (`icons:logo`) never resolves a user
 either server, so a deck resolves the same way in Local mode and on AWS.
 
 `search_assets` answers in the same shape on both servers (`sdpm.knowledge.assets.search_response`):
-`results` with `matches` for a query, `sources` for an empty one. The remote server searches the
+`queries` holds up to 10 searches, each of words that must all match; `results` has one
+`{query, total, matches}` per search, each match with its `ref` and `owner` (`user` or `builtin`),
+plus a `hint` when nothing matched or the list was cut. Empty `queries` answers `sources`: one row
+per source and owner with its count, kinds and most used tags. A filter value outside the allowed
+ones answers `error` with the `allowed` values. The remote server searches the
 built-in catalog of the resource bucket plus the caller's records in DynamoDB, without the
 caller's disabled sources; when only the user part cannot be read it answers the built-in
 results with a `warning`. The Web UI's Assets page calls the same search through the REST API
@@ -476,7 +480,7 @@ To add custom roles (e.g., team-based access), modify the `resolve_role` functio
 | Generation | `generate_pptx` | Generate PPTX (local `generate_pptx` refuses HTML decks; `run_python` builds them). Carries `note_for_user` under the same conditions |
 | Attachments | `read_attachment`, `import_attachment` | Read an attached file (PDF, DOCX, XLSX, PPTX, text, images) with byte-offset paging; import it into the deck workspace. An sdpm deck directory as the source is copied into the new, empty deck (`deck.json`, `slides/`, `specs/`, `includes/`, `attachments/`) |
 | Sandbox | `run_python`, `run_style_python` | Run Python against the deck workspace in a local process (edits, measuring, previews returned as `preview_files`); the style variant for the style workflow. `run_python`'s `translate_extract()` / `translate_apply()` run the translate scripts on the deck it runs in, so translating needs no shell |
-| Assets | `search_assets`, `list_templates` | Search icons (empty query = discovery), list templates |
+| Assets | `search_assets`, `list_templates` | Search icons and images (empty `queries` = discovery), list templates |
 | References | `list_styles` | Bundled and user styles. For a client that declares MCP Apps, the result shows as a style gallery in the chat; the user's pick comes back as their message |
 | References | `list_guides` | Which guides exist for a role and what each one decides. Bundled and user guides in one list, with any invalid entry named and any shadowing loss warned. What a role *must* read is not here: each role document declares it on its own **Read first** line |
 | References | `read_guides` | Guides by name, as one text. Design rules, the slide JSON spec (`slide-json-spec`), and anything the user added. Fills to the result budget and names what did not fit |

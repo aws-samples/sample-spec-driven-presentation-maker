@@ -361,14 +361,14 @@ sdpm/assets/
 | `description` | エージェントが検索のときに読む説明。何が写っていて、どんなときに使うか |
 | `tags` | 検索に使う語 |
 | `aliases` | 人がこのアセットを探すときに使う別の名前（略称・旧称）。参照には使わない |
-| `kind` | `icon`・`logo`・`photo`・`illustration`・`diagram` のどれか |
+| `kind` | `icon`・`logo`・`photo`・`illustration`・`diagram` のどれか。`search_assets` の `kind_filter` はこれと照合する |
 | `background` | 置くことを想定した背景。`dark`・`light`・`both`（どちらでも）のどれか。決めていないときは書かない |
 | `aspectRatio` | 幅 / 高さ。ないときは 1 |
 | `recolor` | `false` にすると、ビルダーがテーマの色に塗り替えない |
 | `license` | SPDX のライセンス式 |
 | `creditText` | 表示が求められるクレジット |
 | `copyrightHolder` | 著作権者 |
-| `attrs` | 配布元固有の値（名前空間ごと）。`attrs.<source>.type` と `.category` は `search_assets` の結果に出て、`type_filter` は `type` と照合する |
+| `attrs` | 配布元固有の値（名前空間ごと）。`attrs.<source>.type` と `.category` は `search_assets` の結果に `type` と `category` として出る |
 
 規則の全体は JSON Schema
 [`sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json`](../../sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json)
