@@ -1,0 +1,87 @@
+/* The colours and the type that the Web UI and sdpm's MCP Apps views are drawn with: one
+   definition, read by both. Each colour is here twice, as it is in the dark scheme (--dark-*)
+   and in the light one (--light-*). The Web UI takes one of the two by its data-theme
+   (globals.css); a view takes both, as a light-dark() pair resolved against its colour scheme
+   (base.css), because its scheme is the host's or the system's and is known only where the
+   colour is used. These are the colours globals.css hands Tailwind (@theme inline); what is
+   built from them there (shadows, gradients, the storyboard, the hearing card, the SDPM mark)
+   stays in globals.css. --font-ja is the Japanese fallback after each one's Latin face.
+
+   The source is sdpm/sdpm/tools/apps/views/tokens.css, in the sdpm package, where a view finds
+   it in every install, one with no Node and no web-ui included. web-ui/src/app/tokens.css is
+   the same file, written by `make tokens`: the Web UI's build sees web-ui/ alone (the AWS
+   stack bundles that directory by itself). Edit the source and run `make tokens`; the tests
+   fail while the two differ. */
+:root {
+  --font-ja: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo;
+  --dark-agent-layout: oklch(0.68 0.16 262);
+  --light-agent-layout: oklch(0.48 0.19 262);
+  --dark-agent-content: oklch(0.74 0.13 170);
+  --light-agent-content: oklch(0.47 0.14 170);
+  --dark-agent-visual: oklch(0.71 0.17 300);
+  --light-agent-visual: oklch(0.48 0.21 300);
+  --dark-agent-data: oklch(0.79 0.14 75);
+  --light-agent-data: oklch(0.48 0.14 70);
+  --dark-agent-decorator: oklch(0.72 0.16 330);
+  --light-agent-decorator: oklch(0.48 0.20 330);
+  --dark-state-error: oklch(0.65 0.2 25);
+  --light-state-error: oklch(0.65 0.2 25);
+  --dark-human: oklch(0.87 0.17 95);
+  --light-human: oklch(0.87 0.17 95);
+  --dark-human-ink: oklch(0.24 0.04 95);
+  --light-human-ink: oklch(0.24 0.04 95);
+  --dark-human-text: oklch(0.87 0.17 95);
+  --light-human-text: oklch(0.55 0.12 95);
+  --dark-background: oklch(0.165 0.004 70);
+  --light-background: oklch(0.975 0.004 85);
+  --dark-background-raised: oklch(0.195 0.004 70);
+  --light-background-raised: oklch(0.995 0.002 85);
+  --dark-background-hover: oklch(0.219 0.004 70);
+  --light-background-hover: oklch(0.955 0.005 85);
+  --dark-background-panel: oklch(0.183 0.004 70);
+  --light-background-panel: oklch(0.945 0.006 85);
+  --dark-foreground: oklch(0.95 0 0);
+  --light-foreground: oklch(0.22 0.01 260);
+  --dark-foreground-secondary: oklch(0.79 0.004 70);
+  --light-foreground-secondary: oklch(0.42 0.008 260);
+  --dark-foreground-muted: oklch(0.69 0.004 70);
+  --light-foreground-muted: oklch(0.50 0.006 260);
+  --dark-brand: oklch(0.95 0 0);
+  --light-brand: oklch(0.22 0.01 260);
+  --dark-brand-soft: oklch(1 0 0 / 8%);
+  --light-brand-soft: oklch(0.2 0.01 260 / 7%);
+  --dark-card: oklch(0.195 0.004 70);
+  --light-card: oklch(0.995 0.002 85);
+  --dark-card-foreground: oklch(0.95 0 0);
+  --light-card-foreground: oklch(0.22 0.01 260);
+  --dark-popover: oklch(0.225 0.004 70);
+  --light-popover: oklch(0.995 0.002 85);
+  --dark-popover-foreground: oklch(0.95 0 0);
+  --light-popover-foreground: oklch(0.22 0.01 260);
+  --dark-primary: oklch(0.95 0 0);
+  --light-primary: oklch(0.22 0.01 260);
+  --dark-primary-foreground: oklch(0.165 0.004 70);
+  --light-primary-foreground: oklch(0.995 0.002 85);
+  --dark-secondary: oklch(0.225 0.004 70);
+  --light-secondary: oklch(0.92 0.006 85);
+  --dark-secondary-foreground: oklch(0.88 0 0);
+  --light-secondary-foreground: oklch(0.28 0.01 260);
+  --dark-muted: oklch(0.207 0.004 70);
+  --light-muted: oklch(0.94 0.006 85);
+  --dark-muted-foreground: oklch(0.69 0.004 70);
+  --light-muted-foreground: oklch(0.48 0.008 260);
+  --dark-accent: oklch(0.225 0.004 70);
+  --light-accent: oklch(0.92 0.006 85);
+  --dark-accent-foreground: oklch(0.95 0 0);
+  --light-accent-foreground: oklch(0.22 0.01 260);
+  --dark-destructive: oklch(0.65 0.2 25);
+  --light-destructive: oklch(0.55 0.2 25);
+  --dark-border: oklch(1 0 0 / 9%);
+  --light-border: oklch(0.2 0.01 260 / 9%);
+  --dark-border-hover: oklch(1 0 0 / 16%);
+  --light-border-hover: oklch(0.2 0.01 260 / 18%);
+  --dark-input: oklch(1 0 0 / 11%);
+  --light-input: oklch(0.2 0.01 260 / 12%);
+  --dark-ring: oklch(0.65 0 0 / 40%);
+  --light-ring: oklch(0.22 0.01 260 / 40%);
+}

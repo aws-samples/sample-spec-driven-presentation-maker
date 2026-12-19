@@ -171,5 +171,5 @@ def test_the_style_gallery_takes_the_same_choice(tmp_path: Path) -> None:
         assert host.text("#theme-label") == "配色"
         assert host.attr("#fold", "aria-label") == "このビューを畳む"
         assert host.attr("#fullscreen", "aria-label") == "全画面にする"
-        assert host.text("#list-open") == "すべて表示する"
+        assert host.text("#list-open") == "すべて表示 (1)"
         assert host.text("#back") == "戻る"

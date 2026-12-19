@@ -182,6 +182,7 @@ web-ui/
 │   ├── app/
 │   │   ├── layout.tsx              # RootLayout（認証なし）
 │   │   ├── globals.css
+│   │   ├── tokens.css              # MCP Apps の view と共通の配色・文字（生成物: `make tokens`）
 │   │   └── (authenticated)/
 │   │       ├── layout.tsx          # AuthProvider ラッパー
 │   │       ├── page.tsx            # / → /decks リダイレクト

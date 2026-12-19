@@ -559,10 +559,11 @@ three tabs share one cell of a grid (`#panels`): the Slides tab keeps its place 
 another tab is shown, drawn but not visible, so the cell is as tall as the Slides tab, and Brief and
 Outline are stretched to it with their document scrolling under their bar. Pressing a tab reports no
 size to the host. A document tab that is not showing takes no part in the cell, so the room a reader
-asks for there (the whole document, the outline editor) is given back when they leave it. The
-gallery's list is a slide's height whatever number of cards it holds (`.doc.tall`), with the row for
-**Show all** under it always in place, and the bar over one style's slides is taken off that room
-(`--doc-less`) rather than added to the view. Until there is content, what stands in its room is a `.blank`:
+asks for there (the whole document, the outline editor) is given back when they leave it. Nothing
+in the gallery scrolls inside it in a conversation: below 1024 px it shows the first two rows of cards
+(or of one style's slides) and **Show all (n)** under them, which grows the frame to the rest; from
+1024 px it shows every card, and only a full screen scrolls the list inside the room the host gives.
+Until there is content, what stands in its room is a `.blank`:
 a ring and a line while the deck or the styles are on their way, the reason and **Try again** when
 they could not be had, a line when there are none. A reload that fails with a deck on screen leaves
 the deck and says so on the status line, which is drawn in the error colour for what went wrong and

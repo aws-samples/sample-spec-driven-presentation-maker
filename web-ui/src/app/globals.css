@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* The palette and the type, shared with the MCP Apps views (see the file). */
+@import "./tokens.css";
 
 @plugin "@tailwindcss/typography";
 
@@ -57,8 +59,8 @@
 :root {
   color-scheme: dark;
   --radius: 0.625rem;
-  --font-ui: var(--font-geist), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
-  --font-display: var(--font-geist), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+  --font-ui: var(--font-geist), var(--font-ja), sans-serif;
+  --font-display: var(--font-geist), var(--font-ja), sans-serif;
   --font-document: var(--font-fraunces), "Hiragino Mincho ProN", "Noto Serif JP", "Yu Mincho", serif;
   --display-weight: 600;
   --display-tracking: -0.025em;
@@ -66,11 +68,11 @@
   --document-display-tracking: -0.015em;
 
   /* Color answers “who”: the five agents share these identities everywhere. */
-  --agent-layout: oklch(0.68 0.16 262);
-  --agent-content: oklch(0.74 0.13 170);
-  --agent-visual: oklch(0.71 0.17 300);
-  --agent-data: oklch(0.79 0.14 75);
-  --agent-decorator: oklch(0.72 0.16 330);
+  --agent-layout: var(--dark-agent-layout);
+  --agent-content: var(--dark-agent-content);
+  --agent-visual: var(--dark-agent-visual);
+  --agent-data: var(--dark-agent-data);
+  --agent-decorator: var(--dark-agent-decorator);
   --agent-neutral: oklch(0.55 0 0);
   --team-gradient: linear-gradient(90deg, var(--agent-layout), var(--agent-content), var(--agent-visual), var(--agent-data), var(--agent-decorator));
   --team-spine-gradient: linear-gradient(180deg, var(--agent-layout), var(--agent-content), var(--agent-visual), var(--agent-data), var(--agent-decorator));
@@ -91,12 +93,12 @@
   );
 
   /* Red is reserved for real errors; normal workflow never borrows it. */
-  --state-error: oklch(0.65 0.2 25);
+  --state-error: var(--dark-state-error);
   /* The human's annotation colour (comment frames): not red, not one of the five agent hues.
      --human-ink sits on a --human fill; --human-text is yellow text on the page background. */
-  --human: oklch(0.87 0.17 95);
-  --human-ink: oklch(0.24 0.04 95);
-  --human-text: oklch(0.87 0.17 95);
+  --human: var(--dark-human);
+  --human-ink: var(--dark-human-ink);
+  --human-text: var(--dark-human-text);
   --surface-subtle: oklch(1 0 0 / 4%);
   --surface-stage: oklch(0.156 0.004 70);
   /* Elevation: 0 chrome · 1 canvas · 2 objects (cards, input) · 3 floating (menus, dialogs).
@@ -114,34 +116,34 @@
   --storyboard-shadow: 0 4px 24px oklch(0 0 0 / 55%), 0 0 0 1px oklch(1 0 0 / 10%);
 
   /* Agent identity tokens are used directly; no waiting-color aliases needed. */
-  --background: oklch(0.165 0.004 70);
-  --background-raised: oklch(0.195 0.004 70);
-  --background-hover: oklch(0.219 0.004 70);
-  --background-panel: oklch(0.183 0.004 70);
-  --foreground: oklch(0.95 0 0);
-  --foreground-secondary: oklch(0.79 0.004 70);
-  --foreground-muted: oklch(0.69 0.004 70);
-  --brand: oklch(0.95 0 0);
-  --brand-soft: oklch(1 0 0 / 8%);
+  --background: var(--dark-background);
+  --background-raised: var(--dark-background-raised);
+  --background-hover: var(--dark-background-hover);
+  --background-panel: var(--dark-background-panel);
+  --foreground: var(--dark-foreground);
+  --foreground-secondary: var(--dark-foreground-secondary);
+  --foreground-muted: var(--dark-foreground-muted);
+  --brand: var(--dark-brand);
+  --brand-soft: var(--dark-brand-soft);
   --glow: none;
   --noise-opacity: 0;
-  --card: oklch(0.195 0.004 70);
-  --card-foreground: oklch(0.95 0 0);
-  --popover: oklch(0.225 0.004 70);
-  --popover-foreground: oklch(0.95 0 0);
-  --primary: oklch(0.95 0 0);
-  --primary-foreground: oklch(0.165 0.004 70);
-  --secondary: oklch(0.225 0.004 70);
-  --secondary-foreground: oklch(0.88 0 0);
-  --muted: oklch(0.207 0.004 70);
-  --muted-foreground: oklch(0.69 0.004 70);
-  --accent: oklch(0.225 0.004 70);
-  --accent-foreground: oklch(0.95 0 0);
-  --destructive: oklch(0.65 0.2 25);
-  --border: oklch(1 0 0 / 9%);
-  --border-hover: oklch(1 0 0 / 16%);
-  --input: oklch(1 0 0 / 11%);
-  --ring: oklch(0.65 0 0 / 40%);
+  --card: var(--dark-card);
+  --card-foreground: var(--dark-card-foreground);
+  --popover: var(--dark-popover);
+  --popover-foreground: var(--dark-popover-foreground);
+  --primary: var(--dark-primary);
+  --primary-foreground: var(--dark-primary-foreground);
+  --secondary: var(--dark-secondary);
+  --secondary-foreground: var(--dark-secondary-foreground);
+  --muted: var(--dark-muted);
+  --muted-foreground: var(--dark-muted-foreground);
+  --accent: var(--dark-accent);
+  --accent-foreground: var(--dark-accent-foreground);
+  --destructive: var(--dark-destructive);
+  --border: var(--dark-border);
+  --border-hover: var(--dark-border-hover);
+  --input: var(--dark-input);
+  --ring: var(--dark-ring);
   /* Hearing card: lifted off the chat background, option rows clearly outlined */
   --hearing-card: oklch(0.207 0.004 70);
   --hearing-option: oklch(0.231 0.004 70);
@@ -151,13 +153,16 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --agent-layout: oklch(0.48 0.19 262);
-  --agent-content: oklch(0.47 0.14 170);
-  --agent-visual: oklch(0.48 0.21 300);
-  --agent-data: oklch(0.48 0.14 70);
-  --agent-decorator: oklch(0.48 0.20 330);
+  --agent-layout: var(--light-agent-layout);
+  --agent-content: var(--light-agent-content);
+  --agent-visual: var(--light-agent-visual);
+  --agent-data: var(--light-agent-data);
+  --agent-decorator: var(--light-agent-decorator);
   --agent-neutral: oklch(0.45 0 0);
-  --human-text: oklch(0.55 0.12 95);
+  --human-text: var(--light-human-text);
+  --state-error: var(--light-state-error);
+  --human: var(--light-human);
+  --human-ink: var(--light-human-ink);
   /* Darker versions of the same mark hues, for light backgrounds. */
   --mark-frame: #181b1f;
   --mark-visual: #7a3fd0;
@@ -191,34 +196,34 @@
   --storyboard-ink-3: oklch(0.55 0.006 260);
   --storyboard-rule: oklch(0.2 0.01 260 / 10%);
   --storyboard-shadow: var(--shadow-slide);
-  --background: oklch(0.975 0.004 85);
-  --background-raised: oklch(0.995 0.002 85);
-  --background-hover: oklch(0.955 0.005 85);
-  --background-panel: oklch(0.945 0.006 85);
-  --foreground: oklch(0.22 0.01 260);
-  --foreground-secondary: oklch(0.42 0.008 260);
-  --foreground-muted: oklch(0.50 0.006 260);
-  --brand: oklch(0.22 0.01 260);
-  --brand-soft: oklch(0.2 0.01 260 / 7%);
+  --background: var(--light-background);
+  --background-raised: var(--light-background-raised);
+  --background-hover: var(--light-background-hover);
+  --background-panel: var(--light-background-panel);
+  --foreground: var(--light-foreground);
+  --foreground-secondary: var(--light-foreground-secondary);
+  --foreground-muted: var(--light-foreground-muted);
+  --brand: var(--light-brand);
+  --brand-soft: var(--light-brand-soft);
   --glow: radial-gradient(ellipse at 30% -10%, oklch(0.2 0.02 260 / 2%) 0%, transparent 55%);
   --noise-opacity: 0.018;
-  --card: oklch(0.995 0.002 85);
-  --card-foreground: oklch(0.22 0.01 260);
-  --popover: oklch(0.995 0.002 85);
-  --popover-foreground: oklch(0.22 0.01 260);
-  --primary: oklch(0.22 0.01 260);
-  --primary-foreground: oklch(0.995 0.002 85);
-  --secondary: oklch(0.92 0.006 85);
-  --secondary-foreground: oklch(0.28 0.01 260);
-  --muted: oklch(0.94 0.006 85);
-  --muted-foreground: oklch(0.48 0.008 260);
-  --accent: oklch(0.92 0.006 85);
-  --accent-foreground: oklch(0.22 0.01 260);
-  --destructive: oklch(0.55 0.2 25);
-  --border: oklch(0.2 0.01 260 / 9%);
-  --border-hover: oklch(0.2 0.01 260 / 18%);
-  --input: oklch(0.2 0.01 260 / 12%);
-  --ring: oklch(0.22 0.01 260 / 40%);
+  --card: var(--light-card);
+  --card-foreground: var(--light-card-foreground);
+  --popover: var(--light-popover);
+  --popover-foreground: var(--light-popover-foreground);
+  --primary: var(--light-primary);
+  --primary-foreground: var(--light-primary-foreground);
+  --secondary: var(--light-secondary);
+  --secondary-foreground: var(--light-secondary-foreground);
+  --muted: var(--light-muted);
+  --muted-foreground: var(--light-muted-foreground);
+  --accent: var(--light-accent);
+  --accent-foreground: var(--light-accent-foreground);
+  --destructive: var(--light-destructive);
+  --border: var(--light-border);
+  --border-hover: var(--light-border-hover);
+  --input: var(--light-input);
+  --ring: var(--light-ring);
   --hearing-card: oklch(0.995 0.002 85);
   --hearing-option: oklch(0.975 0.004 85);
   --hearing-option-border: oklch(0.2 0.01 260 / 16%);

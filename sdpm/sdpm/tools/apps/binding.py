@@ -83,6 +83,16 @@ def _text(text: str, payload: dict, meta: dict[str, Any] | None = None) -> types
     )
 
 
+# What every view's ui:// resource says of itself (resources/list and the resources/read
+# content item). prefersBorder False: a view paints the host's primary background when the
+# host sends one and no ground at all when it does not (base.css), so the host's own page
+# shows through and a bordered card around it would be the only seam left. A host that
+# draws a frame regardless is unaffected. availableDisplayModes: both views work inline and
+# fill a full screen; the views also say so in ui/initialize (appCapabilities), the older
+# place, which a host may still read.
+_RESOURCE_UI: dict[str, Any] = {"ui": {"prefersBorder": False, "availableDisplayModes": ["inline", "fullscreen"]}}
+
+
 def _view(mcp: Any, name: str, doc: str) -> str:
     """Register ``views/<name>.html`` as its ``ui://`` resource; return the URI."""
     uri = apps.view_uri(name)
@@ -91,10 +101,7 @@ def _view(mcp: Any, name: str, doc: str) -> str:
         return apps.view_html(name)
 
     view.__doc__ = doc
-    # prefersBorder False: the view paints no document background of its own, so a host that
-    # would otherwise wrap it in a bordered card can let its own surface show through
-    # instead. A host that draws a frame regardless is unaffected.
-    mcp.resource(uri, name=name, mime_type=apps.APP_MIME, meta={"ui": {"prefersBorder": False}})(view)
+    mcp.resource(uri, name=name, mime_type=apps.APP_MIME, meta=_RESOURCE_UI)(view)
     return uri
 
 
