@@ -194,6 +194,21 @@ describe("colours come from tokens", () => {
     expect(tooltip.get('[data-slot="tooltip-content"] { --primary-foreground }')).toBe("var(--inverse-foreground)")
   })
 
+  it("a theme block declares its color-mix() values last, after every colour literal", () => {
+    // Lightning CSS (the build) ends a rule's lab() form at its first color-mix(): a literal
+    // declared from there on is served as 8-bit hex only.
+    const late = [":root", '[data-theme="light"]'].flatMap((rule) => {
+      const block = GLOBALS.filter(({ key }) => key.startsWith(`${rule} {`))
+      const firstMix = block.findIndex(({ value }) => value.includes("color-mix("))
+      const fromMix = firstMix < 0 ? [] : block.slice(firstMix)
+      return fromMix.filter(({ literal }) => literal).map(({ line, key }) => `src/${GLOBALS_CSS}:${line}  ${key}`)
+    })
+    const why =
+      "A colour literal declared after a color-mix() in the same rule loses its lab() form in the build, " +
+      "so a shadow's or a gradient's alpha rounds one level off. Keep the color-mix() declarations the last of the rule."
+    expect(late, `${why}\n${late.join("\n")}`).toEqual([])
+  })
+
   it("no color-mix() interpolates in a space with a hue angle", () => {
     // Every source, the upstream primitives and the tests included: the rule has no exception.
     const found = filesUnder()
