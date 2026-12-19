@@ -61,16 +61,20 @@ def test_a_word_matches_from_the_start_of_a_word_only():
     assert _refs(entries, "s3") == ["assets:aws/Arch_Amazon-Simple-Storage-Service_48"]
     assert _refs(entries, "stor") == ["assets:aws/Arch_Amazon-Simple-Storage-Service_48"]
     assert _refs(entries, "ass3") == []
+    assert _refs(entries, "torage") == []
     # The description matches from a word's start too.
     assert _refs(entries, "serv") == [
         "assets:aws/Server-contents_32", "assets:aws/Arch_Amazon-Simple-Storage-Service_48", "assets:aws/d"]
-    # A query word does not run on into the next word.
-    assert _refs(entries, "simplestorage") == []
+    # A query word may run on into the following words.
+    assert _refs(entries, "simplestorage") == ["assets:aws/Arch_Amazon-Simple-Storage-Service_48"]
+    assert _refs(entries, "storageserv") == ["assets:aws/Arch_Amazon-Simple-Storage-Service_48"]
 
 
 def test_words_split_at_anything_but_letters_and_digits_and_fold_width_case_and_kana():
     entries = [_e("api-gateway", name="API Gateway"), _e("logo", source="acme", owner="user", tags=["ロゴ"])]
     assert _refs(entries, "ＡＰＩ") == ["assets:aws/api-gateway"]
+    assert _refs(entries, "apigateway") == ["assets:aws/api-gateway"]
+    # A query splits the same way: "way" does not start a word.
     assert _refs(entries, "API_Gate-way") == []
     assert _refs(entries, "api-gate") == ["assets:aws/api-gateway"]
     assert _refs(entries, "ろご") == ["assets:acme/logo"]
@@ -85,10 +89,15 @@ def test_a_non_ascii_word_matches_inside_a_field_or_when_it_contains_one():
         _e("logo", source="acme", owner="user", name="アクメ ロゴ", tags=["ロゴ"]),
         _e("office", source="acme", owner="user", name="本社オフィス外観"),
         _e("svc", tags=["service"]),
+        _e("mark", source="acme", owner="user", tags=["ア"]),
+        _e("bucket", name="Amazon S3 Bucket", aliases=["s3"]),
     ]
     assert _refs(entries, "オフィス") == ["assets:acme/office"]
     assert _refs(entries, "クメロ") == ["assets:acme/logo"]
     assert _refs(entries, "会社のロゴ") == ["assets:acme/logo"]
+    # A field of any length and script inside the word counts: a one-character tag, an ASCII alias.
+    assert _refs(entries, "アイコン") == ["assets:acme/mark"]
+    assert _refs(entries, "S3バケット") == ["assets:aws/bucket"]
     # An ASCII word does neither.
     assert _refs(entries, "microservices") == []
     assert _refs(entries, "ervice") == []

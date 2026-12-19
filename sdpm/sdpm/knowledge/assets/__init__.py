@@ -625,24 +625,36 @@ def _queries(value) -> list:
 
 
 class _Field:
-    """One name, key, tag, alias or description in words (:func:`_words`)."""
+    """One name, key, tag, alias or description: its words (:func:`_words`) joined, with the offsets where each starts and ends."""
 
-    __slots__ = ("words", "text")
+    __slots__ = ("text", "starts", "ends")
 
     def __init__(self, value):
-        self.words = _words(value)
-        self.text = "".join(self.words)
+        self.text = ""
+        self.starts: set[int] = set()
+        self.ends: set[int] = set()
+        for word in _words(value):
+            self.starts.add(len(self.text))
+            self.text += word
+            self.ends.add(len(self.text))
 
     def level(self, word: str) -> Optional[int]:
-        """1 the word is one of the words, 2 it starts one, else None.
+        """1 the word is whole words here, 2 it starts at a word's start, else None.
 
-        A non-ASCII word (a script written without spaces) is level 2 anywhere in the
-        joined words, and when it contains them.
+        A word may run on into the following words (``route53`` is whole words of "Route 53").
+        A non-ASCII word (a script written without spaces) is level 2 anywhere in the joined
+        words, and when it contains them.
         """
-        if word in self.words:
-            return 1
-        if any(w.startswith(word) for w in self.words):
-            return 2
+        found = None
+        at = self.text.find(word)
+        while at >= 0:
+            if at in self.starts and at + len(word) in self.ends:
+                return 1
+            if at in self.starts:
+                found = 2
+            at = self.text.find(word, at + 1)
+        if found:
+            return found
         if self.text and not word.isascii() and (word in self.text or self.text in word):
             return 2
         return None
@@ -661,7 +673,7 @@ class _Folded:
         self.description = _Field(entry.get("description"))
 
     def level(self, word: str) -> Optional[int]:
-        """Where a folded word matches: 1 a whole word, 2 a word's start (name, key, tag or alias), 3 the description."""
+        """Where a folded word matches: 1 whole words, 2 from a word's start (name, key, tag or alias), 3 the description."""
         best = None
         for field in self.fields:
             found = field.level(word)
@@ -676,7 +688,7 @@ class _Folded:
 
 
 def _rank(item: _Folded, words: list[str]) -> Optional[int]:
-    """1 every word is a whole word, 3 every word only in the description, 2 the rest; None when a word misses."""
+    """1 every word is whole words, 3 every word only in the description, 2 the rest; None when a word misses."""
     levels = set()
     for word in words:
         found = item.level(word)
@@ -859,8 +871,9 @@ def search_response(
 
     ``queries`` (a list; a string is one search) runs each search over the enabled entries:
     ``{results: [{query, total, matches, hint?}]}``. Each search is words (:func:`_words`) that
-    must all match: equal or start a word of the name, key, a tag or alias, or the description;
-    a non-ASCII word also matches inside one of them or when it contains one. Ordered by
+    must all match: start at a word's start in the name, key, a tag or alias, or the description,
+    possibly running on into the following words; a non-ASCII word also matches inside one of
+    them or when it contains one. Ordered by
     :func:`_rank`, then the user's own first, then shorter names.
     No search left after dropping blank ones lists the sources: ``{sources}``
     (:func:`source_vocabulary`), filters not applied. A filter value outside the allowed ones,
