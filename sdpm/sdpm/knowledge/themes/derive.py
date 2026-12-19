@@ -22,14 +22,13 @@ if TYPE_CHECKING:
 #: stylesheet twice, as ``--dark-NAME`` and ``--light-NAME``.
 TOKENS: tuple[str, ...] = (
     "agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator", "agent-neutral",
-    "state-error", "human", "human-ink", "human-text",
+    "human", "human-ink", "human-text",
     "background", "background-raised", "background-hover", "background-panel",
     "foreground", "foreground-secondary", "foreground-muted",
     "here", "here-soft", "neutral-soft",
     "card", "card-foreground", "popover", "popover-foreground",
     "primary", "primary-foreground", "inverse", "inverse-foreground",
     "secondary", "secondary-foreground", "muted", "muted-foreground", "accent", "accent-foreground",
-    "destructive",
     "danger", "danger-text", "warning", "warning-text", "success", "success-text", "info", "info-text",
     "attention", "attachment-file",
     "border", "border-hover", "input", "ring", "overlay", "slide-edge",
@@ -175,8 +174,9 @@ def derive(theme: Theme, brightness: str) -> dict[str, Colour]:
     t["human-ink"] = Colour.lch(0.24, 0.04, comment.h)
     t["human-text"] = lightness_for(comment if dark else Colour.lch(0.55, 0.12, comment.h), words, _TEXT_GOAL)
     error = stated.get("error")
-    t["state-error"] = t["destructive"] = t["danger-text"] = lightness_for(error or _ERROR[brightness], words, _TEXT_GOAL)
+    # One red: danger is its fill and its line, danger-text its words and icons.
     t["danger"] = error or _DANGER_FILL
+    t["danger-text"] = lightness_for(error or _ERROR[brightness], words, _TEXT_GOAL)
     for name, (fill_colour, word_colours) in _STATUS.items():
         own = stated.get(name)
         seed = word_colours[brightness]

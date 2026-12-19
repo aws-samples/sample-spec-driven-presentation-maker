@@ -8,7 +8,7 @@ import { stripPrefix } from "./activityLabel"
 
 export const STATE = {
   retry: "var(--agent-data)",
-  error: "var(--state-error)",
+  error: "var(--danger-text)",
 }
 
 export const C = {

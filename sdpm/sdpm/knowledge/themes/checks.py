@@ -50,8 +50,7 @@ _CONTRAST: tuple[tuple[tuple[str, ...], tuple[str, ...], float], ...] = (
     (("inverse-foreground",), ("inverse",), TEXT),
     (("human-ink",), ("human",), TEXT),
     (("nav-foreground", "nav-foreground-secondary", "nav-foreground-muted", "nav-here"), ("nav",), TEXT),
-    (("human-text", "state-error", "destructive", "danger-text", "warning-text", "success-text", "info-text",
-      "attention"), _WORDS, TEXT),
+    (("human-text", "danger-text", "warning-text", "success-text", "info-text", "attention"), _WORDS, TEXT),
     (_CHAPTERS, ("background", "card"), TEXT),
     (("storyboard-ink-2", "storyboard-ink-3"), ("card",), TEXT),
     (("agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator", "agent-neutral",
@@ -59,13 +58,12 @@ _CONTRAST: tuple[tuple[tuple[str, ...], tuple[str, ...], float], ...] = (
 )
 _MEANING = (
     "human", "human-text", "agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator",
-    "state-error", "destructive", "danger", "danger-text", "warning", "warning-text", "success", "success-text",
-    "info", "info-text", "attention",
+    "danger", "danger-text", "warning", "warning-text", "success", "success-text", "info", "info-text", "attention",
 )
 # (these, each apart from each of those)
 _APART: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("here", "nav-here", "primary"), _MEANING),
-    (_CHAPTERS, ("here", "state-error", "human")),
+    (_CHAPTERS, ("here", "danger-text", "human")),
 )
 
 

@@ -99,7 +99,7 @@ describe("ComposeCard production board", () => {
       />
     )
     expect(container.textContent).toContain("Failed")
-    expect((container.querySelector("section") as HTMLElement).style.background).toContain("--state-error")
+    expect((container.querySelector("section") as HTMLElement).style.background).toContain("--danger-text")
   })
 
   it("keeps lane order neutral and does not expose invented roles", () => {

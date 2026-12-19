@@ -41,7 +41,7 @@ MAPPED = {
     "--fill": "primary",
     "--on-fill": "primary-foreground",
     "--accent": "here",
-    "--bad": "destructive",
+    "--bad": "danger-text",
     "--good": "agent-content",
     "--human": "human",
     "--human-ink": "human-ink",

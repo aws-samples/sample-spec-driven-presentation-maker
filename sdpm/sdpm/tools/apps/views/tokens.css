@@ -31,8 +31,6 @@
   /* An agent with no hue of its own. */
   --dark-agent-neutral: oklch(0.5579 0.0195 255);
   --light-agent-neutral: oklch(0.585 0.025 255);
-  --dark-state-error: oklch(0.65 0.2 25);
-  --light-state-error: oklch(0.53 0.21 18);
   --dark-human: oklch(0.87 0.17 95);
   --light-human: oklch(0.87 0.17 95);
   --dark-human-ink: oklch(0.24 0.04 95);
@@ -91,8 +89,6 @@
   --light-accent: oklch(0.92 0.02 255);
   --dark-accent-foreground: oklch(0.96 0.01 255);
   --light-accent-foreground: oklch(0.24 0.04 255);
-  --dark-destructive: oklch(0.65 0.2 25);
-  --light-destructive: oklch(0.53 0.21 18);
   /* Status roles. The bare name is the fill and the line; -text is the colour of words and
      icons on the ground (as human / human-text). attention draws the eye (a favourite's
      star, a warning's icon); attachment-file is the document icon of an attachment. */

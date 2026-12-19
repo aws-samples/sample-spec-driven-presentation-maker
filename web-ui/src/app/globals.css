@@ -40,7 +40,6 @@
   --color-agent-data: var(--agent-data);
   --color-agent-decorator: var(--agent-decorator);
   --color-agent-neutral: var(--agent-neutral);
-  --color-state-error: var(--state-error);
   --color-human: var(--human);
   --color-human-ink: var(--human-ink);
   --color-human-text: var(--human-text);
@@ -48,9 +47,11 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-border-hover: var(--border-hover);
-  --color-destructive: var(--destructive);
+  /* One red. danger fills and outlines, danger-text is words and icons. destructive is the
+     name the ui/ primitives (upstream code, not edited) draw with: the same red. */
   --color-danger: var(--danger);
   --color-danger-text: var(--danger-text);
+  --color-destructive: var(--danger-text);
   --color-warning: var(--warning);
   --color-warning-text: var(--warning-text);
   --color-success: var(--success);
@@ -141,8 +142,6 @@
     var(--agent-layout)
   );
 
-  /* Red is reserved for real errors; normal workflow never borrows it. */
-  --state-error: var(--dark-state-error);
   /* The human's annotation colour (comment frames): not red, not one of the five agent hues.
      --human-ink sits on a --human fill; --human-text is yellow text on the page background. */
   --human: var(--dark-human);
@@ -189,8 +188,8 @@
   --muted-foreground: var(--dark-muted-foreground);
   --accent: var(--dark-accent);
   --accent-foreground: var(--dark-accent-foreground);
-  --destructive: var(--dark-destructive);
-  /* Status roles: the bare name fills and outlines, -text is words and icons on the ground. */
+  /* Status roles: the bare name fills and outlines, -text is words and icons on the ground.
+     Red (danger) is reserved for real errors; normal workflow never borrows it. */
   --danger: var(--dark-danger);
   --danger-text: var(--dark-danger-text);
   --warning: var(--dark-warning);
@@ -248,7 +247,6 @@
   --agent-decorator: var(--light-agent-decorator);
   --agent-neutral: var(--light-agent-neutral);
   --human-text: var(--light-human-text);
-  --state-error: var(--light-state-error);
   --human: var(--light-human);
   --human-ink: var(--light-human-ink);
   /* Said again with the root's own expression (--storyboard-ink and --storyboard-rule below
@@ -311,7 +309,6 @@
   --muted-foreground: var(--light-muted-foreground);
   --accent: var(--light-accent);
   --accent-foreground: var(--light-accent-foreground);
-  --destructive: var(--light-destructive);
   --danger: var(--light-danger);
   --danger-text: var(--light-danger-text);
   --warning: var(--light-warning);
@@ -1639,7 +1636,7 @@ body {
 }
 .storyboard-chapter:hover .storyboard-delete-chapter,
 .storyboard-chapter:focus-within .storyboard-delete-chapter { opacity: 1; }
-.storyboard-delete-chapter:hover { color: var(--destructive); }
+.storyboard-delete-chapter:hover { color: var(--danger-text); }
 .storyboard-slide { outline: none; will-change: transform; }
 .storyboard-slide:focus-visible .storyboard-paper,
 .storyboard-slide:focus-within .storyboard-paper { box-shadow: var(--storyboard-shadow), 0 0 0 2px var(--ring); }
@@ -1675,7 +1672,7 @@ body {
   place-items: center;
 }
 .storyboard-card-tools button:hover { color: var(--storyboard-ink); background: color-mix(in oklab, var(--storyboard-ink) 7%, transparent); }
-.storyboard-card-tools button:last-child:hover { color: var(--destructive); }
+.storyboard-card-tools button:last-child:hover { color: var(--danger-text); }
 .storyboard-card-tools svg { width: 14px; height: 14px; }
 .storyboard-edit-footer { display: grid; }
 .storyboard-ghost {

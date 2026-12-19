@@ -63,7 +63,7 @@ def test_the_package_carries_the_bundled_themes() -> None:
 def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> None:
     report = themes.check(themes.load(BUILTIN_DIR / f"{theme_id}.json"))
     rows = [row for row in report.rows if row.brightness == brightness]
-    assert len(rows) == 169
+    assert len(rows) == 157
     assert [row.sentence() for row in rows if not row.ok] == []
 
 
@@ -73,7 +73,7 @@ def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> N
 @pytest.mark.parametrize(("fixture", "reason"), [
     ("pale-supporting-text", "dark: foreground-muted on background is 3.73:1, needs 4.5:1"),
     ("here-is-agent-visual", "dark: here is too close to agent-visual: OKLab distance 0.000, needs 0.10"),
-    ("error-on-here", "dark: here is too close to state-error: OKLab distance 0.026, needs 0.10"),
+    ("error-on-here", "dark: here is too close to danger-text: OKLab distance 0.026, needs 0.10"),
     # Words whose colour only `overrides` can set apart from the main text.
     ("dim-overridden-words", "dark: card-foreground on card is 2.18:1, needs 4.5:1"),
     ("dim-overridden-words", "dark: popover-foreground on popover is 1.99:1, needs 4.5:1"),
@@ -245,8 +245,8 @@ def test_a_file_that_is_too_large_or_missing_is_refused(tmp_path: Path) -> None:
 # --- derivation ------------------------------------------------------------------------------
 
 
-def test_there_are_74_tokens_each_once() -> None:
-    assert len(themes.TOKENS) == 74 == len(set(themes.TOKENS))
+def test_there_are_72_tokens_each_once() -> None:
+    assert len(themes.TOKENS) == 72 == len(set(themes.TOKENS))
 
 
 @pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
@@ -359,7 +359,7 @@ def test_the_list_of_themes_is_values_only() -> None:
 
 def test_the_command_passes_a_bundled_theme(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["check", str(BUILTIN_DIR / "ink.json")]) == 0
-    assert capsys.readouterr().out == "ink.json: theme ink passes 338 checks\n"
+    assert capsys.readouterr().out == "ink.json: theme ink passes 314 checks\n"
 
 
 def test_the_command_says_which_pair_is_short_and_by_how_much(capsys: pytest.CaptureFixture[str]) -> None:
