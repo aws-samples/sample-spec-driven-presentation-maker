@@ -251,7 +251,7 @@ export default function StylesPage() {
           /* ── New style: the chat is open; the style appears once the agent saves it ── */
           <div className="flex-1 flex items-center justify-center">
             <div className="text-center">
-              <Sparkles className="h-12 w-12 text-brand-teal/20 mx-auto mb-4" />
+              <Sparkles className="h-12 w-12 text-foreground/20 mx-auto mb-4" />
               <h2 className="text-sm font-semibold mb-1">{t("createWithAI")}</h2>
               <p className="text-xs text-foreground-muted mb-4">{t("newStyleHint")}</p>
               {!chatOpen && (
@@ -309,7 +309,7 @@ export default function StylesPage() {
                       className="aspect-[16/10] rounded-xl border-2 border-dashed border-border hover:border-brand-teal/30 bg-transparent hover:bg-brand-teal/[0.03] flex flex-col items-center justify-center gap-2 transition-all duration-200 cursor-pointer group"
                       onClick={handleCreateStyle}
                     >
-                      <Sparkles className="h-6 w-6 text-brand-teal/30 group-hover:text-brand-teal/60 transition-colors duration-200" />
+                      <Sparkles className="h-6 w-6 text-foreground/30 group-hover:text-foreground/60 transition-colors duration-200" />
                       <span className="text-xs text-foreground-muted group-hover:text-foreground-secondary font-medium transition-colors duration-200">{t("createWithAI")}</span>
                     </button>
                     <button
@@ -395,7 +395,7 @@ export default function StylesPage() {
       {/* Toast notification */}
       {toast && (
         <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-sm font-medium shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-200 ${
-          toast.type === "error" ? "bg-danger/20 text-red-300 border border-danger/20" : "bg-brand-teal/20 text-brand-teal border border-brand-teal/20"
+          toast.type === "error" ? "bg-danger/20 text-red-300 border border-danger/20" : "bg-foreground/20 text-foreground border border-foreground/20"
         }`}>
           {toast.message}
         </div>
@@ -524,7 +524,7 @@ function StyleListCard({ style, onPreview, onToggleHidden, hideDisabled, onDelet
           </div>
         </div>
         {style.source === "user" && !isRenaming && (
-          <span className="text-[11px] text-brand-teal/70 font-medium mt-0.5 block">{t("custom")}</span>
+          <span className="text-[11px] text-foreground/70 font-medium mt-0.5 block">{t("custom")}</span>
         )}
       </div>
     </div>

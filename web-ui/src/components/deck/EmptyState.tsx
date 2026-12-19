@@ -25,7 +25,7 @@ export function EmptyState({ icon: Icon, title, description, actionLabel, onActi
   return (
     <div className="animate-card-in flex flex-col items-center justify-center py-20 text-center">
       <div className="w-16 h-16 rounded-2xl bg-background-raised border border-border flex items-center justify-center mb-5">
-        <Icon className="h-7 w-7 text-brand-teal/25" />
+        <Icon className="h-7 w-7 text-foreground/25" />
       </div>
       <h2 className="text-base font-semibold tracking-[-0.02em] mb-1">{title}</h2>
       <p className="text-sm text-foreground-muted max-w-[260px] mb-5 leading-relaxed">

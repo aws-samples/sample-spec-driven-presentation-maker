@@ -57,14 +57,14 @@ function SteerCard({ steer, onBackToInput, onDismiss }: { steer: QueuedSteer } &
       data-state={steer.state}
       className={cn(
         "msg-user-enter flex items-start gap-2.5 rounded-xl border px-3 py-2",
-        notDelivered ? "border-destructive/30 bg-destructive/5" : "border-dashed border-brand-teal/30 bg-brand-teal-soft/40",
+        notDelivered ? "border-destructive/30 bg-destructive/5" : "border-dashed border-foreground/30 bg-neutral-soft/40",
       )}
     >
       <span className="mt-0.5 flex h-4 w-4 flex-none items-center justify-center" aria-hidden="true">
         {steer.state === "sending" ? (
           <Loader2 className="h-3.5 w-3.5 text-foreground-muted motion-safe:animate-spin" />
         ) : steer.state === "waiting" ? (
-          <Clock className="h-3.5 w-3.5 text-brand-teal" />
+          <Clock className="h-3.5 w-3.5 text-foreground" />
         ) : (
           <AlertCircle className="h-3.5 w-3.5 text-destructive" />
         )}

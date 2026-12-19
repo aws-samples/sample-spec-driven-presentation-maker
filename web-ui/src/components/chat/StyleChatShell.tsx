@@ -120,8 +120,8 @@ export function StyleChatShell({ open, onClose, styleId, styleName, onStyleWritt
           <div className="flex-none px-4 pt-3 pb-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="w-5 h-5 rounded-md flex items-center justify-center bg-brand-teal-soft">
-                  <MessageSquare className="h-2.5 w-2.5 text-brand-teal" />
+                <div className="w-5 h-5 rounded-md flex items-center justify-center bg-neutral-soft">
+                  <MessageSquare className="h-2.5 w-2.5 text-foreground" />
                 </div>
                 <span className="text-sm font-semibold tracking-[-0.01em] truncate max-w-[200px]">
                   {styleName || t("fallbackTitle")}
