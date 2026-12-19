@@ -659,7 +659,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
               </section>
             )}
             {forkError && (
-              <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">
+              <p role="alert" className="mb-4 text-sm text-danger-text">
                 {tSessionPicker("forkFailed")}
               </p>
             )}
@@ -839,7 +839,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
           <Collapse show={blank}>
           <div className="pt-6 pb-2">
             {forkError && (
-              <p role="alert" className="mb-4 text-center text-sm text-red-600 dark:text-red-400">
+              <p role="alert" className="mb-4 text-center text-sm text-danger-text">
                 {tSessionPicker("forkFailed")}
               </p>
             )}
