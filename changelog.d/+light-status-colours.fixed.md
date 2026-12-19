@@ -1,6 +1,11 @@
 - **Status colours are readable in the light scheme.** In the Web UI's light scheme the error
   red was 3.3:1 against the page (2.7:1 where the lighter red was used for text) and the
   warning, success and info text colours were between 1.65:1 and 3:1. Every theme's status
-  text now reaches 4.5:1 on the page, on cards and on the chat panel, and the attachment icon
-  3:1; in Monochrome the light error red is `#cc272e`. The dark scheme of Monochrome is
-  unchanged. Local mode and the AWS stack (Web UI).
+  text now reaches 4.5:1 on the page, on cards and on the chat panel; in Monochrome the light
+  error red is `#cc272e`. The words of an error toast (Styles, Templates, Assets) follow the
+  same red, where they were a pale red that could not be read in the light scheme. Inline code
+  in a chat message and the "Recommended" badge of a question card are held to 4.5:1 as well,
+  and the chevron of the model picker and the "Custom" label of a style or a template are no
+  longer thinned. The reds are one colour per scheme: in Monochrome's dark scheme the two
+  lighter and stronger reds become `oklch(0.65 0.2 25)`, the red its errors already had. Local
+  mode and the AWS stack (Web UI).

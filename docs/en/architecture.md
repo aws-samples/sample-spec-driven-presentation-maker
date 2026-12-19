@@ -80,7 +80,7 @@ Key capabilities:
 
 ### Colour themes
 
-The Web UI and the MCP Apps views draw with 74 colour tokens, each with a dark and a light value
+The Web UI and the MCP Apps views draw with 73 colour tokens, each with a dark and a light value
 (`--dark-NAME` / `--light-NAME`). A colour theme is one set of those values. Themes are data:
 `sdpm.knowledge.themes` reads a theme file, derives the tokens from it and checks the result, and
 this is the one implementation. A browser reads generated values and computes no colour.
@@ -102,10 +102,12 @@ this is the one implementation. A browser reads generated values and computes no
 | `chapters` (six colours) | optional | six cool and green hues |
 | `overrides` (token name → value) | optional | the derived value is used |
 
-- A colour is `#rrggbb` or `oklch(L C H)`; `line` and `overrides` also take an alpha
-  (`oklch(L C H / A%)`, `#rrggbbaa`). The whole string has to match, so `var(…)`, `url(…)`, `;` or
-  `}` are refused. What is written to a stylesheet is built again from the numbers; nothing a file
-  says is copied.
+- A colour is `#rrggbb` or `oklch(L C H)`. `line` also takes an alpha (`oklch(L C H / A%)`,
+  `#rrggbbaa`), and so do the tokens under `overrides` that are a tint or a hairline (`here-soft`,
+  `neutral-soft`, `border`, `border-hover`, `input`, `ring`, `overlay`, `slide-edge`, `nav-hover`,
+  `nav-border`, `nav-here-soft`); a ground, a word or an icon stated with an alpha is refused. The
+  whole string has to match, so `var(…)`, `url(…)`, `;` or `}` are refused. What is written to a
+  stylesheet is built again from the numbers; nothing a file says is copied.
 - `id` is `[a-z][a-z0-9-]{0,31}`, `name` at most 40 characters, the file at most 32 KB. An unknown
   key or role, a missing required role or a `chapters` list that is not six colours is refused
   with every reason. An unknown name under `overrides` is skipped and reported, so a theme written
@@ -122,24 +124,34 @@ its ground. Meaning colours (the comment yellow, the five agent colours, error, 
 info) and the chapter colours start from the standard or the stated colour and move in lightness
 only, by the smallest step that reaches their contrast target. Derivation never moves a hue: a
 meaning colour that sits too close to "here" fails the check, and the theme states another one.
+Red is one family: `danger` is its fill and its line, `danger-text` its words and icons (the
+Tailwind name `destructive`, which the `ui/` primitives use, reads `danger-text`). Two agent
+colours are also drawn as small words on a tint, inline code and the hearing card's
+"recommended" badge; those words read `agent-content-text` and `agent-data-text`, the agent
+colour made readable on that tint. They are derived after the overrides, so a theme that
+overrides a ground or an agent colour and does not state them still gets readable words.
 
-**Checks** (`check(theme)`, 166 measurements per brightness, on the values as they are written to
+**Checks** (`check(theme)`, 159 measurements per brightness, on the values as they are written to
 the stylesheet). One pair short refuses the whole theme, and every short pair is reported with
 what was measured and what is needed.
 
-- Contrast, WCAG 2, a translucent colour laid over the ground first. 4.5:1: the three text levels
-  on every surface they are read on, `here` on the ground, the card and the chat panel, the ink
-  on each fill, the navigation's text and "here" on the navigation, the status text colours and
-  the chapter colours. 3:1: the agent colours and the attachment icon (shapes).
-- Distance in OKLab of 0.10 or more: `here`, `nav-here` and `primary` from each of the 18 meaning
+- Contrast, WCAG 2. Every measured colour is opaque (only tints and hairlines may be
+  translucent, and none of them is measured). 4.5:1: the three text levels on every surface they
+  are read on, the words of a card, a menu and a hover row on theirs, `here` on the ground, the
+  card and the chat panel, the ink on each fill, the navigation's text and "here" on the
+  navigation, the status text colours, the chapter colours, and the two agent text colours on the
+  tint they are drawn on (6% of the text colour over each surface for inline code; 16% of
+  `agent-data` over an option row and over a chosen one for the badge). 3:1: the agent colours
+  (shapes).
+- Distance in OKLab of 0.10 or more: `here`, `nav-here` and `primary` from each of the 16 meaning
   colours, and each chapter colour from `here`, the error red and the comment yellow.
 - Not checked: the comment frame `human` (its words are `human-text`), the status fills (their
-  words are the `-text` tokens), hairlines, the mark, and the distance between two meaning
-  colours.
+  words are the `-text` tokens, which are measured on the plain surfaces and not on a tint of the
+  fill), hairlines, the mark, and the distance between two meaning colours.
 
 ```bash
 uv run python -m sdpm.knowledge.themes check path/to/theme.json
-# exit 0: "theme <id> passes 332 checks"; exit 1 with every reason, for example
+# exit 0: "theme <id> passes 318 checks"; exit 1 with every reason, for example
 #   dark: foreground-muted on background is 3.73:1, needs 4.5:1
 ```
 
