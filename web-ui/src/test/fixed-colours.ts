@@ -53,7 +53,6 @@ const SIGN_IN_TEXT = "gray-500; text-muted-foreground is a different grey"
 const MCP_OK = "The connected green is its own value; success (green-500) or agent-content is a different green"
 const WHITE_IN_BOTH =
   "White at a low alpha in both schemes, invisible on a light ground; overlay at the same share would show it in the light scheme"
-const THEME_COLOUR = "The browser's theme colour is near the ground, not equal to it; the ground token would change it"
 const VEIL_UNDER_THEME_TEXT =
   "Black veil at 60% over a template thumbnail whose label is text-foreground: the ground is fixed and the words " +
   "follow the scheme, so the light scheme puts near-black words on it; a fixed pair or a token pair changes what is seen"
@@ -213,6 +212,4 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...pending(WHITE_IN_BOTH, "components/deck/SpecWaiting.tsx", "oklch(1 0 0 / 25%)"),
   ...pending(WHITE_IN_BOTH, "components/review/ReviewSlideCta.tsx", "oklch(1_0_0/10%)"),
   ...pending(VEIL_UNDER_THEME_TEXT, "components/deck/TemplatePickerSection.tsx", "bg-black/60"),
-  ...pending(THEME_COLOUR, "components/AppearanceProvider.tsx", "#1a1a1c", "#f8f7f2"),
-  ...pending(THEME_COLOUR, "app/layout.tsx", "#1a1a1c"),
 ]
