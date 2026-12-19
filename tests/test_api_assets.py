@@ -525,26 +525,31 @@ def test_search_matches_search_response_plus_source_kind_and_url(api):
     from sdpm.knowledge.assets import search_response
 
     _save(api, "logo", description="Company logo", tags=["brand"])
-    body = _wire(_call(api, api.search_assets_api, query={"q": "logo lambda", "limit": "5"}))
     entries, descriptions = api.user_assets.builtin_catalog(api.s3, RESOURCE)
     entries = entries + api.user_assets.user_entries(api.user_assets.list_records(api.ddb, "u1"))
-    expected = search_response(entries, descriptions, "logo lambda", limit=5)
-    stripped = {**body, "results": [
-        {**g, "matches": [{k: v for k, v in m.items() if k not in ("sourceKind", "url")} for m in g["matches"]]}
-        for g in body["results"]]}
-    assert stripped == expected
-    [logo] = body["results"][0]["matches"]
-    [lam] = body["results"][1]["matches"]
+    found = {}
+    for q in ("logo", "lambda"):
+        body = _wire(_call(api, api.search_assets_api, query={"q": q, "limit": "5"}))
+        expected = search_response(entries, descriptions, [q], limit=5)
+        stripped = {**body, "results": [
+            {**g, "matches": [{k: v for k, v in m.items() if k not in ("sourceKind", "url")} for m in g["matches"]]}
+            for g in body["results"]]}
+        assert stripped == expected
+        [group] = body["results"]
+        found[q] = group["matches"]
+    [logo] = found["logo"]
+    [lam] = found["lambda"]
     assert (logo["ref"], logo["sourceKind"]) == ("assets:my-co/logo", "user")
     assert (lam["ref"], lam["sourceKind"]) == ("assets:aws/lambda", "builtin")
-    assert "kind" not in logo and "kind" not in lam
+    assert (logo["owner"], lam["owner"]) == ("user", "builtin")
+    assert "source" not in logo and "source" not in lam
     assert logo["url"].startswith("https://s3.example/") and "user-assets/u1/my-co/" in logo["url"]
 
 
 def test_search_empty_query_lists_sources(api):
     _save(api)
     body = _call(api, api.search_assets_api, query={"q": ""})
-    assert body["query"] == "" and [s["source"] for s in body["sources"]] == ["My_Brand", "aws", "my-co"]
+    assert "query" not in body and [s["source"] for s in body["sources"]] == ["My_Brand", "aws", "my-co"]
 
 
 def test_search_leaves_disabled_sources_out(api):
@@ -566,7 +571,7 @@ def test_search_user_assets_failure_adds_warning(api, monkeypatch):
     monkeypatch.setattr(api.user_assets, "list_records", lambda *a, **k: (_ for _ in ()).throw(RuntimeError()))
     body = _call(api, api.search_assets_api, query={"q": "a"})
     assert body["warning"]
-    assert {m["source"] for m in body["results"][0]["matches"]} == {"aws"}
+    assert {m["ref"].split(":", 1)[1].split("/", 1)[0] for m in body["results"][0]["matches"]} == {"aws"}
 
 
 @pytest.mark.parametrize("query", [{"q": "x" * 201}, {"q": "x", "limit": "51"}, {"q": "x", "limit": "0"}])

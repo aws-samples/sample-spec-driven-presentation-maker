@@ -52,7 +52,9 @@ def test_tool_reports_missing_catalog(no_assets, monkeypatch):
     assert result["results"] == []
     assert result["assets_installed"] is False
     assert "download_aws_icons.py" in result["error"]
-    # Empty query (list sources) takes the same path.
+    assert "query" not in result
+    # Empty queries (list sources) take the same path.
+    assert tools.search_assets([])["assets_installed"] is False
     assert tools.search_assets("")["assets_installed"] is False
 
 
@@ -147,7 +149,7 @@ def test_tool_warns_when_only_web_ui_assets_exist(no_assets, monkeypatch):
     assert "download_aws_icons.py" in result["warning"]
     assert "assets_installed" not in result and "error" not in result
     listing = tools.search_assets("")
-    assert listing["sources"] == [{"source": "my-company", "count": 1, "description": ""}]
+    assert listing["sources"] == [{"source": "my-company", "owner": "user", "count": 1, "tags": ["brand"]}]
     assert "warning" in listing
 
     monkeypatch.setattr(download, "_background", {"state": "running", "error": None, "thread": None})
@@ -161,8 +163,8 @@ def test_tool_answers_normally_with_a_catalog(no_assets, monkeypatch):
         "source": "aws",
         "icons": [{"name": "cloud", "file": "cloud.svg", "tags": [], "category": "c", "type": "service"}],
     }))
-    result = tools.search_assets("cloud")
-    assert set(result) == {"query", "results"}
+    result = tools.search_assets(["cloud"])
+    assert set(result) == {"results"}
     assert [m["ref"] for m in result["results"][0]["matches"]] == ["assets:aws/cloud"]
 
 
@@ -171,7 +173,8 @@ def test_tool_reports_all_disabled(no_assets, monkeypatch):
     monkeypatch.setattr(assets, "get_disabled_asset_sources", lambda: ["my-company"])
     result = tools.search_assets("logo")
     assert result["all_disabled"] is True
-    assert result["results"] == [{"query": "logo", "matches": [], "total": 0}]
+    [only] = result["results"]
+    assert (only["query"], only["total"], only["matches"]) == ("logo", 0, [])
 
 
 def test_ensure_assets_installed_async_starts_with_only_web_ui_assets(no_assets, monkeypatch):

@@ -103,7 +103,7 @@ def test_register_then_search(cfg, tmp_path):
             for match in result["matches"]:
                 match.pop("sourceKind")
                 match.pop("url")
-        assert cli == search_assets(query=query)
+        assert cli == search_assets(queries=[query] if query else [])
 
 
 def test_update_and_delete_take_key_new_key_kind_and_background(cfg, tmp_path):

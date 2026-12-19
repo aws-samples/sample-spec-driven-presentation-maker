@@ -86,28 +86,35 @@ def _body(cloud, sub, source, name) -> bytes:
 
 def test_search_includes_the_callers_assets_only(cloud):
     storage = _storage(cloud)
-    result = remote_assets.search_assets("logo", storage, "u1")
-    assert set(result) == {"query", "results"}
+    result = remote_assets.search_assets(["logo"], storage, "u1")
+    assert set(result) == {"results"}
     [group] = result["results"]
     assert set(group) == {"query", "matches", "total"}
-    # Ordered by name length ("logo" before "Lambda"), not by type.
+    # The name match before the tag match.
     assert [m["ref"] for m in group["matches"]] == ["assets:my-co/logo", "assets:aws/Arch_AWS-Lambda_48"]
-    assert set(group["matches"][0]) == {"name", "ref", "source", "category", "type", "description", "size_hint"}
-    their = remote_assets.search_assets("logo", storage, "u2")["results"][0]["matches"]
+    assert group["matches"][0] == {
+        "ref": "assets:my-co/logo", "owner": "user", "description": "Company logo", "size_hint": "w:100 h:31",
+        "tags": ["brand"]}
+    assert group["matches"][1] == {
+        "ref": "assets:aws/Arch_AWS-Lambda_48", "owner": "builtin", "name": "Lambda", "type": "service"}
+    their = remote_assets.search_assets(["logo"], storage, "u2")["results"][0]["matches"]
     assert [m["ref"] for m in their] == ["assets:their-co/logo", "assets:aws/Arch_AWS-Lambda_48"]
 
 
-def test_search_type_filter_keeps_user_assets_and_matches_description(cloud):
+def test_search_kind_filter_keeps_assets_without_a_kind_and_matches_description(cloud):
     storage = _storage(cloud)
-    found = remote_assets.search_assets("company", storage, "u1", type_filter="general")["results"][0]["matches"]
+    found = remote_assets.search_assets(["company"], storage, "u1", kind_filter="logo")["results"][0]["matches"]
     assert [m["ref"] for m in found] == ["assets:my-co/logo"]
+    wrong = remote_assets.search_assets(["company"], storage, "u1", kind_filter="general")
+    assert wrong["results"] == [] and wrong["allowed"] == {"kind_filter": ["icon", "logo", "photo", "illustration", "diagram"]}
 
 
 def test_search_empty_query_lists_sources(cloud):
-    result = remote_assets.search_assets("", _storage(cloud), "u1")
-    assert result == {"query": "", "sources": [
-        {"source": "aws", "count": 2, "description": "AWS icons"},
-        {"source": "my-co", "count": 1, "description": ""},
+    result = remote_assets.search_assets([], _storage(cloud), "u1")
+    assert result == {"sources": [
+        {"source": "aws", "owner": "builtin", "count": 2, "description": "AWS icons",
+         "tags": ["compute", "logo", "storage"]},
+        {"source": "my-co", "owner": "user", "count": 1, "tags": ["brand"]},
     ]}
 
 
@@ -115,22 +122,23 @@ def test_search_leaves_disabled_sources_out(cloud):
     s3, table = cloud
     user_assets.set_enabled(table, "u1", "my-co", False)
     storage = _storage(cloud)
-    refs = [m["ref"] for m in remote_assets.search_assets("logo", storage, "u1")["results"][0]["matches"]]
+    refs = [m["ref"] for m in remote_assets.search_assets(["logo"], storage, "u1")["results"][0]["matches"]]
     assert refs == ["assets:aws/Arch_AWS-Lambda_48"]
-    named = remote_assets.search_assets("logo", storage, "u1", source_filter="my-co")["results"][0]["matches"]
-    assert named == []
+    named = remote_assets.search_assets(["logo"], storage, "u1", source_filter="my-co")
+    assert named["results"] == [] and named["allowed"] == {"source_filter": ["aws"]}
     user_assets.set_enabled(table, "u1", "aws", False)
-    assert remote_assets.search_assets("", storage, "u1") == {"query": "", "sources": [], "all_disabled": True}
+    assert remote_assets.search_assets([], storage, "u1") == {"sources": [], "all_disabled": True}
     # Disabling is per user.
-    assert len(remote_assets.search_assets("logo", storage, "u2")["results"][0]["matches"]) == 2
+    assert len(remote_assets.search_assets(["logo"], storage, "u2")["results"][0]["matches"]) == 2
 
 
 @pytest.mark.parametrize("broken", ["builtin_asset_catalog", "disabled_asset_sources"])
 def test_search_without_catalog_or_disabled_list_is_an_error(cloud, monkeypatch, broken):
     storage = _storage(cloud)
     monkeypatch.setattr(storage, broken, MagicMock(side_effect=RuntimeError("down")))
-    result = remote_assets.search_assets("logo", storage, "u1")
+    result = remote_assets.search_assets(["logo"], storage, "u1")
     assert result["results"] == [] and result["sources"] == [] and result["error"]
+    assert "query" not in result
 
 
 def test_search_user_assets_failure_returns_builtins_with_a_warning(cloud, monkeypatch):
@@ -138,10 +146,10 @@ def test_search_user_assets_failure_returns_builtins_with_a_warning(cloud, monke
     user_assets.set_enabled(table, "u1", "aws", False)
     storage = _storage(cloud)
     monkeypatch.setattr(storage, "user_asset_entries", MagicMock(side_effect=RuntimeError("down")))
-    result = remote_assets.search_assets("", storage, "u1")
+    result = remote_assets.search_assets([], storage, "u1")
     assert result["warning"] and result["sources"] == []
     monkeypatch.setattr(storage, "disabled_asset_sources", lambda user_id: [])
-    result = remote_assets.search_assets("lambda", storage, "u1")
+    result = remote_assets.search_assets(["lambda"], storage, "u1")
     assert [m["ref"] for m in result["results"][0]["matches"]] == ["assets:aws/Arch_AWS-Lambda_48"]
     assert result["warning"]
 
@@ -149,8 +157,11 @@ def test_search_user_assets_failure_returns_builtins_with_a_warning(cloud, monke
 def test_server_tool_passes_the_caller(cloud, monkeypatch):
     monkeypatch.setattr(remote_server, "_storage", _storage(cloud))
     monkeypatch.setattr(remote_server, "_get_user_id", lambda: "u2")
-    result = json.loads(remote_server.search_assets(query="logo"))
+    result = json.loads(remote_server.search_assets(queries=["logo"]))
     assert "assets:their-co/logo" in [m["ref"] for m in result["results"][0]["matches"]]
+    _add(*cloud, "u2", "their-co", "ロゴ", tags=["ロゴ"])
+    raw = remote_server.search_assets(queries=["ロゴ"])
+    assert "ロゴ" in raw  # ensure_ascii=False: Japanese is sent as is
     from sdpm import tools as contract
 
     assert " ".join(remote_server.search_assets.__doc__.split()) == " ".join(contract.search_assets.__doc__.split())
@@ -170,15 +181,17 @@ def test_aws_storage_asset_methods(cloud):
 # --- parity with the local contract ----------------------------------------------------
 
 
-@pytest.mark.parametrize("query,kwargs", [
-    ("logo", {}), ("", {}), ("lambda storage", {}), ("logo", {"type_filter": "general"}),
-    ("logo", {"source_filter": "my-co"}), ("bucket", {"theme_filter": "dark"}),
+@pytest.mark.parametrize("queries,kwargs", [
+    (["logo"], {}), ([], {}), (["lambda storage"], {}), (["lambda", "storage"], {}), (["logo"], {"kind_filter": "logo"}),
+    (["logo"], {"source_filter": "my-co"}), (["logo"], {"source_filter": "other-co"}), (["bucket"], {"theme_filter": "dark"}),
+    (["会社 ロゴ"], {}), (["compute logo"], {}), ("logo", {}),
 ])
-def test_local_contract_and_remote_answer_the_same(cloud, tmp_path, query, kwargs):
+def test_local_contract_and_remote_answer_the_same(cloud, tmp_path, queries, kwargs):
     from sdpm import tools as contract
 
     s3, table = cloud
     _add(s3, table, "u1", "other-co", "mark", data=_LOGO, tags=["logo"])
+    _add(s3, table, "u1", "my-co", "jp-logo", data=_LOGO, tags=["ロゴ", "会社"], description="会社のロゴ")
     user_assets.set_enabled(table, "u1", "other-co", False)
     # The same catalog on disk: the built-in manifests and the user's assets as a build writes them.
     builtin = tmp_path / "assets"
@@ -194,8 +207,8 @@ def test_local_contract_and_remote_answer_the_same(cloud, tmp_path, query, kwarg
     state.write_text(json.dumps({"disabled_asset_sources": ["other-co"]}))
 
     with assets_dir_scope(builtin, user_dir=tmp_path / "user-assets"):
-        local = contract.search_assets(query=query, **kwargs)
-    remote = remote_assets.search_assets(query, _storage(cloud), "u1", **kwargs)
+        local = contract.search_assets(queries=queries, **kwargs)
+    remote = remote_assets.search_assets(queries, _storage(cloud), "u1", **kwargs)
     assert remote == local
 
 
