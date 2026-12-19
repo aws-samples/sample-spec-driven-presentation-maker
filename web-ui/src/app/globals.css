@@ -1004,7 +1004,7 @@ body {
   left: 0;
   right: 0;
   height: 2px;
-  background: var(--foreground);
+  background: var(--here);
   transform: scaleX(0);
   transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   transform-origin: left;
@@ -1273,7 +1273,7 @@ body {
 .hearing-step[data-done] { color: var(--foreground-secondary); }
 .hearing-step[aria-current="step"] {
   color: var(--foreground);
-  border-color: var(--foreground);
+  border-color: var(--here);
 }
 .hearing-row {
   background: var(--hearing-option);
@@ -1281,8 +1281,8 @@ body {
 }
 .hearing-row:hover { border-color: color-mix(in oklab, var(--foreground) 40%, transparent); }
 .hearing-row[aria-checked="true"] {
-  background: color-mix(in oklab, var(--foreground) 10%, var(--hearing-card));
-  border-color: var(--foreground);
+  background: color-mix(in oklab, var(--here) 10%, var(--hearing-card));
+  border-color: var(--here);
 }
 .hearing-ind {
   width: 16px;
@@ -1292,13 +1292,13 @@ body {
 .hearing-ind-radio { border-radius: 50%; }
 .hearing-ind-box { border-radius: 4px; }
 [aria-checked="true"] > .hearing-ind-radio {
-  border-color: var(--foreground);
-  background: radial-gradient(circle, var(--foreground) 0 40%, transparent 46%);
+  border-color: var(--here);
+  background: radial-gradient(circle, var(--here) 0 40%, transparent 46%);
 }
 [aria-checked="true"] > .hearing-ind-box {
-  border-color: var(--foreground);
-  background: var(--foreground);
-  color: var(--hearing-card);
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 .hearing-rec {
   color: var(--agent-data);
@@ -1316,10 +1316,10 @@ body {
   outline: none;
 }
 .hearing-field::placeholder { color: var(--foreground-muted); }
-.hearing-field:focus { border-color: color-mix(in oklab, var(--foreground) 50%, transparent); }
+.hearing-field:focus { border-color: color-mix(in oklab, var(--here) 50%, transparent); }
 .hearing-primary {
-  background: var(--foreground);
-  color: var(--background);
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 
 /* ── Slash picker entrance and token insertion feedback ── */

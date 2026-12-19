@@ -61,7 +61,7 @@ export function ForkProgressCard({ session, phase, replayed, onCancel }: ForkPro
             return (
               <li key={step} data-state={state} className="flex min-h-6 items-center gap-3">
                 {state === "completed" ? (
-                  <span className="flex h-5 w-5 flex-none items-center justify-center rounded-full bg-brand-teal text-white">
+                  <span className="flex h-5 w-5 flex-none items-center justify-center rounded-full bg-primary text-primary-foreground">
                     <Check className="h-3 w-3" aria-hidden="true" />
                   </span>
                 ) : state === "active" ? (

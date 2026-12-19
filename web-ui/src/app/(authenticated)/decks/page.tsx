@@ -191,7 +191,7 @@ export default function DecksPage() {
                   <button
                     onClick={() => setActiveTab("chat")}
                     className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-xs font-medium transition-colors ${
-                      activeTab === "chat" ? "text-foreground border-b-2 border-foreground" : "text-foreground-muted"
+                      activeTab === "chat" ? "text-foreground border-b-2 border-here" : "text-foreground-muted"
                     }`}
                   >
                     <MessageSquare className="h-4 w-4" />
@@ -200,7 +200,7 @@ export default function DecksPage() {
                   <button
                     onClick={() => setActiveTab("preview")}
                     className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-xs font-medium transition-colors ${
-                      activeTab === "preview" ? "text-foreground border-b-2 border-foreground" : "text-foreground-muted"
+                      activeTab === "preview" ? "text-foreground border-b-2 border-here" : "text-foreground-muted"
                     }`}
                   >
                     <ImageIcon className="h-4 w-4" />
@@ -372,7 +372,7 @@ export default function DecksPage() {
           )}
           <button
             onClick={() => setFabOpen(!fabOpen)}
-            className={`w-14 h-14 rounded-full bg-brand-teal text-primary-foreground shadow-xl flex items-center justify-center transition-transform duration-200 ${fabOpen ? "rotate-45" : ""}`}
+            className={`w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-xl flex items-center justify-center transition-transform duration-200 ${fabOpen ? "rotate-45" : ""}`}
             aria-label={t("createNewDeck")}
             aria-expanded={fabOpen}
           >

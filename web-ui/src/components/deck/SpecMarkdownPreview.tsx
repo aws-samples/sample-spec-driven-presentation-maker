@@ -227,7 +227,7 @@ export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect,
             </div>
             <button
               onClick={handleSelect}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-brand-teal text-primary-foreground hover:bg-brand-teal/90 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
             >
               <Check className="h-3.5 w-3.5" />
               {t("select")}

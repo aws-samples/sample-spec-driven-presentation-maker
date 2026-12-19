@@ -65,22 +65,21 @@ export function SpecStepNav({ specs, activeTab, onTabChange, slideCount }: SpecS
           >
             <span className={`flex items-center gap-1.5 whitespace-nowrap text-sm ${
               active
-                ? isSlides ? "font-semibold text-brand-amber" : "font-semibold text-foreground"
+                ? "font-semibold text-foreground"
                 : state === "later" ? "text-foreground-muted" : "text-foreground-secondary group-hover:text-foreground"
             }`}>
               {state === "done" && !isSlides && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
               {isSlides && <Layers className="h-3.5 w-3.5" aria-hidden="true" />}
               {t(key)}
               {isSlides && slideCount > 0 && (
-                <span className={`text-xs font-normal tabular-nums ${active ? "text-brand-amber" : "text-foreground-muted"}`}>{slideCount}</span>
+                <span className="text-xs font-normal tabular-nums text-foreground-muted">{slideCount}</span>
               )}
             </span>
             {/* The track: one segment per step */}
             <span aria-hidden="true" className={`block h-[3px] w-full rounded-full motion-safe:transition-colors motion-safe:duration-300 ${
-              active && isSlides ? "bg-brand-amber"
-                : state === "done" ? (active ? "bg-foreground" : "bg-foreground/55")
-                  : state === "next" ? "step-track-next"
-                    : active ? "bg-foreground/35" : "bg-foreground/10"
+              state === "done" ? (active ? "bg-here" : "bg-foreground/55")
+                : state === "next" ? "step-track-next"
+                  : active ? "bg-foreground/35" : "bg-foreground/10"
             }`} />
           </button>
         )

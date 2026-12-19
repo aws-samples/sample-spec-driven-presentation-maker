@@ -46,7 +46,6 @@ const TOAST_TEXT = "Error toast text is red-300; text-danger-text (red-400) woul
 const ALERT_TEXT =
   "Alert text is red-600 in the light scheme and red-400 in the dark one; text-danger-text is red-400 in both, paler on a light ground"
 const DISCARD_HOVER = "Hover tint is red-50 / red-950; hover:bg-danger/10 is a different tint"
-const CHECK_ON_BRAND = "White on bg-brand-teal; text-primary-foreground would make the check mark visible in the dark scheme"
 const SWITCH_THUMB = "The switch thumb is white in both schemes; bg-background would darken it in the dark scheme"
 const KEY_ON_HUMAN = "Key outline on the human fill is black at 20%; human-ink at 20% is a slightly different line"
 const SIGN_IN_TEXT = "gray-500; text-muted-foreground is a different grey"
@@ -195,7 +194,6 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...pending(ALERT_TEXT, "components/chat/SessionPickerDialog.tsx", "text-red-600", "dark:text-red-400"),
   ...pending(ALERT_TEXT, "components/chat/ChatPanel.tsx", ["text-red-600", 2], ["dark:text-red-400", 2]),
   ...pending(DISCARD_HOVER, "components/chat/SessionPickerDialog.tsx", "hover:bg-red-50", "dark:hover:bg-red-950"),
-  ...pending(CHECK_ON_BRAND, "components/chat/ForkProgressCard.tsx", "text-white"),
   ...pending(SWITCH_THUMB, "components/chat/SessionPickerDialog.tsx", "bg-white"),
   ...pending(SWITCH_THUMB, "components/chat/ChatPanel.tsx", "bg-white"),
   ...pending(KEY_ON_HUMAN, "components/review/ReviewToolButton.tsx", "border-black/20"),
