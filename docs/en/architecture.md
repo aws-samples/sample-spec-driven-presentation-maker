@@ -169,17 +169,22 @@ S3 (resource bucket):
 Assets resolve per request, never through process-wide state. Each remote build (`generate_pptx`,
 the PPTX refresh after `run_python`, the HTML refresh and finalize) copies the built-in
 manifests and the files its deck refers to into a temporary directory, adds the caller's own
-assets referred to as `assets:<source>/<name>` under a `user-assets/` sub directory, and
+assets referred to as `assets:<source>/<key>` under a `user-assets/` sub directory, and
 resolves inside `assets_dir_scope(directory, user_dir=...)` (a ContextVar), so overlapping
 builds each see their own copy. A bare name (`icons:logo`) never resolves a user asset, on
 either server, so a deck resolves the same way in Local mode and on AWS.
 
 `search_assets` answers in the same shape on both servers (`sdpm.knowledge.assets.search_response`):
-`queries` holds up to 10 searches, each of words that must all match; `results` has one
+`queries` holds up to 10 searches, each of words that must all match a key, alias or
+description. Four filters (`source_filter`, `kind_filter`, `theme_filter`, `tag_filter`), each
+taking one value or many, select what is searched: OR within a filter, AND across them, applied
+to every search. There are three answers. With searches, `results` has one
 `{query, total, matches}` per search, each match with its `ref` and `owner` (`user` or `builtin`),
-plus a `hint` when nothing matched or the list was cut. Empty `queries` answers `sources`: one row
-per source and owner with its count, kinds and most used tags. A filter value outside the allowed
-ones answers `error` with the `allowed` values. The remote server searches the
+plus a `hint` when nothing matched or the list was cut. With filters and no searches, `listing`
+holds the `total` and up to `limit` selected assets. With neither, `sources` has one row per
+source and owner with its count, kinds and most used tags. A filter value outside the allowed
+ones answers `error` with the `allowed` values, a tag no enabled source has answers `error` with
+a `hint`, and a `limit` outside 1-100 answers `error`; none of them searches. The remote server searches the
 built-in catalog of the resource bucket plus the caller's records in DynamoDB, without the
 caller's disabled sources; when only the user part cannot be read it answers the built-in
 results with a `warning`. The Web UI's Assets page calls the same search through the REST API
@@ -194,6 +199,10 @@ Cloud build copy of user assets, `scripts/upload_assets.py`, the download script
 manifest through `dump_manifest`. The engine reads only what a manifest states; what a vendor's
 file names mean (AWS categories, types, `_Dark` / `_Light`) lives in the per-vendor importers,
 `sdpm.knowledge.assets.importers`, which the download scripts and the built-in catalog install run.
+The Material importer reads the icons' categories from the Google Fonts metadata. Each importer
+writes an import record to the manifest's top-level `attrs` (`attrs.sdpm.importer`, its version,
+and what was imported); a catalog without the current version is re-installed on start and by
+the SdpmData deploy.
 
 ### Deck Workspace
 
@@ -480,7 +489,7 @@ To add custom roles (e.g., team-based access), modify the `resolve_role` functio
 | Generation | `generate_pptx` | Generate PPTX (local `generate_pptx` refuses HTML decks; `run_python` builds them). Carries `note_for_user` under the same conditions |
 | Attachments | `read_attachment`, `import_attachment` | Read an attached file (PDF, DOCX, XLSX, PPTX, text, images) with byte-offset paging; import it into the deck workspace. An sdpm deck directory as the source is copied into the new, empty deck (`deck.json`, `slides/`, `specs/`, `includes/`, `attachments/`) |
 | Sandbox | `run_python`, `run_style_python` | Run Python against the deck workspace in a local process (edits, measuring, previews returned as `preview_files`); the style variant for the style workflow. `run_python`'s `translate_extract()` / `translate_apply()` run the translate scripts on the deck it runs in, so translating needs no shell |
-| Assets | `search_assets`, `list_templates` | Search icons and images (empty `queries` = discovery), list templates |
+| Assets | `search_assets`, `list_templates` | Search icons and images (empty `queries` = listing), list templates |
 | References | `list_styles` | Bundled and user styles. For a client that declares MCP Apps, the result shows as a style gallery in the chat; the user's pick comes back as their message |
 | References | `list_guides` | Which guides exist for a role and what each one decides. Bundled and user guides in one list, with any invalid entry named and any shadowing loss warned. What a role *must* read is not here: each role document declares it on its own **Read first** line |
 | References | `read_guides` | Guides by name, as one text. Design rules, the slide JSON spec (`slide-json-spec`), and anything the user added. Fills to the result budget and names what did not fit |

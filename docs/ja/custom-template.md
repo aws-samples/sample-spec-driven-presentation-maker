@@ -330,7 +330,12 @@ sdpm/assets/
 
 ダウンロードスクリプトは、配布元ごとの取り込みスクリプト（`sdpm.knowledge.assets.importers`）でカタログを
 書きます。AWS の取り込みは、AWS 自身のファイル名の `_Dark` / `_Light`（そのアイコンを置く背景を表す）から
-`background` を入れます。
+`background` を入れ、アイコンを取り出したカテゴリのフォルダをタグにします。Material の取り込みは、Google Fonts の
+メタデータから読んだ Material Symbols のカテゴリをタグにします。各カタログの最上位の `attrs` に取り込みの記録
+（`attrs.sdpm.importer`、取り込みスクリプトの版）が残り、今の版でないカタログは次の起動のときに入れ直されます。
+
+Google Fonts のメタデータを取得できなかったときは、Material のアイコンはカテゴリなしで入り、失敗は manifest の
+`attrs.material.categories.error` に残ります。Material のダウンロードスクリプトをもう一度実行すると取得し直します。
 
 #### manifest の形式（`sdpm-assets/2`）
 
@@ -343,24 +348,23 @@ sdpm/assets/
   "source": "my-company",
   "kind": "logo",
   "assets": {
-    "logo": {"file": "logo.svg", "name": "Company logo", "tags": ["brand"], "background": "light"},
-    "logo-white": {"file": "logo-white.svg", "name": "Company logo (white)", "background": "dark"}
+    "logo": {"file": "logo.svg", "aliases": ["Company logo"], "tags": ["brand"], "background": "light"},
+    "logo-white": {"file": "logo-white.svg", "aliases": ["Company logo (white)"], "background": "dark"}
   }
 }
 ```
 
 `assets` のキーがスライドから参照する名前（`assets:my-company/logo`）で、ファイル名とは別です。最上位の
-`source`・`description`・`license`・`kind`・`recolor` は任意で、`kind` と `recolor` は全項目の既定値です。
-各項目の中身:
+`source`・`description`・`license`・`kind`・`recolor`・`attrs` は任意で、`kind` と `recolor` は全項目の既定値、
+`attrs` はソース固有の値（名前空間ごと。組み込みのカタログは取り込みの記録をここに置きます）です。各項目の中身:
 
 | 項目 | 意味 |
 |---|---|
 | キー（プロパティ名） | 参照キー。200 文字まで。区切りの `/` は使え、`:`・`\` は使えず、画像の拡張子で終われない |
 | `file`（必須） | manifest からの相対パス |
-| `name` | 表示名。ないときはキー |
+| `aliases` | 人がこのアセットを呼ぶ名前（略称・旧称）。1 つ 200 文字まで。先頭がアセットのラベルとして表示され、ないときはキー。検索語が当たる。参照には使わない |
 | `description` | エージェントが検索のときに読む説明。何が写っていて、どんなときに使うか |
-| `tags` | 検索に使う語 |
-| `aliases` | 人がこのアセットを探すときに使う別の名前（略称・旧称）。参照には使わない |
+| `tags` | アセットのカテゴリ。`search_assets` の `tag_filter` がこれで選ぶ。検索語は当たらない |
 | `kind` | `icon`・`logo`・`photo`・`illustration`・`diagram` のどれか。`search_assets` の `kind_filter` はこれと照合する |
 | `background` | 置くことを想定した背景。`dark`・`light`・`both`（どちらでも）のどれか。決めていないときは書かない |
 | `aspectRatio` | 幅 / 高さ。ないときは 1 |
@@ -368,14 +372,16 @@ sdpm/assets/
 | `license` | SPDX のライセンス式 |
 | `creditText` | 表示が求められるクレジット |
 | `copyrightHolder` | 著作権者 |
-| `attrs` | 配布元固有の値（名前空間ごと）。`attrs.<source>.type` と `.category` は `search_assets` の結果に `type` と `category` として出る |
+| `attrs` | 配布元固有の値（名前空間ごと）。`attrs.<source>.type` は `search_assets` の結果に `type` として出る |
 
 規則の全体は JSON Schema
 [`sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json`](../../sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json)
 にあります。エンジンが読めない項目（キーや `file` が規則に合わないもの）は警告を出して飛ばします。
 
 以前の形式（リスト、`{"icons": [...]}`、`{"assets": [...]}`。参照キーはファイル名から拡張子を除いたもの）も
-引き続き読みます。`kind` と `background` を持たないので、`search_assets` の `theme_filter` では絞られません。
+引き続き読みます。項目の `name`（ないときはファイル名）は、キーと違えば先頭の alias になり、`tags` はタグのままです。
+そのため `tag_filter` で選ばれ、検索語は当たりません。`kind` と `background` を持たないので、`search_assets` の
+`theme_filter` では絞られません。
 
 ### スライドからアセットを参照する
 
@@ -388,7 +394,7 @@ sdpm/assets/
 ```
 
 参照の書き方:
-- `assets:{source}/{name}`: 特定のソースから（例: `assets:aws/Lambda`）
+- `assets:{source}/{key}`: 特定のソースから（例: `assets:aws/Lambda`）
 - `icons:{name}`: 名前だけで探す（後方互換）。名前だけの参照は `extra_sources`、組み込みのソース、
   手で置いたソースを探し、Web UI の Assets ページで作ったソースは探しません（**優先順位** を参照）
 
@@ -399,7 +405,7 @@ Web UI の **Assets** ページ（Local モードと AWS スタックの両方�
 
 - 左に **ソース** が並びます。自分のソース、組み込みのソース、Local モードでは手で置いたソース（**外部**）です。
   ソースを選ぶとアセットが並び、アセットを選ぶと明・暗・市松の背景で確かめて参照
-  （`assets:<source>/<name>`）をコピーできます。
+  （`assets:<source>/<key>`）をコピーできます。
 - **エージェントが見つけるもの** は、エージェントの `search_assets` と同じ検索です。
 - **アセットを追加** で大きなダイアログが開きます。ファイル・フォルダ・ZIP をドロップするか選ぶか、画像を
   貼り付けます。ページに直接ドロップ（または貼り付け）すると、ファイルが入った状態で開きます。5 MB までの
@@ -409,7 +415,7 @@ Web UI の **Assets** ページ（Local モードと AWS スタックの両方�
   提案します）。フォルダ名（とサブフォルダ名。種類の言葉は除く）は、そこから来た全件のタグになります。保存先の
   横に 1 度だけ出て、外せます。フォルダ直下に sdpm 形式の `manifest.json` があれば、名前・キー・タグ・説明は
   そこから入ります。
-- ファイル名は日本語も含めて表示名に残り、エージェントは表示名でも検索します。参照キー
+- ファイル名は日本語も含めて先頭の alias（表示されるラベル）に残り、エージェントはそれでも検索します。参照キー
   （`assets:<source>/<key>`）は保存のときに決まります。ASCII の文字（英字・数字・空白・記号）だけで
   書かれ、英字を 1 文字以上含む名前は、小文字にし、それ以外の文字の並びを `-` にしてキーになります
   （`logo_final(2)` → `logo_final-2`）。それ以外の名前（`2026`、日本語の名前など）は `asset-<番号>` です。番号は保存先にある
@@ -431,10 +437,10 @@ Web UI の **Assets** ページ（Local モードと AWS スタックの両方�
   背景を持たないアセットは常に返します。
 - ソースごとにスイッチがあります。無効にしたソースはエージェントの検索に出ません。そのアセットを使って
   いる既存のデッキはそのまま表示されます。
-- 自分のソースのアセットは名前・タグ・説明を変えたり削除したりできます。改名や削除をすると、古い参照を
+- 自分のソースのアセットは参照キー・タグ・説明を変えたり削除したりできます。キーの変更や削除をすると、古い参照を
   使っているデッキでは表示されなくなります。組み込みと手で置いたソースはここでは閲覧のみです。
 
-表示名は 200 文字までの自由な文字列です。参照キーは小文字・数字・`-`・`_` の 1〜64 文字、ソース名は小文字・数字・`-` の 1〜32 文字です。組み込みの
+名前（alias）は 200 文字までの自由な文字列です。参照キーは小文字・数字・`-`・`_` の 1〜64 文字、ソース名は小文字・数字・`-` の 1〜32 文字です。組み込みの
 ソース名といくつかのルートの語（`items`、`names`、`tags`、`search`、`sources` など）は予約されています。
 
 アセットの置き場所:
@@ -468,7 +474,7 @@ Web UI の **Assets** ページ（Local モードと AWS スタックの両方�
   "format": "sdpm-assets/2",
   "source": "my-company",
   "assets": {
-    "logo": {"file": "logo.svg", "name": "my-logo", "tags": ["brand", "logo"], "kind": "logo"}
+    "logo": {"file": "logo.svg", "aliases": ["my-logo"], "tags": ["brand"], "kind": "logo"}
   }
 }
 ```
@@ -508,7 +514,7 @@ Web UI の **Assets** ページ（Local モードと AWS スタックの両方�
 4. `<user-config>/assets/`: ユーザーローカルのソース
 
 名前だけの参照（`icons:logo`、`assets:logo`、`logo`）は Assets ページで作ったソースを探しません。そこで
-追加したアセットが組み込みの名前を横取りすることはないので、`assets:<source>/<name>` で参照してください。
+追加したアセットが組み込みの名前を横取りすることはないので、`assets:<source>/<key>` で参照してください。
 手で置いたユーザーローカルのソースは、組み込みにない名前なら今までどおり名前だけで解決します。組み込みの
 名前を `extra_sources` に登録すれば、同梱のアイコンを意図的に自分のものに差し替えられます。
 

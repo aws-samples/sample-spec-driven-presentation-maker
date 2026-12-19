@@ -461,7 +461,15 @@ sdpm/assets/
 
 The download scripts write each catalog with the importer for that vendor
 (`sdpm.knowledge.assets.importers`). The AWS importer sets `background` from AWS's own
-`_Dark` / `_Light` file naming, which marks the background an icon is drawn for.
+`_Dark` / `_Light` file naming, which marks the background an icon is drawn for, and tags
+each icon with the category folder it comes from. The Material importer tags each icon with
+its Material Symbols category, read from the Google Fonts metadata. Each catalog's top-level
+`attrs` records the import (`attrs.sdpm.importer`, the importer's version); a catalog
+without the current version is re-installed on the next start.
+
+When the Google Fonts metadata cannot be fetched, the Material icons are installed without
+categories and the failure is recorded in the manifest's `attrs.material.categories.error`.
+Run the Material download script again to fetch them.
 
 #### The manifest format (`sdpm-assets/2`)
 
@@ -474,24 +482,25 @@ A `manifest.json` names its format and keeps its assets under their reference ke
   "source": "my-company",
   "kind": "logo",
   "assets": {
-    "logo": {"file": "logo.svg", "name": "Company logo", "tags": ["brand"], "background": "light"},
-    "logo-white": {"file": "logo-white.svg", "name": "Company logo (white)", "background": "dark"}
+    "logo": {"file": "logo.svg", "aliases": ["Company logo"], "tags": ["brand"], "background": "light"},
+    "logo-white": {"file": "logo-white.svg", "aliases": ["Company logo (white)"], "background": "dark"}
   }
 }
 ```
 
 The key under `assets` is what a slide refers to (`assets:my-company/logo`); it is separate
-from the file name. At the top level, `source`, `description`, `license`, `kind` and `recolor`
-are optional; `kind` and `recolor` are defaults for every item. Each item has:
+from the file name. At the top level, `source`, `description`, `license`, `kind`, `recolor`
+and `attrs` are optional; `kind` and `recolor` are defaults for every item, and `attrs` holds
+the source's own values by namespace (the built-in catalogs keep their import record there).
+Each item has:
 
 | Field | Meaning |
 |---|---|
 | key (property name) | The reference key: up to 200 characters, `/` allowed between parts, no `:` or `\`, not ending in an image extension |
 | `file` (required) | Path of the file, relative to the manifest |
-| `name` | Display name; the key when absent |
+| `aliases` | Names people use for the asset (abbreviations, former names), up to 200 characters each; the first is the label shown for the asset, the key when there is none. Query words match them; they are not references |
 | `description` | What the agent reads when it searches: what the asset shows and when to use it |
-| `tags` | Words to search by |
-| `aliases` | Other names people use for the asset (abbreviations, former names); not references |
+| `tags` | Categories of the asset. `search_assets`' `tag_filter` selects by them; query words do not match them |
 | `kind` | `icon`, `logo`, `photo`, `illustration` or `diagram`. `search_assets`' `kind_filter` matches it |
 | `background` | The background the asset is drawn for: `dark`, `light`, or `both` (made for either). Leave it out when it is not decided |
 | `aspectRatio` | Width / height; 1 when absent |
@@ -499,15 +508,17 @@ are optional; `kind` and `recolor` are defaults for every item. Each item has:
 | `license` | SPDX licence expression |
 | `creditText` | Credit line that has to be shown |
 | `copyrightHolder` | Copyright holder |
-| `attrs` | Values of the vendor's own, by namespace. `attrs.<source>.type` and `.category` show in `search_assets` results as `type` and `category` |
+| `attrs` | Values of the vendor's own, by namespace. `attrs.<source>.type` shows in `search_assets` results as `type` |
 
 The full rules are in the JSON Schema,
 [`sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json`](../../sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json).
 An item the engine cannot read (a bad key or file) is skipped with a warning.
 
 Earlier manifests (a list, `{"icons": [...]}` or `{"assets": [...]}`, the reference key being
-the file name without its extension) are still read. They have no `kind` or `background`, so
-`search_assets`' `theme_filter` does not narrow them.
+the file name without its extension) are still read. An item's `name` (else its file name)
+becomes its first alias when it differs from the key, and its `tags` stay tags, so
+`tag_filter` selects by them and query words do not match them. They have no `kind` or
+`background`, so `search_assets`' `theme_filter` does not narrow them.
 
 ### Referencing Assets in Slides
 
@@ -520,7 +531,7 @@ the file name without its extension) are still read. They have no `kind` or `bac
 ```
 
 Reference formats:
-- `assets:{source}/{name}` — From a specific source (e.g., `assets:aws/Lambda`)
+- `assets:{source}/{key}` — From a specific source (e.g., `assets:aws/Lambda`)
 - `icons:{name}` — Search by name only (backward compatible). A bare name looks in
   `extra_sources`, the built-in sources and hand-placed sources, never in sources made on
   the Web UI's Assets page (see **Priority order**)
@@ -532,7 +543,7 @@ logos, icons and images and see what the agent can use:
 
 - **Sources** are listed on the left: your own, the built-in ones and, in Local mode, the
   hand-placed ones (**External**). Pick one to see its assets; pick an asset to see it on a
-  light, dark or checkerboard background and copy its reference (`assets:<source>/<name>`).
+  light, dark or checkerboard background and copy its reference (`assets:<source>/<key>`).
 - **What the agent finds** runs the same search as the agent's `search_assets`.
 - **Add assets** opens a large dialog: drop files, folders or ZIP files on it, choose them,
   or paste an image. Dropping on the page (or pasting) opens the dialog with the files
@@ -544,7 +555,8 @@ logos, icons and images and see what the agent can use:
   kind word) becomes a tag of every file from it; it shows once next to the destination and
   can be taken off. An sdpm `manifest.json` at the top of the folder supplies names, keys,
   tags and descriptions.
-- File names stay as display names, Japanese ones included; the agent searches them too.
+- File names stay as the first alias, the label shown, Japanese ones included; the agent
+  searches them too.
   The reference key (`assets:<source>/<key>`) is made when you save: a name written only in
   ASCII characters (letters, digits, spaces and symbols) with at least one letter becomes its
   key, lowercased, with every other run of characters turned into `-` (`logo_final(2)` →
@@ -571,11 +583,11 @@ logos, icons and images and see what the agent can use:
   for both backgrounds, `light` likewise, and assets without a background are always found.
 - Every source has a switch. A disabled source leaves the agent's search; decks that
   already use its assets keep showing them.
-- Assets of your own sources can be renamed, retagged and deleted. Renaming or deleting an
-  asset breaks the decks that use its old reference. Built-in and hand-placed sources are
+- Assets of your own sources can get a new reference key, new tags, or be deleted. Changing
+  the key or deleting an asset breaks the decks that use its old reference. Built-in and hand-placed sources are
   view-only here.
 
-Display names are free text up to 200 characters. Reference keys use 1-64 lowercase letters,
+Names (aliases) are free text up to 200 characters. Reference keys use 1-64 lowercase letters,
 digits, `-` or `_`; source names 1-32 lowercase letters,
 digits or `-`. Built-in source names and a few route words (`items`, `names`, `tags`,
 `search`, `sources`, ...) are reserved.
@@ -613,7 +625,7 @@ view it and switch it on or off there, and edit it only by hand:
   "format": "sdpm-assets/2",
   "source": "my-company",
   "assets": {
-    "logo": {"file": "logo.svg", "name": "my-logo", "tags": ["brand", "logo"], "kind": "logo"}
+    "logo": {"file": "logo.svg", "aliases": ["my-logo"], "tags": ["brand"], "kind": "logo"}
   }
 }
 ```
@@ -654,7 +666,7 @@ When an asset name appears in multiple sources, the earlier source wins:
 
 A reference by name only (`icons:logo`, `assets:logo`, `logo`) skips the sources made on
 the Assets page, so an asset you add there never takes over a built-in name: refer to it as
-`assets:<source>/<name>`. Hand-placed user-local sources still resolve bare names that no
+`assets:<source>/<key>`. Hand-placed user-local sources still resolve bare names that no
 built-in source has. Registering a built-in name in `extra_sources` is an intentional way
 to replace a bundled icon with your own.
 

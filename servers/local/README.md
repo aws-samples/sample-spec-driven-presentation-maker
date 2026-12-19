@@ -39,7 +39,7 @@ uv run python server.py
 | `generate_pptx` | Generate PPTX from JSON |
 | `read_attachment` | Read content from an attached file with byte-offset paging |
 | `import_attachment` | Import attached files into the deck workspace |
-| `search_assets` | Search icons and images; each query's words must all match (empty `queries` = discovery mode) |
+| `search_assets` | Search icons and images; each query's words must all match; filters select what is searched (empty `queries` = listing) |
 | `list_templates` | List available templates |
 | `list_styles` | List design styles |
 | `read_guides` | Read guide documents (incl. `slide-json-spec`) |
