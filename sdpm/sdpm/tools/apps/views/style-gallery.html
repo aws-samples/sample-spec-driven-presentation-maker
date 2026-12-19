@@ -285,7 +285,9 @@ header h1{font-size:14px;font-weight:600;margin:0}
     var actions = document.createElement("div");
     actions.className = "actions";
     var use = document.createElement("button");
-    use.className = "primary";
+    // Outlined: there is one on every card. The one filled button is #use-detail, over the
+    // slides of the style that is open.
+    use.className = "outline";
     use.textContent = t("useThisStyle");
     use.dataset.action = "use";
     // Every card's button reads "Use this style": by name it is thirty-seven of the same

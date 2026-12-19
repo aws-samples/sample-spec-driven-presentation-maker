@@ -40,7 +40,7 @@ MAPPED = {
     "--line": "border",
     "--fill": "primary",
     "--on-fill": "primary-foreground",
-    "--accent": "agent-layout",
+    "--accent": "here",
     "--bad": "destructive",
     "--good": "agent-content",
     "--human": "human",
