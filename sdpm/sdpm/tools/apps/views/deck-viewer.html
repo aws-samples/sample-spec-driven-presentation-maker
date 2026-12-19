@@ -109,6 +109,8 @@
 .ol-lead-body .ol-prose:last-child{margin-bottom:0}
 .ol-sec{display:flex;align-items:center;gap:10px;margin:20px 0 9px}
 .ol-sec .ttl{font-size:16px;font-weight:600}
+.ol-sec .no{display:none;font:12px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
+  color:var(--muted);font-variant-numeric:tabular-nums}
 .ol-sec .n{font-size:11px;color:var(--muted);flex:none}
 .ol-sec .rule{flex:1 1 auto;height:1px;background:var(--line)}
 .ol-slide{position:relative;display:grid;grid-template-columns:26px 1fr;gap:0 10px;
@@ -137,6 +139,12 @@
   margin-right:5px;vertical-align:1px}
 .ol-slide .shown{margin-top:7px;font-size:13px;line-height:1.8;padding:1px 0 1px 10px;
   border-left:2px solid var(--line)}
+.ol-full{display:none;margin-top:8px}
+.ol-full .body{margin:0;font-size:14px;line-height:1.7;color:var(--muted)}
+.ol-foot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:12px 0 0;padding-top:10px;
+  border-top:var(--border-width-regular,1px) solid var(--line);font-size:12px;line-height:1.6;color:var(--muted)}
+.ol-foot dt{color:var(--fg);font-weight:600;white-space:nowrap}
+.ol-foot dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .ol-slide .shown .k{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);
   color:var(--accent);margin-right:7px}
 
@@ -352,7 +360,28 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 #app[data-layout="wide"] .thumb{width:100%}
 #app[data-layout="wide"] #stage{max-width:1280px}
 #app[data-layout="wide"] #brief-wrap{justify-content:center}
-#app[data-layout="wide"] #outline > *{max-width:74ch;margin-left:auto;margin-right:auto}
+/* Wide: the outline is a storyboard, as the Web UI draws it. A chapter is a numbered heading
+   over its slides, a slide is a card with everything on it (its claim, the body, and the
+   visual and the evidence under a rule), and the cards stand side by side. The chips that
+   open one sub-item at a time are for the conversation's width, where spelling every slide
+   out filled the panel; here there is room, and a reviewer reads the whole outline. Nothing
+   scrolls inside it: the page is as long as the outline, as the Web UI's is. */
+#app[data-layout="wide"] #outline{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));
+  gap:12px 16px;max-width:1120px;margin:0 auto}
+#app[data-layout="wide"]:not([data-full="true"]) #panels #outline{flex:0 0 auto;max-height:none;overflow:visible;padding-right:0}
+#app[data-layout="wide"]:not([data-full="true"]) #outline-open{display:none}
+#app[data-layout="wide"] #outline > :not(.ol-slide){grid-column:1 / -1}
+#app[data-layout="wide"] .ol-lead{margin:4px 0 0}
+#app[data-layout="wide"] .ol-lead .ttl{font-size:20px}
+#app[data-layout="wide"] .ol-sec{margin:18px 0 0}
+#app[data-layout="wide"] .ol-sec .no{display:inline}
+#app[data-layout="wide"] .ol-slide{margin:0;padding:14px 16px 16px;align-content:start;
+  background:var(--surface);border-color:var(--line);border-radius:var(--border-radius-lg,10px)}
+#app[data-layout="wide"] .ol-slide[data-has-slide="true"]:hover{background:var(--surface);border-color:var(--accent)}
+#app[data-layout="wide"] .ol-slide .head{flex-direction:column;align-items:flex-start;gap:6px}
+#app[data-layout="wide"] .ol-slide .msg{font-size:16px;font-weight:600;line-height:1.5}
+#app[data-layout="wide"] .ol-slide .chips,#app[data-layout="wide"] .ol-slide .shown{display:none}
+#app[data-layout="wide"] .ol-full{display:block}
 /* What dragging does and what the keys do, on one row under the slide. It was three: the
    icon is a block and sat on a line of its own, the keys are a flex box and took the next,
    and the row they were written as never was one. In a panel too narrow for the keys and
@@ -637,6 +666,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     moreLines: [function (n) { return n + (n === 1 ? " more line" : " more lines"); },
                 function (n) { return "前書き " + n + " 行"; }],
     notComposed: ["not composed yet", "未作成"],
+    subVisual: ["Visual", "ビジュアル"],
+    subEvidence: ["Evidence", "出典"],
     edit: ["Edit", "編集"],
     outlineOk: ["Outline looks good", "このアウトラインで進める"],
     outlineConfirm: ["The outline in specs/outline.md looks good to me as it is. "
@@ -1395,7 +1426,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       at = until - 1;
     }
 
-    var number = 0;
+    var number = 0, chapter = 0;
     entries.forEach(function (entry, index) {
       if (entry.type === "prose") {
         (runs[index] || []).forEach(function (text) {
@@ -1409,6 +1440,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
           if (entries[j].type === "slide") count++;
         }
         var bar = el("div", "ol-sec");
+        chapter += 1;
+        bar.appendChild(el("span", "no", (chapter < 10 ? "0" : "") + chapter));
         bar.appendChild(el("span", "ttl", entry.title));
         bar.appendChild(el("span", "n", t("slides", count)));
         bar.appendChild(el("span", "rule"));
@@ -1473,6 +1506,16 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       });
       right.appendChild(chips);
       right.appendChild(shown);
+      // The same three, written out: what a wide screen shows in place of the chips (the
+      // stylesheet draws one or the other).
+      var full = el("div", "ol-full"), foot = el("dl", "ol-foot");
+      entry.subItems.forEach(function (item) {
+        if (item.key === "body") { full.appendChild(inline(el("p", "body"), item.value)); return; }
+        foot.appendChild(el("dt", null, t(item.key === "visual" ? "subVisual" : "subEvidence")));
+        foot.appendChild(inline(el("dd"), item.value));
+      });
+      if (foot.firstChild) full.appendChild(foot);
+      right.appendChild(full);
     }
     row.appendChild(right);
     row.onclick = function () {

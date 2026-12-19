@@ -427,6 +427,33 @@ def test_a_view_nobody_can_see_asks_for_nothing(tmp_path: Path) -> None:
             "the view did not read the deck when it came back"
 
 
+@real_browser
+def test_on_a_wide_screen_the_outline_is_a_storyboard(tmp_path: Path) -> None:
+    """From bridge.WIDE_MIN the outline is drawn as the Web UI draws it: a chapter is a numbered
+    heading, and a slide is a card with its body, visual and evidence written out, so a
+    reviewer reads the whole outline without opening anything, and nothing scrolls inside it.
+    Narrower it is the list it was, with a chip per sub-item."""
+    outline = ("# Deck\n\n## Opening\n- [cover] The claim of the cover\n  - body: What the cover says.\n"
+               "  - visual: One icon.\n  - evidence: The article.\n"
+               "## Middle\n- [points] Three points\n  - body: The three.\n")
+    view, previews = _payloads(WIDE_BOX, ["cover", "points"], outline=outline)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        host.set_width(apps_wide_min() + 376)
+        host.tool_result({"structuredContent": {"deck_id": view["deck_id"]}})
+        assert host.wait("window.viewCount('.ol-slide') === 2"), "the outline was not drawn"
+        assert host.style(".ol-full", "display") == "block"
+        assert host.style(".ol-slide .chips", "display") == "none"
+        assert host.text(".ol-sec .no") == "01"
+        assert host.text(".ol-full .body") == "What the cover says."
+        assert host.text(".ol-foot dd") == "One icon."
+        assert not host.scrolls("#outline"), "the outline scrolls inside the page"
+        host.set_width(770)
+        host.settle(0.6)
+        assert host.style(".ol-full", "display") == "none"
+        assert host.style(".ol-slide .chips", "display") == "flex"
+        assert host.style(".ol-sec .no", "display") == "none"
+
+
 def apps_wide_min() -> int:
     """bridge.WIDE_MIN, read from the file: the width from which the strip is a rail."""
     found = re.search(r"bridge\.WIDE_MIN = (\d+);", (Path(apps.__file__).parent / "views" / "bridge.js").read_text())
