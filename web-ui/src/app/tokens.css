@@ -62,6 +62,11 @@
   --light-primary: oklch(0.22 0.01 260);
   --dark-primary-foreground: oklch(0.165 0.004 70);
   --light-primary-foreground: oklch(0.995 0.002 85);
+  /* The strongest neutral (slide numbers, tooltips); primary is the main button and what is selected. */
+  --dark-inverse: oklch(0.95 0 0);
+  --light-inverse: oklch(0.22 0.01 260);
+  --dark-inverse-foreground: oklch(0.165 0.004 70);
+  --light-inverse-foreground: oklch(0.995 0.002 85);
   --dark-secondary: oklch(0.225 0.004 70);
   --light-secondary: oklch(0.92 0.006 85);
   --dark-secondary-foreground: oklch(0.88 0 0);

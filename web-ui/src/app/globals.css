@@ -45,6 +45,8 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-inverse-foreground: var(--inverse-foreground);
+  --color-inverse: var(--inverse);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -133,6 +135,8 @@
   --popover-foreground: var(--dark-popover-foreground);
   --primary: var(--dark-primary);
   --primary-foreground: var(--dark-primary-foreground);
+  --inverse: var(--dark-inverse);
+  --inverse-foreground: var(--dark-inverse-foreground);
   --secondary: var(--dark-secondary);
   --secondary-foreground: var(--dark-secondary-foreground);
   --muted: var(--dark-muted);
@@ -213,6 +217,8 @@
   --popover-foreground: var(--light-popover-foreground);
   --primary: var(--light-primary);
   --primary-foreground: var(--light-primary-foreground);
+  --inverse: var(--light-inverse);
+  --inverse-foreground: var(--light-inverse-foreground);
   --secondary: var(--light-secondary);
   --secondary-foreground: var(--light-secondary-foreground);
   --muted: var(--light-muted);
@@ -228,6 +234,13 @@
   --hearing-option: oklch(0.975 0.004 85);
   --hearing-option-border: oklch(0.2 0.01 260 / 16%);
   --hearing-field: oklch(0.985 0.003 85);
+}
+
+/* The tooltip primitive (components/ui/tooltip.tsx, upstream code, not edited) is drawn with
+   bg-primary. A tooltip is the strongest neutral, not a main button, so it reads inverse. */
+[data-slot="tooltip-content"] {
+  --primary: var(--inverse);
+  --primary-foreground: var(--inverse-foreground);
 }
 
 @layer base {
@@ -447,8 +460,8 @@ body {
   left: -10px;
   width: 28px;
   height: 28px;
-  color: var(--primary-foreground);
-  background: var(--primary);
+  color: var(--inverse-foreground);
+  background: var(--inverse);
   border-radius: 50%;
   box-shadow: var(--shadow-card);
   font-family: var(--font-geist-mono), ui-monospace, monospace;
