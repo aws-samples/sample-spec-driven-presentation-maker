@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest"
 import fs from "fs"
 import path from "path"
 import ts from "typescript"
+import { __unstable__loadDesignSystem } from "tailwindcss"
 import { FIXED_COLOURS } from "./fixed-colours"
 
 const SRC = path.resolve(process.cwd(), "src")
@@ -21,19 +22,22 @@ const GLOBALS_CSS = "app/globals.css"
 // Upstream primitives, tests and their helpers, and the code that runs on the server only.
 const SKIPPED = [/^components\/ui\//, /\.test\.[^/]+$/, /^test\//, /^lib\/local\//, /^app\/api\//, /^proxy\.ts$/]
 
-// Tailwind's own colours (`red-500`, `black`), read from the installed Tailwind: a list copied
-// here would not know the next palette Tailwind adds.
-const TAILWIND_COLOURS = [
-  ...fs
-    .readFileSync(path.resolve(process.cwd(), "node_modules/tailwindcss/theme.css"), "utf-8")
-    .matchAll(/^\s*--color-([a-z]+(?:-\d+)?):/gm),
-].map((match) => match[1])
+// Tailwind's own colours (`red-500`, `black`) and the utilities that take one (`bg`, `border-bs`,
+// `scrollbar-thumb`), both read from the installed Tailwind: a list copied here would not know
+// the next palette or the next utility Tailwind adds.
+const THEME_CSS = fs.readFileSync(path.resolve(process.cwd(), "node_modules/tailwindcss/theme.css"), "utf-8")
+const TAILWIND_COLOURS = [...THEME_CSS.matchAll(/^\s*--color-([a-z]+(?:-\d+)?):/gm)].map((match) => match[1])
+const SHADED = TAILWIND_COLOURS.filter((colour) => /\d$/.test(colour))
 const PALETTE = TAILWIND_COLOURS.join("|")
-const PROPERTY =
-  "text|bg|border|ring|ring-offset|outline|fill|stroke|from|via|to|shadow|divide|decoration|caret|accent|placeholder"
-// The part of a class that names a Tailwind colour: a property, a side if any, then a palette
-// name with its shade, or black or white.
-const UTILITY = new RegExp(`(?<![A-Za-z0-9_])(?:${PROPERTY})(?:-[trblxyse])?-(?:${PALETTE})(?![\\w-])`, "g")
+// A utility takes a colour when Tailwind's own class list has a class of it that ends in a
+// shaded colour (`border-bs-red-500`). Black and white are not asked: `font-black` is a weight.
+const SHADED_CLASS = new RegExp(`^(.+)-(?:${SHADED.join("|")})$`)
+const TAILWIND_CLASSES = (await __unstable__loadDesignSystem(THEME_CSS)).getClassList()
+const COLOUR_UTILITIES = [...new Set(TAILWIND_CLASSES.flatMap(([name]) => name.match(SHADED_CLASS)?.[1] ?? []))]
+const PROPERTY = COLOUR_UTILITIES.join("|")
+// The part of a class that names a Tailwind colour: a colour utility, then a palette name with
+// its shade, or black or white.
+const UTILITY = new RegExp(`(?<![A-Za-z0-9_])(?:${PROPERTY})-(?:${PALETTE})(?![\\w-])`, "g")
 const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g
 // `_` may come before it: an arbitrary value in a class writes a space as `_`.
 const COLOUR_FUNCTION = /(?<![A-Za-z0-9-])(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\(/g
@@ -63,7 +67,7 @@ const ONLY_A_COLOUR_NAME = new RegExp(`^\\s*(?:${COLOUR_NAMES})\\s*$`, "i")
 // custom property) in the stylesheet, and the arbitrary value of a colour class.
 const COLOUR_KEY =
   /^--|^bg$|colou?r|background|border|outline|fill|stroke|filter|caret|accent|mask|shadow|glow|decoration/i
-const ARBITRARY_VALUE = new RegExp(`(?<![A-Za-z0-9_])(?:${PROPERTY})(?:-[trblxyse])?-\\[[^\\]\\s]*\\]`, "g")
+const ARBITRARY_VALUE = new RegExp(`(?<![A-Za-z0-9_])(?:${PROPERTY})-\\[[^\\]\\s]*\\]`, "g")
 const CLASS_END = /[\s"'`{}$,]/
 // A color-mix() in a space with a hue angle; `_` stands for the space in an arbitrary value.
 const POLAR_MIX = /color-mix\([\s_]*in[\s_]+(?:oklch|lch|hsl|hwb)(?![\w-])/g
@@ -258,9 +262,10 @@ describe("colours come from tokens", () => {
     expect(stale, `Update src/test/fixed-colours.ts: remove what is gone, do not widen what stays.\n${stale.join("\n")}`).toEqual([])
   })
 
-  it("the palette colours are those of the installed Tailwind", () => {
+  it("the palette colours and the colour utilities are those of the installed Tailwind", () => {
     // An empty read would leave the class and variable patterns with nothing to find.
     expect(TAILWIND_COLOURS).toEqual(expect.arrayContaining(["red-50", "red-500", "red-950", "black", "white"]))
+    expect(COLOUR_UTILITIES).toEqual(expect.arrayContaining(["bg", "text", "border", "fill", "ring"]))
   })
 
   it("Tailwind builds no class from the test helpers", () => {
