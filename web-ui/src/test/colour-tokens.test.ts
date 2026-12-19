@@ -153,11 +153,10 @@ function literals(text: string, original = text): Found[] {
 }
 
 /** Every Tailwind colour-name class (whole, with its variants and opacity), every colour
- *  literal and every colour written by its CSS name in a component source. */
-function sourceFindings(file: string): Finding[] {
-  const source = fs.readFileSync(path.join(SRC, file), "utf-8")
-  const { text, named } = strings(file, source)
-  const found = [...literals(text, source), ...named]
+ *  literal and every colour named in a class, in text that holds classes: the strings of a
+ *  component, the utilities of an `@apply`. */
+function classFindings(text: string, original = text): Found[] {
+  const found = literals(text, original)
   for (const value of matches(text, ARBITRARY_VALUE)) found.push(...matches(value.token, NAMED_COLOUR, value.index))
   for (const match of text.matchAll(UTILITY)) {
     let start = match.index
@@ -166,7 +165,28 @@ function sourceFindings(file: string): Finding[] {
     while (end < text.length && !CLASS_END.test(text[end])) end++
     found.push({ index: start, token: text.slice(start, end) })
   }
-  return found.sort((a, b) => a.index - b.index).map(({ index, token }) => ({ line: lineAt(source, index), token }))
+  return found
+}
+
+/** The findings of a component source: those of its classes, and every colour written by its
+ *  CSS name. */
+function sourceFindings(file: string): Finding[] {
+  const source = fs.readFileSync(path.join(SRC, file), "utf-8")
+  const { text, named } = strings(file, source)
+  return [...classFindings(text, source), ...named]
+    .sort((a, b) => a.index - b.index)
+    .map(({ index, token }) => ({ line: lineAt(source, index), token }))
+}
+
+const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
+
+/** The findings in the utilities of every `@apply` of a stylesheet: Tailwind builds them as it
+ *  builds the classes of a component. */
+function applied(css: string): Finding[] {
+  const text = withoutComments(css)
+  return matches(text, /@apply\s[^;{}]*/g).flatMap((apply) =>
+    classFindings(apply.token).map(({ index, token }) => ({ line: lineAt(text, apply.index + index), token })),
+  )
 }
 
 type Declaration = { line: number; key: string; value: string; literal: boolean; rule: number }
@@ -175,7 +195,7 @@ type Declaration = { line: number; key: string; value: string; literal: boolean;
  *  outer rule comes first in the selector). `rule` tells the blocks apart: two with one selector
  *  are two rules. */
 function declarations(css: string): Declaration[] {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
+  const text = withoutComments(css)
   const out: Declaration[] = []
   const rules: string[] = []
   const blocks: number[] = []
@@ -219,13 +239,18 @@ function declarations(css: string): Declaration[] {
   return out
 }
 
-const GLOBALS = declarations(fs.readFileSync(path.join(SRC, GLOBALS_CSS), "utf-8"))
+const GLOBALS_SOURCE = fs.readFileSync(path.join(SRC, GLOBALS_CSS), "utf-8")
+const GLOBALS = declarations(GLOBALS_SOURCE)
 
 const FINDINGS = new Map<string, Finding[]>(sourceFiles().map((file) => [file, sourceFindings(file)]))
-// In the stylesheet the unit is the declaration that holds a literal.
+// In the stylesheet the unit is the declaration that holds a literal; in an `@apply` it is the
+// class, as in a component.
 FINDINGS.set(
   GLOBALS_CSS,
-  GLOBALS.filter((declaration) => declaration.literal).map(({ line, key }) => ({ line, token: key })),
+  [
+    ...GLOBALS.filter((declaration) => declaration.literal).map(({ line, key }) => ({ line, token: key })),
+    ...applied(GLOBALS_SOURCE),
+  ].sort((a, b) => a.line - b.line),
 )
 
 const listed = (file: string, token: string) =>
@@ -249,7 +274,7 @@ describe("colours come from tokens", () => {
     expect(found, `${HOW_TO_FIX}\n${found.join("\n")}`).toEqual([])
   })
 
-  it("globals.css writes a colour literal or a colour name only in the listed declarations", () => {
+  it("globals.css writes a colour only in the listed declarations, and applies no colour class of Tailwind's palette", () => {
     const found = unlisted([GLOBALS_CSS])
     expect(found, `${HOW_TO_FIX}\n${found.join("\n")}`).toEqual([])
   })
@@ -271,8 +296,7 @@ describe("colours come from tokens", () => {
   it("Tailwind builds no class from the test helpers", () => {
     // The allowlist and its reasons name classes. Without this line of globals.css a class no
     // component uses would be built into the shipped CSS from the words of a test.
-    const source = fs.readFileSync(path.join(SRC, GLOBALS_CSS), "utf-8")
-    expect(source).toMatch(/^@source not "\.\.\/test";$/m)
+    expect(GLOBALS_SOURCE).toMatch(/^@source not "\.\.\/test";$/m)
   })
 
   it("no site is listed twice", () => {

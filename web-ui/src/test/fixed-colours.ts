@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * The sites that keep a colour of their own instead of a token (colour-tokens.test.ts fails on
- * any other). `file` is relative to src. In a component `match` is the whole class, with its
- * variants and opacity, or the colour literal; in app/globals.css it is the declaration that
- * holds a literal, written `selector { property }`. `count` is how many times `match` is in
- * the file: a site that goes, or a second one that appears, fails the test.
+ * any other). `file` is relative to src. In a component, and in an `@apply` of app/globals.css,
+ * `match` is the whole class, with its variants and opacity, or the colour literal; in a
+ * declaration of app/globals.css it is the declaration that holds a literal, written
+ * `selector { property }`. `count` is how many times `match` is in the file: a site that goes,
+ * or a second one that appears, fails the test.
  *
  * `fixed` is on purpose: the colour is right in every theme. `pending` is today's value kept
  * because the token that fits would change what is seen; each is a decision still to make.
