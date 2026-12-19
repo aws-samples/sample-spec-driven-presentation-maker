@@ -9,6 +9,8 @@ new object created only if absent), through the shared contract in ``shared/revi
 Previews are read as they are: a host gives a view's call about 20 seconds, so nothing here
 waits for a preview still being rendered. Compose payloads are read from
 ``decks/{deck_id}/compose/`` (newest per slug, as ``api/index.py`` picks them for the Web UI).
+The art direction's stamp is the object's ETag, read with a HEAD: the viewer reads the deck
+again every few seconds, and the style itself only when it shows it.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable
 
-from sdpm.tools.apps.deck import DECK_FILES, DeckAccess
+from sdpm.tools.apps.deck import ART_DIRECTION, DECK_FILES, DeckAccess
 from shared.artifact_keys import (
     BLOCK_NAME_RE,
     COMPOSE_NAME_RE,
@@ -46,6 +48,13 @@ def make(get_storage: Callable[[], Any], check: Callable[[str, str], None]) -> D
             return get_storage().download_file_from_pptx_bucket(key=f"decks/{deck_id}/{rel}").decode("utf-8")
         except Exception:  # noqa: BLE001 - missing or unreadable is "no file"
             return None
+
+    def art_direction(deck_id: str) -> str | None:
+        try:
+            etag = get_storage().head_object(key=f"decks/{deck_id}/{ART_DIRECTION}").get("ETag")
+        except Exception:  # noqa: BLE001 - missing or unreadable is "no art direction"
+            return None
+        return etag.strip('"') or None if isinstance(etag, str) else None
 
     def slide_slugs(deck_id: str) -> set[str]:
         prefix = f"decks/{deck_id}/slides/"
@@ -146,6 +155,7 @@ def make(get_storage: Callable[[], Any], check: Callable[[str, str], None]) -> D
         previews=previews,
         read_preview=read_preview,
         submit_review=submit_review,
+        art_direction=art_direction,
         compose=compose,
         read_compose=read_compose,
         blocks=blocks,

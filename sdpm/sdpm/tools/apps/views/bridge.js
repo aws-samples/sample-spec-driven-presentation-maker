@@ -25,18 +25,22 @@
   var hostVars = [];
 
   // Paint in the host's palette. The views declare a fallback for every variable they read
-  // (:root{--bg:var(--color-background-primary,#fff)}), so without this the fallback is all
-  // they ever get and the view stays light inside a dark host.
+  // (:root{--bg:var(--color-background-primary,light-dark(…))}), so without this the fallback
+  // is all they ever get and the view keeps the Web UI's palette inside any host.
   function applyHostStyles() {
     var root = document.documentElement;
     if (themeChoice !== "default") {
       // The host's colours belong to the host's theme; under a chosen one they would fight
-      // it, so the view falls back to its own palette for the scheme now in force.
+      // it, so the view falls back to its own palette for the scheme now in force. The host
+      // page around the view does not follow the choice, so the view paints its own ground
+      // (base.css reads data-theme-choice).
       hostVars.forEach(function (name) { root.style.removeProperty(name); });
       hostVars = [];
       root.style.colorScheme = themeChoice;
+      root.dataset.themeChoice = themeChoice;
       return;
     }
+    delete root.dataset.themeChoice;
     var styles = bridge.hostContext.styles;
     var variables = styles && styles.variables;
     if (variables && typeof variables === "object") {
@@ -219,6 +223,47 @@
     return { refresh: sync, set: set, full: full };
   };
 
+  // --- compact or wide -----------------------------------------------------------------------
+  // ``root`` takes data-layout: "wide" when the view is at least WIDE_MIN px wide, "compact"
+  // otherwise, which the view's stylesheet reads. The width is the host's
+  // containerDimensions.width when it sends a number, and the document's own otherwise (Kiro
+  // CLI sends none). The display mode does not enter it: it decides who owns the height
+  // (data-full), and a full screen can be narrow — Claude reports fullscreen for a side panel
+  // that opens at about half the chat width — so a narrow one is the compact view at the
+  // panel's full height. 1024 px is wider than a chat column (600–800 px), where a page-wide
+  // grid of every style would be a card as tall as a page, and is where the Web UI's styles
+  // page reaches its widest grid. ``onChange(layout)`` is called when it changes, not on every
+  // resize. Returns refresh(), which measures again, and layout(), which reads it.
+  // The document's own width is the frame's, innerWidth, and not the root's clientWidth,
+  // which is a classic scrollbar narrower once the document scrolls. The wide gallery has no
+  // height cap and the compact one has: in a frame within a scrollbar of 1024 px, on a host
+  // that caps the frame's height, the wide gallery overflowed, its scrollbar took the width
+  // under WIDE_MIN, the capped compact gallery fitted and lost the scrollbar, and the two
+  // took turns.
+  //: The narrowest view laid out as a page, in px.
+  bridge.WIDE_MIN = 1024;
+  bridge.layout = function (root, onChange) {
+    function width() {
+      var dims = bridge.hostContext.containerDimensions;
+      var given = dims && dims.width;
+      return typeof given === "number" && isFinite(given) ? given : window.innerWidth;
+    }
+    function layout() { return root.dataset.layout; }
+    function refresh() {
+      var next = width() >= bridge.WIDE_MIN ? "wide" : "compact";
+      if (next === layout()) return;
+      root.dataset.layout = next;
+      if (onChange) onChange(next);
+    }
+    new ResizeObserver(refresh).observe(document.documentElement);
+    bridge.onHostContext(refresh);
+    // The host context of ui/initialize replaces the one the view started with, and calls no
+    // handler.
+    bridge.ready.then(refresh, function () {});
+    refresh();
+    return { refresh: refresh, layout: layout };
+  };
+
   // --- a panel that hangs from a button ------------------------------------------------------
   // Language and colour theme are settings, not things to reach for while reading, so every
   // view keeps them behind one button. The panel hangs from the right edge of that button and
@@ -249,6 +294,32 @@
       if (event.key === "Escape" && !panel.hidden) open(false);
     });
     return { open: open };
+  };
+
+  // --- one slide of a style -----------------------------------------------------------------
+  // A style is one document of sample slides, and a view shows it a slide at a time, from the
+  // parts app_action cuts it into: {head, prelude, slides}, or the document whole. The gallery
+  // draws a card's picture and "All slides" with this, and the deck viewer the deck's own art
+  // direction, so a style looks the same wherever it is shown. ``styleSlide(parts, i, title)``
+  // is a box (.style-slide, base.css) with slide ``i`` in a frame named ``title``: a style
+  // is static HTML, so the frame has no scripts and no origin, and it is drawn at the size a
+  // style is written at and scaled to the box's width. Without parts it is the empty box, for
+  // a picture that is on its way.
+  var STYLE_RESET = "<style data-preview-reset>html,body{margin:0!important;padding:0!important;zoom:1!important;overflow:hidden!important}.slide{margin:0 auto!important}</style>";
+  var STYLE_WIDTH = 1920;
+  bridge.styleSlide = function (parts, i, title) {
+    var box = document.createElement("div");
+    box.className = "style-slide";
+    if (!parts) return box;
+    var frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "");
+    frame.setAttribute("title", title);
+    frame.setAttribute("tabindex", "-1");
+    frame.srcdoc = parts.whole ? parts.slides[0]
+      : "<!DOCTYPE html><html><head>" + parts.head + STYLE_RESET + "</head><body>" + parts.prelude + parts.slides[i] + "</body></html>";
+    box.appendChild(frame);
+    new ResizeObserver(function () { frame.style.transform = "scale(" + (box.clientWidth / STYLE_WIDTH) + ")"; }).observe(box);
+    return box;
   };
 
   bridge.onToolResult = function (fn) {

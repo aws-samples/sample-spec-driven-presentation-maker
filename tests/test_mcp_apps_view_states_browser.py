@@ -37,7 +37,7 @@ pytestmark = pytest.mark.skipif(
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 VIEWS = [apps.DECK_VIEWER, apps.GALLERY]
-TABS = ["brief", "outline", "slides"]
+TABS = ["brief", "art", "outline", "slides"]
 #: The padding #app puts round its content.
 PADDING = 12
 #: How long the slow host of these tests takes to answer, in ms, and how long to wait for it.
@@ -128,7 +128,7 @@ class TestOneHeightForTheTabs:
             tall = host.frame_height()
             _fits(host)
             reported = len(host.sizes())
-            for tab in ("brief", "outline", "slides", "outline", "brief"):
+            for tab in ("brief", "art", "outline", "slides", "outline", "art", "brief"):
                 _press(host, tab)
                 assert host.frame_height() == tall, f"{tab} is {host.frame_height()} px, Slides was {tall}"
                 _fits(host)
@@ -496,7 +496,17 @@ class TestInFullScreen:
             width, height = host.rect("#stage")
             assert height > FULLSCREEN_HEIGHT * 0.6, f"the slide is {height} px of a {FULLSCREEN_HEIGHT} px screen"
             assert abs(width / height - 16 / 9) < 0.01, "the slide lost its shape"
-            # With the thumbnails shown the slide gives up the room for them.
+            # A screen this wide shows the thumbnails as a rail beside the slide, open from
+            # the start and inside the screen.
+            assert host.attr("#app", "data-layout") == "wide"
+            assert host.box("#thumbs")[3] <= FULLSCREEN_HEIGHT - PADDING + 1
+            assert host.count(".thumb") > 0 and host.rect(".thumb")[1] > 0, "the rail shows no thumbnail"
+            # Narrower than a page, the thumbnails are a row under the slide, and the slide
+            # gives up the room for them when they are shown.
+            host.set_width(1000)
+            host.settle(0.6)
+            assert host.attr("#app", "data-layout") == "compact"
+            height = host.rect("#stage")[1]
             assert host.click("#strip-toggle")
             host.settle(0.6)
             assert host.box("#thumbs")[3] <= FULLSCREEN_HEIGHT - PADDING + 1
@@ -535,7 +545,7 @@ class TestTheLineAViewAnswersOn:
             host.set_width(770)
             host.settle(0.5)
             assert host.rect("#status")[1] == 0 and host.style("#status", "marginTop") == "0px"
-            last = "#panels" if name == apps.DECK_VIEWER else "#foot"
+            last = "#panels" if name == apps.DECK_VIEWER else "#list"
             under = host.frame_height() - host.box(last)[3]
             assert abs(under - PADDING) <= 1, f"{under} px under the last thing in the view, {PADDING} beside it"
 
@@ -573,7 +583,7 @@ class TestWhatWentWrongIsDrawnAsThat:
             # Something that went as asked is said in the grey of a caption, as before.
             assert host.wait('window.viewAttr("#outline-ok","disabled") === null')
             assert host.click("#outline-ok")
-            assert host.wait('window.viewText("#status").indexOf("Sent") === 0'), host.text("#status")
+            assert host.wait('window.viewText("#status").indexOf("Passed to the chat") === 0'), host.text("#status")
             assert host.attr("#status", "data-kind") is None
             assert host.style("#status", "color") == host.token("--muted")
 
@@ -583,7 +593,7 @@ class TestWhatWentWrongIsDrawnAsThat:
             assert host.text("#status") == "Previews could not be loaded for 3 styles."
             assert host.style("#status", "color") == host.token("--bad")
             assert host.click('#grid .card button[data-action="use"]')
-            assert host.wait('window.viewText("#status").indexOf("Sent") === 0'), host.text("#status")
+            assert host.wait('window.viewText("#status").indexOf("Passed to the chat") === 0'), host.text("#status")
             assert host.style("#status", "color") == host.token("--muted")
 
 
@@ -774,45 +784,47 @@ def test_the_first_size_a_view_reports_is_the_one_it_keeps(tmp_path: Path) -> No
 
 
 class TestTheGallery:
-    def test_it_is_its_full_height_before_the_styles_are_in_it(self, tmp_path: Path) -> None:
+    def test_it_stands_a_slide_high_before_the_styles_are_in_it(self, tmp_path: Path) -> None:
         """It opened as a header and nothing, 94 px, and grew twice: for the cards, then for
-        the row under them."""
+        the row under them. While the styles are on their way the list is a slide's height,
+        about what the first two rows of cards take, and it is one height again once they
+        are in."""
         listing, previews = _styles(12)
         with _gallery(tmp_path, None, answers={"style_previews": previews}) as host:
             assert host.text("#blank") == "Loading the styles…"
             assert host.count("#blank .spin") == 1
-            empty = host.frame_height()
+            slide = host.rect("header")[0] * 9 / 16
+            assert abs(host.rect("#blank")[1] - slide) <= 1, f"{host.rect('#blank')[1]} px, a slide is {slide}"
             _fits(host)
-            reported = len(host.sizes())
             host.tool_result({"structuredContent": listing})
             assert host.wait('window.viewCount("#grid .thumb iframe") === 12'), host.log()
             host.settle(0.6)
             assert host.style("#blank", "display") == "none"
-            assert host.frame_height() == empty, f"{empty} px before the styles, {host.frame_height()} px with them"
+            _fits(host)
+            reported = len(host.sizes())
+            host.settle(0.8)
             assert host.sizes()[reported:] == [], host.log()
 
     @pytest.mark.parametrize("count", [1, 2])
-    def test_it_is_that_tall_with_a_few_styles_and_offers_nothing_to_show(self, tmp_path: Path, count) -> None:
-        with _gallery(tmp_path, None) as host:
-            empty = host.frame_height()
+    def test_a_few_styles_are_shown_whole_and_offer_nothing(self, tmp_path: Path, count) -> None:
         with _gallery(tmp_path, count) as host:
             assert host.wait(f'window.viewCount("#grid .thumb iframe") === {count}')
             host.settle(0.5)
-            assert host.frame_height() == empty
-            assert host.style("#foot", "visibility") == "hidden", f"{count} cards, and an offer to show all"
-            assert host.rect("#foot")[1] > 0, "the row the offer sits on is gone, and the view with it"
+            _fits(host)
+            assert host.style("#foot", "display") == "none", f"{count} cards, and an offer to show all"
+            assert not host.scrolls("#list")
 
     def test_a_long_list_offers_to_show_all_of_it(self, tmp_path: Path) -> None:
         with _gallery(tmp_path, 12) as host:
             assert host.wait('window.viewCount("#grid .thumb iframe") === 12')
             host.settle(0.5)
-            assert host.style("#foot", "visibility") == "visible"
-            assert host.text("#list-open") == "Show all"
+            assert host.style("#foot", "display") != "none"
+            assert host.text("#list-open") == "Show all (12)"
 
     @pytest.mark.parametrize("width", [300, 480, 770])
-    def test_opening_a_styles_slides_leaves_the_view_the_height_it_was(self, tmp_path: Path, width) -> None:
-        """The bar that names the style was added above the room for the slides, and the view
-        grew by it, 45 px, each time a style was opened and shrank again on Back."""
+    def test_back_from_a_styles_slides_gives_the_view_its_height_again(self, tmp_path: Path, width) -> None:
+        """One style's slides are as tall as they are, and Back is the cards again at the
+        height they had."""
         with _gallery(tmp_path, 12, width=width) as host:
             assert host.wait('window.viewCount("#grid .thumb iframe") === 12')
             host.settle(0.6)
@@ -820,9 +832,8 @@ class TestTheGallery:
             assert host.click('#grid button[data-action="all"]')
             assert host.wait('window.viewCount("#detail .thumb iframe") === 2'), host.log()
             host.settle(0.6)
-            assert host.frame_height() == tall, f"{tall} px with the cards, {host.frame_height()} px with the slides"
-            assert host.box("#list")[3] <= host.box("#foot")[1] + 1
             _fits(host)
+            assert not host.scrolls("#list")
             assert host.click("#back")
             host.settle(0.6)
             assert host.frame_height() == tall
@@ -911,6 +922,7 @@ class TestTheDeckViewersTabs:
         with _deck(tmp_path, view, previews, width=400) as host:
             assert host.style("#tab-slides .tab-label", "display") == "none"
             assert host.attr("#tab-brief", "aria-label") == "Brief (specs/brief.md)"
+            assert host.attr("#tab-art", "aria-label") == "Art direction (specs/art-direction.html)"
             assert host.attr("#tab-outline", "aria-label") == "Outline (specs/outline.md)"
             assert host.attr("#tab-slides", "aria-label") == "Slides"
 
@@ -935,10 +947,14 @@ class TestTheDeckViewersTabs:
 
 
 def _contrast(host, selector: str) -> float:
-    """WCAG contrast of an element's own colour on its own background, as drawn."""
+    """WCAG contrast of an element's own colour on its own background, as drawn. Each colour
+    is read back off a canvas, which draws any notation (the views' fallbacks are oklch())
+    as sRGB."""
     return host.eval(
         "(function(){var n=" + DOC + ".querySelector(" + json.dumps(selector) + "),s=getComputedStyle(n);"
-        "function rgb(c){var m=c.match(/[0-9.]+/g).map(Number);if(/^color/.test(c))m=m.map(function(v){return v*255});return m}"
+        "var x=document.createElement('canvas').getContext('2d');"
+        "function rgb(c){x.clearRect(0,0,1,1);x.fillStyle=c;x.fillRect(0,0,1,1);"
+        "return Array.from(x.getImageData(0,0,1,1).data).slice(0,3)}"
         "function lum(c){var v=c.slice(0,3).map(function(x){x/=255;return x<=0.03928?x/12.92:Math.pow((x+0.055)/1.055,2.4)});"
         "return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2]}"
         "var a=lum(rgb(s.color)),b=lum(rgb(s.backgroundColor));return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)})()")

@@ -491,11 +491,15 @@ register it; the remote reads the user's own styles from S3. A client without MC
 text result as before.
 
 The deck viewer (`ui://sdpm/deck-viewer-<hash>.html`) hangs on `check_specs`, which opens it on the
-Outline tab, and on `show_deck(deck_id)`, which opens it on Slides; one view holds the Brief, Outline
-and Slides tabs and a **Refresh** button. It reads the deck through `app_action` (`deck`: brief,
-outline, check result and slide list; `slide_preview`: one slide as compose SVG parts, the newest
-`compose/<slug>_<epoch>.json` with only the defs it references, or a JPEG of the preview image when
-there is none), with each server's
+Outline tab, and on `show_deck(deck_id)`, which opens it on Slides; one view holds the Brief, Art
+direction, Outline and Slides tabs and a **Refresh** button. It reads the deck through `app_action`
+(`deck`: brief, outline, check result and slide list; `slide_preview`: one slide as compose SVG parts,
+the newest `compose/<slug>_<epoch>.json` with only the defs it references, or a JPEG of the preview
+image when there is none; `art_direction`: `specs/art-direction.html` cut into its sample slides the
+way `style_previews` cuts a style, which the Art direction tab draws with the gallery's own function
+and only shows. `deck` carries a stamp of that file and not the file, since the view reads `deck`
+again every few seconds: the file's time and size on the Local server, the object's ETag on the
+remote), with each server's
 storage passed in as a `DeckAccess` (`servers/local/deck_access.py` reads the deck directory,
 `servers/remote/tools/deck_access.py` reads S3 after the caller's `read` permission check). Slide
 comments go through `submit_review`, which writes `reviews/<id>.json` with `shared/review.py` (the
@@ -547,7 +551,8 @@ the host owns the frame's height, so the button is not offered and a folded view
 Both views are drawn from one stylesheet. A view is one document and cannot load a file, so what the
 views share are files beside them in `sdpm/tools/apps/views/` that `view_html` puts in at a
 placeholder comment when it serves a view: `bridge.js` (the protocol, and the controls every view
-has: `bridge.foldable`, `bridge.fullScreen`, `bridge.menu` for the settings), `base.css` (the
+has: `bridge.foldable`, `bridge.fullScreen`, `bridge.menu` for the settings, `bridge.styleSlide`
+for one slide of a style), `base.css` (the
 palette, the header row, the buttons, the settings panel, the scrolling document) and `icons.svg`.
 A view's own `<style>` holds only what the other view does not have, and
 `tests/test_mcp_apps_view_look_browser.py` reads the header and its controls off both rendered views
@@ -555,14 +560,15 @@ and holds them equal. The full-screen button is the one thing in a view that ask
 display mode.
 
 A view is one height whatever it holds, and is that height from its first frame. The deck viewer's
-three tabs share one cell of a grid (`#panels`): the Slides tab keeps its place in the cell while
+four tabs share one cell of a grid (`#panels`): the Slides tab keeps its place in the cell while
 another tab is shown, drawn but not visible, so the cell is as tall as the Slides tab, and Brief and
 Outline are stretched to it with their document scrolling under their bar. Pressing a tab reports no
 size to the host. A document tab that is not showing takes no part in the cell, so the room a reader
-asks for there (the whole document, the outline editor) is given back when they leave it. The
-gallery's list is a slide's height whatever number of cards it holds (`.doc.tall`), with the row for
-**Show all** under it always in place, and the bar over one style's slides is taken off that room
-(`--doc-less`) rather than added to the view. Until there is content, what stands in its room is a `.blank`:
+asks for there (the whole document, the outline editor) is given back when they leave it. Nothing
+in the gallery scrolls inside it in a conversation: below 1024 px it shows the first two rows of cards
+(or of one style's slides) and **Show all (n)** under them, which grows the frame to the rest; from
+1024 px it shows every card, and only a full screen scrolls the list inside the room the host gives.
+Until there is content, what stands in its room is a `.blank`:
 a ring and a line while the deck or the styles are on their way, the reason and **Try again** when
 they could not be had, a line when there are none. A reload that fails with a deck on screen leaves
 the deck and says so on the status line, which is drawn in the error colour for what went wrong and

@@ -17,6 +17,13 @@ MAX_NAMES = 6
 StyleReader = Callable[[list[str]], Mapping[str, str]]
 
 
+def display_parts(htmls: list[str], load_icons: IconLoader | None = None) -> list[dict[str, Any]]:
+    """Style documents as the parts a view draws one slide at a time (``{head, prelude,
+    slides}``), with their icons drawn in. The gallery's styles and a deck's own art direction
+    (``deck.art_direction``) are both cut here, so a view draws either the same way."""
+    return [style_display_parts(html) for html in inline_style_icons_many(htmls, load_icons)]
+
+
 def style_previews(names: Any, read_styles: StyleReader, load_icons: IconLoader | None = None) -> dict[str, Any]:
     """Display copies of styles, cut into ``{head, prelude, slides}`` with their icons drawn in.
 
@@ -32,8 +39,7 @@ def style_previews(names: Any, read_styles: StyleReader, load_icons: IconLoader 
     wanted = list(dict.fromkeys(names))
     found = read_styles(wanted)
     read = [n for n in wanted if isinstance(found.get(n), str)]
-    shown = inline_style_icons_many([found[n] for n in read], load_icons)
     return {
-        "previews": {n: style_display_parts(html) for n, html in zip(read, shown)},
+        "previews": dict(zip(read, display_parts([found[n] for n in read], load_icons))),
         "missing": [n for n in wanted if n not in read],
     }

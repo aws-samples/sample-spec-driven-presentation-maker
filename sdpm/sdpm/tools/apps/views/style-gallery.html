@@ -5,6 +5,7 @@
 <meta name="color-scheme" content="light dark">
 <title>sdpm styles</title>
 <style>
+/*__SDPM_TOKENS__*/
 /*__SDPM_BASE_CSS__*/
 /* Everything above is base.css, which the deck viewer starts from too: the palette, the
    header row, the buttons, the settings panel, the fold and the scrolling document. What
@@ -14,29 +15,18 @@
    (3,697 px for 37 styles, beside a deck viewer of 669 px). */
 #title{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap}
 header h1{font-size:14px;font-weight:600;margin:0}
-/* The cards scroll inside a slide's height (.doc), as the brief and the outline do in the
-   deck viewer, so a gallery in a conversation is the size of a deck viewer whatever number
-   of styles it holds. Showing them all at once is the reader's choice (#list-open), and so
-   is the whole screen (#fullscreen). The room is never less than one card and the top of
-   the next (--doc-min, which the script sets on #app from the card it measures): a slide's
-   height in a 300 px panel is 155 px, which showed a thumbnail and nothing under it. While
-   one style's slides are shown, the bar that names the style is taken off the room under
-   it (--bar, which the script measures), so the view is one height with the cards in it
-   and with the slides in it: it used to grow by the bar, 45 px, each time a style was
-   opened. A slide is as large as lets all of it show in that room. */
-#app[data-detail="true"] #list{--doc-less:var(--bar,0px)}
-/* The room is a size its slides can be measured against only if its height is one it was
-   given, and a height it has from a minimum and a maximum is not: the slides measured 0.
-   So it is given more than any room has, which the maximum then cuts to the room. */
-@supports (container-type:size){
-  #app[data-detail="true"]:not([data-doc-open="true"]) #list{container-type:size;height:9999px}
-  #app[data-detail="true"]:not([data-doc-open="true"]) #detail .thumb{width:min(100%,calc(100cqh * 16 / 9))}
-}
+/* In the conversation nothing scrolls inside the gallery: the frame is as tall as what it
+   shows, and the host's page scrolls, as the MCP Apps, Claude and OpenAI guidelines ask of
+   an inline view. The cards used to scroll in a box a slide high, inside a conversation that
+   scrolls too. What keeps a long list short is that it shows its first two rows (the script
+   marks the cards after them data-beyond), and "Show all (n)" (#list-open) shows the rest,
+   growing the frame to them. One style's slides are the same: a grid of them, two rows, and
+   the same control. Only a full screen, where the host owns the height, scrolls inside. */
+#app:not([data-full="true"]) #list{max-height:none;min-height:0;overflow:visible;padding-right:0}
+#app:not([data-layout="wide"]):not([data-full="true"]):not([data-doc-open="true"]) [data-beyond="true"]{display:none}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .card{border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px);
   overflow:hidden;display:flex;flex-direction:column}
-.thumb{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--thumb)}
-.thumb iframe{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
 .meta{padding:8px 10px 4px;display:flex;flex-direction:column;gap:3px;flex:1}
 .name{font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
 .badge{font-size:11px;line-height:1.6;font-weight:400;color:var(--muted);padding:0 7px;border-radius:999px;white-space:nowrap;
@@ -49,17 +39,22 @@ header h1{font-size:14px;font-weight:600;margin:0}
 #detail-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #detail .slides{display:flex;flex-direction:column;gap:8px}
 #detail .thumb{flex:none;margin:0 auto;border-radius:var(--border-radius-md,8px)}
-/* The row under the list is always there, drawn or not: a list with more than fits offers
-   to show all of it, and the row that offer sits on must not be 32 px the view grows by
-   once the cards are in. */
+#app:not([data-full="true"]) #detail .slides{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+#app:not([data-full="true"]) #detail .thumb{width:100%}
+/* The row under the list holds the offer to show all of it, and is there only while there
+   is more than the first rows. */
 #foot{display:flex;margin-top:6px}
-#foot[data-offer="false"]{visibility:hidden}
+#foot[data-offer="false"]{display:none}
 /* A card's picture opens the style's slides, as "All slides" does: the picture is the
    larger target and the one a reader presses first. */
 .card .thumb.opens{cursor:pointer}
-/* What stands in for the cards (.blank): they are on their way, or there are none. The
-   list is its full height from the first frame (.doc.tall), so this is that tall too. */
-#list > .blank{min-height:inherit}
+/* What stands in for the cards (.blank): they are on their way, or there are none. It is a
+   slide's height in the conversation, about the room the first rows of cards take, so the
+   gallery does not open as a header over nothing and grow twice. */
+#app:not([data-full="true"]) #list > .blank{min-height:max(120px,calc(100vw * 9 / 16))}
+@supports (container-type:inline-size){
+  #app:not([data-full="true"]) #list > .blank{min-height:max(120px,calc(100cqi * 9 / 16))}
+}
 /* In full screen the host owns the frame's height, so the room is what is left of it under
    the header, and there is no frame to grow: the cap and the control that lifts it go. A
    screen is wider than it is tall, and a slide as wide as one would be taller than it, so a
@@ -72,6 +67,29 @@ header h1{font-size:14px;font-weight:600;margin:0}
   #app[data-full="true"] .doc{container-type:size}
   #app[data-full="true"] #detail .thumb{width:min(100%,calc(100cqh * 16 / 9))}
 }
+/* The headings that part the reader's own styles from the bundled ones. A compact grid has
+   no room to spare for a row that holds no card, so they are drawn only on a wide screen. */
+.section{display:none;margin:0}
+/* Wide (data-layout, from bridge.layout): the gallery is a page, as the Web UI's styles page
+   is, in a column centred on the screen: a 20 px title over the count, the two kinds of
+   style under headings, cards on the raised surface. Where the host owns the height (full
+   screen) the list still scrolls inside it, under the rules above. */
+#app[data-layout="wide"]{max-width:1120px;margin:0 auto;
+  padding:calc(24px + var(--safe-top,0px)) calc(32px + var(--safe-right,0px)) calc(24px + var(--safe-bottom,0px)) calc(32px + var(--safe-left,0px))}
+#app[data-layout="wide"] header{margin-bottom:16px}
+#app[data-layout="wide"] header h1{font-size:20px;font-weight:600}
+#app[data-layout="wide"] #count{font-size:14px}
+#app[data-layout="wide"] #grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+#app[data-layout="wide"] .card{border-radius:var(--border-radius-lg,10px);background:var(--surface)}
+#app[data-layout="wide"] .card:hover{border-color:color-mix(in srgb,var(--fg) 24%,transparent)}
+#app[data-layout="wide"] .section{display:block;grid-column:1/-1;font-size:12px;font-weight:600;
+  text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+#app[data-layout="wide"] .section:not(:first-child){margin-top:8px}
+/* Wide and in the conversation: every card, with no first rows and nothing to show more
+   (the script offers nothing here), so the frame is as tall as the cards and the host's page
+   scrolls, as the Web UI's does. One style's slides are a grid of larger slides: one as
+   wide as the column is 590 px tall. */
+#app[data-layout="wide"]:not([data-full="true"]) #detail .slides{grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px}
 </style>
 </head>
 <body>
@@ -109,7 +127,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
     <span class="spacer"></span>
     <button class="primary" id="use-detail" data-action="use"></button>
   </div>
-  <div class="doc tall" id="list">
+  <div class="doc" id="list">
     <div class="blank" id="blank" role="status"><span class="spin" id="blank-spin"></span><svg class="icon" id="blank-icon" hidden aria-hidden="true"><use href="#i-alert"/></svg><div class="why" id="blank-text"></div></div>
     <div id="cards" hidden>
       <div id="grid"></div>
@@ -131,7 +149,6 @@ header h1{font-size:14px;font-weight:600;margin:0}
   "use strict";
   var bridge = window.sdpmBridge;
   var BATCH = 3;
-  var RESET = "<style data-preview-reset>html,body{margin:0!important;padding:0!important;zoom:1!important;overflow:hidden!important}.slide{margin:0 auto!important}</style>";
   var previews = {};
   var lastResult = null;
   var cards = {};
@@ -155,8 +172,9 @@ header h1{font-size:14px;font-weight:600;margin:0}
     unfoldView: ["Open this view", "このビューを開く"],
     fullScreen: ["Full screen", "全画面にする"],
     exitFullScreen: ["Exit full screen", "全画面をやめる"],
-    showWholeList: ["Show all", "すべて表示する"],
-    fitList: ["Fit to a slide's height", "スライドの高さに収める"],
+    showWholeList: [function (n) { return "Show all (" + n + ")"; },
+                    function (n) { return "すべて表示 (" + n + ")"; }],
+    showFewer: ["Show fewer", "表示を減らす"],
     slides: [function (n) { return n + (n === 1 ? " slide" : " slides"); },
              function (n) { return n + " 枚"; }],
     styles: [function (n) { return n === 1 ? "1 style" : n + " styles"; },
@@ -171,6 +189,8 @@ header h1{font-size:14px;font-weight:600;margin:0}
     back: ["Back", "戻る"],
     useThisStyle: ["Use this style", "これを使う"],
     allSlides: ["All slides", "全スライド"],
+    myStyles: ["My styles", "マイスタイル"],
+    builtinStyles: ["Built-in styles", "組み込みスタイル"],
     useNamed: [function (name) { return "Use the style " + name; },
                function (name) { return "スタイル " + name + " を使う"; }],
     allSlidesOf: [function (name) { return "All slides of " + name; },
@@ -183,8 +203,10 @@ header h1{font-size:14px;font-weight:600;margin:0}
                    function (why) { return "スタイルの一覧を取得できませんでした: " + why; }],
     sending: [function (text) { return "Sending: " + text; },
               function (text) { return "送っています: " + text; }],
-    sent: [function (text) { return "Sent: " + text; },
-           function (text) { return "送りました: " + text; }],
+    // The host may send the message at once or hold it in its input until the reader presses
+    // Enter (Kiro CLI): the view says where the message is, not that the agent has it.
+    sent: [function (text) { return "Passed to the chat: " + text; },
+           function (text) { return "チャットに渡しました: " + text; }],
     hostRefusedMessage: ["The host did not accept the message.",
                          "ホストがメッセージを受け取りませんでした。"],
     couldNotSendMessage: [function (why) { return "Could not send the message: " + why; },
@@ -218,22 +240,11 @@ header h1{font-size:14px;font-weight:600;margin:0}
     return { styles: [] };
   }
 
-  function slideDoc(p, i) {
-    if (p.whole) return p.slides[0];
-    return "<!DOCTYPE html><html><head>" + p.head + RESET + "</head><body>" + p.prelude + p.slides[i] + "</body></html>";
-  }
-
-  function thumb(doc) {
-    var box = document.createElement("div");
-    box.className = "thumb";
-    if (doc == null) return box;
-    var frame = document.createElement("iframe");
-    frame.setAttribute("sandbox", ""); // a style is static HTML: no scripts, no same-origin
-    frame.setAttribute("title", t("preview"));
-    frame.setAttribute("tabindex", "-1");
-    frame.srcdoc = doc;
-    box.appendChild(frame);
-    new ResizeObserver(function () { frame.style.transform = "scale(" + (box.clientWidth / 1920) + ")"; }).observe(box);
+  // Slide i of a style's preview p in its box (bridge.styleSlide, which the deck viewer draws
+  // a deck's art direction with too); without p, the box of a picture that is on its way.
+  function thumb(p, i) {
+    var box = bridge.styleSlide(p, i, t("preview"));
+    box.classList.add("thumb");
     return box;
   }
 
@@ -258,7 +269,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
     el.className = "card";
     el.dataset.style = s.name;
     // The picture is on its way until its preview lands or the fetch for it has ended.
-    el.appendChild(thumb(null)).classList.add("wait");
+    el.appendChild(thumb(null, 0)).classList.add("wait");
     var meta = document.createElement("div");
     meta.className = "meta";
     var name = document.createElement("div");
@@ -313,7 +324,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
     var el = cards[name];
     var p = previews[name];
     if (!el || !p) return;
-    var picture = thumb(slideDoc(p, 0));
+    var picture = thumb(p, 0);
     picture.classList.add("opens");
     picture.onclick = function () { openDetail(name); };
     el.replaceChild(picture, el.firstChild);
@@ -359,6 +370,8 @@ header h1{font-size:14px;font-weight:600;margin:0}
   // as in the deck viewer.
   var list = $("#list");
   var listAt = 0;
+  // Whether the cards were all shown when a style was opened: Back shows them as they were.
+  var listWasOpen = false;
 
   function sayDetail() {
     if (!shownName) return;
@@ -366,21 +379,12 @@ header h1{font-size:14px;font-weight:600;margin:0}
     $("#detail-count").textContent = t("slides", previews[shownName].slides.length);
   }
 
-  // The bar over the slides, with the gap under it: what the room for them is less by. It is
-  // measured whenever what the list holds changes size (fit, below), which is when a style
-  // is opened and when the bar wraps to a second row in a narrow panel.
-  function measureBar() {
-    var bar = $("#detail-bar");
-    if (bar.hidden) return;
-    var tall = bar.getBoundingClientRect().height + parseFloat(getComputedStyle(bar).marginBottom);
-    $("#app").style.setProperty("--bar", Math.ceil(tall) + "px");
-  }
-
   function openDetail(name) {
     var p = previews[name];
     if (!p) return;
     shownName = name;
     listAt = list.scrollTop;
+    listWasOpen = $("#app").dataset.docOpen === "true";
     $("#app").dataset.detail = "true";
     $("#cards").hidden = true;
     $("#blank").hidden = true;
@@ -389,9 +393,9 @@ header h1{font-size:14px;font-weight:600;margin:0}
     sayDetail();
     var slides = $("#detail .slides");
     slides.textContent = "";
-    p.slides.forEach(function (_, i) { slides.appendChild(thumb(slideDoc(p, i))); });
+    p.slides.forEach(function (_, i) { slides.appendChild(thumb(p, i)); });
     list.scrollTop = 0;
-    bridge.reportSize();
+    listOpen(false);
   }
 
   $("#back").onclick = function () {
@@ -401,13 +405,28 @@ header h1{font-size:14px;font-weight:600;margin:0}
     $("#detail .slides").textContent = "";
     $("#app").dataset.detail = "false";
     $("#cards").hidden = false;
+    listOpen(listWasOpen);
     list.scrollTop = listAt;
-    bridge.reportSize();
   };
   $("#use-detail").onclick = function () { if (shownName) useStyle(shownName); };
 
+  // A heading over the reader's own styles and one over the rest, where the list holds both
+  // (the listing puts the reader's first). The stylesheet draws them on a wide screen only.
+  function section(mine) {
+    var h = document.createElement("h2");
+    h.className = "section";
+    h.dataset.section = mine ? "myStyles" : "builtinStyles";
+    h.textContent = t(mine ? "myStyles" : "builtinStyles");
+    return h;
+  }
+
   function addCards(grid, styles) {
+    var mine = styles.filter(function (s) { return s.source === "user"; }).length;
+    var both = mine > 0 && mine < styles.length;
+    var headed = {};
     styles.forEach(function (s) {
+      var kind = s.source === "user";
+      if (both && !headed[kind]) { headed[kind] = true; grid.appendChild(section(kind)); }
       cards[s.name] = card(s);
       grid.appendChild(cards[s.name]);
       if (previews[s.name]) showPreview(s.name);
@@ -458,6 +477,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
       blankSays = null;
     }
     drawBlank();
+    limit();
     bridge.reportSize();
     bridge.ready.then(function () { if (missing.length) loadPreviews(missing); });
   }
@@ -510,46 +530,61 @@ header h1{font-size:14px;font-weight:600;margin:0}
     b.title = t(full ? "exitFullScreen" : "fullScreen");
     b.setAttribute("aria-label", b.title);
     $("#fullscreen-icon").firstElementChild.setAttribute("href", full ? "#i-shrink" : "#i-expand");
+    // A full screen shows everything in the room it has, and inline again the first rows.
+    limit();
   });
 
-  // --- how tall the list may be ------------------------------------------------------
-  // The cards are as tall as a slide and scroll inside that (.doc in the stylesheet), so a
-  // gallery of 37 styles is no taller in the conversation than a gallery of three. The
-  // reader can lift the cap, and then the frame grows to every card: a choice, not what a
-  // long list does by itself. The control is only drawn while there is more than fits, or
-  // while the cap is lifted and it is the way back; its row is there either way, so the
-  // view is not 32 px taller for a list that turned out to be long.
+  // --- how much of the list is shown ------------------------------------------------
+  // In the conversation and narrower than a page, the gallery shows the first ROWS rows of
+  // what it holds, the cards or one style's slides, and nothing scrolls inside it: a gallery
+  // of 37 styles is no taller than one of six. "Show all (n)" shows the rest, and the frame
+  // grows to them, which is the reader's choice and not what a long list does by itself.
+  // The stylesheet hides what is marked data-beyond while the list is not open; the marks
+  // are set again whenever the list's width can have changed how many fit in a row. A page
+  // (wide) shows every card, and a full screen scrolls in the room the host gives it, so
+  // neither is offered anything.
+  //: Rows shown before "Show all", the carousel's 3–8 items in a two- or three-column panel.
+  var ROWS = 2;
+  function shownItems() {
+    return shownName ? $("#detail .slides").children : $("#grid").querySelectorAll(".card");
+  }
+  function columns(box) {
+    var tracks = getComputedStyle(box).gridTemplateColumns;
+    return tracks && tracks !== "none" ? tracks.trim().split(/\s+/).length : 1;
+  }
+  function limit() {
+    var app = $("#app");
+    var capped = app.dataset.layout !== "wide" && app.dataset.full !== "true";
+    var items = shownItems();
+    var first = capped ? columns(shownName ? $("#detail .slides") : $("#grid")) * ROWS : items.length;
+    for (var i = 0; i < items.length; i++) {
+      var beyond = i >= first ? "true" : "false";
+      if (items[i].dataset.beyond !== beyond) items[i].dataset.beyond = beyond;
+    }
+    var offer = capped && items.length > first ? "true" : "false";
+    if ($("#foot").dataset.offer !== offer) $("#foot").dataset.offer = offer;
+    var open = app.dataset.docOpen === "true";
+    var label = open ? t("showFewer") : t("showWholeList", items.length);
+    if ($("#list-open-label").textContent !== label) $("#list-open-label").textContent = label;
+  }
   function listOpen(on) {
     $("#app").dataset.docOpen = on ? "true" : "false";
     var b = $("#list-open");
     b.setAttribute("aria-expanded", on ? "true" : "false");
-    $("#list-open-label").textContent = t(on ? "fitList" : "showWholeList");
     b.firstElementChild.firstElementChild.setAttribute("href", on ? "#i-fold" : "#i-unfold");
-    offerWhole();
+    limit();
     bridge.reportSize();
-  }
-  function offerWhole() {
-    var open = $("#app").dataset.docOpen === "true";
-    $("#foot").dataset.offer = open || list.scrollHeight > list.clientHeight + 1 ? "true" : "false";
   }
   $("#list-open").onclick = function () { listOpen($("#app").dataset.docOpen !== "true"); };
 
-  // A slide's height is less than a card's in a narrow panel, where the cards are one
-  // column and each is as wide as the panel. So the room is at least one card, and enough
-  // of the next that it reads as a list with more in it — where scrollbars only show while
-  // scrolling, the card cut off at the bottom is the one sign of that.
-  //: How much of the next row shows under the first, in px: the gap and a strip of thumbnail.
-  var PEEK = 48;
-  function fit() {
-    var first = $("#grid .card");
-    var tall = first ? Math.ceil(first.getBoundingClientRect().height) : 0;
-    // A card measures 0 while the slides of one style are shown; the floor it had stays.
-    if (tall) $("#app").style.setProperty("--doc-min", (tall + PEEK) + "px");
-    measureBar();
-    offerWhole();
-  }
-  var watched = new ResizeObserver(fit);
+  var watched = new ResizeObserver(limit);
   [list, $("#cards"), $("#detail")].forEach(function (node) { watched.observe(node); });
+
+  // --- compact or wide ---------------------------------------------------------------
+  // bridge.layout keeps data-layout on #app in step with the view's width. The layout it
+  // names changes what the stylesheet draws: a wide gallery shows every card and a compact
+  // one its first rows, so what is shown is marked again and the new size told to the host.
+  var layout = bridge.layout($("#app"), function () { limit(); bridge.reportSize(); });
 
   function applyText() {
     document.documentElement.lang = bridge.language();

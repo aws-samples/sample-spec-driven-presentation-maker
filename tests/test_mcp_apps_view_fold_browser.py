@@ -88,6 +88,13 @@ def _fold(host) -> None:
     host.settle(0.4)
 
 
+def _fits(host) -> None:
+    """The frame is as tall as what the view holds, to the px above it: a gallery card is a
+    fraction of a px tall at most widths, and the view reports the whole px that holds it."""
+    assert 0 <= host.frame_height() - host.content_height() <= 1, \
+        f"a frame of {host.frame_height()} px for {host.content_height()} px: {host.log()}"
+
+
 def _same_height_again(host, before: int) -> None:
     """The frame fits the open view again after full screen, at the height it had.
 
@@ -96,7 +103,7 @@ def _same_height_again(host, before: int) -> None:
     the cards come back 15 px wider and 2 px taller. That is so without any of this, and
     it is not what these checks are about.
     """
-    assert host.frame_height() == host.content_height(), host.log()
+    _fits(host)
     assert abs(host.frame_height() - before) <= 4, \
         f"{host.frame_height()} px after full screen, {before} px before: {host.log()}"
 
@@ -399,7 +406,7 @@ class TestTheStyleGallery:
             assert [line for line in host.log() if line.startswith("display mode")] == []
             assert host.style("#cards", "display") == "none"
             assert host.style("#fold", "display") != "none", "inline, and the fold button went"
-            assert host.frame_height() == host.content_height(), host.log()
+            _fits(host)
             assert host.click("#back")
             host.settle(0.5)
             assert host.style("#cards", "display") != "none"
