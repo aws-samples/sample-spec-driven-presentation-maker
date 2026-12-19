@@ -414,9 +414,11 @@ body {
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
 
-/* Slide shadow keeps white previews distinct in both studio themes. */
+/* Slide shadow keeps white previews distinct in both studio themes. A slide in the viewer
+   is outlined as its thumbnail is on the deck list (DeckCard: ring-border over the shadow):
+   the border's ring over the hairline of --shadow-slide. */
 .slide-shadow {
-  box-shadow: var(--shadow-slide);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-slide);
 }
 
 /* ── Outline storyboard ── */
