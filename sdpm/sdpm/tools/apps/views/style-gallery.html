@@ -203,8 +203,10 @@ header h1{font-size:14px;font-weight:600;margin:0}
                    function (why) { return "スタイルの一覧を取得できませんでした: " + why; }],
     sending: [function (text) { return "Sending: " + text; },
               function (text) { return "送っています: " + text; }],
-    sent: [function (text) { return "Sent: " + text; },
-           function (text) { return "送りました: " + text; }],
+    // The host may send the message at once or hold it in its input until the reader presses
+    // Enter (Kiro CLI): the view says where the message is, not that the agent has it.
+    sent: [function (text) { return "Passed to the chat: " + text; },
+           function (text) { return "チャットに渡しました: " + text; }],
     hostRefusedMessage: ["The host did not accept the message.",
                          "ホストがメッセージを受け取りませんでした。"],
     couldNotSendMessage: [function (why) { return "Could not send the message: " + why; },

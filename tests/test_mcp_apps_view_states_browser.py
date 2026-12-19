@@ -583,7 +583,7 @@ class TestWhatWentWrongIsDrawnAsThat:
             # Something that went as asked is said in the grey of a caption, as before.
             assert host.wait('window.viewAttr("#outline-ok","disabled") === null')
             assert host.click("#outline-ok")
-            assert host.wait('window.viewText("#status").indexOf("Sent") === 0'), host.text("#status")
+            assert host.wait('window.viewText("#status").indexOf("Passed to the chat") === 0'), host.text("#status")
             assert host.attr("#status", "data-kind") is None
             assert host.style("#status", "color") == host.token("--muted")
 
@@ -593,7 +593,7 @@ class TestWhatWentWrongIsDrawnAsThat:
             assert host.text("#status") == "Previews could not be loaded for 3 styles."
             assert host.style("#status", "color") == host.token("--bad")
             assert host.click('#grid .card button[data-action="use"]')
-            assert host.wait('window.viewText("#status").indexOf("Sent") === 0'), host.text("#status")
+            assert host.wait('window.viewText("#status").indexOf("Passed to the chat") === 0'), host.text("#status")
             assert host.style("#status", "color") == host.token("--muted")
 
 

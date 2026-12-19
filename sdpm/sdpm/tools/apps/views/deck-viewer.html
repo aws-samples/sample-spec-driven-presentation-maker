@@ -841,17 +841,20 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     atMostComments: [function (n) { return "A request holds at most " + n + " comments."; },
                      function (n) { return "1回の依頼に入れられるコメントは " + n + " 件までです。"; }],
     markFirst: ["Draw a frame on a slide first.", "先にスライドの上で囲んでください。"],
-    sentReview: [function (id) { return "Sent review " + id + " to the agent."; },
-                 function (id) { return "レビュー " + id + " をエージェントへ送りました。"; }],
+    // What the view says once the host has taken a message. A host sends it at once or holds
+    // it in its own input until the reader presses Enter (Kiro CLI), so the view says where
+    // the message is, not that the agent has it.
+    sentReview: [function (id) { return "Passed review " + id + " to the chat."; },
+                 function (id) { return "レビュー " + id + " をチャットに渡しました。"; }],
     sentEdits: [function (added, deleted) {
-                  return "Sent the outline edits to the agent (+" + added + " \u2212" + deleted + " lines).";
+                  return "Passed the outline edits to the chat (+" + added + " \u2212" + deleted + " lines).";
                 },
                 function (added, deleted) {
-                  return "アウトラインの編集をエージェントへ送りました（+" + added
+                  return "アウトラインの編集をチャットに渡しました（+" + added
                     + " \u2212" + deleted + " 行）。";
                 }],
-    sent: [function (text) { return "Sent: " + text; },
-           function (text) { return "送りました: " + text; }],
+    sent: [function (text) { return "Passed to the chat: " + text; },
+           function (text) { return "チャットに渡しました: " + text; }],
     opened: [function (what) { return "Opened " + what; },
              function (what) { return what + " を開きました"; }],
     onlyDeckRoot: ["Only a deck folder in the deck root opens from here.",
