@@ -395,7 +395,7 @@ export default function StylesPage() {
       {/* Toast notification */}
       {toast && (
         <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-sm font-medium shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-200 ${
-          toast.type === "error" ? "bg-red-500/20 text-red-300 border border-red-500/20" : "bg-brand-teal/20 text-brand-teal border border-brand-teal/20"
+          toast.type === "error" ? "bg-danger/20 text-red-300 border border-danger/20" : "bg-brand-teal/20 text-brand-teal border border-brand-teal/20"
         }`}>
           {toast.message}
         </div>
@@ -479,9 +479,9 @@ function StyleListCard({ style, onPreview, onToggleHidden, hideDisabled, onDelet
                   onChange={e => onRenameChange?.(e.target.value)}
                   onBlur={onRenameSubmit}
                   onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); onRenameSubmit?.() } if (e.key === "Escape") onRenameCancel?.() }}
-                  className={`w-full text-sm font-medium bg-foreground/[0.06] rounded px-1.5 py-0.5 -ml-1.5 outline-none ring-1 transition-colors ${renameError ? "ring-red-400/60" : "ring-brand-teal/40 focus:ring-brand-teal/60"}`}
+                  className={`w-full text-sm font-medium bg-foreground/[0.06] rounded px-1.5 py-0.5 -ml-1.5 outline-none ring-1 transition-colors ${renameError ? "ring-danger-text/60" : "ring-brand-teal/40 focus:ring-brand-teal/60"}`}
                 />
-                {renameError && <span className="text-[11px] text-red-400 mt-0.5">{renameError}</span>}
+                {renameError && <span className="text-[11px] text-danger-text mt-0.5">{renameError}</span>}
               </span>
             ) : (
               <span
@@ -515,7 +515,7 @@ function StyleListCard({ style, onPreview, onToggleHidden, hideDisabled, onDelet
             {onDelete && (
               <button
                 onClick={e => { e.stopPropagation(); onDelete(style.name) }}
-                className="p-1 rounded text-foreground-muted hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                className="p-1 rounded text-foreground-muted hover:text-danger-text opacity-0 group-hover:opacity-100 transition-opacity duration-150"
                 aria-label={t("deleteAria", { name: style.name })}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -557,7 +557,7 @@ function PreviewMoreMenu({ onExport, onDelete }: { onExport: () => void; onDelet
             </button>
             <button
               onClick={() => { setOpen(false); onDelete() }}
-              className="w-full px-3 py-2 text-left text-sm text-foreground/70 hover:text-red-400 hover:bg-red-500/10 transition-colors flex items-center gap-2"
+              className="w-full px-3 py-2 text-left text-sm text-foreground/70 hover:text-danger-text hover:bg-danger/10 transition-colors flex items-center gap-2"
             >
               <Trash2 className="h-3.5 w-3.5" /> {tCommon("delete")}
             </button>

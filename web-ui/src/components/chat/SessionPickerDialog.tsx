@@ -195,7 +195,7 @@ export function SessionPickerDialog({ open, onOpenChange, onSelect }: SessionPic
               <button
                 type="button"
                 onClick={() => setReloadKey((key) => key + 1)}
-                className="min-h-11 rounded-lg border border-current px-4 font-medium motion-safe:transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:hover:bg-red-950"
+                className="min-h-11 rounded-lg border border-current px-4 font-medium motion-safe:transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger dark:hover:bg-red-950"
               >
                 {tCommon("retry")}
               </button>

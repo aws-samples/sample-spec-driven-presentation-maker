@@ -87,9 +87,9 @@ export function ConfirmDialog({
                 "focus-visible:outline-none focus-visible:ring-2",
                 "disabled:opacity-50 disabled:pointer-events-none",
                 variant === "destructive" && [
-                  "bg-red-500/15 text-red-400 border border-red-500/20",
-                  "hover:bg-red-500/25",
-                  "focus-visible:ring-red-500/30",
+                  "bg-danger/15 text-danger-text border border-danger/20",
+                  "hover:bg-danger/25",
+                  "focus-visible:ring-danger/30",
                 ],
                 variant === "default" && [
                   "bg-foreground/10 text-foreground border border-border-hover",

@@ -203,10 +203,10 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
               aria-invalid={!!nameError}
               className={cn(
                 "rounded-md border bg-foreground/[0.03] px-2 py-1 text-sm outline-none",
-                nameError ? "border-red-400/60" : "border-border focus:border-brand-teal/40",
+                nameError ? "border-danger-text/60" : "border-border focus:border-brand-teal/40",
               )}
             />
-            {nameError && <span className="text-xs text-red-400">{tAll(nameError)}</span>}
+            {nameError && <span className="text-xs text-danger-text">{tAll(nameError)}</span>}
           </div>
           <div className="flex flex-col gap-1">
             <label htmlFor="asset-detail-tags" className="text-xs text-foreground-muted">{t("tagsLabel")}</label>
@@ -239,13 +239,13 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
             onChange={(value) => saveMeta("background", value)}
             disabled={saving}
           />
-          {saveError && <p className="text-xs text-red-400">{tAll(saveError)}</p>}
+          {saveError && <p className="text-xs text-danger-text">{tAll(saveError)}</p>}
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setConfirmDelete(true)}
               disabled={saving}
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-danger-text hover:bg-danger/10 disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" />
               {t("deleteAsset")}

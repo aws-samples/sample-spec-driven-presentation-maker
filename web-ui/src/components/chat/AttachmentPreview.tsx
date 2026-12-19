@@ -58,9 +58,9 @@ function formatSize(bytes: number): string {
  * @returns Lucide icon component
  */
 function FileIcon({ type }: { type: string }) {
-  if (type.startsWith("image/")) return <ImageIcon className="h-4 w-4 text-blue-400" />
+  if (type.startsWith("image/")) return <ImageIcon className="h-4 w-4 text-info-text" />
   if (type.includes("pdf") || type.includes("word") || type.includes("sheet") || type.includes("presentation")) {
-    return <FileText className="h-4 w-4 text-orange-400" />
+    return <FileText className="h-4 w-4 text-attachment-file" />
   }
   return <File className="h-4 w-4 text-muted-foreground" />
 }
@@ -82,7 +82,7 @@ export function AttachmentPreview({ attachments, snippets, onRemove, onRemoveSni
           key={att.id}
           className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-xs border ${
             att.status === "failed"
-              ? "border-red-500/40 bg-red-500/10"
+              ? "border-danger/40 bg-danger/10"
               : att.status === "uploading"
                 ? "border-border/40 bg-muted/50 animate-pulse"
                 : "border-border/40 bg-muted/50"
@@ -105,10 +105,10 @@ export function AttachmentPreview({ attachments, snippets, onRemove, onRemoveSni
       {snippets?.map((snip) => (
         <div
           key={snip.id}
-          className="group relative flex items-center gap-1.5 px-2 py-1 rounded-md text-xs border border-blue-500/30 bg-blue-500/5 cursor-pointer hover:border-blue-500/50 transition-colors"
+          className="group relative flex items-center gap-1.5 px-2 py-1 rounded-md text-xs border border-info/30 bg-info/5 cursor-pointer hover:border-info/50 transition-colors"
           onClick={() => onEditSnippet?.(snip.id)}
         >
-          <AlignLeft className="h-4 w-4 text-blue-400 flex-none" />
+          <AlignLeft className="h-4 w-4 text-info-text flex-none" />
           <span className="max-w-[160px] truncate text-muted-foreground">
             {snip.text.slice(0, 60)}{snip.text.length > 60 ? "…" : ""}
           </span>

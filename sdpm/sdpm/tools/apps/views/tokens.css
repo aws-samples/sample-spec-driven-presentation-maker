@@ -85,6 +85,27 @@
   --light-accent-foreground: oklch(0.22 0.01 260);
   --dark-destructive: oklch(0.65 0.2 25);
   --light-destructive: oklch(0.55 0.2 25);
+  /* Status roles. The bare name is the fill and the line; -text is the colour of words and
+     icons on the ground (as human / human-text). attachment-file is the document icon of an
+     attachment. */
+  --dark-danger: oklch(63.7% 0.237 25.331);
+  --light-danger: oklch(63.7% 0.237 25.331);
+  --dark-danger-text: oklch(70.4% 0.191 22.216);
+  --light-danger-text: oklch(70.4% 0.191 22.216);
+  --dark-warning: oklch(76.9% 0.188 70.08);
+  --light-warning: oklch(76.9% 0.188 70.08);
+  --dark-warning-text: oklch(87.9% 0.169 91.605);
+  --light-warning-text: oklch(66.6% 0.179 58.318);
+  --dark-success: oklch(72.3% 0.219 149.579);
+  --light-success: oklch(72.3% 0.219 149.579);
+  --dark-success-text: oklch(79.2% 0.209 151.711);
+  --light-success-text: oklch(79.2% 0.209 151.711);
+  --dark-info: oklch(62.3% 0.214 259.815);
+  --light-info: oklch(62.3% 0.214 259.815);
+  --dark-info-text: oklch(70.7% 0.165 254.624);
+  --light-info-text: oklch(70.7% 0.165 254.624);
+  --dark-attachment-file: oklch(75% 0.183 55.934);
+  --light-attachment-file: oklch(75% 0.183 55.934);
   --dark-border: oklch(1 0 0 / 9%);
   --light-border: oklch(0.2 0.01 260 / 9%);
   --dark-border-hover: oklch(1 0 0 / 16%);

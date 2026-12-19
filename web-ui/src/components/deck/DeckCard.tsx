@@ -213,7 +213,7 @@ export function DeckCard({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={() => onDelete(deck.deckId)}
-                  className="text-red-400 focus:text-red-400 focus:bg-red-500/10"
+                  className="text-danger-text focus:text-danger-text focus:bg-danger/10"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   {t("delete")}

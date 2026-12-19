@@ -291,7 +291,7 @@ export default function AssetsPage() {
             )}
 
             {notice && (
-              <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-600 dark:text-amber-300">
+              <p role="status" className="mb-4 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-text">
                 {notice}
               </p>
             )}
@@ -321,9 +321,9 @@ export default function AssetsPage() {
               </div>
               <p className="mt-1 text-xs text-foreground-muted">{t("searchDisabledNote")}</p>
               {search?.warning && (
-                <p className="mt-1 text-xs text-amber-600 dark:text-amber-300">{IS_LOCAL ? t("notices.catalogMissing") : t("searchWarning")}</p>
+                <p className="mt-1 text-xs text-warning-text">{IS_LOCAL ? t("notices.catalogMissing") : t("searchWarning")}</p>
               )}
-              {searchFailed && <p className="mt-1 text-xs text-red-400">{t("searchFailed")}</p>}
+              {searchFailed && <p className="mt-1 text-xs text-danger-text">{t("searchFailed")}</p>}
               {query.trim() && (
                 <div className="mt-3">
                   {searching && !search ? (
@@ -363,7 +363,7 @@ export default function AssetsPage() {
 
             {loadFailed ? (
               <div className="flex flex-col items-start gap-2">
-                <p className="text-sm text-red-400">{t("loadFailed")}</p>
+                <p className="text-sm text-danger-text">{t("loadFailed")}</p>
                 <button type="button" onClick={() => refreshSources()} className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-foreground/[0.04]">
                   {tAll("common.retry")}
                 </button>
@@ -483,7 +483,7 @@ export default function AssetsPage() {
         <div
           role="status"
           className={`fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-lg px-4 py-2.5 text-sm font-medium shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-200 ${
-            toast.type === "error" ? "border border-red-500/20 bg-red-500/20 text-red-300" : "border border-brand-teal/20 bg-brand-teal/20 text-brand-teal"
+            toast.type === "error" ? "border border-danger/20 bg-danger/20 text-red-300" : "border border-brand-teal/20 bg-brand-teal/20 text-brand-teal"
           }`}
         >
           {toast.message}

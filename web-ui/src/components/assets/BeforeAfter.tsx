@@ -73,13 +73,13 @@ export function BeforeAfter({ file, asset, idToken, bg, onBgChange, onClose, onD
             </figure>
           ))}
         </div>
-        {error && <p className="px-5 text-xs text-red-400">{tAll(error)}</p>}
+        {error && <p className="px-5 text-xs text-danger-text">{tAll(error)}</p>}
         <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
           <button
             type="button"
             onClick={remove}
             disabled={deleting}
-            className="rounded-lg border border-red-500/20 bg-red-500/15 px-3 py-1.5 text-sm font-medium text-red-400 hover:bg-red-500/25 disabled:opacity-50"
+            className="rounded-lg border border-danger/20 bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger-text hover:bg-danger/25 disabled:opacity-50"
           >
             {tAll("common.delete")}
           </button>

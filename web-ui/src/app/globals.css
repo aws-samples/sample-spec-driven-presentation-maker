@@ -38,6 +38,15 @@
   --color-border: var(--border);
   --color-border-hover: var(--border-hover);
   --color-destructive: var(--destructive);
+  --color-danger: var(--danger);
+  --color-danger-text: var(--danger-text);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-success: var(--success);
+  --color-success-text: var(--success-text);
+  --color-info: var(--info);
+  --color-info-text: var(--info-text);
+  --color-attachment-file: var(--attachment-file);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -150,6 +159,16 @@
   --accent: var(--dark-accent);
   --accent-foreground: var(--dark-accent-foreground);
   --destructive: var(--dark-destructive);
+  /* Status roles: the bare name fills and outlines, -text is words and icons on the ground. */
+  --danger: var(--dark-danger);
+  --danger-text: var(--dark-danger-text);
+  --warning: var(--dark-warning);
+  --warning-text: var(--dark-warning-text);
+  --success: var(--dark-success);
+  --success-text: var(--dark-success-text);
+  --info: var(--dark-info);
+  --info-text: var(--dark-info-text);
+  --attachment-file: var(--dark-attachment-file);
   --border: var(--dark-border);
   --border-hover: var(--dark-border-hover);
   --input: var(--dark-input);
@@ -235,6 +254,15 @@
   --accent: var(--light-accent);
   --accent-foreground: var(--light-accent-foreground);
   --destructive: var(--light-destructive);
+  --danger: var(--light-danger);
+  --danger-text: var(--light-danger-text);
+  --warning: var(--light-warning);
+  --warning-text: var(--light-warning-text);
+  --success: var(--light-success);
+  --success-text: var(--light-success-text);
+  --info: var(--light-info);
+  --info-text: var(--light-info-text);
+  --attachment-file: var(--light-attachment-file);
   --border: var(--light-border);
   --border-hover: var(--light-border-hover);
   --input: var(--light-input);
