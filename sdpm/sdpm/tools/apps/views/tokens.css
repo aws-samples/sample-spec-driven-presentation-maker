@@ -25,7 +25,7 @@
   --dark-agent-visual: oklch(0.71 0.17 300);
   --light-agent-visual: oklch(0.48 0.21 300);
   --dark-agent-data: oklch(0.8 0.12 205);
-  --light-agent-data: oklch(0.48 0.1 205);
+  --light-agent-data: oklch(0.47 0.1 205);
   --dark-agent-decorator: oklch(0.72 0.16 330);
   --light-agent-decorator: oklch(0.48 0.2 330);
   /* An agent with no hue of its own. */
@@ -56,9 +56,9 @@
   /* What marks where the reader is: the current tab, the selection, focus. here is a line, a
      word or an icon; primary is the same idea as a fill, with primary-foreground on it. */
   --dark-here: oklch(0.76 0.16 50);
-  --light-here: oklch(0.53 0.16 48);
+  --light-here: oklch(0.52 0.16 48);
   --dark-here-soft: oklch(0.76 0.16 50 / 16%);
-  --light-here-soft: oklch(0.53 0.16 48 / 12%);
+  --light-here-soft: oklch(0.52 0.16 48 / 12%);
   /* A soft surface with no hue (the reader's own bubble, the tile of a plain icon). */
   --dark-neutral-soft: oklch(0.96 0.01 255 / 8%);
   --light-neutral-soft: oklch(0.24 0.04 255 / 7%);
@@ -71,7 +71,7 @@
   --dark-popover-foreground: oklch(0.96 0.01 255);
   --light-popover-foreground: oklch(0.24 0.04 255);
   --dark-primary: oklch(0.76 0.16 50);
-  --light-primary: oklch(0.53 0.16 48);
+  --light-primary: oklch(0.52 0.16 48);
   --dark-primary-foreground: oklch(0.22 0.04 50);
   --light-primary-foreground: oklch(0.99 0.005 48);
   /* The strongest neutral (slide numbers, tooltips); primary is the main button. */
@@ -123,7 +123,7 @@
   --dark-input: oklch(0.96 0.01 255 / 16%);
   --light-input: oklch(0.24 0.04 255 / 16%);
   --dark-ring: oklch(0.76 0.16 50 / 45%);
-  --light-ring: oklch(0.53 0.16 48 / 45%);
+  --light-ring: oklch(0.52 0.16 48 / 45%);
   /* What a translucent tint or hairline is a share of (globals.css mixes it with transparent). */
   --dark-overlay: oklch(0.96 0.01 255);
   --light-overlay: oklch(0.24 0.04 255);

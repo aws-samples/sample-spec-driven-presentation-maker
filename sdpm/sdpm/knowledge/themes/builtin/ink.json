@@ -13,11 +13,11 @@
   "light": {
     "ground": "oklch(0.975 0.008 255)",
     "text": "oklch(0.24 0.04 255)",
-    "here": "oklch(0.53 0.16 48)",
+    "here": "oklch(0.52 0.16 48)",
     "nav": "oklch(0.27 0.05 255)",
     "navHere": "oklch(0.76 0.16 50)",
     "error": "oklch(0.53 0.21 18)",
     "warning": "oklch(0.80 0.16 90)",
-    "agents": { "data": "oklch(0.48 0.10 205)" }
+    "agents": { "data": "oklch(0.47 0.10 205)" }
   }
 }
