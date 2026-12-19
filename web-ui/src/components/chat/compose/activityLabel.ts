@@ -77,7 +77,10 @@ export function activityLabel(tool: string, input?: Record<string, unknown>, t?:
     case "grid": return tr("planningLayout", "Planning layout")
     case "search_assets":
     case "search_icons": {
-      const query = input?.query ?? input?.keyword
+      const queries = input?.queries
+      const query = Array.isArray(queries)
+        ? queries.filter((q): q is string => typeof q === "string" && q.trim() !== "").join(" / ")
+        : typeof queries === "string" ? queries : input?.query ?? input?.keyword
       return typeof query === "string" && query
         ? tr("searchingIconsQuery", `Searching icons: "${query}"`, { query })
         : tr("searchingIcons", "Searching icons")

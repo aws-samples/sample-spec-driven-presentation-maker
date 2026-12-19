@@ -13,7 +13,7 @@ components (its node, connector, icon and marker treatment) with its tokens; the
 give only the geometry. Everything the style's rules forbid stays forbidden; everything else
 the content calls for may be drawn, at the style's density.
 
-**Icons.** `search_assets("keyword")` → `"src": "assets:<source>/<name>"`. An icon stands for a
+**Icons.** `search_assets(queries=["…"])` → the match's `ref` is the `"src"`. An icon stands for a
 concept next to a short label (1–4 words): a list of concepts becomes icon + label rows, a card
 gets an icon at its head, a node carries one; a single large icon may also be a slide's hero.
 How it sits is the style's `icon`: a bare glyph, or on a shape behind it (the icon's colour

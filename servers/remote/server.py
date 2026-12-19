@@ -846,26 +846,30 @@ def get_preview(
 
 @offloaded_tool
 def search_assets(
-    query: Annotated[str, Field(description='Space-separated keywords; empty lists the sources.')] = "",
-    source_filter: Annotated[str, Field(description='Only this source.')] = "",
-    limit: Annotated[int, Field(description='Max results per keyword.')] = 20,
-    type_filter: Annotated[str, Field(description='Only this asset type.')] = "",
-    theme_filter: Annotated[str, Field(
-        description='Background the asset is placed on: dark or light; assets made for both, and assets that do not say, stay in.',
-    )] = "",
+    queries: contract.AssetQueries = [],
+    limit: contract.AssetLimit = 20,
+    source_filter: contract.AssetSourceFilter = "",
+    kind_filter: contract.AssetKindFilter = "",
+    theme_filter: contract.AssetThemeFilter = "",
 ) -> str:
-    """Search icons and images, the user's own included. An empty query lists the sources
-    with their types and themes."""
+    """Search icons, logos and images, bundled and the user's own. Each query word must match
+    name, key, tags or description from a word's start, even across words; a non-ASCII word may
+    also match inside them or contain one of 2+ characters; case, width and kana are ignored.
+    Order: all words whole in name, key or tags; the rest; description only; ties: exact name or
+    key, the user's own, shorter names. Bundled ones are in English; the user's own may be named
+    and tagged in the user's language. Empty queries list each source's kinds and tags. type is
+    each source's own classification."""
     return json.dumps(
         assets.search_assets(
-            query=query,
+            queries=queries,
             storage=_storage,
             user_id=_get_user_id(),
             source_filter=source_filter,
             limit=limit,
-            type_filter=type_filter,
+            kind_filter=kind_filter,
             theme_filter=theme_filter,
         ),
+        ensure_ascii=False,
     )
 
 

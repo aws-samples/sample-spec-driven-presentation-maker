@@ -85,12 +85,11 @@ describe("Assets page", () => {
 
   it("shows what the agent finds, one card per reference, with kind and image", async () => {
     api.listSources.mockResolvedValue({ sources: [source("brand", "user")], rules: testRules() })
-    const mine = { name: "logo", ref: "assets:brand/logo", source: "brand", category: "", type: "general", description: "", size_hint: "", sourceKind: "user", url: "https://example.test/logo.svg" }
+    const mine = { ref: "assets:brand/logo", owner: "user", kind: "logo", sourceKind: "user", url: "https://example.test/logo.svg" }
+    const named = { ref: "assets:brand/asset-1", owner: "user", name: "ロゴ 白抜き", sourceKind: "user", url: "https://example.test/a1.svg" }
     api.searchAssets.mockResolvedValue({
-      query: "logo",
       results: [
-        { query: "logo", matches: [mine], total: 1 },
-        { query: "brand", matches: [mine], total: 1 },
+        { query: "logo", matches: [mine, named, mine], total: 3 },
       ],
       warning: "Your own assets could not be loaded this time; retry to include them.",
     })
@@ -102,9 +101,13 @@ describe("Assets page", () => {
     const results = await screen.findByTestId("search-results", {}, { timeout: 2000 })
     expect(api.searchAssets).toHaveBeenCalledWith("tok", "logo")
     const cards = within(results).getAllByRole("listitem")
-    expect(cards).toHaveLength(1)
+    expect(cards).toHaveLength(2)
     expect(within(cards[0]).getByText("Mine")).toBeTruthy()
+    // A match without a name is labelled with its key; one with a name shows the name.
+    expect(within(cards[0]).getByText("logo")).toBeTruthy()
     expect(within(cards[0]).getByRole("img").getAttribute("src")).toBe("https://example.test/logo.svg")
+    expect(within(cards[0]).getByRole("img").getAttribute("alt")).toBe("logo")
+    expect(within(cards[1]).getByText("ロゴ 白抜き")).toBeTruthy()
     expect(screen.getByText("Your own assets could not be loaded. Try again.")).toBeTruthy()
     expect(screen.queryByText(/retry to include them/)).toBeNull()
   })
