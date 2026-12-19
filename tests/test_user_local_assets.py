@@ -366,7 +366,7 @@ def test_disabled_sources_come_from_state_json(
     assert get_disabled_asset_sources() == ["team-a"]
     sources = {s["source"] for s in list_sources()}
     assert "team-b" in sources and "team-a" not in sources
-    refs = [m["ref"] for m in search_assets("badge")[0]["matches"]]
+    refs = [m["ref"] for m in search_assets("badge")["results"][0]["matches"]]
     assert "assets:team-b/badge" in refs and "assets:team-a/badge" not in refs
     assert resolve_asset_path("assets:team-a/badge") == isolated_user_config / "assets" / "team-a" / "badge.svg"
 

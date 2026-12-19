@@ -90,15 +90,17 @@ def test_search_includes_the_callers_assets_only(cloud):
     assert set(result) == {"results"}
     [group] = result["results"]
     assert set(group) == {"query", "matches", "total"}
-    # The name match before the tag match.
-    assert [m["ref"] for m in group["matches"]] == ["assets:my-co/logo", "assets:aws/Arch_AWS-Lambda_48"]
+    # Tags are not matched: the built-in Lambda tagged "logo" is not found by the word.
+    assert [m["ref"] for m in group["matches"]] == ["assets:my-co/logo"]
     assert group["matches"][0] == {
         "ref": "assets:my-co/logo", "owner": "user", "description": "Company logo", "size_hint": "w:100 h:31",
         "tags": ["brand"]}
-    assert group["matches"][1] == {
-        "ref": "assets:aws/Arch_AWS-Lambda_48", "owner": "builtin", "name": "Lambda", "type": "service"}
+    [builtin] = remote_assets.search_assets(["lambda"], storage, "u1")["results"][0]["matches"]
+    assert builtin == {
+        "ref": "assets:aws/Arch_AWS-Lambda_48", "owner": "builtin", "label": "Lambda", "type": "service",
+        "tags": ["compute", "logo"]}
     their = remote_assets.search_assets(["logo"], storage, "u2")["results"][0]["matches"]
-    assert [m["ref"] for m in their] == ["assets:their-co/logo", "assets:aws/Arch_AWS-Lambda_48"]
+    assert [m["ref"] for m in their] == ["assets:their-co/logo"]
 
 
 def test_search_kind_filter_keeps_assets_without_a_kind_and_matches_description(cloud):
@@ -122,14 +124,19 @@ def test_search_leaves_disabled_sources_out(cloud):
     s3, table = cloud
     user_assets.set_enabled(table, "u1", "my-co", False)
     storage = _storage(cloud)
-    refs = [m["ref"] for m in remote_assets.search_assets(["logo"], storage, "u1")["results"][0]["matches"]]
-    assert refs == ["assets:aws/Arch_AWS-Lambda_48"]
+    assert remote_assets.search_assets(["logo"], storage, "u1")["results"][0]["matches"] == []
+    listing = remote_assets.search_assets([], storage, "u1", tag_filter="logo")["listing"]
+    assert [i["ref"] for i in listing["items"]] == ["assets:aws/Arch_AWS-Lambda_48"]
     named = remote_assets.search_assets(["logo"], storage, "u1", source_filter="my-co")
     assert named["results"] == [] and named["allowed"] == {"source_filter": ["aws"]}
+    # A tag only a disabled source has is not a known tag.
+    tagged = remote_assets.search_assets([], storage, "u1", tag_filter="brand")
+    assert tagged["results"] == [] and "tag_filter 'brand'" in tagged["error"]
     user_assets.set_enabled(table, "u1", "aws", False)
     assert remote_assets.search_assets([], storage, "u1") == {"sources": [], "all_disabled": True}
     # Disabling is per user.
-    assert len(remote_assets.search_assets(["logo"], storage, "u2")["results"][0]["matches"]) == 2
+    assert len(remote_assets.search_assets(["logo"], storage, "u2")["results"][0]["matches"]) == 1
+    assert len(remote_assets.search_assets(["lambda"], storage, "u2")["results"][0]["matches"]) == 1
 
 
 @pytest.mark.parametrize("broken", ["builtin_asset_catalog", "disabled_asset_sources"])
@@ -151,6 +158,10 @@ def test_search_user_assets_failure_returns_builtins_with_a_warning(cloud, monke
     monkeypatch.setattr(storage, "disabled_asset_sources", lambda user_id: [])
     result = remote_assets.search_assets(["lambda"], storage, "u1")
     assert [m["ref"] for m in result["results"][0]["matches"]] == ["assets:aws/Arch_AWS-Lambda_48"]
+    assert result["warning"]
+    # A tag of the unreadable user assets is unknown: the error carries the warning too.
+    result = remote_assets.search_assets([], storage, "u1", tag_filter="brand")
+    assert result["results"] == [] and "tag_filter 'brand'" in result["error"] and result["hint"]
     assert result["warning"]
 
 
@@ -185,6 +196,11 @@ def test_aws_storage_asset_methods(cloud):
     (["logo"], {}), ([], {}), (["lambda storage"], {}), (["lambda", "storage"], {}), (["logo"], {"kind_filter": "logo"}),
     (["logo"], {"source_filter": "my-co"}), (["logo"], {"source_filter": "other-co"}), (["bucket"], {"theme_filter": "dark"}),
     (["会社 ロゴ"], {}), (["compute logo"], {}), ("logo", {}),
+    (["logo"], {"tag_filter": "logo"}), (["logo"], {"tag_filter": ["ロゴ", "brand"]}), ([], {"tag_filter": "compute"}),
+    (["logo"], {"tag_filter": ["brand", "nope"]}), ([], {"tag_filter": "nope"}),
+    (["logo"], {"source_filter": ["my-co", "aws"]}), (["logo"], {"kind_filter": ["logo", "icon"]}),
+    ([], {"source_filter": ["my-co", "aws"]}), ([], {"kind_filter": "logo", "limit": 1}),
+    ([], {"theme_filter": ["dark", "light"], "tag_filter": "storage"}),
 ])
 def test_local_contract_and_remote_answer_the_same(cloud, tmp_path, queries, kwargs):
     from sdpm import tools as contract

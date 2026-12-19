@@ -559,6 +559,9 @@ def test_search_matches_search_response_plus_source_kind_and_url(api):
     assert (logo["ref"], logo["sourceKind"]) == ("assets:my-co/logo", "user")
     assert (lam["ref"], lam["sourceKind"]) == ("assets:aws/lambda", "builtin")
     assert (logo["owner"], lam["owner"]) == ("user", "builtin")
+    # The label when it differs from the key, and every asset's tags; no name or category.
+    assert (lam["label"], lam["tags"], logo["tags"]) == ("Lambda", ["compute"], ["brand"])
+    assert "label" not in logo and not {"name", "category"} & (set(logo) | set(lam))
     assert "source" not in logo and "source" not in lam
     assert logo["url"].startswith("https://s3.example/") and "user-assets/u1/my-co/" in logo["url"]
 

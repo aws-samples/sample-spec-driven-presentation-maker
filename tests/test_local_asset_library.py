@@ -264,7 +264,7 @@ def test_register_aliases(env):
     [same] = lib.register("brand", [_item(env, "logo", aliases=["logo"])])
     assert "aliases" not in _read(env, "brand")["assets"]["logo"] and same["asset"]["label"] == "logo"
     assert _schema_errors(_read(env, "brand")) == []
-    refs = [m["ref"] for m in assets.search_assets("ロゴ最終版")[0]["matches"]]
+    refs = [m["ref"] for m in assets.search_assets("ロゴ最終版")["results"][0]["matches"]]
     assert refs == ["assets:brand/asset-1"]
 
 

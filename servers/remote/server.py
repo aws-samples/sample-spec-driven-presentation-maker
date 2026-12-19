@@ -848,16 +848,17 @@ def get_preview(
 def search_assets(
     queries: contract.AssetQueries = [],
     limit: contract.AssetLimit = 20,
-    source_filter: contract.AssetSourceFilter = "",
-    kind_filter: contract.AssetKindFilter = "",
-    theme_filter: contract.AssetThemeFilter = "",
+    source_filter: contract.AssetSourceFilter = [],
+    kind_filter: contract.AssetKindFilter = [],
+    theme_filter: contract.AssetThemeFilter = [],
+    tag_filter: contract.AssetTagFilter = [],
 ) -> str:
     """Search icons, logos and images, bundled and the user's own. Each query word must match
-    name, key, tags or description from a word's start, even across words; a non-ASCII word may
+    a key, alias or description from a word's start, even across words; a non-ASCII word may
     also match inside them or contain one of 2+ characters; case, width and kana are ignored.
-    Order: all words whole in name, key or tags; the rest; description only; ties: exact name or
-    key, the user's own, shorter names. Bundled ones are in English; the user's own may be named
-    and tagged in the user's language. Empty queries list each source's kinds and tags. type is
+    Order: all words whole in a key or alias; the rest; description only; ties: exact key or
+    alias, the user's own, shorter names. Filters apply together, to every query. Bundled ones
+    are in English; the user's own may be named and tagged in the user's language. type is
     each source's own classification."""
     return json.dumps(
         assets.search_assets(
@@ -868,6 +869,7 @@ def search_assets(
             limit=limit,
             kind_filter=kind_filter,
             theme_filter=theme_filter,
+            tag_filter=tag_filter,
         ),
         ensure_ascii=False,
     )

@@ -145,7 +145,7 @@ def generate_pptx(deck_id: Annotated[str, Field(description='Deck directory path
 
 
 def _one_or_many(value: Any) -> Any:
-    """``queries`` given as one string is one search; None is none."""
+    """An array argument given as one string is one value; None is none."""
     if value is None:
         return []
     if isinstance(value, str):
@@ -157,31 +157,43 @@ def _one_or_many(value: Any) -> Any:
 AssetQueries = Annotated[list[str], BeforeValidator(_one_or_many), Field(
     max_length=10,
     description='Searches to run, at most 10; each is space-separated words that must all match. '
-                'Empty lists every source with its kinds and tags.',
+                'Empty lists the assets the filters select, or every source with its kinds and tags.',
 )]
-AssetLimit = Annotated[int, Field(description='Max matches per query.')]
-AssetSourceFilter = Annotated[str, Field(description='Only this source; names from the empty-queries listing.')]
-AssetKindFilter = Annotated[str, Field(
-    description='Only this kind: icon, logo, photo, illustration or diagram; assets that do not say stay in.',
+AssetLimit = Annotated[int, Field(ge=1, le=100, description='Max matches per query, or assets listed.')]
+AssetSourceFilter = Annotated[list[str], BeforeValidator(_one_or_many), Field(
+    max_length=50,
+    description='Sources, one or more (an asset in any of them); names from the source listing.',
 )]
-AssetThemeFilter = Annotated[str, Field(
-    description='Background the asset is placed on: dark or light; assets made for both, and assets that do not say, stay in.',
+AssetKindFilter = Annotated[list[str], BeforeValidator(_one_or_many), Field(
+    max_length=50,
+    description='Kinds, one or more: icon, logo, photo, illustration, diagram; assets that do not say stay in.',
+)]
+AssetThemeFilter = Annotated[list[str], BeforeValidator(_one_or_many), Field(
+    max_length=50,
+    description='Backgrounds the asset is placed on, one or more: dark, light; assets made for both, '
+                'and assets that do not say, stay in.',
+)]
+AssetTagFilter = Annotated[list[str], BeforeValidator(_one_or_many), Field(
+    max_length=50,
+    description='Tags, one or more (an asset with any of them), from the source listing; '
+                'assets without tags are left out.',
 )]
 
 
 def search_assets(
     queries: AssetQueries = [],
     limit: AssetLimit = 20,
-    source_filter: AssetSourceFilter = "",
-    kind_filter: AssetKindFilter = "",
-    theme_filter: AssetThemeFilter = "",
+    source_filter: AssetSourceFilter = [],
+    kind_filter: AssetKindFilter = [],
+    theme_filter: AssetThemeFilter = [],
+    tag_filter: AssetTagFilter = [],
 ) -> dict[str, Any]:
     """Search icons, logos and images, bundled and the user's own. Each query word must match
-    name, key, tags or description from a word's start, even across words; a non-ASCII word may
+    a key, alias or description from a word's start, even across words; a non-ASCII word may
     also match inside them or contain one of 2+ characters; case, width and kana are ignored.
-    Order: all words whole in name, key or tags; the rest; description only; ties: exact name or
-    key, the user's own, shorter names. Bundled ones are in English; the user's own may be named
-    and tagged in the user's language. Empty queries list each source's kinds and tags. type is
+    Order: all words whole in a key or alias; the rest; description only; ties: exact key or
+    alias, the user's own, shorter names. Filters apply together, to every query. Bundled ones
+    are in English; the user's own may be named and tagged in the user's language. type is
     each source's own classification."""
     from sdpm.knowledge.assets import (
         _load_manifests,
@@ -213,6 +225,7 @@ def search_assets(
         source_filter=source_filter,
         kind_filter=kind_filter,
         theme_filter=theme_filter,
+        tag_filter=tag_filter,
         disabled_sources=get_disabled_asset_sources(),
     )
     if not catalog_installed():

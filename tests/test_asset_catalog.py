@@ -78,54 +78,74 @@ def _refs(result):
     return [m["ref"] for m in result["matches"]]
 
 
+def _search(*args, **kwargs):
+    """``search_assets``' results (the answer's ``results``)."""
+    return assets.search_assets(*args, **kwargs)["results"]
+
+
 # ---------------------------------------------------------------------------
 # search_assets
 # ---------------------------------------------------------------------------
 
 class TestSearch:
     def test_matches_are_ordered_by_name_length(self, catalog):
-        [res] = assets.search_assets("lambda")
+        [res] = _search("lambda")
         assert _refs(res) == ["assets:aws/lambda", "assets:aws/res/lambda-fn"]
         assert res["total"] == 2
         top = res["matches"][0]
         assert (top["type"], top["description"]) == ("service", "Run code") and "category" not in top
 
-    def test_tag_match_and_normalised_query(self, catalog):
-        [res] = assets.search_assets("object-storage")
+    def test_tags_select_assets_and_query_words_do_not_match_them(self, catalog):
+        assert _search("object-storage")[0]["total"] == 0
+        listing = assets.search_assets([], tag_filter=" Object Storage ")["listing"]
+        assert listing == {"total": 1, "items": [{"ref": "assets:aws/s3", "label": "Amazon S3"}]}
+        [res] = _search("amazon s3", tag_filter=["object storage"])
         assert _refs(res) == ["assets:aws/s3"]
         assert res["matches"][0]["size_hint"] == "w:100 h:50"
+        assert res["matches"][0]["tags"] == ["object storage"]
+
+    def test_search_assets_returns_the_whole_answer(self, catalog):
+        assert set(assets.search_assets("lambda")) == {"results"}
+        assert set(assets.search_assets([], source_filter="material")) == {"listing"}
+        sources = assets.search_assets([])
+        assert [(r["source"], r["count"]) for r in sources["sources"]] == [("aws", 6), ("material", 1)]
+        with pytest.raises(ValueError, match="tag_filter 'nope' is not a tag of any enabled source"):
+            assets.search_assets([], tag_filter="nope")
+        with pytest.raises(ValueError, match="limit must be an integer from 1 to 100"):
+            assets.search_assets("lambda", limit=0)
 
     def test_multiple_queries_give_one_result_each(self, catalog):
-        out = assets.search_assets(["lambda", "person"])
+        out = _search(["lambda", "person"])
         assert [r["query"] for r in out] == ["lambda", "person"]
         assert _refs(out[1]) == ["assets:material/person"]
 
     def test_the_words_of_one_query_must_all_match(self, catalog):
-        assert _refs(assets.search_assets("lambda serverless")[0]) == ["assets:aws/lambda", "assets:aws/res/lambda-fn"]
-        assert assets.search_assets("lambda person")[0]["total"] == 0
+        assert _refs(_search("lambda function")[0]) == ["assets:aws/res/lambda-fn"]
+        assert _refs(_search("lambda run")[0]) == ["assets:aws/lambda"]
+        assert _search("lambda person")[0]["total"] == 0
 
     def test_a_service_does_not_rank_before_a_shorter_name(self, catalog):
         _v2(catalog["builtin"] / "vendor", "vendor", {
             "svc": {"file": "svc.svg", "aliases": ["Queue Service Long"], "attrs": {"vendor": {"type": "service"}}},
             "res": {"file": "res.svg", "aliases": ["Queue"], "attrs": {"vendor": {"type": "resource"}}},
         })
-        assert _refs(assets.search_assets("queue")[0]) == ["assets:vendor/res", "assets:vendor/svc"]
+        assert _refs(_search("queue")[0]) == ["assets:vendor/res", "assets:vendor/svc"]
 
     def test_kind_filter_matches_kind_and_keeps_assets_without_one(self, catalog):
         _v2(catalog["builtin"] / "vendor", "vendor", {
             "arrow-icon": {"file": "a.svg", "aliases": ["Arrow Icon"], "kind": "icon"},
             "arrow-diagram": {"file": "b.svg", "aliases": ["Arrow Diagram"], "kind": "diagram"},
         })
-        assert _refs(assets.search_assets("arrow", kind_filter="icon")[0]) == ["assets:aws/arrow", "assets:vendor/arrow-icon"]
-        assert _refs(assets.search_assets("arrow", kind_filter="diagram")[0]) == [
+        assert _refs(_search("arrow", kind_filter="icon")[0]) == ["assets:aws/arrow", "assets:vendor/arrow-icon"]
+        assert _refs(_search("arrow", kind_filter="diagram")[0]) == [
             "assets:aws/arrow", "assets:vendor/arrow-diagram"]
         with pytest.raises(ValueError, match="kind_filter 'shape'"):
-            assets.search_assets("arrow", kind_filter="shape")
+            _search("arrow", kind_filter="shape")
 
     def test_source_filter(self, catalog):
-        assert assets.search_assets("person", source_filter="aws")[0]["matches"] == []
+        assert _search("person", source_filter="aws")[0]["matches"] == []
         with pytest.raises(ValueError, match="source_filter 'nope'"):
-            assets.search_assets("person", source_filter="nope")
+            _search("person", source_filter="nope")
 
     def test_theme_filter_ignores_names(self, catalog):
         _v2(catalog["builtin"] / "vendor", "vendor", {
@@ -136,10 +156,10 @@ class TestSearch:
         })
         everything = ["assets:aws/logo_dark", "assets:aws/logo_light"]
         for theme in ("light", "dark"):
-            assert sorted(_refs(assets.search_assets("logo", theme_filter=theme)[0])) == everything
-            light, dark = assets.search_assets(["light", "dark"], theme_filter=theme, source_filter="vendor")
+            assert sorted(_refs(_search("logo", theme_filter=theme)[0])) == everything
+            light, dark = _search(["light", "dark"], theme_filter=theme, source_filter="vendor")
             assert (len(light["matches"]), len(dark["matches"])) == (2, 2)
-            assert len(assets.search_assets("thing", theme_filter=theme, source_filter="vendor")[0]["matches"]) == 2
+            assert len(_search("thing", theme_filter=theme, source_filter="vendor")[0]["matches"]) == 2
 
     def test_theme_filter_uses_background(self, catalog):
         _v2(catalog["builtin"] / "brand", "brand", {
@@ -148,13 +168,13 @@ class TestSearch:
             "mark-on-both": {"file": "d.svg", "aliases": ["Mark"], "background": "both"},
             "mark": {"file": "c.svg", "aliases": ["Mark"]},
         })
-        assert sorted(_refs(assets.search_assets("mark", theme_filter="dark")[0])) == [
+        assert sorted(_refs(_search("mark", theme_filter="dark")[0])) == [
             "assets:brand/mark", "assets:brand/mark-on-both", "assets:brand/mark-on-dark"]
-        assert sorted(_refs(assets.search_assets("mark", theme_filter="light")[0])) == [
+        assert sorted(_refs(_search("mark", theme_filter="light")[0])) == [
             "assets:brand/mark", "assets:brand/mark-on-both", "assets:brand/mark-on-light"]
         with pytest.raises(ValueError, match="theme_filter 'sepia'"):
-            assets.search_assets("mark", theme_filter="sepia")
-        assert len(assets.search_assets("mark")[0]["matches"]) == 4
+            _search("mark", theme_filter="sepia")
+        assert len(_search("mark")[0]["matches"]) == 4
 
     def test_aliases_match_like_tags(self, catalog):
         _v2(catalog["builtin"] / "vendor", "vendor", {
@@ -163,7 +183,7 @@ class TestSearch:
                 "aliases": ["Amazon Simple Storage Service", "S3"], "tags": ["object"],
             },
         })
-        assert _refs(assets.search_assets("s3", source_filter="vendor")[0]) == [
+        assert _refs(_search("s3", source_filter="vendor")[0]) == [
             "assets:vendor/Arch_Amazon-Simple-Storage-Service_48"]
 
     def test_type_comes_from_the_source_attrs(self, catalog):
@@ -171,18 +191,18 @@ class TestSearch:
             "q": {"file": "q.svg", "aliases": ["Queue"], "attrs": {
                 "vendor": {"type": "service", "category": "integration"}, "other": {"type": "resource"}}},
         })
-        [match] = assets.search_assets("queue")[0]["matches"]
+        [match] = _search("queue")[0]["matches"]
         assert match["type"] == "service" and "category" not in match
 
     def test_a_key_other_than_the_file_name_resolves(self, catalog):
         _v2(catalog["builtin"] / "brand", "brand", {"brand/logo-dark": {"file": "files/x1.svg", "aliases": ["Logo"]}})
         target = catalog["builtin"] / "brand" / "files" / "x1.svg"
         assert assets.resolve_asset_path("assets:brand/brand/logo-dark") == target
-        assert _refs(assets.search_assets("logo", source_filter="brand")[0]) == ["assets:brand/brand/logo-dark"]
+        assert _refs(_search("logo", source_filter="brand")[0]) == ["assets:brand/brand/logo-dark"]
         assert assets.is_recolor_protected("assets:brand/brand/logo-dark") is False
 
     def test_limit_keeps_total(self, catalog):
-        [res] = assets.search_assets("serverless", limit=1)
+        [res] = _search("lambda", limit=1)
         assert len(res["matches"]) == 1 and res["total"] == 2
 
     def test_no_catalog_raises(self, catalog, monkeypatch):
@@ -190,17 +210,28 @@ class TestSearch:
         monkeypatch.setattr(assets, "_manifest_cache", None)
         assert assets.assets_installed() is False
         with pytest.raises(assets.AssetsNotInstalledError) as exc:
-            assets.search_assets("x")
+            _search("x")
         assert exc.value.install_command in str(exc.value)
 
     def test_print_search_results(self, catalog, capsys):
-        assets.print_search_results(assets.search_assets("serverless", limit=1), limit=1)
+        assets.print_search_results(assets.search_assets("lambda", limit=1), limit=1)
         out = capsys.readouterr().out
-        assert "# serverless" in out
-        assert "AWS Lambda [service]" in out
-        assert "Run code" in out and "assets:aws/lambda" in out
+        assert "# lambda" in out
+        assert "AWS Lambda [service]  tags: serverless, function" in out
         assert "... and 1 more" in out
+        assert "Run code" in out and "assets:aws/lambda" in out
         assert "Showing 1 of 2" in out
+
+    def test_print_a_listing_and_the_sources(self, catalog, capsys):
+        assets.print_search_results(assets.search_assets([], tag_filter="serverless", limit=1), limit=1)
+        out = capsys.readouterr().out
+        assert out.splitlines() == [
+            "# 2 assets", "  AWS Lambda", "    assets:aws/lambda",
+            "  Showing 1 of 2: add queries or a filter, or raise limit."]
+        assets.print_search_results(assets.search_assets([]))
+        out = capsys.readouterr().out
+        assert "# aws (builtin, 6)\n  AWS icons\n  tags: serverless, function, object storage" in out
+        assert "# material (builtin, 1)\n  tags: user" in out
 
 
 # ---------------------------------------------------------------------------
@@ -488,14 +519,14 @@ class TestManifests:
 class TestDisabledAndSearch:
     def test_disabled_source_leaves_search_and_list_but_still_resolves(self, catalog):
         catalog["disabled"].append("material")
-        assert assets.search_assets("person")[0]["matches"] == []
+        assert _search("person")[0]["matches"] == []
         with pytest.raises(ValueError, match="source_filter 'material'"):
-            assets.search_assets("person", source_filter="material")
+            _search("person", source_filter="material")
         assert {s["source"] for s in assets.list_sources()} == {"aws"}
         assert assets.resolve_asset_path("assets:material/person") == catalog["builtin"] / "material" / "person.svg"
         assert assets.resolve_asset_path("person") == catalog["builtin"] / "material" / "person.svg"
         # An explicit list overrides state.json.
-        assert _refs(assets.search_assets("person", disabled_sources=[])[0]) == ["assets:material/person"]
+        assert _refs(_search("person", disabled_sources=[])[0]) == ["assets:material/person"]
         assert {s["source"] for s in assets.list_sources(disabled_sources=["aws"])} == {"material"}
 
     def test_search_response_shapes(self, catalog):
@@ -510,7 +541,7 @@ class TestDisabledAndSearch:
         assert found["results"][0]["query"] == "lambda" and found["results"][0]["total"] == 2
         assert [m["ref"] for m in found["results"][0]["matches"]] == ["assets:aws/lambda"]
         assert set(found["results"][0]["matches"][0]) == {
-            "ref", "owner", "name", "type", "description"}
+            "ref", "owner", "label", "type", "description", "tags"}
         assert assets.search_response(entries, descriptions, ["  "], disabled_sources=["aws"]) == {
             "sources": [{"source": "material", "owner": "builtin", "count": 1, "tags": ["user"]}]}
 
@@ -529,11 +560,11 @@ class TestDisabledAndSearch:
         _web_ui_source(catalog["user"] / "assets", "acme-corp", [
             {"name": "logo", "file": "logo.svg", "tags": [], "description": "Primary wordmark"},
         ])
-        assert _refs(assets.search_assets("logo", kind_filter="logo")[0])[0] == "assets:acme-corp/logo"
-        assert _refs(assets.search_assets("wordmark")[0]) == ["assets:acme-corp/logo"]
-        assert _refs(assets.search_assets("acmecorp")[0]) == []
-        assert _refs(assets.search_assets("run")[0]) == ["assets:aws/lambda"]
-        [match] = assets.search_assets("wordmark")[0]["matches"]
+        assert _refs(_search("logo", kind_filter="logo")[0])[0] == "assets:acme-corp/logo"
+        assert _refs(_search("wordmark")[0]) == ["assets:acme-corp/logo"]
+        assert _refs(_search("acmecorp")[0]) == []
+        assert _refs(_search("run")[0]) == ["assets:aws/lambda"]
+        [match] = _search("wordmark")[0]["matches"]
         assert match == {"ref": "assets:acme-corp/logo", "owner": "user", "description": "Primary wordmark"}
 
     def test_summarize_sources(self):
