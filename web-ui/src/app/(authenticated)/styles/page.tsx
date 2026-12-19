@@ -524,7 +524,7 @@ function StyleListCard({ style, onPreview, onToggleHidden, hideDisabled, onDelet
           </div>
         </div>
         {style.source === "user" && !isRenaming && (
-          <span className="text-[11px] text-foreground/70 font-medium mt-0.5 block">{t("custom")}</span>
+          <span className="text-[11px] text-foreground-secondary font-medium mt-0.5 block">{t("custom")}</span>
         )}
       </div>
     </div>

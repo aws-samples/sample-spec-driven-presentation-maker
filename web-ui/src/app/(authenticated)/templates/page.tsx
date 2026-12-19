@@ -314,7 +314,7 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
                 </h3>
               )}
               {template.source === "user" && !renaming && (
-                <span className="text-[11px] text-foreground/70 font-medium shrink-0">{t("custom")}</span>
+                <span className="text-[11px] text-foreground-secondary font-medium shrink-0">{t("custom")}</span>
               )}
             </div>
             {/* Description — editable when an update handler is available. */}

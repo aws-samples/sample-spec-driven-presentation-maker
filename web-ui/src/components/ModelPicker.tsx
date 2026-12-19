@@ -145,7 +145,7 @@ export function ModelPicker({
         </span>
         <ChevronsUpDown
           className={cn(
-            "h-3.5 w-3.5 shrink-0 text-muted-foreground/60 motion-safe:transition-transform motion-safe:duration-150",
+            "h-3.5 w-3.5 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150",
             open && "rotate-180",
           )}
         />

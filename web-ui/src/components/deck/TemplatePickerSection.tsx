@@ -157,7 +157,7 @@ function TemplatePickCard({ template, isCurrent, pulsing, onClick }: {
         {isCurrent && <Check className="h-3 w-3 text-brand-teal shrink-0" aria-hidden="true" />}
         <span className={`text-xs font-medium truncate ${isCurrent ? "text-brand-teal" : ""}`}>{template.name}</span>
         {template.source === "user" && (
-          <span className="text-[11px] text-foreground/70 font-medium shrink-0">{t("custom")}</span>
+          <span className="text-[11px] text-foreground-secondary font-medium shrink-0">{t("custom")}</span>
         )}
       </div>
       {/* Description — user notes influence template choice, so keep them visible */}
