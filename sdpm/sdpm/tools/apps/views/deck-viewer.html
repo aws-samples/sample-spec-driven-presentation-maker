@@ -322,6 +322,14 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 .thumb .dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--good)}
 .thumb .dot.todo{background:var(--muted);opacity:.6}
 .thumb .dot.note{background:var(--human)}
+/* How far the deck has got, on the Slides tab, so it is seen from the other two tabs. */
+.tab-count{font-size:11px;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+.tab-count:empty{display:none}
+/* A slide that was made, or made again, while the reader watched comes in rather than
+   swapping in place: it is what tells them which one just changed. */
+.thumb[data-arrived="true"] .shot{animation:arrive .7s ease-out}
+@keyframes arrive{from{opacity:.15}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.thumb[data-arrived="true"] .shot{animation:none}}
 #strip[data-collapsed="true"] #thumbs{display:none}
 /* Wide (data-layout, from bridge.layout): the view is a page in a column centred on the
    screen. The thumbnails are a rail down the left of the slide, always open, as tall as the
@@ -402,7 +410,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     <div role="tablist">
       <button role="tab" id="tab-brief" data-tab="brief" aria-controls="panel-brief" aria-selected="false" aria-label="Brief (specs/brief.md)"><svg class="icon"><use href="#i-brief"/></svg><span class="tab-label">Brief</span></button>
       <button role="tab" id="tab-outline" data-tab="outline" aria-controls="panel-outline" aria-selected="false"><svg class="icon"><use href="#i-outline"/></svg><span class="tab-label"></span></button>
-      <button role="tab" id="tab-slides" data-tab="slides" aria-controls="panel-slides" aria-selected="false"><svg class="icon"><use href="#i-slides"/></svg><span class="tab-label"></span></button>
+      <button role="tab" id="tab-slides" data-tab="slides" aria-controls="panel-slides" aria-selected="false"><svg class="icon"><use href="#i-slides"/></svg><span class="tab-label"></span><span class="tab-count" id="slides-so-far"></span></button>
     </div>
     <span class="spacer"></span>
     <span id="deck-name"></span>
@@ -559,6 +567,9 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   var drag = null;
   var editBase = null;
   var loading = false;
+  // True once the reader has picked a slide themselves; until then the stage may move to the
+  // first slide that has something to show (see "following the deck").
+  var chosen = false;
   var blankSays = null;
   var $ = function (s) { return document.querySelector(s); };
 
@@ -608,6 +619,10 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
             function (n) { return n + " 行"; }],
     slides: [function (n) { return n + (n === 1 ? " slide" : " slides"); },
              function (n) { return n + " 枚"; }],
+    slidesSoFar: [function (done, n) { return done + " of " + n + " slides"; },
+                  function (done, n) { return n + " 枚中 " + done + " 枚"; }],
+    followingStopped: ["Stopped following the deck. Reload it to see what changed.",
+                       "デッキの自動更新が止まりました。変更を見るには読み直してください。"],
     sections: [function (n) { return n + (n === 1 ? " section" : " sections"); },
                function (n) { return n + " 節"; }],
     showWholeBrief: ["Show the whole brief", "brief を全部表示する"],
@@ -1493,6 +1508,16 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     return (data && (data.slide_shape || data.slide_size)) || [16, 9];
   }
 
+  // How many slides the deck has; while some of them are made and some are not, how far it
+  // has got. Before the first and after the last it is the plain count.
+  function countSlides() {
+    var all = data.slides.length;
+    var made = data.slides.filter(function (s) { return s.built; }).length;
+    var under = made > 0 && made < all;
+    $("#strip-count").textContent = under ? t("slidesSoFar", made, all) : t("slides", all);
+    $("#slides-so-far").textContent = under ? made + "/" + all : "";
+  }
+
   function renderSlides() {
     var list = $("#thumbs");
     if (watching) watching.disconnect(); // the buttons below replace the ones being watched
@@ -1522,13 +1547,13 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       cap.appendChild(el("span", "i", String(i + 1)));
       cap.appendChild(el("span", "t", s.slug));
       b.appendChild(cap);
-      b.onclick = function () { select(s.slug); };
+      b.onclick = function () { chosen = true; select(s.slug); };
       list.appendChild(b);
       thumbPreview(shot, s);
       if (watching) watching.observe(b);
       else queueThumb(s.slug);
     });
-    $("#strip-count").textContent = t("slides", data.slides.length);
+    countSlides();
     // No slides: the stage says so, and what is for stepping through slides, marking one and
     // listing them is not drawn (#slides[data-empty] in the stylesheet). It used to offer to
     // "Select a slide" of a deck that has none, over "0 slides" and how to mark one.
@@ -1640,6 +1665,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     if (loading) return;
     if (!bridge.hostCapabilities.serverTools) { failed(function () { return t("noToolCalls"); }); return; }
     loading = true;
+    reads += 1;
     $("#refresh").disabled = true;
     if (!data) waiting();
     else if (!quiet) status(t("loadingDeck"));
@@ -1652,6 +1678,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       data = r.structuredContent || payload(r);
       render();
       status("");
+      follow();
     }, function (e) {
       failed(function () { return t("hostRefusedCall", e.message); }, true);
     }).catch(function (e) {
@@ -1665,6 +1692,181 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   }
 
   $("#refresh").onclick = function () { load(false); };
+
+  // --- following the deck while it is being made ------------------------------------
+  // The agent's composers write the slides while this view is open: it was opened for the
+  // outline's review, and the slides are made after that. So the view reads the deck again
+  // by itself (the same few KB the reload button reads) and draws what changed: a slide's
+  // dot, its thumbnail, its line in the outline, the count, and the slide on the stage when
+  // it is that one. Nothing else is drawn again, so what the reader is reading stays where
+  // it is. Only a change to the deck's own writing (brief, outline, which slides there are)
+  // draws the view anew, as the reload button does.
+  //
+  // It reads every FIRST ms after a change and less and less often without one, up to SLOWEST;
+  // after QUIET with no change it reads every RESTING ms, so a slide the agent is asked to
+  // make again half an hour later still shows up, and the reader coming back to the view
+  // (or pressing anything in it) reads at once and starts over from FIRST. It does not read
+  // while the view cannot be seen (the tab is behind another, or the view has scrolled out
+  // of the conversation), nor while a mark is being dragged. A read the host refuses three
+  // times running ends the following and says so; the reload button starts it again.
+  //
+  // The first slide of a deck that had none is where composing starts: the view goes to the
+  // Slides tab then, once, unless the outline is being edited. A deck that had slides when
+  // it was opened is being changed, not made, and the reader stays on the tab they chose.
+  var FIRST = 3000, SLOWEST = 15000, QUIET = 600000, RESTING = 60000, STRIKES = 3;
+  var following = false, timer = null, wait = FIRST, lastChange = 0, strikes = 0, reads = 0;
+  var inView = true, arriving = {}, began = false;
+
+  function seen() { return inView && document.visibilityState !== "hidden"; }
+
+  function schedule() {
+    clearTimeout(timer);
+    timer = following && seen() ? setTimeout(readAgain, wait) : null;
+  }
+
+  function follow() {
+    following = true;
+    wait = FIRST;
+    strikes = 0;
+    lastChange = Date.now();
+    schedule();
+  }
+
+  // The reader is back (the tab, the scroll position, or a press after the view went quiet).
+  function comeBack() {
+    if (!data || loading || !seen() || strikes >= STRIKES) return;
+    follow();
+    clearTimeout(timer);
+    timer = null;
+    readAgain();
+  }
+
+  function struck() {
+    strikes += 1;
+    if (strikes < STRIKES) { schedule(); return; }
+    following = false;
+    status(t("followingStopped"));
+  }
+
+  function readAgain() {
+    timer = null;
+    if (!following || !data || !seen()) return;
+    if (loading || drag || !bridge.hostCapabilities.serverTools) { schedule(); return; }
+    var mine = ++reads;
+    bridge.callTool("app_action", { action: "deck", deck_id: deckId }).then(function (r) {
+      if (mine !== reads) return; // a reload was asked for meanwhile; it carries on from there
+      if (!r || r.isError) { struck(); return; }
+      strikes = 0;
+      var changed = false;
+      try { changed = absorb(r.structuredContent || payload(r)); } catch (e) { struck(); return; }
+      if (changed) {
+        wait = FIRST;
+        lastChange = Date.now();
+      } else if (Date.now() - lastChange > QUIET) {
+        wait = RESTING;
+      } else {
+        wait = Math.min(SLOWEST, Math.round(wait * 1.5));
+      }
+      schedule();
+    }, function () {
+      if (mine === reads) struck();
+    });
+  }
+
+  function writing(d) {
+    return JSON.stringify([d.deck_id, d.format, d.slide_size, d.slide_shape, d.brief, d.outline_text, d.check,
+      d.slides.map(function (s) { return [s.slug, s.message]; })]);
+  }
+
+  // Take in a newer reading of the deck. True when it differed from the one on screen.
+  function absorb(next) {
+    var prev = data;
+    if (!next || !Array.isArray(next.slides)) throw new Error("no deck");
+    var starts = !began && !prev.slides.some(made) && next.slides.some(made);
+    if (writing(prev) !== writing(next)) {
+      data = next;
+      render();
+      if (starts) toSlides();
+      toShown();
+      return true;
+    }
+    var moved = next.slides.filter(function (s, i) {
+      var was = prev.slides[i];
+      return was.built !== s.built || was.preview !== s.preview;
+    });
+    var opens = JSON.stringify(prev.open) !== JSON.stringify(next.open);
+    var env = JSON.stringify(prev.preview_environment) !== JSON.stringify(next.preview_environment);
+    if (!moved.length && !opens && !env) return false;
+    data = next;
+    if (opens) renderOpen();
+    moved.forEach(arrived);
+    countSlides();
+    if (starts) toSlides();
+    var s = current && slideOf(current);
+    if (!toShown() && s && tab === "slides" && (env || moved.indexOf(s) >= 0)) {
+      unmountBlocks();
+      showPreview(s);
+      drawComments();
+    }
+    bridge.reportSize();
+    return true;
+  }
+
+  function made(s) { return s.built; }
+
+  function toSlides() {
+    began = true;
+    if (tab !== "slides" && $("#outline-editor").hidden) showTab("slides");
+  }
+
+  // The stage was put on a slide with nothing to show, because no slide had anything, and
+  // now one has: go to it. Not once the reader has picked a slide themselves.
+  function toShown() {
+    var s = current && slideOf(current);
+    if (chosen || tab !== "slides" || !s || s.preview || firstShown() === current) return false;
+    select(firstShown());
+    return true;
+  }
+
+  // One slide was made, made again, or taken away: its dot and thumbnail in the strip, and
+  // its line in the outline. Its preview is fetched as the strip fetches any other, only if
+  // the strip is showing it.
+  function arrived(s) {
+    var row = document.querySelector('.ol-slide[data-slug="' + s.slug + '"] .head');
+    if (row) {
+      var msg = row.querySelector(".msg"), state = row.querySelector(".state");
+      if (msg) msg.classList.toggle("todo", !s.built);
+      if (s.built && state) state.remove();
+      else if (!s.built && !state) row.appendChild(el("span", "state", t("notComposed")));
+    }
+    var b = document.querySelector('.thumb[data-slug="' + s.slug + '"]');
+    if (!b) return;
+    var dot = b.querySelector(".dot");
+    if (dot) dot.classList.toggle("todo", !s.built);
+    if (!s.preview) { refreshThumb(s.slug); return; }
+    arriving[s.slug] = true;
+    if (watching) {
+      watching.unobserve(b); // watched again, it says at once whether the strip shows it
+      watching.observe(b);
+    } else {
+      queueThumb(s.slug);
+    }
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") { clearTimeout(timer); timer = null; }
+    else comeBack();
+  });
+  document.addEventListener("pointerdown", function () { if (wait === RESTING) comeBack(); }, true);
+  if (typeof IntersectionObserver === "function") {
+    new IntersectionObserver(function (entries) {
+      var now = entries[entries.length - 1].isIntersecting;
+      var was = inView;
+      inView = now;
+      if (now && !was) comeBack();
+      else if (!now) { clearTimeout(timer); timer = null; }
+    }).observe($("#app"));
+  }
 
   // --- open the file or folder (a server that offers it) -----------------------------
 
@@ -2095,6 +2297,12 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     var shot = b.firstChild;
     shot.textContent = "";
     thumbPreview(shot, s);
+    if (arriving[slug] && shot.querySelector("iframe, img")) {
+      delete arriving[slug];
+      b.dataset.arrived = "false";
+      void b.offsetWidth; // the animation starts again for a slide that arrives twice
+      b.dataset.arrived = "true";
+    }
   }
 
   function stripOpen(open) {
@@ -2150,6 +2358,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   function step(delta) {
     if (!data || !current) return;
+    chosen = true;
     var i = data.slides.indexOf(slideOf(current)) + delta;
     if (i >= 0 && i < data.slides.length) select(data.slides[i].slug);
   }
