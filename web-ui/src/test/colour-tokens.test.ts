@@ -277,7 +277,8 @@ function unlisted(files: string[]): string[] {
 
 const HOW_TO_FIX =
   "Use a colour token instead (src/app/tokens.css; e.g. text-danger-text, bg-success/10, var(--state-error)), " +
-  "or, when the colour must stay as it is, add an entry with its reason to src/test/fixed-colours.ts."
+  "or, when the colour must stay as it is, add an entry with its reason to src/test/fixed-colours.ts. " +
+  "A word that is a colour name and names something else (the id of a theme) is listed there as `not-a-colour`."
 
 describe("colours come from tokens", () => {
   it("no component names a Tailwind palette colour, writes a colour literal or names a CSS colour", () => {

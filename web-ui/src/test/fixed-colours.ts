@@ -11,10 +11,21 @@
  * `fixed` is on purpose: the colour is right in every theme. `pending` is today's value kept
  * because the token that fits would change what is seen; each is a decision still to make.
  *
+ * `not-a-colour` is a word the test takes for a colour and that names something else. A string
+ * that is a CSS colour name and nothing else fails wherever it stands, so the id of a theme
+ * called `violet` is listed with `entries("not-a-colour", …)`, its reason saying what the word
+ * names. It is no decision about a colour: a count of the fixed colours leaves it out.
+ *
  * Tailwind does not read src/test (`@source not` in app/globals.css): a class named here, in
  * an entry or in a reason, builds nothing.
  */
-export type FixedColour = { file: string; match: string; count: number; kind: "fixed" | "pending"; reason: string }
+export type FixedColour = {
+  file: string
+  match: string
+  count: number
+  kind: "fixed" | "pending" | "not-a-colour"
+  reason: string
+}
 
 // fixed
 const OVER_PICTURE = "Drawn over a slide or asset thumbnail, so it must read on any picture"
