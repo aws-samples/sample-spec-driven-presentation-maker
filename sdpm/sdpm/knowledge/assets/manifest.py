@@ -82,6 +82,7 @@ class ParsedManifest:
     recolor: Optional[bool]         # the items' default (None = not written)
     items: dict[str, dict]          # reference key -> normalized v2 item, in input order
     problems: list[str]             # skipped items and dropped values
+    attrs: dict = field(default_factory=dict)   # top-level records by namespace (v2 only)
     _skipped: int = field(default=0, repr=False, compare=False)
 
 
@@ -211,6 +212,10 @@ def _parse_v2(data: dict, default_source: str) -> ParsedManifest:
         license=top.get("license"), managed_by=top.get("managedBy"), kind=top.get("kind"),
         recolor=top.get("recolor"), items={}, problems=problems,
     )
+    if "attrs" in data:
+        attrs = _clean_attrs(data["attrs"], "attrs", problems)
+        if attrs is not None:
+            parsed.attrs = attrs
     if "assets" not in data:
         problems.append('assets: missing; the manifest has no items')
         return parsed
@@ -454,13 +459,18 @@ def build_entries(parsed: ParsedManifest, *, files_dir: Optional[Path], source_k
 
 
 def dump_manifest(*, source: str, items: dict[str, dict], description=None, license=None,
-                  managed_by=None, kind=None, recolor=None) -> dict:
+                  managed_by=None, kind=None, recolor=None, attrs: Optional[dict] = None) -> dict:
     """A v2 manifest; the only way writers build one.
 
     Keys are written in a fixed order and None values are left out; ``items`` keep the caller's
-    order. Raises ValueError (naming the key and the reason) when a key or a file would be dropped
-    by :func:`parse_manifest`.
+    order. ``attrs`` is the top-level record by namespace. Raises ValueError (naming the key and
+    the reason) when a key, a file or an ``attrs`` namespace would be dropped by :func:`parse_manifest`.
     """
+    for namespace, inner in (attrs or {}).items():
+        if not isinstance(namespace, str) or NAMESPACE_RE.fullmatch(namespace) is None:
+            raise ValueError(f"attrs namespace {namespace!r}: not a namespace (1-64 letters, digits, '.', '_' or '-')")
+        if not isinstance(inner, dict):
+            raise ValueError(f"attrs namespace {namespace!r}: not an object")
     for key, item in items.items():
         if not isinstance(key, str) or KEY_RE.fullmatch(key) is None:
             raise ValueError(f"asset key {key!r}: {_key_reason()}")
@@ -470,7 +480,7 @@ def dump_manifest(*, source: str, items: dict[str, dict], description=None, lice
             raise ValueError(f"asset key {key!r}: {_file_reason(item.get('file'))}")
     out: dict[str, Any] = {"$schema": SCHEMA_URL, "format": FORMAT_V2, "source": source}
     for name, value in (("description", description), ("license", license), ("managedBy", managed_by),
-                        ("kind", kind), ("recolor", recolor)):
+                        ("kind", kind), ("recolor", recolor), ("attrs", attrs)):
         if value is not None:
             out[name] = value
     out["assets"] = dict(items)

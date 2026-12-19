@@ -186,21 +186,10 @@ export class DataStack extends cdk.Stack {
               ],
               local: {
                 tryBundle(outputDir: string): boolean {
-                  const fs = require("fs");
                   const { execSync } = require("child_process");
-                  // Download when the catalog is missing or not sdpm-assets/2 (an older install).
-                  const manifestPath = path.join(assetsDir, source, "manifest.json");
-                  const current = (): boolean => {
-                    try {
-                      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
-                      return manifest !== null && typeof manifest === "object" && manifest.format === "sdpm-assets/2";
-                    } catch {
-                      return false;
-                    }
-                  };
-                  if (!current()) {
-                    execSync(`python3 ${path.join(scriptsDir, `download_${source}_icons.py`)}`, { stdio: "inherit" });
-                  }
+                  // The importer decides: it installs when the catalog is missing or not the
+                  // current importer's output (sdpm.knowledge.assets.download, --if-outdated).
+                  execSync(`python3 ${path.join(scriptsDir, `download_${source}_icons.py`)} --if-outdated`, { stdio: "inherit" });
                   execSync(`cp -r ${path.join(assetsDir, source)}/. ${outputDir}/`, { stdio: "inherit" });
                   return true;
                 },

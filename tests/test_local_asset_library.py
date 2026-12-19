@@ -347,16 +347,17 @@ def test_rename_drops_a_name_equal_to_the_old_key(env):
     assert manifest["assets"]["b2"]["name"] == "Bee"
 
 
-def test_top_level_description_license_and_kind_survive_a_write(env):
+def test_top_level_description_license_kind_and_attrs_survive_a_write(env):
     directory = env["user"] / "brand"
     directory.mkdir(parents=True)
     (directory / "manifest.json").write_text(json.dumps({
         "format": "sdpm-assets/2", "source": "brand", "description": "Our marks", "license": "CC-BY-4.0",
-        "managedBy": "sdpm", "kind": "logo", "assets": {}}))
+        "managedBy": "sdpm", "kind": "logo", "attrs": {"brand": {"origin": "hand"}}, "assets": {}}))
     [result] = lib.register("brand", [_item(env, "mark")])
     assert result["asset"]["kind"] == "logo"
     manifest = _read(env, "brand")
     assert (manifest["description"], manifest["license"], manifest["kind"]) == ("Our marks", "CC-BY-4.0", "logo")
+    assert manifest["attrs"] == {"brand": {"origin": "hand"}}
     assert list(manifest["assets"]) == ["mark"]
 
 

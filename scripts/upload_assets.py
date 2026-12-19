@@ -155,13 +155,15 @@ def build_manifest(local_dir: Path, source: str) -> dict:
         if parsed.problems:
             raise ManifestProblems(parsed.problems)
         items = parsed.items
+        top_attrs = parsed.attrs
         if parsed.source != source:
             items = {key: _move_vendor_attrs(item, parsed.source, source) for key, item in items.items()}
+            top_attrs = _move_vendor_attrs({"attrs": top_attrs}, parsed.source, source)["attrs"]
         try:
             manifest = dump_manifest(
                 source=source, items=items, description=parsed.description,
                 license=parsed.license, managed_by=parsed.managed_by, kind=parsed.kind,
-                recolor=parsed.recolor,
+                recolor=parsed.recolor, attrs=top_attrs or None,
             )
         except ValueError as e:
             raise ManifestProblems([str(e)]) from e

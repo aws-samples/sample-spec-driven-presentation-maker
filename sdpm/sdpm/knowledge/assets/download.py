@@ -81,7 +81,14 @@ def install_status() -> dict:
 
 
 def _outdated_sources(sources=SUPPORTED_SOURCES) -> list[str]:
-    """Installed catalogs among ``sources`` whose manifest is not ``sdpm-assets/2`` (or unreadable)."""
+    """Installed catalogs among ``sources`` that are not the current importer's output.
+
+    Outdated: unreadable, not ``sdpm-assets/2``, or ``attrs.sdpm.importer`` other than the
+    importer's ``IMPORTER_VERSION``. A source without a manifest is skipped.
+    """
+    from .importers import aws, material
+
+    versions = {"aws": aws.IMPORTER_VERSION, "material": material.IMPORTER_VERSION}
     base = assets_install_dir()
     outdated = []
     for source in sources:
@@ -94,6 +101,12 @@ def _outdated_sources(sources=SUPPORTED_SOURCES) -> list[str]:
             outdated.append(source)
             continue
         if not isinstance(data, dict) or data.get("format") != FORMAT_V2:
+            outdated.append(source)
+            continue
+        attrs = data.get("attrs")
+        record = attrs.get("sdpm") if isinstance(attrs, dict) else None
+        importer = record.get("importer") if isinstance(record, dict) else None
+        if importer != versions.get(source):
             outdated.append(source)
     return outdated
 
@@ -202,8 +215,9 @@ def ensure_assets_installed_async() -> bool:
     """Install the official catalogs in a background thread if none is present or one is outdated.
 
     Assets the Web UI manages (kind ``user``) do not count as a catalog; extra_sources and
-    hand-placed sources do (see ``catalog_installed``). An installed catalog whose manifest is
-    not ``sdpm-assets/2`` is re-installed.
+    hand-placed sources do (see ``catalog_installed``). An installed catalog that is not the
+    current importer's output (unreadable, not ``sdpm-assets/2``, or another
+    ``attrs.sdpm.importer`` version) is re-installed.
 
     Called by long-lived hosts at startup so that a clone-free setup needs no
     separate install step. Returns True when an installation was started. Local servers start
@@ -241,7 +255,12 @@ def main(argv: list[str] | None = None) -> None:
 def source_main(source: str, argv: list[str] | None = None) -> None:
     """Compatibility CLI used by the historical per-source scripts."""
     parser = argparse.ArgumentParser(description=f"Install the {source} asset catalog for SDPM.")
-    parser.parse_args(argv)
+    parser.add_argument("--if-outdated", action="store_true",
+                        help="install only when the catalog is missing or not the current importer's output")
+    args = parser.parse_args(argv)
+    manifest = assets_install_dir() / source / "manifest.json"
+    if args.if_outdated and manifest.exists() and source not in _outdated_sources([source]):
+        return
     install_assets([source])
 
 

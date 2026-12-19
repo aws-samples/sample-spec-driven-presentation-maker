@@ -130,6 +130,24 @@ def test_valid_v2_manifest_is_rewritten_with_the_source(tmp_path, run):
     assert mark["background"] == "both"
 
 
+@pytest.mark.parametrize("source,expected", [
+    ("other", {"other": {"package": "p"}, "sdpm": {"importer": 2}}),
+    ("my-brand", {"my-brand": {"package": "p"}, "sdpm": {"importer": 2}}),
+])
+def test_top_level_attrs_are_kept_and_follow_the_source(tmp_path, run, source, expected):
+    (tmp_path / "logo.svg").write_text(SVG)
+    (tmp_path / "manifest.json").write_text(json.dumps({
+        "format": m.FORMAT_V2, "source": "other",
+        "attrs": {"other": {"package": "p"}, "sdpm": {"importer": 2}},
+        "assets": {"logo": {"file": "logo.svg"}},
+    }))
+    code, s3 = run(tmp_path, source)
+    assert code == 0
+    manifest = _uploaded_manifest(s3)
+    assert list(VALIDATOR.iter_errors(manifest)) == []
+    assert manifest["attrs"] == expected
+
+
 @pytest.mark.parametrize("manifest", [
     {"format": m.FORMAT_V2, "assets": {"logo": {"file": "logo.svg", "kind": "banner"}}},
     {"format": m.FORMAT_V2, "assets": {"a:b": {"file": "logo.svg"}}},

@@ -224,6 +224,25 @@ class TestV2:
                 parsed.kind, parsed.recolor) == (2, "brand", "Brand assets", "CC-BY-4.0 OR MIT", "sdpm", "logo", True)
         assert parsed.items["sub/logo mark"] == data["assets"]["sub/logo mark"]
 
+    def test_top_level_attrs_are_read(self):
+        attrs = {"sdpm": {"importer": 2}, "aws": {"package": "https://example.com/p.zip"}}
+        data = _v2({"a": {"file": "a.svg"}}, attrs=attrs)
+        assert list(VALIDATOR.iter_errors(data)) == []
+        parsed = _parse(data)
+        assert parsed.attrs == attrs and parsed.problems == []
+        assert _parse(_v2({})).attrs == {}
+
+    def test_bad_top_level_attrs_are_dropped_and_recorded(self):
+        parsed = _parse(_v2({}, attrs={"sdpm": {"importer": 2}, "bad ns": {}, "x": 1}))
+        assert parsed.attrs == {"sdpm": {"importer": 2}}
+        assert [p.split(":")[0] for p in parsed.problems] == ["attrs.bad ns", "attrs.x"]
+        assert list(VALIDATOR.iter_errors(_v2({}, attrs={"x": 1}))) != []
+        not_object = _parse(_v2({}, attrs=["sdpm"]))
+        assert not_object.attrs == {} and not_object.problems == ["attrs: not an object"]
+
+    def test_v1_has_no_top_level_attrs(self):
+        assert _parse({"attrs": {"sdpm": {"importer": 2}}, "icons": []}).attrs == {}
+
     def test_source_defaults_to_the_directory(self):
         assert _parse(_v2({}), source="dir").source == "dir"
         assert _parse(_v2({}, source="named"), source="dir").source == "named"
@@ -434,6 +453,23 @@ class TestWriting:
         assert data["$schema"] == m.SCHEMA_URL and data["format"] == m.FORMAT_V2
         assert list(data["assets"]) == ["b", "a"]
         assert list(m.dump_manifest(source="s", items={})) == ["$schema", "format", "source", "assets"]
+
+    def test_dump_manifest_writes_attrs_after_recolor(self):
+        attrs = {"sdpm": {"importer": 2}}
+        data = m.dump_manifest(source="s", items={}, recolor=False, attrs=attrs)
+        assert list(data) == ["$schema", "format", "source", "recolor", "attrs", "assets"]
+        assert data["attrs"] == attrs
+        assert _parse(data).attrs == attrs
+
+    @pytest.mark.parametrize("attrs,needle", [
+        ({"bad ns": {}}, "'bad ns'"),
+        ({"": {}}, "''"),
+        ({"sdpm": 2}, "not an object"),
+    ])
+    def test_dump_manifest_refuses_bad_attrs(self, attrs, needle):
+        with pytest.raises(ValueError) as excinfo:
+            m.dump_manifest(source="s", items={}, attrs=attrs)
+        assert needle in str(excinfo.value)
 
     @pytest.mark.parametrize("key,item,needle", [
         ("a.svg", {"file": "a.svg"}, "'a.svg'"),

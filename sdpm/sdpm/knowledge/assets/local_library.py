@@ -237,6 +237,7 @@ def _manifest_doc(source: str, parsed: Optional[ParsedManifest], items: dict[str
             license=parsed.license if parsed is not None else None,
             kind=parsed.kind if parsed is not None else None,
             managed_by=catalog.MANAGED_BY, recolor=False,
+            attrs=(parsed.attrs or None) if parsed is not None else None,
         )
     except ValueError:
         raise AssetRejected(
