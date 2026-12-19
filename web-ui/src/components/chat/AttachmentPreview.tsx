@@ -52,17 +52,19 @@ function formatSize(bytes: number): string {
 }
 
 /**
- * Get icon component based on file MIME type.
+ * Get icon component based on file MIME type. The shape tells the kind; every kind is
+ * drawn in the same colour.
  *
  * @param type - MIME type string
  * @returns Lucide icon component
  */
 function FileIcon({ type }: { type: string }) {
-  if (type.startsWith("image/")) return <ImageIcon className="h-4 w-4 text-info-text" />
-  if (type.includes("pdf") || type.includes("word") || type.includes("sheet") || type.includes("presentation")) {
-    return <FileText className="h-4 w-4 text-attachment-file" />
-  }
-  return <File className="h-4 w-4 text-muted-foreground" />
+  const Icon = type.startsWith("image/")
+    ? ImageIcon
+    : type.includes("pdf") || type.includes("word") || type.includes("sheet") || type.includes("presentation")
+      ? FileText
+      : File
+  return <Icon className="h-4 w-4 text-muted-foreground" />
 }
 
 /**

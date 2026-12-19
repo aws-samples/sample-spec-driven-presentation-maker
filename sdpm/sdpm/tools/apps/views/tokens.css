@@ -97,7 +97,7 @@
   --light-accent-foreground: oklch(0.24 0.04 255);
   /* Status roles. The bare name is the fill and the line; -text is the colour of words and
      icons on the ground (as human / human-text). attention draws the eye (a favourite's
-     star, a warning's icon); attachment-file is the document icon of an attachment. */
+     star, a warning's icon). */
   --dark-danger: oklch(0.637 0.237 25.3);
   --light-danger: oklch(0.53 0.21 18);
   --dark-danger-text: oklch(0.65 0.2 25);
@@ -116,8 +116,6 @@
   --light-info-text: oklch(0.5277 0.165 254.6);
   --dark-attention: oklch(0.879 0.169 90);
   --light-attention: oklch(0.5257 0.1075 90);
-  --dark-attachment-file: oklch(0.75 0.183 55.9);
-  --light-attachment-file: oklch(0.6247 0.1531 55.9);
   --dark-border: oklch(0.96 0.01 255 / 12%);
   --light-border: oklch(0.24 0.04 255 / 12%);
   --dark-border-hover: oklch(0.96 0.01 255 / 22%);

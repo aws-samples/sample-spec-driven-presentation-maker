@@ -32,7 +32,7 @@ TOKENS: tuple[str, ...] = (
     "primary", "primary-foreground", "inverse", "inverse-foreground",
     "secondary", "secondary-foreground", "muted", "muted-foreground", "accent", "accent-foreground",
     "danger", "danger-text", "warning", "warning-text", "success", "success-text", "info", "info-text",
-    "attention", "attachment-file",
+    "attention",
     "border", "border-hover", "input", "ring", "overlay", "slide-edge",
     "nav", "nav-foreground", "nav-foreground-secondary", "nav-foreground-muted", "nav-hover", "nav-border",
     "nav-here", "nav-here-soft", "nav-mark-visual", "nav-mark-content", "nav-mark-data",
@@ -78,7 +78,6 @@ _STATUS = {
     "success": (parse("oklch(0.723 0.219 149.6)"), _pair("oklch(0.792 0.209 151.7)", "oklch(0.792 0.209 151.7)")),
     "info": (parse("oklch(0.623 0.214 259.8)"), _pair("oklch(0.707 0.165 254.6)", "oklch(0.707 0.165 254.6)")),
 }
-_ATTACHMENT_FILE = parse("oklch(0.75 0.183 55.9)")
 # The SDPM mark's three hues (visual, content, data), darker on a light ground.
 _MARK = {
     "dark": tuple(parse(v) for v in ("#b385fb", "#3bc59e", "#efac44")),
@@ -215,7 +214,6 @@ def derive(theme: Theme, brightness: str) -> dict[str, Colour]:
         t[name] = own or fill_colour
         t[f"{name}-text"] = lightness_for(seed, words, _TEXT_GOAL)
     t["attention"] = t["warning-text"]
-    t["attachment-file"] = lightness_for(_ATTACHMENT_FILE, words, _GRAPHIC_GOAL)
     chapters = roles.chapters or tuple(
         Colour.lch(0.80, 0.11, hue) if dark else Colour.lch(0.52, 0.14, hue) for hue in _CHAPTER_HUES)
     for number, chapter in enumerate(chapters, 1):

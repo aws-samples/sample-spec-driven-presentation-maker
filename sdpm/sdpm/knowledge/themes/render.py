@@ -59,7 +59,7 @@ _NOTES = {
     "inverse": "The strongest neutral (slide numbers, tooltips); primary is the main button.",
     "danger": "Status roles. The bare name is the fill and the line; -text is the colour of words and\n"
               "     icons on the ground (as human / human-text). attention draws the eye (a favourite's\n"
-              "     star, a warning's icon); attachment-file is the document icon of an attachment.",
+              "     star, a warning's icon).",
     "overlay": "What a translucent tint or hairline is a share of (globals.css mixes it with transparent).",
     "slide-edge": "The hairline around a slide and a thumbnail.",
     "nav": "The navigation: its ground and what is drawn on it.",

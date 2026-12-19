@@ -278,8 +278,8 @@ export function ChatMessage({ role, content, toolUses = [], blocks, snippets = [
                 {attachments.map((att, i) => (
                   <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border border-border/40 bg-background/30">
                     {att.fileType.startsWith("image/")
-                      ? <ImageIcon className="h-3 w-3 text-info-text" />
-                      : <FileTextIcon className="h-3 w-3 text-attachment-file" />}
+                      ? <ImageIcon className="h-3 w-3 text-muted-foreground" />
+                      : <FileTextIcon className="h-3 w-3 text-muted-foreground" />}
                     <span className="max-w-[140px] truncate">{att.fileName}</span>
                   </span>
                 ))}
@@ -295,8 +295,8 @@ export function ChatMessage({ role, content, toolUses = [], blocks, snippets = [
                 {attachments.map((att, i) => (
                   <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border border-border/40 bg-background/30">
                     {att.fileType.startsWith("image/")
-                      ? <ImageIcon className="h-3 w-3 text-info-text" />
-                      : <FileTextIcon className="h-3 w-3 text-attachment-file" />}
+                      ? <ImageIcon className="h-3 w-3 text-muted-foreground" />
+                      : <FileTextIcon className="h-3 w-3 text-muted-foreground" />}
                     <span className="max-w-[140px] truncate">{att.fileName}</span>
                   </span>
                 ))}

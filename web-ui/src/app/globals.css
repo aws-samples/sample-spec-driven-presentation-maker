@@ -61,7 +61,6 @@
   --color-info: var(--info);
   --color-info-text: var(--info-text);
   --color-attention: var(--attention);
-  --color-attachment-file: var(--attachment-file);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -204,7 +203,6 @@
   --info: var(--dark-info);
   --info-text: var(--dark-info-text);
   --attention: var(--dark-attention);
-  --attachment-file: var(--dark-attachment-file);
   --border: var(--dark-border);
   --border-hover: var(--dark-border-hover);
   --input: var(--dark-input);
@@ -325,7 +323,6 @@
   --info: var(--light-info);
   --info-text: var(--light-info-text);
   --attention: var(--light-attention);
-  --attachment-file: var(--light-attachment-file);
   --border: var(--light-border);
   --border-hover: var(--light-border-hover);
   --input: var(--light-input);

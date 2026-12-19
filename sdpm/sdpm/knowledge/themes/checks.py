@@ -56,8 +56,8 @@ _CONTRAST: tuple[tuple[tuple[str, ...], tuple[str, ...], float], ...] = (
     (("human-text", "danger-text", "warning-text", "success-text", "info-text", "attention"), _WORDS, TEXT),
     (_CHAPTERS, ("background", "card"), TEXT),
     (("storyboard-ink-2", "storyboard-ink-3"), ("card",), TEXT),
-    (("agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator", "agent-neutral",
-      "attachment-file"), _WORDS, GRAPHIC),
+    (("agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator", "agent-neutral"),
+     _WORDS, GRAPHIC),
 )
 _MEANING = (
     "human", "human-text", "agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator",
