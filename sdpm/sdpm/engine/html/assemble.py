@@ -230,10 +230,10 @@ class _Resolver:
             try:
                 return resolve_asset_path(ref.strip(), theme=self.theme)
             except FileNotFoundError:
-                self.warn(f"{where}: asset not found: {ref}; take the name from search_assets")
+                self.warn(f"{where}: asset not found: {ref}; use the ref of a search_assets match")
                 return None
             except ValueError as e:
-                self.warn(f"{where}: {e} — not embedded; take the name from search_assets")
+                self.warn(f"{where}: {e} — not embedded; use the ref of a search_assets match")
                 return None
         if kind == "relative":
             target = (self.deck_dir / ref.strip().split("#", 1)[0].split("?", 1)[0]).resolve()
