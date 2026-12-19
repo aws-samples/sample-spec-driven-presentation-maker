@@ -5,6 +5,10 @@
 
 @plugin "@tailwindcss/typography";
 
+/* The test helpers name classes they only talk about (the colour allowlist, its reasons); a
+   class is built from what a component or a page names, never from these. */
+@source not "../test";
+
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {

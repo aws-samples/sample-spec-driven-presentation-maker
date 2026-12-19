@@ -26,8 +26,7 @@ const PALETTE =
 const PROPERTY =
   "text|bg|border|ring|ring-offset|outline|fill|stroke|from|via|to|shadow|divide|decoration|caret|accent|placeholder"
 // The part of a class that names a Tailwind colour: a property, a side if any, then a palette
-// name with its shade, or black or white. (No example: Tailwind reads this file as a source too,
-// and would build the class.)
+// name with its shade, or black or white.
 const UTILITY = new RegExp(
   `(?<![A-Za-z0-9_])(?:${PROPERTY})(?:-[trblxyse])?-(?:(?:${PALETTE})-(?:50|[1-9]00|950)|black|white)(?![\\w-])`,
   "g",
@@ -251,6 +250,13 @@ describe("colours come from tokens", () => {
       return times === count ? [] : [`src/${file}  ${match}: listed ${count} time(s), found ${times}`]
     })
     expect(stale, `Update src/test/fixed-colours.ts: remove what is gone, do not widen what stays.\n${stale.join("\n")}`).toEqual([])
+  })
+
+  it("Tailwind builds no class from the test helpers", () => {
+    // The allowlist and its reasons name classes. Without this line of globals.css a class no
+    // component uses would be built into the shipped CSS from the words of a test.
+    const source = fs.readFileSync(path.join(SRC, GLOBALS_CSS), "utf-8")
+    expect(source).toMatch(/^@source not "\.\.\/test";$/m)
   })
 
   it("no site is listed twice", () => {

@@ -10,7 +10,8 @@
  * `fixed` is on purpose: the colour is right in every theme. `pending` is today's value kept
  * because the token that fits would change what is seen; each is a decision still to make.
  *
- * Tailwind reads this file as a source too: name a class in it only when a component uses it.
+ * Tailwind does not read src/test (`@source not` in app/globals.css): a class named here, in
+ * an entry or in a reason, builds nothing.
  */
 export type FixedColour = { file: string; match: string; count: number; kind: "fixed" | "pending"; reason: string }
 
