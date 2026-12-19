@@ -2683,6 +2683,21 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     var name = nextName();
     frames.push({ name: name, slide: current, rect: rect, text: "" });
     drawComments();
+    // The comment is written under the slide, and under a tall slide that is below what the
+    // screen shows: a mark was drawn and nothing seemed to follow. Go to the field of the
+    // mark just drawn, with the caret in it, so drawing one is followed by writing it.
+    var field = document.querySelector('#comments input[data-frame="' + name + '"]');
+    if (field) {
+      field.focus({ preventScroll: true });
+      var show = function () { field.scrollIntoView({ block: "center", behavior: "smooth" }); };
+      show();
+      // The view has grown by the field it just drew, and the host makes the frame that
+      // tall a moment later. Until it has, the field is below the frame's end, where no
+      // scroll reaches: go to it again once the frame has its new height.
+      var grown = function () { window.removeEventListener("resize", grown); show(); };
+      window.addEventListener("resize", grown);
+      setTimeout(function () { window.removeEventListener("resize", grown); }, 2000);
+    }
     var input = document.querySelector('input[data-frame="' + name + '"]');
     if (input) input.focus();
   }

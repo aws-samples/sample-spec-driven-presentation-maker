@@ -454,6 +454,31 @@ def test_on_a_wide_screen_the_outline_is_a_storyboard(tmp_path: Path) -> None:
         assert host.style(".ol-sec .no", "display") == "none"
 
 
+@real_browser
+def test_drawing_a_mark_goes_to_the_field_its_comment_is_written_in(tmp_path: Path) -> None:
+    """A comment is written under the slide, and under a wide screen's slide that is below what
+    the window shows: a mark was drawn and nothing seemed to follow. After the drag the caret
+    is in the mark's field, and the page has scrolled the field into the window, also though
+    the frame only becomes tall enough for it once the host has applied the view's new size."""
+    view, previews = _payloads(SIXTEEN_NINE_BOX, ["cover", "points"], declare_size=True)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews),
+                 window=(1400, 800)) as host:
+        _started(host, view)
+        left, top, right, bottom = host.page_box("#stage")
+        assert bottom > 700, "the slide does not reach the bottom of the window: this measures nothing"
+        assert host.click("#mark-tool")
+        host.drag((left + (right - left) * 0.3, top + (bottom - top) * 0.3),
+                  (left + (right - left) * 0.6, top + (bottom - top) * 0.6))
+        assert host.wait("window.viewCount('#comments input') === 1"), "no mark was drawn"
+        doc = "document.getElementById('frame').contentDocument"
+        assert host.eval(f"{doc}.activeElement === {doc}.querySelector('#comments input')"), \
+            "the caret is not in the comment's field"
+        host.settle(1.5)
+        _, field_top, _, field_bottom = host.page_box("#comments input")
+        assert 0 <= field_top and field_bottom <= host.eval("innerHeight"), \
+            f"the field is at {field_top:.0f}..{field_bottom:.0f} of a window {host.eval('innerHeight')} tall"
+
+
 def apps_wide_min() -> int:
     """bridge.WIDE_MIN, read from the file: the width from which the strip is a rail."""
     found = re.search(r"bridge\.WIDE_MIN = (\d+);", (Path(apps.__file__).parent / "views" / "bridge.js").read_text())
