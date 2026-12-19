@@ -134,7 +134,7 @@ describe("Settings — colour theme", () => {
   it("lists the four themes under their translated names, next to brightness", async () => {
     open("ja")
     const group = await screen.findByRole("radiogroup", { name: "配色" })
-    expect(within(group).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["紺 + オレンジ", "紫", "モノクロ", "Gruvbox"])
+    expect(within(group).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["紺 + オレンジ", "紫", "モノクロ", "Gruvbox 風"])
     expect(screen.getByRole("radiogroup", { name: "明るさ" })).toBeTruthy()
   })
 

@@ -62,7 +62,7 @@
       "ink": "Navy + Orange",
       "violet": "Violet",
       "mono": "Monochrome",
-      "gruvbox": "Gruvbox"
+      "gruvbox": "Gruvbox-inspired"
     },
     "textSize": "Text size",
     "textSizeDescription": "Scale text and interface spacing",

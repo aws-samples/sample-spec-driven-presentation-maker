@@ -54,11 +54,12 @@ Gruvbox
   License: MIT/X11 (as stated in the License section of its README; the repository has no
   license file)
   Author: morhetz (https://github.com/morhetz)
-  Location: sdpm/sdpm/knowledge/themes/builtin/gruvbox.json (the "Gruvbox" colour theme of the
-  Web UI). In that file the values written as #rrggbb are Gruvbox's; the ones written as
-  oklch(...) are this project's (the error red, the light warning colour, one agent colour,
-  three chapter colours). The colours generated from the file are in
-  web-ui/src/app/themes.css and web-ui/src/lib/themes.generated.json.
+  Location: sdpm/sdpm/knowledge/themes/builtin/gruvbox.json (the "Gruvbox-inspired" colour
+  theme of the Web UI; it follows Gruvbox and is not Gruvbox). In that file the values
+  written as #rrggbb are Gruvbox's; the ones written as oklch(...) are this project's (the
+  error red, the light warning colour, one agent colour, three chapter colours). The colours
+  generated from the file are in web-ui/src/app/themes.css and
+  web-ui/src/lib/themes.generated.json.
 
 Beyond that, the project relies only on the dependencies listed in
 pyproject.toml / package.json.

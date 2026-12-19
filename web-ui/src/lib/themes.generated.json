@@ -79,7 +79,7 @@
     },
     {
       "id": "gruvbox",
-      "name": "Gruvbox",
+      "name": "Gruvbox-inspired",
       "kind": "builtin",
       "chrome": {
         "dark": "#1d2021",
