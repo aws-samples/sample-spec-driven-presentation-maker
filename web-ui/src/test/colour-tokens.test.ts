@@ -41,27 +41,28 @@ const COLOUR_FUNCTION = /(?<![A-Za-z0-9-])(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch
 const PALETTE_VARIABLE = new RegExp(`--color-(?:${PALETTE})(?![\\w-])`, "g")
 // The colours CSS knows by name. `transparent`, `currentColor` and `inherit` are not colours of
 // their own and stay allowed.
-const NAMED_COLOUR = new RegExp(
-  "(?<![A-Za-z0-9-])(?:" +
-    "aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|" +
-    "cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|darkblue|darkcyan|darkgoldenrod|" +
-    "darkgr[ae]y|darkgreen|darkkhaki|darkmagenta|darkolivegreen|darkorange|darkorchid|darkred|darksalmon|darkseagreen|" +
-    "darkslateblue|darkslategr[ae]y|darkturquoise|darkviolet|deeppink|deepskyblue|dimgr[ae]y|dodgerblue|firebrick|" +
-    "floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gr[ae]y|green|greenyellow|honeydew|hotpink|" +
-    "indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lightblue|lightcoral|lightcyan|" +
-    "lightgoldenrodyellow|lightgr[ae]y|lightgreen|lightpink|lightsalmon|lightseagreen|lightskyblue|lightslategr[ae]y|" +
-    "lightsteelblue|lightyellow|lime|limegreen|linen|magenta|maroon|mediumaquamarine|mediumblue|mediumorchid|" +
-    "mediumpurple|mediumseagreen|mediumslateblue|mediumspringgreen|mediumturquoise|mediumvioletred|midnightblue|" +
-    "mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|palegoldenrod|" +
-    "palegreen|paleturquoise|palevioletred|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|" +
-    "rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategr[ae]y|" +
-    "snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen" +
-    ")(?![A-Za-z0-9-(])",
-  "gi",
-)
-// Where a word is a colour and not prose: a style key or an SVG paint attribute in a component,
-// a CSS property (or a custom property) in the stylesheet, and the arbitrary value of a colour class.
-const COLOUR_KEY = /^--|colou?r|background|border|outline|fill|stroke|filter|caret|accent|mask|shadow|decoration/i
+const COLOUR_NAMES =
+  "aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|" +
+  "cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|darkblue|darkcyan|darkgoldenrod|" +
+  "darkgr[ae]y|darkgreen|darkkhaki|darkmagenta|darkolivegreen|darkorange|darkorchid|darkred|darksalmon|darkseagreen|" +
+  "darkslateblue|darkslategr[ae]y|darkturquoise|darkviolet|deeppink|deepskyblue|dimgr[ae]y|dodgerblue|firebrick|" +
+  "floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gr[ae]y|green|greenyellow|honeydew|hotpink|" +
+  "indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lightblue|lightcoral|lightcyan|" +
+  "lightgoldenrodyellow|lightgr[ae]y|lightgreen|lightpink|lightsalmon|lightseagreen|lightskyblue|lightslategr[ae]y|" +
+  "lightsteelblue|lightyellow|lime|limegreen|linen|magenta|maroon|mediumaquamarine|mediumblue|mediumorchid|" +
+  "mediumpurple|mediumseagreen|mediumslateblue|mediumspringgreen|mediumturquoise|mediumvioletred|midnightblue|" +
+  "mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|palegoldenrod|" +
+  "palegreen|paleturquoise|palevioletred|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|" +
+  "rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategr[ae]y|" +
+  "snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen"
+const NAMED_COLOUR = new RegExp(`(?<![A-Za-z0-9-])(?:${COLOUR_NAMES})(?![A-Za-z0-9-(])`, "gi")
+// A string that is a colour name and nothing else is a colour wherever it stands.
+const ONLY_A_COLOUR_NAME = new RegExp(`^\\s*(?:${COLOUR_NAMES})\\s*$`, "i")
+// Where a word inside a longer string is a colour and not prose: a style key, an SVG paint
+// attribute or a key of the colour objects (`bg`, `glow`) in a component, a CSS property (or a
+// custom property) in the stylesheet, and the arbitrary value of a colour class.
+const COLOUR_KEY =
+  /^--|^bg$|colou?r|background|border|outline|fill|stroke|filter|caret|accent|mask|shadow|glow|decoration/i
 const ARBITRARY_VALUE = new RegExp(`(?<![A-Za-z0-9_])(?:${PROPERTY})(?:-[trblxyse])?-\\[[^\\]\\s]*\\]`, "g")
 const CLASS_END = /[\s"'`{}$,]/
 // A color-mix() in a space with a hue angle; `_` stands for the space in an arbitrary value.
@@ -109,7 +110,8 @@ function keyOf(node: ts.Node): string {
 
 /** A component source read two ways: `text` is the source with everything but its strings,
  *  templates and JSX text blanked (a class name or a colour literal is always in one of those,
- *  and a comment never is); `named` is the colour names in the strings that are colour values. */
+ *  and a comment never is); `named` is the colour names in the strings that are colour values
+ *  and the strings that are a colour name alone. */
 function strings(file: string, source: string): { text: string; named: Found[] } {
   const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind)
@@ -119,7 +121,8 @@ function strings(file: string, source: string): { text: string; named: Found[] }
     if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node) || ts.isJsxText(node)) {
       const start = node.getStart(tree)
       for (let i = start; i < node.end; i++) out[i] = source[i]
-      if (!ts.isJsxText(node) && COLOUR_KEY.test(keyOf(node))) {
+      const onlyAName = ts.isStringLiteralLike(node) && ONLY_A_COLOUR_NAME.test(node.text)
+      if (!ts.isJsxText(node) && (onlyAName || COLOUR_KEY.test(keyOf(node)))) {
         named.push(...matches(source.slice(start, node.end), NAMED_COLOUR, start))
       }
     } else {
