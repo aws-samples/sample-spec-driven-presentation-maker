@@ -11,13 +11,14 @@
   or when it contains one of 2 or more characters. Tags and source names are not matched by
   query words. Matches where every word is a whole word of the key or an alias come first,
   then the other matches, then those only in the description; within each, a key or alias
-  equal to the whole query first, then the user's own, then shorter names. Each match carries
+  equal to the whole query first, then shorter names, the user's own and bundled ones alike.
+  Each match carries
   `ref` and `owner` (`user` or `builtin`), `label` only when it differs from the reference key,
   and `kind`, `background`, `type`, `description`, `size_hint` and `tags` when set; `source`,
   `category` and the top-level `query` are gone. A search with no match or a cut list carries
   a `hint` with the count for each word and what to try next. Empty `queries` with a filter
   answer a `listing` (`total` and up to `limit` items with `ref`, `label`, `kind` and
-  `background`, the user's own first); empty `queries` with no filters answer `sources`, each
+  `background`, by label); empty `queries` with no filters answer `sources`, each
   source with its owner, kinds and up to 50 most used tags. `limit` is 1 to 100 (per search,
   or assets listed). A value outside the allowed ones, or a tag no enabled source has, answers
   `error` (with the `allowed` values, or a `hint` for tags) and searches nothing. The CLI takes

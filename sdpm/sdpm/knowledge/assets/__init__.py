@@ -789,11 +789,11 @@ def _passes(entry: dict, sources: set, kinds: set, themes: set, tags: set) -> bo
 
 
 def _order(item: _Folded, rank: int, folded_words: list[str]) -> tuple:
-    """The sort key of a match within the results (T0).
+    """The sort key of a match within the results.
 
-    ``(rank, 0 when the key or an alias is the whole query, 0 for the user's own, the
-    shortest key or alias a word matched in (the label when only the description matched),
-    the label, ref)``; the last two only make ties deterministic.
+    ``(rank, 0 when the key or an alias is the whole query, the shortest key or alias a word
+    matched in (the label when only the description matched), the label, ref)``; the last two
+    only make ties deterministic. Bundled and the user's own assets are ordered alike.
     """
     entry = item.entry
     joined = "".join(folded_words)
@@ -801,7 +801,7 @@ def _order(item: _Folded, rank: int, folded_words: list[str]) -> tuple:
     label = _fold(_label(entry))
     lengths = [len(field.text) for field in item.fields if any(field.level(w) for w in folded_words)]
     matched = min(lengths) if lengths else len(label)
-    return (rank, exact, 0 if _owner(entry) == "user" else 1, matched, label, _ref(entry))
+    return (rank, exact, matched, label, _ref(entry))
 
 
 #: The last sentence of a zero-hit hint when no filter explains it.
@@ -847,12 +847,12 @@ def _search_one(
 
 
 def _listing(passing: list[dict], limit: int) -> dict:
-    """``{total, items, hint?}``: the entries the filters select, the user's own first, then by label.
+    """``{total, items, hint?}``: the entries the filters select, by label, then ref.
 
     Each item is ``{ref, label}`` plus ``kind`` / ``background`` when the asset has them;
     ``label`` is there even when it is the key.
     """
-    ordered = sorted(passing, key=lambda e: (0 if _owner(e) == "user" else 1, _fold(_label(e)), _ref(e)))
+    ordered = sorted(passing, key=lambda e: (_fold(_label(e)), _ref(e)))
     items = []
     for entry in ordered[:limit]:
         item = {"ref": _ref(entry), "label": _label(entry)}
@@ -966,8 +966,7 @@ def search_response(
     must all match: start at a word's start in the key, an alias or the description, possibly
     running on into the following words; a non-ASCII word also matches inside one of them or
     when it contains one of 2 or more characters. Ordered by :func:`_rank`, then
-    :func:`_order`: a key or alias equal to the whole query first, then the user's own, then
-    shorter names.
+    :func:`_order`: a key or alias equal to the whole query first, then shorter names.
     No search left after dropping blank ones lists the selected entries when a filter is
     given (``{listing}``, :func:`_listing`), else the sources (``{sources}``,
     :func:`source_vocabulary`).

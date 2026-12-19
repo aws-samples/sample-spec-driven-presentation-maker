@@ -126,7 +126,7 @@ def test_a_non_ascii_word_matches_inside_a_field_or_when_it_contains_one_of_two_
 
 def test_builtin_and_user_assets_match_the_same_fields():
     entries = [_e("a", description="shared words"), _e("b", source="acme", owner="user", description="shared words")]
-    assert _refs(entries, "shared") == ["assets:acme/b", "assets:aws/a"]
+    assert _refs(entries, "shared") == ["assets:aws/a", "assets:acme/b"]
 
 
 # --- order ------------------------------------------------------------------------
@@ -155,7 +155,7 @@ def test_order_needs_every_word_whole_and_a_name_match_lifts_a_description_word(
     assert _refs(entries, "bucket storage") == ["assets:aws/y1", "assets:aws/y2"]
 
 
-def test_ties_put_a_key_or_alias_equal_to_the_query_first_then_the_users_own_then_shorter_names():
+def test_ties_put_a_key_or_alias_equal_to_the_query_first_then_shorter_names():
     entries = [
         _e("mark-long", name="Mark Longer"), _e("mark-b", name="Mark B"),
         _e("mark-u", source="acme", owner="user", name="Mark Longest Name"),
@@ -164,7 +164,7 @@ def test_ties_put_a_key_or_alias_equal_to_the_query_first_then_the_users_own_the
     ]
     assert _refs(entries, "mark") == [
         "assets:aws/Arch_Mark_48", "assets:aws/mark",
-        "assets:acme/mark-u", "assets:corp/mark-x", "assets:aws/mark-b", "assets:aws/mark-long"]
+        "assets:aws/mark-b", "assets:acme/mark-u", "assets:corp/mark-x", "assets:aws/mark-long"]
 
 
 def test_an_alias_equal_to_the_query_comes_first():
@@ -178,14 +178,15 @@ def test_an_alias_equal_to_the_query_comes_first():
         "assets:aws/Res_Amazon-VPC_NAT-Gateway_48"]
 
 
-def test_the_users_own_come_first_within_the_same_exact_level():
+def test_the_users_own_and_bundled_ones_are_ordered_alike():
     entries = [
-        _e("Arch_Amazon-Simple-Storage-Service_48", name="Amazon Simple Storage Service", aliases=["s3"]),
         _e("s3-logo", source="acme", owner="user", name="Our storage", aliases=["s3"]),
+        _e("Arch_Amazon-Simple-Storage-Service_48", name="Amazon Simple Storage Service", aliases=["s3"]),
         _e("s3x", source="acme", owner="user", name="S3 export"),
     ]
+    # Both exact on the alias "s3" (length 2): the label decides; then the user's s3x, not exact.
     assert _refs(entries, "s3") == [
-        "assets:acme/s3-logo", "assets:aws/Arch_Amazon-Simple-Storage-Service_48", "assets:acme/s3x"]
+        "assets:aws/Arch_Amazon-Simple-Storage-Service_48", "assets:acme/s3-logo", "assets:acme/s3x"]
 
 
 def test_ties_then_go_by_the_shortest_key_or_alias_a_word_matched():
@@ -320,7 +321,7 @@ def test_every_problem_is_one_error():
 
 def test_source_filter_takes_any_of_its_values():
     entries = [_e("a1"), _e("a2", source="material"), _e("a3", source="acme", owner="user")]
-    assert _refs(entries, "a", source_filter=["aws", "acme"]) == ["assets:acme/a3", "assets:aws/a1"]
+    assert _refs(entries, "a", source_filter=["aws", "acme"]) == ["assets:aws/a1", "assets:acme/a3"]
 
 
 def test_kind_filter_takes_any_of_its_values_and_keeps_assets_without_a_kind():
@@ -351,7 +352,7 @@ def test_tag_filter_ignores_case_width_and_outer_spaces():
 
 def test_tag_filter_selects_the_same_tag_in_every_source():
     entries = [_e("c1", tags=["Compute"]), _e("c2", source="acme", owner="user", tags=["compute"])]
-    assert _refs(entries, "c", tag_filter="Compute") == ["assets:acme/c2", "assets:aws/c1"]
+    assert _refs(entries, "c", tag_filter="Compute") == ["assets:aws/c1", "assets:acme/c2"]
     assert _refs(entries, "c", tag_filter="Compute", source_filter="aws") == ["assets:aws/c1"]
 
 
@@ -400,7 +401,7 @@ def test_any_filter_makes_a_listing(arg, value):
     assert "listing" in _search([_e("a", kind="icon", tags=["x"])], [], **{arg: value})
 
 
-def test_the_listing_lists_the_selected_assets_the_users_own_first_then_by_label():
+def test_the_listing_lists_the_selected_assets_by_label():
     entries = [
         _e("Arch_Beta_48", name="beta", kind="icon", background="both", tags=["x"]),
         _e("alpha", kind="icon", tags=["x"]),
@@ -411,10 +412,10 @@ def test_the_listing_lists_the_selected_assets_the_users_own_first_then_by_label
     ]
     answer = _search(entries, [], tag_filter="x", disabled_sources=["off"])
     assert answer == {"listing": {"total": 4, "items": [
-        {"ref": "assets:acme/zeta", "label": "zeta", "kind": "logo", "background": "dark"},
         {"ref": "assets:aws/alpha", "label": "alpha", "kind": "icon"},
         {"ref": "assets:aws/Arch_Beta_48", "label": "beta", "kind": "icon", "background": "both"},
         {"ref": "assets:aws/Arch_Gamma_48", "label": "Gamma"},
+        {"ref": "assets:acme/zeta", "label": "zeta", "kind": "logo", "background": "dark"},
     ]}}
 
 

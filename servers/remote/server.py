@@ -857,9 +857,9 @@ def search_assets(
     a key, alias or description from a word's start, even across words; a non-ASCII word may
     also match inside them or contain one of 2+ characters; case, width and kana are ignored.
     Order: all words whole in a key or alias; the rest; description only; ties: exact key or
-    alias, the user's own, shorter names. Filters apply together, to every query. Bundled ones
-    are in English; the user's own may be named and tagged in the user's language. type is
-    each source's own classification."""
+    alias, shorter names. Filters apply together, to every query. Bundled ones are in English;
+    the user's own may be named and tagged in the user's language. type is each source's own
+    classification."""
     return json.dumps(
         assets.search_assets(
             queries=queries,
