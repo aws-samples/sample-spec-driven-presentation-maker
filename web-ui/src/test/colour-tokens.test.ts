@@ -35,14 +35,20 @@ const SHADED_CLASS = new RegExp(`^(.+)-(?:${SHADED.join("|")})$`)
 const TAILWIND_CLASSES = (await __unstable__loadDesignSystem(THEME_CSS)).getClassList()
 const COLOUR_UTILITIES = [...new Set(TAILWIND_CLASSES.flatMap(([name]) => name.match(SHADED_CLASS)?.[1] ?? []))]
 const PROPERTY = COLOUR_UTILITIES.join("|")
+// The typography plugin (`@plugin` in globals.css) colours prose from a palette named without a
+// shade: `prose-slate`.
+const PROSE = [...new Set(SHADED.map((colour) => colour.replace(/-\d+$/, "")))].join("|")
 // The part of a class that names a Tailwind colour: a colour utility, then a palette name with
 // its shade, or black or white.
-const UTILITY = new RegExp(`(?<![A-Za-z0-9_])(?:${PROPERTY})-(?:${PALETTE})(?![\\w-])`, "g")
+const UTILITY = new RegExp(`(?<![A-Za-z0-9_])(?:(?:${PROPERTY})-(?:${PALETTE})|prose-(?:${PROSE}))(?![\\w-])`, "g")
 const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g
 // `_` may come before it: an arbitrary value in a class writes a space as `_`.
 const COLOUR_FUNCTION = /(?<![A-Za-z0-9-])(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\(/g
-// A variable of Tailwind's own palette, which reads past the tokens.
+// What reads Tailwind's own palette past the tokens: a variable of it, `theme(colors.red.500)`
+// (the form of Tailwind 3, which Tailwind 4 still resolves) and its JavaScript module.
 const PALETTE_VARIABLE = new RegExp(`--color-(?:${PALETTE})(?![\\w-])`, "g")
+const THEME_FUNCTION = /(?<![A-Za-z0-9-])theme\([\s_]*["']?colors\./g
+const PALETTE_MODULE = /tailwindcss\/colors/g
 // The colours CSS knows by name. `transparent`, `currentColor` and `inherit` are not colours of
 // their own and stay allowed.
 const COLOUR_NAMES =
@@ -64,10 +70,12 @@ const NAMED_COLOUR = new RegExp(`(?<![A-Za-z0-9-])(?:${COLOUR_NAMES})(?![A-Za-z0
 const ONLY_A_COLOUR_NAME = new RegExp(`^\\s*(?:${COLOUR_NAMES})\\s*$`, "i")
 // Where a word inside a longer string is a colour and not prose: a style key, an SVG paint
 // attribute or a key of the colour objects (`bg`, `glow`) in a component, a CSS property (or a
-// custom property) in the stylesheet, and the arbitrary value of a colour class.
+// custom property) in the stylesheet, the arbitrary value of a colour class (`bg-[navy]`) and
+// the class that is a declaration of such a property (`[color:navy]`).
 const COLOUR_KEY =
   /^--|^bg$|colou?r|background|border|outline|fill|stroke|filter|caret|accent|mask|shadow|glow|decoration/i
 const ARBITRARY_VALUE = new RegExp(`(?<![A-Za-z0-9_])(?:${PROPERTY})-\\[[^\\]\\s]*\\]`, "g")
+const ARBITRARY_PROPERTY = /(?<![\w-])\[((?:--)?[a-z][\w-]*):[^\]\s]*\]/g
 const CLASS_END = /[\s"'`{}$,]/
 // A color-mix() in a space with a hue angle; `_` stands for the space in an arbitrary value.
 const POLAR_MIX = /color-mix\([\s_]*in[\s_]+(?:oklch|lch|hsl|hwb)(?![\w-])/g
@@ -137,11 +145,11 @@ function strings(file: string, source: string): { text: string; named: Found[] }
   return { text: out.join(""), named }
 }
 
-/** The colour literals in `text`: a hex colour, a variable of Tailwind's palette, or a colour
- *  function up to its closing bracket. */
+/** The colour literals in `text`: a hex colour, a variable or the module of Tailwind's palette,
+ *  or a colour function (`theme(colors.…)` is one) up to its closing bracket. */
 function literals(text: string, original = text): Found[] {
-  const found = [...matches(text, HEX), ...matches(text, PALETTE_VARIABLE)]
-  for (const match of text.matchAll(COLOUR_FUNCTION)) {
+  const found = [...matches(text, HEX), ...matches(text, PALETTE_VARIABLE), ...matches(text, PALETTE_MODULE)]
+  for (const match of [...text.matchAll(COLOUR_FUNCTION), ...text.matchAll(THEME_FUNCTION)]) {
     let end = match.index + match[0].length
     for (let depth = 1; depth > 0 && end < text.length && text[end] !== "\n"; end++) {
       if (text[end] === "(") depth++
@@ -158,6 +166,9 @@ function literals(text: string, original = text): Found[] {
 function classFindings(text: string, original = text): Found[] {
   const found = literals(text, original)
   for (const value of matches(text, ARBITRARY_VALUE)) found.push(...matches(value.token, NAMED_COLOUR, value.index))
+  for (const match of text.matchAll(ARBITRARY_PROPERTY)) {
+    if (COLOUR_KEY.test(match[1])) found.push(...matches(match[0], NAMED_COLOUR, match.index))
+  }
   for (const match of text.matchAll(UTILITY)) {
     let start = match.index
     let end = match.index + match[0].length
