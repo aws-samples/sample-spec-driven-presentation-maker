@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * Colours come from tokens: the palette is src/app/tokens.css, and globals.css hands it to
- * Tailwind. A component names a role (`text-danger-text`, `var(--state-error)`), so a theme
+ * Tailwind. A component names a role (`text-danger-text`, `var(--here)`), so a theme
  * changes the palette alone. The sites that keep a colour of their own are listed, each with
  * its reason, in fixed-colours.ts; this test reads the sources and fails on any other.
  *
@@ -276,7 +276,7 @@ function unlisted(files: string[]): string[] {
 }
 
 const HOW_TO_FIX =
-  "Use a colour token instead (src/app/tokens.css; e.g. text-danger-text, bg-success/10, var(--state-error)), " +
+  "Use a colour token instead (src/app/tokens.css; e.g. text-danger-text, bg-success/10, var(--here)), " +
   "or, when the colour must stay as it is, add an entry with its reason to src/test/fixed-colours.ts. " +
   "A word that is a colour name and names something else (the id of a theme) is listed there as `not-a-colour`."
 
