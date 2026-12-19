@@ -263,6 +263,7 @@ def deck_view(deck_id: Any, access: DeckAccess) -> dict[str, Any]:
     16:9 is drawn at its own shape instead of inside a 16:9 box. None when nothing was measured.
     ``open`` is ``{"file": bool, "folder": bool}``, which of the two the ``open`` action can open
     now, on a server that offers it; None on one that does not.
+    ``template`` is deck.json's template name (None without one), shown beside the art direction.
     ``art_direction`` is the stamp of ``specs/art-direction.html`` (None without one): the viewer
     asks for the slides (``art_direction``) when it shows them and when the stamp has changed.
     """
@@ -298,9 +299,16 @@ def deck_view(deck_id: Any, access: DeckAccess) -> dict[str, Any]:
         "slides": slides,
         "check": _check(deck_text, deck_json, failed, outline_text),
         "art_direction": access.art_direction(deck_id),
+        "template": _template(deck_json),
         "preview_environment": access.preview_environment(fmt) if lacking else None,
         "open": {t: access.locate(deck_id, t) is not None for t in OPEN_TARGETS} if access.opens else None,
     }
+
+
+def _template(deck_json: Any) -> str | None:
+    """deck.json's ``template``, the name the Art direction tab shows; None without one."""
+    name = deck_json.get("template") if isinstance(deck_json, dict) else None
+    return name if isinstance(name, str) and name and len(name) <= MAX_DECK_ID else None
 
 
 def art_direction(deck_id: Any, access: DeckAccess, load_icons: IconLoader | None = None) -> dict[str, Any]:

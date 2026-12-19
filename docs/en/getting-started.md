@@ -181,8 +181,9 @@ In a client that shows MCP Apps, asking for the styles shows them as cards in th
 with its slides; choosing one tells the agent to use it.
 
 In such a client the outline check and the finished deck also show in the chat, with Brief,
-Outline and Slides tabs; comments you draw on a slide and edits to the outline go back to the
-agent as your message.
+Art direction, Outline and Slides tabs; comments you draw on a slide and edits to the outline
+go back to the agent as your message. Left open, it follows the deck: slides appear as the
+agent makes them.
 
 Slide previews need LibreOffice and poppler. Without them the deck still builds. The build
 result then carries `preview: {"status": "unavailable", "install": "…"}` with the install

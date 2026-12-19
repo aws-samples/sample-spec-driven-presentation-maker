@@ -517,6 +517,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
     <div class="doc-bar">
       <span class="name">specs/art-direction.html</span>
       <span class="count" id="art-count"></span>
+      <span class="count" id="art-template"></span>
       <span class="spacer"></span>
       <button class="icon-only quiet" id="art-open" aria-expanded="false"><svg class="icon"><use href="#i-unfold"/></svg></button>
     </div>
@@ -707,6 +708,10 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
             + "It is shown here once a style is applied to the deck.",
             "アートディレクションはまだありません（specs/art-direction.html）。"
             + "デッキにスタイルを適用するとここに表示されます。"],
+    templateInUse: [function (name) { return "Template: " + name; },
+                    function (name) { return "テンプレート: " + name; }],
+    artUnreadable: ["specs/art-direction.html is there and could not be read.",
+                    "specs/art-direction.html はありますが、読めませんでした。"],
     loadingArt: ["Loading the art direction\u2026", "アートディレクションを読み込んでいます…"],
     couldNotLoadArt: [function (why) { return "Could not load the art direction: " + why; },
                       function (why) { return "アートディレクションを読み込めませんでした: " + why; }],
@@ -1438,6 +1443,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   function sayArt() {
     var stamp = artStamp();
     $("#art-count").textContent = stamp && art.parts ? t("sampleSlides", art.parts.slides.length) : "";
+    // The template the style was applied with (deck.json): which one, not a choice of one.
+    $("#art-template").textContent = data && data.template ? t("templateInUse", data.template) : "";
     var frames = $("#art-slides").querySelectorAll("iframe");
     for (var i = 0; i < frames.length; i++) frames[i].title = t("sampleSlide", i + 1);
     var hint = $("#art-hint");
@@ -1468,7 +1475,8 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
   function artFailed(stamp, why) {
     art.asked = null;
     art.gaveUp = stamp;
-    art.failed = function () { return t("couldNotLoadArt", why); };
+    art.failed = why == null ? function () { return t("artUnreadable"); }
+      : function () { return t("couldNotLoadArt", why); };
     if (art.parts) status(art.failed(), true);
     sayArt();
     bridge.reportSize();
@@ -1497,9 +1505,12 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
       var got = r.structuredContent || payload(r);
       art.asked = null;
       if (got.available === false) {
-        // Taken away since the deck was read: the deck's next reading will say so too.
-        data.art_direction = null;
-        followArt();
+        // The deck lists the file and the read found none. Taken away since the deck was
+        // read, the deck's next reading says so and clears this. There and not readable (a
+        // hand edit saved in another encoding), the deck goes on listing it: it is not asked
+        // for again under this stamp, where it used to be fetched every few seconds and
+        // the tab said there was no art direction yet.
+        artFailed(stamp, null);
         return;
       }
       if (!Array.isArray(got.slides)) { artFailed(stamp, errorText(null)); return; }
@@ -1968,7 +1979,7 @@ textarea{width:100%;font:13px/1.5 var(--font-mono, ui-monospace,SFMono-Regular,M
 
   function writing(d) {
     return JSON.stringify([d.deck_id, d.format, d.slide_size, d.slide_shape, d.brief, d.outline_text, d.check,
-      d.slides.map(function (s) { return [s.slug, s.message]; })]);
+      d.template || null, d.slides.map(function (s) { return [s.slug, s.message]; })]);
   }
 
   // Take in a newer reading of the deck. True when it differed from the one on screen.

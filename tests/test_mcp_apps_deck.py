@@ -244,6 +244,15 @@ def test_the_art_direction_is_the_style_cut_as_the_gallery_cuts_one() -> None:
     assert "<symbol" not in fake.files[deck.ART_DIRECTION]  # the deck's file stays reference-only
 
 
+@pytest.mark.parametrize("deck_json, name", [
+    ('{"template": "blank-dark"}', "blank-dark"), ("{}", None), ('{"template": 3}', None), ('{"template": ""}', None),
+    ("not json", None),
+])
+def test_the_deck_names_its_template(deck_json: str, name: str | None) -> None:
+    fake = Fake(files={"deck.json": deck_json})
+    assert deck.deck_view("d1", fake.access())["template"] == name
+
+
 def test_a_deck_without_an_art_direction_has_none_to_show() -> None:
     fake = Fake()
     assert deck.art_direction("d1", fake.access()) == {"available": False, "stamp": None}

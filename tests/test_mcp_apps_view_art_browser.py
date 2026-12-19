@@ -139,6 +139,39 @@ def test_the_tab_shows_the_decks_style_as_numbered_sample_slides(tmp_path: Path)
         assert host.call_args("art_direction") == [{"action": "art_direction", "deck_id": "d1"}]
 
 
+def test_a_style_that_is_listed_and_unreadable_is_asked_for_once(tmp_path: Path) -> None:
+    """The deck lists specs/art-direction.html and the read finds none (a hand edit saved in
+    another encoding). The tab says the file could not be read, as a fault, and does not ask
+    again while the deck goes on listing the same file: it used to fetch it every few seconds
+    under "No art direction yet"."""
+    view, answers = _deck_with(_style(2))
+    answers["art_direction"] = {"available": False, "stamp": None}
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        host.set_width(770)
+        _started(host, view)
+        assert host.click("#tab-art")
+        assert host.wait('(window.viewText("#art-hint") || "").indexOf("could not be read") > 0'), host.text("#art-hint")
+        assert host.attr("#art-hint", "data-kind") == "bad"
+        reads = _deck_reads(host)
+        assert host.wait(f'window.hostLog.filter(function (l) {{ return l === "tools/call deck"; }}).length >= {reads + 2}', 15), \
+            "the deck was not read again"
+        assert _asked(host) == 1, f"the unreadable style was asked for {_asked(host)} times"
+
+
+def test_the_tab_names_the_template_the_deck_uses(tmp_path: Path) -> None:
+    """Which template the style was applied with (deck.json), as the Web UI's tab says it."""
+    view, answers = _deck_with(_style(2))
+    assert view["template"] == "blank-dark"
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        host.set_width(770)
+        _started(host, view)
+        _open_art(host, 2)
+        assert host.text("#art-template") == "Template: blank-dark"
+        assert host.choose("#lang", "ja") == "ja"
+        host.settle(0.4)
+        assert host.text("#art-template") == "テンプレート: blank-dark"
+
+
 def test_a_deck_with_no_art_direction_yet_says_so_and_asks_for_nothing(tmp_path: Path) -> None:
     view, answers = _deck_with(None)
     assert answers["art_direction"] == {"available": False, "stamp": None}
