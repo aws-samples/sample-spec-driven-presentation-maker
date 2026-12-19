@@ -199,6 +199,10 @@
   --state-error: var(--light-state-error);
   --human: var(--light-human);
   --human-ink: var(--light-human-ink);
+  /* Said again with the root's own expression (--storyboard-ink and --storyboard-rule below
+     too): a custom property is computed where it is declared, so without these a light scope
+     below the root element would inherit the values computed from the dark tokens. */
+  --mark-frame: var(--foreground);
   /* Darker versions of the same mark hues, for light backgrounds. */
   --mark-visual: var(--light-mark-visual);
   --mark-content: var(--light-mark-content);
@@ -225,6 +229,7 @@
   --shadow-float: 0 0 0 1px oklch(0.2 0.02 260 / 6%), 0 2px 6px oklch(0.2 0.02 260 / 8%), 0 16px 40px oklch(0.2 0.02 260 / 16%);
   --shadow-slide: 0 6px 28px oklch(0.2 0.02 260 / 18%), 0 0 0 1px oklch(0.2 0.02 260 / 6%);
   --storyboard-paper: var(--card);
+  --storyboard-ink: var(--foreground);
   --storyboard-ink-2: var(--light-storyboard-ink-2);
   --storyboard-ink-3: var(--light-storyboard-ink-3);
   --storyboard-shadow: var(--shadow-slide);
@@ -271,6 +276,7 @@
   --hearing-option: var(--light-hearing-option);
   /* Mixed values, last in the rule as in :root. */
   --surface-subtle: color-mix(in oklab, var(--overlay) 3%, transparent);
+  --storyboard-rule: color-mix(in oklab, var(--overlay) 10%, transparent);
   --hearing-option-border: color-mix(in oklab, var(--overlay) 16%, transparent);
   --hearing-field: color-mix(in oklab, var(--background), var(--card));
 }
