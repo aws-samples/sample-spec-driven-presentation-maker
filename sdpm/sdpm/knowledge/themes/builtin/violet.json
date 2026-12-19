@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "violet",
+  "name": "Violet",
+  "dark": {
+    "ground": "#211d25",
+    "text": "#ffffff",
+    "here": "#b080ff",
+    "hereFill": "#7138cc",
+    "hereInk": "#f2f1f4",
+    "surface": "#28242e",
+    "hover": "#352f3d",
+    "nav": "#19161d",
+    "agents": { "visual": "oklch(0.80 0.11 200)", "decorator": "oklch(0.74 0.15 355)" },
+    "chapters": [
+      "oklch(0.80 0.11 145)", "oklch(0.80 0.11 180)", "oklch(0.80 0.11 215)",
+      "oklch(0.80 0.11 245)", "oklch(0.84 0.12 138)", "oklch(0.80 0.10 165)"
+    ]
+  },
+  "light": {
+    "ground": "#f2f1f4",
+    "text": "#352f3d",
+    "here": "#7138cc",
+    "hereInk": "#ffffff",
+    "surface": "#ffffff",
+    "panel": "#eae8ed",
+    "hover": "#e1dee6",
+    "nav": "#211d25",
+    "navHere": "#b080ff",
+    "agents": { "visual": "oklch(0.48 0.10 200)", "decorator": "oklch(0.50 0.19 355)" },
+    "chapters": [
+      "oklch(0.50 0.13 145)", "oklch(0.50 0.10 180)", "oklch(0.50 0.11 215)",
+      "oklch(0.50 0.14 245)", "oklch(0.52 0.12 120)", "oklch(0.50 0.10 165)"
+    ]
+  }
+}

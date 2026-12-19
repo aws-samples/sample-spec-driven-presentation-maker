@@ -1,0 +1,372 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: MIT-0
+"""Colour themes as data (``sdpm.knowledge.themes``): the format, the derivation, the checks.
+
+A theme file holds colour values and a name. These tests hold what a reader of one relies
+on: a bundled theme can be used in both brightnesses, a theme that cannot is refused with a
+reason that names the pair and both numbers, nothing that is not a colour gets in, and what
+is written out is written from numbers.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from sdpm.knowledge import themes
+from sdpm.knowledge.themes import colour
+from sdpm.knowledge.themes.__main__ import main
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILTIN_DIR = ROOT / "sdpm" / "sdpm" / "knowledge" / "themes" / "builtin"
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "themes"
+
+# What a generated stylesheet may hold as a value.
+WRITTEN = re.compile(r"#[0-9a-f]{6}([0-9a-f]{2})?|oklch\(\d(\.\d{1,4})? \d(\.\d{1,4})? \d{1,3}(\.\d{1,3})?( / \d{1,2}(\.\d{1,2})?%)?\)")
+
+
+def _minimal() -> dict:
+    return json.loads((FIXTURES / "minimal.json").read_text(encoding="utf-8"))
+
+
+def _refusal(data: object) -> tuple[str, ...]:
+    with pytest.raises(themes.ThemeRefused) as refused:
+        themes.load(data, kind="user")
+    return refused.value.reasons
+
+
+# --- the bundled themes ---------------------------------------------------------------------
+
+
+def test_the_bundled_themes_are_the_listed_ones() -> None:
+    assert [theme.id for theme in themes.builtin()] == list(themes.BUILTIN)
+    assert sorted(path.stem for path in BUILTIN_DIR.glob("*.json")) == sorted(themes.BUILTIN)
+    assert themes.DEFAULT in themes.BUILTIN
+    assert all(theme.kind == "builtin" and not theme.notices for theme in themes.builtin())
+
+
+def test_the_package_carries_the_bundled_themes() -> None:
+    project = tomllib.loads((ROOT / "sdpm" / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "builtin/*.json" in project["tool"]["setuptools"]["package-data"]["sdpm.knowledge.themes"]
+
+
+@pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
+@pytest.mark.parametrize("theme_id", themes.BUILTIN)
+def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> None:
+    report = themes.check(themes.load(BUILTIN_DIR / f"{theme_id}.json"))
+    rows = [row for row in report.rows if row.brightness == brightness]
+    assert len(rows) == 166
+    assert [row.sentence() for row in rows if not row.ok] == []
+
+
+# --- a theme that cannot be used is refused, with the pair and both numbers ------------------
+
+
+@pytest.mark.parametrize(("fixture", "reason"), [
+    ("pale-supporting-text", "dark: foreground-muted on background is 3.73:1, needs 4.5:1"),
+    ("here-is-agent-visual", "dark: here is too close to agent-visual: OKLab distance 0.000, needs 0.10"),
+    ("error-on-here", "dark: here is too close to state-error: OKLab distance 0.026, needs 0.10"),
+])
+def test_a_theme_short_of_a_check_is_refused_with_the_pair_and_both_numbers(fixture: str, reason: str) -> None:
+    report = themes.check(themes.load(FIXTURES / f"{fixture}.json", kind="user"))
+    assert not report.ok
+    assert reason in report.failures
+    # The light half of each fixture is sound: a reason names the brightness it is about.
+    assert all(failure.startswith("dark: ") for failure in report.failures)
+
+
+def test_a_value_just_under_the_bar_does_not_read_as_the_bar() -> None:
+    row = themes.Row("light", "contrast", "here", "card", 4.4999, themes.TEXT)
+    assert not row.ok
+    assert row.sentence() == "light: here on card is 4.49:1, needs 4.5:1"
+
+
+# --- only colours get in ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("value", [
+    "var(--x)",
+    "url(https://example.com/x)",
+    "red; background: url(x)",
+    "oklch(0.5 0.1 20)}",
+    "oklch(0.5 0.1 20)\n",
+    "oklch(0.5\n0.1 20)",
+    "oklch(0.5 0.1 20 30)",
+    "oklch(0.5 0.1 20 / 50%)",   # translucent: only `line` and `overrides` may be
+    "#11223344",
+    "#fff",
+    "rgb(1 2 3)",
+    "red",
+    "oklch(1.2 0.1 20)",
+    "oklch(0.5 0.9 20)",
+    "oklch(0.5 0.1 400)",
+    "oklch(5e-1 0.1 20)",
+    " oklch(0.5 0.1 20)",
+    "",
+    5,
+    None,
+    ["oklch(0.5 0.1 20)"],
+])
+def test_a_value_that_is_not_a_colour_is_refused(value: object) -> None:
+    data = _minimal()
+    data["dark"]["here"] = value
+    reasons = _refusal(data)
+    assert len(reasons) == 1 and reasons[0].startswith("dark.here: ")
+    assert reasons[0].isprintable()
+
+
+@pytest.mark.parametrize("where", ["overrides", "agents", "chapters"])
+def test_a_value_that_is_not_a_colour_is_refused_wherever_it_is(where: str) -> None:
+    data = _minimal()
+    bad = "var(--x)"
+    data["light"][where] = {"overrides": {"here": bad}, "agents": {"data": bad},
+                            "chapters": ["#112233"] * 5 + [bad]}[where]
+    reasons = _refusal(data)
+    assert len(reasons) == 1 and reasons[0].startswith(f"light.{where}")
+
+
+def test_translucent_colours_are_for_line_and_overrides() -> None:
+    data = _minimal()
+    data["dark"]["line"] = "oklch(1 0 0 / 50%)"
+    data["dark"]["overrides"] = {"border": "#ffffff20", "ring": "oklch(0.65 0 0 / 40%)"}
+    dark = themes.derive(themes.load(data, kind="user"), "dark")
+    assert dark["overlay"].css() == "oklch(1 0 0 / 50%)"
+    assert dark["border"].css() == "#ffffff20"
+    assert dark["ring"].css() == "oklch(0.65 0 0 / 40%)"
+
+
+def _set(path: str, value: object):
+    def change(data: dict) -> None:
+        *parents, last = path.split(".")
+        for key in parents:
+            data = data[key]
+        data[last] = value
+    return change
+
+
+def _drop(path: str):
+    def change(data: dict) -> None:
+        *parents, last = path.split(".")
+        for key in parents:
+            data = data[key]
+        del data[last]
+    return change
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    (_set("name", "x" * 41), "name: is longer than 40 characters or holds a control character"),
+    (_set("name", "two\nlines"), "name: is longer than 40 characters or holds a control character"),
+    (_set("name", "  "), "name: is missing"),
+    (_drop("name"), "name: is missing"),
+    (_set("id", "Ink"), "id: is not a lower-case letter followed by up to 31 of a-z, 0-9 and -"),
+    (_set("id", "9lives"), "id: is not a lower-case letter followed by up to 31 of a-z, 0-9 and -"),
+    (_set("id", "a" * 33), "id: is not a lower-case letter followed by up to 31 of a-z, 0-9 and -"),
+    (_set("id", 'x"] { color: red'), "id: is not a lower-case letter followed by up to 31 of a-z, 0-9 and -"),
+    (_set("dark.glow", "#112233"), "dark.glow: is not a role of format 1"),
+    (_set("light.agents", {"robot": "#112233"}), "light.agents.robot: is not an agent (layout, content, visual, data, decorator)"),
+    (_set("css", ":root{}"), "css: is not a key of format 1"),
+    (_drop("dark.ground"), "dark.ground: is required"),
+    (_drop("light"), "light: is missing or not an object"),
+    (_set("dark", "oklch(0.2 0 0)"), "dark: is missing or not an object"),
+    (_set("dark.chapters", ["#112233"] * 5), "dark.chapters: is not a list of 6 colours"),
+    (_set("dark.chapters", "#112233"), "dark.chapters: is not a list of 6 colours"),
+    (_set("dark.overrides", ["#112233"]), "dark.overrides: is not an object"),
+    (_set("format", 2), "format: this version reads format 1 and earlier; the file is format 2"),
+    (_set("format", "1"), "format: is not a whole number from 1"),
+    (_set("format", True), "format: is not a whole number from 1"),
+    (_set("format", 0), "format: is not a whole number from 1"),
+    (_drop("format"), "format: is not a whole number from 1"),
+])
+def test_a_file_that_is_not_a_theme_is_refused_with_the_reason(change, reason: str) -> None:
+    data = copy.deepcopy(_minimal())
+    change(data)
+    assert _refusal(data) == (reason,)
+
+
+def test_every_reason_is_given_at_once() -> None:
+    data = _minimal()
+    data["id"] = "Not An Id"
+    del data["dark"]["text"]
+    data["light"]["here"] = "var(--x)"
+    assert len(_refusal(data)) == 3
+
+
+@pytest.mark.parametrize(("source", "reason"), [
+    ("{", "the file is not JSON"),
+    (b"\xff\xfe", "the file is not JSON"),
+    ("[]", "the file is not a JSON object"),
+    (json.dumps({**json.loads((FIXTURES / "minimal.json").read_text(encoding="utf-8")), "name": "x" * 33000}),
+     "the file is larger than 32 KB"),
+])
+def test_text_that_is_not_a_theme_file_is_refused(source: str | bytes, reason: str) -> None:
+    assert _refusal(source) == (reason,)
+
+
+def test_a_file_that_is_too_large_or_missing_is_refused(tmp_path: Path) -> None:
+    large = tmp_path / "large.json"
+    large.write_text(" " * (32 * 1024) + json.dumps(_minimal()), encoding="utf-8")
+    assert _refusal(large) == ("the file is larger than 32 KB",)
+    assert _refusal(tmp_path / "none.json")[0].startswith("cannot read none.json")
+
+
+# --- derivation ------------------------------------------------------------------------------
+
+
+def test_there_are_74_tokens_each_once() -> None:
+    assert len(themes.TOKENS) == 74 == len(set(themes.TOKENS))
+
+
+@pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
+def test_three_roles_give_every_token_and_a_theme_that_can_be_used(brightness: str) -> None:
+    theme = themes.load(FIXTURES / "minimal.json", kind="user")
+    assert set(theme.roles(brightness).colours) == {"ground", "text", "here"}
+    tokens = themes.derive(theme, brightness)
+    assert tuple(tokens) == themes.TOKENS
+    for name, value in tokens.items():
+        written = value.css()
+        assert WRITTEN.fullmatch(written), f"{name}: {written}"
+        # What is written is accepted back and says the same colour.
+        assert colour.parse(written, alpha=True).css() == written
+    assert themes.check(theme).ok
+
+
+@pytest.mark.parametrize("theme_id", themes.BUILTIN)
+def test_the_same_theme_always_gives_the_same_tokens(theme_id: str) -> None:
+    path = BUILTIN_DIR / f"{theme_id}.json"
+    first, second = themes.load(path), themes.load(path)
+    for brightness in themes.BRIGHTNESSES:
+        assert themes.derive(first, brightness) == themes.derive(second, brightness)
+
+
+def test_an_override_this_version_does_not_know_is_skipped_with_a_notice() -> None:
+    theme = themes.load(FIXTURES / "unknown-override.json", kind="user")
+    assert theme.notices == ("dark.overrides.brand: is not a token this version draws with; skipped",)
+    dark = themes.derive(theme, "dark")
+    assert "brand" not in dark
+    assert dark["nav-hover"].css() == "oklch(1 0 0 / 10%)"   # the one it knows is applied
+    report = themes.check(theme)
+    assert report.ok and report.notices == theme.notices
+
+
+@pytest.mark.parametrize(("stated", "written"), [
+    ("#FFAA00", "#ffaa00"),
+    ("oklch(63.7% 0.237 25.331)", "oklch(0.637 0.237 25.331)"),
+    ("oklch(0.50 0.20 330)", "oklch(0.5 0.2 330)"),
+    ("oklch( 0.5  .1 20 )", "oklch(0.5 0.1 20)"),
+    ("oklch(0.95 0 123)", "oklch(0.95 0 0)"),
+])
+def test_a_colour_is_written_from_its_numbers(stated: str, written: str) -> None:
+    data = _minimal()
+    data["dark"]["overrides"] = {"here": stated}
+    assert themes.derive(themes.load(data, kind="user"), "dark")["here"].css() == written
+
+
+# --- the maths -------------------------------------------------------------------------------
+
+
+def test_contrast_is_wcag_2() -> None:
+    black, white = colour.parse("#000000"), colour.parse("#ffffff")
+    assert colour.contrast(white, black) == pytest.approx(21.0, abs=1e-6)
+    assert colour.contrast(black, white) == pytest.approx(21.0, abs=1e-6)
+    assert colour.contrast(colour.parse("#767676"), white) == pytest.approx(4.54, abs=0.01)
+    # A translucent colour is measured as it shows on its ground.
+    half = colour.parse("#00000080", alpha=True)
+    assert colour.contrast(half, white) == pytest.approx(colour.contrast(half.over(white), white))
+    assert half.over(white).hex() == "#7f7f7f"
+
+
+@pytest.mark.parametrize("value", ["#000000", "#ffffff", "#fe8019", "#0c1521", "#7138cc"])
+def test_a_hex_colour_comes_back_as_it_went_in(value: str) -> None:
+    assert colour.parse(value).css() == value
+    assert colour.parse(value).quantised().hex() == value
+
+
+def test_lightness_alone_is_moved_to_reach_a_contrast() -> None:
+    ground = colour.parse("oklch(0.2 0.02 255)")
+    dim = colour.parse("oklch(0.4 0.1 30)")
+    moved = colour.lightness_for(dim, [ground], 4.6)
+    assert colour.contrast(moved, ground) == pytest.approx(4.6, abs=0.01)
+    assert moved.h == pytest.approx(dim.h, abs=0.01) and moved.L > dim.L
+    bright = colour.parse("oklch(0.9 0.1 30)")
+    assert colour.lightness_for(bright, [ground], 4.6) is bright
+
+
+# --- what is rendered ------------------------------------------------------------------------
+
+
+def test_the_stylesheets_hold_every_token_twice_and_literal_values_only() -> None:
+    bundled = themes.builtin()
+    for css in (themes.tokens_css(bundled[0]), themes.themes_css(bundled[1:])):
+        body = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+        declared = re.findall(r"^  (--[\w-]+): (.+);$", body, flags=re.M)
+        colours = [(name, value) for name, value in declared if name != "--font-ja"]
+        assert all(WRITTEN.fullmatch(value) for _, value in colours)
+        assert "var(" not in body and "color-mix(" not in body
+        assert len(colours) % (2 * len(themes.TOKENS)) == 0
+    assert themes.themes_css(bundled[1:]).count(":root[data-color-theme=") == len(bundled) - 1
+    names = re.findall(r"^  --dark-([\w-]+):", themes.tokens_css(bundled[0]), flags=re.M)
+    assert tuple(names) == themes.TOKENS
+
+
+def test_the_list_of_themes_is_values_only() -> None:
+    listed = themes.manifest(themes.builtin(), themes.DEFAULT)
+    assert listed["format"] == themes.FORMAT and listed["default"] == themes.DEFAULT
+    assert [entry["id"] for entry in listed["themes"]] == list(themes.BUILTIN)
+    for entry in listed["themes"]:
+        assert set(entry) == {"id", "name", "kind", "chrome", "swatch"} and entry["kind"] == "builtin"
+        for brightness in themes.BRIGHTNESSES:
+            assert set(entry["swatch"][brightness]) == {"ground", "nav", "surface", "text", "here"}
+            for value in (entry["chrome"][brightness], *entry["swatch"][brightness].values()):
+                assert re.fullmatch(r"#[0-9a-f]{6}", value)
+            assert entry["chrome"][brightness] == entry["swatch"][brightness]["nav"]
+
+
+# --- the check command -----------------------------------------------------------------------
+
+
+def test_the_command_passes_a_bundled_theme(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["check", str(BUILTIN_DIR / "ink.json")]) == 0
+    assert capsys.readouterr().out == "ink.json: theme ink passes 332 checks\n"
+
+
+def test_the_command_says_which_pair_is_short_and_by_how_much(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["check", str(FIXTURES / "pale-supporting-text.json")]) == 1
+    out = capsys.readouterr().out
+    assert "theme pale-supporting-text cannot be used" in out
+    assert "  dark: foreground-muted on background is 3.73:1, needs 4.5:1\n" in out
+
+
+def test_the_command_refuses_a_file_that_is_not_a_theme(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    data = _minimal()
+    data["dark"]["here"] = "var(--x)"
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["check", str(path)]) == 1
+    assert 'dark.here: "var(--x)" is not #rrggbb or oklch(L C H)' in capsys.readouterr().out
+
+
+def test_the_command_passes_a_theme_with_a_notice_and_says_it(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["check", str(FIXTURES / "unknown-override.json")]) == 0
+    assert "note: dark.overrides.brand: is not a token this version draws with; skipped" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("argv", [[], ["check"], ["build", "x.json"]])
+def test_a_wrong_command_line_is_exit_2(argv: list[str]) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        main(argv)
+    assert stopped.value.code == 2
+
+
+def test_the_module_runs_as_a_command() -> None:
+    done = subprocess.run(
+        [sys.executable, "-m", "sdpm.knowledge.themes", "check", str(FIXTURES / "here-is-agent-visual.json")],
+        capture_output=True, text=True, check=False)
+    assert done.returncode == 1
+    assert "dark: here is too close to agent-visual: OKLab distance 0.000, needs 0.10" in done.stdout
