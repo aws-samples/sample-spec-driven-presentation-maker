@@ -149,7 +149,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
     <aside aria-labelledby="asset-detail-title" className="flex flex-col gap-4 rounded-xl border border-border bg-foreground/[0.02] p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 id="asset-detail-title" className="truncate text-sm font-semibold">{asset.name}</h2>
+          <h2 id="asset-detail-title" className="truncate text-sm font-semibold">{asset.label}</h2>
           <p className="text-xs text-foreground-muted">{t(`kind.${asset.sourceKind}`)} · {asset.source}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -161,7 +161,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
       </div>
 
       <div className={`flex aspect-video items-center justify-center rounded-lg border border-border p-6 ${paint.className}`} style={paint.style}>
-        <img src={asset.url} alt={asset.name} onError={onImageError} className="max-h-full max-w-full object-contain" />
+        <img src={asset.url} alt={asset.label} onError={onImageError} className="max-h-full max-w-full object-contain" />
       </div>
       {facts && <p className="text-xs text-foreground-muted">{facts}</p>}
 
@@ -189,7 +189,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
       {editable ? (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
-            <label htmlFor="asset-detail-name" className="text-xs text-foreground-muted">{t("nameLabel")}</label>
+            <label htmlFor="asset-detail-name" className="text-xs text-foreground-muted">{t("keyLabel")}</label>
             <input
               id="asset-detail-name"
               value={name}
@@ -293,7 +293,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title={t("deleteAssetTitle", { name: asset.name })}
+        title={t("deleteAssetTitle", { name: asset.label })}
         description={t("deleteAssetDescription")}
         confirmLabel={tAll("common.delete")}
         variant="destructive"

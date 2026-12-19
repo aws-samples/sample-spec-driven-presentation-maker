@@ -77,8 +77,8 @@ from sdpm.knowledge.assets.rules import (
     AssetRejected,
     check_asset_name,
     check_source_name,
+    normalize_aliases,
     normalize_description,
-    normalize_display_name,
     normalize_tags,
     rules_payload,
 )
@@ -2489,7 +2489,7 @@ def list_assets() -> Any:
     if kind == "user":
         matching.sort(key=lambda r: (user_assets.record_key(r), str(r.get("file") or "")))
     else:
-        matching.sort(key=lambda e: (str(e.get("name") or ""), str(e.get("file") or "")))
+        matching.sort(key=lambda e: (str(e.get("label") or ""), str(e.get("file") or "")))
     page = matching[offset:offset + limit]
     if kind == "user":
         views = [_user_asset_view(r) for r in page]
@@ -2677,7 +2677,7 @@ def _register_asset_item(user_id: str, source: str, index: int, item: Dict[str, 
             if not user_assets.is_missing(error):
                 raise
             # An earlier request for the same item may have finished and removed its staging object.
-            record = user_assets.get_record(table, user_id, source, item["name"])
+            record = user_assets.get_record(table, user_id, source, item["key"])
             if record is not None and record.get("uploadId") == item["uploadId"]:
                 return _asset_available(index, record)
             return _asset_rejected(index, user_id, "upload_missing", "The uploaded file was not found; upload it again")
@@ -2703,7 +2703,7 @@ def _register_asset_item(user_id: str, source: str, index: int, item: Dict[str, 
     except AssetRejected as rejected:
         return _asset_rejected(index, user_id, rejected.code, rejected.message, fmt)
     except user_assets.AssetNameTaken:
-        return _asset_rejected(index, user_id, "name_taken", f"'{source}/{item['name']}' already exists", fmt)
+        return _asset_rejected(index, user_id, "name_taken", f"'{source}/{item['key']}' already exists", fmt)
     except Exception:
         _asset_storage_error(user_id, "register", source)
         return _asset_rejected(index, user_id, "storage_error", "The asset could not be stored; try again", fmt)
@@ -2715,14 +2715,14 @@ def _register_asset_item(user_id: str, source: str, index: int, item: Dict[str, 
 def register_assets() -> Any:
     """Register staged uploads into one of the caller's sources (created when missing).
 
-    Body: ``{"source", "items": [{"uploadId", "ext", "name", "displayName"?, "tags", "description",
-    "kind"?, "background"?}]}`` (1-20 items). An item's ``name`` is the reference key (the AssetView's
-    ``key``); ``displayName`` is the label shown and searched (kept only when it differs from the
-    key); ``kind`` / ``background`` are optional (``""`` is none). A malformed batch
+    Body: ``{"source", "items": [{"uploadId", "ext", "key", "aliases"?, "tags", "description",
+    "kind"?, "background"?}]}`` (1-20 items). An item's ``key`` is the reference key (the AssetView's
+    ``key``); ``aliases`` are the names people search for, the first being the label shown;
+    ``kind`` / ``background`` are optional (``""`` is none). A malformed batch
     (uploadId, ext, a repeated uploadId, a kind or background outside the rules) or a source
     name that cannot be created is a 400 for the whole batch. Otherwise 200 with one result per
     item in input order: ``{index, status: "available", asset}`` or ``{index, status:
-    "rejected", code, message}``. The same uploadId with the same source and name creates
+    "rejected", code, message}``. The same uploadId with the same source and key creates
     at most one asset: a resend of a batch an earlier request already stored answers
     ``available`` again.
     """
@@ -2765,14 +2765,14 @@ def register_assets() -> Any:
     names: set = set()
     for index, item in enumerate(items):
         try:
-            name = item.get("name")
-            check_asset_name(name)
-            if name in names:
-                raise AssetRejected("name_taken", f"'{name}' appears twice in this import")
-            names.add(name)
+            key = item.get("key")
+            check_asset_name(key)
+            if key in names:
+                raise AssetRejected("name_taken", f"'{key}' appears twice in this import")
+            names.add(key)
             checked.append((index, {
-                "name": name,
-                "displayName": normalize_display_name(item.get("displayName")),
+                "key": key,
+                "aliases": normalize_aliases(item.get("aliases"), key=key),
                 "uploadId": item["uploadId"],
                 "ext": item["ext"].lower(),
                 "tags": normalize_tags(item.get("tags")),
@@ -2787,7 +2787,7 @@ def register_assets() -> Any:
     fresh: List[tuple] = []
     if checked:
         try:
-            existing = user_assets.get_records(table, user_id, [(source, i["name"]) for _, i in checked])
+            existing = user_assets.get_records(table, user_id, [(source, i["key"]) for _, i in checked])
         except Exception:
             _asset_storage_error(user_id, "register_lookup", source)
             existing = None
@@ -2795,13 +2795,13 @@ def register_assets() -> Any:
             if existing is None:
                 results[index] = _asset_rejected(index, user_id, "storage_error", "The assets could not be checked; try again")
                 continue
-            record = existing.get((source, item["name"]))
+            record = existing.get((source, item["key"]))
             if record is None:
                 fresh.append((index, item))
             elif record.get("uploadId") == item["uploadId"]:
                 results[index] = _asset_available(index, record)
             else:
-                results[index] = _asset_rejected(index, user_id, "name_taken", f"'{source}/{item['name']}' already exists")
+                results[index] = _asset_rejected(index, user_id, "name_taken", f"'{source}/{item['key']}' already exists")
 
     # 3. The per-user cap counts new items only, so a resend near the cap still succeeds.
     if fresh:

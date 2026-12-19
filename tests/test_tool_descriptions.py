@@ -215,26 +215,60 @@ def test_search_assets_takes_the_same_arguments_on_both_servers(local_tools, rem
     assert local_tools["search_assets"].input_schema == remote_tools["search_assets"].input_schema
 
 
-def test_search_assets_queries_is_a_plain_bounded_array(local_tools):
+_ARRAYS = {"queries": 10, "source_filter": 50, "kind_filter": 50, "theme_filter": 50, "tag_filter": 50}
+
+
+def test_search_assets_arrays_are_plain_bounded_arrays(local_tools):
     schema = local_tools["search_assets"].input_schema
-    queries = schema["properties"]["queries"]
-    assert (queries["type"], queries["items"]["type"], queries["maxItems"]) == ("array", "string", 10)
+    assert set(schema["properties"]) == {*_ARRAYS, "limit"}
+    for arg, most in _ARRAYS.items():
+        prop = schema["properties"][arg]
+        assert (prop["type"], prop["items"], prop["maxItems"], prop["default"]) == (
+            "array", {"type": "string"}, most, []), arg
     text = json.dumps(schema)
     assert not any(k in text for k in ('"anyOf"', '"oneOf"', '"allOf"')), text
-    assert set(schema["properties"]) == {"queries", "limit", "source_filter", "kind_filter", "theme_filter"}
+    limit = schema["properties"]["limit"]
+    assert (limit["type"], limit["minimum"], limit["maximum"], limit["default"]) == ("integer", 1, 100, 20)
 
 
-def test_search_assets_accepts_a_string_through_mcp(local_server, monkeypatch):
+def _one_entry(monkeypatch):
     from sdpm.knowledge import assets
 
-    entry = {"_key": "lambda", "_source": "aws", "_kind": "builtin", "name": "lambda", "tags": [],
-             "aliases": [], "description": ""}
+    entry = {"_key": "lambda", "_source": "aws", "_kind": "builtin", "label": "lambda", "tags": ["Compute"],
+             "aliases": [], "description": "", "kind": "icon", "background": "dark"}
     monkeypatch.setattr(assets, "_load_manifests", lambda: [entry])
     monkeypatch.setattr(assets, "source_descriptions", lambda: {})
     monkeypatch.setattr(assets, "get_disabled_asset_sources", lambda: [])
     monkeypatch.setattr(assets, "catalog_installed", lambda: True)
+
+
+def _call(local_server, arguments):
+    result = asyncio.run(local_server.mcp.call_tool("search_assets", arguments))
+    assert not result.is_error, result
+    return result.structured_content or json.loads(result.content[0].text)
+
+
+def test_search_assets_accepts_a_string_through_mcp(local_server, monkeypatch):
+    _one_entry(monkeypatch)
     for queries in ("lambda", ["lambda"]):
-        result = asyncio.run(local_server.mcp.call_tool("search_assets", {"queries": queries}))
-        assert not result.is_error, result
-        answer = result.structured_content or json.loads(result.content[0].text)
+        answer = _call(local_server, {"queries": queries})
         assert [m["ref"] for m in answer["results"][0]["matches"]] == ["assets:aws/lambda"]
+
+
+@pytest.mark.parametrize("arg,value", [
+    ("source_filter", "aws"), ("kind_filter", "icon"), ("theme_filter", "dark"), ("tag_filter", "compute")])
+def test_each_filter_accepts_a_string_through_mcp(local_server, monkeypatch, arg, value):
+    _one_entry(monkeypatch)
+    for given in (value, [value]):
+        answer = _call(local_server, {arg: given})
+        assert [i["ref"] for i in answer["listing"]["items"]] == ["assets:aws/lambda"], answer
+
+
+@pytest.mark.parametrize("arguments", [{"limit": 0}, {"limit": 101}, {"tag_filter": ["x"] * 51}])
+def test_search_assets_bounds_are_checked_by_mcp(local_server, monkeypatch, arguments):
+    from pydantic import ValidationError
+
+    _one_entry(monkeypatch)
+    with pytest.raises(Exception) as caught:
+        asyncio.run(local_server.mcp.call_tool("search_assets", arguments))
+    assert isinstance(caught.value, ValidationError) or isinstance(caught.value.__cause__, ValidationError)

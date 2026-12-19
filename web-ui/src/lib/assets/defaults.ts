@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * Initial values of the import dialog's files, without AI: the file name kept as the display
- * name, an sdpm manifest.json's name, key, tags, description, kind and background, and the
+ * name, an sdpm manifest.json's aliases (v1: name), key, tags, description, kind and background, and the
  * new source a dropped folder proposes. Limits come from the `rules` of `GET /assets/sources`.
  */
 import type { RulesPayload } from "@/services/assetService"
@@ -32,6 +32,28 @@ export function defaultTags(tags: unknown[], rules: RulesPayload): string[] {
   return out
 }
 
+/**
+ * The aliases saved after the name field: control characters removed, trimmed, empty ones and
+ * those longer than `maxAliasLength` dropped (not cut: a cut alias is another name), deduplicated
+ * case-insensitively together with the name field, at most `maxAliases` counting the name field.
+ */
+export function defaultAliases(values: unknown[], nameField: string, rules: RulesPayload): string[] {
+  const maxLength = rules.maxAliasLength ?? 200
+  const max = (rules.maxAliases ?? 50) - 1
+  const out: string[] = []
+  const seen = new Set<string>([nameField.toLowerCase()])
+  for (const value of values) {
+    if (out.length >= max) break
+    if (typeof value !== "string") continue
+    const alias = value.replace(CONTROL, "").trim()
+    const key = alias.toLowerCase()
+    if (!alias || alias.length > maxLength || seen.has(key)) continue
+    seen.add(key)
+    out.push(alias)
+  }
+  return out
+}
+
 /** A description cut to `maxDescriptionLength`, control characters except newlines removed. */
 export function defaultDescription(value: unknown, rules: RulesPayload): string {
   if (typeof value !== "string") return ""
@@ -54,8 +76,10 @@ export function uniqueName(name: string, taken: ReadonlySet<string>): string {
 export interface ManifestItem {
   /** v2: the reference key (the `assets` object's key). */
   key?: string
-  /** The display name. */
+  /** The name field's initial value: v2 the first alias, v1 the `name`. */
   name?: string
+  /** v2: the aliases after the first one. */
+  extraAliases?: string[]
   tags: string[]
   description?: string
   /** v2: the asset kind (the item's, else the manifest's default). */
@@ -95,11 +119,13 @@ export function parseManifest(data: unknown): ParsedManifest | null {
       const byFile = new Map<string, ManifestItem>()
       for (const [key, item] of Object.entries(assets as Record<string, unknown>)) {
         if (!item || typeof item !== "object") continue
-        const { name, file, tags, description, kind, background } = item as Record<string, unknown>
+        const { aliases, file, tags, description, kind, background } = item as Record<string, unknown>
         if (typeof file !== "string" || !file) continue
+        const [first, ...rest] = strings(aliases)
         byFile.set(relativeFile(file), {
           key,
-          name: str(name),
+          name: first,
+          extraAliases: rest,
           tags: strings(tags),
           description: str(description),
           kind: str(kind) ?? defaultKind,
@@ -139,8 +165,10 @@ export interface ImportDraft {
   ext: string
   /** The file name without its extension. */
   stem: string
-  /** The manifest's `name`, else the stem, cut to `maxDisplayNameLength`. */
+  /** The name field: the manifest's first alias (v1: `name`), else the stem, cut to `maxAliasLength`. */
   displayName: string
+  /** The manifest's other aliases (v2), within the alias rules; not shown. */
+  extraAliases: string[]
   /** The reference key of the file's sdpm manifest entry (v2 key, v1 stem). */
   fixedKey?: string
   top: string | null
@@ -158,18 +186,20 @@ export function draftImportRows(
   manifests: ReadonlyMap<string, ParsedManifest>,
   rules: RulesPayload,
 ): ImportDraft[] {
-  const maxName = rules.maxDisplayNameLength ?? 200
+  const maxName = rules.maxAliasLength ?? 200
   return files.map((collected) => {
     const stem = stemOf(collected.fileName)
     const manifest = collected.top !== null ? manifests.get(collected.top) : undefined
     const entry = manifest?.byFile.get([...collected.folders, collected.fileName].join("/"))
     const named = (entry?.name ?? "").replace(CONTROL, "").trim()
+    const displayName = (named || stem).slice(0, maxName).trim() || stem
     return {
       file: collected.file,
       fileName: collected.fileName,
       ext: collected.ext,
       stem,
-      displayName: (named || stem).slice(0, maxName).trim() || stem,
+      displayName,
+      extraAliases: defaultAliases(entry?.extraAliases ?? [], displayName, rules),
       ...(entry ? { fixedKey: entry.key ?? stem } : {}),
       top: collected.top,
       folders: collected.folders,

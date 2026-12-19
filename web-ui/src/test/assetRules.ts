@@ -13,7 +13,8 @@ export function testRules(change: Partial<RulesPayload> = {}): RulesPayload {
     maxTags: 20,
     maxTagLength: 40,
     maxDescriptionLength: 500,
-    maxDisplayNameLength: 200,
+    maxAliasLength: 200,
+    maxAliases: 50,
     formats: {
       svg: { contentType: "image/svg+xml", ext: ".svg" },
       png: { contentType: "image/png", ext: ".png" },

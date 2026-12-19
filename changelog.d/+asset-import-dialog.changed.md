@@ -5,9 +5,10 @@
   pattern such as `office-{number}`, kind and background in one click, tags), one file
   opened for keyboard naming (Enter goes to the next file), tag suggestions from the
   destination, byte-identical files noted, and files that cannot be added dimmed at the end.
-  File names are kept as display names (Japanese ones included) and searched by the agent;
-  the reference key is made when saving (`logo_final(2)` → `logo_final-2`, other names
-  `asset-<n>`). The result folds into one line on the page. API users: register items take
-  an optional `displayName`, and `GET /assets/tags?source=S` answers
+  File names are kept as the first alias, the label shown (Japanese ones included), and
+  searched by the agent; the reference key is made when saving (`logo_final(2)` →
+  `logo_final-2`, other names `asset-<n>`). The result folds into one line on the page. API
+  users: register items take a `key` and optional `aliases`, and
+  `GET /assets/tags?source=S` answers
   `{"tags": [{"tag", "count", "lastUsed"}]}`; `tags` is now a reserved source name. Local
   mode and the AWS stack (SdpmRuntime, SdpmWebUi, Web UI via `scripts/deploy_webui.sh`).

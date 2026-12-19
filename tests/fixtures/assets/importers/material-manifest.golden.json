@@ -5,143 +5,139 @@
   "description": "Material Symbols by Google — general-purpose icons for UI and presentations (Apache 2.0)",
   "license": "Apache-2.0",
   "kind": "icon",
+  "attrs": {
+    "sdpm": {
+      "importer": 2
+    },
+    "material": {
+      "svg": {
+        "repo": "https://github.com/marella/material-symbols.git",
+        "commit": "0000000000000000000000000000000000000000"
+      },
+      "categories": {
+        "url": "https://fonts.google.com/metadata/icons?key=material_symbols&incomplete=true",
+        "fetchedAt": "2026-12-19T00:00:00Z",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "icons": 9,
+        "maxVersion": 478,
+        "skipped": 2
+      }
+    }
+  },
   "assets": {
     "10k": {
       "file": "10k.svg",
-      "name": "10K",
       "tags": [
-        "general",
-        "10k"
+        "Audio&Video"
       ],
       "aspectRatio": 1,
       "attrs": {
         "material": {
-          "category": "general",
           "type": "outlined"
         }
       }
     },
     "3d_rotation": {
       "file": "3d_rotation.svg",
-      "name": "3D Rotation",
       "tags": [
-        "general",
-        "3d",
-        "rotation"
+        "Images"
       ],
       "aspectRatio": 1,
       "attrs": {
         "material": {
-          "category": "general",
           "type": "outlined"
         }
       }
     },
     "arrow_back": {
       "file": "arrow_back.svg",
-      "name": "Arrow Back",
       "tags": [
-        "navigation",
-        "arrow",
-        "back"
+        "UI actions"
       ],
       "aspectRatio": 1,
       "attrs": {
         "material": {
-          "category": "navigation",
           "type": "outlined"
         }
       }
     },
     "check_circle": {
       "file": "check_circle.svg",
-      "name": "Check Circle",
       "tags": [
-        "action",
-        "check",
-        "circle"
+        "Actions"
       ],
       "aspectRatio": 1,
       "attrs": {
         "material": {
-          "category": "action",
           "type": "outlined"
         }
       }
     },
     "cloud": {
       "file": "cloud.svg",
-      "name": "Cloud",
       "tags": [
-        "file",
-        "cloud"
+        "Business"
       ],
       "aspectRatio": 1,
       "attrs": {
         "material": {
-          "category": "file",
           "type": "outlined"
         }
       }
     },
     "cloud_upload": {
       "file": "cloud_upload.svg",
-      "name": "Cloud Upload",
       "tags": [
-        "file",
-        "cloud",
-        "upload"
+        "Actions"
       ],
       "aspectRatio": 1,
       "attrs": {
         "material": {
-          "category": "file",
+          "type": "outlined"
+        }
+      }
+    },
+    "lock-fill": {
+      "file": "lock-fill.svg",
+      "tags": [
+        "Actions"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
           "type": "outlined"
         }
       }
     },
     "search": {
       "file": "search.svg",
-      "name": "Search",
       "tags": [
-        "action",
-        "search"
+        "Actions"
       ],
       "aspectRatio": 1,
       "attrs": {
         "material": {
-          "category": "action",
           "type": "outlined"
         }
       }
     },
     "warning": {
       "file": "warning.svg",
-      "name": "Warning",
       "tags": [
-        "alert",
-        "warning"
+        "Actions"
       ],
       "aspectRatio": 1,
       "attrs": {
         "material": {
-          "category": "alert",
           "type": "outlined"
         }
       }
     },
     "zoom_in": {
       "file": "zoom_in.svg",
-      "name": "Zoom In",
-      "tags": [
-        "general",
-        "zoom",
-        "in"
-      ],
       "aspectRatio": 1,
       "attrs": {
         "material": {
-          "category": "general",
           "type": "outlined"
         }
       }

@@ -10,10 +10,11 @@ import { importRow } from "@/test/importRows"
 import { assignKeys } from "@/lib/assets/keys"
 import { TrayDetail } from "./TrayDetail"
 import type { ImportRow } from "./importRow"
+import type { RulesPayload } from "@/services/assetService"
 
 const rules = testRules()
 
-function Harness({ onStep, onBack }: { onStep: (dir: 1 | -1) => void; onBack: () => void }) {
+function Harness({ onStep, onBack, rules = testRules() }: { onStep: (dir: 1 | -1) => void; onBack: () => void; rules?: RulesPayload }) {
   const [row, setRow] = useState<ImportRow>(importRow(1, { fileName: "IMG_0125.jpg", stem: "IMG_0125", displayName: "IMG_0125", seq: 29 }))
   const key = assignKeys([row], [], rules.assetNamePattern).get(row.id)!
   return (
@@ -67,6 +68,14 @@ describe("TrayDetail", () => {
     fireEvent.click(screen.getByRole("button", { name: "暗い背景" }))
     fireEvent.click(screen.getByRole("button", { name: "明るい背景" }))
     expect(state().background).toBe("both")
+  })
+
+  it("cuts the name to maxAliasLength", () => {
+    renderWithIntl(<Harness onStep={() => {}} onBack={() => {}} rules={testRules({ maxAliasLength: 10 })} />, { locale: "ja" })
+    const name = screen.getByLabelText("名前")
+    expect(name.getAttribute("maxlength")).toBe("10")
+    fireEvent.change(name, { target: { value: "チーム写真 全員 2024 年の春" } })
+    expect(state().name).toBe("チーム写真 全員 2")
   })
 
   it("goes back to the list on Esc", () => {

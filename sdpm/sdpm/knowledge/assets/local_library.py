@@ -47,8 +47,8 @@ from .rules import (
     AssetRejected,
     check_asset_name,
     check_source_name,
+    normalize_aliases,
     normalize_description,
-    normalize_display_name,
     normalize_tags,
     rules_payload,
 )
@@ -237,6 +237,7 @@ def _manifest_doc(source: str, parsed: Optional[ParsedManifest], items: dict[str
             license=parsed.license if parsed is not None else None,
             kind=parsed.kind if parsed is not None else None,
             managed_by=catalog.MANAGED_BY, recolor=False,
+            attrs=(parsed.attrs or None) if parsed is not None else None,
         )
     except ValueError:
         raise AssetRejected(
@@ -306,7 +307,7 @@ def overview() -> dict:
 
 
 def list_assets(source: str, kind: str, offset: int = 0, limit: int = 100) -> dict:
-    """``{assets: [AssetView], total}`` of one existing (kind, source), sorted by name."""
+    """``{assets: [AssetView], total}`` of one existing (kind, source), sorted by label, then key."""
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0 \
             or isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
         raise AssetRejected("invalid_request", "offset must be >= 0 and limit >= 1")
@@ -314,7 +315,7 @@ def list_assets(source: str, kind: str, offset: int = 0, limit: int = 100) -> di
     if not any(r["source"] == source and r["kind"] == kind for r in _overview_rows(entries)):
         raise AssetRejected("not_found", f"Source '{source}' ({kind}) does not exist")
     matching = [e for e in entries if e.get("_source") == source and (e.get("_kind") or catalog.KIND_EXTERNAL) == kind]
-    matching.sort(key=lambda e: (str(e.get("name") or ""), e["_key"]))
+    matching.sort(key=lambda e: (str(e.get("label") or ""), e["_key"]))
     return {"assets": [_view(e) for e in matching[offset:offset + limit]], "total": len(matching)}
 
 
@@ -395,7 +396,7 @@ def _rejected(error: AssetRejected) -> dict:
 
 def _register_one(source: str, directory: Path, prepared: dict) -> dict:
     """One item, inside the lock: idempotent on uploadId, never overwrites a file."""
-    name, upload_id, inspected = prepared["name"], prepared["uploadId"], prepared["inspected"]
+    name, upload_id, inspected = prepared["key"], prepared["uploadId"], prepared["inspected"]
     with _source_lock(directory):
         parsed = _read_source_manifest(directory)
         items = _items(parsed)
@@ -416,7 +417,7 @@ def _register_one(source: str, directory: Path, prepared: dict) -> dict:
         item = web_item(
             ext=inspected.ext, key=name, tags=prepared["tags"], description=prepared["description"],
             kind=prepared["kind"], background=prepared["background"], aspect_ratio=inspected.aspect_ratio,
-            sdpm={k: v for k, v in record.items() if v is not None}, name=prepared.get("displayName"),
+            sdpm={k: v for k, v in record.items() if v is not None}, aliases=prepared["aliases"],
         )
         items[name] = item
         manifest = _manifest_doc(source, parsed, items)  # before any file is written
@@ -438,9 +439,9 @@ def _register_one(source: str, directory: Path, prepared: dict) -> dict:
 def register(source: str, items: list[dict]) -> list[dict]:
     """Store uploaded files in user source ``source`` (created when missing).
 
-    ``items``: ``[{path, uploadId, ext, name, displayName?, tags, description, kind?, background?}]``
-    (``name`` is the reference key; ``displayName`` the label shown and searched, kept only
-    when it differs from the key). A malformed batch (uploadId, ext, a repeated uploadId,
+    ``items``: ``[{path, uploadId, ext, key, aliases?, tags, description, kind?, background?}]``
+    (``key`` is the reference key; ``aliases`` the names people search for, the first being the
+    label shown). A malformed batch (uploadId, ext, a repeated uploadId,
     a kind or background outside the rules) or a source that cannot take new assets raises
     AssetRejected for the whole batch. Otherwise one result per item, in input order:
     ``{status: "available", asset}`` or ``{status: "rejected", code, message}``.
@@ -455,12 +456,12 @@ def register(source: str, items: list[dict]) -> list[dict]:
     # Everything heavy happens here, before any lock is taken.
     for index, item in enumerate(items):
         try:
-            name = item.get("name")
-            check_asset_name(name)
-            if name in names:
-                raise AssetRejected("name_taken", f"'{name}' appears twice in this import")
-            names.add(name)
-            display_name = normalize_display_name(item.get("displayName"))
+            key = item.get("key")
+            check_asset_name(key)
+            if key in names:
+                raise AssetRejected("name_taken", f"'{key}' appears twice in this import")
+            names.add(key)
+            aliases = normalize_aliases(item.get("aliases"), key=key)
             tags = normalize_tags(item.get("tags"))
             description = normalize_description(item.get("description"))
             try:
@@ -472,7 +473,7 @@ def register(source: str, items: list[dict]) -> list[dict]:
             results[index] = _rejected(error)
             continue
         prepared.append((index, {
-            "name": name, "displayName": display_name, "uploadId": item["uploadId"], "tags": tags,
+            "key": key, "aliases": aliases, "uploadId": item["uploadId"], "tags": tags,
             "description": description, "inspected": inspected,
             "kind": check_kind(item.get("kind")), "background": check_background(item.get("background")),
         }))
@@ -526,8 +527,6 @@ def update(source: str, key: str, *, new_key: Optional[str] = None, tags: Any = 
                 raise AssetRejected("storage_error", f"'{source}/{key}' has an invalid file path")
             move = (old_path, new_path)
             item["file"] = new_path.name
-            if item.get("name") == key:
-                del item["name"]
             current = new_key
         if new_tags is not None:
             item["tags"] = new_tags

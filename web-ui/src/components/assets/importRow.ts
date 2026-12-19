@@ -21,6 +21,8 @@ export interface ImportRow {
   /** 1-based arrival number in this import (the `asset-<n>` of a name without a key). */
   seq: number
   displayName: string
+  /** Further aliases from the file's v2 manifest entry, saved after `displayName` (not shown). */
+  extraAliases: string[]
   /** The key of the file's sdpm manifest entry. */
   fixedKey?: string
   top: string | null

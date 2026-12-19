@@ -100,7 +100,8 @@ def test_rules_payload():
     assert payload["reservedSources"] == sorted(payload["reservedSources"])
     assert (payload["maxAssetBytes"], payload["maxFilesPerImport"]) == (5 * 1024 * 1024, 500)
     assert (payload["maxTags"], payload["maxTagLength"], payload["maxDescriptionLength"]) == (20, 40, 500)
-    assert payload["maxDisplayNameLength"] == 200
+    assert (payload["maxAliasLength"], payload["maxAliases"]) == (200, 50)
+    assert not any("DisplayName" in key for key in payload)
     assert "tags" in payload["reservedSources"]
     assert payload["formats"]["jpeg"] == {"contentType": "image/jpeg", "ext": ".jpg"}
     assert payload["extensions"] == [".jpeg", ".jpg", ".png", ".svg"]
@@ -113,18 +114,29 @@ def test_rules_payload():
 
 
 @pytest.mark.parametrize("value,expected", [
-    (None, None), ("", None), ("  ", None), (" ロゴ最終版 ", "ロゴ最終版"), ("a\x00b\nc\x7f", "abc"),
-    ("x" * 200, "x" * 200),
+    (None, []), ([], []), (["", "  "], []), ([" ロゴ最終版 "], ["ロゴ最終版"]), (["a\x00b\nc\x7f"], ["abc"]),
+    (["x" * 200], ["x" * 200]), (["Logo", "logo", "LOGO", "Mark"], ["Logo", "Mark"]),
+    (["a"] * 60, ["a"]), ([f"a{i}" for i in range(50)], [f"a{i}" for i in range(50)]),
+    # The label (the first alias, else the key) stays the same.
+    (["logo"], []), (["logo", "foo"], ["logo", "foo"]), (["foo", "logo"], ["foo"]),
+    (["foo", "logo", "logo"], ["foo"]), (["Logo"], ["Logo"]), (["foo", "Logo"], ["foo", "Logo"]),
 ])
-def test_normalize_display_name(value, expected):
-    assert rules.normalize_display_name(value) == expected
+def test_normalize_aliases(value, expected):
+    assert rules.normalize_aliases(value, key="logo") == expected
 
 
-@pytest.mark.parametrize("value", [3, ["a"], "x" * 201])
-def test_normalize_display_name_rejects(value):
+@pytest.mark.parametrize("value,message", [
+    ("Logo", "Aliases must be a list of strings"),
+    ({"a": 1}, "Aliases must be a list of strings"),
+    (["a", 3], "Aliases must be a list of strings"),
+    (["a", None], "Aliases must be a list of strings"),
+    (["x" * 201], "Each alias is at most 200 characters"),
+    ([f"a{i}" for i in range(51)], "At most 50 aliases"),
+])
+def test_normalize_aliases_rejects(value, message):
     with pytest.raises(rules.AssetRejected) as error:
-        rules.normalize_display_name(value)
-    assert error.value.code == "invalid_request"
+        rules.normalize_aliases(value, key="logo")
+    assert (error.value.code, error.value.message) == ("invalid_request", message)
 
 
 def test_reject_codes_cover_the_table():

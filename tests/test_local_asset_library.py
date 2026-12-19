@@ -64,7 +64,7 @@ def _upload(tmp: Path, data: bytes, ext: str = ".svg") -> Path:
 def _item(env, name, data=SVG, ext=".svg", upload_id=None, **extra) -> dict:
     return {
         "path": str(_upload(env["tmp"], data, ext)), "uploadId": upload_id or uuid.uuid4().hex,
-        "ext": ext, "name": name, **extra,
+        "ext": ext, "key": name, **extra,
     }
 
 
@@ -107,7 +107,7 @@ def test_register_creates_a_managed_source(env):
     assert result["status"] == "available"
     asset = result["asset"]
     assert asset["ref"] == "assets:my-company/logo"
-    assert asset["key"] == "logo" and asset["name"] == "logo"
+    assert asset["key"] == "logo" and (asset["label"], asset["aliases"]) == ("logo", [])
     assert asset["sourceKind"] == "user" and asset["editable"] is True
     assert "kind" not in asset and "background" not in asset
     assert asset["url"] == "/api/assets/file/user/my-company/logo.svg"
@@ -120,7 +120,7 @@ def test_register_creates_a_managed_source(env):
     assert manifest["managedBy"] == "sdpm" and manifest["recolor"] is False
     assert _schema_errors(manifest) == []
     [(key, entry)] = manifest["assets"].items()
-    assert key == "logo" and "name" not in entry
+    assert key == "logo" and "name" not in entry and "aliases" not in entry
     record = entry["attrs"]["sdpm"]
     assert entry["file"] == "logo.svg" and record["format"] == "svg" and record["bytes"] > 0
     assert record["uploadId"] and record["createdAt"] and record["updatedAt"]
@@ -254,20 +254,32 @@ def test_register_kind_and_background(env):
     assert _schema_errors(_read(env, "brand")) == []
 
 
-def test_register_display_name(env):
-    [result] = lib.register("brand", [_item(env, "asset-1", displayName=" ロゴ最終版 ")])
-    assert result["asset"]["key"] == "asset-1" and result["asset"]["name"] == "ロゴ最終版"
-    assert _read(env, "brand")["assets"]["asset-1"]["name"] == "ロゴ最終版"
-    [same] = lib.register("brand", [_item(env, "logo", displayName="logo")])
-    assert "name" not in _read(env, "brand")["assets"]["logo"] and same["asset"]["name"] == "logo"
+def test_register_aliases(env):
+    [result] = lib.register("brand", [_item(env, "asset-1", aliases=[" ロゴ最終版 ", "mark", "Mark"])])
+    asset = result["asset"]
+    assert (asset["key"], asset["label"], asset["aliases"]) == ("asset-1", "ロゴ最終版", ["ロゴ最終版", "mark"])
+    stored = _read(env, "brand")["assets"]["asset-1"]
+    assert stored["aliases"] == ["ロゴ最終版", "mark"] and "name" not in stored
+    assert list(stored)[:3] == ["file", "aliases", "tags"]
+    [same] = lib.register("brand", [_item(env, "logo", aliases=["logo"])])
+    assert "aliases" not in _read(env, "brand")["assets"]["logo"] and same["asset"]["label"] == "logo"
     assert _schema_errors(_read(env, "brand")) == []
-    refs = [m["ref"] for m in assets.search_assets("ロゴ最終版")[0]["matches"]]
+    refs = [m["ref"] for m in assets.search_assets("ロゴ最終版")["results"][0]["matches"]]
     assert refs == ["assets:brand/asset-1"]
 
 
-def test_register_bad_display_name_rejects_that_item(env):
-    bad, ok = lib.register("brand", [_item(env, "a", displayName=3), _item(env, "b", displayName="B")])
+@pytest.mark.parametrize("aliases", [3, "B", [3], ["x" * 201], [f"a{i}" for i in range(51)]])
+def test_register_bad_aliases_rejects_that_item(env, aliases):
+    bad, ok = lib.register("brand", [_item(env, "a", aliases=aliases), _item(env, "b", aliases=["B"])])
     assert bad["code"] == "invalid_request" and ok["status"] == "available"
+    assert list(_read(env, "brand")["assets"]) == ["b"]
+
+
+def test_register_without_a_key_is_name_invalid(env):
+    item = _item(env, "a")
+    del item["key"]
+    [result] = lib.register("brand", [{**item, "name": "a"}])
+    assert result["code"] == "name_invalid"
 
 
 def test_tag_summary(env):
@@ -322,41 +334,49 @@ def test_phase1_manifest_becomes_v2_on_the_first_write(env):
     assert list(manifest["assets"]) == ["old", "new"]
     assert _schema_errors(manifest) == []
     old = manifest["assets"]["old"]
-    assert "name" not in old and old["tags"] == ["Brand"] and old["description"] == "Old one"
+    assert "name" not in old and "aliases" not in old
+    assert old["tags"] == ["Brand"] and old["description"] == "Old one"
     assert old["attrs"]["sdpm"]["uploadId"] == PHASE1_ITEM["uploadId"]
     assert old["attrs"]["sdpm"]["width"] == 320
     assert assets.resolve_asset_path("assets:brand/old") == directory / "old.svg"
-    # A rename after the conversion: the display name follows the new key.
+    # A rename after the conversion: the label follows the new key.
     view = lib.update("brand", "old", new_key="renamed")
-    assert (view["key"], view["name"]) == ("renamed", "renamed")
-    assert "name" not in _read(env, "brand")["assets"]["renamed"]
+    assert (view["key"], view["label"]) == ("renamed", "renamed")
+    assert "aliases" not in _read(env, "brand")["assets"]["renamed"]
 
 
-def test_rename_drops_a_name_equal_to_the_old_key(env):
+def test_rename_keeps_the_aliases(env):
+    lib.register("brand", [_item(env, "a", aliases=["Bee"])])
+    view = lib.update("brand", "a", new_key="a2")
+    assert (view["label"], view["aliases"]) == ("Bee", ["Bee"])
+    assert _read(env, "brand")["assets"]["a2"]["aliases"] == ["Bee"]
+
+
+def test_a_write_drops_the_name_of_a_manifest_that_has_one(env):
     directory = env["user"] / "brand"
     directory.mkdir(parents=True)
     (directory / "a.svg").write_bytes(SVG)
-    (directory / "b.svg").write_bytes(SVG)
     (directory / "manifest.json").write_text(json.dumps({
         "format": "sdpm-assets/2", "source": "brand", "managedBy": "sdpm",
-        "assets": {"a": {"file": "a.svg", "name": "a"}, "b": {"file": "b.svg", "name": "Bee"}}}))
-    lib.update("brand", "a", new_key="a2")
-    lib.update("brand", "b", new_key="b2")
+        "assets": {"a": {"file": "a.svg", "name": "Bee", "tags": []}}}))
+    assert lib.list_assets("brand", "user")["assets"][0]["label"] == "a"
+    lib.register("brand", [_item(env, "b")])
     manifest = _read(env, "brand")
-    assert "name" not in manifest["assets"]["a2"]
-    assert manifest["assets"]["b2"]["name"] == "Bee"
+    assert manifest["assets"]["a"] == {"file": "a.svg", "tags": []}
+    assert _schema_errors(manifest) == []
 
 
-def test_top_level_description_license_and_kind_survive_a_write(env):
+def test_top_level_description_license_kind_and_attrs_survive_a_write(env):
     directory = env["user"] / "brand"
     directory.mkdir(parents=True)
     (directory / "manifest.json").write_text(json.dumps({
         "format": "sdpm-assets/2", "source": "brand", "description": "Our marks", "license": "CC-BY-4.0",
-        "managedBy": "sdpm", "kind": "logo", "assets": {}}))
+        "managedBy": "sdpm", "kind": "logo", "attrs": {"brand": {"origin": "hand"}}, "assets": {}}))
     [result] = lib.register("brand", [_item(env, "mark")])
     assert result["asset"]["kind"] == "logo"
     manifest = _read(env, "brand")
     assert (manifest["description"], manifest["license"], manifest["kind"]) == ("Our marks", "CC-BY-4.0", "logo")
+    assert manifest["attrs"] == {"brand": {"origin": "hand"}}
     assert list(manifest["assets"]) == ["mark"]
 
 
@@ -489,7 +509,7 @@ def test_update_renames_and_keeps_upload_id(env):
     item = _item(env, "logo")
     lib.register("brand", [item])
     view = lib.update("brand", "logo", new_key="logo-main", tags=["a"], description="d")
-    assert view["key"] == view["name"] == "logo-main" and view["file"] == "logo-main.svg"
+    assert view["key"] == view["label"] == "logo-main" and view["file"] == "logo-main.svg"
     assert view["tags"] == ["a"] and view["description"] == "d"
     [(key, entry)] = _read(env, "brand")["assets"].items()
     assert key == "logo-main" and entry["attrs"]["sdpm"]["uploadId"] == item["uploadId"]
@@ -596,6 +616,9 @@ def test_list_assets_and_not_found(env):
     listing = lib.list_assets("brand", "user")
     assert listing["total"] == 2 and [a["key"] for a in listing["assets"]] == ["a", "b"]
     assert lib.list_assets("brand", "user", offset=1, limit=1)["assets"][0]["key"] == "b"
+    lib.register("brand", [_item(env, "c", aliases=["Alpha"]), _item(env, "d", aliases=["a"])])
+    # By label, then key: "Alpha" < "a" (d's label) == "a" (a's key) < "b".
+    assert [a["key"] for a in lib.list_assets("brand", "user")["assets"]] == ["c", "a", "d", "b"]
     builtin = lib.list_assets("aws", "builtin")["assets"][0]
     assert builtin["sourceKind"] == "builtin" and builtin["editable"] is False
     assert builtin["url"] == "/api/assets/file/builtin/aws/s3.svg"

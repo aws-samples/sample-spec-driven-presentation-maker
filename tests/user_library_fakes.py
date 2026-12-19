@@ -33,23 +33,24 @@ def _condition_failed(op: str) -> ClientError:
     return ClientError({"Error": {"Code": "ConditionalCheckFailedException"}}, op)
 
 
+def _term_holds(item: dict | None, term: str, names: dict | None, values: dict | None) -> bool:
+    if m := re.fullmatch(r"attribute_(not_)?exists\((#?\w+)\)", term):
+        attr = (names or {}).get(m[2], m[2])
+        return (item is not None and attr in item) != bool(m[1])
+    if m := re.fullmatch(r"(#?\w+) = (:\w+)", term):
+        attr = (names or {}).get(m[1], m[1])
+        return item is not None and item.get(attr) == values[m[2]]
+    raise AssertionError(f"condition not modelled: {term}")
+
+
 def _holds(item: dict | None, expression: str | None, names: dict | None, values: dict | None) -> bool:
-    """The few DynamoDB condition shapes the code under test writes, joined by OR."""
+    """The few DynamoDB condition shapes the code under test writes, joined by OR of ANDs."""
     if not expression:
         return True
-    for term in expression.split(" OR "):
-        term = term.strip()
-        if m := re.fullmatch(r"attribute_(not_)?exists\((#?\w+)\)", term):
-            attr = (names or {}).get(m[2], m[2])
-            if (item is not None and attr in item) != bool(m[1]):
-                return True
-        elif m := re.fullmatch(r"(#?\w+) = (:\w+)", term):
-            attr = (names or {}).get(m[1], m[1])
-            if item is not None and item.get(attr) == values[m[2]]:
-                return True
-        else:
-            raise AssertionError(f"condition not modelled: {term}")
-    return False
+    return any(
+        all(_term_holds(item, term.strip(), names, values) for term in group.split(" AND "))
+        for group in expression.split(" OR ")
+    )
 
 
 class FakeS3:

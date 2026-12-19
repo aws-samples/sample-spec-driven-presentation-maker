@@ -9,7 +9,7 @@
   An SVG with scripts is refused; comments, metadata and links to
   external images are removed from it.
   The agent finds your assets through `search_assets` and places them as
-  `assets:<source>/<name>`. Every source has a switch: a disabled source leaves the agent's
+  `assets:<source>/<key>`. Every source has a switch: a disabled source leaves the agent's
   search, and decks that already use it keep showing it. Your own assets can be renamed,
   retagged and deleted. Local mode and the AWS stack (SdpmRuntime, SdpmWebUi, Web UI via
   `scripts/deploy_webui.sh`).

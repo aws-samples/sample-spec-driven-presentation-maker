@@ -108,7 +108,7 @@ def _register(api, source, items, user="u1"):
 
 
 def _item(upload, name, **extra):
-    return {"uploadId": upload["uploadId"], "ext": upload["ext"], "name": name, **extra}
+    return {"uploadId": upload["uploadId"], "ext": upload["ext"], "key": name, **extra}
 
 
 def _save(api, name="logo", source="my-co", data=_SVG, ext=".svg", user="u1", **extra):
@@ -230,7 +230,8 @@ def test_register_stores_inspected_asset_and_drops_staging(api):
     assert result["status"] == "available" and result["index"] == 0
     asset = _wire(result)["asset"]
     assert asset["ref"] == "assets:my-co/logo" and asset["sourceKind"] == "user" and asset["editable"] is True
-    assert (asset["key"], asset["name"]) == ("logo", "logo") and "kind" not in asset
+    assert (asset["key"], asset["label"], asset["aliases"]) == ("logo", "logo", []) and "kind" not in asset
+    assert "name" not in asset
     assert asset["tags"] == ["Brand"] and asset["description"] == "Our logo"
     assert asset["aspectRatio"] == 3.2 and asset["width"] == 320 and asset["format"] == "svg"
     _numbers_are_numbers(asset)
@@ -255,16 +256,27 @@ def test_register_kind_and_background(api):
     assert "kind" not in api.ddb.items[("USER#u1", "ASSET#my-co#plain")]
 
 
-def test_register_display_name(api):
-    view = _wire(_save(api, "asset-1", displayName=" ロゴ最終版 "))["asset"]
-    assert (view["key"], view["name"]) == ("asset-1", "ロゴ最終版")
-    assert api.ddb.items[("USER#u1", "ASSET#my-co#asset-1")]["name"] == "ロゴ最終版"
+def test_register_aliases(api):
+    view = _wire(_save(api, "asset-1", aliases=[" ロゴ最終版 ", "mark", "MARK"]))["asset"]
+    assert (view["key"], view["label"], view["aliases"]) == ("asset-1", "ロゴ最終版", ["ロゴ最終版", "mark"])
+    record = api.ddb.items[("USER#u1", "ASSET#my-co#asset-1")]
+    assert record["aliases"] == ["ロゴ最終版", "mark"] and "name" not in record
     found = _call(api, api.search_assets_api, query={"q": "ロゴ最終版"})
     assert [m["ref"] for m in found["results"][0]["matches"]] == ["assets:my-co/asset-1"]
-    _save(api, "logo", displayName="logo")
-    assert "name" not in api.ddb.items[("USER#u1", "ASSET#my-co#logo")]
-    bad = _save(api, "bad", displayName=7)
-    assert (bad["status"], bad["code"]) == ("rejected", "invalid_request")
+    _save(api, "logo", aliases=["logo"])
+    assert "aliases" not in api.ddb.items[("USER#u1", "ASSET#my-co#logo")]
+    for bad_aliases in (7, "x", [7], ["x" * 201], [f"a{i}" for i in range(51)]):
+        bad = _save(api, "bad", aliases=bad_aliases)
+        assert (bad["status"], bad["code"]) == ("rejected", "invalid_request")
+    assert ("USER#u1", "ASSET#my-co#bad") not in api.ddb.items
+
+
+def test_register_item_without_a_key_is_name_invalid(api):
+    upload = _upload(api, _SVG, ".svg")
+    item = {"uploadId": upload["uploadId"], "ext": upload["ext"], "name": "logo", "displayName": "Logo"}
+    [result] = _register(api, "my-co", [item])["results"]
+    assert (result["status"], result["code"]) == ("rejected", "name_invalid")
+    assert _records(api) == []
 
 
 @pytest.mark.parametrize("bad", [{"kind": "logos"}, {"background": "grey"}, {"kind": 1}])
@@ -305,7 +317,7 @@ def test_register_record_written_after_the_lookup_is_available(api, monkeypatch)
 
 
 def test_register_missing_upload(api):
-    [result] = _register(api, "my-co", [{"uploadId": "c" * 32, "ext": ".png", "name": "x"}])["results"]
+    [result] = _register(api, "my-co", [{"uploadId": "c" * 32, "ext": ".png", "key": "x"}])["results"]
     assert (result["status"], result["code"]) == ("rejected", "upload_missing")
 
 
@@ -394,7 +406,7 @@ def test_register_unexpected_item_failure_keeps_the_others(api, monkeypatch):
     real = api.user_assets.register
 
     def flaky(s3, bucket, table, sub, source, item, inspected, *, now):
-        if item["name"] == "bad":
+        if item["key"] == "bad":
             raise RuntimeError("boom")
         return real(s3, bucket, table, sub, source, item, inspected, now=now)
 
@@ -450,13 +462,13 @@ def test_list_user_and_builtin_assets(api):
     [mark] = brand["assets"]
     assert (mark["sourceKind"], mark["editable"], mark["ref"], mark["format"]) == (
         "builtin", False, "assets:My_Brand/mark", "png")
-    assert (mark["key"], mark["name"]) == ("mark", "Mark")
+    assert (mark["key"], mark["label"], mark["aliases"]) == ("mark", "Mark", ["Mark"])
     assert api.s3.presigned[-1][1] == {"Bucket": RESOURCE, "Key": "assets/My_Brand/mark.png",
                                        "ResponseContentType": "image/png", "ResponseContentDisposition": "attachment"}
 
 
-def test_list_mixes_phase1_and_new_records_in_key_order(api):
-    _save(api, "b-new")
+def test_records_without_a_key_are_left_out_everywhere(api):
+    _save(api, "b-new", aliases=["Bee"])
     _save(api, "d-new")
     for name in ("a-old", "c-old"):
         api.ddb.items[("USER#u1", f"ASSET#my-co#{name}")] = {
@@ -465,13 +477,18 @@ def test_list_mixes_phase1_and_new_records_in_key_order(api):
             "description": "", "uploadId": "f" * 32, "createdAt": "t", "updatedAt": "t",
         }
     body = _wire(_call(api, api.list_assets, query={"source": "my-co"}))
-    assert [(a["key"], a["name"]) for a in body["assets"]] == [
-        ("a-old", "a-old"), ("b-new", "b-new"), ("c-old", "c-old"), ("d-new", "d-new")]
-    assert _call(api, api.list_asset_names, query={"source": "my-co"}) == {"names": ["a-old", "b-new", "c-old", "d-new"]}
-    # A Phase 1 record takes kind and background through PATCH.
-    asset = _call(api, api.patch_asset, "my-co", "a-old", body={"kind": "logo"})["asset"]
-    assert asset["kind"] == "logo"
-    assert api.ddb.items[("USER#u1", "ASSET#my-co#a-old")]["name"] == "a-old"
+    assert body["total"] == 2
+    assert [(a["key"], a["label"], a["aliases"]) for a in body["assets"]] == [
+        ("b-new", "Bee", ["Bee"]), ("d-new", "d-new", [])]
+    assert _call(api, api.list_asset_names, query={"source": "my-co"}) == {"names": ["b-new", "d-new"]}
+    rows = [r for r in _call(api, api.list_asset_sources)["sources"] if r["source"] == "my-co"]
+    assert [r["count"] for r in rows] == [2]
+    found = _call(api, api.search_assets_api, query={"q": "old"})
+    assert [m["ref"] for m in found["results"][0]["matches"] if m["ref"].startswith("assets:my-co/")] == []
+    # A record without a key is not found by PATCH.
+    body, status = _call(api, api.patch_asset, "my-co", "a-old", body={"kind": "logo"})
+    assert status == 404
+    assert "kind" not in api.ddb.items[("USER#u1", "ASSET#my-co#a-old")]
 
 
 @pytest.mark.parametrize("query,status", [
@@ -542,6 +559,9 @@ def test_search_matches_search_response_plus_source_kind_and_url(api):
     assert (logo["ref"], logo["sourceKind"]) == ("assets:my-co/logo", "user")
     assert (lam["ref"], lam["sourceKind"]) == ("assets:aws/lambda", "builtin")
     assert (logo["owner"], lam["owner"]) == ("user", "builtin")
+    # The label when it differs from the key, and every asset's tags; no name or category.
+    assert (lam["label"], lam["tags"], logo["tags"]) == ("Lambda", ["compute"], ["brand"])
+    assert "label" not in logo and not {"name", "category"} & (set(logo) | set(lam))
     assert "source" not in logo and "source" not in lam
     assert logo["url"].startswith("https://s3.example/") and "user-assets/u1/my-co/" in logo["url"]
 
@@ -586,7 +606,7 @@ def test_patch_renames_and_updates(api):
     _save(api, tags=["a"])
     body = _wire(_call(api, api.patch_asset, "my-co", "logo", body={"key": "logo-dark", "tags": ["b"]}))
     asset = body["asset"]
-    assert (asset["key"], asset["name"], asset["ref"], asset["tags"]) == (
+    assert (asset["key"], asset["label"], asset["ref"], asset["tags"]) == (
         "logo-dark", "logo-dark", "assets:my-co/logo-dark", ["b"])
     _numbers_are_numbers(asset)
     assert _records(api) == ["ASSET#my-co#logo-dark"]

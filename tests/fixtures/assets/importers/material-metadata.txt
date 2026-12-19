@@ -1,0 +1,262 @@
+)]}'
+{
+ "host": "fonts.gstatic.com",
+ "asset_url_pattern": "/s/i/{family}/{icon}/v{version}/{asset}",
+ "families": [
+  "Material Symbols Outlined"
+ ],
+ "icons": [
+  {
+   "name": "search",
+   "version": 999,
+   "popularity": 1,
+   "codepoint": 1,
+   "unsupported_families": [
+    "Material Symbols Outlined",
+    "Material Symbols Rounded",
+    "Material Symbols Sharp"
+   ],
+   "categories": [
+    "action"
+   ],
+   "tags": [
+    "x"
+   ],
+   "sizes_px": [
+    24
+   ]
+  },
+  {
+   "name": "search",
+   "version": 12,
+   "popularity": 1,
+   "codepoint": 1,
+   "unsupported_families": [
+    "Material Icons",
+    "Material Icons Outlined",
+    "Material Icons Round",
+    "Material Icons Sharp",
+    "Material Icons Two Tone"
+   ],
+   "categories": [
+    "Actions"
+   ],
+   "tags": [
+    "x"
+   ],
+   "sizes_px": [
+    24
+   ]
+  },
+  {
+   "name": "10k",
+   "version": 5,
+   "popularity": 1,
+   "codepoint": 1,
+   "unsupported_families": [
+    "Material Icons",
+    "Material Icons Outlined",
+    "Material Icons Round",
+    "Material Icons Sharp",
+    "Material Icons Two Tone"
+   ],
+   "categories": [
+    "Audio&Video"
+   ],
+   "tags": [
+    "x"
+   ],
+   "sizes_px": [
+    24
+   ]
+  },
+  {
+   "name": "3d_rotation",
+   "version": "7",
+   "popularity": 1,
+   "codepoint": 1,
+   "unsupported_families": [
+    "Material Icons",
+    "Material Icons Outlined",
+    "Material Icons Round",
+    "Material Icons Sharp",
+    "Material Icons Two Tone"
+   ],
+   "categories": [
+    "Images"
+   ],
+   "tags": [
+    "x"
+   ],
+   "sizes_px": [
+    24
+   ]
+  },
+  {
+   "name": "arrow_back",
+   "version": 30,
+   "popularity": 1,
+   "codepoint": 1,
+   "unsupported_families": [
+    "Material Icons",
+    "Material Icons Outlined",
+    "Material Icons Round",
+    "Material Icons Sharp",
+    "Material Icons Two Tone"
+   ],
+   "categories": [
+    "UI actions"
+   ],
+   "tags": [
+    "x"
+   ],
+   "sizes_px": [
+    24
+   ]
+  },
+  {
+   "name": "check_circle",
+   "version": 40,
+   "popularity": 1,
+   "codepoint": 1,
+   "unsupported_families": [
+    "Material Icons",
+    "Material Icons Outlined",
+    "Material Icons Round",
+    "Material Icons Sharp",
+    "Material Icons Two Tone"
+   ],
+   "categories": [
+    "Actions"
+   ],
+   "tags": [
+    "x"
+   ],
+   "sizes_px": [
+    24
+   ]
+  },
+  {
+   "name": "cloud",
+   "version": 50,
+   "popularity": 1,
+   "codepoint": 1,
+   "unsupported_families": [
+    "Material Icons",
+    "Material Icons Outlined",
+    "Material Icons Round",
+    "Material Icons Sharp",
+    "Material Icons Two Tone"
+   ],
+   "categories": [
+    "Business"
+   ],
+   "tags": [
+    "x"
+   ],
+   "sizes_px": [
+    24
+   ]
+  },
+  {
+   "name": "cloud_upload",
+   "version": 60,
+   "popularity": 1,
+   "codepoint": 1,
+   "unsupported_families": [
+    "Material Icons",
+    "Material Icons Outlined",
+    "Material Icons Round",
+    "Material Icons Sharp",
+    "Material Icons Two Tone"
+   ],
+   "categories": [
+    "Actions"
+   ],
+   "tags": [
+    "x"
+   ],
+   "sizes_px": [
+    24
+   ]
+  },
+  {
+   "name": "lock",
+   "version": 478,
+   "popularity": 1,
+   "codepoint": 1,
+   "unsupported_families": [
+    "Material Icons",
+    "Material Icons Outlined",
+    "Material Icons Round",
+    "Material Icons Sharp",
+    "Material Icons Two Tone"
+   ],
+   "categories": [
+    "Actions"
+   ],
+   "tags": [
+    "x"
+   ],
+   "sizes_px": [
+    24
+   ]
+  },
+  {
+   "name": "lock",
+   "version": 479,
+   "popularity": 1,
+   "codepoint": 1,
+   "unsupported_families": [
+    "Material Icons",
+    "Material Icons Outlined",
+    "Material Icons Round",
+    "Material Icons Sharp",
+    "Material Icons Two Tone"
+   ],
+   "categories": [
+    "Home"
+   ],
+   "tags": [
+    "x"
+   ],
+   "sizes_px": [
+    24
+   ]
+  },
+  {
+   "name": "broken",
+   "categories": "Actions",
+   "unsupported_families": [
+    "Material Icons",
+    "Material Icons Outlined",
+    "Material Icons Round",
+    "Material Icons Sharp",
+    "Material Icons Two Tone"
+   ]
+  },
+  {
+   "name": "warning",
+   "version": 100,
+   "popularity": 1,
+   "codepoint": 1,
+   "unsupported_families": [
+    "Material Icons",
+    "Material Icons Outlined",
+    "Material Icons Round",
+    "Material Icons Sharp",
+    "Material Icons Two Tone"
+   ],
+   "categories": [
+    " Actions ",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "tags": [
+    "x"
+   ],
+   "sizes_px": [
+    24
+   ]
+  }
+ ]
+}

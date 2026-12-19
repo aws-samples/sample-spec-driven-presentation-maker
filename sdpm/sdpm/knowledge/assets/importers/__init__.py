@@ -2,9 +2,13 @@
 """Per-vendor importers that turn an official icon package into an ``sdpm-assets/2`` catalog.
 
 Each vendor module (``aws``, ``material``) holds that vendor's rules: which files to take, their
-reference keys, names, tags and attributes. ``plan`` is a pure function of the package's file
-names; ``install`` downloads, writes the files with :func:`write_file` and the manifest last with
-:func:`write_catalog`, so a reader sees either the previous catalog or the complete new one.
+reference keys, aliases, tags and attributes. Tags are the vendor's categories only, copied in the
+vendor's spelling; nothing is inferred from names. Each importer writes its import record to the
+manifest's top-level ``attrs``: ``attrs.sdpm.importer`` (the module's ``IMPORTER_VERSION``; a
+catalog with another version is re-installed) and ``attrs.<source>`` (what was imported).
+``plan`` is a pure function of the package's file names (and, for material, the fetched
+categories); ``install`` downloads, writes the files with :func:`write_file` and the manifest last
+with :func:`write_catalog`, so a reader sees either the previous catalog or the complete new one.
 
 Only ``download.install_assets`` imports this package (lazily); the generic asset modules never do.
 Standard library only, plus ``..manifest`` and ``sdpm.config``: the CDK bundling runs the importers

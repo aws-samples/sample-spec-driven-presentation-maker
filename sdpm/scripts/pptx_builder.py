@@ -291,17 +291,18 @@ def _html_slugs(deck_dir):
 def cmd_search_assets(args):
     """Search assets (icons, images, etc.): each argument is one search whose words must all match."""
     try:
-        results = search_assets(
+        response = search_assets(
             queries=args.queries,
             limit=args.limit,
             source_filter=args.source,
             kind_filter=args.kind,
             theme_filter=args.theme,
+            tag_filter=args.tag,
         )
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(2)
-    print_search_results(results, limit=args.limit)
+    print_search_results(response, limit=args.limit)
 
 
 # Backward-compatible alias
@@ -695,11 +696,16 @@ def main():
     p_meas.add_argument("-p", "--pages", help="Slide numbers to measure (e.g. 1,3,5)")
 
     p_search = subparsers.add_parser("search_assets", help="Search assets (icons, images, etc.)")
-    p_search.add_argument("queries", nargs="+", help="Searches; each argument is one search whose space-separated words must all match")
-    p_search.add_argument("-n", "--limit", type=int, default=20, help="Max results per search (default: 20)")
-    p_search.add_argument("-s", "--source", help="Filter by source (e.g. aws, material)")
-    p_search.add_argument("-k", "--kind", help="Filter by asset kind (icon, logo, photo, illustration, diagram)")
-    p_search.add_argument("--theme", choices=["light", "dark"], help="Filter by theme (light/dark)")
+    p_search.add_argument(
+        "queries", nargs="*",
+        help="Searches; each argument is one search whose space-separated words must all match. "
+             "None lists the assets the filters select, or every source with its kinds and tags",
+    )
+    p_search.add_argument("-n", "--limit", type=int, default=20, help="Max results per search, or assets listed (1-100, default: 20)")
+    p_search.add_argument("-s", "--source", action="append", help="Filter by source (e.g. aws, material); repeat for more")
+    p_search.add_argument("-k", "--kind", action="append", help="Filter by asset kind (icon, logo, photo, illustration, diagram); repeat for more")
+    p_search.add_argument("--theme", action="append", choices=["light", "dark"], help="Filter by theme (light/dark); repeat for more")
+    p_search.add_argument("--tag", action="append", help="Filter by tag (from the source listing); repeat for more")
 
     # Backward-compatible alias removed (icon-search was alias for search-assets)
 

@@ -10,6 +10,10 @@ resolution, search and the asset views use. Converting v1 copies only what is wr
 derived from names or file names, so ``kind`` and ``background`` stay empty (not decided). Writers build every
 manifest with :func:`dump_manifest`, which refuses keys and files the reader would drop.
 
+An asset has no separate display name: its label (:func:`label_of`) is its first alias, else its
+reference key. A v2 item's ``name`` is an unknown key and is ignored; a v1 item's ``name`` (else its
+file stem) becomes the first alias when it differs from the key.
+
 The format is published as a JSON Schema (``sdpm-assets-2.schema.json``, next to this module).
 The engine never reads it at run time: the schema is strict, the reader lenient, and tests check
 that a manifest the schema accepts normalizes without problems and that a manifest with problems
@@ -26,7 +30,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 from .rules import BACKGROUNDS, KINDS, AssetRejected
 
@@ -34,7 +38,7 @@ __all__ = [
     "FORMAT_V2", "SCHEMA_URL", "SCHEMA_PATH", "KINDS", "BACKGROUNDS", "KEY_RE", "NAMESPACE_RE",
     "SDPM_NS", "SDPM_FIELDS", "ParsedManifest", "parse_manifest", "unreadable_reason",
     "problem_summary", "build_entries", "dump_manifest", "web_item", "check_kind",
-    "check_background", "strip_ext", "recolor_protected",
+    "check_background", "strip_ext", "recolor_protected", "label_of",
 ]
 
 FORMAT_V2 = "sdpm-assets/2"
@@ -64,8 +68,8 @@ _LICENSE_RE = re.compile(r"^[A-Za-z0-9.+()\- ]+(?![\s\S])")
 _MAX_LICENSE = 200
 _KNOWN_EXTS = (".svg", ".png", ".gif", ".jpg", ".jpeg")
 
-_MAX_SOURCE, _MAX_NAME, _MAX_DESCRIPTION, _MAX_CREDIT = 200, 200, 2000, 500
-_MAX_WORD = 100
+_MAX_SOURCE, _MAX_DESCRIPTION, _MAX_CREDIT = 200, 2000, 500
+_MAX_WORD, _MAX_ALIAS = 100, 200
 _MAX_TAGS, _MAX_ALIASES = 100, 50
 
 
@@ -82,12 +86,18 @@ class ParsedManifest:
     recolor: Optional[bool]         # the items' default (None = not written)
     items: dict[str, dict]          # reference key -> normalized v2 item, in input order
     problems: list[str]             # skipped items and dropped values
+    attrs: dict = field(default_factory=dict)   # top-level records by namespace (v2 only)
     _skipped: int = field(default=0, repr=False, compare=False)
 
 
 # ---------------------------------------------------------------------------
 # Small rules
 # ---------------------------------------------------------------------------
+
+
+def label_of(key: str, aliases: Sequence[str]) -> str:
+    """The label shown for an asset: its first alias, else its reference key."""
+    return aliases[0] if aliases else key
 
 
 def strip_ext(name: str) -> str:
@@ -211,6 +221,10 @@ def _parse_v2(data: dict, default_source: str) -> ParsedManifest:
         license=top.get("license"), managed_by=top.get("managedBy"), kind=top.get("kind"),
         recolor=top.get("recolor"), items={}, problems=problems,
     )
+    if "attrs" in data:
+        attrs = _clean_attrs(data["attrs"], "attrs", problems)
+        if attrs is not None:
+            parsed.attrs = attrs
     if "assets" not in data:
         problems.append('assets: missing; the manifest has no items')
         return parsed
@@ -256,19 +270,14 @@ def _license_ok(value) -> bool:
 def _clean_item(raw: dict, where: str, problems: list[str]) -> dict:
     """The item's valid values; each invalid one is dropped and recorded. Unknown keys are ignored."""
     item: dict[str, Any] = {"file": raw["file"]}
-    simple = (
-        ("name", lambda v: _text(v, _MAX_NAME, 1), f"not a string of 1-{_MAX_NAME} characters"),
-        ("description", lambda v: _text(v, _MAX_DESCRIPTION), f"not a string of at most {_MAX_DESCRIPTION} characters"),
-    )
-    for key, ok, reason in simple:
+    if "description" in raw:
+        if _text(raw["description"], _MAX_DESCRIPTION):
+            item["description"] = raw["description"]
+        else:
+            problems.append(f"{where}.description: not a string of at most {_MAX_DESCRIPTION} characters")
+    for key, limit, max_len in (("tags", _MAX_TAGS, _MAX_WORD), ("aliases", _MAX_ALIASES, _MAX_ALIAS)):
         if key in raw:
-            if ok(raw[key]):
-                item[key] = raw[key]
-            else:
-                problems.append(f"{where}.{key}: {reason}")
-    for key, limit in (("tags", _MAX_TAGS), ("aliases", _MAX_ALIASES)):
-        if key in raw:
-            words = _clean_words(raw[key], limit, f"{where}.{key}", problems)
+            words = _clean_words(raw[key], limit, f"{where}.{key}", problems, max_len=max_len)
             if words is not None:
                 item[key] = words
     rest = (
@@ -293,16 +302,17 @@ def _clean_item(raw: dict, where: str, problems: list[str]) -> dict:
     return item
 
 
-def _clean_words(value, limit: int, where: str, problems: list[str]) -> Optional[list[str]]:
+def _clean_words(value, limit: int, where: str, problems: list[str],
+                 max_len: int = _MAX_WORD) -> Optional[list[str]]:
     if not isinstance(value, list):
         problems.append(f"{where}: not a list of strings")
         return None
     words: list[str] = []
     for index, word in enumerate(value):
-        if _text(word, _MAX_WORD, 1):
+        if _text(word, max_len, 1):
             words.append(word)
         else:
-            problems.append(f"{where}[{index}]: not a string of 1-{_MAX_WORD} characters")
+            problems.append(f"{where}[{index}]: not a string of 1-{max_len} characters")
     if len(words) > limit:
         problems.append(f"{where}: more than {limit} entries; kept the first {limit}")
         words = words[:limit]
@@ -330,7 +340,11 @@ def _skip(parsed: ParsedManifest, where: str, reason: str) -> None:
 
 
 def _parse_v1(items: list, meta: dict, default_source: str) -> ParsedManifest:
-    """A v1 manifest converted to v2 items: only what is written is copied."""
+    """A v1 manifest converted to v2 items: only what is written is copied.
+
+    The v1 ``name`` (else the file stem) becomes the first alias when it differs from the key;
+    ``tags`` stay tags and ``category`` / ``type`` go to ``attrs[<source>]``.
+    """
     problems: list[str] = []
     source = meta.get("source")
     source = source if isinstance(source, str) and source else default_source
@@ -359,7 +373,7 @@ def _parse_v1(items: list, meta: dict, default_source: str) -> ParsedManifest:
         candidate = raw["name"] if isinstance(raw.get("name"), str) else Path(file).stem
         v2: dict[str, Any] = {"file": file}
         if candidate != key:
-            v2["name"] = candidate
+            v2["aliases"] = [candidate]
         for name in ("tags", "description", "aspectRatio"):
             if name in raw:
                 v2[name] = raw[name]
@@ -407,7 +421,6 @@ def build_entries(parsed: ParsedManifest, *, files_dir: Optional[Path], source_k
         attrs = item.get("attrs", {})
         vendor = attrs.get(parsed.source, {})
         item_type = vendor.get("type") if isinstance(vendor.get("type"), str) else ""
-        category = vendor.get("category") if isinstance(vendor.get("category"), str) else ""
         if recolor_override:
             protected = force_protected or recolor_protected(recolor_override, item_type)
         else:
@@ -415,13 +428,14 @@ def build_entries(parsed: ParsedManifest, *, files_dir: Optional[Path], source_k
             if recolor is None:
                 recolor = parsed.recolor
             protected = force_protected or not (True if recolor is None else recolor)
+        aliases = list(item.get("aliases", []))
         entry: dict[str, Any] = {
             "_key": key,
             "file": item["file"],
-            "name": item.get("name", key),
+            "label": label_of(key, aliases),
             "description": item.get("description", ""),
             "tags": list(item.get("tags", [])),
-            "aliases": list(item.get("aliases", [])),
+            "aliases": aliases,
         }
         kind = item.get("kind", parsed.kind)
         if kind:
@@ -438,7 +452,6 @@ def build_entries(parsed: ParsedManifest, *, files_dir: Optional[Path], source_k
         entry.update({
             "attrs": attrs,
             "_type": item_type,
-            "_category": category,
             "_source": source_name or parsed.source,
             "_dir": files_dir,
             "_kind": source_kind,
@@ -454,13 +467,18 @@ def build_entries(parsed: ParsedManifest, *, files_dir: Optional[Path], source_k
 
 
 def dump_manifest(*, source: str, items: dict[str, dict], description=None, license=None,
-                  managed_by=None, kind=None, recolor=None) -> dict:
+                  managed_by=None, kind=None, recolor=None, attrs: Optional[dict] = None) -> dict:
     """A v2 manifest; the only way writers build one.
 
     Keys are written in a fixed order and None values are left out; ``items`` keep the caller's
-    order. Raises ValueError (naming the key and the reason) when a key or a file would be dropped
-    by :func:`parse_manifest`.
+    order. ``attrs`` is the top-level record by namespace. Raises ValueError (naming the key and
+    the reason) when a key, a file or an ``attrs`` namespace would be dropped by :func:`parse_manifest`.
     """
+    for namespace, inner in (attrs or {}).items():
+        if not isinstance(namespace, str) or NAMESPACE_RE.fullmatch(namespace) is None:
+            raise ValueError(f"attrs namespace {namespace!r}: not a namespace (1-64 letters, digits, '.', '_' or '-')")
+        if not isinstance(inner, dict):
+            raise ValueError(f"attrs namespace {namespace!r}: not an object")
     for key, item in items.items():
         if not isinstance(key, str) or KEY_RE.fullmatch(key) is None:
             raise ValueError(f"asset key {key!r}: {_key_reason()}")
@@ -470,7 +488,7 @@ def dump_manifest(*, source: str, items: dict[str, dict], description=None, lice
             raise ValueError(f"asset key {key!r}: {_file_reason(item.get('file'))}")
     out: dict[str, Any] = {"$schema": SCHEMA_URL, "format": FORMAT_V2, "source": source}
     for name, value in (("description", description), ("license", license), ("managedBy", managed_by),
-                        ("kind", kind), ("recolor", recolor)):
+                        ("kind", kind), ("recolor", recolor), ("attrs", attrs)):
         if value is not None:
             out[name] = value
     out["assets"] = dict(items)
@@ -478,11 +496,11 @@ def dump_manifest(*, source: str, items: dict[str, dict], description=None, lice
 
 
 def web_item(*, ext: str, key: str, tags: list[str], description: str, kind: Optional[str],
-             background: Optional[str], aspect_ratio: float, sdpm: dict, name: Optional[str] = None) -> dict:
-    """An item the Web UI writes. ``name`` (the display name) is written only when it differs from the key."""
+             background: Optional[str], aspect_ratio: float, sdpm: dict, aliases: Sequence[str] = ()) -> dict:
+    """An item the Web UI writes. ``aliases`` (the first is the label) are written only when there are any."""
     item: dict[str, Any] = {"file": f"{key}{ext}"}
-    if name and name != key:
-        item["name"] = name
+    if aliases:
+        item["aliases"] = list(aliases)
     item["tags"] = list(tags)
     item["description"] = description
     if kind:

@@ -3,10 +3,10 @@
 
 """Draw the icons a style references, for display.
 
-A style file holds icon references only: ``<svg class="icon"><use href="#<source>/<name>"/></svg>``,
-where the id is the ``search_assets`` name. This module makes a display copy of a style
-by adding one hidden sprite after ``<body>`` with a ``<symbol>`` per referenced id, built
-from the asset catalog.
+A style file holds icon references only: ``<svg class="icon"><use href="#<source>/<key>"/></svg>``,
+where the id is the ``search_assets`` match's ref without ``assets:``. This module makes a
+display copy of a style by adding one hidden sprite after ``<body>`` with a ``<symbol>`` per
+referenced id, built from the asset catalog.
 
 Use it only where a style is shown to a person (Web UI gallery and previews, the MCP Apps
 style gallery). What agents read stays reference-only: MCP results, ``start_style``,
@@ -27,7 +27,7 @@ from sdpm.utils import xml_safe
 
 from . import AssetsNotInstalledError, resolve_asset_path
 
-#: A catalog icon id: ``<source>/<name>``, one slash, no path traversal.
+#: A catalog icon id: ``<source>/<key>``, one slash, no path traversal.
 ICON_ID_RE = re.compile(r"[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
 _USE_RE = re.compile(r"""<use\b[^>]*?\b(?:xlink:)?href\s*=\s*["']#([^"']+)["']""", re.IGNORECASE)
@@ -48,7 +48,7 @@ IconLoader = Callable[[set[str]], Mapping[str, bytes]]
 
 
 def is_icon_id(value: str) -> bool:
-    """True when ``value`` is a well-formed catalog id (``<source>/<name>``)."""
+    """True when ``value`` is a well-formed catalog id (``<source>/<key>``)."""
     return bool(ICON_ID_RE.fullmatch(value)) and ".." not in value
 
 

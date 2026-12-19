@@ -138,9 +138,11 @@ function getDetail(name: string, input?: Record<string, unknown>): string {
   if (input.template) return String(input.template)
   if (input.style) return String(input.style)
   if (input.keyword) return `"${input.keyword}"`
-  const query = Array.isArray(input.queries)
-    ? input.queries.filter((q): q is string => typeof q === "string" && q.trim() !== "").join(" / ")
-    : input.queries ?? input.query
+  const words = (value: unknown) => Array.isArray(value)
+    ? value.filter((q): q is string => typeof q === "string" && q.trim() !== "").join(" / ")
+    : value
+  // search_assets without queries lists what tag_filter selects: show the tags instead.
+  const query = words(input.queries ?? input.query) || words(input.tag_filter)
   if (query) { const q = String(query); return q.length > 30 ? `"${q.slice(0, 30)}…"` : `"${q}"` }
   const v = input.name || input.slide_id
   if (typeof v === "string" && v) return v.length > 30 ? v.slice(0, 30) + "…" : v
@@ -162,6 +164,8 @@ function getResultSummary(name: string, result?: Record<string, unknown>, status
   }
   if (!result) return ""
   if (result.deckId) return `deck ${String(result.deckId).slice(0, 8)}`
+  const listing = result.listing as { total?: unknown } | undefined
+  if (listing && typeof listing === "object" && typeof listing.total === "number") return `${listing.total} found`
   if (Array.isArray(result.results)) return `${result.results.length} found`
   if (Array.isArray(result.layouts)) return `${result.layouts.length} layouts`
   if (result.pptxUrl || result.s3Key) return "Ready"

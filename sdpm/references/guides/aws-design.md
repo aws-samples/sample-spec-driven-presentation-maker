@@ -28,7 +28,7 @@ The bundled `aws-light` / `aws-dark` styles carry the same values as `--cat-<cat
 | Red | #DD344C | Business Applications, Contact Center, Front End Web & Mobile, Robotics, Security Identity & Compliance |
 | Magenta | #C925D1 | Customer Enablement, Databases, Developer Tools, Satellite |
 
-Take the category from the `category` field of the `search_assets` match, then look up the color in this table.
+Take the category from the first of the match's `tags` (the folder the icon was taken from), then look up the color in this table.
 
 ## The AWS Cloud boundary
 

@@ -76,12 +76,13 @@ def test_register_then_search(cfg, tmp_path):
     bad = tmp_path / "bad.svg"
     bad.write_bytes(SCRIPT_SVG)
     answer = _ok(cfg, {"op": "register", "source": "my-company", "items": [
-        {"path": str(upload), "uploadId": uuid.uuid4().hex, "ext": ".svg", "name": "logo",
-         "tags": ["brand"], "description": "Company logo"},
-        {"path": str(bad), "uploadId": uuid.uuid4().hex, "ext": ".svg", "name": "bad"},
+        {"path": str(upload), "uploadId": uuid.uuid4().hex, "ext": ".svg", "key": "logo",
+         "aliases": ["Company Logo"], "tags": ["brand"], "description": "Company logo"},
+        {"path": str(bad), "uploadId": uuid.uuid4().hex, "ext": ".svg", "key": "bad"},
     ]})
     ok, rejected = answer["results"]
     assert ok["status"] == "available" and ok["asset"]["ref"] == "assets:my-company/logo"
+    assert (ok["asset"]["label"], ok["asset"]["aliases"]) == ("Company Logo", ["Company Logo"])
     assert rejected == {"status": "rejected", "code": "svg_active_content", "message": rejected["message"]}
 
     names = _ok(cfg, {"op": "names", "source": "my-company"})
@@ -110,7 +111,7 @@ def test_update_and_delete_take_key_new_key_kind_and_background(cfg, tmp_path):
     upload = tmp_path / "up.svg"
     upload.write_bytes(SVG)
     [result] = _ok(cfg, {"op": "register", "source": "brand", "items": [
-        {"path": str(upload), "uploadId": uuid.uuid4().hex, "ext": ".svg", "name": "logo",
+        {"path": str(upload), "uploadId": uuid.uuid4().hex, "ext": ".svg", "key": "logo",
          "kind": "logo", "background": "dark"},
     ]})["results"]
     assert (result["asset"]["kind"], result["asset"]["background"]) == ("logo", "dark")

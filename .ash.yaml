@@ -298,6 +298,14 @@ global_settings:
         argument is passed.
       expiration: "2027-12-17"
 
+    - rule_id: "python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected"
+      path: "sdpm/sdpm/knowledge/assets/importers/material.py"
+      reason: >
+        urlopen fetches Google Fonts' Material Symbols icon metadata from the hardcoded
+        HTTPS METADATA_URL constant (bandit B310 is marked nosec inline). URL is not
+        user-controlled. Semgrep flags the call once a non-literal timeout argument is passed.
+      expiration: "2027-12-19"
+
     # --- Web UI asset import tray: RegExp from the server's own name rules ---
     # The patterns are SOURCE_NAME_RE / ASSET_NAME_RE from sdpm/sdpm/knowledge/assets/rules.py,
     # sent by GET /assets/sources so the tray checks match the server's. They are anchored,

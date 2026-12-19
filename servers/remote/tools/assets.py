@@ -25,15 +25,16 @@ def search_assets(
     queries: Any,
     storage: Storage,
     user_id: str,
-    source_filter: str = "",
+    source_filter: Any = (),
     limit: int = 20,
-    kind_filter: str = "",
-    theme_filter: str = "",
+    kind_filter: Any = (),
+    theme_filter: Any = (),
+    tag_filter: Any = (),
 ) -> dict[str, Any]:
     """Search the built-in catalog and ``user_id``'s assets.
 
     Returns:
-        :func:`search_response`'s answer (``{sources}`` for no queries, else ``{results}``);
+        :func:`search_response`'s answer (``{results}``, ``{listing}`` or ``{sources}``);
         plus ``warning`` when the user's assets could not be read, or
         ``{results: [], sources: [], error}`` when the catalog or the disabled list could
         not be read.
@@ -52,7 +53,7 @@ def search_assets(
         warning = _USER_ASSETS_UNAVAILABLE
     result = search_response(
         entries, descriptions, queries, limit=limit, source_filter=source_filter,
-        kind_filter=kind_filter, theme_filter=theme_filter, disabled_sources=disabled,
+        kind_filter=kind_filter, theme_filter=theme_filter, tag_filter=tag_filter, disabled_sources=disabled,
     )
     if warning:
         result["warning"] = warning

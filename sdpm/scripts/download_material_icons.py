@@ -12,17 +12,13 @@ if str(_SKILL_ROOT) not in sys.path:
 
 from sdpm.knowledge.assets.download import source_main  # noqa: E402
 from sdpm.knowledge.assets.importers.material import (  # noqa: E402
-    MATERIAL_CATEGORIES,
     MATERIAL_REPO_URL,
     MATERIAL_SVG_SUBDIR,
-    _categorize,
 )
 
 __all__ = [
-    "MATERIAL_CATEGORIES",
     "MATERIAL_REPO_URL",
     "MATERIAL_SVG_SUBDIR",
-    "_categorize",
 ]
 
 

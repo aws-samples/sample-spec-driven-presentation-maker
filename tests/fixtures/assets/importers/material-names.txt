@@ -4,6 +4,7 @@ arrow_back.svg
 check_circle.svg
 cloud.svg
 cloud_upload.svg
+lock-fill.svg
 search.svg
 warning.svg
 zoom_in.svg

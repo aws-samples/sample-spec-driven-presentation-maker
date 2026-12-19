@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 
 def test_cli_subcommands_match_contract_vocabulary() -> None:
     root = Path(__file__).resolve().parents[1]
@@ -106,3 +108,56 @@ def test_cli_list_styles_prints_text_only(tmp_path: Path) -> None:
     assert refused.returncode == 2
     assert not hasattr(reference, "open_styles_gallery")
     assert not hasattr(reference, "generate_styles_index")
+
+
+def _cli_module():
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "sdpm" / "scripts" / "pptx_builder.py"
+    spec = importlib.util.spec_from_file_location("pptx_builder_search_cli", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _search_cli(monkeypatch, argv, answer=None, error=None):
+    """Run ``pptx_builder.py search_assets <argv>``; returns (search_assets kwargs, what was printed)."""
+    module = _cli_module()
+    calls, printed = [], []
+
+    def fake_search(**kwargs):
+        calls.append(kwargs)
+        if error:
+            raise ValueError(error)
+        return answer or {"sources": []}
+
+    monkeypatch.setattr(module, "search_assets", fake_search)
+    monkeypatch.setattr(module, "print_search_results", lambda response, limit: printed.append((response, limit)))
+    monkeypatch.setattr(sys, "argv", ["pptx_builder.py", "search_assets", *argv])
+    module.main()
+    return calls[0], printed
+
+
+def test_cli_search_assets_takes_repeated_filters_and_tags(monkeypatch) -> None:
+    kwargs, printed = _search_cli(monkeypatch, [
+        "vpc", "s3 bucket", "-s", "aws", "--source", "material", "-k", "icon", "-k", "logo",
+        "--theme", "dark", "--tag", "Compute", "--tag", "Storage", "-n", "5"],
+        answer={"results": []})
+    assert kwargs == {"queries": ["vpc", "s3 bucket"], "limit": 5, "source_filter": ["aws", "material"],
+                      "kind_filter": ["icon", "logo"], "theme_filter": ["dark"], "tag_filter": ["Compute", "Storage"]}
+    assert printed == [({"results": []}, 5)]
+
+
+def test_cli_search_assets_without_queries_lists(monkeypatch) -> None:
+    kwargs, _ = _search_cli(monkeypatch, ["--tag", "Compute"])
+    assert kwargs == {"queries": [], "limit": 20, "source_filter": None, "kind_filter": None, "theme_filter": None,
+                      "tag_filter": ["Compute"]}
+    kwargs, _ = _search_cli(monkeypatch, [])
+    assert kwargs["queries"] == [] and kwargs["tag_filter"] is None
+
+
+def test_cli_search_assets_error_exits_2(monkeypatch, capsys) -> None:
+    with pytest.raises(SystemExit) as exc:
+        _search_cli(monkeypatch, ["--tag", "nope"], error="tag_filter 'nope' is not a tag of any enabled source.")
+    assert exc.value.code == 2
+    assert "Error: tag_filter 'nope'" in capsys.readouterr().err

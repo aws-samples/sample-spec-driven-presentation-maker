@@ -61,6 +61,14 @@ class TestSchema:
         assert SCHEMA["properties"]["format"]["const"] == m.FORMAT_V2
         assert SCHEMA["additionalProperties"] is False and SCHEMA["$defs"]["asset"]["additionalProperties"] is False
 
+    def test_items_have_no_name_and_aliases_take_the_label(self):
+        item = SCHEMA["$defs"]["asset"]["properties"]
+        assert "name" not in item
+        assert (item["aliases"]["maxItems"], item["aliases"]["items"]["maxLength"]) == (50, 200)
+        assert (item["tags"]["maxItems"], item["tags"]["items"]["maxLength"]) == (100, 100)
+        assert "label" in item["aliases"]["description"]
+        assert ".category" not in item["attrs"]["description"]
+
     @pytest.mark.parametrize("path", _fixtures("valid"), ids=lambda p: p.stem)
     def test_valid_passes_the_schema_and_normalizes_without_problems(self, path):
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -224,6 +232,25 @@ class TestV2:
                 parsed.kind, parsed.recolor) == (2, "brand", "Brand assets", "CC-BY-4.0 OR MIT", "sdpm", "logo", True)
         assert parsed.items["sub/logo mark"] == data["assets"]["sub/logo mark"]
 
+    def test_top_level_attrs_are_read(self):
+        attrs = {"sdpm": {"importer": 2}, "aws": {"package": "https://example.com/p.zip"}}
+        data = _v2({"a": {"file": "a.svg"}}, attrs=attrs)
+        assert list(VALIDATOR.iter_errors(data)) == []
+        parsed = _parse(data)
+        assert parsed.attrs == attrs and parsed.problems == []
+        assert _parse(_v2({})).attrs == {}
+
+    def test_bad_top_level_attrs_are_dropped_and_recorded(self):
+        parsed = _parse(_v2({}, attrs={"sdpm": {"importer": 2}, "bad ns": {}, "x": 1}))
+        assert parsed.attrs == {"sdpm": {"importer": 2}}
+        assert [p.split(":")[0] for p in parsed.problems] == ["attrs.bad ns", "attrs.x"]
+        assert list(VALIDATOR.iter_errors(_v2({}, attrs={"x": 1}))) != []
+        not_object = _parse(_v2({}, attrs=["sdpm"]))
+        assert not_object.attrs == {} and not_object.problems == ["attrs: not an object"]
+
+    def test_v1_has_no_top_level_attrs(self):
+        assert _parse({"attrs": {"sdpm": {"importer": 2}}, "icons": []}).attrs == {}
+
     def test_source_defaults_to_the_directory(self):
         assert _parse(_v2({}), source="dir").source == "dir"
         assert _parse(_v2({}, source="named"), source="dir").source == "named"
@@ -239,14 +266,31 @@ class TestV2:
 
     def test_bad_values_are_dropped_one_by_one(self):
         parsed = _parse(_v2({"a": {
-            "file": "a.svg", "name": "", "description": 3, "kind": "logos", "background": "black",
+            "file": "a.svg", "name": "A", "description": 3, "kind": "logos", "background": "black",
             "aspectRatio": -1, "recolor": "no", "license": "MIT;", "creditText": "x" * 501,
             "copyrightHolder": 5, "tags": ["ok", 3, "", "x" * 101], "aliases": "lambda",
             "attrs": {"aws": {"type": "service"}, "-bad": {}, "flat": "x"},
         }}))
         assert parsed.items["a"] == {"file": "a.svg", "tags": ["ok"], "attrs": {"aws": {"type": "service"}}}
         assert "assets.a.kind: not one of icon, logo, photo, illustration, diagram" in parsed.problems
-        assert len(parsed.problems) == 15
+        assert len(parsed.problems) == 14
+
+    def test_a_name_is_ignored_and_the_label_is_the_key(self):
+        data = _v2({"logo": {"file": "logo.svg", "name": "Company Logo"}})
+        assert list(VALIDATOR.iter_errors(data)) != []
+        parsed = _parse(data)
+        assert parsed.items == {"logo": {"file": "logo.svg"}} and parsed.problems == []
+        entry = m.build_entries(parsed, files_dir=None, source_kind="external")[0]
+        assert (entry["label"], entry["aliases"]) == ("logo", []) and "name" not in entry
+
+    def test_aliases_are_up_to_200_characters_and_tags_up_to_100(self):
+        data = _v2({"a": {"file": "a.svg", "aliases": ["x" * 200, "y" * 201], "tags": ["t" * 100, "u" * 101]}})
+        assert list(VALIDATOR.iter_errors(data)) != []
+        parsed = _parse(data)
+        assert parsed.items["a"]["aliases"] == ["x" * 200] and parsed.items["a"]["tags"] == ["t" * 100]
+        assert parsed.problems == ["assets.a.tags[1]: not a string of 1-100 characters",
+                                   "assets.a.aliases[1]: not a string of 1-200 characters"]
+        assert VALIDATOR.is_valid(_v2({"a": {"file": "a.svg", "aliases": ["x" * 200]}}))
 
     @pytest.mark.parametrize("value", [0, -1, "1", True, float("inf"), float("nan"), None])
     def test_aspect_ratio_must_be_a_finite_positive_number(self, value):
@@ -285,9 +329,11 @@ class TestV1:
         assert (parsed.version, parsed.source, parsed.description, parsed.kind, parsed.recolor) == (
             1, "aws", "AWS", None, None)
         assert parsed.items == {"Res_Server_48_Dark": {
-            "file": "Res_Server_48_Dark.svg", "name": "Server Dark", "description": "d", "tags": ["dark"],
+            "file": "Res_Server_48_Dark.svg", "description": "d", "tags": ["dark"], "aliases": ["Server Dark"],
             "aspectRatio": 2, "attrs": {"aws": {"category": "General Icons", "type": "resource"}},
         }}
+        entry = m.build_entries(parsed, files_dir=None, source_kind="builtin")[0]
+        assert (entry["label"], entry["aliases"], entry["tags"]) == ("Server Dark", ["Server Dark"], ["dark"])
 
     def test_vendor_attrs_use_the_directory_name_without_a_source(self):
         parsed = _parse([{"file": "a.svg", "type": "service"}], source="dir")
@@ -301,16 +347,22 @@ class TestV1:
         parsed = _parse([{"file": "sub/x.svg", "name": "first"}, {"file": "sub/x.png", "name": "second"},
                          {"file": "My Logo.svg"}])
         assert list(parsed.items) == ["sub/x", "My Logo"]
-        assert parsed.items["sub/x"]["name"] == "first" and parsed.problems == []
+        assert parsed.items["sub/x"]["aliases"] == ["first"] and parsed.problems == []
 
-    def test_display_name(self):
+    def test_a_name_differing_from_the_key_is_the_first_alias(self):
         parsed = _parse([{"name": "logo", "file": "logo.svg"}, {"file": "plain.svg"}, {"file": "sub/x.svg"},
-                         {"name": "Pretty", "file": "p.svg"}, {"name": 3, "file": "q.svg"}])
+                         {"name": "Pretty", "file": "p.svg", "tags": ["brand", "mark"]}, {"name": 3, "file": "q.svg"}])
         items = parsed.items
-        assert "name" not in items["logo"] and "name" not in items["plain"] and "name" not in items["q"]
-        assert items["sub/x"]["name"] == "x" and items["p"]["name"] == "Pretty"
+        assert all("aliases" not in items[k] and "name" not in items[k] for k in ("logo", "plain", "q"))
+        assert items["sub/x"]["aliases"] == ["x"] and items["p"]["aliases"] == ["Pretty"]
+        assert items["p"]["tags"] == ["brand", "mark"]
         entries = m.build_entries(parsed, files_dir=None, source_kind="external")
-        assert [e["name"] for e in entries] == ["logo", "plain", "x", "Pretty", "q"]
+        assert [e["label"] for e in entries] == ["logo", "plain", "x", "Pretty", "q"]
+
+    def test_a_name_longer_than_an_alias_is_a_problem(self):
+        parsed = _parse([{"name": "n" * 201, "file": "a.svg"}])
+        assert parsed.items["a"]["aliases"] == []
+        assert parsed.problems == ["assets.a.aliases[0]: not a string of 1-200 characters"]
 
     def test_v1_keys_are_not_checked_against_key_re(self):
         parsed = _parse([{"file": "a:b.svg"}, {"file": " lead.svg"}])
@@ -365,32 +417,45 @@ class TestV1:
 class TestEntries:
     def test_entry_shape_and_defaults(self, tmp_path):
         parsed = _parse(_v2({
-            "Arch_AWS-Lambda_48": {"file": "Arch_AWS-Lambda_48.svg", "name": "AWS Lambda", "tags": ["compute"],
-                                   "aliases": ["lambda"], "attrs": {"aws": {"category": "Compute", "type": "service"}}},
+            "Arch_AWS-Lambda_48": {"file": "Arch_AWS-Lambda_48.svg", "tags": ["compute"],
+                                   "aliases": ["AWS Lambda", "lambda"], "attrs": {"aws": {"type": "service"}}},
             "plain": {"file": "plain.png", "kind": "photo", "background": "light", "aspectRatio": 2,
                       "license": "MIT", "creditText": "c", "copyrightHolder": "h"},
         }, source="aws", kind="icon", license="Apache-2.0", recolor=False))
         lam, plain = m.build_entries(parsed, files_dir=tmp_path, source_kind="builtin")
         assert lam == {
-            "_key": "Arch_AWS-Lambda_48", "file": "Arch_AWS-Lambda_48.svg", "name": "AWS Lambda",
-            "description": "", "tags": ["compute"], "aliases": ["lambda"], "kind": "icon", "aspectRatio": 1,
-            "license": "Apache-2.0", "attrs": {"aws": {"category": "Compute", "type": "service"}},
-            "_type": "service", "_category": "Compute", "_source": "aws", "_dir": tmp_path, "_kind": "builtin",
+            "_key": "Arch_AWS-Lambda_48", "file": "Arch_AWS-Lambda_48.svg", "label": "AWS Lambda",
+            "description": "", "tags": ["compute"], "aliases": ["AWS Lambda", "lambda"], "kind": "icon",
+            "aspectRatio": 1, "license": "Apache-2.0", "attrs": {"aws": {"type": "service"}},
+            "_type": "service", "_source": "aws", "_dir": tmp_path, "_kind": "builtin",
             "_recolor_protected": True,
         }
-        assert (plain["name"], plain["kind"], plain["background"], plain["aspectRatio"], plain["license"],
-                plain["creditText"], plain["copyrightHolder"], plain["_type"], plain["_category"]) == (
-            "plain", "photo", "light", 2, "MIT", "c", "h", "", "")
+        assert (plain["label"], plain["aliases"], plain["kind"], plain["background"], plain["aspectRatio"],
+                plain["license"], plain["creditText"], plain["copyrightHolder"], plain["_type"]) == (
+            "plain", [], "photo", "light", 2, "MIT", "c", "h", "")
+
+    def test_entry_aliases_are_a_copy(self):
+        parsed = _parse(_v2({"a": {"file": "a.svg", "aliases": ["A"]}}))
+        entry = m.build_entries(parsed, files_dir=None, source_kind="user")[0]
+        entry["aliases"].append("B")
+        assert parsed.items["a"]["aliases"] == ["A"]
+
+    def test_label_of(self):
+        assert m.label_of("logo", []) == "logo"
+        assert m.label_of("logo", ()) == "logo"
+        assert m.label_of("logo", ["Company Logo", "mark"]) == "Company Logo"
+        assert m.label_of("logo", ["logo", "mark"]) == "logo"
+        assert "label_of" in m.__all__
 
     def test_no_kind_no_background_no_license_are_left_out(self):
         entry = m.build_entries(_parse(_v2({"a": {"file": "a.svg"}})), files_dir=None, source_kind="user")[0]
         assert not {"kind", "background", "license", "creditText", "copyrightHolder"} & set(entry)
 
-    def test_type_and_category_come_from_the_manifest_source_namespace(self):
+    def test_type_comes_from_the_manifest_source_namespace(self):
         parsed = _parse(_v2({"a": {"file": "a.svg", "attrs": {"other": {"type": "service"},
                                                              "aws": {"type": 3}}}}, source="aws"))
         entry = m.build_entries(parsed, files_dir=None, source_kind="external", source_name="renamed")[0]
-        assert (entry["_type"], entry["_category"], entry["_source"]) == ("", "", "renamed")
+        assert (entry["_type"], entry["_source"]) == ("", "renamed") and "_category" not in entry
 
     def test_recolor_defaults(self):
         def protected(top, item):
@@ -435,6 +500,23 @@ class TestWriting:
         assert list(data["assets"]) == ["b", "a"]
         assert list(m.dump_manifest(source="s", items={})) == ["$schema", "format", "source", "assets"]
 
+    def test_dump_manifest_writes_attrs_after_recolor(self):
+        attrs = {"sdpm": {"importer": 2}}
+        data = m.dump_manifest(source="s", items={}, recolor=False, attrs=attrs)
+        assert list(data) == ["$schema", "format", "source", "recolor", "attrs", "assets"]
+        assert data["attrs"] == attrs
+        assert _parse(data).attrs == attrs
+
+    @pytest.mark.parametrize("attrs,needle", [
+        ({"bad ns": {}}, "'bad ns'"),
+        ({"": {}}, "''"),
+        ({"sdpm": 2}, "not an object"),
+    ])
+    def test_dump_manifest_refuses_bad_attrs(self, attrs, needle):
+        with pytest.raises(ValueError) as excinfo:
+            m.dump_manifest(source="s", items={}, attrs=attrs)
+        assert needle in str(excinfo.value)
+
     @pytest.mark.parametrize("key,item,needle", [
         ("a.svg", {"file": "a.svg"}, "'a.svg'"),
         ("a\n", {"file": "a.svg"}, "'a\\n'"),
@@ -456,13 +538,11 @@ class TestWriting:
         assert list(item) == ["file", "tags", "description", "kind", "aspectRatio", "attrs"]
         bare = m.web_item(ext=".svg", key="x", tags=[], description="", kind=None, background="dark",
                           aspect_ratio=1, sdpm={})
-        assert "kind" not in bare and bare["background"] == "dark" and "name" not in bare
-        named = m.web_item(ext=".png", key="asset-1", tags=[], description="", kind=None, background=None,
-                           aspect_ratio=1, sdpm={}, name="ロゴ最終版")
-        assert list(named)[:2] == ["file", "name"] and named["name"] == "ロゴ最終版"
-        same = m.web_item(ext=".png", key="logo", tags=[], description="", kind=None, background=None,
-                          aspect_ratio=1, sdpm={}, name="logo")
-        assert "name" not in same
+        assert "kind" not in bare and bare["background"] == "dark" and "aliases" not in bare
+        named = m.web_item(ext=".png", key="asset-1", tags=["a"], description="", kind=None, background=None,
+                           aspect_ratio=1, sdpm={}, aliases=("ロゴ最終版", "logo"))
+        assert list(named)[:3] == ["file", "aliases", "tags"] and named["aliases"] == ["ロゴ最終版", "logo"]
+        assert "name" not in named
 
     @pytest.mark.parametrize("fn,members", [(m.check_kind, m.KINDS), (m.check_background, m.BACKGROUNDS)])
     def test_check_kind_and_background(self, fn, members):

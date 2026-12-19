@@ -20,6 +20,8 @@ import sdpm.config as config
 from sdpm import tools
 from sdpm.knowledge import assets
 from sdpm.knowledge.assets import download, local_library
+from sdpm.knowledge.assets.importers import aws as aws_importer
+from sdpm.knowledge.assets.importers import material as material_importer
 from sdpm.knowledge.assets.manifest import dump_manifest
 
 
@@ -65,13 +67,17 @@ def test_tool_reports_background_install_in_progress(no_assets, monkeypatch):
     assert "retry" in result["error"]
 
 
+_IMPORTER_VERSIONS = {"aws": aws_importer.IMPORTER_VERSION, "material": material_importer.IMPORTER_VERSION}
+
+
 def _v2_catalog(root, source, description="cloud"):
-    """An installed ``sdpm-assets/2`` catalog with one icon."""
+    """An installed ``sdpm-assets/2`` catalog with one icon, written by the current importer."""
     target = root / "user" / "assets" / source
     target.mkdir(parents=True, exist_ok=True)
     (target / "cloud.svg").write_text("<svg/>")
     (target / "manifest.json").write_text(json.dumps(dump_manifest(
         source=source, description=description, items={"cloud": {"file": "cloud.svg"}},
+        attrs={"sdpm": {"importer": _IMPORTER_VERSIONS[source]}},
     ), ensure_ascii=False), encoding="utf-8")
 
 

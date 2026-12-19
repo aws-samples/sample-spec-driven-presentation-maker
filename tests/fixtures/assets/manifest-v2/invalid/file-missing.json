@@ -2,7 +2,7 @@
   "format": "sdpm-assets/2",
   "assets": {
     "a": {
-      "name": "A"
+      "description": "A"
     }
   }
 }

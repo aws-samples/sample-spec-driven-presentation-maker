@@ -52,6 +52,27 @@ def test_user_local_asset_is_discovered(
     assert "my-company" in names
 
 
+def test_user_local_v1_name_is_the_label_and_tags_stay_tags(
+    isolated_user_config: Path,
+) -> None:
+    """A v1 name differing from the key is the first alias; tags stay tags, category goes to attrs."""
+    from sdpm.knowledge.assets import _load_manifests
+
+    _write_manifest(
+        isolated_user_config / "assets" / "my-company",
+        "my-company",
+        [{"name": "Company Logo", "file": "logo.svg", "category": "brand", "type": "service",
+          "tags": ["brand", "mark"]},
+         {"name": "mark", "file": "mark.svg"}],
+    )
+
+    entries = {e["_key"]: e for e in _load_manifests() if e["_source"] == "my-company"}
+    logo, mark = entries["logo"], entries["mark"]
+    assert (logo["label"], logo["aliases"], logo["tags"]) == ("Company Logo", ["Company Logo"], ["brand", "mark"])
+    assert logo["attrs"]["my-company"] == {"category": "brand", "type": "service"}
+    assert (mark["label"], mark["aliases"], mark["tags"]) == ("mark", [], [])
+
+
 def test_user_local_asset_file_is_resolved(
     isolated_user_config: Path,
 ) -> None:
@@ -345,7 +366,7 @@ def test_disabled_sources_come_from_state_json(
     assert get_disabled_asset_sources() == ["team-a"]
     sources = {s["source"] for s in list_sources()}
     assert "team-b" in sources and "team-a" not in sources
-    refs = [m["ref"] for m in search_assets("badge")[0]["matches"]]
+    refs = [m["ref"] for m in search_assets("badge")["results"][0]["matches"]]
     assert "assets:team-b/badge" in refs and "assets:team-a/badge" not in refs
     assert resolve_asset_path("assets:team-a/badge") == isolated_user_config / "assets" / "team-a" / "badge.svg"
 

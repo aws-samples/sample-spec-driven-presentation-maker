@@ -30,7 +30,7 @@ Remote MCP server for Amazon Bedrock AgentCore Runtime. Provides all spec-driven
 ### Assets
 | Tool | Description |
 |------|-------------|
-| `search_assets` | Search icons and assets; each query's words must all match (empty `queries` = discovery) |
+| `search_assets` | Search icons and assets; each query's words must all match; filters select what is searched (empty `queries` = listing) |
 
 ### References
 | Tool | Description |

@@ -14,7 +14,7 @@ manifest.json in the sdpm-assets/2 format
 (sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json):
 
     {"format": "sdpm-assets/2", "source": "my-brand",
-     "assets": {"logo": {"file": "logo.svg", "name": "Logo", "tags": []}}}
+     "assets": {"logo": {"file": "logo.svg", "tags": []}}}
 
 An existing v2 manifest.json in --dir is checked and rewritten with --source;
 a v1 manifest (a list, {"icons": [...]} or {"assets": [...]}) is converted.
@@ -155,13 +155,15 @@ def build_manifest(local_dir: Path, source: str) -> dict:
         if parsed.problems:
             raise ManifestProblems(parsed.problems)
         items = parsed.items
+        top_attrs = parsed.attrs
         if parsed.source != source:
             items = {key: _move_vendor_attrs(item, parsed.source, source) for key, item in items.items()}
+            top_attrs = _move_vendor_attrs({"attrs": top_attrs}, parsed.source, source)["attrs"]
         try:
             manifest = dump_manifest(
                 source=source, items=items, description=parsed.description,
                 license=parsed.license, managed_by=parsed.managed_by, kind=parsed.kind,
-                recolor=parsed.recolor,
+                recolor=parsed.recolor, attrs=top_attrs or None,
             )
         except ValueError as e:
             raise ManifestProblems([str(e)]) from e
@@ -202,7 +204,7 @@ def _generate_items(local_dir: Path) -> dict[str, dict]:
         local_dir: Directory containing asset files.
 
     Returns:
-        Reference key (relative path without extension) -> item with file, name, tags.
+        Reference key (relative path without extension) -> item with file and tags (the label is the key).
 
     Raises:
         ValueError: when two files give the same reference key.
@@ -212,13 +214,11 @@ def _generate_items(local_dir: Path) -> dict[str, dict]:
         if f.suffix.lower() not in SUPPORTED_EXTENSIONS:
             continue
         rel = f.relative_to(local_dir)
-        name = f.stem.replace("_", " ").replace("-", " ").title()
         key = rel.with_suffix("").as_posix()
         if key in items:
             raise ValueError(f"asset key {key!r}: {items[key]['file']} and {rel.as_posix()} give the same key")
         items[key] = {
             "file": rel.as_posix(),
-            "name": name,
             "tags": [],
         }
     return items
