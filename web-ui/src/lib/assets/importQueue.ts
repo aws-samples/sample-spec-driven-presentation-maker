@@ -40,8 +40,10 @@ export interface QueueRow {
   ext: string
   /** The reference key. */
   name: string
-  /** The display name; sent only when set and different from the key. */
-  displayName?: string
+  /** The name field's value: always present, may equal the key. Saved as the first alias. */
+  displayName: string
+  /** Further aliases (from a v2 manifest), saved after the name field's value. */
+  extraAliases: string[]
   source: string
   tags: string[]
   description: string
@@ -106,16 +108,30 @@ export interface SaveSummary {
   ng: number
 }
 
+/**
+ * The aliases a row is saved with: the name field's value, then `extraAliases`, empties left out.
+ * Later entries equal to the key are dropped (the first one decides the label), and `[key]` alone
+ * is sent as nothing (the label is the key either way). The only place that compares with the key.
+ */
+function registerAliases(r: QueueRow): string[] {
+  const values = [r.displayName, ...r.extraAliases].filter((v) => v !== "")
+  const aliases = values.filter((v, i) => i === 0 || v !== r.name)
+  return aliases.length === 1 && aliases[0] === r.name ? [] : aliases
+}
+
 /** The service calls for the current mode. */
 export function defaultApi(mode: "cloud" | "local", idToken: string): QueueApi {
   const items = (rows: QueueRow[]): RegisterItem[] =>
-    rows.map((r) => ({
-      uploadId: r.uploadId!, ext: r.ext, name: r.name,
-      ...(r.displayName && r.displayName !== r.name ? { displayName: r.displayName } : {}),
-      tags: r.tags, description: r.description,
-      ...(r.kind ? { kind: r.kind } : {}),
-      ...(r.background ? { background: r.background } : {}),
-    }))
+    rows.map((r) => {
+      const aliases = registerAliases(r)
+      return {
+        uploadId: r.uploadId!, ext: r.ext, key: r.name,
+        ...(aliases.length ? { aliases } : {}),
+        tags: r.tags, description: r.description,
+        ...(r.kind ? { kind: r.kind } : {}),
+        ...(r.background ? { background: r.background } : {}),
+      }
+    })
   return {
     requestUploadUrls: (files) => assetService.requestUploadUrls(idToken, files),
     putToS3: assetService.putToS3,

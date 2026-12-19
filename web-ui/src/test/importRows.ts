@@ -13,6 +13,7 @@ export function importRow(i: number, change: Partial<ImportRow> = {}): ImportRow
     stem: `IMG_${String(i).padStart(4, "0")}`,
     seq: i,
     displayName: `IMG_${String(i).padStart(4, "0")}`,
+    extraAliases: [],
     top: null,
     folders: [],
     ownTags: [],

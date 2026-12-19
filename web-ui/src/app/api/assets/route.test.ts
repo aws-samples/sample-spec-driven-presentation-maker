@@ -120,8 +120,8 @@ describe("POST /api/assets (multipart register)", () => {
   const meta = {
     source: "my-co",
     items: [
-      { uploadId: ID_A, ext: ".svg", name: "asset-1", displayName: "ロゴ最終版", tags: ["brand"], description: "" },
-      { uploadId: ID_B, ext: ".svg", name: "mark", tags: [], description: "d" },
+      { uploadId: ID_A, ext: ".svg", key: "asset-1", aliases: ["ロゴ最終版"], tags: ["brand"], description: "" },
+      { uploadId: ID_B, ext: ".svg", key: "mark", tags: [], description: "d" },
     ],
   }
 
@@ -138,13 +138,13 @@ describe("POST /api/assets (multipart register)", () => {
     engine.handler = (request) => {
       const items = request.items as { path: string }[]
       seen = { paths: items.map((i) => i.path), contents: items.map((i) => fs.readFileSync(i.path, "utf-8")) }
-      return { results: [{ status: "available", asset: { name: "ロゴ最終版" } }, { status: "rejected", code: "name_taken", message: "m" }] }
+      return { results: [{ status: "available", asset: { label: "ロゴ最終版" } }, { status: "rejected", code: "name_taken", message: "m" }] }
     }
     const res = await POST(registerRequest(meta, { [`file-${ID_A}`]: svg(), [`file-${ID_B}`]: new Blob(["two"]) }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
       results: [
-        { index: 0, status: "available", asset: { name: "ロゴ最終版" } },
+        { index: 0, status: "available", asset: { label: "ロゴ最終版" } },
         { index: 1, status: "rejected", code: "name_taken", message: "m" },
       ],
     })

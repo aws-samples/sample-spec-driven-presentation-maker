@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * The import session: rows appear as chunks are read, a valid folder name is proposed as a new
- * source, saving sends the reference key, the display name and the folder tags to one source,
+ * source, saving sends the reference key, the name field as the first alias and the folder tags to one source,
  * a save pressed while reading waits for it, and "Add again" keeps what was entered.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -40,8 +40,8 @@ beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset()
   api.assetNames.mockResolvedValue([])
   api.assetTags.mockResolvedValue([])
-  api.registerAssetsLocal.mockImplementation(async (_source: string, items: { name: string }[]) =>
-    items.map((item, index) => ({ index, status: "available", asset: { key: item.name, name: item.name } })))
+  api.registerAssetsLocal.mockImplementation(async (_source: string, items: { key: string }[]) =>
+    items.map((item, index) => ({ index, status: "available", asset: { key: item.key, label: item.key } })))
 })
 
 describe("useAssetImport", () => {
@@ -88,13 +88,29 @@ describe("useAssetImport", () => {
     await waitFor(() => expect(result.current.result).not.toBeNull())
     const [source, items] = api.registerAssetsLocal.mock.calls[0]
     expect(source).toBe("brand")
-    expect(items.map((i: { name: string; displayName?: string; tags: string[] }) => [i.name, i.displayName, i.tags])).toEqual([
-      ["logo_final-2", "logo_final(2)", ["プレゼン素材"]],
-      ["asset-9", "ロゴ最終版", ["プレゼン素材"]],
+    expect(items.map((i: { key: string; aliases?: string[]; tags: string[] }) => [i.key, i.aliases, i.tags])).toEqual([
+      ["logo_final-2", ["logo_final(2)"], ["プレゼン素材"]],
+      ["asset-9", ["ロゴ最終版"], ["プレゼン素材"]],
     ])
     expect(result.current.open).toBe(false)
     expect(result.current.result!.added).toHaveLength(2)
     expect(onSaved).toHaveBeenCalledWith("brand")
+  })
+
+  it("saves a v2 manifest's first alias equal to the key with the other aliases after it", async () => {
+    const manifest = JSON.stringify({
+      format: "sdpm-assets/2",
+      assets: { logo: { file: "logo.svg", aliases: ["logo", "Brand mark", "Mark"] } },
+    })
+    const { result } = setup()
+    act(() => result.current.addFiles([raw("kit/manifest.json", manifest), raw("kit/logo.svg")], "brand"))
+    await waitFor(() => expect(result.current.rows).toHaveLength(1))
+    expect(result.current.rows[0]).toMatchObject({ displayName: "logo", fixedKey: "logo", extraAliases: ["Brand mark", "Mark"] })
+    await act(async () => result.current.save())
+    await waitFor(() => expect(result.current.result).not.toBeNull())
+    const [, items] = api.registerAssetsLocal.mock.calls[0]
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ key: "logo", aliases: ["logo", "Brand mark", "Mark"] })
   })
 
   it("waits for reading when saved while files are read", async () => {
@@ -109,8 +125,8 @@ describe("useAssetImport", () => {
   })
 
   it("Add again reopens the failed files with their names and tags", async () => {
-    api.registerAssetsLocal.mockImplementationOnce(async (_s: string, items: { name: string }[]) => [
-      { index: 0, status: "available", asset: { key: items[0].name, name: items[0].name } },
+    api.registerAssetsLocal.mockImplementationOnce(async (_s: string, items: { key: string }[]) => [
+      { index: 0, status: "available", asset: { key: items[0].key, label: items[0].key } },
       { index: 1, status: "rejected", code: "name_taken" },
     ])
     const { result } = setup()

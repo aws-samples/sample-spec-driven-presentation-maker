@@ -126,13 +126,16 @@ describe("AddAssetsDialog", () => {
 
   it("locks Cancel, the destination and the files while saving, then reports", async () => {
     let finish: () => void = () => {}
-    api.registerAssetsLocal.mockImplementation((_source: string, items: { name: string }[]) => new Promise((resolve) => {
-      finish = () => resolve(items.map((item, index) => ({ index, status: "available", asset: { key: item.name, name: item.name } })))
+    api.registerAssetsLocal.mockImplementation((_source: string, items: { key: string }[]) => new Promise((resolve) => {
+      finish = () => resolve(items.map((item, index) => ({ index, status: "available", asset: { key: item.key, label: item.key } })))
     }))
     const dialog = await withFiles(["a.svg", "b.svg"])
     act(() => imp.updateRow(imp.rows[0].id, { displayName: "ロゴ" }))
     fireEvent.click(within(dialog).getByRole("button", { name: "2 件を保存" }))
     await waitFor(() => expect(api.registerAssetsLocal).toHaveBeenCalled())
+    // The name field is saved as the first alias; a name equal to the key sends none.
+    const sent = api.registerAssetsLocal.mock.calls[0][1] as { key: string; aliases?: string[] }[]
+    expect(sent.map((i) => [i.key, i.aliases])).toEqual([["asset-1", ["ロゴ"]], ["b", undefined]])
 
     const cancel = within(dialog).getByRole("button", { name: "キャンセル" }) as HTMLButtonElement
     expect(cancel.disabled).toBe(true)

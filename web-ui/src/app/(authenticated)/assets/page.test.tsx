@@ -51,7 +51,7 @@ function source(name: string, kind: SourceRow["kind"], change: Partial<SourceRow
 
 function asset(name: string, src: string, sourceKind: AssetView["sourceKind"]): AssetView {
   return {
-    source: src, key: name, name, ref: `assets:${src}/${name}`, sourceKind, file: `${name}.svg`, format: "svg",
+    source: src, key: name, label: name, aliases: [], ref: `assets:${src}/${name}`, sourceKind, file: `${name}.svg`, format: "svg",
     tags: ["cloud"], description: "A lambda icon", aspectRatio: 1, editable: sourceKind === "user",
     url: `https://example.test/${src}/${name}.svg`,
   }
@@ -86,7 +86,7 @@ describe("Assets page", () => {
   it("shows what the agent finds, one card per reference, with kind and image", async () => {
     api.listSources.mockResolvedValue({ sources: [source("brand", "user")], rules: testRules() })
     const mine = { ref: "assets:brand/logo", owner: "user", kind: "logo", sourceKind: "user", url: "https://example.test/logo.svg" }
-    const named = { ref: "assets:brand/asset-1", owner: "user", name: "ロゴ 白抜き", sourceKind: "user", url: "https://example.test/a1.svg" }
+    const named = { ref: "assets:brand/asset-1", owner: "user", label: "ロゴ 白抜き", sourceKind: "user", url: "https://example.test/a1.svg" }
     api.searchAssets.mockResolvedValue({
       results: [
         { query: "logo", matches: [mine, named, mine], total: 3 },
@@ -103,7 +103,7 @@ describe("Assets page", () => {
     const cards = within(results).getAllByRole("listitem")
     expect(cards).toHaveLength(2)
     expect(within(cards[0]).getByText("Mine")).toBeTruthy()
-    // A match without a name is labelled with its key; one with a name shows the name.
+    // A match without a label is labelled with its key; one with a label shows the label.
     expect(within(cards[0]).getByText("logo")).toBeTruthy()
     expect(within(cards[0]).getByRole("img").getAttribute("src")).toBe("https://example.test/logo.svg")
     expect(within(cards[0]).getByRole("img").getAttribute("alt")).toBe("logo")
@@ -121,7 +121,7 @@ describe("Assets page", () => {
     const panel = await screen.findByRole("complementary")
     expect(within(panel).getByText("Built-in and external assets can only be viewed.")).toBeTruthy()
     expect(within(panel).getByText("assets:aws/lambda")).toBeTruthy()
-    expect(within(panel).queryByLabelText("Name")).toBeNull()
+    expect(within(panel).queryByLabelText("Reference key")).toBeNull()
     expect(within(panel).queryByRole("button", { name: "Delete asset" })).toBeNull()
     await waitFor(() => expect(api.listAssets).toHaveBeenCalledWith("tok", expect.objectContaining({ source: "aws", kind: "builtin" })))
   })
@@ -139,8 +139,8 @@ describe("Assets page", () => {
   it("opens the dialog with the files dropped on the page and leaves one result line after saving", async () => {
     mode.local = true
     api.listSources.mockResolvedValue({ sources: [source("brand", "user")], rules: testRules() })
-    api.registerAssetsLocal.mockImplementation(async (_s: string, items: { name: string }[]) => [
-      { index: 0, status: "available", asset: { ...asset(items[0].name, "brand", "user") } },
+    api.registerAssetsLocal.mockImplementation(async (_s: string, items: { key: string }[]) => [
+      { index: 0, status: "available", asset: { ...asset(items[0].key, "brand", "user") } },
       { index: 1, status: "rejected", code: "svg_active_content" },
     ])
     renderWithIntl(<AssetsPage />, { locale: "ja" })

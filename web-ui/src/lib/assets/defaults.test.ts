@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest"
 import { testRules } from "@/test/assetRules"
 import type { CollectedFile } from "./collectFiles"
 import {
+  defaultAliases,
   defaultDescription,
   defaultTags,
   draftImportRows,
@@ -36,6 +37,23 @@ describe("defaultTags / defaultDescription", () => {
   it("cuts the description to maxDescriptionLength", () => {
     expect(defaultDescription("d".repeat(700), rules)).toHaveLength(500)
     expect(defaultDescription(42, rules)).toBe("")
+  })
+})
+
+describe("defaultAliases", () => {
+  it("drops long and duplicate values, strips control characters and keeps 50 together with the name field", () => {
+    const many = Array.from({ length: 51 }, (_, i) => `alias ${i}`)
+    const aliases = defaultAliases(["LOGO", "a".repeat(201), "  Brand\u0007 mark ", "brand mark", 7, ...many], "Logo", rules)
+    expect(aliases[0]).toBe("Brand mark")
+    expect(aliases).not.toContain("LOGO")
+    expect(aliases).not.toContain("a".repeat(201))
+    expect(aliases).not.toContain("brand mark")
+    expect(aliases).toHaveLength(49)
+    expect(aliases[48]).toBe("alias 47")
+  })
+
+  it("keeps a value of exactly maxAliasLength", () => {
+    expect(defaultAliases(["a".repeat(200)], "Logo", rules)).toEqual(["a".repeat(200)])
   })
 })
 
@@ -70,22 +88,23 @@ describe("parseManifest", () => {
     expect(parseManifest("x")).toBeNull()
   })
 
-  it("reads v2: the key, the display name, kind (item, else the top-level default) and background", () => {
+  it("reads v2: the key, the aliases (the first one for the name field), kind (item, else the top-level default) and background", () => {
     const parsed = parseManifest({
       format: "sdpm-assets/2",
       source: "brand",
       kind: "icon",
       assets: {
-        "main-logo": { file: "./logos/main.svg", name: "Main Logo", tags: ["a"], kind: "logo", background: "dark" },
-        mark: { file: "mark.svg" },
+        "main-logo": { file: "./logos/main.svg", aliases: ["Main Logo", 3, "Logo"], tags: ["a"], kind: "logo", background: "dark" },
+        mark: { file: "mark.svg", name: "Mark" },
         broken: "not an object",
       },
     })!
     expect(parsed.source).toBe("brand")
     expect(parsed.byFile.get("logos/main.svg")).toEqual({
-      key: "main-logo", name: "Main Logo", tags: ["a"], description: undefined, kind: "logo", background: "dark",
+      key: "main-logo", name: "Main Logo", extraAliases: ["Logo"], tags: ["a"], description: undefined, kind: "logo", background: "dark",
     })
-    expect(parsed.byFile.get("mark.svg")).toMatchObject({ key: "mark", kind: "icon", background: undefined })
+    // v2 `name` is not read.
+    expect(parsed.byFile.get("mark.svg")).toMatchObject({ key: "mark", name: undefined, extraAliases: [], kind: "icon", background: undefined })
     expect(parsed.byFile.size).toBe(2)
   })
 
@@ -103,21 +122,26 @@ describe("draftImportRows", () => {
     expect(row).not.toHaveProperty("source")
   })
 
-  it("takes a manifest's name, key, tags, description, kind and background", () => {
+  it("takes a manifest's name, other aliases, key, tags, description, kind and background", () => {
     const manifest: ParsedManifest = {
-      byFile: new Map([["logo.svg", { key: "logo-mark", name: "Logo mark", tags: ["brand"], description: "d", kind: "logo", background: "dark" }]]),
+      byFile: new Map([["logo.svg", {
+        key: "logo-mark", name: "Logo mark", extraAliases: ["logo MARK", "Brand"], tags: ["brand"], description: "d", kind: "logo", background: "dark",
+      }]]),
     }
     const [row] = draftImportRows([collected("logo.svg", "kit")], new Map([["kit", manifest]]), rules)
     expect(row).toMatchObject({
-      displayName: "Logo mark", fixedKey: "logo-mark", ownTags: ["brand"], description: "d", kind: "logo", background: "dark",
+      displayName: "Logo mark", extraAliases: ["Brand"], fixedKey: "logo-mark", ownTags: ["brand"], description: "d", kind: "logo", background: "dark",
     })
     const v1: ParsedManifest = { byFile: new Map([["mark.svg", { tags: [] }]]) }
     expect(draftImportRows([collected("mark.svg", "kit")], new Map([["kit", v1]]), rules)[0].fixedKey).toBe("mark")
   })
 
-  it("cuts the display name to maxDisplayNameLength", () => {
+  it("cuts the name field to maxAliasLength and has no extra aliases without a manifest", () => {
     const [row] = draftImportRows([collected(`${"x".repeat(250)}.png`)], new Map(), rules)
     expect(row.displayName).toHaveLength(200)
+    expect(row.extraAliases).toEqual([])
+    const [short] = draftImportRows([collected(`${"x".repeat(250)}.png`)], new Map(), testRules({ maxAliasLength: 120 }))
+    expect(short.displayName).toHaveLength(120)
   })
 })
 

@@ -23,7 +23,7 @@ import { AssetDetailPanel } from "./AssetDetailPanel"
 
 function asset(change: Partial<AssetView> = {}): AssetView {
   return {
-    source: "brand", key: "logo", name: "logo", ref: "assets:brand/logo", sourceKind: "user",
+    source: "brand", key: "logo", label: "logo", aliases: [], ref: "assets:brand/logo", sourceKind: "user",
     file: "logo.svg", format: "svg", tags: [], description: "", aspectRatio: 1, editable: true,
     url: "https://example.test/logo.svg", ...change,
   }
@@ -54,12 +54,14 @@ describe("AssetDetailPanel", () => {
   })
 
   it("renames by the reference key and sends the new one as key", async () => {
-    api.updateAsset.mockResolvedValue(asset({ key: "brand-mark", name: "brand-mark", ref: "assets:brand/brand-mark" }))
+    api.updateAsset.mockResolvedValue(asset({ key: "brand-mark", label: "brand-mark", ref: "assets:brand/brand-mark" }))
     const onUpdated = renderPanel(asset())
-    const input = screen.getByLabelText("Name")
+    const input = screen.getByLabelText("Reference key")
     fireEvent.change(input, { target: { value: "brand-mark" } })
     fireEvent.blur(input)
-    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "Rename" })) })
+    expect(await screen.findByText("Change the reference key to brand-mark?")).toBeTruthy()
+    expect(screen.getByText("Decks that use the old key will no longer show this asset.")).toBeTruthy()
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "Change key" })) })
     expect(api.updateAsset).toHaveBeenCalledWith("tok", "brand", "logo", { key: "brand-mark" })
     expect(onUpdated).toHaveBeenCalled()
   })
@@ -95,7 +97,7 @@ describe("AssetDetailPanel", () => {
 
   it("labels the source kind from sourceKind and shows a built-in asset's kind and background as text", () => {
     renderPanel(asset({
-      source: "aws", key: "lambda", name: "AWS Lambda", ref: "assets:aws/lambda", sourceKind: "builtin",
+      source: "aws", key: "lambda", label: "AWS Lambda", aliases: ["AWS Lambda"], ref: "assets:aws/lambda", sourceKind: "builtin",
       editable: false, kind: "icon", background: "light",
     }))
     expect(screen.getByText(/Built-in · aws/)).toBeTruthy()

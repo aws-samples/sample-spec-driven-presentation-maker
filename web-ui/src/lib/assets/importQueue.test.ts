@@ -24,11 +24,14 @@ import {
 let rowId = 0
 function row(change: Partial<QueueRow> = {}, size = 10): QueueRow {
   rowId++
+  const name = change.name ?? `asset-${rowId}`
   return {
     id: `r${rowId}`,
     file: new File(["x".repeat(size)], "x.svg", { type: "text/plain" }),
     ext: ".svg",
-    name: `asset-${rowId}`,
+    name,
+    displayName: name,
+    extraAliases: [],
     source: "my-co",
     tags: [],
     description: "",
@@ -39,7 +42,7 @@ function row(change: Partial<QueueRow> = {}, size = 10): QueueRow {
   }
 }
 
-const asset = (name: string) => ({ name, source: "my-co" }) as AssetView
+const asset = (key: string) => ({ key, label: key, source: "my-co" }) as AssetView
 const ok = (rows: QueueRow[]): RegisterResult[] => rows.map((r, index) => ({ index, status: "available", asset: asset(r.name) }))
 
 /** A fake Cloud API: upload-url hands out sequential ids; register answers through `answer`. */
@@ -92,16 +95,33 @@ describe("defaultApi", () => {
     row({ uploadId: "b".repeat(32) }),
   ]
 
-  it("sends displayName only when it is set and differs from the key", async () => {
+  it("sends the key, and the name field as the first alias only when it differs from the key", async () => {
     await defaultApi("cloud", "tok").register("my-co", [
       row({ uploadId: "a".repeat(32), name: "asset-1", displayName: "ロゴ最終版" }),
       row({ uploadId: "b".repeat(32), name: "logo", displayName: "logo" }),
       row({ uploadId: "c".repeat(32) }),
     ])
     const [, , items] = service.registerAssets.mock.calls[0]
-    expect(items[0]).toMatchObject({ name: "asset-1", displayName: "ロゴ最終版" })
-    expect(items[1]).not.toHaveProperty("displayName")
-    expect(items[2]).not.toHaveProperty("displayName")
+    expect(items[0]).toMatchObject({ key: "asset-1", aliases: ["ロゴ最終版"] })
+    expect(items[1]).toMatchObject({ key: "logo" })
+    expect(items[1]).not.toHaveProperty("aliases")
+    expect(items[2]).not.toHaveProperty("aliases")
+    for (const item of items) {
+      expect(item).not.toHaveProperty("name")
+      expect(item).not.toHaveProperty("displayName")
+    }
+  })
+
+  it("keeps a name field equal to the key first when extraAliases follow, and drops later aliases equal to the key", async () => {
+    await defaultApi("cloud", "tok").register("my-co", [
+      row({ uploadId: "a".repeat(32), name: "logo", displayName: "logo", extraAliases: ["Brand mark", "logo", "Mark"] }),
+      row({ uploadId: "b".repeat(32), name: "logo-2", displayName: "Logo", extraAliases: ["logo-2"] }),
+      row({ uploadId: "c".repeat(32), name: "mark", displayName: "", extraAliases: ["mark"] }),
+    ])
+    const [, , items] = service.registerAssets.mock.calls[0]
+    expect(items[0].aliases).toEqual(["logo", "Brand mark", "Mark"])
+    expect(items[1].aliases).toEqual(["Logo"])
+    expect(items[2]).not.toHaveProperty("aliases")
   })
 
   it("Cloud: sends kind and background only when they are set", async () => {
@@ -114,9 +134,10 @@ describe("defaultApi", () => {
   })
 
   it("Local: puts kind and background into the item meta only when they are set", async () => {
-    await defaultApi("local", "tok").register("my-co", rows())
+    const sent = rows()
+    await defaultApi("local", "tok").register("my-co", sent)
     const [, items] = service.registerAssetsLocal.mock.calls[0]
-    expect(items[0]).toMatchObject({ kind: "logo", background: "dark" })
+    expect(items[0]).toMatchObject({ key: sent[0].name, kind: "logo", background: "dark" })
     expect(items[0].file).toBeInstanceOf(Blob)
     expect(items[1]).not.toHaveProperty("kind")
     expect(items[1]).not.toHaveProperty("background")
@@ -143,7 +164,7 @@ describe("saveRows (Cloud)", () => {
     expect(summary).toEqual({ ok: 1, ng: 0 })
     expect([...new Set(states)]).toEqual(["queued", "uploading", "checking", "available"])
     expect(api.requestUploadUrls).toHaveBeenCalledWith([{ ext: ".png", size: 10, contentType: "image/png" }])
-    expect(rows[0].asset?.name).toBe(rows[0].name)
+    expect(rows[0].asset?.key).toBe(rows[0].name)
   })
 
   it("sends the uploadId and ext the upload-url answered", async () => {

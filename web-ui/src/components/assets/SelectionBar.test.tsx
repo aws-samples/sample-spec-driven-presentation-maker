@@ -9,8 +9,9 @@ import { testRules } from "@/test/assetRules"
 import { importRow } from "@/test/importRows"
 import { SelectionBar, type BarPop } from "./SelectionBar"
 import type { ImportRow } from "./importRow"
+import type { RulesPayload } from "@/services/assetService"
 
-function Harness({ initial }: { initial: ImportRow[] }) {
+function Harness({ initial, rules = testRules() }: { initial: ImportRow[]; rules?: RulesPayload }) {
   const [rows, setRows] = useState(initial)
   const [pop, setPop] = useState<BarPop>(null)
   return (
@@ -20,7 +21,7 @@ function Harness({ initial }: { initial: ImportRow[] }) {
         taken={new Set(["office-2"])}
         pop={pop}
         onPop={setPop}
-        rules={testRules()}
+        rules={rules}
         pool={new Map()}
         kindWords={[{ value: "photo", words: ["photo", "写真"] }]}
         bgWords={[{ value: "dark", words: ["dark", "暗い背景"] }, { value: "light", words: ["light", "明るい背景"] }]}
@@ -114,6 +115,15 @@ describe("SelectionBar", () => {
     expect(screen.getByTestId("pattern-preview").textContent).toBe("office-1　office-3　office-4　…　office-7")
     fireEvent.keyDown(pattern, { key: "Enter" })
     expect(rows().map((r: string[]) => r[0])).toEqual(["office-1", "office-3", "office-4", "office-5", "office-6", "office-7"])
+  })
+
+  it("cuts the pattern names to maxAliasLength", () => {
+    renderWithIntl(<Harness initial={six()} rules={testRules({ maxAliasLength: 10 })} />, { locale: "ja" })
+    fireEvent.click(screen.getByRole("button", { name: "名前" }))
+    const pattern = screen.getByLabelText("名前の型")
+    fireEvent.change(pattern, { target: { value: "team photo {番号}" } })
+    fireEvent.keyDown(pattern, { key: "Enter" })
+    expect(rows().map((r: string[]) => r[0])).toEqual(Array(6).fill("team photo"))
   })
 
   it("adds a tag to every selected file", () => {

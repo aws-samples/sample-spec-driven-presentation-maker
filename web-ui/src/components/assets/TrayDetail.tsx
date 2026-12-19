@@ -69,7 +69,7 @@ export function TrayDetail({
   const index = sequence.indexOf(row.id)
   const near = sequence.slice(Math.max(0, index - 4), index + 5).map((id) => rowsById.get(id)).filter((r): r is ImportRow => !!r)
   const paint = backgroundProps(preview)
-  const maxName = rules.maxDisplayNameLength ?? 200
+  const maxName = rules.maxAliasLength ?? 200
 
   const commitName = (value: string) => {
     setName(value)

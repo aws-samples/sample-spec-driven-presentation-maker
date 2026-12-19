@@ -27,8 +27,10 @@ export interface AssetView {
   source: string
   /** The reference key: the routes and the copied reference use it. */
   key: string
-  /** The display name (built-in aws: "AWS Lambda"; Web UI assets: the display name given at import, else the key). */
-  name: string
+  /** The label: the first alias, else the key (built-in aws: "AWS Lambda"). */
+  label: string
+  /** The other names the asset is found by; the first one is the label. */
+  aliases: string[]
   ref: string
   sourceKind: SourceKind
   /** The asset's kind (`rules.kinds`), when set. */
@@ -72,7 +74,8 @@ export interface RulesPayload {
   maxTags: number
   maxTagLength: number
   maxDescriptionLength: number
-  maxDisplayNameLength: number
+  maxAliasLength: number
+  maxAliases: number
   formats: Record<AssetFormat, { contentType: string; ext: string }>
   extensions: string[]
   /** The asset kinds the user can choose. */
@@ -96,14 +99,13 @@ export interface AssetPage {
 /** Who an asset belongs to in search results. */
 export type AssetOwner = "user" | "builtin" | "org"
 
-/** One `search_assets` match: `ref` and `owner` always, the rest only when set (`name` only when it differs from the key). */
+/** One `search_assets` match: `ref` and `owner` always, the rest only when set (`label` only when it differs from the key). */
 export interface SearchMatch {
   ref: string
   owner: AssetOwner
-  name?: string
+  label?: string
   kind?: string
   background?: AssetBackground
-  category?: string
   type?: string
   description?: string
   size_hint?: string
@@ -121,6 +123,12 @@ export interface SearchResult {
 
 export interface SearchResponse {
   results?: SearchResult[]
+  /** The assets a `tag_filter` (or another filter without queries) selects. */
+  listing?: {
+    total: number
+    items: { ref: string; label: string; kind?: string; background?: string }[]
+    hint?: { next: string }
+  }
   sources?: { source: string; owner: AssetOwner; count: number; description?: string; kinds?: string[]; tags?: string[] }[]
   all_disabled?: boolean
   warning?: string
@@ -146,9 +154,9 @@ export interface RegisterItem {
   uploadId: string
   ext: string
   /** The reference key (AssetView `key`). */
-  name: string
-  /** The display name, sent only when it differs from the key. */
-  displayName?: string
+  key: string
+  /** The other names; the first one is the label. Sent only when there is one. */
+  aliases?: string[]
   tags: string[]
   description: string
   kind?: string
@@ -303,8 +311,8 @@ export async function registerAssets(idToken: string, source: string, items: Reg
  */
 export async function registerAssetsLocal(source: string, items: LocalRegisterItem[]): Promise<RegisterResult[]> {
   const form = new FormData()
-  const meta = items.map(({ uploadId, ext, name, displayName, tags, description, kind, background }) => ({
-    uploadId, ext, name, ...(displayName ? { displayName } : {}), tags, description,
+  const meta = items.map(({ uploadId, ext, key, aliases, tags, description, kind, background }) => ({
+    uploadId, ext, key, ...(aliases?.length ? { aliases } : {}), tags, description,
     ...(kind ? { kind } : {}), ...(background ? { background } : {}),
   }))
   form.append("meta", JSON.stringify({ source, items: meta }))
