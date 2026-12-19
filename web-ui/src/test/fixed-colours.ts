@@ -20,6 +20,9 @@ const SLIDE_GROUND = "The ground a slide or preview is shown on, or a stand-in f
 const PRESENTING = "Presenting: outside the app's chrome, black surround in every theme"
 const BACKDROP = "Backdrop that dims what is behind it; the uneditable ui/dialog.tsx and ui/sheet.tsx use black too"
 const SHADOW = "Shadow: black, or the light scheme's near-black, in every theme; no breakage was measured in six themes"
+const DARK_SHADOW =
+  "Shadow of the dark scheme: black, with a white top highlight or a white 1px ring at 6 to 10% (the ring of " +
+  "--storyboard-shadow has the value of --storyboard-rule); both stay as they are, and no breakage was measured in six themes"
 const SWATCH_HAIRLINE = "Hairline around a swatch of an arbitrary colour"
 const MASK = "Alpha mask, not a colour"
 const LIGHT_DECORATION = "Decoration of the light scheme; it did not break on any tinted ground that was tried"
@@ -38,6 +41,9 @@ const MCP_OK = "The connected green is its own value; success (green-500) or age
 const WHITE_IN_BOTH =
   "White at a low alpha in both schemes, invisible on a light ground; overlay at the same share would show it in the light scheme"
 const THEME_COLOUR = "The browser's theme colour is near the ground, not equal to it; the ground token would change it"
+const VEIL_UNDER_THEME_TEXT =
+  "Black veil at 60% over a template thumbnail whose label is text-foreground: the ground is fixed and the words " +
+  "follow the scheme, so the light scheme puts near-black words on it; a fixed pair or a token pair changes what is seen"
 
 const entries = (
   kind: FixedColour["kind"],
@@ -72,7 +78,6 @@ export const FIXED_COLOURS: FixedColour[] = [
     "oklch(0.9 0.1 160)",
   ),
   ...fixed(OVER_PICTURE, "components/assets/TrayTile.tsx", "border-white", "bg-black/30", "rgba(0,0,0,.12)"),
-  ...fixed(OVER_PICTURE, "components/deck/TemplatePickerSection.tsx", "bg-black/60"),
   ...fixed(OVER_PICTURE, "components/deck/SlideCarousel.tsx", "text-white/30", "group-hover:text-white/50"),
   ...fixed(
     OVER_PICTURE,
@@ -138,7 +143,7 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...fixed(SHADOW, "components/chat/StyleChatShell.tsx", "oklch(0 0 0 / 30%)"),
   ...fixed(SHADOW, "components/chat/ChatPanelShell.tsx", "oklch(0 0 0 / 30%)"),
   ...fixed(
-    SHADOW,
+    DARK_SHADOW,
     CSS,
     ":root { --shadow-card }",
     ":root { --shadow-sheet }",
@@ -146,6 +151,10 @@ export const FIXED_COLOURS: FixedColour[] = [
     ":root { --shadow-lift }",
     ":root { --shadow-slide }",
     ":root { --storyboard-shadow }",
+  ),
+  ...fixed(
+    SHADOW,
+    CSS,
     '[data-theme="light"] { --shadow-card }',
     '[data-theme="light"] { --shadow-lift }',
     '[data-theme="light"] { --shadow-sheet }',
@@ -190,6 +199,7 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...pending(WHITE_IN_BOTH, CSS, ".chat-resize-handle::after { background }"),
   ...pending(WHITE_IN_BOTH, "components/deck/SpecWaiting.tsx", "oklch(1 0 0 / 25%)"),
   ...pending(WHITE_IN_BOTH, "components/review/ReviewSlideCta.tsx", "oklch(1_0_0/10%)"),
+  ...pending(VEIL_UNDER_THEME_TEXT, "components/deck/TemplatePickerSection.tsx", "bg-black/60"),
   ...pending(THEME_COLOUR, "components/AppearanceProvider.tsx", "#1a1a1c", "#f8f7f2"),
   ...pending(THEME_COLOUR, "app/layout.tsx", "#1a1a1c"),
 ]
