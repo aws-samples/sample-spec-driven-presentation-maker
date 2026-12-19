@@ -1,4 +1,4 @@
-.PHONY: all lint test format check smoke doctor lock register-dev mcp-config-dev
+.PHONY: all lint test format check smoke doctor lock register-dev mcp-config-dev tokens
 
 all: lint test
 
@@ -31,6 +31,12 @@ register-dev:
 
 mcp-config-dev:
 	uv run --directory servers/local python client_config.py --checkout "$(CURDIR)" --agent-name $(AGENT) print --all
+
+# The Web UI's copy of the palette and type the MCP Apps views use (the source is in the sdpm
+# package; the Web UI's build sees web-ui/ alone). tests/test_mcp_apps_view_tokens.py fails
+# while the two differ.
+tokens:
+	cp sdpm/sdpm/tools/apps/views/tokens.css web-ui/src/app/tokens.css
 
 # Re-resolve the workspace lock (uv.lock) after editing any member's pyproject.toml.
 # One universal lock covers every surface: servers/local on any OS, both runtime images

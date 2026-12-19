@@ -247,9 +247,9 @@ def test_the_view_resources(server, view) -> None:
     assert entry.mime_type == apps.APP_MIME
     content = read.contents[0]
     assert content.mime_type == apps.APP_MIME
-    # The views paint no document background of their own, so a host is told it need not
-    # wrap them in a bordered card.
-    assert content.meta == {"ui": {"prefersBorder": False}}
+    # The views paint no ground of their own where the host sends none, so a host is told it
+    # need not wrap them in a bordered card; and both work inline and in full screen.
+    assert content.meta == {"ui": {"prefersBorder": False, "availableDisplayModes": ["inline", "fullscreen"]}}
     assert content.text == apps.view_html(view)
 
 

@@ -25,13 +25,14 @@ real_browser = pytest.mark.skipif(
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 
-# rgb() of the two hosts' background, and of each view's own dark and light fallback.
+# rgb() of the two hosts' background, and each view's own dark and light fallback, which
+# are the Web UI's tokens and come back in the notation they are written in.
 HOST_DARK = "rgb(13, 17, 23)"
 HOST_LIGHT = "rgb(255, 255, 255)"
-OWN_DARK = "rgb(22, 27, 34)"
-OWN_LIGHT = "rgb(255, 255, 255)"
-OWN_DARK_TEXT = "rgb(230, 237, 243)"
-OWN_LIGHT_TEXT = "rgb(29, 29, 31)"
+OWN_DARK = "oklch(0.165 0.004 70)"
+OWN_LIGHT = "oklch(0.975 0.004 85)"
+OWN_DARK_TEXT = "oklch(0.95 0 0)"
+OWN_LIGHT_TEXT = "oklch(0.22 0.01 260)"
 
 
 @pytest.fixture
@@ -170,6 +171,36 @@ def test_a_view_paints_the_hosts_own_ground(tmp_path: Path, use_browser, view) -
 
 @real_browser
 @pytest.mark.parametrize("view", VIEWS)
+def test_a_host_with_no_palette_shows_its_own_page_through(tmp_path: Path, use_browser, view) -> None:
+    """A host that sends no background (Kiro CLI) gets no ground from the view: the colour
+    the host page is painted behind the frame is what the reader sees around the content,
+    so there is no seam between a view's ground and the page's."""
+    with mounted(apps.view_html(view), tmp_path, theme="dark", variables={}) as host:
+        assert host.style("body", "backgroundColor") == "rgba(0, 0, 0, 0)"
+        pixel, _ = host.surface_pixel()
+        assert pixel == (1, 2, 3)
+
+
+@real_browser
+@pytest.mark.parametrize("view", VIEWS)
+def test_a_chosen_theme_paints_its_own_ground(tmp_path: Path, use_browser, view) -> None:
+    """The host page does not follow a theme the reader chose inside the view, so the view
+    paints its own --bg then, on a host with a palette and on one without."""
+    for variables in (None, {}):
+        with mounted(apps.view_html(view), tmp_path, theme="dark", variables=variables) as host:
+            assert host.choose("#theme", "light") == "light"
+            assert host.style("body", "backgroundColor") == OWN_LIGHT
+            pixel, _ = host.surface_pixel()
+            assert pixel == _screen(host, OWN_LIGHT), (variables, pixel)
+            # Back to the host's: its ground again, or none.
+            assert host.choose("#theme", "default") == "default"
+            pixel, _ = host.surface_pixel()
+            expected = (1, 2, 3) if variables == {} else _screen(host, HOST_DARK)
+            assert pixel == expected, (variables, pixel)
+
+
+@real_browser
+@pytest.mark.parametrize("view", VIEWS)
 def test_a_view_takes_the_hosts_fonts_radii_and_border_width(tmp_path: Path, use_browser, view) -> None:
     """These arrive independently of the colours, and Kiro Crew sends only some of them, so
     each is read with the value the view drew before as its fallback."""
@@ -294,6 +325,15 @@ def test_the_slide_box_takes_the_decks_own_shape(tmp_path: Path, use_browser, ra
 
 def _js(value: str) -> str:
     return json.dumps(value)
+
+
+def _screen(host, colour: str) -> tuple[int, int, int]:
+    """The sRGB pixel this browser draws ``colour`` as, read back off a canvas."""
+    return tuple(json.loads(host.eval(
+        "(function(){var c=document.createElement('canvas');c.width=c.height=1;"
+        "var x=c.getContext('2d');"
+        f"x.fillStyle={_js(colour)};x.fillRect(0,0,1,1);"
+        "return JSON.stringify(Array.from(x.getImageData(0,0,1,1).data).slice(0,3));})()")))
 
 
 def _rgb(hex_colour: str) -> str:
