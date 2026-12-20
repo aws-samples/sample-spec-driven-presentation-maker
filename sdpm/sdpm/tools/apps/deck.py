@@ -392,7 +392,7 @@ def _json_file(data: bytes | None) -> Any:
 
 def _compose_parts(compose: Any, defs: Any) -> dict[str, Any] | None:
     """A compose payload (and the deck's defs payload) as the parts the viewer draws, or None
-    when the payload is not one (the shape ``AnimatedSlidePreview`` accepts)."""
+    when the payload is not one (the shape the Web UI's ``useDeckSurfacePorts`` accepts)."""
     if not isinstance(compose, dict) or compose.get("version") != COMPOSE_VERSION:
         return None
     view_box, bg_fill, bg_svg = compose.get("viewBox"), compose.get("bgFill"), compose.get("bgSvg")
