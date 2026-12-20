@@ -55,9 +55,6 @@ const MCP_OK = "The connected green is its own value; success (green-500) or age
 const WHITE_IN_BOTH =
   "White at a low alpha in both schemes, invisible on a light ground; overlay at the same share would show it in the light scheme"
 const THEME_COLOUR = "The browser's theme colour is near the ground, not equal to it; the ground token would change it"
-const VEIL_UNDER_THEME_TEXT =
-  "Black veil at 60% over a template thumbnail whose label is text-foreground: the ground is fixed and the words " +
-  "follow the scheme, so the light scheme puts near-black words on it; a fixed pair or a token pair changes what is seen"
 
 const entries = (
   kind: FixedColour["kind"],
@@ -102,7 +99,6 @@ export const FIXED_COLOURS: FixedColour[] = [
 
   ...fixed(SLIDE_GROUND, "components/deck/useDeckSurfacePorts.ts", "#000"),
   ...fixed(SLIDE_GROUND, "deck-surface/slides/BlockFrames.tsx", "bg-white"),
-  ...fixed(SLIDE_GROUND, "components/deck/StyleCard.tsx", "bg-black/20"),
   ...fixed(SLIDE_GROUND, "app/(authenticated)/styles/page.tsx", "bg-black/20"),
   ...fixed(SLIDE_GROUND, "components/assets/BackgroundToggle.tsx", ["bg-white", 2], "bg-neutral-900", "#d4d4d4", "#ffffff"),
   ...fixed(
@@ -183,7 +179,6 @@ export const FIXED_COLOURS: FixedColour[] = [
   ),
 
   ...fixed(SWATCH_HAIRLINE, "app/(authenticated)/templates/page.tsx", "ring-black/10"),
-  ...fixed(SWATCH_HAIRLINE, "components/deck/TemplatePickerSection.tsx", "ring-black/10"),
   ...fixed(SWATCH_HAIRLINE, "components/chat/SlashTokenReflection.tsx", "border-black/10", "ring-black/10"),
 
   ...fixed(MASK, "components/SdpmMark.tsx", "#fff", ["#000", 2]),
@@ -213,9 +208,8 @@ export const FIXED_COLOURS: FixedColour[] = [
     "oklch(0.72 0.15 155 / 18%)",
   ),
   ...pending(WHITE_IN_BOTH, CSS, ".chat-resize-handle::after { background }"),
-  ...pending(WHITE_IN_BOTH, "components/deck/SpecWaiting.tsx", "oklch(1 0 0 / 25%)"),
+  ...pending(WHITE_IN_BOTH, "deck-surface/art/ArtWaiting.tsx", "oklch(1 0 0 / 25%)"),
   ...pending(WHITE_IN_BOTH, "deck-surface/comments/ReviewSlideCta.tsx", "oklch(1_0_0/10%)"),
-  ...pending(VEIL_UNDER_THEME_TEXT, "components/deck/TemplatePickerSection.tsx", "bg-black/60"),
   ...pending(THEME_COLOUR, "components/AppearanceProvider.tsx", "#1a1a1c", "#f8f7f2"),
   ...pending(THEME_COLOUR, "app/layout.tsx", "#1a1a1c"),
 ]

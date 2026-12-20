@@ -173,9 +173,9 @@ describe("Light/Dark theme audit — no hardcoded white chrome", () => {
     "components/chat/ModeSelector.tsx",
     "components/chat/ChatPanelShell.tsx",
     "components/chat/StyleChatShell.tsx",
-    "components/deck/TemplatePickerSection.tsx",
+    "deck-surface/art/TemplatePicker.tsx",
     "components/deck/SpecMarkdownPreview.tsx",
-    "components/deck/StyleCard.tsx",
+    "deck-surface/art/StyleCard.tsx",
   ]
 
   chromeFiles.forEach((file) => {

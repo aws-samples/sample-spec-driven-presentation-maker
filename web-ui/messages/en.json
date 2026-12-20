@@ -484,12 +484,11 @@
     "specPhases": "Spec phases",
     "brief": "Brief",
     "outline": "Outline",
-    "artDirection": "Art Direction",
+    "artDirection": "Art direction",
     "slides": "Slides"
   },
   "specWaiting": {
-    "structuringOutline": "Structuring the outline…",
-    "composingArtDirection": "Composing art direction…"
+    "structuringOutline": "Structuring the outline…"
   },
   "decksPage": {
     "chatRefused": "The chat is not ready for a message. Try again in a moment.",
@@ -512,7 +511,8 @@
     "errorDownloadPptx": "Failed to download PPTX.",
     "errorLoadDecks": "Failed to load decks.",
     "previewUnreadable": "Couldn't read the slide's preview (HTTP {status}).",
-    "previewMalformed": "The slide's preview is not in a form this page can read."
+    "previewMalformed": "The slide's preview is not in a form this page can read.",
+    "styleUnreadable": "The style was not found or could not be read."
   },
   "mcp": {
     "connected": "Connected: {names}",
@@ -693,23 +693,6 @@
     "closeAria": "Close chat panel"
   },
   "stylePicker": {
-    "sectionTitle": "Style",
-    "sampleCount": "{count, plural, one {# sample slide} other {# sample slides}}",
-    "chooseStyle": "Choose a Style",
-    "clickToPreview": "Click to preview · ★ to pin favorites",
-    "backToArtDirection": "Back to Art Direction",
-    "backToStylesAria": "Back to styles",
-    "previewHint": "Preview all slides — select to apply",
-    "select": "Select",
-    "changeStyle": "Change Style",
-    "previewStyleAria": "Preview {name} style",
-    "custom": "Custom"
-  },
-  "templatePicker": {
-    "sectionTitle": "Template",
-    "useTemplate": "Use this template",
-    "useTemplateAria": "Use the {name} template",
-    "currentLabel": "In use: {name}",
     "custom": "Custom"
   },
   "deckSurface": {
@@ -818,7 +801,41 @@
     },
     "states": {
       "noBrief": "No brief yet",
-      "makingBrief": "Drafting the brief…"
+      "makingBrief": "Drafting the brief…",
+      "noArtDirection": "No art direction yet",
+      "makingArtDirection": "Making the art direction…"
+    },
+    "art": {
+      "slideTitle": "{name}: slide {number}",
+      "previewStyle": "Preview the {name} style",
+      "noPreview": "No preview",
+      "custom": "Custom",
+      "stylesFailed": "Couldn't read the styles",
+      "stylesLoading": "Loading the styles",
+      "back": "Back",
+      "previewHint": "Preview all slides — select to apply",
+      "select": "Select",
+      "styleFailed": "Couldn't read this style",
+      "styleLoading": "Loading the style",
+      "templateTitle": "Template",
+      "templateInUse": "In use: {name}",
+      "templatesFailed": "Couldn't read the templates",
+      "templatesLoading": "Loading the templates",
+      "useTemplateNamed": "Use the {name} template",
+      "useTemplate": "Use this template",
+      "retry": "Retry",
+      "sent": "Sent",
+      "handed": "Passed to the chat",
+      "chooseFailed": "Couldn't pass it to the chat. {reason}",
+      "chooseStyle": "Choose a style",
+      "clickToPreview": "Click a style to preview it",
+      "backToArtDirection": "Back to art direction",
+      "loadFailed": "Couldn't read the art direction",
+      "loading": "Loading the art direction",
+      "styleTitle": "Style",
+      "sampleCount": "{count, plural, one {# sample slide} other {# sample slides}}",
+      "changeStyle": "Change style",
+      "deckStyle": "This deck's style"
     }
   },
   "review": {

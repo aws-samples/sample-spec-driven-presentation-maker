@@ -5,10 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderHook } from "@testing-library/react"
 import type { RefObject } from "react"
 
-const { createReview, downloadDeckPptx, fetchHtmlUrl, openInOs, mode } = vi.hoisted(() => ({
-  createReview: vi.fn(), downloadDeckPptx: vi.fn(), fetchHtmlUrl: vi.fn(), openInOs: vi.fn(), mode: { local: false },
+const { createReview, downloadDeckPptx, fetchHtmlUrl, fetchStyleDetail, fetchStyles, fetchTemplates, openInOs, mode } = vi.hoisted(() => ({
+  createReview: vi.fn(), downloadDeckPptx: vi.fn(), fetchHtmlUrl: vi.fn(), fetchStyleDetail: vi.fn(), fetchStyles: vi.fn(), fetchTemplates: vi.fn(),
+  openInOs: vi.fn(), mode: { local: false },
 }))
-vi.mock("@/services/deckService", () => ({ createReview, downloadDeckPptx, fetchHtmlUrl }))
+vi.mock("@/services/deckService", () => ({ createReview, downloadDeckPptx, fetchHtmlUrl, fetchStyleDetail, fetchStyles, fetchTemplates }))
 vi.mock("@/services/localService", () => ({ openInOs }))
 vi.mock("@/lib/mode", () => ({ get IS_LOCAL() { return mode.local } }))
 
@@ -17,6 +18,7 @@ import { intlWrapper } from "@/test/renderWithIntl"
 import type { ChatPanelHandle } from "@/components/chat/ChatPanel"
 import type { DeckDetail } from "@/services/deckService"
 import en from "../../../messages/en.json"
+import { buildCoverDoc } from "@/components/StyleSlidePreview"
 import { snapshotOf, useDeckSurfacePorts, type DeckSurfacePortsInput } from "./useDeckSurfacePorts"
 
 const chatSend = vi.fn<ChatPanelHandle["sendMessage"]>()
@@ -188,6 +190,78 @@ describe("useDeckSurfacePorts", () => {
       expect(ports().operations).toBeUndefined()
       expect(ports({ deck: deck() }).speaker).toBeUndefined()
       expect(ports({ deck: html }).speaker).toBeDefined()
+    })
+  })
+
+  describe("art direction, styles and templates", () => {
+    const STYLE = "<html><head><style>.slide{}</style></head><body><svg><symbol id=\"i\"/></svg><div class=\"slide cover\">1</div><div class=\"slide\">2</div></body></html>"
+    const withArt = (artDirection: string | null) => deck({ specs: { brief: null, outline: null, artDirection } })
+
+    it("loadArtDirection: a style's HTML is its slides, a document without slide marks one slide, anything else Markdown", async () => {
+      const read = (art: string | null) => ports({ deck: withArt(art) }).loadArtDirection!("x")
+      const slides = await read(STYLE)
+      expect(slides).toMatchObject({ kind: "slides", stamp: snapshotOf(withArt(STYLE), null).artDirection })
+      expect(slides.kind === "slides" && slides.parts.slides).toHaveLength(2)
+      expect(slides.kind === "slides" && slides.parts.prelude).toContain("<symbol")
+      await expect(read("<html><body><p>no marks</p></body></html>")).resolves.toMatchObject({
+        kind: "slides", parts: { head: "", prelude: "", slides: ["<html><body><p>no marks</p></body></html>"] },
+      })
+      await expect(read("# Art direction\n")).resolves.toEqual({ kind: "markdown", stamp: snapshotOf(withArt("# Art direction\n"), null).artDirection, text: "# Art direction\n" })
+      await expect(read(null)).resolves.toEqual({ kind: "none" })
+    })
+
+    it("listStyles: the visible styles, each with its cover from the list", async () => {
+      fetchStyles.mockResolvedValue([
+        { name: "lumina", description: "Bright", html: STYLE, hidden: false, source: "builtin" },
+        { name: "gone", description: "", html: STYLE, hidden: true, source: "builtin" },
+        { name: "bare", description: "", html: "", hidden: false, source: "user" },
+      ])
+      await expect(ports().listStyles!()).resolves.toEqual([
+        { name: "lumina", description: "Bright", source: "builtin", cover: buildCoverDoc(STYLE) },
+        { name: "bare", description: "", source: "user" },
+      ])
+      expect(fetchStyles).toHaveBeenCalledWith("tok")
+    })
+
+    it("loadStyle: the display HTML as slides, the stored HTML when there is no other; nothing is a reason", async () => {
+      fetchStyleDetail.mockResolvedValueOnce({ html: STYLE, fullHtml: "<p>stored</p>" })
+      await expect(ports().loadStyle!("lumina")).resolves.toMatchObject({ slides: [expect.stringContaining("cover"), expect.any(String)] })
+      expect(fetchStyleDetail).toHaveBeenCalledWith("lumina", "tok")
+      fetchStyleDetail.mockResolvedValueOnce({ fullHtml: STYLE })
+      await expect(ports().loadStyle!("lumina")).resolves.toMatchObject({ slides: expect.arrayContaining([expect.any(String)]) })
+      fetchStyleDetail.mockResolvedValueOnce(null)
+      await expect(ports().loadStyle!("lumina")).rejects.toThrow(en.decksPage.styleUnreadable)
+    })
+
+    it("listTemplates: the visible templates and the deck's own, by name, description and source", async () => {
+      fetchTemplates.mockResolvedValue([
+        { name: "corporate", description: "Blue", source: "builtin", theme_colors: {}, fonts: {}, layout_count: 3 },
+        { name: "old", description: "", source: "builtin", theme_colors: {}, fonts: {}, layout_count: 3, hidden: true },
+        { name: "other", description: "", source: "builtin", theme_colors: {}, fonts: {}, layout_count: 3, hidden: true },
+      ])
+      await expect(ports({ deck: deck({ template: "templates/old.pptx" }) }).listTemplates!()).resolves.toEqual([
+        { name: "corporate", description: "Blue", source: "builtin" },
+        { name: "old", description: "", source: "builtin" },
+      ])
+    })
+
+    it("a style or a template chosen goes into the chat's input as a token; only for a reader who can chat", async () => {
+      const insert = chatRef.current!.insertAtCursor as ReturnType<typeof vi.fn>
+      await expect(ports().chooseStyle!("lumina")).resolves.toBe("inserted")
+      await expect(ports().chooseTemplate!("my brand")).resolves.toBe("inserted")
+      expect(insert.mock.calls).toEqual([["@style:lumina "], ["@template:\"my brand\" "]])
+      const reader = ports({ canChat: false })
+      expect(reader.chooseStyle).toBeUndefined()
+      expect(reader.chooseTemplate).toBeUndefined()
+      expect(reader.listStyles).toBeDefined()
+      expect(ports({ idToken: "" }).listStyles).toBeUndefined()
+    })
+
+    it("openLink opens a tab that cannot reach this one", () => {
+      const open = vi.fn()
+      vi.stubGlobal("open", open)
+      ports().openLink!("https://example.com/a")
+      expect(open).toHaveBeenCalledWith("https://example.com/a", "_blank", "noopener,noreferrer")
     })
   })
 

@@ -27,7 +27,7 @@ import type { SpecTab } from "@/components/deck/SpecStepNav"
 import { ScriptWarningBadge } from "@/components/deck/ScriptWarningBadge"
 import { AGENT_WAIT_COLORS } from "@/components/deck/SpecWaiting"
 import {
-  BriefPanel, NoticeProvider, Operations, ReviewCommentCard, ReviewKeyboard, ReviewProvider, SlidesPanel, initialSlide, keptSlide, useNotice, useReview,
+  ArtPanel, BriefPanel, NoticeProvider, Operations, ReviewCommentCard, ReviewKeyboard, ReviewProvider, SlidesPanel, initialSlide, keptSlide, useNotice, useReview, useSurfaceLayout,
   type DeckPorts, type DeckSnapshot, type DeckSurfaceHandle, type SlideStamp, type SurfaceState,
 } from "@/deck-surface"
 
@@ -57,13 +57,7 @@ interface SlideCarouselProps {
   specs?: SpecFiles | null
   /** Workflow phase detected from tool calls — drives spec tab auto-switch. */
   workflowPhase?: string | null
-  /** Callback when user selects a style inline. */
-  onStyleSelect?: (name: string) => void
-  /** Callback when user selects a template inline. */
-  onTemplateSelect?: (name: string) => void
-  /** Confirmed template from deck.json (raw value, e.g. "corporate.pptx"). */
-  currentTemplate?: string | null
-  /** Cognito ID token for style API calls. */
+  /** Cognito ID token for the outline's API calls. */
   idToken?: string
 }
 
@@ -72,9 +66,12 @@ const NO_SLIDES: SlideStamp[] = []
 
 export function SlideCarousel({ ref, ...props }: SlideCarouselProps) {
   // The root stands in for the deck surface's root until there is one: the surface's notices
-  // are drawn inside it, at its bottom edge (NoticeProvider adds nothing until there is one).
+  // are drawn inside it, at its bottom edge (NoticeProvider adds nothing until there is one),
+  // and it says whether it is wide enough to read as a page (`data-layout`).
+  const root = useRef<HTMLDivElement>(null)
+  const layout = useSurfaceLayout(root)
   return (
-    <div data-deck-surface="" className="@container/surface h-full flex flex-col">
+    <div ref={root} data-deck-surface="" data-layout={layout} className="group/surface @container/surface h-full flex flex-col">
       <NoticeProvider>
         <Carousel {...props} handle={ref} />
       </NoticeProvider>
@@ -99,7 +96,7 @@ function ReviewWatch({ onToolOn, onUnsent }: { onToolOn(): void; onUnsent(count:
 
 function Carousel({
   snapshot, ports, deckId, deckName, isLoading, agentBusy = false, reveal, onRevealed, onState, handle, headerActions, onOpenChat, specs, workflowPhase,
-  onStyleSelect, onTemplateSelect, currentTemplate, idToken,
+  idToken,
 }: Omit<SlideCarouselProps, "ref"> & { handle?: Ref<DeckSurfaceHandle> }) {
   const t = useTranslations("carousel")
   const notify = useNotice()
@@ -396,22 +393,18 @@ function Carousel({
           trayOpen={trayOpen}
         />
       )}
+      {/* The Art direction panel also stays mounted under the other tabs: what it read (the
+          styles, the templates) is kept while the deck is open. */}
+      {(snapshot || specTab === "artDirection") && (
+        <ArtPanel key={`art:${snapshot?.deckId ?? ""}`} snapshot={snapshot} ports={ports} busy={agentBusy} active={specTab === "artDirection"} />
+      )}
       {specTab === "slides" ? (
         !panel && renderSlidesEmpty()
       ) : specTab === "brief" ? (
         <BriefPanel brief={snapshot?.brief ?? null} approved={snapshot?.outline != null} busy={agentBusy} openLink={ports?.openLink} />
-      ) : (
-        <SpecMarkdownPreview
-          content={specs?.[specTab] ?? null}
-          specName={specTab.charAt(0).toUpperCase() + specTab.slice(1)}
-          specKey={specTab}
-          onStyleSelect={specTab === "artDirection" ? onStyleSelect : undefined}
-          onTemplateSelect={specTab === "artDirection" ? onTemplateSelect : undefined}
-          currentTemplate={specTab === "artDirection" ? currentTemplate : undefined}
-          idToken={idToken}
-          deckId={deckId}
-        />
-      )}
+      ) : specTab === "outline" ? (
+        <SpecMarkdownPreview content={specs?.outline ?? null} idToken={idToken} deckId={deckId} />
+      ) : null}
     </ReviewProvider>
   )
 }

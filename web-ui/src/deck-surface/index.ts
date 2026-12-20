@@ -49,3 +49,11 @@ export type { SlideTitle } from "./slides/titles"
 export { BriefPanel } from "./brief/BriefPanel"
 export type { BriefPanelProps } from "./brief/BriefPanel"
 export { renderColorSwatches } from "./markdown/Markdown"
+
+// The Art direction tab (its styles and templates are chosen through the ports), and whether the
+// root is wide enough to read as a page (the root's data-layout; the Web UI's SlideCarousel
+// measures itself with it until the surface has its root).
+export { ArtPanel } from "./art/ArtPanel"
+export type { ArtPanelProps } from "./art/ArtPanel"
+export { layoutOf, useSurfaceLayout, WIDE_MIN_PX } from "./state/layout"
+export type { SurfaceLayout } from "./state/layout"

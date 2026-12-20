@@ -533,7 +533,14 @@ export async function fetchStyles(idToken: string): Promise<StyleEntry[]> {
   })) as StyleEntry[]
 }
 
-async function fetchStyleDetail(name: string, idToken: string): Promise<{ fullHtml?: string; html?: string } | null> {
+/**
+ * Fetch one style: its stored HTML (`fullHtml`) and its display HTML with the catalog icons drawn in (`html`).
+ *
+ * @param name - Style name
+ * @param idToken - Cognito ID token for API Gateway authorization
+ * @returns The style, or null when the API does not return it
+ */
+export async function fetchStyleDetail(name: string, idToken: string): Promise<{ fullHtml?: string; html?: string } | null> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}styles/${encodeURIComponent(name)}`, {
     headers: { Authorization: `Bearer ${idToken}` },

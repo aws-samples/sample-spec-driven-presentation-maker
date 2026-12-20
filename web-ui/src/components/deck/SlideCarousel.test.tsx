@@ -238,3 +238,24 @@ describe("SlideCarousel — comment tool", () => {
     expect(layers()).toHaveLength(0)
   })
 })
+
+describe("SlideCarousel — the Brief and Art direction tabs are the deck surface's", () => {
+  it("the Brief tab draws the brief with the list of its headings", () => {
+    renderCarousel({ snapshot: htmlDeck({ brief: "# Brief\n\n## Audience\n\ntext\n\n## Goal\n\nmore\n" }) })
+    fireEvent.click(tab(/Brief/))
+    expect(screen.getByRole("navigation", { name: "In this brief" })).toBeTruthy()
+    expect(screen.getByText("specs/brief.md")).toBeTruthy()
+  })
+
+  it("the Art direction tab draws the gallery, and the root says whether it reads as a page", async () => {
+    const { container } = renderCarousel()
+    const root = container.querySelector("[data-deck-surface]")!
+    expect(root.getAttribute("data-layout")).toBe("compact")
+    expect(root.className).toContain("group/surface")
+    expect(container.querySelector("[data-art-panel]")?.hasAttribute("hidden")).toBe(true)
+    fireEvent.click(tab(/Art direction/))
+    const panel = container.querySelector("[data-art-panel]")!
+    expect(panel.hasAttribute("hidden")).toBe(false)
+    expect(panel.getAttribute("data-art-panel")).toBe("gallery")
+  })
+})

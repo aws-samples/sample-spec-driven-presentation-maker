@@ -39,7 +39,6 @@ import { useWorkspace } from "@/hooks/useWorkspace"
 import { Plus, MessageSquare, Image as ImageIcon, Star } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { IS_LOCAL, CloudOnly } from "@/lib/mode"
-import { buildToken } from "@/lib/slashToken"
 import { OutlineChatContext } from "@/components/deck/OutlineChatContext"
 import { snapshotOf, useDeckSurfacePorts } from "@/components/deck/useDeckSurfacePorts"
 import type { DeckSurfaceHandle, SurfaceState } from "@/deck-surface"
@@ -161,16 +160,6 @@ export default function DecksPage() {
   const unsentComments = surfaceState && surfaceState.deckId === shownDeckId && ws.isWorkspace ? surfaceState.state.unsentComments : 0
   const showComments = useCallback(() => surfaceRef.current?.showComments(), [])
 
-  /** Handle inline style selection — insert a `@style:<name>` token into chat input. */
-  const handleStyleSelect = useCallback((name: string) => {
-    chatRef.current?.insertAtCursor(buildToken({ kind: "style", name }))
-  }, [])
-
-  /** Handle inline template selection — insert a `@template:<name>` token into chat input. */
-  const handleTemplateSelect = useCallback((name: string) => {
-    chatRef.current?.insertAtCursor(buildToken({ kind: "template", name }))
-  }, [])
-
   /* ── Render ── */
   return (
     <OutlineChatContext.Provider value={outlineChatBridge}>
@@ -242,9 +231,6 @@ export default function DecksPage() {
                     onRevealed={ws.clearPendingReveal}
                     specs={ws.deck?.specs}
                     workflowPhase={workflowPhase}
-                    onStyleSelect={handleStyleSelect}
-                    onTemplateSelect={handleTemplateSelect}
-                    currentTemplate={ws.deck?.template}
                     idToken={idToken}
                     onOpenChat={!isMobile && !ws.chatOpen ? () => ws.setChatOpen(true) : undefined}
                     headerActions={

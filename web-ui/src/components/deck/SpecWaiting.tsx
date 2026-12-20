@@ -1,11 +1,10 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * Spec waiting animations — shown while the agent is drafting each spec file (the brief's is
- * the deck surface's, brief/BriefWaiting.tsx).
+ * Spec waiting animations — shown while the agent is drafting each spec file (the brief's and
+ * the art direction's are the deck surface's: brief/BriefWaiting.tsx, art/ArtWaiting.tsx).
  *
  * OutlineWaiting: tree growing with trunk, branches, and colorful nodes.
- * ArtDirectionWaiting: orbiting color dots with glow trails and pointer interaction.
  *
  * Colors use the five agent identity tokens (--agent-layout through --agent-decorator).
  * All animations respect prefers-reduced-motion.
@@ -13,7 +12,6 @@
 
 "use client"
 
-import { useCallback, useRef } from "react"
 import { useTranslations } from "next-intl"
 
 /**
@@ -105,68 +103,6 @@ export function OutlineWaiting() {
         })}
       </div>
       <p className="text-sm text-foreground-muted">{t("structuringOutline")}</p>
-    </div>
-  )
-}
-
-/** Art Direction: orbiting color dots with glow trails and pointer interaction. */
-export function ArtDirectionWaiting() {
-  const t = useTranslations("specWaiting")
-  const containerRef = useRef<HTMLDivElement>(null)
-
-  const handleMouseMove = useCallback((e: React.MouseEvent) => {
-    const el = containerRef.current
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    const x = ((e.clientX - rect.left) / rect.width - 0.5) * 12
-    const y = ((e.clientY - rect.top) / rect.height - 0.5) * 12
-    el.style.setProperty("--px", `${x}px`)
-    el.style.setProperty("--py", `${y}px`)
-  }, [])
-
-  const handleMouseLeave = useCallback(() => {
-    const el = containerRef.current
-    if (!el) return
-    el.style.setProperty("--px", "0px")
-    el.style.setProperty("--py", "0px")
-  }, [])
-
-  return (
-    <div className="art-waiting flex flex-col items-center gap-6">
-      <div
-        ref={containerRef}
-        className="relative w-24 h-24"
-        style={{
-          "--px": "0px",
-          "--py": "0px",
-          animation: "art-hue 8s linear infinite",
-          transform: "translate(var(--px), var(--py))",
-          transition: "transform 0.3s ease-out",
-        } as React.CSSProperties}
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-      >
-        {AGENT_WAIT_COLORS.map((c, i) => (
-          <div key={i} className="absolute inset-0 flex items-center justify-center" style={{
-            animation: `art-orbit 3s ease-in-out ${i * 0.6}s infinite`,
-          }}>
-            <div className="art-dot w-4 h-4 rounded-full" style={{
-              background: c.css,
-              boxShadow: `0 0 16px ${c.css}, 0 0 32px ${c.css}`,
-              transition: "animation-duration 0.3s",
-            }} />
-          </div>
-        ))}
-        {/* Center pulse */}
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="w-3 h-3 rounded-full" style={{
-            background: "oklch(1 0 0 / 25%)",
-            boxShadow: `0 0 12px ${AGENT_WAIT_COLORS[0].css}`,
-            animation: "art-center-pulse 2.5s ease-in-out infinite",
-          }} />
-        </div>
-      </div>
-      <p className="text-sm text-foreground-muted">{t("composingArtDirection")}</p>
     </div>
   )
 }

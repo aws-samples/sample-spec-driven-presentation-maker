@@ -21,6 +21,14 @@
  *   reader cannot chat.
  * - `storage`: localStorage, wrapped so it never throws.
  * - `openLink`: a link of the brief opens in a new tab that cannot reach this one.
+ * - `loadArtDirection`: the art direction the page last read; HTML is the style's sample slides
+ *   (`splitStyleSlides`; a document without slide marks is one slide), anything else the older
+ *   Markdown form.
+ * - `listStyles`, `loadStyle`, `listTemplates`: the reader's styles (with each cover, built from
+ *   the list) and templates, the hidden built-ins left out (a hidden template that is the deck's
+ *   own stays); a style's slides from its display HTML.
+ * - `chooseStyle`, `chooseTemplate`: `@style:<name>` / `@template:<name>` put into the chat's
+ *   input (`inserted`). Left out when the reader cannot chat.
  * - `operations`: open the folder and the file (Local); download, present and print to PDF
  *   (the AWS stack). An operation the deck cannot do is left out.
  * - `speaker`: the speaker view's window, for an HTML deck that is built; the page renders
@@ -31,15 +39,20 @@
 
 import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react"
 import { useTranslations } from "next-intl"
-import type { BlockBox, DeckOperations, DeckPorts, DeckSnapshot, SlideContent, SvgPart } from "@/deck-surface"
+import type { ArtDirection, BlockBox, DeckOperations, DeckPorts, DeckSnapshot, SlideContent, StyleParts, SvgPart } from "@/deck-surface"
 import type { ChatPanelHandle } from "@/components/chat/ChatPanel"
+import { buildCoverDoc, splitStyleSlides } from "@/components/StyleSlidePreview"
 import { useSpeakerWindow } from "@/components/deck/useSpeakerWindow"
 import { deckDisplay } from "@/lib/deckTitle"
+import { visibleOnly } from "@/lib/hiddenBuiltins"
 import { IS_LOCAL } from "@/lib/mode"
 import { presentPath } from "@/lib/present"
 import { isHtmlPreview, previewIdentity } from "@/lib/preview"
+import { buildToken } from "@/lib/slashToken"
 import { surfaceStorage } from "@/lib/surfaceStorage"
-import { createReview, downloadDeckPptx, fetchHtmlUrl, type DeckDetail } from "@/services/deckService"
+import {
+  createReview, downloadDeckPptx, fetchHtmlUrl, fetchStyleDetail, fetchStyles, fetchTemplates, type DeckDetail,
+} from "@/services/deckService"
 import { openInOs } from "@/services/localService"
 
 export interface DeckSurfacePortsInput {
@@ -104,6 +117,15 @@ function fnv1a(text: string): string {
   return (hash >>> 0).toString(16)
 }
 
+/** The stamp of an art direction: its length and its FNV-1a hash, in hex. */
+export const artStamp = (text: string) => `${text.length.toString(16)}-${fnv1a(text)}`
+
+/** A style's HTML as its slides; a document without slide marks is one slide. */
+const styleParts = (html: string): StyleParts => splitStyleSlides(html) ?? { head: "", prelude: "", slides: [html] }
+
+/** A deck.json template value as its name: "templates/corporate.pptx" is "corporate". */
+const templateName = (raw: string | null | undefined) => (raw ? raw.replace(/\.pptx$/, "").split("/").pop() || null : null)
+
 /** The deck the page read, as the surface reads it (design §2.5). */
 export function snapshotOf(deck: DeckDetail, owner: string | null): DeckSnapshot {
   const art = deck.specs?.artDirection ?? null
@@ -117,7 +139,7 @@ export function snapshotOf(deck: DeckDetail, owner: string | null): DeckSnapshot
     slideShape: null,
     brief: deck.specs?.brief ?? null,
     outline: deck.specs?.outline ?? null,
-    artDirection: art === null ? null : `${art.length.toString(16)}-${fnv1a(art)}`,
+    artDirection: art === null ? null : artStamp(art),
     template: deck.template ?? null,
     slides: deck.slides.map((s) => {
       const url = s.composeUrl ?? s.previewUrl
@@ -224,6 +246,13 @@ export function useDeckSurfacePorts({ deckId, canChat, isMobile, idToken, chatRe
       return read
     }
 
+    const insert = (token: string) => {
+      const chat = chatRef.current
+      if (!chat) throw new Error(t("chatRefused"))
+      chat.insertAtCursor(token)
+      return "inserted" as const
+    }
+
     return {
       async loadSlide(slug, stamp): Promise<SlideContent> {
         const current = deckRef.current
@@ -272,6 +301,36 @@ export function useDeckSurfacePorts({ deckId, canChat, isMobile, idToken, chatRe
       storage: surfaceStorage,
       operations,
       openLink: (url) => { window.open(url, "_blank", "noopener,noreferrer") },
+      async loadArtDirection(): Promise<ArtDirection> {
+        const text = deckRef.current?.specs?.artDirection ?? null
+        if (text === null) return { kind: "none" }
+        const stamp = artStamp(text)
+        return text.trim().startsWith("<") ? { kind: "slides", stamp, parts: styleParts(text) } : { kind: "markdown", stamp, text }
+      },
+      ...(idToken ? {
+        listStyles: async () => visibleOnly(await fetchStyles(idToken)).map((style) => ({
+          name: style.name,
+          description: style.description ?? "",
+          source: style.source,
+          ...(style.html ? { cover: buildCoverDoc(style.html) } : {}),
+        })),
+        loadStyle: async (name: string) => {
+          const detail = await fetchStyleDetail(name, idToken)
+          const html = detail?.html || detail?.fullHtml || ""
+          if (!html) throw new Error(t("styleUnreadable"))
+          return styleParts(html)
+        },
+        listTemplates: async () => {
+          const current = templateName(deckRef.current?.template)
+          return (await fetchTemplates(idToken))
+            .filter((template) => !template.hidden || template.name === current)
+            .map(({ name, description, source }) => ({ name, description: description ?? "", source }))
+        },
+      } : {}),
+      ...(canChat ? {
+        chooseStyle: async (name: string) => insert(buildToken({ kind: "style", name })),
+        chooseTemplate: async (name: string) => insert(buildToken({ kind: "template", name })),
+      } : {}),
       speaker: htmlUrl ? speakerPort : undefined,
     }
   }, [deckId, canChat, isMobile, idToken, chatRef, t, operations, htmlUrl, speakerPort])

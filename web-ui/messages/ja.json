@@ -488,8 +488,7 @@
     "slides": "スライド"
   },
   "specWaiting": {
-    "structuringOutline": "アウトラインを構成中…",
-    "composingArtDirection": "アートディレクションを構成中…"
+    "structuringOutline": "アウトラインを構成中…"
   },
   "decksPage": {
     "chatRefused": "チャットがメッセージを受け付けられる状態ではありません。少し待ってから、もう一度送ってください。",
@@ -512,7 +511,8 @@
     "errorDownloadPptx": "PPTX をダウンロードできませんでした",
     "errorLoadDecks": "デッキを読み込めませんでした",
     "previewUnreadable": "スライドのプレビューを読めませんでした（HTTP {status}）。",
-    "previewMalformed": "スライドのプレビューを読める形ではありませんでした。"
+    "previewMalformed": "スライドのプレビューを読める形ではありませんでした。",
+    "styleUnreadable": "スタイルが見つからないか、読み込めませんでした。"
   },
   "mcp": {
     "connected": "接続済み: {names}",
@@ -693,23 +693,6 @@
     "closeAria": "チャットパネルを閉じる"
   },
   "stylePicker": {
-    "sectionTitle": "スタイル",
-    "sampleCount": "{count, plural, other {サンプル # 枚}}",
-    "chooseStyle": "スタイルを選択",
-    "clickToPreview": "クリックでプレビュー · ★ でお気に入りをピン留め",
-    "backToArtDirection": "アートディレクションに戻る",
-    "backToStylesAria": "スタイル一覧に戻る",
-    "previewHint": "全スライドをプレビュー — 選択すると適用されます",
-    "select": "選択",
-    "changeStyle": "スタイルを変更",
-    "previewStyleAria": "{name} スタイルをプレビュー",
-    "custom": "カスタム"
-  },
-  "templatePicker": {
-    "sectionTitle": "テンプレート",
-    "useTemplate": "このテンプレートを使う",
-    "useTemplateAria": "テンプレート {name} を使う",
-    "currentLabel": "使用中: {name}",
     "custom": "カスタム"
   },
   "deckSurface": {
@@ -818,7 +801,41 @@
     },
     "states": {
       "noBrief": "ブリーフはまだありません",
-      "makingBrief": "ブリーフを作成中…"
+      "makingBrief": "ブリーフを作成中…",
+      "noArtDirection": "アートディレクションはまだありません",
+      "makingArtDirection": "アートディレクションを作成中…"
+    },
+    "art": {
+      "slideTitle": "{name}: スライド {number}",
+      "previewStyle": "{name} スタイルをプレビュー",
+      "noPreview": "プレビューなし",
+      "custom": "カスタム",
+      "stylesFailed": "スタイルの一覧を読み込めませんでした",
+      "stylesLoading": "スタイルを読み込み中",
+      "back": "戻る",
+      "previewHint": "全スライドをプレビュー — 選択すると適用されます",
+      "select": "選択",
+      "styleFailed": "このスタイルを読み込めませんでした",
+      "styleLoading": "スタイルを読み込み中",
+      "templateTitle": "テンプレート",
+      "templateInUse": "使用中: {name}",
+      "templatesFailed": "テンプレートの一覧を読み込めませんでした",
+      "templatesLoading": "テンプレートを読み込み中",
+      "useTemplateNamed": "テンプレート {name} を使う",
+      "useTemplate": "このテンプレートを使う",
+      "retry": "再試行",
+      "sent": "送信しました",
+      "handed": "チャットに渡しました",
+      "chooseFailed": "チャットに渡せませんでした。{reason}",
+      "chooseStyle": "スタイルを選択",
+      "clickToPreview": "クリックでプレビュー",
+      "backToArtDirection": "アートディレクションに戻る",
+      "loadFailed": "アートディレクションを読み込めませんでした",
+      "loading": "アートディレクションを読み込み中",
+      "styleTitle": "スタイル",
+      "sampleCount": "{count, plural, other {サンプル # 枚}}",
+      "changeStyle": "スタイルを変更",
+      "deckStyle": "このデッキのスタイル"
     }
   },
   "review": {
