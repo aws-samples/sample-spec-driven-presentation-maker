@@ -244,10 +244,9 @@ def test_a_view_takes_the_hosts_fonts_radii_and_border_width(tmp_path: Path, use
     variables["--font-sans"] = "Courier New"
     variables["--font-mono"] = "Courier New"
     variables["--border-width-regular"] = "3px"
-    # The radii are a scale a host sends step by step. A gallery button is the sm step
-    # (base.css). The surface reads the lg step as its --radius (host-theme.css) and draws a
-    # chrome button at radius-md, 2 px less (theme-names.css).
-    variables["--border-radius-lg" if surface else "--border-radius-sm"] = "15px"
+    # The radii are a scale a host sends step by step. A chrome button is the sm step in both
+    # views: the gallery's (base.css) and the deck viewer's ViewChrome.
+    variables["--border-radius-sm"] = "15px"
     # The border width is read where each view draws a border. A button has none — it takes
     # a background on hover instead — so it is read from the settings panel in both views.
     bordered = dom.CHROME["settings-panel"] if surface else "#settings-panel"
@@ -255,14 +254,14 @@ def test_a_view_takes_the_hosts_fonts_radii_and_border_width(tmp_path: Path, use
     with mounted(served(view), tmp_path, theme="dark", variables=variables) as host:
         assert host.style("body", "fontFamily") == '"Courier New"'
         radius = host.style(button, "borderRadius")
-        assert radius == ("13px" if surface else "15px"), radius
+        assert radius == "15px", radius
         if surface:
             dom.open_settings(host)
         assert host.style(bordered, "borderTopWidth") == "3px"
 
     with mounted(served(view), tmp_path, theme="dark") as host:
         assert "system-ui" in host.style("body", "fontFamily")
-        assert host.style(button, "borderRadius") == ("8px" if surface else "5px")
+        assert host.style(button, "borderRadius") == "5px"
         if surface:
             dom.open_settings(host)
         assert host.style(bordered, "borderTopWidth") == "1px"

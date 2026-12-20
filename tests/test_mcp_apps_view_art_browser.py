@@ -388,7 +388,7 @@ def test_a_style_that_cannot_be_read_says_why_and_is_read_again_on_retry(tmp_pat
 
 
 @pytest.mark.parametrize("language", ["en", "ja"])
-@pytest.mark.parametrize("width", [320, 400, 481, 600, 601, 690, 691, 770])
+@pytest.mark.parametrize("width", [320, 400, 481, 600, 601, 690, 691, 770, 900])
 def test_four_tabs_and_a_local_servers_toolbar_share_a_row(tmp_path: Path, language, width) -> None:
     """The fourth tab is 116 px of words in English and 163 px in Japanese on the system it
     was measured on, and the toolbar dropped under the tabs for it between 480 px and 596
@@ -399,7 +399,9 @@ def test_four_tabs_and_a_local_servers_toolbar_share_a_row(tmp_path: Path, langu
     Where they fit depends on the font that draws them (a CI machine's letters are wider and
     the row that held at 601 px here did not hold there), so this asks what must hold with
     any font: one row; words only given up where the row could not hold them; words at a
-    width with room to spare, none at the narrowest."""
+    width with room to spare, none at the narrowest. The header gives way in an order: the
+    location first, then the tabs' words, then the deck's name; so at 770 px the words are
+    sure in English only, and Japanese, whose words are longer, has them sure at 900 px."""
     view, answers = _deck_with(_style(2))
     view["open"] = {"file": True, "folder": True}
     with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
@@ -417,7 +419,7 @@ def test_four_tabs_and_a_local_servers_toolbar_share_a_row(tmp_path: Path, langu
                 "the controls are not one block"
         assert host.overflow("html") == 0, "the header runs off the side of the panel"
         worded = _worded(host)
-        if width >= 770:
+        if width >= (900 if language == "ja" else 770):
             assert worded, "the tabs lost their words with room for them"
         if width <= 400:
             assert not worded, "the tabs kept their words at the narrowest"
