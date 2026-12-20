@@ -129,4 +129,12 @@ describe("the deck surface's words", () => {
     expect(shared).toEqual(expect.arrayContaining(["slide", "deleteLabel", "noComment"]))
     expect(shared.filter((key) => inside[key] !== outside[key])).toEqual([])
   })
+
+  it.each([["en", en], ["ja", ja]] as [string, Messages][])("what is written and sent is a comment; a frame is only the rectangle on the slide (%s)", (locale, messages) => {
+    const all = { ...(section(messages, "deckSurface.comments") ?? {}), ...Object.fromEntries(Object.entries(section(messages, "review") ?? {}).map(([k, v]) => [`review.${k}`, v])) }
+    const frame = locale === "ja" ? /枠/ : /\bframes?\b/i
+    const naming = Object.entries(all).filter(([, value]) => typeof value === "string" && frame.test(value)).map(([key]) => key)
+    // Placing a frame, and showing or hiding the frames: the rectangle itself.
+    expect(naming.sort()).toEqual(["hintClick", "review.hideComments", "review.showComments"])
+  })
 })

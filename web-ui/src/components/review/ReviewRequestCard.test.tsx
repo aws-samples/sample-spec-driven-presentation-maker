@@ -52,9 +52,9 @@ describe("ReviewRequestCard", () => {
     vi.clearAllMocks()
   })
 
-  it("shows the frame count, the message, the frames with slide numbers, and no status", () => {
+  it("shows the comment count, the message, the comments with slide numbers, and no status", () => {
     const { container } = withProvider(<ReviewRequestCard request={REQUEST} />)
-    expect(screen.getByText("4 frames")).toBeTruthy()
+    expect(screen.getByText("4 comments")).toBeTruthy()
     expect(container.textContent).toContain("全体的に文字を減らして")
     // The message is shown as typed, without a label of its own.
     expect(container.textContent).not.toMatch(/whole deck|\bnote\b/i)
@@ -97,7 +97,7 @@ describe("ChatMessage with a change request", () => {
     const [msg] = parseCloudHistory([{ role: "user", content: [{ text: `<!--sdpm:include_images=true-->\n${MESSAGE}` }] } as unknown as HistoryMessage])
     const { container } = withProvider(<ChatMessage role={msg.role} content={msg.content} />)
     expect(container.querySelector("[data-review-request-card]")).toBeTruthy()
-    expect(screen.getByText("4 frames")).toBeTruthy()
+    expect(screen.getByText("4 comments")).toBeTruthy()
     expect(container.textContent).not.toContain("[review:")
   })
 
