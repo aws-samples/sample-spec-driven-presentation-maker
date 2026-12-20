@@ -21,7 +21,7 @@ from pathlib import Path
 import deck_surface_dom as dom
 import pytest
 from mcp_app_host import FULLSCREEN_HEIGHT, mounted
-from deck_viewer_answers import VIEWS, needs_surface, served
+from deck_viewer_answers import VIEWS, served
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
@@ -114,21 +114,35 @@ def _fits(host) -> None:
         f"a frame of {host.frame_height()} px for {host.content_height()} px: {host.log()}"
 
 
+def _one_row(host) -> dict:
+    """The deck viewer's header against its row: the header's height, the height of the band
+    the tabs and the full-screen control are drawn in, and the header's own top and bottom
+    padding."""
+    return json.loads(host.eval(
+        "(function () { var d = document.getElementById('frame').contentDocument, w = d.defaultView;"
+        f" var t = d.querySelector('[role=\"tablist\"]'), f = d.querySelector({json.dumps(dom.CHROME['fullscreen'])});"
+        " var n = t; while (n && !n.contains(f)) n = n.parentElement;"
+        " var h = n.getBoundingClientRect(), a = t.getBoundingClientRect(), b = f.getBoundingClientRect(),"
+        "  s = w.getComputedStyle(n);"
+        " return JSON.stringify({header: h.height, row: Math.max(a.bottom, b.bottom) - Math.min(a.top, b.top),"
+        "  edge: parseFloat(s.paddingTop) + parseFloat(s.paddingBottom)}); })()"))
+
+
 class TestTheHeader:
-    @needs_surface
     @pytest.mark.parametrize("width", WIDTHS)
     def test_it_is_the_same_row_in_both_views(self, tmp_path: Path, width) -> None:
-        tall = {}
+        """Each view's header is one row. The gallery's is its own; the deck viewer's header
+        is the tab row (decision 5 of pr8-prep §6 item 5), so it is as tall as that row and
+        its own edge, not as tall as the gallery's."""
         for view in BOTH:
             with mounted(served(view), tmp_path) as host:
                 host.set_width(width)
                 host.settle(0.4)
-                header = _header(host, view)
-                tall[view] = header[3] - header[1]
                 assert host.overflow("html") == 0, f"{view} runs off the side at {width} px"
-        assert tall[apps.GALLERY] == tall[apps.DECK_VIEWER], tall
+                if view == apps.DECK_VIEWER:
+                    row = _one_row(host)
+                    assert abs(row["header"] - row["row"] - row["edge"]) <= 1, row
 
-    @needs_surface
     def test_the_controls_both_views_have_are_drawn_alike(self, tmp_path: Path) -> None:
         """Read off the laid-out page, so a rule that never applies cannot pass: each
         control's size, and everything a stylesheet says about how it is drawn."""
@@ -148,7 +162,6 @@ class TestTheHeader:
             assert seen[apps.GALLERY][selector] == seen[apps.DECK_VIEWER][selector], \
                 f"{selector} is drawn differently: {json.dumps(seen, indent=1)}"
 
-    @needs_surface
     def test_the_controls_sit_at_the_same_distance_from_the_edge(self, tmp_path: Path) -> None:
         """The last control of the row ends where the row does, in both: a header that is
         the same height and holds its buttons somewhere else is still another header."""
@@ -161,7 +174,6 @@ class TestTheHeader:
                 gaps[view] = (round(header[2] - last[2]), round(last[1] - header[1]))
         assert gaps[apps.GALLERY] == gaps[apps.DECK_VIEWER], gaps
 
-    @needs_surface
     def test_a_folded_view_is_the_same_height_in_both(self, tmp_path: Path) -> None:
         folded = {}
         for view in BOTH:
