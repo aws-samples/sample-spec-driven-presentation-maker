@@ -264,16 +264,18 @@ class TestOneHeightForTheTabs:
                 seen[opened] = heights
         assert len({h for heights in seen.values() for h in heights}) == 1, seen
 
-    def test_the_view_is_that_tall_before_a_deck_is_in_it(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("width", [300, 480, 770])
+    def test_the_view_is_that_tall_before_a_deck_is_in_it(self, tmp_path: Path, width: int) -> None:
         """It was 141 px of an empty Outline tab, and everything under it in the conversation
-        moved down by the rest when the deck landed.
+        moved down by the rest when the deck landed. In a 300 px panel it grew 34 px more: the
+        tabs gained their check marks and slide count and the controls wrapped under them.
 
         Where scrollbars take room (Linux, Windows) the thumbnails of a long deck overflow
         their strip and its scrollbar adds its own height once the deck is in: an accepted
         leftover (an always-shown empty track looks broken on a small deck, a hidden one takes
         the visible way to scroll from a mouse). Nothing else may grow."""
         view, previews = _specs()
-        with _deck(tmp_path, view, previews, tab=None) as host:
+        with _deck(tmp_path, view, previews, tab=None, width=width) as host:
             empty = host.frame_height()
             _fits(host)
             reported = len(host.sizes())

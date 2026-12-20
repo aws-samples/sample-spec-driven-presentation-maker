@@ -4,14 +4,18 @@
  * The header's fit: what gives way when its one row cannot hold everything. First the deck's
  * location (it shrinks by itself, the name does not); then the tabs' words: the header
  * carries `data-tab-words="hidden"` and the tabs are their icons (each keeps its name); then
+ * the tabs' marks (the check marks and the slide count): `data-tab-marks="hidden"`, kept only
+ * when hiding them is what makes the row hold (each tab is still read out with them); then
  * the deck's name: `data-title-fit="cut"` lets it shrink to an ellipsis. The row does not
  * hold with the controls under the tabs, the row running past its box, or the name wider
  * than the room its group has. It is laid out and looked at rather than read off a width,
  * because the words are as wide as the reader's font and language draw them.
  *
- * Where the row wraps by design (480 px of the surface and narrower) nothing is measured: the
- * words are hidden there by the stylesheet. The attribute is written on the header's node
- * directly, not through React state, so the measuring never renders again.
+ * Where the row wraps by design (480 px of the surface and narrower) only the marks are
+ * measured: the words are hidden there by the stylesheet, and the marks give way when that
+ * keeps the controls beside the tabs (where it does not, the row wraps anyway and the marks
+ * stay). The attributes are written on the header's node directly, not through React state,
+ * so the measuring never renders again.
  */
 
 import { useEffect, useLayoutEffect, type RefObject } from "react"
@@ -57,19 +61,27 @@ function measure(row: HTMLElement, tabs: HTMLElement, controls: HTMLElement, tit
 
 function fit(row: HTMLElement, controls: HTMLElement, title: HTMLElement | null) {
   delete row.dataset.tabWords
+  delete row.dataset.tabMarks
   delete row.dataset.titleFit
-  if (getComputedStyle(row).flexWrap === "wrap") return
   const tabs = row.querySelector<HTMLElement>('[role="tablist"]')
   if (!tabs || tabs.getBoundingClientRect().height === 0) return // not laid out (hidden, or no layout at all)
-  if (headerFits(measure(row, tabs, controls, title))) return
-  row.dataset.tabWords = "hidden"
-  if (headerFits(measure(row, tabs, controls, title))) return
-  if (title) row.dataset.titleFit = "cut"
+  const fits = () => headerFits(measure(row, tabs, controls, title))
+  const wraps = getComputedStyle(row).flexWrap === "wrap"
+  if (fits()) return
+  if (!wraps) {
+    row.dataset.tabWords = "hidden"
+    if (fits()) return
+  }
+  row.dataset.tabMarks = "hidden"
+  if (fits()) return
+  delete row.dataset.tabMarks
+  if (!wraps && title) row.dataset.titleFit = "cut"
 }
 
 /**
  * Keeps the header's row fitted: once laid out, whenever `key` changes (the words' language,
- * the deck's name or location: hidden words and a cut name change no size), and whenever the
+ * the deck's name or location, the tabs' marks: hidden words, hidden marks and a cut name
+ * change no size), and whenever the
  * row, its tablist or its controls block change size.
  */
 export function useHeaderFit({ row, controls, title }: HeaderParts, key: string) {
