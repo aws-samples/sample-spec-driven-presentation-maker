@@ -32,8 +32,8 @@ from sdpm.tools.apps import deck as _deck
 from sdpm.tools.apps import gallery
 
 _ACTIONS = (
-    "style_previews", "deck", "art_direction", "slide_preview", "slide_blocks", "submit_review", "outline_edit",
-    "save_outline", "styles", "templates",
+    "style_previews", "deck", "art_direction", "slide_preview", "slide_blocks", "submit_review", "save_outline",
+    "styles", "templates",
 )
 # Offered only with a deck access that opens files (``DeckAccess.opens``: the Local server).
 _OPEN = "open"
@@ -46,7 +46,6 @@ art_direction: the deck's style, cut into slides.
 slide_preview: one slide as SVG parts, else a JPEG.
 slide_blocks: one slide's HTML blocks and boxes.
 submit_review: save comments as reviews/<id>.json; returns the chat message.
-outline_edit: an outline diff; writes nothing.
 save_outline: write specs/outline.md.
 styles, templates: what can be chosen."""
 _OPEN_DESCRIPTION = "\nopen: open the deck's built file or folder (target)."
@@ -132,7 +131,8 @@ def _register_deck_viewer(mcp: Any, access: _deck.DeckAccess) -> None:
     ) -> types.CallToolResult:
         """Show the deck to the user in the chat: Brief, Art direction, Outline and Slides tabs, with
         each slide's preview. The user's slide comments (saved to reviews/<id>.json), outline edits
-        (a diff for you to apply) and confirmations arrive as their next message.
+        (already saved to specs/outline.md; the message carries the diff) and confirmations arrive
+        as their next message.
         """
         deck_id = _deck._deck_id(deck_id)
         await asyncio.to_thread(access.open, deck_id, False)
@@ -191,15 +191,14 @@ def register(
         review: Annotated[
             dict[str, Any], Field(description="Change request for submit_review: {note, comments}."),
         ] = {},  # noqa: B006 (MCPServer copies defaults)
-        # The schema's ceiling is the larger of the two actions' (characters; save_outline
-        # counts bytes, outline_edit its own MAX_TEXT), and each action checks its own.
+        # The schema's ceiling is in characters (262,144); save_outline counts bytes and checks its own.
         base: Annotated[
             str,
-            Field(description="Outline as loaded, for outline_edit and save_outline.", max_length=_deck.MAX_OUTLINE_BYTES),
+            Field(description="Outline as loaded, for save_outline.", max_length=_deck.MAX_OUTLINE_BYTES),
         ] = "",
         text: Annotated[
             str,
-            Field(description="Outline as edited, for outline_edit and save_outline.", max_length=_deck.MAX_OUTLINE_BYTES),
+            Field(description="Outline as edited, for save_outline.", max_length=_deck.MAX_OUTLINE_BYTES),
         ] = "",
         target: Annotated[
             Literal[_deck.OPEN_TARGETS], Field(description="For open: the deck's built file, or its folder."),  # type: ignore[valid-type]
@@ -235,12 +234,9 @@ def register(
         if action == "save_outline":
             payload = await asyncio.to_thread(_deck.save_outline, deck_id, base, text, access)
             return _text(f"outline saved ({payload['bytes']} bytes)", payload)
-        if action == _OPEN:
-            payload = await asyncio.to_thread(_deck.open_target, deck_id, target, access)
-            return _text(f"opened {payload['name']}", payload)
-        # outline_edit (the Literal refuses anything else)
-        payload = await asyncio.to_thread(_deck.outline_edit, deck_id, base, text, access)
-        return _text("outline edit", payload)
+        # open (the Literal refuses anything else; it holds open only when the access opens files)
+        payload = await asyncio.to_thread(_deck.open_target, deck_id, target, access)
+        return _text(f"opened {payload['name']}", payload)
 
     description = _DESCRIPTION + (_OPEN_DESCRIPTION if opens else "")
     mcp.tool(name=apps.APP_TOOL, description=description, meta={"ui": {"visibility": ["app"]}})(app_action)

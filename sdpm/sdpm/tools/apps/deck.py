@@ -1,12 +1,11 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
 """The deck viewer's operations (``app_action`` with ``action`` deck / art_direction /
-slide_preview / slide_blocks / submit_review / outline_edit / save_outline / open).
+slide_preview / slide_blocks / submit_review / save_outline / open).
 
 Pure: the server passes in a ``DeckAccess`` that reads its own storage (the deck directory on
 the Local server, S3 with the caller's permission check on the remote). Arguments from the
-view are checked here; a bad one raises ``ValueError``. ``outline_edit`` writes nothing: the
-user's edit comes back as a message for the agent to apply. ``save_outline`` writes the
+view are checked here; a bad one raises ``ValueError``. ``save_outline`` writes the
 outline: the view passes the deck and the text and never a path, and the server's
 ``write_outline`` puts the text at ``specs/outline.md``. Opening the deck's file or folder
 on the user's machine is the server's ``locate`` and ``launch`` (the Local server only); this
@@ -29,11 +28,9 @@ seconds while the deck is being made, so ``deck`` carries only a stamp of it and
 from __future__ import annotations
 
 import base64
-import difflib
 import io
 import json
 import math
-import re
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -46,7 +43,6 @@ from sdpm.tools.apps.gallery import display_parts
 
 ART_DIRECTION = "specs/art-direction.html"
 DECK_FILES = ("deck.json", "specs/brief.md", "specs/outline.md", ART_DIRECTION)
-MAX_TEXT = 200_000
 # The outline ``save_outline`` writes, as UTF-8: the Web UI's own limit for the same file
 # (``shared.schema.OUTLINE_MAX_BYTES``; the core does not import ``shared``, so the number is
 # written here and tests/test_mcp_apps_outline_save.py holds the two equal).
@@ -558,46 +554,6 @@ def slide_blocks(deck_id: Any, slug: Any, access: DeckAccess) -> dict[str, Any]:
         blocks.append({**box, "html": html, "check": zlib.crc32(data)})
     out["blocks"] = blocks
     return out
-
-
-def _fence(text: str) -> str:
-    longest = max((len(m) for m in re.findall(r"`+", text)), default=0)
-    return "`" * max(3, longest + 1)
-
-
-def _block(lang: str, text: str) -> str:
-    fence = _fence(text)
-    return f"{fence}{lang}\n{text}{'' if text.endswith(chr(10)) else chr(10)}{fence}"
-
-
-def outline_edit(deck_id: Any, base: Any, text: Any, access: DeckAccess) -> dict[str, Any]:
-    """The user's outline edit as a message for the agent: a unified diff of ``base`` (the text
-    the viewer loaded) to ``text``, or the whole text when that is shorter than the diff.
-    Nothing is written. Returns ``{"message", "added", "deleted"}``.
-    """
-    deck_id = _deck_id(deck_id)
-    for name, value in (("base", base), ("text", text)):
-        if not isinstance(value, str) or len(value) > MAX_TEXT:
-            raise ValueError(f"{name} must be the outline text, at most {MAX_TEXT} characters")
-    old, new = base.splitlines(), text.splitlines()
-    if old == new:
-        raise ValueError("no changes to send")
-    access.open(deck_id, False)
-    current = access.read_text(deck_id, OUTLINE) or ""
-    diff = list(difflib.unified_diff(old, new, f"a/{OUTLINE}", f"b/{OUTLINE}", lineterm=""))
-    added = sum(1 for line in diff[2:] if line.startswith("+"))
-    deleted = sum(1 for line in diff[2:] if line.startswith("-"))
-    if len(diff) <= len(new):
-        message = (f"I edited {OUTLINE} in the deck viewer. Apply this diff to {OUTLINE}, then check it with "
-                   f"check_specs.\n\n{_block('diff', chr(10).join(diff))}")
-        stale = f"{OUTLINE} changed after the viewer loaded it; the diff is against the version I saw."
-    else:
-        message = (f"I edited {OUTLINE} in the deck viewer. Write this text to {OUTLINE} as it is, then check "
-                   f"it with check_specs.\n\n{_block('markdown', text)}")
-        stale = f"{OUTLINE} changed after the viewer loaded it; my text replaces the version I saw."
-    if current != base:
-        message = f"{message}\n\n{stale}"
-    return {"message": message, "added": added, "deleted": deleted}
 
 
 def _outline_bytes(name: str, value: Any) -> bytes:

@@ -619,65 +619,6 @@ def test_a_server_that_stores_no_blocks_has_none() -> None:
     assert deck.slide_preview("d1", "cover", access)["blocks"] == [BOX]
 
 
-# --- outline_edit ------------------------------------------------------------------------
-
-
-def test_outline_edit_is_a_diff_and_writes_nothing() -> None:
-    fake = Fake()
-    base = "".join(f"- [s{i}] line {i}\n" for i in range(20)) + "- [a] old\n"
-    fake.files["specs/outline.md"] = base
-    got = deck.outline_edit("d1", base, base.replace("- [a] old", "- [a] new"), fake.access())
-    assert "```diff\n--- a/specs/outline.md\n+++ b/specs/outline.md\n" in got["message"]
-    assert "\n-- [a] old\n+- [a] new\n" in got["message"]
-    assert "check_specs" in got["message"] and "changed after" not in got["message"]
-    assert (got["added"], got["deleted"]) == (1, 1)
-    assert fake.files["specs/outline.md"] == base
-    assert fake.opened == [("d1", False)]
-
-
-def test_outline_edit_sends_the_whole_text_when_it_is_shorter() -> None:
-    fake = Fake()
-    base = "- [a] one\n- [b] two\n"
-    text = "- [a] ```code``` here\n"
-    got = deck.outline_edit("d1", base, text, fake.access())
-    assert "Write this text to specs/outline.md" in got["message"]
-    assert "````markdown\n- [a] ```code``` here\n````" in got["message"]
-
-
-def test_outline_edit_says_when_the_file_changed_meanwhile() -> None:
-    fake = Fake()
-    base = "".join(f"- [s{i}] line {i}\n" for i in range(20))
-    fake.files["specs/outline.md"] = base + "- [late] added by the agent\n"
-    got = deck.outline_edit("d1", base, base.replace("line 3", "line three"), fake.access())
-    assert got["message"].endswith("the diff is against the version I saw.")
-    short = deck.outline_edit("d1", "- [a] x\n", "- [a] y\n", fake.access())
-    assert short["message"].endswith("my text replaces the version I saw.")
-
-
-@pytest.mark.parametrize(("base", "text"), [
-    ("same", "same"),
-    ("- [a] x\r\n- [b] y\r\n", "- [a] x\n- [b] y\n"),
-    ("- [a] x\n", "- [a] x"),
-    (None, "x"),
-    ("x", 3),
-    ("x", "y" * (deck.MAX_TEXT + 1)),
-])
-def test_outline_edit_refuses_no_change_or_bad_text(base, text) -> None:
-    with pytest.raises(ValueError):
-        deck.outline_edit("d1", base, text, Fake().access())
-
-
-def test_outline_edit_of_a_crlf_outline_diffs_only_the_edit() -> None:
-    fake = Fake()
-    base = "".join(f"- [s{i}] line {i}\r\n" for i in range(20))
-    fake.files["specs/outline.md"] = base
-    text = base.replace("\r\n", "\n").replace("line 3", "line three")
-    got = deck.outline_edit("d1", base, text, fake.access())
-    assert (got["added"], got["deleted"]) == (1, 1)
-    assert "\n-- [s3] line 3\n+- [s3] line three\n" in got["message"]
-    assert "changed after" not in got["message"]
-
-
 # --- save_outline ------------------------------------------------------------------------
 
 

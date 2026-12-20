@@ -179,7 +179,7 @@ def test_a_client_with_mcp_apps_sees_the_app_tool(which, declaration, request) -
     props = tool.input_schema["properties"]
     assert all(p.get("description") for p in props.values()), props
     actions = ["style_previews", "deck", "art_direction", "slide_preview", "slide_blocks", "submit_review",
-               "outline_edit", "save_outline", "styles", "templates"]
+               "save_outline", "styles", "templates"]
     # Only the local server opens a deck's file or folder for the user.
     assert props["action"]["enum"] == actions + (["open"] if which == "local" else [])
     assert ("open:" in tool.description) == (which == "local")
@@ -616,26 +616,12 @@ def test_local_submit_review_refuses_an_unbuilt_slide(local, local_deck) -> None
     assert (local_deck / "reviews" / "old.json").exists()
 
 
-def test_local_outline_edit_returns_a_diff_and_writes_nothing(local, local_deck) -> None:
-    path = local_deck / "specs" / "outline.md"
-    before = path.read_bytes()
-    base = before.decode("utf-8")
-    slug = _slugs()[2]
-    line = next(x for x in base.splitlines() if x.startswith(f"- [{slug}]"))
-    text = base.replace(line, f"- [{slug}] A sharper message")
-    got = _ok(_act(local, {"action": "outline_edit", "deck_id": str(local_deck), "base": base, "text": text}))
-    assert "```diff" in got["message"]
-    assert f"\n-{line}\n+- [{slug}] A sharper message\n" in got["message"]
-    assert path.read_bytes() == before
-
-
 @pytest.mark.parametrize("arguments", [
     {"action": "deck", "deck_id": "/nowhere/at/all"},
     {"action": "deck"},
     {"action": "art_direction"},
     {"action": "slide_preview", "deck_id": "DECK", "slug": "../x"},
     {"action": "submit_review", "deck_id": "DECK", "review": {"comments": []}},
-    {"action": "outline_edit", "deck_id": "DECK", "base": "a", "text": "a"},
 ])
 def test_local_deck_actions_refuse_bad_arguments(local, local_deck, arguments) -> None:
     arguments = {k: (str(local_deck) if v == "DECK" else v) for k, v in arguments.items()}
@@ -1025,7 +1011,6 @@ def test_remote_submit_review(remote, remote_deck) -> None:
     {"action": "art_direction", "deck_id": "other"},
     {"action": "slide_preview", "deck_id": "other", "slug": "cover"},
     {"action": "slide_blocks", "deck_id": "other", "slug": "cover"},
-    {"action": "outline_edit", "deck_id": "other", "base": "a", "text": "b"},
 ])
 def test_remote_deck_actions_need_permission(remote, remote_deck, arguments) -> None:
     assert _act(remote, arguments).is_error
