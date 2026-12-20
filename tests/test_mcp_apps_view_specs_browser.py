@@ -25,7 +25,7 @@ from pathlib import Path
 import deck_surface_dom as dom
 import pytest
 from mcp_app_host import FULLSCREEN_HEIGHT, mounted
-from deck_viewer_answers import SIXTEEN_NINE_BOX, WIDE_BOX, needs_surface, served
+from deck_viewer_answers import SIXTEEN_NINE_BOX, WIDE_BOX, served
 from deck_viewer_answers import SPEC_OUTLINE as OUTLINE
 from deck_viewer_answers import SPEC_SLUGS as SLUGS
 from deck_viewer_answers import answers as _answers
@@ -89,12 +89,14 @@ SCROLLED = {"brief": BRIEF_TEXT, "outline": dom.OUTLINE_ROW}
 
 
 def _past_the_panel(host, panel: str) -> list[str]:
-    """The controls of ``panel`` (its buttons and switches) that reach outside its box."""
+    """The controls of ``panel`` (its buttons and switches) that reach outside its box. One
+    that cannot be reached by anyone (``inert``: the outline's closed Markdown drawer, which
+    waits beside the panel) is not counted."""
     return json.loads(host.eval(
         "(function(){var d=" + DOC + f";var p=d.querySelector({json.dumps(panel)});"
         "var b=p.getBoundingClientRect(),out=[];"
         "p.querySelectorAll('button,[role=switch]').forEach(function(n){var r=n.getBoundingClientRect();"
-        "if(!r.width)return;if(r.left<b.left-1||r.right>b.right+1)"
+        "if(!r.width||n.closest('[inert]'))return;if(r.left<b.left-1||r.right>b.right+1)"
         "out.push((n.getAttribute('aria-label')||n.textContent).trim())});"
         "return JSON.stringify(out)})()"))
 
@@ -117,7 +119,8 @@ def _select(host, number: int, title: str) -> None:
     """Select a row of the outline, which shows its detail."""
     assert dom.click_named(host, _row_name(number, title)), f"no row for slide {number}"
     claim = _detail_field("deckSurface.outline.claimField", number)
-    assert host.wait(f"window.viewCount({json.dumps(claim)}) === 1"), "the detail did not show the slide"
+    # The detail is drawn in two places, one shown for the width.
+    assert _soon(lambda: dom.drawn_count(host, claim) == 1), "the detail did not show the slide"
 
 
 def _soon(check, seconds: float = 5.0) -> bool:
@@ -138,7 +141,6 @@ def _full_screen(host, on: bool) -> None:
 
 
 @real_browser
-@needs_surface
 @pytest.mark.parametrize("tab", ["brief", "outline"])
 @pytest.mark.parametrize("width", [380, 560, 820])
 def test_a_document_tab_is_as_tall_as_the_slides_tab_and_scrolls_inside_it(
@@ -171,7 +173,6 @@ def test_a_document_tab_is_as_tall_as_the_slides_tab_and_scrolls_inside_it(
 
 
 @real_browser
-@needs_surface
 @pytest.mark.parametrize("width", [300, 360, 480])
 def test_each_tabs_own_bar_stays_inside_a_narrow_panel(tmp_path: Path, width) -> None:
     """Each tab carries its own row of controls — the file's name, what is in it, the check,
@@ -199,7 +200,6 @@ def test_each_tabs_own_bar_stays_inside_a_narrow_panel(tmp_path: Path, width) ->
 
 
 @real_browser
-@needs_surface
 @pytest.mark.parametrize("tab", ["brief", "outline"])
 def test_a_document_tab_leaves_no_blank_band_after_full_screen(tmp_path: Path, tab) -> None:
     """Coming back from full screen, the view is as tall as its content again.
@@ -228,7 +228,6 @@ def test_a_document_tab_leaves_no_blank_band_after_full_screen(tmp_path: Path, t
 
 
 @real_browser
-@needs_surface
 def test_a_document_tab_fits_the_screen_in_full_screen(tmp_path: Path) -> None:
     """In full screen the host owns the frame's height, so a document tab is bound by it, as
     the slide is. Capped against the panel's width alone, the tab was taller than a wide
@@ -250,7 +249,6 @@ def test_a_document_tab_fits_the_screen_in_full_screen(tmp_path: Path) -> None:
 
 
 @real_browser
-@needs_surface
 def test_language_and_theme_are_one_settings_button(tmp_path: Path) -> None:
     """Both are settings, not things to reach for while reading a deck: two drop-downs in the
     header competed with the tabs and ran off the side of a narrow panel. One button opens
@@ -279,7 +277,6 @@ def test_language_and_theme_are_one_settings_button(tmp_path: Path) -> None:
 
 
 @real_browser
-@needs_surface
 @pytest.mark.parametrize("width", [300, 360, 480, 640])
 def test_the_header_holds_four_icons_at_any_width(tmp_path: Path, width) -> None:
     """With the two drop-downs behind one button the view's own controls are four icons
@@ -304,7 +301,6 @@ def test_the_header_holds_four_icons_at_any_width(tmp_path: Path, width) -> None
 
 
 @real_browser
-@needs_surface
 def test_the_whole_document_opens_on_request(tmp_path: Path) -> None:
     """Bounded is the default, not the only state: the reader can have the whole brief, and
     then the frame grows to it, because that is a choice rather than what a tab does on its
@@ -313,8 +309,11 @@ def test_the_whole_document_opens_on_request(tmp_path: Path) -> None:
     show_all, fit = dom.words("deckSurface.fit.showAll"), dom.words("deckSurface.fit.fitHeight")
     brief = dom.panel("brief")
     with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        # A panel narrow enough that this brief is longer than the tab's height.
+        host.set_width(560)
         _on(host, view, "brief")
         host.settle(0.3)
+        assert _scroll_box(host, BRIEF_TEXT)["scrolls"], "the brief fits, so there is nothing to show"
         bounded = _scroll_box(host, BRIEF_TEXT)["height"]
         assert dom.click_named(host, show_all, within=brief), "the brief offers no Show all"
         assert _soon(lambda: dom.named_attr(host, fit, "aria-expanded", within=brief) == "true")
@@ -326,7 +325,6 @@ def test_the_whole_document_opens_on_request(tmp_path: Path) -> None:
 
 
 @real_browser
-@needs_surface
 def test_a_slide_is_on_screen_when_the_outline_opens(tmp_path: Path) -> None:
     """The writing that opens an outline says how the deck was planned, and spelled out in
     full it filled the whole panel: on a real deck not one slide was on screen until the
@@ -334,12 +332,13 @@ def test_a_slide_is_on_screen_when_the_outline_opens(tmp_path: Path) -> None:
     and the first slide's row is in view."""
     view, previews = _specs()
     outline = dom.panel("outline")
-    title = f'{outline} [aria-label={json.dumps(dom.words("deckSurface.outline.deckTitleField"))}]'
+    # This outline has no title line: its first line opens the preamble.
+    preamble = f'{outline} [aria-label={json.dumps(dom.words("deckSurface.outline.preambleField"))}]'
     show_all = dom.words("deckSurface.outline.showAll")
     with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "outline")
         host.settle(0.3)
-        assert host.value(title) == "AWS Context now that it is out"
+        assert dom.value(host, preamble).startswith("AWS Context now that it is out\n")
         assert dom.named_attr(host, show_all, "aria-expanded", within=outline) == "false", \
             "the opening paragraphs are spelled out"
         scroller = _scroll_box(host, dom.OUTLINE_ROW)
@@ -352,7 +351,6 @@ def test_a_slide_is_on_screen_when_the_outline_opens(tmp_path: Path) -> None:
 
 
 @real_browser
-@needs_surface
 def test_one_finding_about_many_slides_is_one_line(tmp_path: Path) -> None:
     """check_specs says the same sentence once per slide. Eight of them, one line each, was a
     box taller than the outline it was about; the kind is said once and the slides it names
@@ -379,7 +377,6 @@ def test_one_finding_about_many_slides_is_one_line(tmp_path: Path) -> None:
 
 
 @real_browser
-@needs_surface
 def test_a_slide_the_check_names_is_marked_where_it_is_read_and_written(tmp_path: Path) -> None:
     """A finding that names a slide is marked on that slide's own row, and its detail lists
     it beside the sub-items it says are missing — so it is answered where the writing happens
@@ -399,14 +396,13 @@ def test_a_slide_the_check_names_is_marked_where_it_is_read_and_written(tmp_path
         assert dom.click_named(host, "cover", within=CHECK_LIST), "the finding names no cover"
         assert host.wait(f"window.viewCount({json.dumps(dom.outline_row('cover') + ' [aria-current=true]')}) === 1"), \
             "the chip did not select the row"
-        assert host.wait(f"window.viewCount({json.dumps(dom.OUTLINE_DETAIL + ' [data-surface-check-detail]')}) === 1"), \
+        assert _soon(lambda: dom.drawn_count(host, dom.OUTLINE_DETAIL + " [data-surface-check-detail]") == 1), \
             "the detail does not list the finding"
         for key in ("deckSurface.outline.addBody", "deckSurface.outline.addVisual"):
             assert dom.named_count(host, dom.words(key), within=dom.OUTLINE_DETAIL) == 1, f"no {dom.words(key)}"
 
 
 @real_browser
-@needs_surface
 def test_an_untouched_outline_goes_back_byte_for_byte(tmp_path: Path) -> None:
     """The outline is edited in fields, not as the file in a box, so it has to put the file
     back together. A line nobody edited keeps the line it came from: blank lines, the indent
@@ -414,7 +410,8 @@ def test_an_untouched_outline_goes_back_byte_for_byte(tmp_path: Path) -> None:
     and the agent is never handed a diff of the whole file reformatted.
     """
     view, previews = _specs()
-    send = dom.words("deckSurface.outline.sendChanges")
+    # The send button's words and, in it, its key (deckSurface.outline.sendShortcut).
+    send = dom.words("deckSurface.outline.sendChanges") + dom.words("deckSurface.outline.sendShortcut")
     with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "outline")
         _select(host, 1, "What this is and why now")
@@ -441,7 +438,6 @@ def test_an_untouched_outline_goes_back_byte_for_byte(tmp_path: Path) -> None:
 
 
 @real_browser
-@needs_surface
 def test_every_field_in_the_editor_shows_what_is_in_it(tmp_path: Path) -> None:
     """A field is as tall as the line it holds, and a sub-item runs to a few hundred
     characters. A field cannot be measured in a panel that is not on screen: measured there,
@@ -458,6 +454,10 @@ def test_every_field_in_the_editor_shows_what_is_in_it(tmp_path: Path) -> None:
         host.settle(0.3)
         dom.press_tab(host, "outline")
         host.settle(0.4)
+        # The preamble folds when it is long (design §6.11: "長ければ畳む"), so it shows its
+        # first lines and not all of them; every other field shows all it holds.
+        preamble_name = dom.words("deckSurface.outline.preambleField")
+        assert dom.named_attr(host, dom.words("deckSurface.outline.showAll"), "aria-expanded", within=outline) == "false"
         short = json.loads(host.eval(
             "JSON.stringify(Array.prototype.filter.call("
             + DOC + f".querySelectorAll({json.dumps(outline + ' textarea')}),"
@@ -465,16 +465,18 @@ def test_every_field_in_the_editor_shows_what_is_in_it(tmp_path: Path) -> None:
             ' f.getBoundingClientRect().height < f.scrollHeight - 1; })'
             '.map(function (f) { return [f.getAttribute("aria-label"),'
             ' Math.round(f.getBoundingClientRect().height), f.scrollHeight]; }))'))
-        assert short == [], f"fields shorter than their text: {short}"
+        folded = [field for field in short if field[0] == preamble_name]
+        assert [field for field in short if field[0] != preamble_name] == [], f"fields shorter than their text: {short}"
+        assert all(height > 40 for _, height, _ in folded), f"the folded preamble shows none of its text: {folded}"
         # And the fields are what the file says, each in its own field.
-        title = f'{outline} [aria-label={json.dumps(dom.words("deckSurface.outline.deckTitleField"))}]'
-        assert host.value(title) == OUTLINE.split("\n")[0]
-        assert host.value(_detail_field("deckSurface.outline.claimField", 2)) == "The three things that are new"
-        assert host.value(_detail_field("deckSurface.outline.body")).startswith("One graph")
+        # This outline has no title line: its first line opens the preamble.
+        preamble = f'{outline} [aria-label={json.dumps(dom.words("deckSurface.outline.preambleField"))}]'
+        assert dom.value(host, preamble).startswith(OUTLINE.split("\n")[0] + "\n")
+        assert dom.value(host, _detail_field("deckSurface.outline.claimField", 2)) == "The three things that are new"
+        assert dom.value(host, _detail_field("deckSurface.outline.body")).startswith("One graph")
 
 
 @real_browser
-@needs_surface
 def test_a_deck_with_no_specs_yet_says_so(tmp_path: Path) -> None:
     """A deck whose specs are not written yet is the first thing the viewer is opened on."""
     view, previews = _payloads(WIDE_BOX, ["cover"])
