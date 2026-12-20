@@ -9,16 +9,20 @@ Each source has its own manifest.json with a unified schema.
 Backward compatible: `icons:{name}` searches all sources (fallback).
 New format: `assets:{source}/{key}` searches a specific source.
 
-Load order (the first match wins):
-  1. extra_sources from config.json (kind ``external``): explicit override
+Load order:
+  1. extra_sources from config.json (kind ``external``)
   2. Built-in ASSETS_DIR/{source}/manifest.json (kind ``builtin``), by name, with the
      built-in sources added later after the others (``rules.late_rank``)
   3. Legacy ASSETS_DIR.parent/icons/manifest.json (kind ``builtin``)
-  4. User-local get_user_config_dir()/assets/{source}/manifest.json: kind ``user`` when
+  4. Organisation: inside a build scope, its ``org_dir``/{source}/manifest.json (kind ``org``)
+  5. User-local get_user_config_dir()/assets/{source}/manifest.json: kind ``user`` when
      the Web UI manages the source (``managedBy: "sdpm"``), else ``external``
 
-A name without a source (``icons:x``, ``assets:x``, bare ``x``) never resolves a ``user``
-entry: the user's own assets are referenced as ``assets:<source>/<key>``.
+A reference with a source (``assets:<source>/<key>``) takes the entry of the highest layer
+that has the key: the user's (``user`` and ``external``), then the organisation's, then the
+built-in one (``sdpm.knowledge.layers``). A name without a source (``icons:x``, ``assets:x``,
+bare ``x``) takes the first match in load order and never a ``user`` entry: the user's own
+assets are referenced as ``assets:<source>/<key>``.
 Disabled sources (state.json ``disabled_asset_sources``) only leave search and listing.
 """
 
@@ -33,6 +37,7 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 from sdpm.config import ASSETS_DIR, get_disabled_asset_sources, get_extra_sources, get_user_config_dir
+from sdpm.knowledge import layers
 from sdpm.utils.svg import _recolor_svg  # noqa: F401 - re-exported for builder
 from .download import install_assets  # noqa: F401 - public asset installation API
 from .manifest import (
@@ -47,7 +52,7 @@ from .manifest import (
 from .rules import late_rank
 
 #: Entry kinds (``_kind``).
-KIND_BUILTIN, KIND_USER, KIND_EXTERNAL = "builtin", "user", "external"
+KIND_BUILTIN, KIND_ORG, KIND_USER, KIND_EXTERNAL = "builtin", "org", "user", "external"
 #: The marker the Web UI writes into the manifests of the sources it manages.
 MANAGED_BY = "sdpm"
 
@@ -67,9 +72,10 @@ _manifest_cache: Optional[list[dict]] = None
 class _Scope:
     """The asset directories of one build (``assets_dir_scope``) and its merged manifests."""
 
-    def __init__(self, directory: Path, user_dir: Optional[Path] = None):
+    def __init__(self, directory: Path, user_dir: Optional[Path] = None, org_dir: Optional[Path] = None):
         self.dir = directory
         self.user_dir = user_dir
+        self.org_dir = org_dir
         self.manifests: Optional[list[dict]] = None
 
 
@@ -77,17 +83,24 @@ _scope: ContextVar[Optional[_Scope]] = ContextVar("sdpm_assets_scope", default=N
 
 
 @contextmanager
-def assets_dir_scope(directory: Path, user_dir: Optional[Path] = None):
-    """Resolve built-in assets from ``directory`` and the user's from ``user_dir`` while the block runs.
+def assets_dir_scope(directory: Path, user_dir: Optional[Path] = None, org_dir: Optional[Path] = None):
+    """Resolve built-in assets from ``directory``, the organisation's from ``org_dir`` and the
+    user's from ``user_dir`` while the block runs.
 
-    Inside the scope only ``directory`` (built-in) and ``user_dir/*/manifest.json``
-    (kind ``user``, recolor protected) are read: never config.json's extra_sources nor
-    the process's user config directory. The scope belongs to the current context: one
+    Inside the scope only ``directory``, ``user_dir`` and ``org_dir`` are read:
+    ``directory`` is built-in, ``org_dir/*/manifest.json`` is kind ``org`` (the source is
+    the folder name, recoloring as its manifest says) and ``user_dir/*/manifest.json`` is
+    kind ``user`` (recolor protected). Never config.json's extra_sources nor the process's
+    user config directory. The scope belongs to the current context: one
     MCP request, and a thread started with a copy of it. So builds that overlap in one
     process (the remote server downloads each call's assets into that call's own
     directory) each resolve against their own copy.
     """
-    token = _scope.set(_Scope(Path(directory), Path(user_dir) if user_dir is not None else None))
+    token = _scope.set(_Scope(
+        Path(directory),
+        Path(user_dir) if user_dir is not None else None,
+        Path(org_dir) if org_dir is not None else None,
+    ))
     try:
         yield
     finally:
@@ -189,17 +202,18 @@ def _load_manifest_file(
 def _load_manifests() -> list[dict]:
     """Load and merge all manifest.json files from all asset sources.
 
-    Load order (earlier entries win on name collision via first-match semantics
-    in `_find_entry` / `_find_entry_any`):
+    Load order (a name without a source takes the first match, ``_find_entry_any``; a
+    reference with a source takes the highest layer first, ``_find_entry``):
       1. extra_sources from config.json — explicit user override (``external``)
       2. Built-in: ASSETS_DIR/{source}/manifest.json (``builtin``), in :func:`_builtin_dirs` order
          (by name; a built-in source added later comes after the others, ``rules.late_rank``)
       3. Legacy: ASSETS_DIR.parent/icons/manifest.json, auto-detected (``builtin``)
-      4. User-local: get_user_config_dir()/assets/*/manifest.json, auto-discovered
+      4. Organisation: :func:`_org_assets_dir`/*/manifest.json (``org``, the source is the folder name)
+      5. User-local: get_user_config_dir()/assets/*/manifest.json, auto-discovered
          (``user`` when ``managedBy == "sdpm"``, else ``external``)
 
-    Inside ``assets_dir_scope`` only the scope's directory (2, 3) and its ``user_dir``
-    (4, all ``user``) are read.
+    Inside ``assets_dir_scope`` only the scope's directory (2, 3), its ``org_dir`` (4) and
+    its ``user_dir`` (5, all ``user``) are read.
 
     Returns:
         Merged list of asset entries with '_source', '_dir' and '_kind' fields injected.
@@ -244,7 +258,14 @@ def _load_manifests() -> list[dict]:
         _load_manifest_file(legacy_manifest, source_override="icons-legacy", all_assets=all_assets,
                             kind=KIND_BUILTIN)
 
-    # 4. User-local: {source}/manifest.json under the user's asset directory
+    # 4. Organisation: {source}/manifest.json under the organisation pack's assets/
+    org_assets = scope.org_dir if scope is not None else _org_assets_dir()
+    if org_assets is not None and org_assets.exists():
+        for manifest_path in sorted(org_assets.glob("*/manifest.json")):
+            _load_manifest_file(manifest_path, source_override=manifest_path.parent.name, all_assets=all_assets,
+                                kind=KIND_ORG)
+
+    # 5. User-local: {source}/manifest.json under the user's asset directory
     user_assets = _user_assets_dir()
     if user_assets is not None and user_assets.exists():
         for manifest_path in sorted(user_assets.glob("*/manifest.json")):
@@ -268,6 +289,15 @@ def _builtin_dirs(assets_dir: Path) -> list[Path]:
     later built-in source comes after them (``rules.late_rank``).
     """
     return sorted((d for d in assets_dir.iterdir() if d.is_dir()), key=lambda d: (late_rank(d.name), d))
+
+
+def _org_assets_dir() -> Optional[Path]:
+    """The organisation pack's assets/ directory: the scope's ``org_dir`` inside a build scope.
+
+    Outside a build scope there is none yet.
+    """
+    scope = _scope.get()
+    return scope.org_dir if scope is not None else None
 
 
 def _user_assets_dir() -> Optional[Path]:
@@ -314,11 +344,17 @@ def _assets_not_installed_error() -> None:
 
 
 def _find_entry(source: str, name: str) -> Optional[dict]:
-    """The first entry of ``source`` whose reference key is ``name`` and whose file exists."""
-    for item in _load_manifests():
-        if item.get("_source") == source and item["_key"] == name and (item["_dir"] / item["file"]).exists():
-            return item
-    return None
+    """The entry of ``source`` whose reference key is ``name`` and whose file exists, from the highest layer.
+
+    User (``user`` and ``external``) over organisation over built-in
+    (``layers.rank``); within one layer the first in load order.
+    """
+    found = [
+        item for item in _load_manifests()
+        if item.get("_source") == source and item["_key"] == name and (item["_dir"] / item["file"]).exists()
+    ]
+    found.sort(key=lambda item: -layers.rank(item.get("_kind") or KIND_EXTERNAL))
+    return found[0] if found else None
 
 
 def _find_entry_any(name: str) -> Optional[dict]:
@@ -467,7 +503,7 @@ def resolve_asset_path(ref: str, theme: str = "light") -> Path:
 
 
 def asset_kind(ref: str) -> Optional[str]:
-    """The kind (``builtin`` | ``user`` | ``external``) of the source ``ref`` resolves to, or None."""
+    """The kind (``builtin`` | ``org`` | ``user`` | ``external``) of the source ``ref`` resolves to, or None."""
     try:
         return _locate(ref, quiet=True)[1]
     except (FileNotFoundError, ValueError, AssetsNotInstalledError):
@@ -500,7 +536,14 @@ def _search_dirs() -> list[tuple[Path, Optional[str]]]:
     if legacy_icons.exists() and all(d != legacy_icons for d, _ in search_dirs):
         search_dirs.append((legacy_icons, KIND_BUILTIN))
 
-    # 4. User-local assets
+    # 4. Organisation
+    org_assets = scope.org_dir if scope is not None else _org_assets_dir()
+    if org_assets is not None and org_assets.exists():
+        for source_dir in sorted(org_assets.iterdir()):
+            if source_dir.is_dir():
+                search_dirs.append((source_dir, KIND_ORG))
+
+    # 5. User-local assets
     user_assets = _user_assets_dir()
     if user_assets is not None and user_assets.exists():
         for source_dir in sorted(user_assets.iterdir()):
@@ -547,7 +590,8 @@ def _find_in_all_sources(name: str) -> Path:
       1. extra_sources (explicit override)
       2. Built-in ASSETS_DIR
       3. Legacy icons/
-      4. Hand-placed user-local sources under get_user_config_dir()/assets/
+      4. The organisation's sources
+      5. Hand-placed user-local sources under get_user_config_dir()/assets/
          (sources the Web UI manages are skipped)
 
     Args:
@@ -567,10 +611,12 @@ resolve_icon_path = resolve_asset_path
 
 
 def source_descriptions() -> dict[str, str]:
-    """``{source: description}`` from the manifests: built-in, then user-local, then extra_sources.
+    """``{source: description}`` from the manifests: built-in, then organisation, then
+    user-local, then extra_sources.
 
     Later ones override, so the description reflects the source that wins on a name
-    collision. Inside ``assets_dir_scope``: the scope's directory, then its ``user_dir``.
+    collision. Inside ``assets_dir_scope``: the scope's directory, then its ``org_dir``,
+    then its ``user_dir``.
     """
     scope = _scope.get()
     descriptions: dict[str, str] = {}
@@ -587,6 +633,10 @@ def source_descriptions() -> dict[str, str]:
     if assets_dir.exists():
         for manifest_path in sorted(assets_dir.glob("*/manifest.json")):
             take(manifest_path, manifest_path.parent.name if scope is not None else None)
+    org_assets = scope.org_dir if scope is not None else _org_assets_dir()
+    if org_assets is not None and org_assets.exists():
+        for manifest_path in sorted(org_assets.glob("*/manifest.json")):
+            take(manifest_path, manifest_path.parent.name)
     user_assets = _user_assets_dir()
     if user_assets is not None and user_assets.exists():
         for manifest_path in sorted(user_assets.glob("*/manifest.json")):
@@ -631,8 +681,14 @@ def _fold(value) -> str:
 
 
 def _owner(entry: dict) -> str:
-    """``builtin`` for the bundled catalogs, ``user`` for everything the user placed or configured."""
-    return "builtin" if entry.get("_kind") == KIND_BUILTIN else "user"
+    """``builtin`` for the bundled catalogs, ``org`` for the organisation's sources, ``user`` for
+    everything the user placed or configured."""
+    kind = entry.get("_kind")
+    if kind == KIND_BUILTIN:
+        return "builtin"
+    if kind == KIND_ORG:
+        return "org"
+    return "user"
 
 
 def _queries(value) -> list:

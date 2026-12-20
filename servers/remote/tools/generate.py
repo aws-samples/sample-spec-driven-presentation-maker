@@ -234,8 +234,9 @@ def materialize_assets(refs: set[str], storage: Storage, dest_dir: Path, user_id
     ``assets_dir_scope(dest_dir / "assets", user_dir=dest_dir / "user-assets")``.
     Every ``source/name`` ref that fits the naming rules is looked up among
     ``user_id``'s assets (disabled sources too: disabling only affects search); a
-    built-in asset of the same name still wins in the scope's load order. A failed
-    user-asset read is logged and skipped, and the build reports the asset as missing.
+    source the user owns wins over a built-in one of the same name, and a key it lacks
+    is found in the built-in one. A failed user-asset read is logged and skipped, and the
+    build reports the asset as missing.
     """
     from sdpm.knowledge.assets.manifest import parse_manifest, problem_summary, strip_ext
     from shared import user_assets
