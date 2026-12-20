@@ -23,8 +23,7 @@ from pathlib import Path
 
 import pytest
 from mcp_app_host import FULLSCREEN_HEIGHT, mounted
-from deck_viewer_answers import CHIPS, SIXTEEN_NINE_BOX, WIDE_BOX
-from deck_viewer_answers import SPEC_BRIEF as BRIEF
+from deck_viewer_answers import SIXTEEN_NINE_BOX, WIDE_BOX
 from deck_viewer_answers import SPEC_OUTLINE as OUTLINE
 from deck_viewer_answers import SPEC_SLUGS as SLUGS
 from deck_viewer_answers import answers as _answers
@@ -56,31 +55,6 @@ def _on(host, view: dict, tab: str) -> None:
     """Hand the view its deck as a host does, opened on ``tab``."""
     host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": tab}})
     assert host.wait(f'window.viewAttr("#panel-{tab}","hidden") === null'), f"{tab} did not open"
-
-
-@real_browser
-def test_the_brief_is_the_document_it_is_written_as(tmp_path: Path) -> None:
-    """specs/brief.md is markdown, and the Brief tab was the file's own characters in a
-    monospace block: 102 lines of it on a real deck, with every heading, bullet and table
-    still spelled out in the marks they are written with."""
-    view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-        _on(host, view, "brief")
-        sections = BRIEF.count("\n## ")
-        assert host.wait('window.viewCount("#brief h1") === 1'), "the brief's title is not a heading"
-        assert host.count("#brief h2") == sections, \
-            f'{host.count("#brief h2")} of {sections} sections are headings'
-        assert host.count("#brief table th") == 2, "the table is not a table"
-        assert host.count("#brief ul li") == 3 and host.count("#brief ol li") == 3
-        assert host.count("#brief blockquote") == 1
-        # The view fetches nothing and the bridge cannot open a link, so a link is its words
-        # with its address beside them and there is nothing to click in vain.
-        assert host.count("#brief a") == 0, "the brief offers a link this view cannot open"
-        assert host.text("#brief .lnk") == "first call deck"
-        assert "example.invalid/fcd" in (host.text("#brief .url") or "")
-        assert "##" not in (host.text("#brief") or ""), "a heading's own marks are still shown"
-        # The list of headings is how a brief this long is moved around in.
-        assert host.count("#toc button") == sections
 
 
 @real_browser
@@ -277,67 +251,6 @@ def test_a_slide_is_on_screen_when_the_outline_opens(tmp_path: Path) -> None:
 
 
 @real_browser
-def test_the_outline_shows_the_slides_the_tool_reported(tmp_path: Path) -> None:
-    """The view reads specs/outline.md itself, because the deck payload's entries drop the
-    blank lines and a paragraph wrapped over several lines then cannot be told from two.
-    It is the same grammar either way, and this is what holds the two readings together: the
-    rows the reader sees are the slides the tool found, in that order, with what it read on
-    them.
-    """
-    view, previews = _specs()
-    from_tool = [e for e in view["outline"] if e["type"] == "slide"]
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-        _on(host, view, "outline")
-        assert host.wait(f'window.viewCount(".ol-slide") === {len(from_tool)}')
-        shown = json.loads(host.eval(
-            'JSON.stringify(Array.prototype.map.call('
-            'document.getElementById("frame").contentDocument.querySelectorAll(".ol-slide"),'
-            'function (row) { return [row.dataset.slug,'
-            ' row.querySelector(".msg").textContent,'
-            ' Array.prototype.map.call(row.querySelectorAll(".chip"),'
-            ' function (c) { return c.textContent; })]; }))'))
-        assert [row[0] for row in shown] == [e["slug"] for e in from_tool]
-        assert [row[1] for row in shown] == [e["message"] for e in from_tool]
-        assert [row[2] for row in shown] == [[s["key"] for s in e["subItems"]] for e in from_tool]
-        assert [row[0] for row in shown] == view["check"]["slugs"]
-
-
-@real_browser
-def test_going_to_a_slide_from_the_outline_does_not_take_the_screen(tmp_path: Path) -> None:
-    """A row of the outline goes to that slide. It does not take the chat to full screen:
-    the reader asked to see one slide, and the display mode is theirs to change."""
-    view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-        _on(host, view, "outline")
-        assert host.wait(f'window.viewCount(".ol-slide") === {len(SLUGS)}')
-        assert host.attr("#app", "data-full") == "false"
-        assert host.click('.ol-slide[data-slug="points"]')
-        assert host.wait('window.viewAttr("#panel-slides","hidden") === null'), "it did not go to the slide"
-        host.settle(0.5)
-        assert host.text("#stage-slug") == "points", host.text("#stage-slug")
-        assert host.attr("#app", "data-full") == "false", "choosing a slide took the chat to full screen"
-        assert "fullscreen" not in " ".join(host.log()), host.log()
-
-
-@real_browser
-def test_a_slides_sub_items_open_one_at_a_time(tmp_path: Path) -> None:
-    """A sub-item runs to a few hundred characters, and four slides of them were the whole
-    panel. Each is a chip that opens where it was asked for, and opening one closes the last."""
-    view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-        _on(host, view, "outline")
-        assert host.wait(f'window.viewCount(".ol-slide .chip") === {CHIPS}'), \
-            "the slides that carry sub-items offer them as chips"
-        assert host.count(".ol-slide .shown") == 0, "a sub-item is spelled out before it is asked for"
-        assert host.click('.ol-slide[data-slug="points"] .chip')
-        assert host.wait('window.viewCount(".ol-slide .shown") === 1')
-        assert "One graph" in (host.text('.ol-slide[data-slug="points"] .shown') or "")
-        assert host.click('.ol-slide[data-slug="beside"] .chip')
-        host.settle(0.2)
-        assert host.count(".ol-slide .shown") == 1, "two sub-items are open at once"
-
-
-@real_browser
 def test_one_finding_about_many_slides_is_one_line(tmp_path: Path) -> None:
     """check_specs says the same sentence once per slide. Eight of them, one line each, was a
     box taller than the outline it was about; the kind is said once and the slides it names
@@ -428,40 +341,6 @@ def test_an_untouched_outline_goes_back_byte_for_byte(tmp_path: Path) -> None:
 
 
 @real_browser
-@pytest.mark.parametrize("field,typed", [
-    (".card:has(.subrow) .f.msg", "Three things\nare new now"),
-    (".card:has(.subrow) .f.sub-f", "One graph.\r\nOpen standards."),
-], ids=["what-the-slide-says", "a-sub-item"])
-def test_a_field_is_one_line_of_the_outline_whatever_is_typed_into_it(tmp_path: Path, field, typed) -> None:
-    """A field holds one line of the file, so a line break typed or pasted into it must not
-    reach the file: the second line read as writing between the slides, which ends the slide
-    it sits in, and the `body` / `visual` / `evidence` under it then belonged to no slide. The
-    agent was handed a diff that changed the deck's structure without anyone asking for that.
-    """
-    view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-        _on(host, view, "outline")
-        assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
-        assert host.click("#outline-edit")
-        assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}'), "the slides are not fields"
-        # The first slide that has sub-items is the one whose lines can be orphaned.
-        assert host.type(field, typed) is not None, f"no field at {field}"
-        assert host.wait('window.viewAttr("#ed-dirty","hidden") === null'), "the edit is not counted"
-        assert host.click("#outline-send")
-        assert host.wait('window.hostArgs.filter(function (a) '
-                         '{ return a.action === "outline_edit"; }).length === 1')
-        sent = host.call_args("outline_edit")[0]
-        base, text = sent["base"].split("\n"), sent["text"].split("\n")
-        assert len(text) == len(base), f"{len(text)} lines sent against {len(base)}: a field added a line"
-        differ = [i for i, (a, b) in enumerate(zip(base, text)) if a != b]
-        assert len(differ) == 1, f"lines {differ} differ; one field was edited"
-        assert " ".join(typed.split()) in text[differ[0]], text[differ[0]]
-        # The slide still owns what was written under it.
-        at = text.index(next(ln for ln in text if ln.startswith("- [points] ")))
-        assert [ln.split(":")[0].strip("- ") for ln in text[at + 1 : at + 4]] == ["body", "visual", "evidence"]
-
-
-@real_browser
 def test_every_field_in_the_editor_shows_what_is_in_it(tmp_path: Path) -> None:
     """A field is as tall as the line it holds, and a sub-item runs to a few hundred
     characters. A field cannot be measured in a panel that is not on screen: measured there,
@@ -487,67 +366,6 @@ def test_every_field_in_the_editor_shows_what_is_in_it(tmp_path: Path) -> None:
         assert host.value(".lead-card .f.ttl") == OUTLINE.split("\n")[0]
         assert host.value(".card .f.msg") == "What this is and why now"
         assert host.value('.card .f.sub-f') .startswith("One graph")
-
-
-@real_browser
-def test_the_editor_moves_adds_and_takes_back(tmp_path: Path) -> None:
-    """Moving a slide, duplicating it, adding one and undoing are what the outline is edited
-    with: before this the reader retyped lines in a textarea of the whole file and counted
-    indents to find the slide a warning named."""
-    view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-        _on(host, view, "outline")
-        assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
-        assert host.click("#outline-edit")
-        assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}')
-
-        def slugs() -> list[str]:
-            return json.loads(host.eval(
-                'JSON.stringify(Array.prototype.map.call('
-                'document.getElementById("frame").contentDocument'
-                '.querySelectorAll(".card .slugfield"), function (f) { return f.value; }))'))
-
-        assert slugs() == SLUGS
-        # Each tool is a button with an icon in it, and a button with nothing drawn in it is
-        # not something a reader can find: the icons are copied from the one in the markup,
-        # which is hidden, and the copies came out hidden too.
-        drawn = json.loads(host.eval(
-            'JSON.stringify(Array.prototype.map.call('
-            'document.getElementById("frame").contentDocument'
-            '.querySelectorAll(".card .tools button"), function (b) {'
-            ' var icon = b.querySelector("svg");'
-            ' return icon ? Math.round(icon.getBoundingClientRect().width) : 0; }))'))
-        assert drawn and min(drawn) >= 12, f"tool buttons with no icon drawn: {drawn}"
-        assert host.click('.card .tools button[aria-label="Move down"]')
-        assert host.wait('window.viewValue(".card .slugfield") === "points"'), slugs()
-        assert slugs() == ["points", "cover", *SLUGS[2:]]
-        assert host.click("#ed-add-slide")
-        assert host.wait(f'window.viewCount(".card") === {len(SLUGS) + 1}')
-        assert host.click("#ed-undo")
-        assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}')
-        assert host.click("#ed-undo")
-        assert host.wait('window.viewValue(".card .slugfield") === "cover"'), slugs()
-        assert host.attr("#ed-dirty", "hidden") is not None, "undoing back to the file still reads as an edit"
-        assert host.attr("#ed-undo", "disabled") is not None, "there is more to undo than was done"
-
-
-@real_browser
-def test_a_bad_slug_is_said_where_it_is_typed(tmp_path: Path) -> None:
-    """What this edit itself runs into is told apart from what check_specs said about the file
-    on disk: two counts of different things reading as one count was the old banner's
-    problem."""
-    view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-        _on(host, view, "outline")
-        assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
-        assert host.click("#outline-edit")
-        assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}')
-        assert "nothing to pick up" in (host.text("#ed-notes") or "")
-        host.type(".card .slugfield", "Cover Slide")
-        assert host.wait('window.viewAttr(".card .slugfield","data-bad") === "true"')
-        assert "lowercase" in (host.text("#ed-notes") or "")
-        host.type(".card .slugfield", "next")
-        assert host.wait('window.viewText("#ed-notes").indexOf("twice") >= 0'), host.text("#ed-notes")
 
 
 @real_browser

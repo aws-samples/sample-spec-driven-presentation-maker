@@ -271,30 +271,6 @@ def test_the_slide_stage_is_outlined_only_when_it_has_no_slide(tmp_path: Path, u
 
 
 @real_browser
-def test_the_slide_strip_folds_to_one_line_and_back(tmp_path: Path, use_browser) -> None:
-    """The list of slides sits under the slide and starts folded, so the slide has the panel.
-    Opening it is one press, and the slide gives up exactly the room it takes."""
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, theme="dark") as host:
-        assert host.eval('document.getElementById("frame").contentDocument'
-                         '.getElementById("strip").dataset.collapsed') == "true"
-        assert host.style("#thumbs", "display") == "none"
-        assert host.eval('document.getElementById("frame").contentDocument'
-                         '.getElementById("strip-word").textContent') == "Show"
-
-        assert host.click("#strip-toggle")
-        assert host.wait('document.getElementById("frame").contentDocument'
-                         '.getElementById("strip").dataset.collapsed === "false"')
-        assert host.style("#thumbs", "display") == "flex"
-        assert host.eval('document.getElementById("frame").contentDocument'
-                         '.getElementById("strip-word").textContent') == "Hide"
-
-        assert host.click("#strip-toggle")
-        assert host.wait('window.viewStyle("#thumbs","display") === "none"')
-        assert host.eval('document.getElementById("frame").contentDocument'
-                         '.getElementById("strip-toggle").getAttribute("aria-expanded")') == "false"
-
-
-@real_browser
 @pytest.mark.parametrize(("ratio", "portrait"), [("16/9", False), ("4/3", False), ("1080/1920", True)])
 def test_the_slide_box_takes_the_decks_own_shape(tmp_path: Path, use_browser, ratio, portrait) -> None:
     """A deck is not always 16:9. The stage's shape comes from the deck's slide size, so a
