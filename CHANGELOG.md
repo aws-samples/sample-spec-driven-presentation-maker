@@ -17,10 +17,232 @@ rather than editing this file; each release collects the fragments into its sect
 ## [Unreleased]
 
 Changes merged since the latest release are the fragments in [`changelog.d/`](changelog.d/).
-The entries below were written before fragments; the next release moves them into its section.
+
+<!-- towncrier release notes start -->
+
+## [0.22.0] - 2026-12-20
+
+The Web UI's deck page and the deck viewer in MCP Apps clients are now one deck surface with
+four tabs, Brief, Art direction, Outline and Slides: the outline reads as chapters and their
+claims and is edited in place, the Slides tab shows one slide beside its thumbnails, comments
+are drawn on the slide and sent from a tray with **Request changes**, and the surface follows
+the agent while it works. The Web UI gains colour themes (Navy + Orange is the new default,
+with Violet, Monochrome and Gruvbox-inspired), an Assets page for your own assets, prompt
+presets and a speaker view for HTML decks; on the AWS stack, Present opens behind sign-in. A
+PPTX slide can hold an HTML block that runs in PowerPoint, in the Web UI and in the deck
+viewer (`htmlBlock`, experimental). Charts are one model across chart types, with axis titles,
+per-series and per-point labels and markers, and a scatter type. Lucide icons are a third
+built-in icon source, asset manifests move to the `sdpm-assets/2` format, and `search_assets`
+takes several queries and filters by source, kind, background and tag. Organisation packs can
+be checked and built, though nothing installs one yet. Amazon Ergo-1.0 can be picked as a
+Chat model, and a translation is now an edit of one deck. Several changes break scripts,
+decks and links made for 0.21, each with its step under Upgrading from 0.21: among them chart
+fields, `search_assets`, the tags of the built-in icon catalogs, the `kind` field of style
+and template listings, `analyze_template`, `start_translation`, style pins and Present links.
+
+### Upgrading from 0.21
+
+**Cloud deployments.**
+
+- Deploy all stacks (`scripts/deploy.sh`), then the Web UI (`scripts/deploy_webui.sh`).
+  SdpmData installs the built-in icon catalogs again (`aws`, `material` and the new `lucide`),
+  each into its own `assets/<source>/` prefix. Nothing in `infra/config.yaml` has to change.
+  To offer Amazon Ergo-1.0 as a Chat model, add `global.amazon.ergo-1.0` to
+  `model.allowedModelIds` (`config.example.yaml` lists it); the account needs access to the
+  model.
+- **Present links stop working.** Present on an HTML deck opens `/present/#<deckId>` behind
+  the Web UI's sign-in, and a link copied from an earlier Present tab no longer opens the
+  deck. To show a deck to others, share your screen; to give it to them, download the PDF or
+  the HTML. `GET /decks/{id}/html?purpose=present` answers 400.
+- **Upload again the asset sources an earlier deploy deleted.** Every SdpmData deploy before
+  this one deleted the sources that `scripts/upload_assets.py` had put under `assets/`;
+  upload the ones you need with this release's script, which writes the `sdpm-assets/2`
+  format and refuses the built-in names (`aws`, `material`, `lucide`). A source uploaded in
+  the earlier format is still read, but its tags are no longer matched by search words: put
+  such words into `aliases`.
+- The changes listed under Local installs, apart from restarting, apply to the AWS stack's
+  MCP server, decks and Web UI as well. The bundled guides and the Web UI use the new forms.
+
+**Local installs (`sdpm update`).**
+
+- **Restart open MCP clients and `sdpm webui`.** Sessions started before the update do not
+  find the built-in icons until they are restarted.
+- **Open deck viewers again.** A deck viewer opened before the update cannot send an outline
+  edit: open it again with `show_deck`.
+- **Charts with the old field names need renaming.** The build no longer reads `valueAxis`,
+  `categoryAxis.tickMark`, `markers`, a chart's `numberFormat`, `pointColors`, `colors`,
+  `_pointXml`, `style.markerSize`, `style.lineWidth`, `style.gapWidth`, `style.fontColor`,
+  `style.fontSize`, `titleFontSize` or `titleFontColor`; lint's `chart-renamed-field` names
+  the new field for each. A chart imported from a PPTX and not edited builds as before.
+- **Lint reports `chart-field-no-effect` in place of `chart-holeSize-wrong-type` and
+  `chart-stacked-wrong-type`.** A script that filters lint output by the old codes looks for the
+  new one.
+- **`search_assets` takes `queries` and `kind_filter`.** Pass `queries=["..."]` where
+  `query="..."` was and `kind_filter` where `type_filter` was. The words of one query must now
+  all match, and a match carries `ref` and `owner`; its `source` and `category`, and the
+  answer's top-level `query`, are gone. The
+  CLI takes one argument per search and `-k/--kind` in place of `-t/--type`.
+- **Style and template listings carry `kind`, not `source`.** A script reading `source` from
+  an entry of `list_styles`, `list_templates`, `start_presentation`'s `templates`,
+  `start_style`'s `styles` or the Web UI's `/styles` and `/templates` reads `kind` (`builtin`
+  or `user`) instead. `list_styles` no longer takes `include_all` (CLI `--all`) or returns
+  `other_styles` and `hint`.
+- **`start_translation` is gone.** Call `start_presentation()` and ask for the translation; a
+  PPTX is translated in place in its imported deck, with no `<deck>-<language>` copy. The CLI
+  `sdpm start translation` is gone too; the `sdpm-translate` prompt and agent still work.
+- **`analyze_template` takes no `layout` argument.** Read `layouts[i].placeholders` where you
+  read `layout_detail.placeholders`; the CLI drops `--layout`.
+- **Style pins are gone.** Existing pins are no longer read, so every built-in style and
+  template shows until you hide it on the Styles or Templates page.
+- **Words in the tags of your own asset sources no longer match searches.** In a hand-placed
+  `manifest.json` or an `extra_sources` source, put words that should be found into `aliases`
+  (format `sdpm-assets/2`). A bare name such as `icons:logo` now finds a built-in asset before
+  a hand-placed one: refer to yours as `assets:<source>/<key>`.
+- **HTML decks colour a line icon with CSS `color`.** `fill` no longer fills its outlines;
+  unset, it draws in the text colour.
+- **Rewrite HTML blocks that call `eval` without it.** The MCP Apps deck viewer's new
+  Content-Security-Policy has no `'unsafe-eval'`, so such a block gets an error there.
+- **The Web UI's default look is navy and orange.** Settings → Appearance → Colour theme →
+  Monochrome restores the previous one.
 
 ### Added
 
+- **A PPTX slide can hold a block of HTML that runs in PowerPoint: the `htmlBlock`
+  element** (experimental). `{"type": "htmlBlock", "src": "includes/latency.html", "x": …}`
+  puts on the slide a figure that answers values changed in front of the audience, or one
+  that shows a mechanism in motion; where it cannot run (iPhone, Android, a PDF, a print,
+  sdpm's preview) a picture of it shows. It is written the way PowerPoint's *Create
+  interactive slide* feature writes one, a form Microsoft has not published, so a block may
+  one day show only its picture. Opened and ran in PowerPoint for the web and for Mac;
+  Windows and iPad were not tried. A block can be moved and resized in PowerPoint, and the
+  hand-edit diff brings its new box back apart from the size its HTML is laid out at
+  (`stageWidth`, `stageHeight`). A build takes the picture in Chrome or Edge, under a second
+  for each new or changed block. An import brings a block back as a block. See the
+  `interactive-figures`, `animated-figures` and `slide-json-html-block` guides. Local mode;
+  the AWS stack builds it from the same code (redeploy SdpmRuntime) and was not tried.
+- **A speaker view for HTML decks in the Web UI.** Under the in-page player, **Speaker view**
+  (or `S`) opens a window with the current and next slide, the slide's notes and a timer. Its
+  keys move the deck in the page, and it follows the deck when you move it there. reveal.js's
+  own speaker view could not run from the sandboxed player. Notes are shown as text. Local
+  mode and the AWS stack (redeploy SdpmWebUi).
+- **A world land map in `data-libs`: `world`.** `data-libs="d3 world"` on an `htmlBlock`'s
+  stage, or on an HTML deck's `<section>`, embeds the land of the world at 1:110m
+  (world-atlas 2.0.2, from Natural Earth) with its decoder topojson-client 3.1.0, about
+  62 KB, and the script reads it as GeoJSON in `world.land`, ready for a D3 projection. It
+  holds land only. Until now a map needed its own data file wrapped in JS. The
+  `interactive-figures` and `animated-figures` guides now say what a block can draw and how
+  it can be operated, `slide-json-html-block` lists the CSS and the input PowerPoint for Mac
+  passes to a block, and the new `slide-json-html-block-3d` guide covers figures built with
+  CSS 3D transforms. Local mode and the AWS stack (redeploy SdpmData and SdpmRuntime).
+- **Amazon Ergo-1.0 can be picked as a Chat model** (`global.amazon.ergo-1.0`, #758). It is
+  not offered for Create, and a Create model set to it falls back to the default Create
+  model. It reads text only, so before each call the agent shows it a short note in place
+  of every image (slide previews, fetched or attached images); the chat's history keeps the
+  images. A chat can switch between Ergo and the other models in either direction. Ergo
+  always reasons, and its reasoning counts as output, so short replies cost more output
+  tokens than their text suggests. It is called through its global cross-Region inference
+  profile. Where the account has no access to it, every call fails with "The provided model
+  identifier is invalid." AWS stack (SdpmAgent and SdpmWebUi).
+- **Assets page and your own assets in the Web UI.** A new Assets page lists every asset
+  source (your own, built-in and, in Local mode, hand-placed ones) with its assets, a
+  preview and the reference to copy, and a search box that shows what the agent's
+  `search_assets` finds. Drop files, folders or ZIP files anywhere on the page, paste an
+  image, or use Add assets: each SVG, PNG or JPEG (up to 5 MB, 500 per import) waits in a
+  tray where you set its name, tags, description and source, one by one or in bulk, before
+  it is checked and saved. The kind (icon, logo, photo, illustration, diagram) and the
+  intended background (dark, light or both) can be chosen in the tray and in the detail panel.
+  An SVG with scripts is refused; comments, metadata and links to
+  external images are removed from it.
+  The agent finds your assets through `search_assets` and places them as
+  `assets:<source>/<key>`. Every source has a switch: a disabled source leaves the agent's
+  search, and decks that already use it keep showing it. Your own assets can be renamed,
+  retagged and deleted. Local mode and the AWS stack (SdpmRuntime, SdpmWebUi, Web UI via
+  `scripts/deploy_webui.sh`).
+- **Charts take axis titles, per-series and per-point labels and markers, text styles and frames.**
+  Axes take a `title`. Data labels are set on the chart, a series or one point (`dataLabel`):
+  their content, `position`, `numberFormat`, a point's own `text`, and `false` to drop one
+  label. A series or a point takes its own `marker` (ten shapes, `size`, `fill` for hollow
+  or white markers, `lineWidth`), `lineWidth` and `dashStyle`; a point takes its own
+  `color`; `legend: false` leaves a series out of the legend. The text object `font`
+  (`size`, `color`, `bold`, `italic`, `family`) sets the title, the axis titles, the tick
+  labels, the legend, the data labels and a donut's new `centerLabel`. Axes take
+  `tickLabels` (`numberFormat`, `rotation`, `position`, `font`); labels take a box
+  (`fill`, `opacity`, `line`), a `separator` and, on a pie, `leaderLines`. Series and points
+  take a border (`line`, `lineWidth`, `dashStyle`) and an `opacity`; a pie or donut slice
+  takes an `explosion`. `style.chartArea` and `style.plotArea` set the chart's background
+  and plot area, and `style.titlePosition: "topLeft"` puts the title at the top left.
+  Japanese chart text is drawn in the deck's full-width font, and a Japanese vertical axis
+  title is set vertically. A scatter chart's `dataLabels` now draws labels; lint used to
+  report them as `chart-field-no-effect`. Every chart field is in the new `slide-json-chart`
+  guide, and the chart guides now say to draw a chart natively and draw by hand only what
+  its fields cannot express. Local mode and the AWS stack (SdpmRuntime and SdpmData).
+- **Colour themes in the Web UI.** Settings → Appearance now has two settings: Brightness
+  (light, dark, system; the former "Theme") and Colour theme, with four themes: Navy + Orange,
+  Violet, Monochrome and Gruvbox-inspired (the Gruvbox palette with a red of its own), each in
+  a light and a dark form. The choice is kept in the browser and applied before the first
+  paint. A theme is a JSON file of colour values (`sdpm/sdpm/knowledge/themes/builtin/`): the
+  74 colour tokens are derived from the few roles it states and checked for contrast (4.5:1
+  for text, 3:1 for shapes) and for the "here" colour staying apart from the colours that
+  carry a meaning. `uv run python -m sdpm.knowledge.themes check <file.json>` runs the same
+  checks on any theme file. Local mode and the AWS stack (Web UI).
+- **HTML blocks run in the deck viewer of MCP Apps clients.** The deck viewer (`show_deck`,
+  `check_specs`) drew each `htmlBlock` of a PPTX slide as its picture. It now runs the block
+  over its box, as the Web UI's slide view does: a slider moves and an animated figure plays
+  in the chat. A block runs while its slide is the one shown and starts over when the reader
+  comes back to it; full screen leaves it in the state it was in. Each block is in a frame
+  sandboxed to scripts only. A slide keeps the pictures of its blocks where the client passes
+  the view no tool calls, where it changes a document on its way to the view (the view says
+  so under the slide), and where the slide's blocks are larger than 4 MB together. A view is
+  served by the MCP server, so an existing install shows this once that server is updated and
+  the view is drawn again. Local mode and the AWS stack (SdpmRuntime).
+- **Lucide icons are built in.** 2,199 line icons from Lucide 1.94.0 are a third built-in
+  source, `lucide`, next to `aws` and `material`, in new and existing installs alike. They are
+  found by their names and the earlier names Lucide records, and tagged with Lucide's
+  categories for `tag_filter`; they take the theme or `iconColor` colour in pptx and the text
+  colour or CSS `color` in HTML decks. A name that `material` also has still resolves to
+  `material` (`icons:<name>` or a name without a source), and equal search results keep
+  `material` first. A built-in source that is missing while another one is installed is
+  installed again; the Assets page switch hides a source. A source of your own named `lucide`
+  keeps its assets and is shown as sharing a built-in name. Licence: ISC, the icons derived
+  from Feather MIT (`LICENSE.txt` in the catalog). Local mode, the Claude Desktop bundle and
+  the AWS stack.
+- **Organisation packs can be checked and built.** A pack is a folder or a zip of one with
+  `pack.yaml` (name and version), an optional `policy.yaml` (built-in or pack items to hide,
+  and the default style, template and theme) and the organisation's `assets/`, `styles/`,
+  `templates/` and `themes/`. `uv run python -m sdpm.knowledge.orgpack check <dir|zip>`
+  prints every problem and notice and exits 0 when the pack passes, 1 when it does not, and 2
+  on a wrong command line; `build <src> <out>` writes the checked pack. A pack can come from
+  outside the organisation, so the checks refuse zip paths that leave the pack and links,
+  YAML anchors and tags, style scripts and external loads, pptx macros and external links,
+  and write SVGs sanitised. A pack style's `<style>` takes no attributes, and its sheet may
+  not use `<` or `&`, so CSS nesting with `&` is refused. A theme must pass the same checks
+  as the bundled themes.
+  `python -m sdpm.knowledge.themes check` now also refuses a theme whose hairlines
+  disappear (under 1.10:1 against the surfaces under them). Nothing reads a pack yet:
+  installing and deploying one come in later releases.
+- **Prompt presets in the Web UI.** A new Prompts page saves instructions you give often, with a
+  name, a description and a body that may carry @template: / @style: / @format: tokens. Type / in
+  the chat and choose one under Prompt: its whole body goes into the message as text, tokens
+  included, where you can edit it before sending. The / picker also works in a prompt's body, so
+  one prompt can start from a copy of another. Local mode (~/.config/sdpm/prompts/) and the AWS
+  stack (SdpmWebUi).
+- **Scatter charts** (`chartType: "scatter"`, #622; from #654 by @kushaldave002). A scatter
+  chart takes no categories: each series carries `points: [[x, y], ...]` and is drawn as
+  markers in its `color`, with `marker.size`; `yAxis` sets the Y axis and the X axis scales
+  to the points unless `xAxis` sets its range. `dataLabels` labels its points. A point that is not two numbers gets
+  a `chart-invalid-point` lint diagnostic and the build skips it. `pptx_to_json` reads a
+  marker-only scatter chart back as `scatter`, pairing each point's X and Y by its index, so a
+  blank cell drops that point and no other, and an edited one is rebuilt from its JSON. A
+  scatter chart with lines, which `pptx_to_json` used to leave out of the slide, is now kept
+  from its `_chartXml`. New `chart-scatter` guide, and scatter in `chart-choice`. Local mode
+  and the AWS stack (SdpmRuntime and SdpmData).
+- **The Web UI runs a PPTX slide's HTML blocks in its slide view.** A slide with an
+  `htmlBlock` shows the block running over its box, moving and answering the mouse as in
+  PowerPoint, instead of its picture. It runs the document the build put into the PPTX, in
+  an iframe sandboxed to scripts only (on the AWS stack served from the bucket's own origin,
+  like an HTML deck), while the slide is on screen and not being drawn; the grid of
+  thumbnails keeps the pictures. Local and AWS stack (redeploy SdpmRuntime, SdpmWebUi and
+  the Web UI).
 - **The deck viewer and the style gallery fold away to one row.** A view sits in the
   conversation at the height of its content, a slide's worth for the deck viewer, and stays
   there, one for every tool call that drew one. MCP Apps has display modes for more room
@@ -39,46 +261,122 @@ The entries below were written before fragments; the next release moves them int
   move no slide while the deck viewer is
   folded. In full screen the host owns the frame's height, so the button is not offered
   there and a view that was folded opens. The state lasts as long as the view is mounted: a
-  view's frame has no origin, so there is nowhere to remember it. With one more button the
-  deck viewer's toolbar on a local server would have dropped under the tabs below 344 px
-  instead of 312; the tabs now close up under 480 px, as a rule already in the stylesheet
-  meant them to and its position kept them from doing, and the row holds down to 320 px.
-  A view is served by the MCP server, so an existing install shows the button once that
-  server is updated and the view is drawn again; a view already on screen keeps the markup
-  it was opened with. Local mode and the AWS stack (SdpmRuntime).
-- **Scatter charts** (`chartType: "scatter"`, #622; from #654 by @kushaldave002). A scatter
-  chart takes no categories: each series carries `points: [[x, y], ...]` and is drawn as
-  markers in its `color`, with `marker.size`; `yAxis` sets the Y axis and the X axis scales
-  to the points unless `xAxis` sets its range. `dataLabels` labels its points. A point that is not two numbers gets
-  a `chart-invalid-point` lint diagnostic and the build skips it. `pptx_to_json` reads a
-  marker-only scatter chart back as `scatter`, pairing each point's X and Y by its index, so a
-  blank cell drops that point and no other, and an edited one is rebuilt from its JSON. A
-  scatter chart with lines, which `pptx_to_json` used to leave out of the slide, is now kept
-  from its `_chartXml`. New `chart-scatter` guide, and scatter in `chart-choice`. Local mode
-  and the AWS stack (SdpmRuntime and SdpmData).
+  view's frame has no origin, so there is nowhere to remember it. A view is served by the
+  MCP server, so an existing install shows the button once that server is updated and the
+  view is drawn again; a view already on screen keeps the markup it was opened with. Local
+  mode and the AWS stack (SdpmRuntime).
+- **The deck viewer has an Art direction tab.** Its tabs are the Web UI's four steps, Brief,
+  Art direction, Outline and Slides. The new one shows the deck's style
+  (`specs/art-direction.html`) as its numbered sample slides, drawn as the style gallery
+  draws a style's slides: a grid that scrolls in the tab in a chat column, a page of larger
+  slides from 1024 px wide. A viewer left open draws another style by itself
+  once it is applied. The tab also names the template the deck uses, and a style file that
+  is there and cannot be read says so. The app-only `app_action` tool gains the action
+  `art_direction`, and its `deck` result an `art_direction` stamp and the `template` name. With a fourth tab the tabs are icons
+  wherever their words and the toolbar no longer share a row.
+  Local mode and the AWS stack (SdpmRuntime).
 
 ### Changed
 
-- **The style gallery looks like the deck viewer, and is the size of one.** The two views a
-  server draws in a conversation had parted. The gallery had a stylesheet of its own,
-  written before the deck viewer's settled: its header held two bordered drop-downs where
-  the deck viewer has icons, its buttons were another button, and its frame was as tall as
-  every card it held — 3,697 px for 37 styles in a 770 px panel, beside a deck viewer of
-  669 px. Both views now start from one stylesheet and one set of icons, and the gallery's
-  header is the deck viewer's row: its heading and the count of styles, then language and
-  colour theme behind one settings button, the fold button, and a full-screen button, which
-  it did not have. The row is 34 px in both. The cards scroll inside a slide's height, as
-  the brief and the outline do in the deck viewer, so the gallery is 520 px in that panel
-  whatever number of styles it holds; **Show all** under the list lifts the cap, and the
-  frame then grows to every card as it used to. In a panel narrow enough that a card is
-  taller than a slide, the room is one card and the top of the next. **All slides** opens a
-  style's slides where the cards were, one slide to the room, and no longer asks the host
-  for the whole screen: the full-screen button is the one thing in a view that changes the
-  host's layout, as in the deck viewer, and **Back** no longer ends a full screen the reader
-  had chosen themselves. In full screen a slide is as wide as lets all of it show, where a
-  slide as wide as the screen ran past the bottom of it. The deck viewer draws exactly as
-  it did. A view is served by the MCP server, so an existing install shows this once that
-  server is updated and the view is drawn again. Local mode and the AWS stack (SdpmRuntime).
+- **A pull request adds its CHANGELOG entry as a file in `changelog.d/`** instead of
+  editing `CHANGELOG.md`, so pull requests no longer conflict there. The file is
+  `+<slug>.<type>.md` (`added`, `changed`, `removed`, `fixed` or `security`) and holds the
+  entry's bullet as it should read; at release time `uv run towncrier build` collects the
+  files into the version's section. CI fails a pull request without one unless it is
+  labelled `skip-changelog` or comes from Dependabot. How to write one:
+  `changelog.d/README.md`. Contributors only; nothing changes for installs or the AWS stack.
+- **A translation is one deck, made through `import_attachment`** (#829). Translating a PPTX
+  used to leave two decks: the imported one and its `<deck>-<language>` copy. Now the PPTX is
+  imported and translated in place, and the original is the PPTX in the import bundle. To keep
+  an sdpm deck's original, the orchestrator creates a new deck with `init_deck_workspace` and
+  calls `import_attachment(source=<the source deck>, deck_id=<the new deck>)`:
+  `import_attachment` now takes an sdpm deck as its source (its directory on a local install,
+  its deck id on the AWS stack, after a read check on it) and copies `deck.json`, `deck.css`,
+  `slides/`, `specs/`, `includes/` and `attachments/` into the new deck, which has to be empty
+  and neither inside the source nor holding it; symlinks stay symlinks. No tool creates a deck
+  as a side effect any more. `run_python`'s `translate_extract()` / `translate_apply()` work
+  on the deck `run_python` runs in, on the AWS stack too (the Code Interpreter session gets the two scripts), and `translate/` is now one
+  of the places a deck keeps (`KEPT_DECK_PATHS`), so the dictionary survives between calls
+  there. Local mode and the AWS stack (SdpmRuntime).
+- **A view says it passed a message to the chat, not that it sent it to the agent.** A host
+  may send a view's message at once or hold it in its own input until Enter is pressed
+  (Kiro CLI does, with "Enter sends it as your message · Backspace drops it"), so "Sent
+  review … to the agent." was not always true. The deck viewer's comments, outline edits
+  and outline approval and the style gallery's "Use this style" now say "Passed … to the
+  chat." Local mode and the AWS stack (SdpmRuntime).
+- **Agents no longer add step-by-step builds on their own.** The guides told composers to use
+  slide `override` (a slide that inherits another slide's elements) for progressive
+  disclosure, highlights and agendas, so a request for an animated deck could turn ten slides
+  into forty. `override` is gone from the guides and role documents: a slide is shown in steps
+  only when the user asks, one slide per step, each written from a copy of the one before it.
+  Decks that already use `override` still build. AWS stack: redeploy SdpmData and SdpmRuntime.
+- **An animated figure whose motion ends also gets a control that moves its time, and
+  interactive figures no longer prescribe a shape.** Beside the ↻ replay button, the
+  `animated-figures` guide now gives motion that ends a control the presenter drags to set
+  the moment shown, back and forth across the whole run; it stays on screen while the motion
+  plays, and setting it stops the play. The `interactive-figures` guide asks that the answer,
+  what it is compared with and what it is made of read from the figure, with the numbers as
+  labels in it, and the figure's form is chosen as for any other figure of the deck. Local
+  mode and the AWS stack (redeploy SdpmData and SdpmRuntime).
+- **An animated figure whose motion ends now plays once and offers a replay button.** Every
+  animated `htmlBlock` used to loop, including motion that has an end (a structure being
+  assembled, layers stacking up). The `animated-figures` guide now has a mechanism that
+  repeats loop, and a process that ends play once, stay on its last state (also the picture a
+  PDF keeps) and show a ↻ button in a corner to play it again. AWS stack: redeploy SdpmData and
+  SdpmRuntime.
+- **An asset reference with a source takes your own source before a built-in one of the
+  same name.** `assets:<source>/<key>` now resolves a source of yours (made in the Web UI,
+  configured in `extra_sources` or placed by hand) before a built-in source of the same
+  name, and falls back to the built-in one for keys yours lacks. Names without a source
+  (`icons:x`) resolve as before. Local mode and the AWS stack (SdpmRuntime).
+- **An asset's intended background can be `both`.** `background` in an `sdpm-assets/2`
+  manifest takes `dark`, `light` or `both` (made for either background); an asset without one
+  has not been decided. `search_assets`' `theme_filter="dark"` returns assets for dark and for
+  both backgrounds, `"light"` likewise, and assets without a background are still returned.
+  The built-in AWS catalog marks every icon that has no dark / light pair `both`, as AWS
+  designs those icons for both backgrounds; the paired ones stay `dark` / `light`. Catalogs
+  from v0.21.1 and earlier are re-installed once and get `both` on their own. In the Web UI's
+  import tray and asset detail panel the background is two buttons, dark and light, that
+  toggle on their own: both pressed saves `both`, neither saves none. Local mode and the AWS
+  stack (SdpmData, SdpmRuntime, SdpmWebUi, Web UI via `scripts/deploy_webui.sh`).
+- **Asset manifest format `sdpm-assets/2`.** An asset `manifest.json` now names its format
+  (`"format": "sdpm-assets/2"`) and keeps its assets in an object keyed by reference key, each
+  with `file`, `aliases`, `description`, `tags`, `kind`, `background`, `aspectRatio`,
+  `recolor`, `license`, `creditText`, `copyrightHolder` and vendor values under `attrs`. The
+  first alias is the label shown for the asset (the reference key when there is none). `tags`
+  are categories: `search_assets`' `tag_filter` selects by them, and query words do not match
+  them. A top-level `attrs` holds the source's own values, such as the import record of the
+  built-in catalogs. The format is published as a JSON Schema
+  (`sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json`). Earlier manifests are still read:
+  an item's `name` (else its file name) becomes its first alias when it differs from the key,
+  and its `tags` stay tags. The engine no longer guesses from names: `search_assets`'
+  `theme_filter` follows an asset's `background` (hand-placed sources in the earlier format
+  are not narrowed by it), and search no longer ranks AWS service icons first. What AWS's file
+  names mean (categories, types, `_Dark` / `_Light`) is read by a per-vendor importer that the
+  download scripts run. The built-in icon catalog is re-installed once in the background on
+  the first start, and by `sdpm update` during the update; the icon files are the same as
+  before. `scripts/upload_assets.py` writes the new format and uploads nothing when a key or
+  file would be skipped by the engine. Sessions started before the update (open MCP clients
+  and `sdpm webui`) do not find the built-in icons until they are restarted. An earlier
+  release reads the new built-in catalog as empty and does not re-install it when
+  `extra_sources` or hand-placed sources exist. Local mode and the AWS stack (SdpmData,
+  SdpmRuntime, SdpmWebUi).
+- **Bare asset names resolve built-in assets before hand-placed ones.** A reference by
+  name only (`icons:logo`, `assets:logo`, `logo`) now looks in `extra_sources`, then the
+  built-in sources, then the legacy `icons/` directory, and only then in hand-placed
+  sources under `<user-config>/assets/`; before, hand-placed sources came before the
+  built-in ones. A bare name never resolves an asset added in the Web UI: refer to those as
+  `assets:<source>/<key>`. The remote server's `search_assets` now answers in the same
+  shape as the local one (`results` with `matches`, or `sources` for empty `queries` with no
+  filters, a `listing` with filters). Local mode and the AWS stack (SdpmRuntime).
+- **Breaking: Present opens a signed-in Web UI page instead of a link to the deck.** On the
+  AWS stack, **Present** on an HTML deck now opens `/present/#<deckId>`, behind the same
+  sign-in as the rest of the Web UI. The deck fills the window and takes the keys at once, and
+  the bar under it has the Web UI's speaker view and full screen. Present is for the signed-in
+  reader: there is no Present link to share any more, and a link copied from an earlier
+  Present tab stops working. To show a deck to others, share your screen; to give it to them,
+  download the PDF or the HTML. `GET /decks/{id}/html?purpose=present` now returns 400; the
+  PDF button uses `purpose=print` (15 minutes). AWS stack (redeploy SdpmWebUi).
 - **Breaking: `analyze_template` returns every listed layout's placeholders and takes no
   `layout` argument.** Each entry in `layouts` (the layouts the template's own slides use)
   now carries `placeholders`: `idx`, `x`, `y`, `width`, `height` in px, plus `fontSize` (pt)
@@ -94,9 +392,288 @@ The entries below were written before fragments; the next release moves them int
   Migration: read `layouts[i].placeholders` instead of calling with `layout=` and reading
   `layout_detail.placeholders`. The `grid`, `slide-json-spec` and `style-from-pptx` guides
   say so. Local mode (`sdpm update`) and the AWS stack (SdpmRuntime and SdpmData).
+- **Breaking: built-in styles and templates are hidden instead of pinned.** Pinning a style
+  is gone. On the Styles and Templates pages a built-in now has a hide button (with Undo in
+  the notice that follows); a hidden one leaves the `/` picker, the deck's style and template
+  pickers and every list the agents read (`list_styles`, `list_templates`,
+  `start_presentation`, `start_style`), and "Hidden (N)" beside the section brings it back.
+  It still works by name. The last style or template you can see cannot be hidden.
+  `list_styles` lost its `include_all` argument and its `other_styles` / `hint` fields, and
+  the CLI `list_styles` its `--all`. Existing pins are no longer read: everything shows until
+  you hide something. Local mode and the AWS stack (SdpmData, SdpmRuntime, SdpmWebUi, Web UI).
+- **Breaking: chart fields are one model — chart, axes, series, points.** A field that means
+  the same thing has the same name on every chart type, and the build no longer reads the
+  old names; lint's `chart-renamed-field` shows what the field becomes on that chart. The
+  renames: `valueAxis` is `yAxis` (`xAxis` on a horizontal bar), the `tickMark` of
+  `categoryAxis` goes to `xAxis` (`yAxis` on a horizontal bar), `markers: false` is
+  `marker: {"shape": "none"}`, `numberFormat` is `dataLabels.numberFormat`,
+  `style.markerSize` is `marker.size`, `style.lineWidth` is the element's `lineWidth`,
+  `style.gapWidth` is the element's `gapWidth`, `pointColors`, `colors` and `_pointXml` are
+  a series' `pointOverrides` (`color`, or a `gradient` in the form a shape takes),
+  `style.fontColor` and `style.fontSize` are `style.font.color` and `.size`, and
+  `titleFontSize` and `titleFontColor` are `style.titleFont.size` and `.color`. A chart
+  imported from a PPTX and not edited is still rebuilt from its `_chartXml` and comes out
+  as before, and lint says nothing about it. Lint reports a field that has no effect on the
+  chart's type as `chart-field-no-effect`, which takes over `chart-holeSize-wrong-type` and
+  `chart-stacked-wrong-type`; a chart with no valid `chartType` gets no `holeSize`
+  diagnostic. Gridlines with `style.gridlineDash: "dot"` are drawn as OOXML `sysDot`, the
+  dotted line a shape's or a series' `dot` is, where they were `dot`. The chart's
+  `dashStyle` takes the eight dash names and draws the lines of a line or radar chart.
+  `style.font.color` now reaches the tick labels and the legend as well as the title and
+  the data labels, as the guide said it did. An invalid value in `style` no longer stops
+  the build: that key takes its default and lint reports it. `holeSize` is written only as
+  an integer from 10 to 90; another value leaves the template's hole (50) and lint reports
+  it. Local mode and the AWS stack (SdpmRuntime and SdpmData).
+- **Breaking: search_assets takes queries and selects by filters.** `search_assets(queries=[...])`
+  runs up to 10 searches in one call; the words of each search must all match (until now every
+  word was a separate search). Four filters select what is searched, each taking one value or
+  many: `source_filter`, `kind_filter` (`icon`, `logo`, `photo`, `illustration`, `diagram`),
+  `theme_filter` (`dark`, `light`) and the new `tag_filter`. Values of one filter are OR'ed,
+  filters are AND'ed together, and they apply to every query. Assets without a kind or a
+  background stay in; assets without tags are left out by `tag_filter`. Every word must match
+  from the start of a word in an asset's reference key, aliases or description and may run on
+  into the next words (words split at anything but letters and digits; case, width and
+  katakana / hiragana ignored), and a non-ASCII word such as Japanese also matches inside them
+  or when it contains one of 2 or more characters. Tags and source names are not matched by
+  query words. Matches where every word is a whole word of the key or an alias come first,
+  then the other matches, then those only in the description; within each, a key or alias
+  equal to the whole query first, then shorter names, the user's own and bundled ones alike.
+  Each match carries
+  `ref` and `owner` (`user` or `builtin`), `label` only when it differs from the reference key,
+  and `kind`, `background`, `type`, `description`, `size_hint` and `tags` when set; `source`,
+  `category` and the top-level `query` are gone. A search with no match or a cut list carries
+  a `hint` with the count for each word and what to try next. Empty `queries` with a filter
+  answer a `listing` (`total` and up to `limit` items with `ref`, `label`, `kind` and
+  `background`, by label); empty `queries` with no filters answer `sources`, each
+  source with its owner, kinds and up to 50 most used tags. `limit` is 1 to 100 (per search,
+  or assets listed). A value outside the allowed ones, or a tag no enabled source has, answers
+  `error` (with the `allowed` values, or a `hint` for tags) and searches nothing. The CLI takes
+  `search_assets <query>...` (one argument per search), `-k/--kind` in place of `-t/--type`,
+  the new `--tag`, and repeats `-s`, `-k`, `--theme` and `--tag` for more values. To migrate,
+  pass `kind_filter` where `type_filter` was and `queries=["..."]` where `query="..."` was.
+  The bundled guides use the new form. Local mode and the AWS stack (SdpmData, SdpmRuntime,
+  SdpmWebUi).
+- **Breaking: style and template listings call the built-in / own field `kind`, not
+  `source`.** Each entry of `list_styles`, `list_templates`, `start_presentation`'s
+  `templates` and `start_style`'s `styles` now carries `kind: "builtin" | "user"` where it
+  carried `source`; so do the Web UI's `GET /styles`, `GET /styles/<name>` and
+  `GET /templates` (cloud API and Local routes) and the CLI's `list_templates` (`[builtin]`
+  / `[user]` is printed as before). The values and the order are unchanged. Asset listings
+  keep `source` (the source's name) and `owner`. A script that read `source` from a style or
+  template entry reads `kind` instead. Local mode and the AWS stack (SdpmRuntime, SdpmWebUi,
+  Web UI).
+- **Breaking: the built-in icon catalogs are tagged by category.** The tags of the built-in
+  `aws` icons are the AWS category folders the icons come from (icons outside a category
+  folder have no tag; the icon type moved to `type`), and the tags of the `material` icons are
+  the 17 Material Symbols categories from the Google Fonts metadata. When that metadata cannot
+  be fetched, material is installed without categories and the failure is recorded in
+  `attrs.material.categories.error`; re-run
+  `uv run python3 sdpm/scripts/download_material_icons.py` to fetch them. AWS labels drop the
+  size and the Dark / Light parts of the file name. The catalogs carry an import record
+  (`attrs.sdpm.importer`) and are re-installed once, on the next start and on the next
+  SdpmData deploy. Migration: the tags of hand-placed manifests in the earlier format and of
+  `extra_sources` are no longer matched by query words; they are `tag_filter` values. Put
+  words that should still be searchable into `aliases` (format `sdpm-assets/2`). Local mode
+  and the AWS stack (SdpmData, SdpmRuntime, SdpmWebUi).
+- **Comments are sent from a tray beside or below the slide, not from the chat.** The deck's
+  tray lists the comments not sent yet, takes a note for the whole request and has
+  **Request changes**; it sits beside the slide when the preview is 1100 px or wider and
+  below it otherwise. The chat input no longer holds the draft list or a send override: above
+  it, "n unsent comments" opens the tray. The tray says "Change requested" as soon as the
+  request is in the chat; if the agent's turn fails, the comments go back into the drafts.
+  Drawing stops at 100 comments, and the first comment no longer opens the chat. Local mode
+  and the AWS stack (Web UI via `scripts/deploy_webui.sh`).
+- **Deleting a comment on a deck offers Undo in the preview itself.** The notice with the
+  Undo button used to appear as a toast in a corner of the window. It is now drawn at the
+  bottom of the deck's preview, next to the slides the comment was on, and stays for 6
+  seconds (5 before), or for as long as the pointer is on it. ⌘Z / Ctrl+Z undoes as before.
+  The style page keeps the toast, now also for 6 seconds. Local mode and the AWS stack (Web
+  UI via `scripts/deploy_webui.sh`).
+- **HTML decks: an icon's colour is CSS `fill` and `color`.** An icon drawn with lines takes
+  `color` and no longer has its outlines filled by `fill`; unset, it draws in the text colour.
+  An icon drawn with shapes takes `fill` as before. Local mode and the AWS stack.
+- **In the deck viewer of MCP Apps clients, a part of a slide is marked for a comment with
+  Comment pressed.** A drag on the slide used to mark a part of it at any time. The slide now
+  takes that drag only while **Comment** is pressed (the button over the slide, or C; Escape
+  lets it go), as the Web UI's comment tool works, so a drag on a slide can operate an HTML
+  block there. With it pressed, a part of a block is marked like any other part of the
+  slide, and the block keeps the state it was left in. Local mode and the AWS stack
+  (SdpmRuntime).
+- **The Slides tab shows one slide with a column of thumbnails.** The grid and the stacked
+  view are gone: the stage shows the selected slide with its title from the outline, and the
+  thumbnails sit beside it (under it when the preview is narrower than 1024 px), with the
+  number of comments on each. ← → move between slides. While the agent builds, the stage moves
+  to the slide that changed (not within 3 seconds of choosing a slide yourself). A search
+  result now opens the Slides tab at its slide. Local mode and the AWS stack (Web UI via
+  `scripts/deploy_webui.sh`).
+- **The Web UI adds assets through one dialog built for a hundred files at once.** "Add
+  assets" (or a drop or paste on the Assets page) opens a large dialog in place of the import
+  tray: a six-column grid, one destination (a new source can be named on the spot), the
+  folder name as a tag of every file shown once, a bar for the selected files (names from a
+  pattern such as `office-{number}`, kind and background in one click, tags), one file
+  opened for keyboard naming (Enter goes to the next file), tag suggestions from the
+  destination, byte-identical files noted, and files that cannot be added dimmed at the end.
+  File names are kept as the first alias, the label shown (Japanese ones included), and
+  searched by the agent; the reference key is made when saving (`logo_final(2)` →
+  `logo_final-2`, other names `asset-<n>`). The result folds into one line on the page. API
+  users: register items take a `key` and optional `aliases`, and
+  `GET /assets/tags?source=S` answers
+  `{"tags": [{"tag", "count", "lastUsed"}]}`; `tags` is now a reserved source name. Local
+  mode and the AWS stack (SdpmRuntime, SdpmWebUi, Web UI via `scripts/deploy_webui.sh`).
+- **The Web UI calls what you write on a slide a comment, everywhere.** A comment was a
+  "frame" in some places and a "comment" in others ("Frame A", "2 frames", "Delete frame",
+  "@ to reference another frame"). Now what is written and sent is a comment ("Comment A",
+  "2 comments", "Delete comment", "@ to reference another comment"), and a frame is only the
+  rectangle on the slide ("Click to place a frame"). English and Japanese; the deck page and
+  the style page. Local mode and the AWS stack (Web UI via `scripts/deploy_webui.sh`).
+- **The deck page is one deck surface: tabs with icons, no tab switch while you edit, and
+  loading and failure states.** The four tabs (Brief, Art direction, Outline, Slides) show an
+  icon and their word, a check mark once a spec is written, and the Slides count (`done/total`
+  while some previews are missing); on a narrow surface only the icons stay. The tab still
+  follows the agent (a spec written, the phase changing, the first slide), but not while you
+  edit the outline, draw or drag a comment, or type in the surface: the tab it would have
+  opened gets a dot, which goes when you open it. A deck with slides opens on the Slides tab
+  in Local mode too, and the deck's operations (open, download, present, PDF) show on every
+  tab. While a deck is read the surface says "Loading the deck…"; a deck that cannot be read
+  says so after about 13 seconds, with the reason and Reload. On a phone, the chat tab keeps
+  your unsent outline edits. Notices and the tray's "Change requested" line are read out by
+  screen readers from live regions that are always there. Web UI: Local mode and the AWS
+  stack's Web UI (via `scripts/deploy_webui.sh`).
+- **The deck page's outline reads as a storyline: chapters and their claims, with the chosen
+  slide's detail beside it.** Each chapter carries its colour, and the slide thumbnails on the
+  Slides tab carry the same colour down their left edge. A slide moves by its grip or with ⌥↑
+  / ⌥↓, across chapters too; a claim, a chapter title, a slide's slug and the preamble before
+  the first chapter are edited in place. Edits stay while you switch tabs and are saved only
+  when you send them, then passed to the chat; a CRLF file keeps its line ends. A deleted
+  slide or chapter can be brought back with Undo in the deck's notice. Edit checks mark a slug
+  of the wrong shape, a reserved or repeated slug, an empty claim or sub-item, and a `- key:`
+  line read as prose. Beside the chat the list keeps its width and the detail narrows, so a
+  7-slide deck fits one screen. Web UI: Local mode and the AWS stack's Web UI (via
+  `scripts/deploy_webui.sh`).
+- **The deck viewer follows the deck while the agent works on it.** A viewer left open
+  (the one `check_specs` opened for the outline's review, in the chat or in Kiro CLI's
+  browser tab) reads the deck again by itself and draws what changed: a slide that was made
+  or made again draws its thumbnail and, when it is the one on the stage, itself; the
+  outline loses its "not composed yet"; the Slides tab and the thumbnails say how far the deck
+  has got ("2/3", "2 of 3 slides"). The first slide of a deck that had none opens the Slides
+  tab, once. It reads every few seconds after a change, once a minute when nothing has
+  changed for ten minutes, and not at all while the view cannot be seen.
+  Local mode and the AWS stack (SdpmRuntime).
+- **The deck viewer in MCP Apps clients is the Web UI's deck surface.** `show_deck` and
+  `check_specs` open the Brief, Art direction, Outline and Slides tabs of the Web UI's deck
+  page, with its words. A comment is a frame on the slide with a card beside it, and the
+  comments are sent from a tray with **Request changes**; after sending, the tray says they
+  were passed to the chat and offers to put them back as drafts. The outline is chapters and
+  claims with the chosen slide's detail beside it, edited in place; **Send changes** saves
+  `specs/outline.md` and then passes the diff to the chat, so the agent no longer applies it
+  itself. The Art direction tab can choose a style or a template and pass the choice to the
+  chat. A deleted comment, slide or chapter can be brought back with Undo. A slide the agent
+  is building is drawn as it changes, and the stage moves to a slide the agent made again,
+  not within 3 seconds of choosing one yourself. The thumbnails are always shown, beside the
+  slide from 1024 px wide and under it below that; the strip no longer folds. A row of the
+  outline no longer opens its slide. Below 481 px the header's controls go to a second row.
+  In full screen the art direction's sample slides are one column. A view opened before the
+  update cannot send an outline edit; open it again. Local mode and the AWS stack
+  (SdpmRuntime).
+- **The deck viewer is one height on every tab, and both views are that height from the
+  moment they open.** For one deck in a 770 px panel the deck viewer was 561 px on Brief,
+  556 on Outline and 669 on Slides, 141 px before the deck arrived, and a tab as short as
+  its document (229 px for a brief of three lines), so the conversation under a view moved
+  whenever a tab was pressed. The three tabs are now exactly as tall as the Slides tab,
+  with a document scrolling in what is under its bar; pressing a tab reports no size to the
+  host. A reader who shows a whole document gets the room on that tab and gives it
+  back by leaving it. The style gallery opened as a header alone and grew
+  twice; it now has its height from the first frame, and opening a style's slides no
+  longer adds the bar that names the style to
+  the view's height (45 px, taken back on **Back**): the bar comes out of the room under
+  it, and a slide is as large as lets all of it show there. While a deck or the styles are on their way, the view says so where they
+  will be, with a ring; when they could not be loaded it gives the reason there, in the
+  colour of an error, with **Reload**; a deck with no slides and a gallery with no
+  styles say that, where the deck viewer offered to "Select a slide" and the gallery showed
+  a header over nothing. A reload that fails leaves the deck on screen. Stepping to a slide
+  keeps the one before it, dimmed, until the new one lands, instead of emptying the stage
+  first. The line a view answers a button on takes no room while it is empty (a view ended
+  in 39 px of nothing where its other sides have 12) and is drawn as an error for what went
+  wrong. Buttons and menus are 12 px where they were 12.5, the outline's section titles
+  16 px where they were 15, and one weight is "bold" where three were. In the gallery a
+  card's picture opens the style's slides, as **All slides** does. A view is served by the
+  MCP server, so an existing install shows this once that server is updated and the view
+  is drawn again. Local mode and the AWS stack (SdpmRuntime).
+- **The deck's Brief and Art direction tabs are drawn by the deck surface.** The brief has a
+  list of its headings, beside the text when the preview is 761 px or wider and above it
+  otherwise; pressing one scrolls there. Its headings are smaller (the title 30 → 20 px, a
+  section 18 → 16 px), a line an agent wrapped joins without a space in Japanese, and a link
+  opens in a new tab. The art direction's sample slides and the style previews are drawn in
+  frames with no scripts and no same-origin access (`sandbox=""`), and the style gallery has
+  three columns when the preview is 1024 px or wider and two otherwise (the window's width
+  decided before, so an open chat now gives two). A template card shows its name, description
+  and whether it is your own, without the strip of its theme colours. The tab is now named
+  "Art direction". "No brief yet" and "No art direction yet" are shown when there is none and
+  the agent is not working. Local mode and the AWS stack
+  (Web UI via `scripts/deploy_webui.sh`).
+- **The default look is navy and orange.** The Web UI and the MCP Apps views (style gallery,
+  deck viewer) now draw the Navy + Orange theme: a navy ground and navigation, with orange for
+  the current tab, the selection, the main buttons and the focus ring. In the Web UI,
+  Settings → Appearance → Colour theme → Monochrome restores the previous look; the views always
+  draw the default, and still follow a host that passes its own colours. In every theme the
+  selected Slides tab now looks like the other three tabs instead of amber (its line is in the
+  theme's "here" colour, as much of it lit as the step is done); a slide on the
+  Slides screen has the same outline as its thumbnail on the deck list; and the icon of an
+  attachment is one grey for every kind of file, where an image was blue and a document
+  orange. In the style gallery view the "use this style" button on each card is outlined, and
+  the one in the opened detail stays filled. A view now carries only the colours it draws,
+  which makes each view about 5 KB smaller. Local mode and the AWS stack (Web UI, SdpmRuntime).
+- **The style gallery and the deck viewer are a page on a wide screen.** From 1024 px wide
+  the views lay out as the Web UI's pages do: the gallery is a centred column of every style
+  under "My styles" and "Built-in styles", and the deck viewer puts the thumbnails in a rail
+  beside a slide of at most 1280 px, with Brief in a centred reading column.
+  Narrower, nothing in the gallery scrolls inside it any more: it shows the first two rows
+  of cards (or of one style's slides) and "Show all (n)", which grows the view to the rest. A
+  host that sends no colours gets the Web UI's palette, read from the same file as the Web
+  UI's (`tokens.css`), and the host's own page shows through behind the view. The thumbnail
+  strip scrolls to the slide on the stage. The `ui://` resources declare the display modes
+  they support.
+  Local mode and the AWS stack (SdpmRuntime).
+- **The style gallery looks like the deck viewer.** The two views a server draws in a
+  conversation had parted. The gallery had a stylesheet of its own, written before the deck
+  viewer's settled: its header held two bordered drop-downs where the deck viewer has icons,
+  and its buttons were another button. Both views now start from one stylesheet and one set
+  of icons, and the gallery's header is the deck viewer's row: its heading and the count of
+  styles, then language and colour theme behind one settings button, the fold button, and a
+  full-screen button, which it did not have. The row is 34 px in both. **All slides** no
+  longer asks the host for the whole screen: the full-screen button is the one thing in a
+  view that changes the host's layout, as in the deck viewer, and **Back** no longer ends a
+  full screen the reader had chosen themselves. In full screen a slide is as wide as lets
+  all of it show, where a slide as wide as the screen ran past the bottom of it. A view is
+  served by the MCP server, so an existing install shows this once that server is updated
+  and the view is drawn again. Local mode and the AWS stack (SdpmRuntime).
+
+### Removed
+
+- **`app_action` has no `outline_edit` any more.** The deck viewer saves an outline edit
+  with `save_outline` and then passes the diff to the chat, so the action that returned a
+  diff and wrote nothing is gone. Only sdpm's own views call `app_action`; a view opened
+  before the update shows an error when it sends an outline edit and works once it is opened
+  again. Local mode and the AWS stack (SdpmRuntime).
+- **`start_translation` and the translate role document are removed** (#829). Translating a
+  deck is now an edit the orchestrator makes, entered through `start_presentation` like
+  importing a PPTX or syncing hand edits: `sdpm/references/workflows/translate.md` became
+  the `translate` guide (`read_guides(["translate"])`), and the `sdpm start translation` CLI
+  subcommand is gone with the tool. The `sdpm-translate` prompt, the `sdpm-translate` ACP agent
+  and the local Web UI's translate entry still exist and now start the orchestrator with the
+  request. A client or script that called `start_translation(deck_id, language)` calls
+  `start_presentation()` and asks for the translation instead. The `translate` guide tag stays
+  valid; `list_guides("translate")` lists those guides, and the `translate` guide sends the
+  orchestrator there. Local mode and the AWS stack (SdpmRuntime).
 
 ### Fixed
 
+- **A Stop during a compose's retry backoff now ends it as cancelled.** When the spec
+  check (`check_specs`) or the final build (`generate_pptx`) hit a transport error and
+  the Stop landed while it waited to retry, the compose could end before the Stop's
+  cancel ran: the task failed with "check_specs not called: the work was stopped", or
+  the report read `status: completed` with a `build_error`. Both now give the cancelled
+  report. AWS stack: redeploy SdpmAgent.
 - **A chat tab that reconnects no longer shows another tab's work as the rest of its reply.**
   A tab that lost its connection asked to resume from the last event number it had. Those
   numbers start at 1 again when the session is made again (a new agent instance, or the
@@ -108,21 +685,128 @@ The entries below were written before fragments; the next release moves them int
   number), and the server says `complete: false` when the tab missed events it cannot send
   again. The tab then keeps what it showed and adds a note to reload the page.
   AWS stack: redeploy SdpmAgent, then the Web UI (`scripts/deploy_webui.sh`).
-- **Translating a deck no longer needs a shell** (local installs). The translate role ran
-  `scripts/translate_extract.py` and `scripts/translate_apply.py` from a shell, which the
-  Kiro CLI agent `sdpm register` writes, the Web UI's translate agent and Claude Desktop do
-  not have: an agent there reported it could not run the scripts and rewrote the slide JSON
-  by hand. `start_translation(deck_id, language)` now creates the sibling `<deck>-<language>`
-  (a copy with its deck.json `language` set), and the two steps after it are `run_python`
-  helpers in the sibling: `translate_extract()` writes `translate/translation_map.json`,
-  `translate_apply()` (`dry_run=True` to preview) writes the filled values into the slides
-  and rebuilds the deck. They run the same scripts the CLI runs, and `run_python` keeps its
-  limits: user code still cannot import, and both helpers read and write inside the deck
-  folder only (a symlink leading out of it is refused, and the sibling keeps symlinks as
-  symlinks instead of copying what they point at). `language` must be a BCP 47 tag (`ja`, `pt-BR`); anything else is refused
-  before a folder is created. On the CLI, `start translation` creates the sibling the same
-  way, and `scripts/translate_extract.py <deck>-<lang> --dictionary-only` writes its
-  dictionary (`--target-lang` without that flag still copies and extracts in one go).
+- **A comment's card no longer covers its frame in a narrow window, and an interrupted drag
+  leaves nothing behind.** The card went to the right of its frame, or to the left when the
+  right had no room, even where neither side had room, and then sat on top of the frame. It
+  now goes below the frame, or above it, before it covers anything. A drag that the browser
+  takes away mid-way (the pointer capture is lost) is cancelled, so no half-drawn frame stays
+  on the slide and a frame being moved goes back to where it was. An Esc that the comment
+  tool used (closing a card, clearing a selection, leaving the tool) is no longer passed on
+  to the browser. Local mode and the AWS stack (Web UI via `scripts/deploy_webui.sh`).
+- **A rebuilt slide no longer puts one shape id on two shapes.** A group or shape the
+  import keeps as verbatim XML (a rotated group, a group with a fill of its own, scaled
+  vector art, WordArt) is written back with the ids it had in the source file, and
+  references inside that XML name shapes by them — a connector's endpoints, preserved
+  animation timing. Every other shape is numbered by python-pptx from the ids the slide
+  holds at that moment, which does not yet include those, and a group is numbered by
+  filling the lowest gap, so a built shape could land on an id the raw XML was about to
+  bring in. Nothing visibly broke, but a reference aimed at one of the two shapes could
+  resolve to the other. The built shapes now move off those ids; the raw XML keeps them,
+  whether it is written on the slide or arrives through an `include`. A video that moves
+  takes its play control with it, which names the video by that id. Rebuilding eight
+  imported decks: 23 of 339 slides carried a repeated id before, with 149 ids in total,
+  and none do now. Two copies of one imported group on a slide still share their ids:
+  neither can give way without the references inside it being renumbered too. Local mode
+  and the AWS stack (SdpmRuntime).
+- **A run_python preview no longer loses its icons when the next call finishes first.**
+  Each remote build used to point the process-wide asset lookup at its own temporary copy
+  of the icons and delete that copy when it ended. A run_python's previews and live-preview
+  compose run in the background for a few seconds, so when the next run_python or
+  generate_pptx on the same server ended first, the earlier render looked for its icons in
+  a deleted directory and failed with `Missing assets`. Now each call resolves icons
+  against its own copy (`assets_dir_scope`), and its background job keeps that scope.
+  AWS stack: redeploy SdpmRuntime.
+- **A steer from an older chat tab no longer puts its expired token back.** A session's MCP
+  requests use the token of the latest message, and each tab sends the token it connected
+  with. So when a user had two tabs on one session and the older tab steered after its token
+  expired, the session's MCP requests went out with that token and were refused (401) until
+  a tab sent a fresh one. Now the session keeps the token that expires last (`exp`), and a
+  token whose `exp` is missing or unreadable never replaces one that has an `exp`.
+  AWS stack: redeploy SdpmAgent.
+- **A stopped AWS agent no longer hangs when SIGTERM lands inside a lock.** AgentCore's
+  SIGTERM (StopRuntimeSession, an idle reclaim) runs on the main thread between two
+  bytecodes. When it landed while that thread held a turn's stop event lock (a Stop from
+  the Web UI) or the session runtime's loop lock (a prompt, widest on the first one), the
+  handler waited for itself: the exit watchdog never started, the sessions and MCP clients
+  were not closed, telemetry was not flushed, and the process hung until the platform
+  killed it. The handler now only closes the write gate and starts the watchdog; the turns
+  are stopped on a side thread. AWS stack: redeploy SdpmAgent.
+- **A styled-text link can now be colored, bold or italic.** `{{#FF0000,link:URL:text}}`
+  and `{{bold,#FF0000,14pt,link:URL:text}}` build one linked run with those styles, and
+  `{{#FF0000:{{link:URL:text}}}}` is read the same way. Before, only a size could come
+  before `link:`: with a color the link was dropped and the URL printed as text, and the
+  nested form printed its tag. A tag that names `link` but cannot be read (link not last,
+  a `}` in the URL) is now reported by lint as `broken-link-in-styled-text`. PPTX import
+  keeps a link's own color, bold and italic; a link in the theme's link color stays plain.
+  Local mode and the AWS stack (SdpmRuntime).
+- **An SdpmData deploy no longer deletes the asset sources an organization uploaded.**
+  The bundled icon catalogs were deployed to `assets/` with CDK's default prune, so every
+  deploy deleted each `assets/<source>/` that `scripts/upload_assets.py` had put there.
+  Each bundled catalog now deploys into its own prefix (`assets/aws/`, `assets/material/`)
+  and prunes only there, and `upload_assets.py` refuses those names as `--source`. AWS
+  stack: redeploy SdpmData; sources already deleted by an earlier deploy need uploading
+  again.
+- **Comments on a style's slides are sent with the right coordinates, and the comment card
+  keeps the keyboard.** On the Styles page the comment layer was about 1,920 px wide over a
+  slide of about 830 px, so a frame was sent with its x and width shrunk to less than half
+  (a frame over the middle of the slide went out as `[212, 271, 423, 542]` instead of about
+  `[480, 270, 960, 540]`). Drawing the first frame opened the chat and moved the focus to the
+  chat input; the focus now stays in the frame's card. Esc on a button of an open comment card
+  on a deck closed the chat as well; it now closes the card only. Opening `/styles/#<name>`
+  directly no longer gives a hydration error. Local mode and the AWS stack (Web UI).
+- **SVG icons drawn in `currentColor` take the theme or `iconColor` colour in pptx.** Such
+  icons (a root `fill="none"` with `stroke="currentColor"`, as line icon sets draw them) came
+  out as invalid SVG and were not drawn. Local mode and the AWS stack.
+- **Small faults in the deck viewer and the style gallery.** Where a scrollbar takes room
+  (Windows, Linux, a Mac with a mouse) a view could keep a scrollbar with nothing to
+  scroll, and was then 15 px narrower and its slide 8 px shorter, so one tab had two
+  heights depending on the tab it was reached from; a view's own page no longer scrolls
+  while its frame fits it, and still does in a frame the host does not make tall enough.
+  In full screen on a screen wider than a slide, the Slides tab was 99 px taller than the
+  screen and its thumbnail strip was under the bottom of it; the slide is now sized by the
+  room between its own rows. Every slide with a dark background had a light hairline down
+  its right edge and along its bottom in a dark view. The hint under the slide was three
+  lines where it was written as one row. The deck's own name in the header lost its last
+  letters while part of its folder path was still shown. A filled button in the dark theme
+  was white on a light blue at 2.85:1 and is now 4.63:1 (WCAG AA asks 4.5:1). A long slug
+  ran a narrow panel off its side. Under 480 px the Slides tab was a button with no
+  accessible name, and the tabs now name their panels. A deck of one slide was counted as
+  "1 slide" in Japanese; the Outline tab, the gallery's "yours" mark and its
+  previews' titles are in Japanese when the view is; and each card's buttons say which
+  style they are for, where every card's read "Use this style". A view could also report
+  its inline size to a host that had just taken it to full screen. Local mode and the AWS
+  stack (SdpmRuntime).
+- **Status colours are readable in the light scheme.** In the Web UI's light scheme the error
+  red was 3.3:1 against the page (2.7:1 where the lighter red was used for text) and the
+  warning, success and info text colours were between 1.65:1 and 3:1. Every theme's status
+  text now reaches 4.5:1 on the page, on cards and on the chat panel, and on the faint tint of
+  its own colour it sits on; in Monochrome the light error red is `#ac0019`. The words of an
+  error toast (Styles, Templates, Assets) follow the same red, where they were a pale red that
+  could not be read in the light scheme. Inline code in a chat message and the "Recommended"
+  badge of a question card are held to 4.5:1 as well, and so are the words of a soft button
+  (Create on Prompts, Save in a preset or an asset, "Edit with AI" on a style, the default
+  badge of the model picker), which take a darker or lighter form of the theme's "here"
+  colour. The chevron of the model picker and the "Custom" label of a style or a template are
+  no longer thinned. The reds are one family per scheme: in Monochrome's dark scheme the two
+  lighter and stronger reds become `oklch(0.65 0.2 25)`, the red its errors already had, for
+  fills and lines, and `#ff706a` for words. Local mode and the AWS stack (Web UI).
+- **Status words read on the tint they sit on.** The words of an error toast, of a delete
+  button under the pointer, of a notice and of a "Public" badge sit on a faint tint of their
+  own colour, where they were between 3.1:1 and 4.4:1. Every theme's red, yellow, green and blue
+  words now reach 4.5:1 on those tints as well: the light reds are darker (in the default theme
+  `#c8063a` → `#9e002b`), the dark reds lighter (`#f14d4c` → `#ff7c90` in the default theme,
+  `#ff647a` → `#ffa2a9` in Gruvbox-inspired), and the light warning, success and info words a
+  little darker. The default theme's dark red moves towards pink (fill `#fb2c36` → `#ef4a6e`)
+  so that it stays apart from its orange. The words of a soft button in "here" follow by a
+  shade where they sat close to the new reds or to the comment yellow. Local mode and the AWS
+  stack (Web UI, and the MCP Apps views, which draw the default theme).
+- **Stop no longer waits for compose_slides' own MCP calls.** compose_slides made its
+  spec check (`check_specs`, which backs off 2-3 s on a transport error), its composer
+  prompt fetch and the final `generate_pptx` build (tens of seconds) as blocking calls on
+  the chat's event loop, so a Stop during one of them, and the chat's events, waited for
+  the call to end. These calls now run on a worker thread: Stop ends the compose at once,
+  the call in flight finishes alone with its result dropped, and no retry starts after the
+  Stop. AWS stack: redeploy SdpmAgent.
 - **The build summary names a slide by its placeholder title** (#800). A slide whose title is
   set through `placeholders`, the way the bundled guides build slides, printed as
   `page01 - (no title)` in the `generate_pptx` summary while the built .pptx carried the text.
@@ -150,29 +834,76 @@ The entries below were written before fragments; the next release moves them int
   table too wide for the column scrolls inside its own box, and the settings panel is moved
   back inside however narrow the panel is. Writing indented under a bullet stays inside that
   bullet instead of ending the list. Local mode and the AWS stack (SdpmRuntime).
-- **A rebuilt slide no longer puts one shape id on two shapes.** A group or shape the
-  import keeps as verbatim XML (a rotated group, a group with a fill of its own, scaled
-  vector art, WordArt) is written back with the ids it had in the source file, and
-  references inside that XML name shapes by them — a connector's endpoints, preserved
-  animation timing. Every other shape is numbered by python-pptx from the ids the slide
-  holds at that moment, which does not yet include those, and a group is numbered by
-  filling the lowest gap, so a built shape could land on an id the raw XML was about to
-  bring in. Nothing visibly broke, but a reference aimed at one of the two shapes could
-  resolve to the other. The built shapes now move off those ids; the raw XML keeps them,
-  whether it is written on the slide or arrives through an `include`. A video that moves
-  takes its play control with it, which names the video by that id. Rebuilding eight
-  imported decks: 23 of 339 slides carried a repeated id before, with 149 ids in total,
-  and none do now. Two copies of one imported group on a slide still share their ids:
-  neither can give way without the references inside it being renumbered too. Local mode
-  and the AWS stack (SdpmRuntime).
-- **A chart point named in both `pointColors` and `_pointXml` gets one `c:dPt`** (#745).
-  A bar or area series that gave the same point a solid colour in `pointColors` and a
-  gradient in `_pointXml` wrote two `c:dPt` with that point's `c:idx`, so a consumer had no
-  rule for which fill applies. The gradient's `c:dPt` now replaces the solid colour's, so
-  the point keeps the gradient. A point that has only one of the two keys builds as before.
-  Local mode and the AWS stack (SdpmRuntime).
+- **The picture of a block, and the HTML deck check's PNG, show the end of a transition
+  that another transition started.** When a transition ending moved a value that a second
+  transition follows (a registered custom property inside a `transform`, say), the build
+  finished the first one and took the picture while the second was still under way, with no
+  warning: a stack of layers that opens was pictured closed. The build now finishes what
+  finishing starts, up to ten times. Local mode and the AWS stack (redeploy SdpmRuntime).
+- **Translating a deck no longer needs a shell** (local installs). The translate role ran
+  `scripts/translate_extract.py` and `scripts/translate_apply.py` from a shell, which the
+  Kiro CLI agent `sdpm register` writes, the Web UI's translate agent and Claude Desktop do
+  not have: an agent there reported it could not run the scripts and rewrote the slide JSON
+  by hand. The two steps are now `run_python` helpers in the deck being translated:
+  `translate_extract()` writes `translate/translation_map.json`, `translate_apply()`
+  (`dry_run=True` to preview) writes the filled values into the slides and rebuilds the deck.
+  They run the same scripts the CLI runs, and `run_python` keeps its limits: user code still
+  cannot import, and both helpers read and write inside the deck folder only (a symlink
+  leading out of it is refused). On the CLI,
+  `scripts/translate_extract.py <deck> --dictionary-only` writes the dictionary
+  (`--target-lang` without that flag still copies and extracts in one go).
+- **Translucent greys in the Web UI no longer take a pink cast.** A grey drawn see-through
+  or mixed with another grey (the Outline tab's pinned toolbar and the keyboard help under
+  it, a chosen answer in the hearing card, tag suggestions; in the light theme also inline
+  code in the chat and the hover and focus outlines of the outline's fields) was mixed in a
+  colour space with a hue angle. A grey has no hue there and landed on red, so the surface
+  came out pinker than the page behind it. These mixes now keep the grey's own tint: the
+  toolbar goes from `#f8f6f6` to `#f7f6f4` in the light theme and from `#100e0e` to
+  `#0f0e0c` in the dark theme. Local mode and the AWS stack (Web UI).
+- **`code_to_slide` rebuilds the PPTX when it rewrites an include.** A slide that already
+  used `includes/<name>.json` kept the old code in the downloadable PPTX and its previews
+  until some other edit rebuilt the deck. The tool now rebuilds the PPTX the way a
+  `run_python` write does. Local mode and the AWS stack (SdpmRuntime).
+- **`dataLabels: true` on an area chart now draws the labels.** Before, it drew none: the
+  area template's own label settings kept every value hidden, so `dataLabels` and the
+  format given with it had no effect on an area chart. Local mode and the AWS stack
+  (SdpmRuntime).
+- **`run_python` no longer stops on a broken symlink in a deck (#824).** A link in
+  `slides/` or `includes/` whose target was missing made `run_python` fail with a bare
+  `FileNotFoundError` before the code ran. Such links are now skipped and named under
+  `warnings.brokenLinks` in the result. Local mode.
+- **`run_python` says which files it wrote that a deck does not keep.** The cloud server
+  stores only the places a deck keeps (`deck.json`, `deck.css`, `slides/`, `specs/`,
+  `includes/`, `attachments/`, `reviews/`), so a file written anywhere else, such as
+  `data/stores.csv`, was dropped without a word and the next composer found no data. On the
+  AWS stack the result now lists such files under `notSaved` (they are still not saved); on a
+  local install it lists them as kept here but not saved on the cloud server, and the files
+  stay. Files that were there before the call and files the server writes itself (build
+  outputs, previews) are not listed. The list of kept places is now defined once in
+  `sdpm.engine.schema` (`KEPT_DECK_PATHS`), and the orchestrator's brief rule says that
+  source data it puts together goes under `attachments/` (outside the read-only
+  `attachments/imports/`). Local mode and the AWS stack (SdpmRuntime, SdpmData).
 
-<!-- towncrier release notes start -->
+### Security
+
+- **A deck or HTML block framed in the Web UI can no longer send its frame to another site.**
+  A policy inside a document cannot stop the document navigating itself, so a slide script or
+  an imported block could replace the player or the slide view with another site's page. The
+  Web UI pages now carry a Content-Security-Policy whose `frame-src` names only where decks
+  and blocks are served from (`sdpm/sdpm/engine/html/outer_page_csp.json`); the documents
+  themselves are not changed. Local mode (rebuild the Web UI: `sdpm update`) and the AWS stack
+  (redeploy SdpmWebUi).
+- **No HTML deck URL lives longer than 15 minutes.** The 4-hour presigned Present URL is
+  gone, and with it the accepted risk that anyone holding the link could open the deck until
+  it expired, even after the deck was made private. Present fetches the 15-minute in-app URL
+  after sign-in, and the deck page's frame-src applies to it. AWS stack (redeploy SdpmWebUi).
+- **The MCP Apps deck viewer carries a Content-Security-Policy of its own.** A host that gave
+  the view no policy left an HTML block free to load from the network and to send its frame to
+  another site. The view now sets a `<meta>` policy (`mcp-view` in
+  `sdpm/sdpm/engine/html/outer_page_csp.json`) that every block inherits, an imported complete
+  document included; the documents themselves are not changed. The policy has no
+  `'unsafe-eval'`, so a block that calls `eval` gets an error in the viewer. Local mode and the
+  AWS stack (redeploy SdpmRuntime).
 
 ## [0.21.1] - 2026-12-09
 
