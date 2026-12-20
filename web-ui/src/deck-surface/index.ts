@@ -38,6 +38,9 @@ export type { SlideTitle } from "./slides/titles"
 // Shared with the chat input: Enter during an IME conversion is not a send.
 export { useCompositionSafe } from "./ui/useCompositionSafe"
 
+// The style frames' Content-Security-Policy: the Web UI's own style frames (styles page, chat picker) carry it too.
+export { STYLE_FRAME_POLICY, styleFrameDoc } from "./ui/styleFrame"
+
 // For the outer part that reads the deck again: whether a reading differs from the one shown.
 export { deckChanged } from "./state/changes"
 

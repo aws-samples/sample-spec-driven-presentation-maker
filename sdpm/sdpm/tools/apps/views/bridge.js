@@ -305,6 +305,20 @@
   // is static HTML, so the frame has no scripts and no origin, and it is drawn at the size a
   // style is written at and scaled to the box's width. Without parts it is the empty box, for
   // a picture that is on its way.
+  //
+  // The frame's document opens with the style frames' policy (``style-frame`` in
+  // engine/html/outer_page_csp.json, put in where the view is served): no script and no
+  // request of any kind, whatever the style holds. It goes before every character of the
+  // style, after a doctype the document starts with (so the style keeps its rendering mode),
+  // and a policy can be added to but never loosened.
+  var STYLE_FRAME_META = '<meta http-equiv="Content-Security-Policy" content="' + "__SDPM_STYLE_FRAME_CSP__" + '">';
+  // Only what an HTML parser skips before a doctype, and the doctype token itself (it ends at
+  // the first ">"); anything else and the policy goes first.
+  var LEADING_DOCTYPE = /^[\t\n\f\r ]*<!doctype[^>]*>/i;
+  function styleFrameDoc(doc) {
+    var m = LEADING_DOCTYPE.exec(doc), at = m ? m[0].length : 0;
+    return doc.slice(0, at) + STYLE_FRAME_META + doc.slice(at);
+  }
   var STYLE_RESET = "<style data-preview-reset>html,body{margin:0!important;padding:0!important;zoom:1!important;overflow:hidden!important}.slide{margin:0 auto!important}</style>";
   var STYLE_WIDTH = 1920;
   bridge.styleSlide = function (parts, i, title) {
@@ -315,8 +329,8 @@
     frame.setAttribute("sandbox", "");
     frame.setAttribute("title", title);
     frame.setAttribute("tabindex", "-1");
-    frame.srcdoc = parts.whole ? parts.slides[0]
-      : "<!DOCTYPE html><html><head>" + parts.head + STYLE_RESET + "</head><body>" + parts.prelude + parts.slides[i] + "</body></html>";
+    frame.srcdoc = styleFrameDoc(parts.whole ? parts.slides[0]
+      : "<!DOCTYPE html><html><head>" + parts.head + STYLE_RESET + "</head><body>" + parts.prelude + parts.slides[i] + "</body></html>");
     box.appendChild(frame);
     new ResizeObserver(function () { frame.style.transform = "scale(" + (box.clientWidth / STYLE_WIDTH) + ")"; }).observe(box);
     return box;

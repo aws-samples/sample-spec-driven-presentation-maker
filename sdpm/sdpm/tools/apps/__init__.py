@@ -63,9 +63,11 @@ _SHARED = (
 _TOKENS = "tokens.css"
 _DECLARED = re.compile(r"^\s*(--[\w-]+)\s*:\s*(.+?)\s*;\s*$", re.M)
 _READ = re.compile(r"var\(\s*(--(?:dark|light)-[\w-]+)")
-#: Where a view takes its ``<meta>`` Content-Security-Policy (:func:`view_policy`), and the
-#: file that defines it.
+#: Where a view takes its ``<meta>`` Content-Security-Policy (:func:`view_policy`), where
+#: ``bridge.js`` takes the policy of the frames it shows a style in (:func:`style_frame_policy`,
+#: a JS string literal), and the file that defines both.
 _POLICY_MARK = "<!--__SDPM_CSP__-->"
+_STYLE_FRAME_MARK = '"__SDPM_STYLE_FRAME_CSP__"'
 _POLICY = Path(__file__).resolve().parents[2] / "engine" / "html" / "outer_page_csp.json"
 
 
@@ -163,7 +165,8 @@ def view_html(name: str) -> str:
     The deck viewer is the Web UI's deck surface, built by ``make views`` into
     ``views/built/deck-viewer.html``; the style gallery is written by hand here. A view is one
     document (it cannot load files), so each shared file goes in at its placeholder comment
-    (:data:`_SHARED`), and its policy at ``<!--__SDPM_CSP__-->``. A view
+    (:data:`_SHARED`), its policy at ``<!--__SDPM_CSP__-->`` and the style frames' policy at
+    ``"__SDPM_STYLE_FRAME_CSP__"`` (in ``bridge.js``). A view
     that leaves a placeholder out simply does not get that part. The palette goes in last,
     and only the colours the finished document reads (:func:`view_tokens`).
     """
@@ -174,6 +177,7 @@ def view_html(name: str) -> str:
             html = html.replace(placeholder, (_VIEWS / shared).read_text(encoding="utf-8"))
     if _POLICY_MARK in html:
         html = html.replace(_POLICY_MARK, f'<meta http-equiv="Content-Security-Policy" content="{view_policy()}">')
+    html = html.replace(_STYLE_FRAME_MARK, json.dumps(style_frame_policy()))
     if tokens_mark in html:
         html = html.replace(tokens_mark, view_tokens((_VIEWS / _TOKENS).read_text(encoding="utf-8"), html))
     return html
@@ -187,7 +191,20 @@ def view_policy() -> str:
     another site, a complete document from an import included. A host's own policy still
     applies on top of it.
     """
-    directives = json.loads(_POLICY.read_text(encoding="utf-8"))["mcp-view"]
+    return _policy("mcp-view")
+
+
+def style_frame_policy() -> str:
+    """The policy of a frame that shows a style's HTML (``style-frame`` in
+    ``engine/html/outer_page_csp.json``), which ``bridge.styleSlide`` puts first in the frame's
+    document (the style gallery): no script and no request, whatever the style holds. The deck
+    viewer, built from the Web UI's deck surface, and the Web UI's style frames carry the same
+    policy (``web-ui/src/deck-surface/ui/styleFrame.ts``)."""
+    return _policy("style-frame")
+
+
+def _policy(entry: str) -> str:
+    directives = json.loads(_POLICY.read_text(encoding="utf-8"))[entry]
     return "; ".join(" ".join([name, *sources]) for name, sources in directives.items())
 
 
