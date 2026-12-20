@@ -26,3 +26,9 @@ export type { NoticeHandle, Notify, SurfaceNotice } from "./ui/Notice"
 
 // Shared with the chat input: Enter during an IME conversion is not a send.
 export { useCompositionSafe } from "./ui/useCompositionSafe"
+
+// The HTML deck's player, and its reveal.js messages (the Web UI's speaker view reads them too).
+export { HtmlDeckFrame } from "./slides/HtmlDeckFrame"
+export type { HtmlDeckFrameHandle, HtmlDeckFrameProps } from "./slides/HtmlDeckFrame"
+export { notesText, parseRevealData, parseRevealMessage, revealCall } from "./slides/revealMessages"
+export type { RevealMessage } from "./slides/revealMessages"

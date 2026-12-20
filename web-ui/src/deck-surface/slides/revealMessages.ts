@@ -1,20 +1,19 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * Messages between the Web UI and a sandboxed HTML deck (reveal.js's postMessage API).
+ * Messages between the deck surface (and the Web UI's speaker view) and a sandboxed HTML deck
+ * (reveal.js's postMessage API).
  *
  * The deck runs author scripts in an opaque-origin frame, so anything it posts is untrusted:
- * a message is taken only from the one frame it is expected from (`event.source`), only as a
- * JSON string, and only the fields read here are kept. Speaker notes are author HTML and are
- * shown as text (`notesText`), never put into the page as HTML.
+ * a message is taken only from the one frame it is expected from (`event.source`; the
+ * surface's ui/SandboxFrame.tsx checks it before `parseRevealData`), only as a JSON string,
+ * and only the fields read here are kept. Speaker notes are author HTML and are shown as text
+ * (`notesText`), never put into the page as HTML.
  */
 
-/** reveal.js's slide position (`Reveal.getState()`); only these fields are kept. */
-export interface RevealState {
-  indexh: number
-  indexv: number
-  indexf?: number
-}
+import type { RevealState } from "@/deck-surface/ports"
+
+export type { RevealState }
 
 export interface RevealMessage {
   /** reveal.js's event name ("ready", "slidechanged", "fragmentshown", …, or "callback"). */
@@ -41,21 +40,21 @@ function parseState(value: unknown): RevealState | undefined {
 }
 
 /**
- * The reveal.js message in `event`, or null when it is not one from `source`.
+ * The reveal.js message in what a deck frame posted, or null when it is not one: a JSON
+ * string of at most 100,000 characters in reveal.js's form. Who sent it is not checked here.
  *
- * @param event - A `message` event
- * @param source - The deck frame's window; a message from any other window is ignored
+ * @param data - A `message` event's `data`
  */
-export function parseRevealMessage(event: MessageEvent, source: Window | null | undefined): RevealMessage | null {
-  if (!source || event.source !== source || typeof event.data !== "string" || event.data.length > 100_000) return null
-  let data: unknown
+export function parseRevealData(data: unknown): RevealMessage | null {
+  if (typeof data !== "string" || data.length > 100_000) return null
+  let parsed: unknown
   try {
-    data = JSON.parse(event.data)
+    parsed = JSON.parse(data)
   } catch {
     return null
   }
-  if (!data || typeof data !== "object") return null
-  const raw = data as Record<string, unknown>
+  if (!parsed || typeof parsed !== "object") return null
+  const raw = parsed as Record<string, unknown>
   if (raw.namespace !== "reveal" || typeof raw.eventName !== "string") return null
   const message: RevealMessage = { eventName: raw.eventName }
   const state = parseState(raw.state)
@@ -63,6 +62,17 @@ export function parseRevealMessage(event: MessageEvent, source: Window | null | 
   if (typeof raw.method === "string") message.method = raw.method
   if ("result" in raw) message.result = raw.result
   return message
+}
+
+/**
+ * The reveal.js message in `event`, or null when it is not one from `source`.
+ *
+ * @param event - A `message` event
+ * @param source - The deck frame's window; a message from any other window is ignored
+ */
+export function parseRevealMessage(event: MessageEvent, source: Window | null | undefined): RevealMessage | null {
+  if (!source || event.source !== source) return null
+  return parseRevealData(event.data)
 }
 
 /** A call into the deck through reveal.js's postMessage API. */

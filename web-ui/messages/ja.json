@@ -165,10 +165,6 @@
     "downloadHtml": "HTML をダウンロード",
     "open": "開く",
     "openHtml": "HTML デッキをブラウザで開く",
-    "playerTitle": "HTML デッキ",
-    "playerTitleNamed": "HTML デッキ: {name}",
-    "speakerView": "発表者ビュー",
-    "speakerViewHint": "発表者ビューを新しいウィンドウで開きます。このスライド、次のスライド、ノート、タイマーを表示します (S)",
     "speakerTitle": "発表者ビュー",
     "speakerTitleNamed": "発表者ビュー: {name}",
     "speakerTimer": "発表者ビューを開いてからの時間",
@@ -181,7 +177,6 @@
     "speakerUpcoming": "次のスライド",
     "speakerNotes": "ノート",
     "speakerNoNotes": "このスライドにノートはありません。",
-    "errorSpeakerView": "発表者ビューを開けませんでした。このサイトのポップアップを許可して、もう一度お試しください。",
     "presentFullScreen": "全画面",
     "presentLoading": "デッキを読み込んでいます…",
     "presentNoDeck": "発表するデッキがありません。デッキのページから「発表」を開いてください。",
@@ -766,6 +761,13 @@
     "notice": {
       "undo": "元に戻す",
       "dismiss": "閉じる"
+    },
+    "slides": {
+      "playerTitle": "HTML デッキ",
+      "playerTitleNamed": "HTML デッキ: {name}",
+      "speakerView": "発表者ビュー",
+      "speakerViewHint": "発表者ビューを新しいウィンドウで開きます。このスライド、次のスライド、ノート、タイマーを表示します (S)",
+      "errorSpeakerView": "発表者ビューを開けませんでした。このサイトのポップアップを許可して、もう一度お試しください。"
     }
   },
   "review": {

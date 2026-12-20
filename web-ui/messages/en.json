@@ -165,10 +165,6 @@
     "downloadHtml": "Download HTML",
     "open": "Open",
     "openHtml": "Open the HTML deck in your browser",
-    "playerTitle": "HTML deck",
-    "playerTitleNamed": "HTML deck: {name}",
-    "speakerView": "Speaker view",
-    "speakerViewHint": "Open the speaker view in a new window: this slide, the next one, the notes and a timer (S)",
     "speakerTitle": "Speaker view",
     "speakerTitleNamed": "Speaker view: {name}",
     "speakerTimer": "Time since the speaker view opened",
@@ -181,7 +177,6 @@
     "speakerUpcoming": "Next slide",
     "speakerNotes": "Notes",
     "speakerNoNotes": "No notes on this slide.",
-    "errorSpeakerView": "Couldn't open the speaker view. Allow pop-ups for this site and try again.",
     "presentFullScreen": "Full screen",
     "presentLoading": "Loading the deck…",
     "presentNoDeck": "No deck to present. Open Present from a deck's page.",
@@ -766,6 +761,13 @@
     "notice": {
       "undo": "Undo",
       "dismiss": "Dismiss"
+    },
+    "slides": {
+      "playerTitle": "HTML deck",
+      "playerTitleNamed": "HTML deck: {name}",
+      "speakerView": "Speaker view",
+      "speakerViewHint": "Open the speaker view in a new window: this slide, the next one, the notes and a timer (S)",
+      "errorSpeakerView": "Couldn't open the speaker view. Allow pop-ups for this site and try again."
     }
   },
   "review": {

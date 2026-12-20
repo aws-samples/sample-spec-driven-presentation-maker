@@ -101,7 +101,7 @@ export const FIXED_COLOURS: FixedColour[] = [
     ".review-hd-n::after, .review-hd-s::after, .review-hd-e::after, .review-hd-w::after { background }",
   ),
 
-  ...fixed(SLIDE_GROUND, "components/deck/HtmlDeckPlayer.tsx", ["bg-black", 4]),
+  ...fixed(SLIDE_GROUND, "components/deck/HtmlDeckPlayer.tsx", "bg-black"),
   ...fixed(SLIDE_GROUND, "components/deck/AnimatedSlidePreview.tsx", "bg-black", "#000"),
   ...fixed(SLIDE_GROUND, "components/deck/HtmlBlockFrames.tsx", "bg-white"),
   ...fixed(SLIDE_GROUND, "components/deck/StyleCard.tsx", "bg-black/20"),
@@ -121,13 +121,13 @@ export const FIXED_COLOURS: FixedColour[] = [
 
   ...fixed(
     PRESENTING,
-    "components/deck/HtmlDeckPlayer.tsx",
-    "text-neutral-300",
+    "components/deck/PresentView.tsx",
+    ["bg-black", 4],
+    ["text-neutral-300", 2],
     "hover:bg-white/10",
     "hover:text-white",
     "text-neutral-400",
   ),
-  ...fixed(PRESENTING, "components/deck/PresentView.tsx", "bg-black", "text-neutral-300"),
   ...fixed(
     PRESENTING,
     "components/deck/HtmlSpeakerView.tsx",

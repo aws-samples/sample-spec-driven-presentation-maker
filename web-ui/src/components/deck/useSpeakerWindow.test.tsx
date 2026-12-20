@@ -1,15 +1,18 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * The player's speaker view: it opens in a window of its own (window.open is faked with a
- * document of its own, as a real pop-up has), follows only the player's frame, and shows the
- * notes as text.
+ * The speaker view: it opens in a window of its own (window.open is faked with a document of
+ * its own, as a real pop-up has), follows only the player's frame, and shows the notes as
+ * text. `Player` is a player as the Present page wires one: the surface's HtmlDeckFrame,
+ * `useSpeakerWindow` and `useSpeakerControls`.
  */
 
+import { useEffect, useRef } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { act, fireEvent, screen, within } from "@testing-library/react"
+import { HtmlDeckFrame, type HtmlDeckFrameHandle, type SpeakerLive, type SpeakerPort } from "@/deck-surface"
 import { renderWithIntl } from "@/test/renderWithIntl"
-import { HtmlDeckPlayer, SPEAKER_WINDOW } from "./HtmlDeckPlayer"
+import { SPEAKER_WINDOW, useSpeakerControls, useSpeakerWindow } from "./useSpeakerWindow"
 
 const URL_1 = "https://bucket.s3.ap-northeast-1.amazonaws.com/html/d1/abc.html?X-Amz-Signature=1"
 const RECEIVER = "#sdpm-receiver?controls=false&progress=false&history=false&transition=none&autoSlide=0&backgroundTransition=none&scrollActivationWidth=false&postMessageEvents=true"
@@ -30,10 +33,25 @@ function post(source: Window | null, data: unknown) {
 
 const call = (method: string, ...args: unknown[]) => JSON.stringify({ method, args })
 
+const refused = vi.fn()
+
+function Player({ htmlUrl, deckName }: { htmlUrl: string; deckName?: string }) {
+  const frame = useRef<HtmlDeckFrameHandle>(null)
+  const { port, portal } = useSpeakerWindow({ htmlUrl, deckName })
+  const speaker = useSpeakerControls(frame, port, refused)
+  return (
+    <>
+      <HtmlDeckFrame ref={frame} src={htmlUrl} build={htmlUrl.split("?")[0]} title={deckName} onState={speaker.onState} onNotes={speaker.onNotes} />
+      <button type="button" onClick={speaker.open}>Speaker view</button>
+      {portal}
+    </>
+  )
+}
+
 function openWith(how: "button" | "key") {
   const win = fakeWindow()
   const open = vi.spyOn(window, "open").mockReturnValue(win as unknown as Window)
-  renderWithIntl(<HtmlDeckPlayer htmlUrl={URL_1} deckName="Launch" />)
+  renderWithIntl(<Player htmlUrl={URL_1} deckName="Launch" />)
   const frame = screen.getByTitle("HTML deck: Launch") as HTMLIFrameElement
   const calls = vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {})
   fireEvent.load(frame)
@@ -43,8 +61,8 @@ function openWith(how: "button" | "key") {
   return { win, frame, calls, view: within(win.document.body) }
 }
 
-describe("HtmlDeckPlayer speaker view", () => {
-  afterEach(() => { vi.restoreAllMocks() })
+describe("the speaker view", () => {
+  afterEach(() => { vi.restoreAllMocks(); refused.mockReset() })
 
   it.each(["button", "key"] as const)("opens from the %s and asks the deck to report where it is", (how) => {
     const { win, calls, view } = openWith(how)
@@ -108,12 +126,14 @@ describe("HtmlDeckPlayer speaker view", () => {
 
   it("S in a text field types; a blocked pop-up opens nothing", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null)
-    renderWithIntl(<><input aria-label="field" /><HtmlDeckPlayer htmlUrl={URL_1} /></>)
+    renderWithIntl(<><input aria-label="field" /><Player htmlUrl={URL_1} /></>)
     fireEvent.keyDown(screen.getByLabelText("field"), { key: "s" })
     fireEvent.keyDown(window, { key: "s", ctrlKey: true })
     expect(open).not.toHaveBeenCalled()
+    expect(refused).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Speaker view" }))
     expect(open).toHaveBeenCalledTimes(1)
+    expect(refused).toHaveBeenCalledTimes(1)
     expect(document.querySelectorAll("iframe")).toHaveLength(1)
   })
 
@@ -121,8 +141,8 @@ describe("HtmlDeckPlayer speaker view", () => {
     const win = fakeWindow()
     vi.spyOn(window, "open").mockReturnValue(win as unknown as Window)
     const signed2 = URL_1.replace("Signature=1", "Signature=2")
-    const { rerender } = renderWithIntl(<HtmlDeckPlayer htmlUrl={URL_1} />)
-    rerender(<HtmlDeckPlayer htmlUrl={signed2} />)
+    const { rerender } = renderWithIntl(<Player htmlUrl={URL_1} />)
+    rerender(<Player htmlUrl={signed2} />)
     // The player keeps its loaded deck; the speaker view opens with the fresh signature.
     expect(screen.getByTitle("HTML deck").getAttribute("src")).toBe(URL_1)
     fireEvent.click(screen.getByRole("button", { name: "Speaker view" }))
@@ -130,10 +150,10 @@ describe("HtmlDeckPlayer speaker view", () => {
     expect(srcs()).toEqual([`${signed2}${RECEIVER}`, `${signed2}${RECEIVER}`])
 
     // Re-signed again while open: the frames stay. A new build: they load it.
-    rerender(<HtmlDeckPlayer htmlUrl={URL_1.replace("Signature=1", "Signature=3")} />)
+    rerender(<Player htmlUrl={URL_1.replace("Signature=1", "Signature=3")} />)
     expect(srcs()).toEqual([`${signed2}${RECEIVER}`, `${signed2}${RECEIVER}`])
     const build2 = "https://bucket.s3.ap-northeast-1.amazonaws.com/html/d1/def.html?X-Amz-Signature=4"
-    rerender(<HtmlDeckPlayer htmlUrl={build2} />)
+    rerender(<Player htmlUrl={build2} />)
     expect(srcs()).toEqual([`${build2}${RECEIVER}`, `${build2}${RECEIVER}`])
   })
 
@@ -145,7 +165,7 @@ describe("HtmlDeckPlayer speaker view", () => {
     const open = vi.spyOn(window, "open")
       .mockReturnValueOnce(stale as unknown as Window)
       .mockReturnValueOnce(fresh as unknown as Window)
-    renderWithIntl(<HtmlDeckPlayer htmlUrl={URL_1} deckName="Launch" />)
+    renderWithIntl(<Player htmlUrl={URL_1} deckName="Launch" />)
     fireEvent.click(screen.getByRole("button", { name: "Speaker view" }))
     expect(stale.close).toHaveBeenCalled()
     expect(open).toHaveBeenCalledTimes(2)
@@ -157,9 +177,80 @@ describe("HtmlDeckPlayer speaker view", () => {
   it("closes with the player", () => {
     const win = fakeWindow()
     vi.spyOn(window, "open").mockReturnValue(win as unknown as Window)
-    const { unmount } = renderWithIntl(<HtmlDeckPlayer htmlUrl={URL_1} />)
+    const { unmount } = renderWithIntl(<Player htmlUrl={URL_1} />)
     fireEvent.click(screen.getByRole("button", { name: "Speaker view" }))
     unmount()
     expect(win.close).toHaveBeenCalled()
+  })
+})
+
+describe("useSpeakerWindow's port", () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  const live = (notes: string): SpeakerLive => ({ state: { indexh: 0, indexv: 0 }, notes, next: vi.fn(), prev: vi.fn() })
+
+  /** The port, with the portal drawn as a page draws it. */
+  function speaker() {
+    const held: { port?: SpeakerPort } = {}
+    function Page() {
+      const { port, portal } = useSpeakerWindow({ htmlUrl: URL_1, deckName: "Launch" })
+      useEffect(() => { held.port = port })
+      return <>{portal}</>
+    }
+    renderWithIntl(<Page />)
+    return () => held.port!
+  }
+  const notes = (win: ReturnType<typeof fakeWindow>) => win.document.querySelector("[data-testid='speaker-notes']")?.textContent
+
+  it("throws when the browser does not open the window", () => {
+    vi.spyOn(window, "open").mockReturnValue(null)
+    const port = speaker()
+    expect(() => port().open(live(""))).toThrow(Error)
+  })
+
+  it("updates an open window and nothing else; a second open brings it forward", () => {
+    const win = fakeWindow()
+    const open = vi.spyOn(window, "open").mockReturnValue(win as unknown as Window)
+    const port = speaker()
+    act(() => { port().update(live("before")) })
+    expect(open).not.toHaveBeenCalled()
+
+    act(() => { port().open(live("first")) })
+    expect(notes(win)).toBe("first")
+    act(() => { port().update(live("second")) })
+    expect(notes(win)).toBe("second")
+    act(() => { port().open(live("third")) })
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(win.focus).toHaveBeenCalled()
+    expect(notes(win)).toBe("third")
+  })
+
+  it("close shuts the window", () => {
+    const win = fakeWindow()
+    vi.spyOn(window, "open").mockReturnValue(win as unknown as Window)
+    const port = speaker()
+    act(() => { port().open(live("")) })
+    act(() => { port().close() })
+    expect(win.close).toHaveBeenCalled()
+  })
+
+  it("sees that the reader closed the window, and opens a new one next time", () => {
+    vi.useFakeTimers()
+    try {
+      const first = fakeWindow()
+      const second = fakeWindow()
+      const open = vi.spyOn(window, "open")
+        .mockReturnValueOnce(first as unknown as Window)
+        .mockReturnValueOnce(second as unknown as Window)
+      const port = speaker()
+      act(() => { port().open(live("")) })
+      first.closed = true
+      act(() => { vi.advanceTimersByTime(500) })
+      act(() => { port().open(live("again")) })
+      expect(open).toHaveBeenCalledTimes(2)
+      expect(notes(second)).toBe("again")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

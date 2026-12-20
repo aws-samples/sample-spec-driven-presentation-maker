@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 
 import { describe, expect, it } from "vitest"
-import { notesText, parseRevealMessage, revealCall } from "./revealMessages"
+import { notesText, parseRevealData, parseRevealMessage, revealCall } from "./revealMessages"
 
 const deck = {} as Window
 const other = {} as Window
@@ -42,6 +42,29 @@ describe("parseRevealMessage", () => {
       const data = JSON.stringify({ namespace: "reveal", eventName: "ready", state: { indexh } })
       expect(parseRevealMessage(event(data), deck)).toEqual({ eventName: "ready" })
     }
+  })
+})
+
+describe("parseRevealData", () => {
+  it("reads a reveal.js message from what a frame posted, without asking who sent it", () => {
+    expect(parseRevealData(SLIDE_CHANGED)).toEqual({ eventName: "slidechanged", state: { indexh: 2, indexv: 0, indexf: 1 } })
+    const data = JSON.stringify({ namespace: "reveal", eventName: "callback", method: "getSlideNotes", result: null })
+    expect(parseRevealData(data)).toEqual({ eventName: "callback", method: "getSlideNotes", result: null })
+  })
+
+  it("is null for what is not a JSON string of a reveal.js message", () => {
+    for (const data of [undefined, null, 42, { namespace: "reveal", eventName: "ready" }, "not json", "[]",
+      JSON.stringify({ namespace: "other", eventName: "x" }), "x".repeat(100_001)]) {
+      expect(parseRevealData(data), String(data).slice(0, 40)).toBeNull()
+    }
+  })
+
+  it("takes a message of 100,000 characters, not one more", () => {
+    const base = JSON.stringify({ namespace: "reveal", eventName: "ready", pad: "" }).length
+    const at = (length: number) => JSON.stringify({ namespace: "reveal", eventName: "ready", pad: "x".repeat(length - base) })
+    expect(at(100_000)).toHaveLength(100_000)
+    expect(parseRevealData(at(100_000))).toEqual({ eventName: "ready" })
+    expect(parseRevealData(at(100_001))).toBeNull()
   })
 })
 
