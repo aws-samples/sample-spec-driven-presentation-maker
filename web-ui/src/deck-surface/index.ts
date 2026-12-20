@@ -26,3 +26,6 @@ export type { NoticeHandle, Notify, SurfaceNotice } from "./ui/Notice"
 
 // Shared with the chat input: Enter during an IME conversion is not a send.
 export { useCompositionSafe } from "./ui/useCompositionSafe"
+
+// For the outer part that reads the deck again: whether a reading differs from the one shown.
+export { deckChanged } from "./state/changes"
