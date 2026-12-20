@@ -142,6 +142,10 @@ class _Storage:
     def list_user_templates(self, user_id):
         return []
 
+    # organisation pack: none
+    def org_layer(self, strict=False):
+        return None
+
     def keys(self, prefix: str) -> list[str]:
         return sorted(k for k in self.objects if k.startswith(prefix))
 

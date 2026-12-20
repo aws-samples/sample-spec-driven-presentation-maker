@@ -1,17 +1,22 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""Remote-specific style listing — merges bundled styles with user styles on S3.
+"""Remote-specific style listing — the user's styles on S3, the organisation's, the bundled ones.
 
 Reference documents (workflows / guides / examples) are served by the shared
 tool contract (:mod:`sdpm.tools`) from bundled data baked into the image.
-Only user styles are infrastructure-dependent (S3 + DynamoDB pins).
+Only user and organisation styles are infrastructure-dependent (S3 + DynamoDB pins).
 """
 
 import functools
 from typing import Any
 
-from shared.user_library import merge_styles
+from shared import org_pack, user_library
 from storage import Storage
+
+from sdpm.knowledge import layers
+
+#: The order the listing groups styles by kind.
+_STYLE_ORDER = ("user", "org", "builtin")
 
 
 @functools.lru_cache(maxsize=1)
@@ -29,18 +34,19 @@ def bundled_styles() -> tuple[dict[str, str], ...]:
 def list_styles(storage: Storage, user_id: str = "") -> dict[str, Any]:
     """List the design styles the user has not hidden, with kind metadata.
 
-    Combines bundled styles (references/examples/styles/, baked into the
-    image) and user styles (user-styles/{user_id}/ on S3), one entry per name:
-    a user style replaces the bundled style of the same name (the same rule as
-    Local and the Web UI). Uses Engine build_styles_listing() to leave out the
-    built-ins the user hid.
+    Combines user styles (user-styles/{user_id}/ on S3), the organisation's (the
+    resource bucket's org/, read per call) and bundled styles (references/examples/styles/,
+    baked into the image), one entry per name: user over org over builtin
+    (:func:`sdpm.knowledge.layers.compose`). The organisation's policy hides built-in or
+    organisation styles and puts its default first; Engine build_styles_listing() leaves
+    out the ones the user hid. Agents never see ``shadows``.
 
     Args:
         storage: Storage backend instance.
-        user_id: User ID for fetching user styles and hidden built-ins. Empty = builtin only.
+        user_id: User ID for fetching user styles and hidden built-ins. Empty = no user styles.
 
     Returns:
-        Dict with styles list (name, description, kind).
+        Dict with styles list (name, description, kind, default when it is the policy's).
     """
     from sdpm.knowledge.reference import build_styles_listing
 
@@ -54,5 +60,12 @@ def list_styles(storage: Storage, user_id: str = "") -> dict[str, Any]:
         user_styles = storage.list_user_styles(user_id)
         hidden = storage.get_hidden_builtins(user_id, "styles")
 
-    # 3. Build payload via Engine (drops hidden built-ins)
-    return build_styles_listing(merge_styles(user_styles, builtin_styles), hidden)
+    # 3. Organisation styles (resource bucket org/)
+    layer = storage.org_layer()
+    rows = [*user_styles, *org_pack.style_rows(layer, include_html=False), *builtin_styles]
+
+    # 4. Compose, apply the policy, drop hidden ones via Engine
+    styles = layers.apply_policy(user_library.compose_items(rows, _STYLE_ORDER), org_pack.policy(layer), "styles")
+    listing = build_styles_listing(styles, hidden)
+    listing["styles"] = [{k: v for k, v in s.items() if k != "shadows"} for s in listing["styles"]]
+    return listing

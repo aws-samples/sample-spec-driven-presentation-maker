@@ -275,6 +275,9 @@ def remote_user(remote, monkeypatch: pytest.MonkeyPatch):
         def get_hidden_builtins(self, user_id: str, kind: str) -> list[str]:
             return ["report"]
 
+        def org_layer(self, strict: bool = False):
+            return None
+
     storage = Storage()
     monkeypatch.setattr(remote, "_storage", storage)
     monkeypatch.setattr(remote, "_get_user_id", lambda: "u1")

@@ -8,6 +8,7 @@ refresh, refresh_html_deck, finalize_html_deck) are checked with a probe in plac
 the engine call: it runs inside the build's asset scope and records what resolves.
 """
 
+import ast
 import json
 import logging
 from pathlib import Path
@@ -20,6 +21,7 @@ from sdpm.knowledge.assets import asset_kind, assets_dir_scope, check_asset_exis
 from sdpm.knowledge.assets.validation import inspect_asset
 from shared import user_assets
 from storage.aws import AwsStorage
+from org_pack_fakes import seed_org_pack
 from test_remote_html import SLIDES, FakeStorage, _seed_html_deck, remote_server
 from tools import assets as remote_assets
 from tools import generate as generate_mod
@@ -352,7 +354,7 @@ def test_a_user_source_wins_over_a_built_in_one_of_the_same_name(cloud, tmp_path
 # --- the four build paths ------------------------------------------------------------------
 
 
-_REFS = ["assets:my-co/logo", "assets:their-co/logo"]
+_REFS = ["assets:my-co/logo", "assets:their-co/logo", "assets:acme/logo"]
 
 
 def _probe(seen: dict):
@@ -380,7 +382,8 @@ def _pptx_storage(cloud):
     storage.list_user_templates.return_value = []
     storage.list_templates.return_value = []
     storage.next_build_rev.return_value = 1
-    for name in ("list_files", "download_file", "download_file_from_pptx_bucket", "get_user_asset_records"):
+    for name in ("list_files", "download_file", "download_file_from_pptx_bucket", "get_user_asset_records",
+                 "org_layer", "org_asset_bytes"):
         setattr(storage, name, getattr(aws, name))
     return storage
 
@@ -396,6 +399,12 @@ class _HtmlStorage(FakeStorage):
 
     def get_user_asset_records(self, user_id, keys):
         return self._aws.get_user_asset_records(user_id, keys)
+
+    def org_layer(self, strict=False):
+        return self._aws.org_layer(strict=strict)
+
+    def org_asset_bytes(self, source, file):
+        return self._aws.org_asset_bytes(source, file)
 
 
 def _html_storage(cloud, tmp_path):
@@ -446,4 +455,35 @@ def test_every_build_path_resolves_the_callers_asset_only(cloud, tmp_path, monke
     assert seen == {
         "assets:my-co/logo": ("user", _body(cloud, "u1", "my-co", "logo")),
         "assets:their-co/logo": None,
+        "assets:acme/logo": None,  # no organisation pack
     }
+
+
+@pytest.mark.parametrize("build", [_generate_pptx, _refresh_pptx, _refresh_html, _finalize_html])
+def test_every_build_path_resolves_an_organisation_asset(cloud, tmp_path, monkeypatch, build):
+    monkeypatch.setattr(template_html_cache, "CACHE_ROOT", tmp_path / "cache")
+    seed_org_pack(cloud[0], RESOURCE, tmp_path)
+    seen: dict = {}
+    build(cloud, tmp_path, monkeypatch, seen)
+    assert seen["assets:acme/logo"] == ("org", cloud[0].buckets[RESOURCE]["org/assets/acme/logo.svg"])
+    assert seen["assets:my-co/logo"][0] == "user"
+
+
+def _scope_calls(node) -> int:
+    return sum(
+        isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", "")) == "assets_dir_scope"
+        for n in ast.walk(node)
+    )
+
+
+def test_one_scope_entry_point():
+    """Every build enters its asset scope through generate.build_scope, the one call."""
+    calls = {}
+    for path in sorted((_ROOT / "servers" / "remote").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        if _scope_calls(tree):
+            calls[path.relative_to(_ROOT).as_posix()] = tree
+    assert list(calls) == ["servers/remote/tools/generate.py"]
+    tree = calls["servers/remote/tools/generate.py"]
+    [build_scope] = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "build_scope"]
+    assert _scope_calls(tree) == _scope_calls(build_scope) == 1
