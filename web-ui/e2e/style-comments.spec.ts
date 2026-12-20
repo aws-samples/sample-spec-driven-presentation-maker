@@ -47,10 +47,45 @@ async function openStyle(page: Page) {
   return slide
 }
 
+const FACE = 'iframe[title="Slide 1"]'
+const LAYER = '[data-review-layer="1"]'
+const FRAME_A = '[data-review-frame="A"]'
+
+type Box = { x: number; y: number; width: number; height: number }
+
+/**
+ * The boxes of the given elements, read together in one frame once they have stayed the same
+ * for three frames in a row (null for an element that is not there). The page moves under the
+ * test: a hovered slide lifts 2 px over 250 ms, and the first frame opens the chat, whose 0.35 s
+ * width transition narrows and re-centres the slides (their scale follows a ResizeObserver a
+ * frame later). Separate boundingBox() calls would each read another moment of that.
+ */
+async function settledBoxes(page: Page, selectors: string[]): Promise<(Box | null)[]> {
+  return page.evaluate(async (sels) => {
+    const read = () => JSON.stringify(sels.map((s) => {
+      const r = document.querySelector(s)?.getBoundingClientRect()
+      return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null
+    }))
+    const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => done()))
+    let last = read()
+    let same = 0
+    for (let i = 0; i < 300 && same < 3; i++) {
+      await nextFrame()
+      const now = read()
+      same = now === last ? same + 1 : 0
+      last = now
+    }
+    if (same < 3) throw new Error(`the layout did not settle: ${last}`)
+    return JSON.parse(last)
+  }, selectors)
+}
+
 /** Turn the comment tool on and drag over the middle half of slide 1 (25 %–75 % each way). */
 async function drawMiddleFrame(page: Page) {
   await page.getByTitle("Comment on the slides (C)").click()
-  const face = await page.locator('iframe[title="Slide 1"]').boundingBox()
+  // Hover first and measure once the slide has lifted, so it stays put during the drag.
+  await page.locator(LAYER).hover()
+  const [face] = await settledBoxes(page, [FACE])
   expect(face).not.toBeNull()
   const at = (fx: number, fy: number) => [face!.x + face!.width * fx, face!.y + face!.height * fy] as const
   await page.mouse.move(...at(0.25, 0.25))
@@ -72,16 +107,17 @@ test("the comment layer covers the slide, and a frame is sent with the slide's c
   await openStyle(page)
   await drawMiddleFrame(page)
 
-  // Measured together, after the drawing (the hint above the slides goes once a frame is drawn).
-  const face = (await page.locator('iframe[title="Slide 1"]').boundingBox())!
-  const layer = await page.locator('[data-review-layer="1"]').boundingBox()
+  // Measured together once the chat has opened and the slides have stopped moving (the hint
+  // above the slides goes once a frame is drawn).
+  await expect(page.locator('aside.chat-panel[data-open="true"]')).toBeVisible()
+  const [faceBox, layer, frame] = await settledBoxes(page, [FACE, LAYER, FRAME_A])
+  const face = faceBox!
   expect(layer).not.toBeNull()
   // The layer covers the slide's face (the card's 1 px border aside).
   expect(Math.abs(layer!.width - face.width)).toBeLessThanOrEqual(2)
   expect(Math.abs(layer!.x - face.x)).toBeLessThanOrEqual(1)
 
   // The frame is drawn over the middle of the slide.
-  const frame = await page.locator('[data-review-frame="A"]').boundingBox()
   expect(frame).not.toBeNull()
   expect(Math.abs(frame!.x - (face.x + face.width * 0.25))).toBeLessThanOrEqual(3)
   expect(Math.abs(frame!.width - face.width * 0.5)).toBeLessThanOrEqual(3)
