@@ -5,7 +5,7 @@
  * (SlideCarousel mounts it only then) and focus is not in a text field:
  * C toggles the tool; Esc closes an open card, else deselects, else turns the tool off (R1.4);
  * Delete / Backspace deletes the selected draft; ⌘Z / Ctrl+Z undoes the last delete.
- * The comment editor handles its own Enter / Esc.
+ * The open comment card handles its own Enter / Esc.
  *
  * Also: with the tool off, a press on a slide outside any frame clears the selection
  * (the layer lets the pointer through then, so it cannot see the press itself).

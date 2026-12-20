@@ -34,9 +34,9 @@ export function parseHash(hash: string): StyleView {
 }
 
 export function useStyleWorkspace(idToken: string | undefined) {
-  const [view, setView] = useState<StyleView>(
-    () => typeof window !== "undefined" ? parseHash(window.location.hash) : { mode: "list" }
-  )
+  // The list until mounted: the prerendered page has no hash, so reading it during the first
+  // render would not match the server markup. The hash is read after mount, below.
+  const [view, setView] = useState<StyleView>({ mode: "list" })
   const [previewHtml, setPreviewHtml] = useState("")
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewVersion, setPreviewVersion] = useState(0)
@@ -49,8 +49,9 @@ export function useStyleWorkspace(idToken: string | undefined) {
     stylesRef.current = styles
   }, [])
 
-  // Sync hash → state
+  // Sync hash → state (the first read included)
   useEffect(() => {
+    setView(parseHash(window.location.hash))
     const onHashChange = () => setView(parseHash(window.location.hash))
     window.addEventListener("hashchange", onHashChange)
     return () => window.removeEventListener("hashchange", onHashChange)
