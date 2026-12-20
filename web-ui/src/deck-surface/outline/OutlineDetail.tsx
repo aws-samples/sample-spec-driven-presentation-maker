@@ -3,7 +3,8 @@
 /**
  * The selected slide's detail: where it is (`n / total`), its slug, previous / next and
  * duplicate; its chapter in the chapter's colour; the claim (16 px); body, visual and
- * evidence; what needs a look; a button for each field it does not have yet.
+ * evidence; what needs a look; what `check_specs` says about it, when the outer part passes the
+ * check; a button for each field it does not have yet.
  *
  * The slug is checked as it is typed: a slug of the wrong shape or a reserved name stays a
  * draft (shown with the reason) and is not written; a slug another slide has is written and
@@ -16,6 +17,7 @@ import { useState } from "react"
 import { ChevronDown, ChevronUp, CircleAlert, Copy } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { CHAPTER_CLASSES, type ChapterColour } from "./chapters"
+import type { Finding } from "./findings"
 import { slugProblems, type Problem } from "./checks"
 import { EditableField } from "./EditableField"
 import { getSubItemText, SUB_ITEM_KEYS, type OutlineDocument, type SlideNode } from "./outlineDocument"
@@ -34,6 +36,8 @@ export interface OutlineDetailProps {
   onPrevious(): void
   onNext(): void
   onDuplicate(): void
+  /** What check_specs says about this slide. */
+  findings?: Finding[]
 }
 
 type Translate = ReturnType<typeof useTranslations<"deckSurface.outline">>
@@ -71,7 +75,7 @@ const ADD_LABEL = { body: "addBody", visual: "addVisual", evidence: "addEvidence
 const PLACEHOLDER = { body: "bodyPlaceholder", visual: "visualPlaceholder", evidence: "evidencePlaceholder" } as const
 const SLUG_KINDS: readonly Problem["kind"][] = ["slugShape", "slugReserved", "slugTwice"]
 
-export function OutlineDetail({ place, slide, number, total, chapter, onPrevious, onNext, onDuplicate }: OutlineDetailProps) {
+export function OutlineDetail({ place, slide, number, total, chapter, onPrevious, onNext, onDuplicate, findings }: OutlineDetailProps) {
   const t = useTranslations("deckSurface.outline")
   const outline = useOutline()
   // A slug that is not written yet, for the slide it was typed on.
@@ -185,6 +189,17 @@ export function OutlineDetail({ place, slide, number, total, chapter, onPrevious
       {canEdit && problems.length > 0 && (
         <ul id={problemsId} data-surface="outline-problems" className="mt-3 space-y-1 text-xs text-danger-text">
           {problems.map((problem, index) => <li key={`${problem.kind}-${index}`}>{problemText(t, problem, draft ?? slide.slug)}</li>)}
+        </ul>
+      )}
+
+      {findings && findings.length > 0 && (
+        <ul aria-label={t("checkFindings")} data-surface-check-detail="" className="mt-3 space-y-1 text-xs text-warning-text">
+          {findings.map((one, index) => (
+            <li key={index} className="flex items-start gap-1">
+              <CircleAlert className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden />
+              <span className="min-w-0 wrap-break-word">{one.kind}</span>
+            </li>
+          ))}
         </ul>
       )}
 

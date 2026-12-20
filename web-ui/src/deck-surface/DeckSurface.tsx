@@ -20,6 +20,13 @@
  * deck is loading or could not be read the panels' place says so; with no deck yet (`empty`)
  * every tab says "not yet" (or "making" while the agent works).
  *
+ * In `content` (an inline view, as tall as its content) the four panels share one grid cell
+ * whose height is the Slides panel's own (design §6.8): that panel keeps its place while
+ * another tab is shown (`visibility: hidden`), and the other tabs fill the cell and scroll
+ * inside it, so a change of tab does not change the view's height. A brief shown whole, and
+ * the art direction while the view is wide or shown whole, are as tall as they are while
+ * their tab is shown. Before there are slides, a box of the slide's shape holds the height.
+ *
  * The root carries the DOM contract of design §10.3 (`data-surface="root"`, `data-placement`,
  * `data-layout`, `data-collapsed`, `data-state`).
  */
@@ -123,6 +130,11 @@ function Surface({
   const idBase = useId()
   const busy = agent?.busy ?? false
   const deck = read.status === "ready" ? read.deck : null
+  const content = placement.height === "content"
+  const wide = placement.height === "content" && placement.wide
+  // Inline: whether the document tabs keep to the Slides tab's height or are shown whole (one choice for both).
+  const [whole, setWhole] = useState(false)
+  const fit = useMemo(() => ({ whole, onToggle: () => setWhole((on) => !on) }), [whole])
 
   /* ── What the panels report ── */
   const [outlineDirty, setOutlineDirty] = useState(false)
@@ -196,6 +208,7 @@ function Surface({
   const stampedKey = (slides ?? []).filter((s) => s.stamp !== null).map((s) => s.slug).join(" ")
   const stamped = useMemo(() => (stampedKey ? stampedKey.split(" ") : []), [stampedKey])
   const commentsOn = !!deck && !!ports.submitComments && !!ports.tellChat && stamped.length > 0
+  const slidesInFlow = !!deck && (stamped.length > 0 || !!deck.htmlDeck)
   const reading = read.status === "loading" || read.status === "failed"
   const active = (tab: SurfaceTab) => core.tab === tab && onScreen && !collapsed
 
@@ -214,18 +227,31 @@ function Surface({
               onSelect={select}
               revealed={core.revealed}
               trayOpen={trayOpen}
+              placement={placement.height}
             />
           )
           : core.tab === "slides" && <SlidesWaiting busy={busy} />
       case "artDirection":
         // Kept drawn under the other tabs: what it read (the styles, the templates) stays while the deck is open.
         // Without a deck yet it says there is none (no gallery to choose from: design §6.11).
-        return <ArtPanel key={`art:${deck?.deckId ?? ""}`} snapshot={deck} ports={deck ? ports : null} busy={busy} active={active("artDirection")} placement={placement.height} />
+        return (
+          <ArtPanel
+            key={`art:${deck?.deckId ?? ""}`}
+            snapshot={deck}
+            ports={deck ? ports : null}
+            busy={busy}
+            active={active("artDirection")}
+            placement={placement.height}
+            fit={content && !wide ? fit : undefined}
+          />
+        )
       case "brief":
-        return core.tab === "brief" && <BriefPanel brief={deck?.brief ?? null} approved={deck?.outline != null} busy={busy} openLink={ports.openLink} />
+        return core.tab === "brief" && (
+          <BriefPanel brief={deck?.brief ?? null} approved={deck?.outline != null} busy={busy} openLink={ports.openLink} fit={content ? fit : undefined} />
+        )
       case "outline":
         if (core.tab !== "outline") return null
-        return deck?.outline != null ? <OutlinePanel /> : <OutlineWaiting busy={busy} />
+        return deck?.outline != null ? <OutlinePanel check={deck.check} tellChat={ports.tellChat} /> : <OutlineWaiting busy={busy} />
     }
   }
 
@@ -267,21 +293,35 @@ function Surface({
         />
         {!collapsed && (
           <PanelBoundary onRetry={read.status === "ready" ? read.problem?.retry : NO_PROBLEM_RETRY}>
-            {reading && <ReadState read={read as Extract<DeckRead, { status: "loading" } | { status: "failed" }>} />}
-            {TABS.map((tab) => (
-              <div
-                key={tab}
-                role="tabpanel"
-                id={panelId(idBase, tab)}
-                aria-labelledby={tabId(idBase, tab)}
-                data-surface="panel"
-                data-tab={tab}
-                hidden={reading || core.tab !== tab}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                {panel(tab)}
-              </div>
-            ))}
+            <Cell content={content}>
+              {reading && <ReadState read={read as Extract<DeckRead, { status: "loading" } | { status: "failed" }>} />}
+              {content && !slidesInFlow && <HeightKeeper size={deck ? deck.slideShape ?? deck.slideSize : null} />}
+              {TABS.map((tab) => {
+                const shown = !reading && core.tab === tab
+                // Inline, where each panel stands in the shared cell (the comment above the component).
+                const keepsPlace = content && tab === "slides" && slidesInFlow
+                const ownHeight = shown && ((tab === "brief" && whole) || (tab === "artDirection" && (wide || whole)))
+                const place = !content ? "flex min-h-0 flex-1 flex-col"
+                  : keepsPlace || ownHeight ? `flex min-w-0 flex-col ${keepsPlace && !shown ? "invisible" : ""}`
+                    : "absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-auto"
+                return (
+                  <div
+                    key={tab}
+                    role="tabpanel"
+                    id={panelId(idBase, tab)}
+                    aria-labelledby={tabId(idBase, tab)}
+                    data-surface="panel"
+                    data-tab={tab}
+                    hidden={keepsPlace ? undefined : !shown}
+                    aria-hidden={keepsPlace && !shown ? true : undefined}
+                    inert={keepsPlace && !shown ? true : undefined}
+                    className={place}
+                  >
+                    {panel(tab)}
+                  </div>
+                )
+              })}
+            </Cell>
             {commentsOn && core.tab === "slides" && (
               <>
                 <ReviewKeyboard />
@@ -292,5 +332,21 @@ function Surface({
         )}
       </ReviewProvider>
     </OutlineProvider>
+  )
+}
+
+/** Inline, the one grid cell the panels share; filling the parent, the panels as they are. */
+function Cell({ content, children }: { content: boolean; children: ReactNode }) {
+  if (!content) return <>{children}</>
+  return <div className="relative grid min-w-0 grid-cols-[minmax(0,1fr)] [&>*]:[grid-area:1/1]">{children}</div>
+}
+
+/** Inline, before the Slides panel stands in the cell: the room its slide will take, so the view is that tall already. */
+function HeightKeeper({ size }: { size: { width: number; height: number } | null }) {
+  const shape = size ? `${size.width} / ${size.height}` : "16 / 9"
+  return (
+    <div aria-hidden="true" className="invisible px-5 py-3">
+      <div className="mx-auto w-full max-w-[1280px]" style={{ aspectRatio: shape }} />
+    </div>
   )
 }

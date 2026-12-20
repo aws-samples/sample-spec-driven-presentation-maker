@@ -32,6 +32,7 @@ import type { ArtDirection, DeckPorts, DeckSnapshot, Delivery, StyleParts } from
 import { Markdown } from "@/deck-surface/markdown/Markdown"
 import { lexMarkdown } from "@/deck-surface/markdown/tokens"
 import { useSurfaceKeys } from "@/deck-surface/state/keys"
+import { FitToggle, type Fit } from "@/deck-surface/ui/FitToggle"
 import { useNotice } from "@/deck-surface/ui/Notice"
 import { ArtWaiting } from "./ArtWaiting"
 import { Failure, Reading } from "./Failure"
@@ -51,6 +52,8 @@ export interface ArtPanelProps {
   /** The tab is shown. The panel may stay drawn (hidden) under another tab, keeping what it read. */
   active: boolean
   placement?: "fill" | "content"
+  /** In an inline view that is not wide: the samples keep to the Slides tab's height, or are shown whole. */
+  fit?: Fit
 }
 
 type Mode = { kind: "result" } | { kind: "gallery"; asked: boolean } | { kind: "preview"; name: string }
@@ -61,7 +64,7 @@ function typing(target: EventTarget | null): boolean {
   return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? ""))
 }
 
-export function ArtPanel({ snapshot, ports, busy, active, placement = "fill" }: ArtPanelProps) {
+export function ArtPanel({ snapshot, ports, busy, active, placement = "fill", fit }: ArtPanelProps) {
   const t = useTranslations("deckSurface.art")
   const notify = useNotice()
   const stamp = snapshot?.artDirection ?? null
@@ -203,6 +206,7 @@ export function ArtPanel({ snapshot, ports, busy, active, placement = "fill" }: 
         onChange={choosable ? () => setMode({ kind: "gallery", asked: true }) : undefined}
         openLink={ports?.openLink}
         placement={placement}
+        fit={fit}
       />
     )
   }
@@ -230,9 +234,10 @@ interface ResultProps {
   onChange?(): void
   openLink?(url: string): void
   placement: "fill" | "content"
+  fit?: Fit
 }
 
-function Result({ art, failed, onRetry, busy, onChange, openLink, placement }: ResultProps) {
+function Result({ art, failed, onRetry, busy, onChange, openLink, placement, fit }: ResultProps) {
   const t = useTranslations("deckSurface.art")
   const states = useTranslations("deckSurface.states")
   const tokens = useMemo(() => (art?.kind === "markdown" ? lexMarkdown(art.text) : []), [art])
@@ -254,16 +259,19 @@ function Result({ art, failed, onRetry, busy, onChange, openLink, placement }: R
             <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">{t("styleTitle")}</h3>
             {count > 0 && <span className="text-xs text-foreground-muted">{t("sampleCount", { count })}</span>}
           </div>
-          {onChange && (
-            <button
-              type="button"
-              onClick={onChange}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-foreground-muted transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
-            >
-              <Palette className="h-3.5 w-3.5" aria-hidden="true" />
-              {t("changeStyle")}
-            </button>
-          )}
+          <div className="flex flex-none items-center gap-2">
+            {fit && <FitToggle fit={fit} />}
+            {onChange && (
+              <button
+                type="button"
+                onClick={onChange}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-foreground-muted transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
+              >
+                <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("changeStyle")}
+              </button>
+            )}
+          </div>
         </div>
         {failed !== null && <Failure what={t("loadFailed")} reason={failed} onRetry={onRetry} />}
         {art.kind === "slides" ? (

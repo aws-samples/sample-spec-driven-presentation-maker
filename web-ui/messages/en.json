@@ -741,7 +741,24 @@
       "messagePlaceholderSlugs": "The new slide slugs ({slugs}) are placeholders. Rename them to fit their content.",
       "messagePolish": "Keep the intent, but polish any rough wording.",
       "messageOverwritten": "(You also updated outline.md before I sent this, but I overwrote it with my version.)",
-      "messageDisplay": "📝 Edited and sent outline (+{added} lines / −{deleted} lines)"
+      "messageDisplay": "📝 Edited and sent outline (+{added} lines / −{deleted} lines)",
+      "checkErrors": "{count, plural, one {# error} other {# errors}}",
+      "checkWarnings": "{count, plural, one {# warning} other {# warnings}}",
+      "checkPassed": "checked",
+      "checkError": "Error",
+      "checkWarning": "Warning",
+      "checkNothing": "Nothing to answer in specs/outline.md.",
+      "checkBlocks": "“{proceed}” waits until the errors are gone.",
+      "checkAdvises": "Warnings do not stop the deck. A missing sub-item can be added in the slide’s detail.",
+      "checkAtLine": "specs/outline.md line {line}",
+      "checkNames": "{count, plural, one {check_specs says something about this slide} other {# things check_specs says about this slide}}",
+      "checkFindings": "What check_specs says",
+      "proceed": "Outline looks good",
+      "proceedMessage": "The outline in specs/outline.md looks good to me as it is. Continue with the next step.",
+      "proceedHanded": "Passed to the chat",
+      "proceedFailed": "Couldn’t pass it to the chat",
+      "proceedNeedsCheck": "Fix the errors check_specs found first",
+      "proceedNeedsSend": "Send or discard the changes first"
     },
     "slides": {
       "playerTitle": "HTML deck",
@@ -767,7 +784,8 @@
       "speakerKey": "S",
       "keySpeaker": "speaker view",
       "keysInBlock": "The interactive part has the keys. Click outside it to move between slides.",
-      "htmlBlockTitle": "HTML block {number}"
+      "htmlBlockTitle": "HTML block {number}",
+      "blocksChanged": "Showing the slide's preview image."
     },
     "operations": {
       "folder": "Folder",
@@ -874,6 +892,10 @@
       "done": "{name}: written",
       "progress": "{name}, {done} of {total} slides",
       "held": "{name}: changed while you were editing"
+    },
+    "fit": {
+      "showAll": "Show all",
+      "fitHeight": "Fit the height"
     }
   },
   "mcpViews": {

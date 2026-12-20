@@ -275,6 +275,48 @@ describe.each(PORT_SETS)("DeckSurface ($name ports)", ({ name, make }) => {
     expect(selectedTab()).toBe("outline")
   })
 
+  describe("inline (content): one cell for the four panels", () => {
+    const panelOf = (name: string) => document.querySelector<HTMLElement>(`[data-surface='panel'][data-tab='${name}']`)!
+    const showAll = () => screen.queryByRole("button", { name: "Show all" })
+    // The cell's first child that is no panel: the box that holds the height.
+    const keeper = () => [...(panelOf("slides").parentElement?.children ?? [])].find((el) => el.getAttribute("aria-hidden") === "true" && !el.hasAttribute("data-surface")) ?? null
+
+    it("the Slides panel keeps its place under another tab: hidden from sight, not from the layout", () => {
+      mount({ placement: { height: "content", wide: false }, initialTab: "brief" })
+      expect(root().dataset.placement).toBe("content")
+      const slides = panelOf("slides")
+      expect(slides.hidden).toBe(false)
+      expect(slides.className).toContain("invisible")
+      expect(slides.getAttribute("aria-hidden")).toBe("true")
+      expect(slides.querySelector("[data-surface='stage']")).not.toBeNull()
+      expect(panelOf("brief").className).toContain("absolute")
+      fireEvent.click(tab("slides"))
+      expect(panelOf("slides").className).not.toContain("invisible")
+      expect(panelOf("slides").hasAttribute("aria-hidden")).toBe(false)
+    })
+
+    it("the brief's band offers Show all only inline; shown whole, the brief is as tall as it is", () => {
+      const view = mount({ placement: { height: "fill" }, initialTab: "brief" })
+      expect(showAll()).toBeNull()
+      view.unmount()
+      mount({ placement: { height: "content", wide: false }, initialTab: "brief" })
+      fireEvent.click(showAll()!)
+      expect(panelOf("brief").className).not.toContain("absolute")
+      const fit = screen.getByRole("button", { name: "Fit the height" })
+      expect(fit.getAttribute("aria-expanded")).toBe("true")
+      fireEvent.click(fit)
+      expect(panelOf("brief").className).toContain("absolute")
+    })
+
+    it("before the deck, a box of a slide's shape holds the height; no slides yet, the same", () => {
+      const view = mount({ placement: { height: "content", wide: false }, read: { status: "loading" } })
+      expect(keeper()).not.toBeNull()
+      view.rerender({ read: ready(deck({}, { one: null, two: null })) })
+      expect(panelOf("slides").className).toContain("absolute")
+      expect(keeper()).not.toBeNull()
+    })
+  })
+
   it("the notice's live regions are there before any notice and read its words", async () => {
     mount({ ports: { ...m.ports, saveOutline: async () => { throw new Error("disk full") } } })
     const live = document.querySelector<HTMLElement>("[data-surface-live]")!
