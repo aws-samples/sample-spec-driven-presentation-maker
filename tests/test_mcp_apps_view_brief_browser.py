@@ -26,7 +26,9 @@ from pathlib import Path
 
 import pytest
 from mcp_app_host import mounted
-from test_mcp_apps_view_deck_browser import SIXTEEN_NINE_BOX, _answers, _payloads
+from deck_viewer_answers import SIXTEEN_NINE_BOX
+from deck_viewer_answers import answers as _answers
+from deck_viewer_answers import payloads as _payloads
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps

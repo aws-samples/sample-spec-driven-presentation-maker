@@ -20,7 +20,9 @@ from pathlib import Path
 import deck_surface_dom as dom
 import pytest
 from mcp_app_host import mounted
-from test_mcp_apps_view_blocks_browser import BOX, SAYS_EVERY_MS, _answers, _go, _open
+from deck_surface_dom import _go, _open
+from deck_viewer_answers import BOX, SAYS_EVERY_MS
+from deck_viewer_answers import block_answers as _answers
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps

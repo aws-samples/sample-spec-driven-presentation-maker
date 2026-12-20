@@ -23,7 +23,13 @@ from pathlib import Path
 
 import pytest
 from mcp_app_host import FULLSCREEN_HEIGHT, mounted
-from test_mcp_apps_view_deck_browser import SIXTEEN_NINE_BOX, WIDE_BOX, _answers, _payloads
+from deck_viewer_answers import CHIPS, SIXTEEN_NINE_BOX, WIDE_BOX
+from deck_viewer_answers import SPEC_BRIEF as BRIEF
+from deck_viewer_answers import SPEC_OUTLINE as OUTLINE
+from deck_viewer_answers import SPEC_SLUGS as SLUGS
+from deck_viewer_answers import answers as _answers
+from deck_viewer_answers import payloads as _payloads
+from deck_viewer_answers import specs as _specs
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
@@ -33,72 +39,6 @@ real_browser = pytest.mark.skipif(
     reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed")
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
-
-# A brief as a real one is written: headings, a list, a table, a quote and a link, and long
-# enough that showing all of it would make the view taller than its slide.
-BRIEF = """# Brief — what this deck is for
-
-## Purpose
-The team has 30 minutes and wants to know what to do next. The first half draws the
-outline of the product, then a demo, then where it sits beside the neighbouring service.
-
-## Who is listening
-- SAs who have not seen the product
-- Account teams who have
-  - and who will be asked about price
-
-## What each slide owes
-| slide | owes |
-| --- | --- |
-| cover | the question the deck answers |
-| points | the three things that are new |
-
-> Anything not on this list is answered from the appendix.
-
-See the [first call deck](https://example.invalid/fcd) for the figures.
-
-1. Say what it is
-2. Show it
-3. Say what to do
-
-Covered to here.
-"""
-
-# An outline as sdpm writes one: a title, two paragraphs of how the deck was planned, then
-# sections and slides, two of which carry their sub-items in full.
-OUTLINE = """AWS Context now that it is out
-
-Written for the 30 minutes the team has, so the first half draws the product and the rest
-places it beside the neighbouring service. Thirteen minutes of explanation, ten of demo.
-
-Telling it as the difference from the preview was dropped: most of the room never saw the
-preview, so the frame would cost more than it gives.
-
-## The outline of the product
-
-- [cover] What this is and why now
-- [points] The three things that are new
-  - body: One graph, open standards, reachable from any agent. Say the regions at the end.
-  - visual: Three cards, as the next slide has them.
-  - evidence: The brief's table of what is new.
-
-## Where it sits
-
-- [beside] Not a competitor, an entrance
-  - body: A two-column table of the two services, five rows, with the same gap named once.
-  - visual: Two columns, five rows.
-  - evidence: The brief's section on the neighbouring service.
-- [next] What to do on Monday
-- [price] What it costs, on one meter
-- [regions] Where it runs, and where it does not
-- [asked] The three questions this always gets
-- [close] The one thing to take away
-"""
-
-SLUGS = ["cover", "points", "beside", "next", "price", "regions", "asked", "close"]
-# Two slides carry their sub-items in full, which is where the chips come from.
-CHIPS = OUTLINE.count("\n  - ")
-
 
 @pytest.fixture(autouse=True)
 def use_browser(monkeypatch):
@@ -110,12 +50,6 @@ def use_browser(monkeypatch):
         monkeypatch.delenv("SDPM_BROWSER", raising=False)
     if os.environ.get("SDPM_TEST_BROWSER") == "1" and find_browser() is None:
         pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
-
-
-def _specs(view_box: str = SIXTEEN_NINE_BOX, **kwargs) -> tuple[dict, dict]:
-    """The deck these tests read: the brief and outline above, and a declared slide size so
-    the check has no errors of its own to report."""
-    return _payloads(view_box, SLUGS, declare_size=True, outline=OUTLINE, brief=BRIEF, **kwargs)
 
 
 def _on(host, view: dict, tab: str) -> None:

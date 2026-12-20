@@ -19,33 +19,31 @@ Neither thing here can be seen without laying the view out:
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from pathlib import Path
 
 import pytest
-from compose_fixture import compose_files
 from mcp_app_host import mounted
-from test_mcp_apps_deck import Fake
+from deck_viewer_answers import (
+    DECLARED_RATIO,
+    SIXTEEN_NINE_BOX,
+    WIDE_BOX,
+    WIDE_RATIO,
+    apps_wide_min,
+)
+from deck_viewer_answers import answers as _answers
+from deck_viewer_answers import payloads as _payloads
+from deck_surface_dom import _started
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
-from sdpm.tools.apps import deck
 
 real_browser = pytest.mark.skipif(
     os.environ.get("SDPM_TEST_BROWSER") != "1",
     reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed")
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
-
-# 51409 × 27861 is a real template's slide box as LibreOffice writes it into a compose payload:
-# 1.845 wide, what an 18,507,075 × 10,029,825 EMU template measures. 33867 × 19050 is the 16:9
-# one the compose fixture ships. 1280 × 720 is the size the fake deck.json declares.
-WIDE_BOX = "0 0 51409 27861"
-SIXTEEN_NINE_BOX = "0 0 33867 19050"
-WIDE_RATIO = 51409 / 27861
-DECLARED_RATIO = 1280 / 720
 
 
 @pytest.fixture(autouse=True)
@@ -58,55 +56,6 @@ def use_browser(monkeypatch):
         monkeypatch.delenv("SDPM_BROWSER", raising=False)
     if os.environ.get("SDPM_TEST_BROWSER") == "1" and find_browser() is None:
         pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
-
-
-def _deck_json(declare_size: bool) -> dict:
-    out = {"template": "blank-dark", "fonts": {"fullwidth": "Noto Sans JP", "halfwidth": "Amazon Ember"},
-           "defaultTextColor": "#A1B2C3"}
-    if declare_size:
-        out["slideSize"] = {"width": 1280, "height": 720, "ptPerPx": 0.75}
-    return out
-
-
-def _payloads(view_box: str, slugs: list[str], *, declare_size: bool = False,
-              outline: str | None = None, brief: str = "Brief line\n",
-              made: list[str] | None = None, revision: int = 100) -> tuple[dict, dict]:
-    """``(deck payload, preview payload per slug)`` for a deck of ``slugs`` drawn at ``view_box``.
-
-    ``outline`` and ``brief`` are the deck's own specs where a test needs particular writing
-    in them; by default each slide is one line and the brief is one. ``made`` are the slides
-    composed so far (all of them by default): the others are in the outline and nowhere else.
-    ``revision`` numbers the build the slides came from: another one is the slides made again.
-    """
-    if outline is None:
-        outline = "# Deck\n" + "".join(f"- [{slug}] Slide {slug}\n" for slug in slugs)
-    fake = Fake(files={"deck.json": json.dumps(_deck_json(declare_size)),
-                       "specs/brief.md": brief, "specs/outline.md": outline})
-    made = slugs if made is None else made
-    fake.built = set(made)
-    fake.images = {}
-    source = {name.rsplit("_", 1)[0]: data for name, data in compose_files().items()}
-    for index, slug in enumerate(["defs", *slugs]):
-        if slug != "defs" and slug not in made:
-            continue
-        payload = json.loads(source["defs" if slug == "defs" else "cover"])
-        if "viewBox" in payload:
-            payload["viewBox"] = view_box
-        stamp = f"decks/d1/compose/{slug}_{revision + index}.json"
-        fake.compose[slug] = stamp
-        fake.compose_data[stamp] = json.dumps(payload).encode("utf-8")
-    access = fake.access()
-    return deck.deck_view("d1", access), {slug: deck.slide_preview("d1", slug, access) for slug in made}
-
-
-def _answers(view: dict, previews: dict) -> dict:
-    return {"deck": view, **{f"slide_preview:{slug}": p for slug, p in previews.items()}}
-
-
-def _started(host, view: dict) -> None:
-    """Hand the view its deck the way a host does, and wait for the first slide to be drawn."""
-    host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "slides"}})
-    assert host.wait("window.viewCount('#stage iframe, #stage img') > 0"), "no slide was drawn"
 
 
 def _drawn_box(host) -> str | None:
@@ -477,10 +426,3 @@ def test_drawing_a_mark_goes_to_the_field_its_comment_is_written_in(tmp_path: Pa
         _, field_top, _, field_bottom = host.page_box("#comments input")
         assert 0 <= field_top and field_bottom <= host.eval("innerHeight"), \
             f"the field is at {field_top:.0f}..{field_bottom:.0f} of a window {host.eval('innerHeight')} tall"
-
-
-def apps_wide_min() -> int:
-    """bridge.WIDE_MIN, read from the file: the width from which the strip is a rail."""
-    found = re.search(r"bridge\.WIDE_MIN = (\d+);", (Path(apps.__file__).parent / "views" / "bridge.js").read_text())
-    assert found
-    return int(found.group(1))
