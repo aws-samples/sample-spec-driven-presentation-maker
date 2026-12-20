@@ -137,7 +137,7 @@ describe("HearingCard — achromatic + five-color spine", () => {
 describe("agentAnimation — no hardcoded AGENTS colors", () => {
   it("source file does not contain rgba agent colors", () => {
     const src = fs.readFileSync(
-      sourcePath("components/deck/agentAnimation.ts"),
+      sourcePath("deck-surface/slides/agentAnimation.ts"),
       "utf-8"
     )
     // Old hardcoded values should be gone

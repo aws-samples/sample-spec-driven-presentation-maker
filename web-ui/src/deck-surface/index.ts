@@ -36,3 +36,11 @@ export type { RevealMessage } from "./slides/revealMessages"
 // The outline's read-only model (the Web UI's outline editor reads its types too).
 export { parseOutline } from "./outline/outlineParser"
 export type { OutlineEntry, OutlineSubItem, ProseEntry, SectionEntry, SlideEntry, SubItemKey } from "./outline/outlineParser"
+
+// The Slides tab, and the deck's operations in the header. Until the surface has its root
+// (design PR 5), the Web UI's SlideCarousel holds the tab, the selected slide and the reveal.
+export { SlidesPanel } from "./slides/SlidesPanel"
+export { Operations } from "./header/Operations"
+export { initialSlide, keptSlide } from "./slides/selection"
+export { slideTitles } from "./slides/titles"
+export type { SlideTitle } from "./slides/titles"

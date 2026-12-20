@@ -1,18 +1,23 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderHook } from "@testing-library/react"
 import type { RefObject } from "react"
 
-const { createReview } = vi.hoisted(() => ({ createReview: vi.fn() }))
-vi.mock("@/services/deckService", () => ({ createReview }))
+const { createReview, downloadDeckPptx, fetchHtmlUrl, openInOs, mode } = vi.hoisted(() => ({
+  createReview: vi.fn(), downloadDeckPptx: vi.fn(), fetchHtmlUrl: vi.fn(), openInOs: vi.fn(), mode: { local: false },
+}))
+vi.mock("@/services/deckService", () => ({ createReview, downloadDeckPptx, fetchHtmlUrl }))
+vi.mock("@/services/localService", () => ({ openInOs }))
+vi.mock("@/lib/mode", () => ({ get IS_LOCAL() { return mode.local } }))
 
 import { surfaceStorage } from "@/lib/surfaceStorage"
 import { intlWrapper } from "@/test/renderWithIntl"
 import type { ChatPanelHandle } from "@/components/chat/ChatPanel"
+import type { DeckDetail } from "@/services/deckService"
 import en from "../../../messages/en.json"
-import { useDeckSurfacePorts, type DeckSurfacePortsInput } from "./useDeckSurfacePorts"
+import { snapshotOf, useDeckSurfacePorts, type DeckSurfacePortsInput } from "./useDeckSurfacePorts"
 
 const chatSend = vi.fn<ChatPanelHandle["sendMessage"]>()
 const chatRef: RefObject<ChatPanelHandle | null> = { current: { insertAtCursor: vi.fn(), sendMessage: chatSend, focus: vi.fn() } }
@@ -20,20 +25,44 @@ const OPEN: DeckSurfacePortsInput = { deckId: "d1", canChat: true, isMobile: fal
 const wrapper = intlWrapper()
 const submission = { note: "overall", comments: [{ name: "A", slide: "intro", rect: [0, 0, 10, 10] as [number, number, number, number], text: "bigger" }] }
 
+const COMPOSE = {
+  version: 1, viewBox: "0 0 1920 1080", bgFill: "", bgSvg: null,
+  components: [{ class: "TitleText", bbox: { x: 1, y: 2, w: 3, h: 4 }, text: "Hello world", svg: "<g id='t'/>", changed: true }],
+  blocks: [{ x: 0.1, y: 0.1, width: 0.5, height: 0.5 }],
+}
+function deck(change: Partial<DeckDetail> = {}): DeckDetail {
+  return {
+    deckId: "d1", name: "Deck", slideOrder: ["intro", "png", "html", "none"], pptxUrl: "https://s3/p.pptx", updatedAt: "",
+    defsUrl: "https://s3/defs.json?sig=1",
+    slides: [
+      { slug: "intro", previewUrl: "https://s3/intro.png", composeUrl: "https://s3/compose/intro.json?sig=1", blockUrls: ["https://s3/b0.html"], updatedAt: "" },
+      { slug: "png", previewUrl: "https://s3/png.png?sig=2", composeUrl: null, updatedAt: "" },
+      { slug: "html", previewUrl: "https://s3/preview/html.html?sig=3", updatedAt: "" },
+      { slug: "none", previewUrl: null, updatedAt: "" },
+    ],
+    ...change,
+  }
+}
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+
 describe("useDeckSurfacePorts", () => {
-  beforeEach(() => { vi.clearAllMocks() })
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mode.local = false
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const ports = (input: Partial<DeckSurfacePortsInput> = {}) => renderHook(() => useDeckSurfacePorts({ ...OPEN, ...input }), { wrapper }).result.current.ports
 
   it("submitComments creates the review through the API for the open deck", async () => {
     createReview.mockResolvedValue({ id: "20261101-102000-a1b2", message: "[review:20261101-102000-a1b2] …" })
-    const { result } = renderHook(() => useDeckSurfacePorts(OPEN), { wrapper })
-    await expect(result.current.submitComments!(submission)).resolves.toEqual({ id: "20261101-102000-a1b2", message: "[review:20261101-102000-a1b2] …" })
+    await expect(ports().submitComments!(submission)).resolves.toEqual({ id: "20261101-102000-a1b2", message: "[review:20261101-102000-a1b2] …" })
     expect(createReview).toHaveBeenCalledWith("d1", submission, "tok")
   })
 
   it("a failure of the API reaches the surface as the rejection", async () => {
     createReview.mockRejectedValue(new Error("boom"))
-    const { result } = renderHook(() => useDeckSurfacePorts(OPEN), { wrapper })
-    await expect(result.current.submitComments!(submission)).rejects.toThrow("boom")
+    await expect(ports().submitComments!(submission)).rejects.toThrow("boom")
   })
 
   it.each([
@@ -41,31 +70,135 @@ describe("useDeckSurfacePorts", () => {
     ["the reader cannot chat with the deck", { canChat: false }],
     ["the window is phone-sized", { isMobile: true }],
   ])("leaves submitComments out when %s", (_why, change) => {
-    const { result } = renderHook(() => useDeckSurfacePorts({ ...OPEN, ...change }), { wrapper })
-    expect(result.current.submitComments).toBeUndefined()
+    expect(ports(change).submitComments).toBeUndefined()
   })
 
   it("tellChat is sent once the chat panel takes the message, passing the shown text and onTurnFailed", async () => {
     chatSend.mockResolvedValue(true)
     const onTurnFailed = vi.fn()
-    const { result } = renderHook(() => useDeckSurfacePorts(OPEN), { wrapper })
-    await expect(result.current.tellChat!({ text: "[review:1] fix", display: "Fix" }, { onTurnFailed })).resolves.toBe("sent")
+    await expect(ports().tellChat!({ text: "[review:1] fix", display: "Fix" }, { onTurnFailed })).resolves.toBe("sent")
     expect(chatSend).toHaveBeenCalledWith("[review:1] fix", { displayContent: "Fix", onTurnFailed })
   })
 
   it("tellChat throws chatRefused when the chat refuses the message", async () => {
     chatSend.mockResolvedValue(false)
-    const { result } = renderHook(() => useDeckSurfacePorts(OPEN), { wrapper })
-    await expect(result.current.tellChat!({ text: "fix" })).rejects.toThrow(en.decksPage.chatRefused)
+    await expect(ports().tellChat!({ text: "fix" })).rejects.toThrow(en.decksPage.chatRefused)
   })
 
   it("storage is the browser's, and the ports keep their identity between renders", () => {
     const { result, rerender } = renderHook((input: DeckSurfacePortsInput) => useDeckSurfacePorts(input), { initialProps: OPEN, wrapper })
-    expect(result.current.storage).toBe(surfaceStorage)
-    const first = result.current
+    expect(result.current.ports.storage).toBe(surfaceStorage)
+    const first = result.current.ports
     rerender({ ...OPEN })
-    expect(result.current).toBe(first)
+    expect(result.current.ports).toBe(first)
     rerender({ ...OPEN, deckId: "d2" })
-    expect(result.current.submitComments).not.toBe(first.submitComments)
+    expect(result.current.ports.submitComments).not.toBe(first.submitComments)
+  })
+
+  describe("loadSlide, one SlideContent per kind", () => {
+    it("a compose payload with the deck's defs is SVG, the defs read once per URL", async () => {
+      const fetch = vi.fn(async (url: string) => (url.includes("defs") ? json({ version: 1, defs: "<linearGradient id='g'/>" }) : json(COMPOSE)))
+      vi.stubGlobal("fetch", fetch)
+      const p = ports({ deck: deck() })
+      const content = await p.loadSlide("intro", "s1")
+      expect(content).toEqual({
+        kind: "svg", stamp: "s1", viewBox: "0 0 1920 1080", bgFill: "#000", bgSvg: null, defs: "<linearGradient id='g'/>",
+        parts: [{ svg: "<g id='t'/>", cls: "TitleText", bbox: { x: 1, y: 2, w: 3, h: 4 }, changed: true, chars: 11 }],
+        blocks: [{ x: 0.1, y: 0.1, width: 0.5, height: 0.5 }],
+      })
+      await p.loadSlide("intro", "s2")
+      expect(fetch.mock.calls.filter(([url]) => url.includes("defs"))).toHaveLength(1)
+    })
+
+    it("a preview of an HTML deck's slide is a frame, an image preview an image, nothing is no preview", async () => {
+      const p = ports({ deck: deck() })
+      await expect(p.loadSlide("png", "s")).resolves.toEqual({ kind: "image", stamp: "s", src: "https://s3/png.png?sig=2" })
+      await expect(p.loadSlide("html", "s")).resolves.toEqual({ kind: "frame", stamp: "s", src: "https://s3/preview/html.html?sig=3" })
+      await expect(p.loadSlide("none", "s")).resolves.toEqual({ kind: "none", reason: "no-preview" })
+      await expect(p.loadSlide("gone", "s")).resolves.toEqual({ kind: "none", reason: "no-preview" })
+    })
+
+    it("a payload that cannot be read rejects with a reason a person can read", async () => {
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.includes("defs") ? json({ version: 1, defs: "" }) : json({}, 404))))
+      await expect(ports({ deck: deck() }).loadSlide("intro", "s1")).rejects.toThrow("Couldn't read the slide's preview (HTTP 404).")
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.includes("defs") ? json({ version: 1, defs: "" }) : json({ version: 9 }))))
+      await expect(ports({ deck: deck() }).loadSlide("intro", "s1")).rejects.toThrow(en.decksPage.previewMalformed)
+    })
+
+    it("loadBlocks pairs the block documents with the payload's boxes", async () => {
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.includes("defs") ? json({ version: 1, defs: "" }) : json(COMPOSE))))
+      const p = ports({ deck: deck() })
+      await p.loadSlide("intro", "s1")
+      await expect(p.loadBlocks!("intro", "s1")).resolves.toEqual([{ x: 0.1, y: 0.1, width: 0.5, height: 0.5, src: "https://s3/b0.html" }])
+      // Lists of different builds are not paired.
+      const other = ports({ deck: deck({ slides: [{ ...deck().slides[0], blockUrls: ["a", "b"] }] }) })
+      await other.loadSlide("intro", "s1")
+      await expect(other.loadBlocks!("intro", "s1")).resolves.toEqual([])
+    })
+  })
+
+  describe("operations, by format and mode", () => {
+    const html = deck({ outputFormat: "html", htmlUrl: "https://s3/html/d1/out.html?sig=1", pptxUrl: null })
+
+    it("a PPTX on the AWS stack downloads with and without its notes", async () => {
+      const op = ports({ deck: deck() }).operations!
+      expect(Object.keys(op)).toEqual(["downloads"])
+      expect(op.downloads!.map((d) => [d.id, d.enabled])).toEqual([["pptx", true], ["pptx-without-notes", true]])
+      await op.downloads![1].run()
+      expect(downloadDeckPptx).toHaveBeenCalledWith("d1", "tok", { withNotes: false })
+    })
+
+    it("notes built to Markdown make the download with notes not enabled", () => {
+      const op = ports({ deck: deck({ speakerNotes: "markdown" }) }).operations!
+      expect(op.downloads!.map((d) => [d.id, d.enabled])).toEqual([["pptx", false], ["pptx-without-notes", true]])
+    })
+
+    it("an HTML deck on the AWS stack presents, prints to PDF and downloads the HTML", async () => {
+      const op = ports({ deck: html }).operations!
+      expect(Object.keys(op).sort()).toEqual(["downloads", "present", "printPdf"])
+      expect(op.downloads!.map((d) => d.id)).toEqual(["html"])
+      const open = vi.spyOn(window, "open").mockReturnValue(null)
+      await op.present!.run()
+      expect(open).toHaveBeenCalledWith("/present/#d1", "_blank", "noopener")
+      open.mockRestore()
+    })
+
+    it("PDF closes the tab it opened and rejects when no URL comes", async () => {
+      const tab = { opener: {} as unknown, location: { replace: vi.fn() }, close: vi.fn() }
+      vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window)
+      fetchHtmlUrl.mockRejectedValue(new Error("403"))
+      await expect(ports({ deck: html }).operations!.printPdf!.run()).rejects.toThrow("403")
+      expect(tab.close).toHaveBeenCalled()
+      expect(tab.opener).toBeNull()
+    })
+
+    it("Local opens the folder and the file that was made", async () => {
+      mode.local = true
+      const pptx = ports({ deck: deck() }).operations!
+      expect(Object.keys(pptx).sort()).toEqual(["openFile", "openFolder"])
+      await pptx.openFile!.run()
+      expect(openInOs).toHaveBeenCalledWith("d1", "output.pptx")
+      await ports({ deck: html }).operations!.openFile!.run()
+      expect(openInOs).toHaveBeenCalledWith("d1", "output.html")
+      await pptx.openFolder!.run()
+      expect(openInOs).toHaveBeenCalledWith("d1")
+    })
+
+    it("no deck, no operations; the speaker view only for a built HTML deck", () => {
+      expect(ports().operations).toBeUndefined()
+      expect(ports({ deck: deck() }).speaker).toBeUndefined()
+      expect(ports({ deck: html }).speaker).toBeDefined()
+    })
+  })
+
+  it("snapshotOf: stamps through previewIdentity, the art direction as a stamp, the HTML deck's build", () => {
+    const snap = snapshotOf(deck({ specs: { brief: "b", outline: null, artDirection: "<html>" }, outputFormat: "html", htmlUrl: "https://s3/h.html?sig=9" }), "alice")
+    expect(snap.slides.map((s) => [s.slug, s.stamp])).toEqual([
+      ["intro", "https://s3/compose/intro.json"], ["png", "https://s3/png.png"], ["html", "https://s3/preview/html.html"], ["none", null],
+    ])
+    expect(snap).toMatchObject({ deckId: "d1", title: "Deck", owner: "alice", format: "html", brief: "b", outline: null, location: null, check: null })
+    expect(snap.artDirection).toMatch(/^6-[0-9a-f]+$/)
+    expect(snap.htmlDeck).toEqual({ playerSrc: "https://s3/h.html?sig=9", build: "https://s3/h.html" })
+    expect(snapshotOf(deck(), null)).toMatchObject({ format: "pptx", artDirection: null, htmlDeck: null, slideSize: { width: 1920, height: 1080 } })
   })
 })

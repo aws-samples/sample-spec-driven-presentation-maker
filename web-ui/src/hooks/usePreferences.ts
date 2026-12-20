@@ -3,7 +3,9 @@
 /**
  * usePreferences — Read/write user preferences from localStorage.
  *
- * @returns { sendWithEnter, setSendWithEnter, viewMode, setViewMode }
+ * @returns { sendWithEnter, setSendWithEnter, … }
+ *
+ * A key a former version stored (`viewMode`, the slides' grid) is ignored, not removed.
  */
 
 import { useState, useCallback, useEffect } from "react"
@@ -14,7 +16,6 @@ export type TextScale = 90 | 100 | 110 | 125
 
 interface Prefs {
   sendWithEnter: boolean
-  viewMode: "full" | "grid"
   fetchWebImages: boolean
   agentMode: "spec" | "vibe"
   textScale: TextScale
@@ -24,7 +25,6 @@ interface Prefs {
 
 const DEFAULTS: Prefs = {
   sendWithEnter: false,
-  viewMode: "full",
   fetchWebImages: false,
   agentMode: "spec",
   textScale: 100,
@@ -70,8 +70,6 @@ export function usePreferences() {
   return {
     sendWithEnter: prefs.sendWithEnter,
     setSendWithEnter: useCallback((v: boolean) => update({ sendWithEnter: v }), [update]),
-    viewMode: prefs.viewMode,
-    setViewMode: useCallback((v: "full" | "grid") => update({ viewMode: v }), [update]),
     fetchWebImages: prefs.fetchWebImages,
     setFetchWebImages: useCallback((v: boolean) => update({ fetchWebImages: v }), [update]),
     agentMode: prefs.agentMode,

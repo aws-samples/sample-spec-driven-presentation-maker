@@ -93,7 +93,6 @@ export const FIXED_COLOURS: FixedColour[] = [
     "oklch(0.9 0.1 160)",
   ),
   ...fixed(OVER_PICTURE, "components/assets/TrayTile.tsx", "border-white", "bg-black/30", "rgba(0,0,0,.12)"),
-  ...fixed(OVER_PICTURE, "components/deck/SlideCarousel.tsx", "text-white/30", "group-hover:text-white/50"),
   ...fixed(
     OVER_PICTURE,
     SURFACE_CSS,
@@ -101,9 +100,8 @@ export const FIXED_COLOURS: FixedColour[] = [
     ".review-hd-n::after, .review-hd-s::after, .review-hd-e::after, .review-hd-w::after { background }",
   ),
 
-  ...fixed(SLIDE_GROUND, "components/deck/HtmlDeckPlayer.tsx", "bg-black"),
-  ...fixed(SLIDE_GROUND, "components/deck/AnimatedSlidePreview.tsx", "bg-black", "#000"),
-  ...fixed(SLIDE_GROUND, "components/deck/HtmlBlockFrames.tsx", "bg-white"),
+  ...fixed(SLIDE_GROUND, "components/deck/useDeckSurfacePorts.ts", "#000"),
+  ...fixed(SLIDE_GROUND, "deck-surface/slides/BlockFrames.tsx", "bg-white"),
   ...fixed(SLIDE_GROUND, "components/deck/StyleCard.tsx", "bg-black/20"),
   ...fixed(SLIDE_GROUND, "app/(authenticated)/styles/page.tsx", "bg-black/20"),
   ...fixed(SLIDE_GROUND, "components/assets/BackgroundToggle.tsx", ["bg-white", 2], "bg-neutral-900", "#d4d4d4", "#ffffff"),
@@ -154,7 +152,6 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...fixed(SHADOW, "deck-surface/comments/ReviewToolHint.tsx", "oklch(0_0_0/35%)"),
   ...fixed(SHADOW, "deck-surface/comments/ReviewSlideCta.tsx", "oklch(0_0_0/30%)"),
   ...fixed(SHADOW, "components/deck/SearchResultsGrid.tsx", "oklch(0_0_0/40%)"),
-  ...fixed(SHADOW, "components/deck/SlideCarousel.tsx", "oklch(0_0_0/30%)"),
   ...fixed(SHADOW, "components/chat/StyleChatShell.tsx", "oklch(0 0 0 / 30%)"),
   ...fixed(SHADOW, "components/chat/ChatPanelShell.tsx", "oklch(0 0 0 / 30%)"),
   ...fixed(
@@ -194,7 +191,7 @@ export const FIXED_COLOURS: FixedColour[] = [
 
   ...fixed(LIGHT_DECORATION, CSS, '[data-theme="light"] { --entry-action-spectrum }', '[data-theme="light"] { --glow }'),
 
-  ...fixed(NO_DOCUMENT, "components/deck/agentAnimation.ts", "oklch(0.6 0 0)"),
+  ...fixed(NO_DOCUMENT, "deck-surface/slides/agentAnimation.ts", "oklch(0.6 0 0)"),
 
   ...pending(TOAST_TEXT, "app/(authenticated)/styles/page.tsx", "text-red-300"),
   ...pending(TOAST_TEXT, "app/(authenticated)/templates/page.tsx", "text-red-300"),

@@ -41,7 +41,7 @@ import { useTranslations } from "next-intl"
 import { IS_LOCAL, CloudOnly } from "@/lib/mode"
 import { buildToken } from "@/lib/slashToken"
 import { OutlineChatContext } from "@/components/deck/OutlineChatContext"
-import { useDeckSurfacePorts } from "@/components/deck/useDeckSurfacePorts"
+import { snapshotOf, useDeckSurfacePorts } from "@/components/deck/useDeckSurfacePorts"
 import { ReviewProvider, unseenNotify, type NoticeHandle, type Notify } from "@/deck-surface"
 
 export default function DecksPage() {
@@ -145,13 +145,19 @@ export default function DecksPage() {
   const { setChatOpen } = ws
   const openReviewChat = useCallback(() => setChatOpen(true), [setChatOpen])
   // What the deck surface may do here: a port that is not passed is a function that is not shown.
-  const surfacePorts = useDeckSurfacePorts({
+  const { ports: surfacePorts, speakerPortal } = useDeckSurfacePorts({
     deckId: ws.deck ? reviewDeckId : null,
     canChat: ws.isWorkspace && ws.canChat,
     isMobile,
     idToken: idToken ?? "",
     chatRef,
+    deck: ws.deck,
   })
+  const deckOwner = ws.deck && !ws.isOwner ? ws.deck.ownerAlias ?? null : null
+  const snapshot = useMemo(() => (ws.deck ? snapshotOf(ws.deck, deckOwner) : null), [ws.deck, deckOwner])
+  // A slide asked for from a search result goes to the surface only while its deck is the one shown.
+  const pending = ws.pendingReveal
+  const reveal = pending && ws.deck?.deckId === pending.deckId ? { slug: pending.slug, seq: pending.seq } : undefined
   // The surface's notice lives in the preview (SlideCarousel); the comment tool's state sits
   // above it, with the chat, so it reaches the notice through this handle.
   const surfaceNotice = useRef<NoticeHandle>(null)
@@ -231,26 +237,19 @@ export default function DecksPage() {
                   /* Phone chat tab: the persistent ChatPanelShell below fills the screen under the tab bar */
                   <div className="h-full" />
                 ) : (
-                  // Local: defer SlideCarousel mount until deck data loads so
-                  // hadSlidesOnMount captures the real slide count, not the
-                  // initial empty-deck state.
+                  // Local: an empty box until the deck is read (the Local preview has never
+                  // shown its tabs before that).
                   IS_LOCAL && mounted && ws.isWorkspace && !ws.isNew && !ws.deck ? (
                     <div className="w-full h-full" />
                   ) : (
                   <SlideCarousel
-                    slides={ws.deck?.slides || []}
-                    defsUrl={ws.deck?.defsUrl}
+                    snapshot={snapshot}
+                    ports={ws.deck ? surfacePorts : null}
                     deckId={ws.isNew ? ws.createdDeckId || undefined : ws.activeDeckId!}
                     deckName={ws.deck?.name}
-                    pptxUrl={ws.deck?.pptxUrl}
-                    outputFormat={ws.deck?.outputFormat}
-                    htmlUrl={ws.deck?.htmlUrl}
-                    slideSize={ws.deck?.slideSize}
-                    scriptWarnings={ws.deck?.scriptWarnings}
-                    speakerNotes={ws.deck?.speakerNotes}
                     isLoading={ws.waitingForPng || false}
-                    scrollToSlide={ws.scrollToSlide}
-                    onScrollComplete={() => ws.setScrollToSlide("")}
+                    reveal={reveal}
+                    onRevealed={ws.clearPendingReveal}
                     specs={ws.deck?.specs}
                     workflowPhase={workflowPhase}
                     onStyleSelect={handleStyleSelect}
@@ -258,7 +257,6 @@ export default function DecksPage() {
                     currentTemplate={ws.deck?.template}
                     idToken={idToken}
                     noticeRef={surfaceNotice}
-                    ownerAlias={!ws.isOwner ? ws.deck?.ownerAlias : undefined}
                     onOpenChat={!isMobile && !ws.chatOpen ? () => ws.setChatOpen(true) : undefined}
                     headerActions={
                       ws.activeDeckId && !ws.isNew ? (
@@ -397,6 +395,7 @@ export default function DecksPage() {
         </div>
       )}
 
+      {speakerPortal}
     </AppShell>
     </ReviewProvider>
     </OutlineChatContext.Provider>

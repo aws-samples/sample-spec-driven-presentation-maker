@@ -141,3 +141,23 @@
 @media (prefers-reduced-motion: reduce) {
   .surface-notice { animation: none; }
 }
+
+/* ── Slides: the stage and the thumbnails ── */
+/* The stage's box sizes the slide (Stage.tsx): as large as both its width and height allow. */
+.surface-stage-box {
+  container-type: size;
+}
+/* A rebuilt thumbnail comes in. */
+@keyframes surface-thumb-enter {
+  0% { opacity: 0; transform: scale(0.96); }
+  100% { opacity: 1; transform: none; }
+}
+.surface-thumb-enter { animation: surface-thumb-enter 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
+/* An agent drags a part's frame open while it draws the part (slides/agentAnimation.ts). */
+@keyframes asp-wf-drag {
+  0%   { clip-path: inset(0 100% 100% 0); }
+  100% { clip-path: inset(0 0 0 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .surface-thumb-enter { animation: none; }
+}

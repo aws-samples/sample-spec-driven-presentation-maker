@@ -1,0 +1,320 @@
+// Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+// SPDX-License-Identifier: MIT-0
+/**
+ * SlidesPanel — the Slides tab: one slide on the stage, every slide as a thumbnail, the keys.
+ *
+ * Which slide is selected belongs to the surface's root (it outlives the tab); the panel tells it
+ * what the reader chose (a thumbnail, ← →, previous and next, a move inside the HTML deck's
+ * player) and where the stage follows a changed slide (`followChange`). The panel keeps what
+ * only the stage needs: what each slide was last drawn with, the drawing going on, the slide
+ * waiting for it to end, when the reader last chose.
+ *
+ * ← → move between slides and S opens the speaker view (the player, with a `speaker` port),
+ * while the focus is in the surface or on the page's body and not in a field; they do nothing
+ * while the panel is not shown. The line under the stage says so, and says when an HTML block
+ * has the keys instead.
+ */
+
+"use client"
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { ArrowLeft, ArrowRight } from "lucide-react"
+import { useTranslations } from "next-intl"
+import type { DeckPorts, DeckSnapshot, RevealState, SlideBlock, SpeakerLive } from "@/deck-surface/ports"
+import { useReview } from "@/deck-surface/comments/ReviewProvider"
+import { useNotice } from "@/deck-surface/ui/Notice"
+import { BlockFrames } from "./BlockFrames"
+import { afterDrawing, followAllowed, nextStageSlide, seedDrawn, shouldDraw } from "./followChange"
+import type { HtmlDeckFrameHandle } from "./HtmlDeckFrame"
+import { Stage, type StagePlayer, type StageShow } from "./Stage"
+import { Thumbnails } from "./Thumbnails"
+import { slideTitles } from "./titles"
+import { useSlideContents } from "./useSlideContents"
+
+interface SlidesPanelProps {
+  snapshot: DeckSnapshot
+  ports: DeckPorts
+  /** The Slides tab is shown. */
+  active: boolean
+  selected: string | null
+  /** The reader chose a slide, or the stage followed a change. */
+  onSelect(slug: string): void
+  /** Counts each slide shown from outside (`reveal`): a choice of the reader's, which moves the player too. */
+  revealed: number
+}
+
+/** Whether a key press belongs to a field (the chat box, a comment) rather than the slides. */
+function typing(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null
+  return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? ""))
+}
+
+const slidesKey = (slides: DeckSnapshot["slides"]) => slides.map((s) => `${s.slug}:${s.stamp ?? ""}`).join("\n")
+
+export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revealed }: SlidesPanelProps) {
+  const t = useTranslations("deckSurface.slides")
+  const review = useReview()
+  const notify = useNotice()
+  const slides = snapshot.slides
+  const contents = useSlideContents(ports.loadSlide, active)
+  const titles = useMemo(() => slideTitles(snapshot.outline, slides.map((s) => s.slug)), [snapshot.outline, slides])
+  const index = selected === null ? -1 : slides.findIndex((s) => s.slug === selected)
+  const slide = index >= 0 ? slides[index] : null
+  const toolOn = !!review?.enabled && review.slugs.length > 0 && review.toolOn
+  const playing = !!snapshot.htmlDeck && !toolOn
+
+  /* ── What was drawn, and the drawing ── */
+  const [drawn, setDrawn] = useState(() => seedDrawn(slides))
+  const [drawing, setDrawing] = useState(false)
+  const [waiting, setWaiting] = useState<string | null>(null)
+  const [blanked, setBlanked] = useState(0)
+  const [reducedMotion, setReducedMotion] = useState(false)
+  useEffect(() => {
+    const query = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : undefined
+    if (!query) return
+    setReducedMotion(query.matches)
+    const change = () => setReducedMotion(query.matches)
+    query.addEventListener?.("change", change)
+    return () => query.removeEventListener?.("change", change)
+  }, [])
+
+  /* ── The reader's choices ── */
+  const lastPick = useRef(0)
+  const fromPlayer = useRef<string | null>(null)
+  const pick = useCallback((slug: string) => {
+    lastPick.current = Date.now()
+    setWaiting(null)
+    onSelect(slug)
+  }, [onSelect])
+  const step = useCallback((by: number) => {
+    const next = slides[index + by]
+    if (next) pick(next.slug)
+  }, [slides, index, pick])
+  useEffect(() => {
+    if (!revealed) return
+    lastPick.current = Date.now()
+    setWaiting(null)
+  }, [revealed])
+
+  // A frame chosen elsewhere (the chat's list of drafts) brings its slide onto the stage.
+  const chosenFrame = review?.selected ?? null
+  const chosenSlide = chosenFrame ? review?.drafts.find((d) => d.name === chosenFrame)?.slide ?? null : null
+  useEffect(() => {
+    if (chosenSlide && slides.some((s) => s.slug === chosenSlide)) onSelect(chosenSlide)
+  }, [chosenSlide, slides, onSelect])
+
+  /* ── Following a changed slide ── */
+  const editing = !!review?.editor || !!review?.isDragging()
+  const canFollow = () => followAllowed({ active, toolOn, editing, lastPick: lastPick.current, now: Date.now() })
+  const followRef = useRef({ canFollow, selected, waiting, drawing, reducedMotion })
+  useEffect(() => { followRef.current = { canFollow, selected, waiting, drawing, reducedMotion } })
+  const prevSlides = useRef(slides)
+  const key = slidesKey(slides)
+  useEffect(() => {
+    const prev = prevSlides.current
+    prevSlides.current = slides
+    if (prev === slides) return
+    const f = followRef.current
+    const next = nextStageSlide(prev, slides, { stage: f.selected, waiting: f.waiting, drawing: f.drawing, reducedMotion: f.reducedMotion, canFollow: f.canFollow() })
+    setWaiting(next.waiting)
+    if (next.stage !== null && next.stage !== f.selected) onSelect(next.stage)
+  // The stamps are what matter: a new array with the same stamps is no reading of note.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  const wasDrawing = useRef(false)
+  useEffect(() => {
+    const ended = wasDrawing.current && !drawing
+    wasDrawing.current = drawing
+    if (!ended) return
+    const f = followRef.current
+    const next = afterDrawing({ stage: f.selected, waiting: f.waiting, canFollow: f.canFollow() }, slides)
+    setWaiting(null)
+    if (next.stage !== null && next.stage !== f.selected) onSelect(next.stage)
+  }, [drawing, slides, onSelect])
+
+  /* ── What the stage shows ── */
+  const stamp = slide?.stamp ?? null
+  useEffect(() => {
+    if (slide && stamp !== null && !playing) contents.load(slide.slug, stamp)
+  }, [contents, slide, stamp, playing])
+  const entry = slide && stamp !== null ? contents.get(slide.slug, stamp) : undefined
+  const entryKey = slide && stamp !== null ? `${slide.slug}\n${stamp}` : null
+
+  // Whether to draw is decided once, when the content arrives; the slide then counts as drawn.
+  const [decision, setDecision] = useState<{ key: string; draw: boolean } | null>(null)
+  const [previous, setPrevious] = useState<{ key: string; content: NonNullable<Extract<StageShow, { kind: "content" }>["content"]> } | null>(null)
+  if (entry?.status === "ready" && entryKey && decision?.key !== entryKey) {
+    const parts = entry.content.kind === "svg" ? entry.content.parts : []
+    setDecision({ key: entryKey, draw: shouldDraw(drawn, slide!.slug, stamp!, parts, active) })
+    setPrevious({ key: entryKey, content: entry.content })
+  }
+  useEffect(() => {
+    if (!decision || !slide || stamp === null || decision.key !== entryKey) return
+    setDrawn((map) => (map.get(slide.slug) === stamp ? map : new Map(map).set(slide.slug, stamp)))
+  }, [decision, entryKey, slide, stamp])
+
+  let show: StageShow
+  if (!slide) show = { kind: "empty" }
+  else if (stamp === null) show = { kind: "none", reason: slide.built === false ? "not-built" : "no-preview" }
+  else if (entry?.status === "ready") show = { kind: "content", key: entryKey!, content: entry.content, draw: decision?.key === entryKey && decision.draw }
+  else if (entry?.status === "failed") show = { kind: "failed", message: entry.message, retry: () => contents.retry(slide.slug, stamp) }
+  else show = { kind: "loading", previous: previous && previous.key !== entryKey ? previous : null }
+
+  /* ── HTML blocks: while the stage is shown and not drawing ── */
+  const [blocks, setBlocks] = useState<{ key: string; blocks: SlideBlock[] } | null>(null)
+  const svgBlocks = show.kind === "content" && show.content.kind === "svg" ? show.content.blocks.length : 0
+  const loadBlocks = ports.loadBlocks
+  useEffect(() => {
+    if (!loadBlocks || !svgBlocks || !active || !slide || stamp === null || blocks?.key === entryKey) return
+    let live = true
+    const forKey = entryKey!
+    loadBlocks(slide.slug, stamp).then(
+      (found) => { if (live) setBlocks({ key: forKey, blocks: found.length === svgBlocks ? found : [] }) },
+      () => { if (live) setBlocks({ key: forKey, blocks: [] }) },
+    )
+    return () => { live = false }
+  }, [loadBlocks, svgBlocks, active, slide, stamp, entryKey, blocks?.key])
+  const running = active && !drawing && blocks?.key === entryKey && blocks.blocks.length > 0 ? <BlockFrames blocks={blocks.blocks} /> : null
+
+  /* ── The HTML deck's player and the speaker view ── */
+  const frame = useRef<HtmlDeckFrameHandle>(null)
+  const [jump, setJump] = useState(() => (index >= 0 ? { index, seq: 1 } : undefined))
+  useEffect(() => {
+    if (selected !== null && selected === fromPlayer.current) {
+      fromPlayer.current = null
+      return
+    }
+    if (index >= 0) setJump((j) => (j && j.index === index ? j : { index, seq: (j?.seq ?? 0) + 1 }))
+  }, [selected, index])
+  useEffect(() => {
+    if (revealed && index >= 0) setJump((j) => ({ index, seq: (j?.seq ?? 0) + 1 }))
+  // A reveal moves the player even to the slide it is on.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealed])
+  const [playerState, setPlayerState] = useState<RevealState | null>(null)
+  const [notes, setNotes] = useState("")
+  const speaker = ports.speaker
+  const live = useMemo<SpeakerLive>(() => ({
+    state: playerState,
+    notes,
+    next: () => frame.current?.call("next"),
+    prev: () => frame.current?.call("prev"),
+  }), [playerState, notes])
+  useEffect(() => { speaker?.update(live) }, [speaker, live])
+  const speakerRef = useRef(speaker)
+  useEffect(() => { speakerRef.current = speaker })
+  useEffect(() => () => speakerRef.current?.close(), [])
+  const openSpeaker = useCallback(() => {
+    try {
+      speaker?.open(live)
+    } catch {
+      notify({ kind: "error", text: t("errorSpeakerView") })
+    }
+  }, [speaker, live, notify, t])
+  const onPlayerState = useCallback((state: RevealState) => {
+    setPlayerState(state)
+    if (speaker) frame.current?.call("getSlideNotes")
+    const at = slides[state.indexh]?.slug
+    if (at && at !== followRef.current.selected) {
+      fromPlayer.current = at
+      setJump((j) => (j ? { ...j, index: state.indexh } : j))
+      pick(at)
+    }
+  }, [speaker, slides, pick])
+  const player = useMemo<StagePlayer | null>(() => (playing
+    ? { slide: jump, onState: onPlayerState, onNotes: setNotes, onSpeaker: speaker ? openSpeaker : undefined }
+    : null), [playing, jump, onPlayerState, speaker, openSpeaker])
+
+  /* ── Keys ── */
+  const [blockHasKeys, setBlockHasKeys] = useState(false)
+  useEffect(() => {
+    if (!active) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
+      const target = e.target as HTMLElement | null
+      const inSurface = !!target?.closest?.("[data-deck-surface]")
+      if (!(inSurface || target === document.body) || typing(target) || target?.closest?.('[role="tablist"],[role="menu"]')) return
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault()
+        step(e.key === "ArrowLeft" ? -1 : 1)
+      } else if ((e.key === "s" || e.key === "S") && !e.repeat && !e.shiftKey && player?.onSpeaker) {
+        e.preventDefault()
+        player.onSpeaker()
+      }
+    }
+    // An HTML block that has the focus has the keys too: say so until the page has them back.
+    const onBlur = () => setTimeout(() => setBlockHasKeys(!!document.activeElement?.closest?.("[data-html-block]")), 0)
+    const onFocus = () => setBlockHasKeys(false)
+    document.addEventListener("keydown", onKey)
+    window.addEventListener("blur", onBlur)
+    window.addEventListener("focus", onFocus)
+    return () => {
+      document.removeEventListener("keydown", onKey)
+      window.removeEventListener("blur", onBlur)
+      window.removeEventListener("focus", onFocus)
+    }
+  }, [active, step, player])
+
+  /* ── Comments by slide ── */
+  const drafts = review?.enabled ? review.drafts : null
+  const comments = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const d of drafts ?? []) counts.set(d.slide, (counts.get(d.slide) ?? 0) + 1)
+    return counts
+  }, [drafts])
+
+  return (
+    <div data-surface-slides="" hidden={!active} className="@container/surface flex min-h-0 flex-1 flex-col">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 px-5 py-3 @5xl/surface:grid-cols-[184px_minmax(0,1fr)] @5xl/surface:grid-rows-[minmax(0,1fr)]">
+        <div data-slide-scroller="" className="flex min-h-0 min-w-0 flex-col gap-2 @5xl/surface:col-start-2 @5xl/surface:row-start-1">
+          <Stage
+            snapshot={snapshot}
+            slug={slide?.slug ?? null}
+            index={index}
+            title={slide ? titles.get(slide.slug) ?? null : null}
+            show={show}
+            player={player}
+            playerRef={frame}
+            reducedMotion={reducedMotion}
+            onDrawing={setDrawing}
+            onBlanked={setBlanked}
+            blocks={running}
+            onPrev={() => step(-1)}
+            onNext={() => step(1)}
+          />
+          <p className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
+            {blockHasKeys ? t("keysInBlock") : (
+              <>
+                <span className="inline-flex items-center gap-1">
+                  <kbd className={KEY}><ArrowLeft className="h-3 w-3" /></kbd>
+                  <kbd className={KEY}><ArrowRight className="h-3 w-3" /></kbd>
+                  {t("keySlide")}
+                </span>
+                {player?.onSpeaker && (
+                  <span className="inline-flex items-center gap-1">
+                    <kbd className={KEY}>{t("speakerKey")}</kbd>
+                    {t("keySpeaker")}
+                  </span>
+                )}
+              </>
+            )}
+            {!playing && show.kind === "content" && blanked > 0 && <span>{t("imagesBlanked", { count: blanked })}</span>}
+          </p>
+        </div>
+        <Thumbnails
+          slides={slides}
+          titles={titles}
+          current={selected}
+          contents={contents}
+          drawn={drawn}
+          comments={comments}
+          slideSize={snapshot.slideShape ?? snapshot.slideSize}
+          onPick={pick}
+          className="@5xl/surface:col-start-1 @5xl/surface:row-start-1 @5xl/surface:min-h-0 @5xl/surface:border-r @5xl/surface:border-border @5xl/surface:pr-2.5"
+        />
+      </div>
+    </div>
+  )
+}
+
+const KEY = "inline-flex h-4 min-w-4 items-center justify-center rounded border border-border-hover px-1 font-mono text-[11px] leading-none"

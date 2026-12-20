@@ -1379,12 +1379,6 @@ body {
   .steer-arrived { animation: none; outline: 2px solid color-mix(in oklab, var(--brand) 35%, transparent); outline-offset: 1px; }
 }
 
-/* --- AnimatedSlidePreview keyframes --- */
-@keyframes asp-wf-drag {
-  0%   { clip-path: inset(0 100% 100% 0); }
-  100% { clip-path: inset(0 0 0 0); }
-}
-
 /* ── Outline storyboard editing ── */
 .storyboard-edit {
   display: block;

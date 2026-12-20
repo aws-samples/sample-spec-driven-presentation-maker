@@ -1,188 +1,164 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
+/**
+ * The deck page's preview: one slide and its thumbnails on the Slides tab, the deck's
+ * operations in the header, a slide asked for from a search result, the comment tool.
+ */
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, screen } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { createRef } from "react"
 import { renderWithIntl } from "@/test/renderWithIntl"
-import type { SlidePreview } from "@/services/deckService"
-
-vi.mock("@/lib/mode", () => ({ IS_LOCAL: false }))
-const { downloadDeckPptx } = vi.hoisted(() => ({ downloadDeckPptx: vi.fn() }))
-vi.mock("@/services/deckService", async (orig) => ({
-  ...(await orig<typeof import("@/services/deckService")>()),
-  downloadDeckPptx,
-}))
-
-const viewMode = { current: "grid" as "grid" | "full" }
-vi.mock("@/hooks/usePreferences", async () => {
-  const { useState } = await import("react")
-  return {
-    usePreferences: () => {
-      const [mode, setMode] = useState(viewMode.current)
-      return { viewMode: mode, setViewMode: setMode, sendWithEnter: true, setSendWithEnter: () => {} }
-    },
-  }
-})
-
-import { SlideCarousel } from "./SlideCarousel"
-import { ReviewProvider } from "@/deck-surface"
+import { deckSnapshot } from "@/test/deckSnapshot"
 import { surfaceStorage } from "@/lib/surfaceStorage"
+import { PORT_SETS } from "@/deck-surface/testing/memoryPorts"
+import { ReviewProvider, type DeckPorts, type DeckSnapshot, type DeckSurfaceHandle, type SurfaceState } from "@/deck-surface"
+import { SlideCarousel } from "./SlideCarousel"
 
-const createRequest = vi.fn()
+const HTML = { playerSrc: "https://bucket.s3.amazonaws.com/html/d1/abc.html?X-Amz-Signature=x", build: "https://bucket.s3.amazonaws.com/html/d1/abc.html" }
+const STAMPS = { s1: "1", s2: "1", s3: "1" }
+const htmlDeck = (change: Partial<DeckSnapshot> = {}) => deckSnapshot(STAMPS, { format: "html", htmlDeck: HTML, ...change })
 
-const HTML_URL = "https://bucket.s3.amazonaws.com/html/d1/abc.html?X-Amz-Signature=x"
-const slides = ["cover", "agenda", "body"].map((slug) => ({
-  slug,
-  previewUrl: `https://bucket.s3.amazonaws.com/html/d1/preview/${slug}_1.html?X-Amz-Signature=x`,
-  composeUrl: null,
-  updatedAt: "2026-10-30T00:00:00Z",
-})) as unknown as SlidePreview[]
-
-function renderCarousel(props: Partial<React.ComponentProps<typeof SlideCarousel>> = {}) {
-  return renderWithIntl(
-    <SlideCarousel
-      slides={slides}
-      deckId="d1"
-      deckName="Deck"
-      outputFormat="html"
-      htmlUrl={HTML_URL}
-      slideSize={{ width: 1920, height: 1080 }}
-      workflowPhase="slides"
-      {...props}
-    />,
-  )
+function ports(): DeckPorts {
+  const m = PORT_SETS[0].make()
+  for (const slug of Object.keys(STAMPS)) m.slides.set(slug, { kind: "frame", stamp: "1", src: `https://bucket.s3.amazonaws.com/d1/${slug}.html` })
+  return m.ports
 }
 
-describe("SlideCarousel — HTML decks", () => {
-  beforeEach(() => { viewMode.current = "grid" })
+type Props = Partial<React.ComponentProps<typeof SlideCarousel>>
+function renderCarousel(props: Props = {}) {
+  const p = ports()
+  const view = renderWithIntl(<SlideCarousel snapshot={htmlDeck()} ports={p} deckId="d1" deckName="Deck" workflowPhase="slides" {...props} />)
+  return { ...view, rerender: (next: Props) => view.rerender(<SlideCarousel snapshot={htmlDeck()} ports={p} deckId="d1" deckName="Deck" workflowPhase="slides" {...props} {...next} />) }
+}
+const player = () => document.querySelector<HTMLIFrameElement>('iframe[title="HTML deck: Deck"]')
+const tab = (name: RegExp) => screen.getByRole("tab", { name })
 
-  it("a grid click on slide N opens the player at reveal.js index N-1", () => {
+describe("SlideCarousel — the Slides tab", () => {
+  it("shows one slide and a thumbnail per slide; there is no grid or view toggle", () => {
     renderCarousel()
-    const cards = screen.getAllByRole("button").filter((el) => el.querySelector("iframe"))
-    expect(cards).toHaveLength(3)
-    fireEvent.click(cards[2])
-    expect(screen.getByTitle(/HTML deck/).getAttribute("src")).toBe(`${HTML_URL}#/2`)
+    expect(screen.getByText("1 / 3")).toBeTruthy()
+    expect(screen.getAllByRole("button", { name: /^Slide \d: / })).toHaveLength(3)
+    expect(screen.queryByRole("button", { name: /Grid view|Full size view/ })).toBeNull()
   })
 
-  it("a search jump (scrollToSlide) in the full view opens the player at that slide", async () => {
-    viewMode.current = "full"
-    const onScrollComplete = vi.fn()
-    renderCarousel({ scrollToSlide: "agenda", onScrollComplete })
-    await vi.waitFor(() => expect(onScrollComplete).toHaveBeenCalled())
-    expect(screen.getByTitle(/HTML deck/).getAttribute("src")).toBe(`${HTML_URL}#/1`)
-  })
-
-  it("warns next to Present when slide scripts reach outside the deck", () => {
-    renderCarousel({ scriptWarnings: [
-      { slug: "agenda", kinds: ["navigation"] },
-      { slug: "body", kinds: ["popup", "external-url"] },
-    ] })
-    const badge = screen.getByText("External access").closest("[title]")!
-    const title = badge.getAttribute("title")!
-    expect(title).toContain("agenda and body")
-    expect(title).toContain("page navigation, new tabs, and external URLs")
-    expect(badge.getAttribute("aria-label")).toBe(title)
-    const present = screen.getByRole("button", { name: "Present in a new tab" })
-    expect(badge.compareDocumentPosition(present) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it("renders no comment tool without a ReviewProvider", () => {
+  it("a thumbnail moves the HTML deck's player to that slide (reveal.js index n-1)", () => {
     renderCarousel()
-    expect(screen.queryByTitle("Comment on the slides (C)")).toBeNull()
-    expect(document.querySelector("[data-review-layer]")).toBeNull()
+    expect(player()!.getAttribute("src")).toBe(HTML.playerSrc)
+    fireEvent.click(screen.getByRole("button", { name: "Slide 3: s3" }))
+    expect(player()!.getAttribute("src")).toBe(`${HTML.playerSrc}#/2`)
   })
 
-  it("shows no warning without script warnings", () => {
-    renderCarousel({ scriptWarnings: [] })
+  it("← → move between slides", () => {
+    renderCarousel()
+    fireEvent.keyDown(document.body, { key: "ArrowRight" })
+    expect(screen.getByText("2 / 3")).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" })
+    expect(screen.getByText("1 / 3")).toBeTruthy()
+  })
+
+  it("a deck without a slide to show has the waiting animation", () => {
+    renderCarousel({ snapshot: deckSnapshot({ s1: null }) })
+    expect(screen.getByText("Composing slides…")).toBeTruthy()
+  })
+
+  it("warns next to Present when slide scripts reach outside the deck; nothing without warnings", () => {
+    const view = renderCarousel({ snapshot: htmlDeck({ scriptWarnings: [{ slug: "s2", kinds: ["external-url"] }] }) })
+    expect(screen.getByText("External access")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Present in a new tab" })).toBeTruthy()
+    view.rerender({ snapshot: htmlDeck() })
     expect(screen.queryByText("External access")).toBeNull()
-    cleanup()
+  })
+
+  it("the deck's operations show on the Slides tab only", () => {
     renderCarousel()
-    expect(screen.queryByText("External access")).toBeNull()
+    expect(screen.getByRole("button", { name: "Download PPTX" })).toBeTruthy()
+    fireEvent.click(tab(/Brief/))
+    expect(screen.queryByRole("button", { name: "Download PPTX" })).toBeNull()
+  })
+
+  it("tells the page the tab, the slide and the comments not sent; showComments goes to the Slides tab", () => {
+    const states: SurfaceState[] = []
+    const handle = createRef<DeckSurfaceHandle>()
+    renderCarousel({ onState: (s) => states.push(s), ref: handle })
+    expect(states.at(-1)).toEqual({ tab: "slides", slide: "s1", unsentComments: 0, outlineDirty: false, dragging: false })
+    fireEvent.click(tab(/Brief/))
+    expect(states.at(-1)?.tab).toBe("brief")
+    act(() => handle.current!.showComments())
+    expect(states.at(-1)?.tab).toBe("slides")
   })
 })
 
-describe("SlideCarousel — PPTX download (cloud)", () => {
-  beforeEach(() => {
-    viewMode.current = "grid"
-    downloadDeckPptx.mockReset()
-    downloadDeckPptx.mockResolvedValue(undefined)
+describe("SlideCarousel — a slide asked for from a search result (reveal)", () => {
+  it("asked before the deck is read: that slide is shown once it is, and onRevealed is called once", () => {
+    const onRevealed = vi.fn()
+    const view = renderCarousel({ snapshot: null, ports: null, reveal: { slug: "s2", seq: 1 }, onRevealed, workflowPhase: null })
+    expect(onRevealed).not.toHaveBeenCalled()
+    view.rerender({ snapshot: htmlDeck(), ports: ports() })
+    expect(tab(/Slides/).getAttribute("aria-selected")).toBe("true")
+    expect(screen.getByText("2 / 3")).toBeTruthy()
+    expect(player()!.getAttribute("src")).toBe(`${HTML.playerSrc}#/1`)
+    expect(onRevealed).toHaveBeenCalledTimes(1)
+    expect(onRevealed).toHaveBeenCalledWith(1)
+    view.rerender({ snapshot: htmlDeck({ title: "Deck" }), ports: ports() })
+    expect(onRevealed).toHaveBeenCalledTimes(1)
   })
 
-  function openMenu(speakerNotes?: "pptx" | "markdown") {
-    renderCarousel({ outputFormat: "pptx", htmlUrl: null, pptxUrl: "https://cdn.example/pptx/d1/b.pptx", idToken: "tok", speakerNotes })
-    fireEvent.keyDown(screen.getByRole("button", { name: "Download PPTX" }), { key: "Enter" })
-    return {
-      withNotes: screen.getByRole("menuitem", { name: "With speaker notes" }),
-      withoutNotes: screen.getByRole("menuitem", { name: "Without speaker notes" }),
-    }
-  }
-
-  it("is a menu, not a link to the URL in the deck detail", () => {
-    renderCarousel({ outputFormat: "pptx", htmlUrl: null, pptxUrl: "https://cdn.example/pptx/d1/b.pptx", idToken: "tok" })
-    expect(document.querySelector("a[href='https://cdn.example/pptx/d1/b.pptx']")).toBeNull()
+  it("asked on a phone while the chat tab is shown: shown when the preview tab opens (the preview mounts with it)", () => {
+    const onRevealed = vi.fn()
+    // The phone's chat tab does not mount the preview; opening the preview tab mounts it with the request.
+    renderCarousel({ reveal: { slug: "s3", seq: 4 }, onRevealed, workflowPhase: "brief" })
+    expect(tab(/Slides/).getAttribute("aria-selected")).toBe("true")
+    expect(screen.getByText("3 / 3")).toBeTruthy()
+    expect(onRevealed).toHaveBeenCalledWith(4)
   })
 
-  it.each([
-    ["With speaker notes", true],
-    ["Without speaker notes", false],
-  ])("%s downloads through a fresh signed URL", (name, withNotes) => {
-    openMenu("pptx")
-    fireEvent.click(screen.getByRole("menuitem", { name }))
-    expect(downloadDeckPptx).toHaveBeenCalledWith("d1", "tok", { withNotes })
+  it("switches to the Slides tab while another tab is shown", () => {
+    const view = renderCarousel()
+    fireEvent.click(tab(/Brief/))
+    view.rerender({ reveal: { slug: "s2", seq: 2 } })
+    expect(tab(/Slides/).getAttribute("aria-selected")).toBe("true")
+    expect(screen.getByText("2 / 3")).toBeTruthy()
   })
 
-  it("disables \"with notes\" when the notes were built to Markdown", () => {
-    const items = openMenu("markdown")
-    expect(items.withNotes.getAttribute("aria-disabled")).toBe("true")
-    expect(items.withoutNotes.getAttribute("aria-disabled")).toBeNull()
-    fireEvent.click(items.withNotes)
-    expect(downloadDeckPptx).not.toHaveBeenCalled()
-  })
-
-  it("offers both choices when speakerNotes is not given", () => {
-    const items = openMenu()
-    expect(items.withNotes.getAttribute("aria-disabled")).toBeNull()
-    expect(items.withoutNotes.getAttribute("aria-disabled")).toBeNull()
+  it("a slug the deck does not have is dropped, and onRevealed is still called", () => {
+    const onRevealed = vi.fn()
+    const view = renderCarousel()
+    fireEvent.click(tab(/Brief/))
+    view.rerender({ reveal: { slug: "gone", seq: 3 }, onRevealed })
+    expect(tab(/Brief/).getAttribute("aria-selected")).toBe("true")
+    expect(onRevealed).toHaveBeenCalledWith(3)
   })
 })
 
 describe("SlideCarousel — chat button", () => {
-
   it("offers to reopen the closed chat sheet and has no button while it is open", () => {
     const onOpenChat = vi.fn()
     const view = renderCarousel({ onOpenChat })
     fireEvent.click(screen.getByRole("button", { name: "Open chat" }))
     expect(onOpenChat).toHaveBeenCalledTimes(1)
-
-    view.rerender(<SlideCarousel slides={[]} />)
+    view.rerender({ onOpenChat: undefined })
     expect(screen.queryByRole("button", { name: "Open chat" })).toBeNull()
   })
 })
 
 describe("SlideCarousel — comment tool", () => {
-  beforeEach(() => {
-    viewMode.current = "grid"
-    localStorage.clear()
-  })
+  beforeEach(() => { localStorage.clear() })
 
-  function renderWithReview(enabled = true, format: "html" | "pptx" = "html") {
-    const deckSlides = format === "html" ? slides : slides.map((s) => ({ ...s, previewUrl: `https://bucket.s3.amazonaws.com/d1/${s.slug}.png` }))
+  function renderWithReview(enabled = true, snapshot: DeckSnapshot = htmlDeck()) {
     return renderWithIntl(
-      <ReviewProvider deckId="d1" slugs={slides.map((s) => s.slug)} enabled={enabled} agentBusy={false} openChat={() => {}} createRequest={createRequest} storage={surfaceStorage}>
-        <SlideCarousel
-          slides={deckSlides}
-          deckId="d1"
-          deckName="Deck"
-          outputFormat={format}
-          htmlUrl={HTML_URL}
-          slideSize={{ width: 1920, height: 1080 }}
-          workflowPhase="slides"
-        />
+      <ReviewProvider deckId="d1" slugs={Object.keys(STAMPS)} enabled={enabled} agentBusy={false} openChat={() => {}} createRequest={vi.fn()} storage={surfaceStorage}>
+        <SlideCarousel snapshot={snapshot} ports={ports()} deckId="d1" deckName="Deck" workflowPhase="slides" />
       </ReviewProvider>,
     )
   }
   const toolButton = () => screen.getByTitle("Comment on the slides (C)")
   const layers = () => document.querySelectorAll("[data-review-layer]")
+
+  it("renders no comment tool without a ReviewProvider", () => {
+    renderCarousel()
+    expect(screen.queryByTitle("Comment on the slides (C)")).toBeNull()
+  })
 
   it("C toggles the tool", () => {
     renderWithReview()
@@ -193,57 +169,39 @@ describe("SlideCarousel — comment tool", () => {
     expect(toolButton().getAttribute("aria-pressed")).toBe("false")
   })
 
-  it("turning the tool on in the grid switches to the full view (R1.5)", () => {
+  it("an HTML deck shows the stage slide's still preview instead of the player while the tool is on", async () => {
     renderWithReview()
+    expect(player()).not.toBeNull()
     expect(layers()).toHaveLength(0)
     fireEvent.click(toolButton())
-    expect(layers()).toHaveLength(3)
-    expect(screen.getByRole("status").textContent).toContain("Drag to outline")
-  })
-
-  it("HTML decks show the stacked static previews instead of the player while the tool is on", () => {
-    viewMode.current = "full"
-    renderWithReview()
-    expect(screen.getByTitle(/HTML deck/)).not.toBeNull()
-    expect(layers()).toHaveLength(0)
-    fireEvent.click(toolButton())
-    expect(screen.queryByTitle(/HTML deck/)).toBeNull()
-    expect(layers()).toHaveLength(3)
-    expect(document.querySelectorAll("iframe")).toHaveLength(3)
+    expect(player()).toBeNull()
+    expect(layers()).toHaveLength(1)
+    await waitFor(() => expect(document.querySelector('iframe[sandbox=""]')?.getAttribute("src")).toBe("https://bucket.s3.amazonaws.com/d1/s1.html"))
     fireEvent.keyDown(window, { key: "Escape" })
-    expect(screen.getByTitle(/HTML deck/)).not.toBeNull()
+    expect(player()).not.toBeNull()
   })
 
-  it("the slide-hover button turns the tool on (PPTX full view)", () => {
-    viewMode.current = "full"
-    renderWithReview(true, "pptx")
-    expect(layers()).toHaveLength(3)
-    const cta = screen.getAllByTitle("Comment on this slide (C)")
-    expect(cta).toHaveLength(3)
-    fireEvent.click(cta[1])
+  it("the slide's hover button turns the tool on (PPTX)", () => {
+    renderWithReview(true, deckSnapshot(STAMPS))
+    expect(layers()).toHaveLength(1)
+    fireEvent.click(screen.getByTitle("Comment on this slide (C)"))
     expect(toolButton().getAttribute("aria-pressed")).toBe("true")
     expect(screen.queryAllByTitle("Comment on this slide (C)")).toHaveLength(0)
   })
 
-  it("the slide-hover button on the HTML player turns the tool on (R1.2)", () => {
-    viewMode.current = "full"
+  it("the hover button over the HTML player: the box around the player marks the hover", () => {
     renderWithReview()
-    expect(screen.getByTitle(/HTML deck/)).not.toBeNull()
-    const cta = screen.getAllByTitle("Comment on this slide (C)")
-    expect(cta).toHaveLength(1)
-    // The deck iframe takes the pointer, so the pane around the player marks the hover.
-    const box = screen.getByTitle(/HTML deck/).parentElement!
-    const zone = document.querySelector("[data-slide-scroller]")!
-    expect(box.hasAttribute("data-hover")).toBe(false)
+    const cta = screen.getByTitle("Comment on this slide (C)")
+    const slide = player()!.closest(".group\\/slide")!
+    const zone = slide.parentElement!
+    expect(slide.hasAttribute("data-hover")).toBe(false)
     fireEvent.mouseEnter(zone)
-    expect(box.hasAttribute("data-hover")).toBe(true)
+    expect(slide.hasAttribute("data-hover")).toBe(true)
     fireEvent.mouseLeave(zone)
-    expect(box.hasAttribute("data-hover")).toBe(false)
-    fireEvent.mouseEnter(zone)
-    fireEvent.click(cta[0])
+    expect(slide.hasAttribute("data-hover")).toBe(false)
+    fireEvent.click(cta)
     expect(toolButton().getAttribute("aria-pressed")).toBe("true")
-    expect(screen.queryByTitle(/HTML deck/)).toBeNull()
-    expect(layers()).toHaveLength(3)
+    expect(player()).toBeNull()
   })
 
   it("shows no tool when the provider is disabled", () => {

@@ -10,8 +10,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { act, fireEvent, screen } from "@testing-library/react"
 import { createRef } from "react"
 import { renderWithIntl } from "@/test/renderWithIntl"
-
-vi.mock("@/hooks/usePreferences", () => ({ usePreferences: () => ({ viewMode: "full", setViewMode: vi.fn() }) }))
+import { deckSnapshot } from "@/test/deckSnapshot"
+import { PORT_SETS } from "@/deck-surface/testing/memoryPorts"
 
 import { ReviewProvider, unseenNotify, useReview, type NoticeHandle, type Notify, type ReviewContextValue } from "@/deck-surface"
 import { SlideCarousel } from "./SlideCarousel"
@@ -23,7 +23,7 @@ function Capture() {
   return null
 }
 
-const slides = ["intro", "sales"].map((slug) => ({ slideId: slug, slug, previewUrl: `https://bucket.s3.amazonaws.com/d1/${slug}.png`, updatedAt: "" }))
+const snapshot = deckSnapshot({ intro: "1", sales: "1" })
 
 function renderPage() {
   const handle = createRef<NoticeHandle>()
@@ -32,7 +32,7 @@ function renderPage() {
     <ReviewProvider deckId="d1" slugs={["intro", "sales"]} enabled agentBusy={false} createRequest={vi.fn()} notify={notify}>
       <Capture />
       <div data-testid="preview" className="h-full">
-        <SlideCarousel slides={slides} deckId="d1" deckName="Deck" workflowPhase="slides" noticeRef={handle} />
+        <SlideCarousel snapshot={snapshot} ports={PORT_SETS[0].make().ports} deckId="d1" deckName="Deck" workflowPhase="slides" noticeRef={handle} />
       </div>
     </ReviewProvider>,
   )
