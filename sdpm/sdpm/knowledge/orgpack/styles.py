@@ -25,12 +25,15 @@ checker that reads the raw text, while the browser reads the keyword whole.
 Whether a ``<style>`` sits inside ``<svg>`` or ``<math>`` depends on how a browser builds its
 tree, which a checker can model only in part: a stray ``</math>`` inside ``<svg>``, or content
 after ``</html>``, puts the browser and both readings below in different states. So the
-source text is also checked without any parsing: from every ``<style`` (any case, with or
-without a namespace prefix) to the next ``</style`` that a browser reads as its end tag, the
-sheet may hold no ``<`` and no ``&``. Comments, elements, CDATA markers, processing
-instructions and character references inside a sheet therefore cannot split or rewrite a
-keyword in any context. CSS nesting with ``&`` is not accepted in a pack style for the same
-reason.
+source text is also checked without any parsing. Every ``<style`` (any case, with or without
+a namespace prefix) must be followed at once by ``>``, so a ``<style>`` start tag carries no
+attributes, no whitespace and no ``/``: where a start tag with attributes ends depends on how
+the tokenizer reads quoted values, and a quoted ``></style>`` would otherwise end the
+checker's sheet before the browser's begins. From that ``>`` to the next ``</style`` that a
+browser reads as its end tag, the sheet may hold no ``<`` and no ``&``. Comments, elements,
+CDATA markers, processing instructions and character references inside a sheet therefore
+cannot split or rewrite a keyword in any context. CSS nesting with ``&`` is not accepted in a
+pack style for the same reason.
 
 Two readings of the HTML are checked, and an element either one finds counts. The first
 is lxml's tree. The second is a tokenizer pass over every start tag, because lxml's tree can
@@ -57,6 +60,7 @@ _TAGS = frozenset({"script", "iframe", "frame", "object", "embed", "link", "base
 _FOREIGN = frozenset({"svg", "math"})
 _FOREIGN_STYLE = "<style> inside <svg> or <math> is not accepted"
 _STYLE_MARKUP = "<style>: < and & are not accepted in a style sheet"
+_STYLE_TAG = "<style>: a style start tag is accepted only as <style>, with no attributes"
 _STYLE_START = re.compile(r"<(?:[^\s<>/:]+:)?style", re.IGNORECASE)
 _STYLE_END = re.compile(r"</style[\t\n\f\r />]", re.IGNORECASE)
 _URL_ATTRS = ("href", "src", "xlink:href", "srcset", "action", "formaction", "poster", "background")
@@ -251,21 +255,24 @@ def _scan(html: str, depth: int = 0, foreign: bool = False) -> list[str]:
 
 
 def _raw_style_problems(html: str) -> list[str]:
-    """``_STYLE_MARKUP`` once when any ``<style`` in the source holds ``<`` or ``&`` before its end tag.
+    """``_STYLE_TAG`` and ``_STYLE_MARKUP``, each once, for the ``<style`` sheets of the source text.
 
-    A sheet starts after the first ``>`` that follows ``<style`` and runs to the next ``</style``
-    followed by whitespace, ``/`` or ``>``, or to the end of the text; a ``</style`` followed by
-    anything else does not end it for a browser, so it stays inside and is refused.
+    Every ``<style`` must be followed at once by ``>``; anything else is ``_STYLE_TAG``. A
+    sheet starts after that ``>`` and runs to the next ``</style`` followed by whitespace,
+    ``/`` or ``>``, or to the end of the text; a ``</style`` followed by anything else does not
+    end it for a browser, so it stays inside and is refused.
     """
+    problems: list[str] = []
     for start in _STYLE_START.finditer(html):
-        open_end = html.find(">", start.end())
-        if open_end < 0:
+        if not html.startswith(">", start.end()):
+            if _STYLE_TAG not in problems:
+                problems.append(_STYLE_TAG)
             continue
-        end = _STYLE_END.search(html, open_end + 1)
-        sheet = html[open_end + 1:end.start() if end else len(html)]
-        if "<" in sheet or "&" in sheet:
-            return [_STYLE_MARKUP]
-    return []
+        end = _STYLE_END.search(html, start.end() + 1)
+        sheet = html[start.end() + 1:end.start() if end else len(html)]
+        if ("<" in sheet or "&" in sheet) and _STYLE_MARKUP not in problems:
+            problems.append(_STYLE_MARKUP)
+    return problems
 
 
 def style_problems(html: str) -> list[str]:

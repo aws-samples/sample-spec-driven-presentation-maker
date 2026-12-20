@@ -139,6 +139,7 @@ _EXTERNAL_IMG_PROBLEMS = ['<img> src="https://example.com/x.png": only #… and 
                           "<img> onerror: event handler attributes are not accepted"]
 _FOREIGN_STYLE = "<style> inside <svg> or <math> is not accepted"
 _STYLE_MARKUP = "<style>: < and & are not accepted in a style sheet"
+_STYLE_TAG = "<style>: a style start tag is accepted only as <style>, with no attributes"
 
 
 @pytest.mark.parametrize("wrapper", ["svg|style", "svg|title", "svg|textarea", "svg|xmp", "svg|noembed",
@@ -183,6 +184,19 @@ def test_a_less_than_sign_or_ampersand_in_a_style_is_refused(css):
 ], ids=["comment", "url-split", "cdata", "svg-in-math", "reference", "false-end-tag", "prefixed"])
 def test_a_split_or_encoded_sheet_is_refused_wherever_the_style_sits(html):
     assert _STYLE_MARKUP in style_problems(html)
+
+
+@pytest.mark.parametrize("html", [
+    '<html><body></body></html><svg></math><style title="></style>">@im<!---->port "https://e.example/a.css";</style></svg>',
+    "<html><body></body></html><svg></math><style title='></style>'>rect{fill:ur<!---->l(https://e.example/x.png)}</style></svg>",
+], ids=["double-quoted-import", "single-quoted-url"])
+def test_a_quoted_end_tag_in_a_style_start_tag_is_refused(html):
+    assert _STYLE_TAG in style_problems(html)
+
+
+@pytest.mark.parametrize("tag", ['<style media="print">', "<style/>", "<STYLE >", "<svg:style id=a>"])
+def test_a_style_start_tag_with_anything_after_its_name_is_refused(tag):
+    assert style_problems(_page(head=f"{tag}a {{ color: red }}</style>")) == [_STYLE_TAG]
 
 
 def test_markup_nested_too_deep_in_element_text_is_refused():
