@@ -37,6 +37,7 @@
 "use client"
 
 import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FocusEvent, type ReactNode, type Ref } from "react"
+import { useTranslations } from "next-intl"
 import type { DeckRead, DeckSurfaceHandle, DeckSurfaceProps, SurfaceState, SurfaceTab } from "@/deck-surface/ports"
 import { ArtPanel } from "@/deck-surface/art/ArtPanel"
 import { BriefPanel } from "@/deck-surface/brief/BriefPanel"
@@ -130,6 +131,8 @@ function Surface({
   read, ports, placement, agent, initialTab, reveal, onRevealed, headerSlot, onState, onExpandRequest, ref, typing, collapsed, onScreen,
 }: SurfaceProps) {
   const notify = useNotice()
+  const tStates = useTranslations("deckSurface.states")
+  const tNotice = useTranslations("deckSurface.notice")
   const idBase = useId()
   const busy = agent?.busy ?? false
   const deck = read.status === "ready" ? read.deck : null
@@ -198,6 +201,25 @@ function Surface({
     reported.current = key
     live.current.onState?.(state)
   }, [core.tab, core.selected, core.resets, unsent, outlineDirty, dragging])
+
+  // Trouble reading the deck again, while it is shown: an error notice, with the problem's retry
+  // ("Reload" while still following, "Resume following" once stopped). The deck stays. A new
+  // problem takes the place of the one before; the notice goes when the problem does.
+  const problem = read.status === "ready" ? read.problem : undefined
+  const problemKey = problem ? `${problem.kind}\n${problem.message}` : null
+  const latestProblem = useRef(problem)
+  useEffect(() => { latestProblem.current = problem })
+  useEffect(() => {
+    const now = latestProblem.current
+    if (!problemKey || !now) return
+    return notify({
+      kind: "error",
+      text: now.message,
+      action: now.retry
+        ? { label: now.kind === "stale" ? tStates("reload") : tNotice("resumeFollowing"), run: () => latestProblem.current?.retry?.() }
+        : undefined,
+    })
+  }, [problemKey, notify, tStates, tNotice])
 
   useImperativeHandle(ref, () => ({
     showComments: () => {

@@ -67,7 +67,7 @@ export function App({ host }: { host: Host }) {
     read = {
       status: "ready",
       deck: state.read.deck.snapshot,
-      ...(problem?.kind === "stale" ? { problem: { kind: "stale", message: t("followingTrouble") } } : {}),
+      ...(problem?.kind === "stale" ? { problem: { kind: "stale", message: t("followingTrouble"), retry: host.reload } } : {}),
       ...(problem?.kind === "stopped" ? { problem: { kind: "stopped", message: t("followingStopped"), retry: host.reload } } : {}),
     }
   }

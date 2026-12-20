@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { act, render, screen } from "@testing-library/react"
+import { act, render, screen, within } from "@testing-library/react"
 import { NextIntlClientProvider } from "next-intl"
 import { useSyncExternalStore } from "react"
 import { App } from "./App"
@@ -65,6 +65,30 @@ describe("the deck viewer", () => {
     expect(screen.getAllByText("Q3 review").length).toBeGreaterThan(0)
     // The surface's four tabs, the one the tool asked for first (none here: the outline).
     expect([...document.querySelectorAll<HTMLElement>('[data-surface="tab"]')].map((t) => t.dataset.tab)).toEqual(["brief", "artDirection", "outline", "slides"])
+  })
+
+  it("a reading that fails while the deck is shown is said under it, with Reload", async () => {
+    bridge.answers.deck = deckPayload()
+    await act(async () => {
+      bridge.toolResult({ structuredContent: { deck_id: "decks/q3" } })
+      await bridge.resolveReady()
+      await settle()
+    })
+    expect(document.querySelector('[data-surface="root"]')!.getAttribute("data-state")).toBe("ready")
+    bridge.answers.deck = new Error("down")
+    await act(async () => {
+      host.reload()
+      await settle()
+    })
+    const notice = document.querySelector<HTMLElement>('[data-surface="notice"][data-surface-notice="error"]')!
+    expect(notice.textContent).toContain("The deck could not be read again. It will be tried again.")
+    expect(document.querySelector('[data-surface="root"]')!.getAttribute("data-state")).toBe("ready")
+    bridge.answers.deck = deckPayload()
+    await act(async () => {
+      within(notice).getByRole("button", { name: "Reload" }).click()
+      await settle()
+    })
+    expect(document.querySelector('[data-surface="notice"][data-surface-notice="error"]')).toBeNull()
   })
 
   it("is placed inline as the host lays it out, and fills the frame in full screen", async () => {

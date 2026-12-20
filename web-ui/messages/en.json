@@ -643,7 +643,8 @@
     },
     "notice": {
       "undo": "Undo",
-      "dismiss": "Dismiss"
+      "dismiss": "Dismiss",
+      "resumeFollowing": "Resume following"
     },
     "outline": {
       "listLabel": "Outline",
