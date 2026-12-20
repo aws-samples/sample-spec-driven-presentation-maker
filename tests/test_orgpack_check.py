@@ -2,12 +2,24 @@
 # SPDX-License-Identifier: MIT-0
 """Organisation pack checks."""
 
+import dataclasses
+import io
+import json
+import os
 import zipfile
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
+from PIL import Image
 
-from sdpm.knowledge.orgpack import limits
+from sdpm import config
+from sdpm.engine import analyzer
+from sdpm.knowledge import layers, themes
+from sdpm.knowledge.assets import manifest as asset_manifest
+from sdpm.knowledge.assets import rules
+from sdpm.knowledge.assets.validation import inspect_asset
+from sdpm.knowledge.orgpack import BuiltinNames, CheckResult, FolderPackFiles, builtin_names, check, limits, read_pack
 from sdpm.knowledge.orgpack.styles import style_problems
 from sdpm.knowledge.orgpack.templates import pptx_problems
 
@@ -252,3 +264,462 @@ def test_pptx_and_template_limits_are_the_design_numbers():
     assert not limits.TEMPLATE_NAME_RE.fullmatch(" acme")
     assert not limits.TEMPLATE_NAME_RE.fullmatch("x" * 65)
     assert limits.TEMPLATE_NAME_RE.fullmatch("x" * 64)
+
+
+# --- the whole pack: read_pack and check ----------------------------------------------------
+
+_FIXTURES = Path(__file__).resolve().parent / "fixtures"
+_BUILTIN = BuiltinNames(styles=frozenset({"plain", "dark"}), templates=frozenset({"blank-light"}),
+                        themes=frozenset({"ink", "mono"}), sources=frozenset({"aws", "material"}))
+_MODES = ("build", "folder", "installed")
+
+
+def _clean_svg(extra: str = "") -> bytes:
+    """An SVG sanitising leaves as it is (``extra`` is added inside it first)."""
+    raw = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/>{extra}</svg>'
+    return inspect_asset(raw.encode(), "x.svg").data
+
+
+def _png() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (4, 4), "white").save(out, "PNG")
+    return out.getvalue()
+
+
+def _theme(source: str = "minimal.json", theme_id: str = "acme") -> bytes:
+    data = json.loads((_FIXTURES / "themes" / source).read_text(encoding="utf-8"))
+    return json.dumps({**data, "id": theme_id}).encode()
+
+
+def _manifest(**assets) -> bytes:
+    return json.dumps({"format": "sdpm-assets/2",
+                       "assets": assets or {"logo": {"file": "logo.svg"}, "photo": {"file": "photo.png"}}}).encode()
+
+
+_POLICY = ("format: 1\nhide:\n  styles: [plain]\n  assetSources: [material]\n  assets: [aws/Arch_Amazon-Lightsail]\n"
+           "defaultStyle: acme-standard\ndefaultTemplate: acme-16x9\ndefaultTheme: acme\n")
+
+
+def _pack(root: Path, changes: dict | None = None) -> Path:
+    """A valid pack in ``root``; ``changes`` maps a pack path to new content (None removes it)."""
+    files = {
+        "pack.yaml": 'format: 1\nname: Acme\nversion: "2026.12.1"\ndescription: Acme decks\n',
+        "policy.yaml": _POLICY,
+        "styles/acme-standard.html": _page().replace("<title>t</title>", "<title>Acme standard</title>"),
+        "templates/acme-16x9.pptx": (_TEMPLATES / "blank-light.pptx").read_bytes(),
+        "templates/acme-16x9.md": "  The Acme 16:9 deck.\n",
+        "themes/acme.json": _theme(),
+        "assets/acme/manifest.json": _manifest(),
+        "assets/acme/logo.svg": _clean_svg(),
+        "assets/acme/photo.png": _png(),
+        "README.md": "# Acme pack\n",
+        "LICENSE": "MIT\n",
+        ".DS_Store": b"\0",
+    }
+    for path, content in (changes or {}).items():
+        if content is None:
+            files.pop(path, None)
+        else:
+            files[path] = content
+    for path, content in files.items():
+        target = root.joinpath(*path.split("/"))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, str):
+            target.write_text(content, encoding="utf-8")
+        else:
+            target.write_bytes(content)
+    return root
+
+
+def _read(root: Path, mode: str = "build", builtin: BuiltinNames = _BUILTIN):
+    return read_pack(FolderPackFiles(root), builtin, mode)
+
+
+def _problems(tmp_path, changes, mode="build") -> list[str]:
+    return _read(_pack(tmp_path, changes), mode).result.problems
+
+
+@pytest.mark.parametrize("mode", _MODES)
+def test_the_valid_pack_passes_in_every_mode(tmp_path, mode):
+    layer = _read(_pack(tmp_path), mode)
+    assert layer.result == CheckResult([], [])
+    assert (layer.name, layer.version, layer.description) == ("Acme", "2026.12.1", "Acme decks")
+    assert layer.styles == {"acme-standard": ("styles/acme-standard.html", "Acme standard")}
+    assert layer.templates == {"acme-16x9": ("templates/acme-16x9.pptx", "The Acme 16:9 deck.")}
+    assert list(layer.themes) == ["acme"] and layer.themes["acme"].kind == "org"
+    folder, parsed = layer.sources["acme"]
+    assert folder == "assets/acme" and list(parsed.items) == ["logo", "photo"]
+    assert layer.cleaned == {}
+    assert layer.policy == layers.Policy(
+        hidden={"styles": frozenset({"plain"}), "templates": frozenset(), "themes": frozenset(),
+                "assetSources": frozenset({"material"}), "assets": frozenset({"aws/Arch_Amazon-Lightsail"})},
+        default_style="acme-standard", default_template="acme-16x9", default_theme="acme")
+
+
+def test_check_is_the_result_of_read_pack(tmp_path):
+    assert check(_pack(tmp_path), _BUILTIN, "folder") == CheckResult([], [])
+
+
+def test_a_pack_with_only_its_metadata_is_valid(tmp_path):
+    (tmp_path / "pack.yaml").write_text('format: 1\nname: Acme\nversion: "1"\n', encoding="utf-8")
+    layer = _read(tmp_path)
+    assert layer.result == CheckResult([], []) and layer.policy == layers.EMPTY_POLICY
+
+
+def test_builtin_names_are_this_checkout_s():
+    names = builtin_names()
+    assert names.styles == {path.stem for path in _STYLES}
+    assert {"blank-dark", "blank-light"} <= names.templates
+    assert names.themes == set(themes.BUILTIN) and names.sources == set(rules.BUILTIN_SOURCES)
+
+
+def test_builtin_names_read_the_installed_catalog_keys(tmp_path, monkeypatch):
+    (tmp_path / "aws").mkdir()
+    (tmp_path / "aws" / "manifest.json").write_text(json.dumps(
+        {"format": "sdpm-assets/2", "assets": {"Arch_Amazon-Lightsail": {"file": "a.svg"}}}), encoding="utf-8")
+    monkeypatch.setattr(config, "ASSETS_DIR", tmp_path)
+    assert builtin_names().asset_keys == {"aws": frozenset({"Arch_Amazon-Lightsail"})}
+    monkeypatch.setattr(config, "ASSETS_DIR", tmp_path / "none")
+    assert builtin_names().asset_keys is None
+
+
+# --- rejections (design §13) ---------------------------------------------------------------
+
+
+def test_a_broken_manifest_is_refused(tmp_path):
+    assert _problems(tmp_path, {"assets/acme/manifest.json": "{"}) == ["assets/acme/manifest.json: is not JSON"]
+
+
+def test_an_unreadable_manifest_is_refused(tmp_path):
+    assert _problems(tmp_path, {"assets/acme/manifest.json": json.dumps({"format": "sdpm-assets/9"})}) == [
+        'assets/acme/manifest.json: unsupported asset manifest format "sdpm-assets/9"; update sdpm']
+
+
+def test_a_missing_manifest_is_refused(tmp_path):
+    assert _problems(tmp_path, {"assets/acme/manifest.json": None}) == ["assets/acme/manifest.json: missing"]
+
+
+def test_an_svg_with_a_script_is_refused(tmp_path):
+    svg = _clean_svg().replace(b"</svg>", b"<script>x()</script></svg>")
+    problems = _problems(tmp_path, {"assets/acme/logo.svg": svg})
+    assert len(problems) == 1 and problems[0].startswith("assets/acme/logo.svg: SVG contains active content")
+
+
+def test_an_svg_with_an_external_href_is_refused_in_a_pack_folder(tmp_path):
+    svg = _clean_svg().replace(b"</svg>", b'<image href="https://example.com/x.png"/></svg>')
+    assert _problems(tmp_path, {"assets/acme/logo.svg": svg}, "folder") == [
+        "assets/acme/logo.svg: the SVG would be changed by sanitising; "
+        "run `sdpm org check --clean <dir>` and commit the cleaned file"]
+
+
+def test_a_style_with_a_script_is_refused(tmp_path):
+    assert _problems(tmp_path, {"styles/acme-standard.html": _page("<script>x()</script>")}) == [
+        "styles/acme-standard.html: <script> is not accepted"]
+
+
+def test_a_style_loading_a_url_is_refused(tmp_path):
+    html = _page('<div style="background: url(https://example.com/x.png)"></div>')
+    assert _problems(tmp_path, {"styles/acme-standard.html": html}) == [
+        "styles/acme-standard.html: <div> style: url(https://example.com/x.png): "
+        "only #… and data:image/ URLs are accepted"]
+
+
+def test_a_macro_template_is_refused(tmp_path):
+    pptx = _modified(tmp_path, add={"ppt/vbaProject.bin": b"\0" * 16}).read_bytes()
+    assert _problems(tmp_path / "pack", {"templates/acme-16x9.pptx": pptx}) == [
+        "templates/acme-16x9.pptx: ppt/vbaProject.bin: a VBA project (macros) is not accepted"]
+
+
+def test_an_external_link_template_is_refused(tmp_path):
+    pptx = _modified(tmp_path, edit={_PRES_RELS: _add_relationship("oleObject")}).read_bytes()
+    assert _problems(tmp_path / "pack", {"templates/acme-16x9.pptx": pptx}) == [
+        f"templates/acme-16x9.pptx: {_PRES_RELS}: an external link of type "
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject is not accepted"]
+
+
+def test_a_theme_failing_the_checks_is_refused(tmp_path):
+    pale = _theme("pale-supporting-text.json")
+    failures = themes.check(themes.load(pale, kind="org")).failures
+    assert failures and _problems(tmp_path, {"themes/acme.json": pale}) == [f"themes/acme.json: {f}" for f in failures]
+
+
+def test_a_theme_that_is_not_a_theme_is_refused(tmp_path):
+    assert _problems(tmp_path, {"themes/acme.json": "[]"}) == ["themes/acme.json: the file is not a JSON object"]
+
+
+def test_a_theme_whose_id_is_not_its_file_name_is_refused(tmp_path):
+    assert _problems(tmp_path, {"themes/acme.json": _theme(theme_id="other")}) == [
+        "themes/acme.json: its id is 'other'; the file name must be other.json"]
+
+
+@pytest.mark.parametrize("key, name, kind", [
+    ("styles", "nope", "style"), ("templates", "nope", "template"), ("themes", "nope", "theme"),
+    ("assetSources", "nope", "asset source"),
+])
+def test_an_unknown_hidden_name_is_refused(tmp_path, key, name, kind):
+    policy = f"format: 1\nhide:\n  {key}: [{name}]\n"
+    assert _problems(tmp_path, {"policy.yaml": policy}) == [
+        f"policy.yaml: hide.{key}: '{name}' is neither a built-in {kind} nor one of this pack's"]
+
+
+def test_a_hidden_asset_of_a_pack_source_needs_its_key(tmp_path):
+    policy = "format: 1\nhide:\n  assets: [acme/logo, acme/nope, other/x]\n"
+    layer = _read(_pack(tmp_path, {"policy.yaml": policy}))
+    assert layer.result.problems == [
+        "policy.yaml: hide.assets: 'acme/nope': this pack's source acme has no asset 'nope'",
+        "policy.yaml: hide.assets: 'other/x': 'other' is neither a built-in asset source nor one of this pack's"]
+
+
+@pytest.mark.parametrize("key, value, kind", [
+    ("defaultStyle", "plain", "style"), ("defaultStyle", "nope", "style"),
+    ("defaultTemplate", "nope", "template"), ("defaultTheme", "nope", "theme"),
+])
+def test_a_default_that_is_not_visible_is_refused(tmp_path, key, value, kind):
+    policy = f"format: 1\nhide:\n  styles: [plain]\n{key}: {value}\n"
+    assert _problems(tmp_path, {"policy.yaml": policy}) == [f"policy.yaml: {key}: '{value}' is not a visible {kind}"]
+
+
+def test_a_default_may_be_a_builtin_that_is_not_hidden(tmp_path):
+    policy = "format: 1\ndefaultStyle: dark\ndefaultTemplate: blank-light\ndefaultTheme: mono\n"
+    layer = _read(_pack(tmp_path, {"policy.yaml": policy}))
+    assert layer.result.problems == []
+    assert (layer.policy.default_style, layer.policy.default_template, layer.policy.default_theme) == (
+        "dark", "blank-light", "mono")
+
+
+def test_hiding_everything_is_refused(tmp_path):
+    policy = "format: 1\nhide:\n  styles: [plain, dark, acme-standard]\n"
+    assert _problems(tmp_path, {"policy.yaml": policy}) == [
+        "policy.yaml: hide.styles: hides every style; at least one must stay visible"]
+
+
+def test_hiding_everything_in_a_folder_applies_no_hide_list(tmp_path):
+    policy = "format: 1\nhide:\n  themes: [ink, mono, acme]\n  styles: [plain]\n"
+    layer = _read(_pack(tmp_path, {"policy.yaml": policy}), "folder")
+    assert layer.result.problems == [
+        "policy.yaml: hide.themes: hides every theme; at least one must stay visible; the list is not applied"]
+    assert layer.policy.hidden["themes"] == frozenset() and layer.policy.hidden["styles"] == {"plain"}
+
+
+@pytest.mark.parametrize("source", ["search", "items", "icons-legacy"])
+def test_a_reserved_source_name_is_refused(tmp_path, source):
+    changes = {f"assets/{source}/manifest.json": _manifest(), f"assets/{source}/logo.svg": _clean_svg(),
+               f"assets/{source}/photo.png": _png()}
+    assert _problems(tmp_path, changes) == [
+        f"assets/{source}/: '{source}' is a reserved word and cannot name a source"]
+
+
+def test_a_source_name_that_is_not_one_is_refused(tmp_path):
+    assert _problems(tmp_path, {"assets/Acme_X/manifest.json": _manifest()}) == [
+        "assets/Acme_X/: 'Acme_X' is not a source name "
+        "(1 to 32 of a-z, 0-9 and -, starting and ending with a letter or digit)"]
+
+
+def test_managed_by_is_refused(tmp_path):
+    manifest = json.dumps({"format": "sdpm-assets/2", "managedBy": "sdpm", "assets": {"logo": {"file": "logo.svg"}}})
+    assert _problems(tmp_path, {"assets/acme/manifest.json": manifest, "assets/acme/photo.png": None}) == [
+        "assets/acme/manifest.json: managedBy: marks a source the Web UI manages; a pack's source has none"]
+
+
+def test_a_written_source_other_than_the_folder_is_refused(tmp_path):
+    manifest = json.dumps({"format": "sdpm-assets/2", "source": "other", "assets": {"logo": {"file": "logo.svg"}}})
+    assert _problems(tmp_path, {"assets/acme/manifest.json": manifest, "assets/acme/photo.png": None}) == [
+        "assets/acme/manifest.json: source is 'other'; it must be the folder name 'acme'"]
+
+
+def test_manifest_and_files_must_agree(tmp_path):
+    layer = _read(_pack(tmp_path, {"assets/acme/photo.png": None, "assets/acme/extra.png": _png()}), "folder")
+    assert layer.result.problems == ["assets/acme/extra.png: is not named by the manifest",
+                                     "assets/acme/photo.png: missing (named by the manifest)"]
+    assert list(layer.sources["acme"][1].items) == ["logo"]
+
+
+def test_an_unknown_top_level_entry_is_refused(tmp_path):
+    assert _problems(tmp_path, {"scripts/run.sh": "x", "notes.txt": "x", "NOTICE.md": "x"}) == [
+        "unknown entry 'notes.txt'", "unknown entry 'scripts/'"]
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="no os.symlink")
+def test_a_symbolic_link_in_a_pack_folder_is_refused(tmp_path):
+    root = _pack(tmp_path / "pack")
+    (tmp_path / "outside.html").write_text(_page(), encoding="utf-8")
+    try:
+        os.symlink(tmp_path / "outside.html", root / "styles" / "linked.html")
+    except OSError:
+        pytest.skip("symbolic links cannot be made here")
+    layer = _read(root, "folder")
+    assert layer.result.problems == ["styles/linked.html: is a symbolic link"]
+    assert list(layer.styles) == ["acme-standard"]
+
+
+def test_a_note_without_its_template_is_refused(tmp_path):
+    assert _problems(tmp_path, {"templates/other.md": "x"}) == ["templates/other.md: there is no templates/other.pptx"]
+
+
+def test_a_note_that_is_too_long_is_refused(tmp_path):
+    assert _problems(tmp_path, {"templates/acme-16x9.md": "x" * 501}) == [
+        "templates/acme-16x9.md: The description is at most 500 characters"]
+
+
+def test_a_file_name_that_is_not_an_item_is_refused(tmp_path):
+    assert _problems(tmp_path, {"styles/sub/x.html": _page(), "styles/a b.html": _page(),
+                                "themes/x.yaml": "x", "assets/top.json": "{}"}) == [
+        "styles/a b.html: 'a b' is not a style name (1 to 64 of A-Z, a-z, 0-9, _ and -)",
+        "styles/sub/x.html: is not a style file (styles/<name>.html)",
+        "themes/x.yaml: is not a theme file (themes/<id>.json)",
+        "assets/top.json: is not in a source folder (assets/<source>/)"]
+
+
+def test_a_style_over_its_size_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(limits, "MAX_STYLE_BYTES", 10)
+    assert _problems(tmp_path, {}) == ["styles/acme-standard.html: larger than 0 KiB"]
+
+
+def test_styles_past_the_cap_are_left_out(tmp_path, monkeypatch):
+    monkeypatch.setattr(limits, "MAX_STYLES", 1)
+    layer = _read(_pack(tmp_path, {"styles/zz.html": _page()}), "folder")
+    assert layer.result.problems == ["styles/: more than 1 styles; left out: zz"]
+    assert list(layer.styles) == ["acme-standard"]
+
+
+def test_too_many_files_give_no_items(tmp_path, monkeypatch):
+    monkeypatch.setattr(limits, "MAX_FILES", 3)
+    layer = _read(_pack(tmp_path), "installed")
+    assert layer.result.problems == ["the pack holds more than 3 files"]
+    assert (layer.styles, layer.templates, layer.themes, layer.sources) == ({}, {}, {}, {})
+
+
+def test_too_many_bytes_give_no_items(tmp_path, monkeypatch):
+    monkeypatch.setattr(limits, "MAX_UNPACKED_BYTES", 1000)
+    layer = _read(_pack(tmp_path), "installed")
+    assert layer.result.problems == ["the pack holds more than 0 MiB"] and layer.templates == {}
+
+
+# --- the modes (design §4.2) ---------------------------------------------------------------
+
+
+def test_analyze_template_runs_only_in_build(tmp_path, monkeypatch):
+    def broken(path):
+        raise KeyError("slideLayout1")
+    monkeypatch.setattr(analyzer, "analyze_template", broken)
+    root = _pack(tmp_path)
+    assert _read(root, "build").result.problems == [
+        "templates/acme-16x9.pptx: could not be analysed: 'slideLayout1'"]
+    for mode in ("folder", "installed"):
+        assert _read(root, mode).result.problems == [] and "acme-16x9" in _read(root, mode).templates
+
+
+def _changed_svg() -> bytes:
+    return _clean_svg().replace(b"</svg>", b'<image href="https://example.com/x.png"/></svg>')
+
+
+def test_a_changed_svg_is_a_notice_in_build(tmp_path):
+    layer = _read(_pack(tmp_path, {"assets/acme/logo.svg": _changed_svg()}), "build")
+    assert layer.result.problems == []
+    assert layer.result.notices == [
+        "assets/acme/logo.svg: sanitising changes the SVG (removes external_href); the sanitised SVG is used"]
+    assert layer.cleaned == {"assets/acme/logo.svg": inspect_asset(_changed_svg(), "logo.svg").data}
+
+
+def test_a_changed_svg_is_a_problem_in_a_folder_and_only_its_item_is_left_out(tmp_path):
+    layer = _read(_pack(tmp_path, {"assets/acme/logo.svg": _changed_svg()}), "folder")
+    assert len(layer.result.problems) == 1 and layer.cleaned == {}
+    assert list(layer.sources["acme"][1].items) == ["photo"]
+    assert list(layer.styles) == ["acme-standard"] and list(layer.templates) == ["acme-16x9"]
+
+
+def test_a_changed_svg_is_not_looked_at_once_installed(tmp_path):
+    layer = _read(_pack(tmp_path, {"assets/acme/logo.svg": _changed_svg()}), "installed")
+    assert layer.result == CheckResult([], []) and list(layer.sources["acme"][1].items) == ["logo", "photo"]
+
+
+def test_content_checks_do_not_run_once_installed(tmp_path):
+    changes = {"styles/acme-standard.html": _page("<script>x()</script>"),
+               "assets/acme/photo.png": b"not a png"}
+    assert _problems(tmp_path, changes, "installed") == []
+
+
+@pytest.mark.parametrize("mode", ["folder", "installed"])
+def test_folder_and_installed_keep_the_other_items(tmp_path, mode):
+    changes = {"themes/acme.json": _theme("pale-supporting-text.json"), "templates/acme-16x9.md": "x" * 501,
+               "styles/second.html": _page(), "themes/second.json": _theme(theme_id="second")}
+    layer = _read(_pack(tmp_path, changes), mode)
+    assert layer.result.problems
+    assert list(layer.themes) == ["second"] and layer.templates == {}
+    assert sorted(layer.styles) == ["acme-standard", "second"] and list(layer.sources) == ["acme"]
+    assert any(p == "policy.yaml: defaultTheme: 'acme' is not a visible theme; it is not used"
+               for p in layer.result.problems)
+    assert layer.policy.default_theme is None and layer.policy.default_style == "acme-standard"
+
+
+def test_an_unknown_hidden_name_is_skipped_with_a_notice_outside_build(tmp_path):
+    layer = _read(_pack(tmp_path, {"policy.yaml": "format: 1\nhide:\n  styles: [plain, gone]\n"}), "installed")
+    assert layer.result.problems == []
+    assert layer.result.notices == [
+        "policy.yaml: hide.styles: 'gone' is neither a built-in style nor one of this pack's; skipped"]
+    assert layer.policy.hidden["styles"] == {"plain"}
+
+
+@pytest.mark.parametrize("mode", _MODES)
+@pytest.mark.parametrize("changes", [{"pack.yaml": "format: 1\nname: Acme\n"}, {"pack.yaml": None},
+                                     {"policy.yaml": "format: 1\nhide: [x]\n"}])
+def test_broken_metadata_gives_no_items(tmp_path, mode, changes):
+    layer = _read(_pack(tmp_path, changes), mode)
+    assert layer.result.problems
+    assert (layer.styles, layer.templates, layer.themes, layer.sources) == ({}, {}, {}, {})
+    assert layer.policy == layers.EMPTY_POLICY
+
+
+# --- names shared with the built-ins --------------------------------------------------------
+
+
+@pytest.mark.parametrize("mode", _MODES)
+def test_a_builtin_name_is_a_notice(tmp_path, mode):
+    changes = {"styles/plain.html": _page(), "templates/blank-light.pptx": (_TEMPLATES / "blank-light.pptx").read_bytes(),
+               "themes/ink.json": _theme(theme_id="ink"), "assets/aws/manifest.json": _manifest(),
+               "assets/aws/logo.svg": _clean_svg(), "assets/aws/photo.png": _png(),
+               "policy.yaml": "format: 1\n"}
+    result = _read(_pack(tmp_path, changes), mode).result
+    assert result.problems == []
+    assert result.notices == [
+        "styles/plain.html: 'plain' is also a built-in style; the organisation's one is used",
+        "templates/blank-light.pptx: 'blank-light' is also a built-in template; the organisation's one is used",
+        "themes/ink.json: 'ink' is also a built-in theme; the organisation's one is used",
+        "assets/aws/: 'aws' is also a built-in asset source; the organisation's one is used"]
+
+
+def test_a_hidden_builtin_asset_is_checked_for_its_form_only_without_a_catalog(tmp_path):
+    layer = _read(_pack(tmp_path, {"policy.yaml": "format: 1\nhide:\n  assets: [aws/x]\n"}))
+    assert layer.result == CheckResult([], []) and layer.policy.hidden["assets"] == {"aws/x"}
+
+
+def test_a_hidden_builtin_asset_missing_from_the_catalog_is_a_notice(tmp_path):
+    builtin = dataclasses.replace(_BUILTIN, asset_keys={"aws": frozenset({"y"})})
+    layer = _read(_pack(tmp_path, {"policy.yaml": "format: 1\nhide:\n  assets: [aws/x, aws/y]\n"}), builtin=builtin)
+    assert layer.result.problems == []
+    assert layer.result.notices == ["policy.yaml: hide.assets: 'aws/x': the bundled source aws has no asset 'x' here"]
+    assert layer.policy.hidden["assets"] == {"aws/x", "aws/y"}
+
+
+# --- the manifest schema and the pack check agree -------------------------------------------
+
+_MANIFESTS = sorted((_FIXTURES / "orgpack" / "manifests").glob("*/*.json"))
+_SCHEMA = Draft202012Validator(json.loads(asset_manifest.SCHEMA_PATH.read_text(encoding="utf-8")))
+
+
+def test_there_are_manifests_of_both_kinds():
+    assert {path.parent.name for path in _MANIFESTS} == {"valid", "invalid"}
+
+
+@pytest.mark.parametrize("path", _MANIFESTS, ids=lambda p: f"{p.parent.name}/{p.stem}")
+def test_the_schema_and_the_pack_check_agree(tmp_path, path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    root = _pack(tmp_path, {"assets/acme/manifest.json": path.read_bytes(), "assets/acme/logo.svg": None,
+                            "assets/acme/photo.png": None})
+    parsed = asset_manifest.parse_manifest(data, default_source="acme")
+    for item in (parsed.items.values() if parsed else ()):
+        target = root / "assets" / "acme" / item["file"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"x")
+    problems = [p for p in _read(root, "installed").result.problems if p.startswith("assets/")]
+    assert _SCHEMA.is_valid(data) == (problems == []) == (path.parent.name == "valid"), problems

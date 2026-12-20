@@ -14,4 +14,20 @@ input: :mod:`.limits` (every size, count and name pattern), :mod:`.yaml_reader` 
 without anchors, aliases, tags or duplicate keys), :mod:`.meta` (the shape of
 ``pack.yaml`` and ``policy.yaml``), :mod:`.archive` (zip extraction), :mod:`.files` (the
 files of a pack folder), :mod:`.styles` (style HTML) and :mod:`.templates` (pptx files).
+:mod:`.pack` reads a whole pack in one of the modes (:func:`read_pack`, :func:`check`) and
+:mod:`.build` writes the built pack (:func:`build`) or sanitises a pack folder's SVGs in
+place (:func:`clean`).
+
+Check or build one pack with ``uv run python -m sdpm.knowledge.orgpack check <dir|zip>``
+or ``build <src> <out>``.
 """
+
+from .archive import ArchiveRefused, extract_safe
+from .build import PackRefused, build, clean
+from .files import FolderPackFiles, PackEntry, PackFiles
+from .pack import BuiltinNames, CheckMode, CheckResult, OrgLayer, builtin_names, check, read_pack
+
+__all__ = [
+    "ArchiveRefused", "BuiltinNames", "CheckMode", "CheckResult", "FolderPackFiles", "OrgLayer", "PackEntry",
+    "PackFiles", "PackRefused", "build", "builtin_names", "check", "clean", "extract_safe", "read_pack",
+]
