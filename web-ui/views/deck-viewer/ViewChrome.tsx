@@ -33,6 +33,24 @@ function Glyph({ name }: { name: Icon }) {
   )
 }
 
+/**
+ * The line a view answers a button on (the gallery's `#status`, views/base.css): 12 px in the
+ * muted colour, no border (the preflight gives every element a solid style), 8 px under the
+ * surface, and no room at all while it has nothing to say. It is a
+ * live region from the start, so a message arriving in it is announced. Nothing writes to it
+ * yet: the surface says the answers to its operations in its own notices (design §6.3); it is
+ * here so the view has the reading contract's status line (§10.3), drawn as the gallery's.
+ */
+export function ViewStatus() {
+  return (
+    <div
+      data-chrome="status"
+      role="status"
+      className="mt-2 border-none text-xs leading-normal text-foreground-muted empty:mt-0 data-[kind=bad]:text-danger-text"
+    />
+  )
+}
+
 export interface ViewChromeProps {
   host: Host
   canReload: boolean

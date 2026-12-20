@@ -27,7 +27,8 @@
  * another tab is shown (`visibility: hidden`), and the other tabs fill the cell and scroll
  * inside it, so a change of tab does not change the view's height. A brief shown whole, and
  * the art direction while the view is wide or shown whole, are as tall as they are while
- * their tab is shown. Before there are slides, a box of the slide's shape holds the height.
+ * their tab is shown. Before there are slides, the Slides tab's placeholder (its layout with
+ * nothing in it) holds the height.
  *
  * The root carries the DOM contract of design §10.3 (`data-surface="root"`, `data-placement`,
  * `data-layout`, `data-collapsed`, `data-state`).
@@ -36,6 +37,7 @@
 "use client"
 
 import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FocusEvent, type ReactNode, type Ref } from "react"
+import { useTranslations } from "next-intl"
 import type { DeckRead, DeckSurfaceHandle, DeckSurfaceProps, SurfaceState, SurfaceTab } from "@/deck-surface/ports"
 import { ArtPanel } from "@/deck-surface/art/ArtPanel"
 import { BriefPanel } from "@/deck-surface/brief/BriefPanel"
@@ -48,7 +50,7 @@ import { TABS, panelId, tabId } from "@/deck-surface/header/SurfaceTabs"
 import { OutlinePanel } from "@/deck-surface/outline/OutlinePanel"
 import { OutlineWaiting } from "@/deck-surface/outline/OutlineWaiting"
 import { OutlineProvider } from "@/deck-surface/outline/store"
-import { SlidesPanel } from "@/deck-surface/slides/SlidesPanel"
+import { SlidesPanel, SlidesPlaceholder } from "@/deck-surface/slides/SlidesPanel"
 import { SlidesWaiting } from "@/deck-surface/slides/SlidesWaiting"
 import { ReadState } from "@/deck-surface/states/ReadState"
 import { SurfaceKeysProvider } from "@/deck-surface/state/keys"
@@ -129,6 +131,8 @@ function Surface({
   read, ports, placement, agent, initialTab, reveal, onRevealed, headerSlot, onState, onExpandRequest, ref, typing, collapsed, onScreen,
 }: SurfaceProps) {
   const notify = useNotice()
+  const tStates = useTranslations("deckSurface.states")
+  const tNotice = useTranslations("deckSurface.notice")
   const idBase = useId()
   const busy = agent?.busy ?? false
   const deck = read.status === "ready" ? read.deck : null
@@ -198,6 +202,25 @@ function Surface({
     live.current.onState?.(state)
   }, [core.tab, core.selected, core.resets, unsent, outlineDirty, dragging])
 
+  // Trouble reading the deck again, while it is shown: an error notice, with the problem's retry
+  // ("Reload" while still following, "Resume following" once stopped). The deck stays. A new
+  // problem takes the place of the one before; the notice goes when the problem does.
+  const problem = read.status === "ready" ? read.problem : undefined
+  const problemKey = problem ? `${problem.kind}\n${problem.message}` : null
+  const latestProblem = useRef(problem)
+  useEffect(() => { latestProblem.current = problem })
+  useEffect(() => {
+    const now = latestProblem.current
+    if (!problemKey || !now) return
+    return notify({
+      kind: "error",
+      text: now.message,
+      action: now.retry
+        ? { label: now.kind === "stale" ? tStates("reload") : tNotice("resumeFollowing"), run: () => latestProblem.current?.retry?.() }
+        : undefined,
+    })
+  }, [problemKey, notify, tStates, tNotice])
+
   useImperativeHandle(ref, () => ({
     showComments: () => {
       pick("slides")
@@ -210,7 +233,8 @@ function Surface({
   const stampedKey = (slides ?? []).filter((s) => s.stamp !== null).map((s) => s.slug).join(" ")
   const stamped = useMemo(() => (stampedKey ? stampedKey.split(" ") : []), [stampedKey])
   const commentsOn = !!deck && !!ports.submitComments && !!ports.tellChat && stamped.length > 0
-  const slidesInFlow = !!deck && (stamped.length > 0 || !!deck.htmlDeck)
+  // A deck with slides shows its stage even when none is built yet (each says "Not built yet", §6.11).
+  const slidesInFlow = !!deck && (deck.slides.length > 0 || !!deck.htmlDeck)
   const reading = read.status === "loading" || read.status === "failed"
   const active = (tab: SurfaceTab) => core.tab === tab && onScreen && !collapsed
 
@@ -218,7 +242,7 @@ function Surface({
     if (reading) return null
     switch (tab) {
       case "slides":
-        return deck && (stamped.length > 0 || deck.htmlDeck)
+        return slidesInFlow && deck
           ? (
             <SlidesPanel
               key={deck.deckId}
@@ -296,7 +320,7 @@ function Surface({
         <PanelBoundary onRetry={read.status === "ready" ? read.problem?.retry : NO_PROBLEM_RETRY}>
           <Cell content={content} hidden={collapsed}>
             {reading && <ReadState read={read as Extract<DeckRead, { status: "loading" } | { status: "failed" }>} />}
-            {content && !slidesInFlow && <HeightKeeper size={deck ? deck.slideShape ?? deck.slideSize : null} />}
+            {content && !slidesInFlow && <SlidesPlaceholder size={deck ? deck.slideShape ?? deck.slideSize : null} tray={deck ? !!ports.tellChat : true} />}
             {TABS.map((tab) => {
               const shown = !reading && core.tab === tab
               // Inline, where each panel stands in the shared cell (the comment above the component).
@@ -343,14 +367,4 @@ function Surface({
 function Cell({ content, hidden, children }: { content: boolean; hidden?: boolean; children: ReactNode }) {
   const className = content ? "relative grid min-w-0 grid-cols-[minmax(0,1fr)] [&>*]:[grid-area:1/1]" : "flex min-h-0 min-w-0 flex-1 flex-col"
   return <div className={className} hidden={hidden}>{children}</div>
-}
-
-/** Inline, before the Slides panel stands in the cell: the room its slide will take, so the view is that tall already. */
-function HeightKeeper({ size }: { size: { width: number; height: number } | null }) {
-  const shape = size ? `${size.width} / ${size.height}` : "16 / 9"
-  return (
-    <div aria-hidden="true" className="invisible px-5 py-3">
-      <div className="mx-auto w-full max-w-[1280px]" style={{ aspectRatio: shape }} />
-    </div>
-  )
 }

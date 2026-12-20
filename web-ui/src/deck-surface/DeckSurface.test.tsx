@@ -258,7 +258,8 @@ describe.each(PORT_SETS)("DeckSurface ($name ports)", ({ name, make }) => {
     expect(tabs()).toHaveLength(4)
     expect(screen.getByRole("button", { name: "Favorite" })).toBeTruthy()
     brief.fail = false
-    fireEvent.click(screen.getByRole("button", { name: "Reload" }))
+    // The boundary's Reload (the reading's trouble has its own in a notice).
+    fireEvent.click(screen.getAllByRole("button", { name: "Reload" }).find((button) => !button.closest("[data-surface='notice']"))!)
     expect(retry).toHaveBeenCalledTimes(1)
     expect(screen.queryByText("Something went wrong while showing this")).toBeNull()
     expect(document.querySelector("[data-surface='doc']")?.textContent).toContain("What the deck is for.")
@@ -275,6 +276,24 @@ describe.each(PORT_SETS)("DeckSurface ($name ports)", ({ name, make }) => {
     fireEvent.click(tab("outline"))
     expect(onExpandRequest).toHaveBeenCalledTimes(1)
     expect(selectedTab()).toBe("outline")
+  })
+
+  describe("a deck whose slides are not built yet", () => {
+    it("shows the first slide's stage saying it is not built, and a thumbnail per slide", () => {
+      const unbuilt = ["one", "two"].map((slug) => ({ slug, built: false, stamp: null }))
+      mount({ read: ready(deck({ slides: unbuilt })) })
+      const stage = document.querySelector<HTMLElement>("[data-surface='stage']")!
+      expect(stage.textContent).toContain("Not built yet")
+      expect(stage.className).toContain("border-border")
+      expect(document.querySelectorAll("[data-surface='thumb']")).toHaveLength(2)
+      expect(screen.queryByText("No slides yet")).toBeNull()
+    })
+
+    it("a deck without slides still says there are none", () => {
+      mount({ read: ready(deck({ slides: [] }, {})), initialTab: "slides" })
+      expect(document.querySelector("[data-surface='stage']")).toBeNull()
+      expect(screen.getByText("No slides yet")).toBeTruthy()
+    })
   })
 
   describe("inline (content): one cell for the four panels", () => {
@@ -323,10 +342,28 @@ describe.each(PORT_SETS)("DeckSurface ($name ports)", ({ name, make }) => {
     it("before the deck, a box of a slide's shape holds the height; no slides yet, the same", () => {
       const view = mount({ placement: { height: "content", wide: false }, read: { status: "loading" } })
       expect(keeper()).not.toBeNull()
-      view.rerender({ read: ready(deck({}, { one: null, two: null })) })
+      view.rerender({ read: ready(deck({ slides: [] }, {})) })
       expect(panelOf("slides").className).toContain("absolute")
       expect(keeper()).not.toBeNull()
     })
+  })
+
+  it("trouble reading the deck again is an error notice with its retry; the deck stays, and the notice goes with the trouble", () => {
+    const retry = vi.fn()
+    const view = mount()
+    const stage = document.querySelector("[data-surface='stage']")
+    const notices = () => document.querySelectorAll<HTMLElement>("[data-surface='notice'][data-surface-notice='error']")
+    view.rerender({ read: { status: "ready", deck: deck(), problem: { kind: "stale", message: "m", retry } } })
+    expect(notices()).toHaveLength(1)
+    expect(notices()[0].textContent).toContain("m")
+    expect(document.querySelector("[data-surface='stage']")).toBe(stage)
+    fireEvent.click(within(notices()[0]).getByRole("button", { name: "Reload" }))
+    expect(retry).toHaveBeenCalledTimes(1)
+    view.rerender({ read: { status: "ready", deck: deck(), problem: { kind: "stopped", message: "gone", retry } } })
+    expect(notices()).toHaveLength(1)
+    expect(within(notices()[0]).getByRole("button", { name: "Resume following" })).toBeTruthy()
+    view.rerender({ read: ready() })
+    expect(notices()).toHaveLength(0)
   })
 
   it("the notice's live regions are there before any notice and read its words", async () => {
