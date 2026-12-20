@@ -33,6 +33,7 @@
     "dompurify": "^3.5.1",
     "fflate": "^0.8.2",
     "lucide-react": "^1.88.0",
+    "marked": "^18.4.2",
     "motion": "15.0.1",
     "next": "^16.5.1",
     "next-intl": "^4.16.4",
