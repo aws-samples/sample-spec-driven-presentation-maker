@@ -95,7 +95,7 @@ In the Web UI, turn on the **Comment** tool, draw a frame around anything on a s
 write what should change. Press **Request changes** to send all comments at once. The agent
 sends one composer per slide to make the changes and replies to each comment.
 
-![Two comment frames on a slide in the Web UI, with the change request ready to send above the chat input](docs/assets/screenshots/webui-comments.png)
+![Two comment frames on a slide in the Web UI, with the change request ready to send in the tray beside the slide](docs/assets/screenshots/webui-comments.png)
 
 ### Styles and templates
 
