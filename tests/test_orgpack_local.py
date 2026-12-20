@@ -191,6 +191,48 @@ def test_a_failed_second_rename_puts_the_previous_pack_back(tmp_path, monkeypatc
     assert _snapshot() == before and _leftovers() == []
 
 
+def _failing_marker(monkeypatch) -> None:
+    replace = os.replace
+
+    def failing(src, dst):
+        if Path(dst).name == local.MARKER:
+            raise OSError(28, "No space left on device")
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", failing)
+
+
+def test_a_failed_marker_write_puts_the_previous_pack_back(tmp_path, monkeypatch, capsys):
+    local.install(_pack_zip(tmp_path), _BUILTIN)
+    before = _snapshot()
+    _failing_marker(monkeypatch)
+    with pytest.raises(local.InstallRefused) as refused:
+        local.install(_v2(tmp_path), _BUILTIN)
+    assert refused.value.code == "storage_error"
+    assert "ERROR: organisation pack: could not write" in capsys.readouterr().err
+    assert _snapshot() == before and _leftovers() == []
+
+
+def test_a_rollback_that_fails_too_keeps_the_previous_pack(tmp_path, monkeypatch):
+    local.install(_pack_zip(tmp_path), _BUILTIN)
+    before = _snapshot()
+    _failing_marker(monkeypatch)
+    rename = os.rename
+
+    def failing(src, dst):
+        if Path(src) == _org() and Path(dst).name == "pack":
+            raise OSError(5, "Input/output error")
+        rename(src, dst)
+
+    monkeypatch.setattr(os, "rename", failing)
+    with pytest.raises(local.InstallRefused):
+        local.install(_v2(tmp_path), _BUILTIN)
+    olds = [p for p in _home().iterdir() if p.name.startswith(".org-old-")]
+    assert len(olds) == 1
+    assert {p.relative_to(olds[0]).as_posix(): p.read_bytes() for p in olds[0].rglob("*") if p.is_file()} == before
+    assert local.local_state().mode == "unmarked"
+
+
 def test_a_file_in_use_on_windows_is_retried_then_busy(tmp_path, monkeypatch):
     local.install(_pack_zip(tmp_path), _BUILTIN)
     before = _snapshot()
@@ -253,6 +295,16 @@ def test_remove_deletes_the_pack(tmp_path):
     assert refused.value.code == "not_installed"
 
 
+def test_remove_deletes_a_previous_pack_left_behind(tmp_path):
+    local.install(_pack_zip(tmp_path), _BUILTIN)
+    shutil.copytree(_org(), _home() / ".org-old-00000000000000aa")
+    local.remove()
+    assert not _org().exists() and _leftovers() == []
+    with pytest.raises(local.InstallRefused) as refused:
+        local.remove()
+    assert refused.value.code == "not_installed"
+
+
 def test_remove_without_a_config_dir_is_not_installed():
     assert not _home().exists()
     with pytest.raises(local.InstallRefused) as refused:
@@ -304,6 +356,15 @@ def test_an_org_dir_that_is_not_a_folder_is_a_problem(tmp_path):
     state = local.local_state()
     assert (state.mode, state.layer) == ("folder", None)
     assert state.problems == [f"org_dir {tmp_path / 'missing'} is not a folder"]
+
+
+def test_a_relative_org_dir_is_a_problem(tmp_path, monkeypatch):
+    _pack(tmp_path / "kept")
+    monkeypatch.chdir(tmp_path)
+    _set_org_dir("kept")
+    state = local.local_state()
+    assert (state.mode, state.layer) == ("folder", None)
+    assert state.problems == ["org_dir kept is not an absolute path; write the folder's full path in config.json"]
 
 
 def test_a_broken_pack_yaml_gives_no_layer(tmp_path):
@@ -437,9 +498,11 @@ def test_the_remove_command_fails_when_busy(tmp_path, monkeypatch, capsys):
 def test_the_status_command_shows_problems_and_notices(tmp_path, capsys):
     _set_org_dir(_pack(tmp_path / "kept", {"assets/acme/logo.svg": _changed_svg()}))
     assert command.main(["status"]) == 0
-    out = capsys.readouterr().out.splitlines()
+    captured = capsys.readouterr()
+    out = captured.out.splitlines()
     assert out[:3] == ["Acme v2026.12.1", f"  location {tmp_path / 'kept'}", "  mode folder"]
     assert len(out) == 4 and out[3].startswith("problem: assets/acme/logo.svg: ")
+    assert captured.err == ""  # the problem is printed once, not also as a WARNING
 
 
 # --- sdpm doctor -----------------------------------------------------------------------------
@@ -447,8 +510,8 @@ def test_the_status_command_shows_problems_and_notices(tmp_path, capsys):
 _DOCTOR = Path(__file__).resolve().parents[1] / "scripts" / "doctor.py"
 
 
-def _doctor() -> tuple[int, list[str]]:
-    """``scripts/doctor.py`` run under this test's config dir: its exit code and its pack section."""
+def _doctor() -> tuple[int, list[str], str]:
+    """``scripts/doctor.py`` run under this test's config dir: its exit code, its pack section and stderr."""
     import subprocess
     import sys
 
@@ -461,7 +524,7 @@ def _doctor() -> tuple[int, list[str]]:
         if not line.startswith("  "):
             break
         section.append(line.strip())
-    return done.returncode, section
+    return done.returncode, section, done.stderr
 
 
 def test_doctor_shows_no_pack():
@@ -470,9 +533,10 @@ def test_doctor_shows_no_pack():
 
 def test_doctor_fails_on_an_org_dir_that_is_not_a_folder(tmp_path):
     _set_org_dir(tmp_path / "missing")
-    code, section = _doctor()
+    code, section, err = _doctor()
     assert code == 1
     assert section == [f"✗ org_dir {tmp_path / 'missing'} is not a folder"]
+    assert "WARNING" not in err
 
 
 def test_doctor_warns_about_a_folder_without_the_marker():

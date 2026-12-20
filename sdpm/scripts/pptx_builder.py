@@ -331,7 +331,7 @@ def cmd_list_templates(args):
     the art-direction workflow instructs agents to consider them when selecting
     a template.
     """
-    from sdpm.api import get_templates_dirs, library_templates
+    from sdpm.api import _find_template_in_dirs, get_templates_dirs, library_templates
     from sdpm.config import get_builtin_template_notes, get_state
 
     templates_dirs = get_templates_dirs()
@@ -342,17 +342,11 @@ def cmd_list_templates(args):
     if not templates:
         print("No templates found.", file=sys.stderr)
         return
-    # Resolved path per stem (first match wins — same order as the engine).
+    # Resolved path per stem (first match wins — the engine's own resolver).
     # Kept in the output because agents need it to locate user-local templates.
-    paths: dict[str, Path] = {}
-    for d in templates_dirs:
-        if not d.exists():
-            continue
-        for t in sorted(d.glob("*.pptx")):
-            paths.setdefault(t.stem, t)
     for t in templates:
         desc = f"  — {t['description']}" if t["description"] else ""
-        print(f"  {t['name']:<24} [{t['kind']}]  {paths[t['name']]}{desc}")
+        print(f"  {t['name']:<24} [{t['kind']}]  {_find_template_in_dirs(t['name'], templates_dirs)}{desc}")
 
 
 def cmd_list_styles(args):

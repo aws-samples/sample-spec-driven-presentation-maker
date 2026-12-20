@@ -85,7 +85,7 @@ def main() -> int:
     print("Organisation pack:")
     from sdpm.knowledge.orgpack import local
 
-    state = local.local_state()
+    state = local.local_state(warn=False)
     if state.layer is not None:
         print(f"  {OK} {state.layer.name} v{state.layer.version} — {state.location}")
     elif state.mode == "none":

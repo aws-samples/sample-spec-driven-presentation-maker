@@ -491,17 +491,19 @@ def run_style_python(
         return json.dumps(result, ensure_ascii=False)
 
     from sdpm.config import get_user_config_dir
-    from sdpm.api import get_styles_dirs, local_org
+    from sdpm.api import get_style_layers, local_org
 
     user_styles_dir = str(get_user_config_dir() / "styles")
-    styles_dirs_json = json.dumps([str(d) for d in get_styles_dirs()])
+    style_layers = get_style_layers()
+    styles_dirs_json = json.dumps([str(d) for _kind, d in style_layers])
+    org_styles_dir = next((str(d) for kind, d in style_layers if kind == "org"), "")
     _policy, org_layer = local_org()
     reserved_json = json.dumps(sorted(org_layer.styles) if org_layer is not None else [])
 
     try:
         runner = make_style_runner()
         proc = subprocess.run(
-            [sys.executable, "-c", runner, user_styles_dir, styles_dirs_json, reserved_json],
+            [sys.executable, "-c", runner, user_styles_dir, styles_dirs_json, reserved_json, org_styles_dir],
             input=code, capture_output=True, text=True, timeout=120,
         )
         output = proc.stdout

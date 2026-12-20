@@ -149,7 +149,7 @@ def _remove() -> int:
 
 
 def _status(as_json: bool) -> int:
-    state = local.local_state()
+    state = local.local_state(warn=False)
     layer = state.layer
     if as_json:
         pack = {"name": layer.name, "version": layer.version, "description": layer.description} if layer else None

@@ -394,7 +394,8 @@ def apply_style(
     styles_dirs = get_styles_dirs()
     src = _find_style_in_dirs(style, styles_dirs)
     if src is None:
-        available = [p.stem for d in styles_dirs if d.is_dir() for p in d.glob("*.html")]
+        usable = _org_usable("styles")
+        available = [p.stem for d in styles_dirs if d.is_dir() for p in d.glob("*.html") if usable(d, p.stem)]
         return {"error": f"Style not found: {style}. Available: {sorted(set(available))}"}
     deck_path = Path(deck_dir)
     if not deck_path.is_dir():
@@ -538,15 +539,31 @@ def style_toc(html: str, snippet: int = 40) -> list[dict[str, Any]]:
     return entries
 
 
+def _org_usable(subdir: str):
+    """``usable(directory, stem)``: False for a file in the organisation pack's ``subdir``
+    folder that its checks left out of the layer (in ``org_dir``, a refused style or
+    template stays on disk), True for every other file."""
+    from sdpm.knowledge.orgpack import local
+
+    state = local.local_state()
+    if state.layer is None:
+        return lambda _directory, _stem: True
+    folder = state.location / subdir
+    names = frozenset(state.layer.styles if subdir == "styles" else state.layer.templates)
+    return lambda directory, stem: directory != folder or stem in names
+
+
 def _find_style_in_dirs(name: str, styles_dirs: list[Path]) -> Path | None:
     """Search for a style HTML by name across the given directories.
 
-    Returns the first existing path, or None if not found.
+    Returns the first existing path, or None if not found. In the organisation pack's
+    folder only the styles its checks kept are found.
     """
     filename = name if name.endswith(".html") else name + ".html"
+    usable = _org_usable("styles")
     for d in styles_dirs:
         candidate = d / filename
-        if candidate.exists():
+        if candidate.exists() and usable(d, candidate.stem):
             return candidate
     return None
 
@@ -574,12 +591,14 @@ def read_style_htmls(names: Iterable[str], styles_dirs: list[Path] | None = None
 def _find_template_in_dirs(name: str, templates_dirs: list[Path]) -> Path | None:
     """Search for a template by name across the given directories.
 
-    Returns the first existing path, or None if not found.
+    Returns the first existing path, or None if not found. In the organisation pack's
+    folder only the templates its checks kept are found.
     """
     filename = name if name.endswith(".pptx") else name + ".pptx"
+    usable = _org_usable("templates")
     for d in templates_dirs:
         candidate = d / filename
-        if candidate.exists():
+        if candidate.exists() and usable(d, candidate.stem):
             return candidate
     return None
 

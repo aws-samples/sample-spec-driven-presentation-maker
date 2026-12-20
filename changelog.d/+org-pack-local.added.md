@@ -3,7 +3,8 @@
   takes it away, `sdpm org status` shows it and `sdpm org check <dir|zip>` checks a pack
   without installing it. A zip that fails the checks leaves the installed pack as it was. A
   pack folder you keep yourself (a git working copy) is read when `org_dir` in `config.json`
-  names it. The pack's styles and templates appear in `list_styles`, `list_templates`,
+  names it by its full path; the styles, templates and assets its checks leave out are not
+  used. The pack's styles and templates appear in `list_styles`, `list_templates`,
   `start_presentation` and `start_style` as `kind: "org"`, its assets in `search_assets`
   with `owner: "org"`, and decks use them. The items its `policy.yaml` hides leave those
   lists and search but still build by name, and its default style and template come first

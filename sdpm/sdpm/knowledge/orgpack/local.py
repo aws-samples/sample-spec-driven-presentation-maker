@@ -13,7 +13,8 @@ fingerprint at most once every :data:`RECHECK_SECONDS` (``time.monotonic``) and 
 pack again when the fingerprint changed: the marker's ``(mtime_ns, size)`` for an
 installed pack, every file's ``(path, mtime_ns, size)`` for ``org_dir``. It never raises;
 what goes wrong is one of the state's ``problems``, each printed once per fingerprint on
-stderr as a ``WARNING``.
+stderr as a ``WARNING`` (unless the caller shows the problems itself). A relative
+``org_dir`` is such a problem: each sdpm process runs in a working directory of its own.
 
 :func:`install` checks and builds the zip in a staging folder of its own outside the lock,
 then, holding the lock ``<user config>/.org.lock`` (a folder), swaps the built pack in with
@@ -122,8 +123,12 @@ _cache: Optional[tuple[Path, bool, float, LocalPack]] = None
 _warned: Optional[tuple] = None
 
 
-def local_state() -> LocalPack:
-    """The organisation pack on this machine, read again only when its fingerprint changed."""
+def local_state(warn: bool = True) -> LocalPack:
+    """The organisation pack on this machine, read again only when its fingerprint changed.
+
+    ``warn=False`` is for a caller that shows ``problems`` itself (``status``, ``doctor``):
+    nothing is printed on stderr.
+    """
     global _cache
     configured = config.configured_org_dir()
     location = configured or config.get_user_config_dir() / _FOLDER
@@ -139,7 +144,8 @@ def local_state() -> LocalPack:
         state = LocalPack("folder" if configured else "none", location,
                           problems=[f"{location}: cannot be read ({error})"])
     _cache = (location, configured is not None, now, state)
-    _warn(state)
+    if warn:
+        _warn(state)
     return state
 
 
@@ -219,6 +225,9 @@ def _folder_fingerprint(root: Path) -> Optional[tuple]:
 
 
 def _read_folder(location: Path, previous: Optional[LocalPack]) -> LocalPack:
+    if not location.is_absolute():
+        return LocalPack("folder", location, problems=[
+            f"org_dir {location} is not an absolute path; write the folder's full path in config.json"])
     if not location.is_dir():
         return LocalPack("folder", location, problems=[f"org_dir {location} is not a folder"])
     fingerprint = _folder_fingerprint(location)
@@ -251,6 +260,7 @@ def install(zip_path: Path, builtin: Optional[BuiltinNames] = None) -> InstallRe
     token = secrets.token_hex(8)
     staging = home / f"{_STAGING}{token}"
     old = home / f"{_OLD}{token}"
+    swapped = False
     try:
         built, version, counts, notices = _stage(zip_path, staging, builtin)
         with _lock(home):
@@ -258,10 +268,13 @@ def install(zip_path: Path, builtin: Optional[BuiltinNames] = None) -> InstallRe
             same = _installed_digest(home / _FOLDER) == version["digest"]
             if not same:
                 _swap(home / _FOLDER, built, old, zip_path.name, version["digest"])
+                swapped = True
     finally:
         _forget()
         shutil.rmtree(staging, ignore_errors=True)
-        if (home / _FOLDER).exists():
+        # Only a finished swap deletes the previous pack; after a failed one, ``old`` is
+        # what the next install or remove puts back.
+        if swapped:
             shutil.rmtree(old, ignore_errors=True)
     return InstallResult(version["name"], version["version"], same, counts, notices)
 
@@ -273,7 +286,7 @@ def remove() -> None:
         InstallRefused: ``not_installed``, ``busy`` or ``storage_error``.
     """
     home = config.get_user_config_dir()
-    removed = home / f"{_REMOVED}{secrets.token_hex(8)}"
+    removed = [home / f"{_REMOVED}{secrets.token_hex(8)}"]
     if not home.is_dir():
         raise InstallRefused("not_installed", "No organisation pack is installed")
     try:
@@ -281,11 +294,22 @@ def remove() -> None:
             _recover(home, keep=None)
             if not (home / _FOLDER).exists():
                 raise InstallRefused("not_installed", "No organisation pack is installed")
-            _rename(home / _FOLDER, removed)
-            _touch(removed)
+            _rename(home / _FOLDER, removed[0])
+            _touch(removed[0])
+            # A previous pack a failed cleanup left behind goes too, so no later
+            # recovery puts it back as the installed pack.
+            for old in _leftovers(home, _OLD):
+                away = home / f"{_REMOVED}{secrets.token_hex(8)}"
+                try:
+                    os.rename(old, away)
+                except OSError:
+                    shutil.rmtree(old, ignore_errors=True)
+                else:
+                    removed.append(away)
     finally:
         _forget()
-    shutil.rmtree(removed, ignore_errors=True)
+    for path in removed:
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def _stage(zip_path: Path, staging: Path, builtin: Optional[BuiltinNames]):
