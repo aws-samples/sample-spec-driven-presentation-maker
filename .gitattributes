@@ -2,3 +2,5 @@
 sdpm/vendor/** -text
 # Slide JSON of the documentation diagrams and the key visual: collapsed in GitHub diffs.
 docs/assets/src/**/*.json linguist-generated
+# The MCP Apps views built by `make views`: no line-end conversion (view_uri hashes the bytes), collapsed in GitHub diffs.
+sdpm/sdpm/tools/apps/views/built/** -text linguist-generated
