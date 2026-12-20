@@ -22,7 +22,7 @@ import {
 export type Call = (action: string, args: Record<string, unknown>) => Promise<unknown>
 /** One message into the host's chat (`ui/message`): resolves with the host's result. */
 export type SendMessage = (text: string) => Promise<{ isError?: boolean } | null | undefined>
-export type WordKey = "badAnswer" | "hostRefusedCall" | "hostRefusedMessage" | "styleMissing"
+export type WordKey = "badAnswer" | "hostRefusedCall" | "hostRefusedMessage" | "styleMissing" | "artDirectionUnreadable"
 /** The view's words (`mcpViews.deckViewer.<key>`) in the language now in force. */
 export type Words = (key: WordKey, values?: Record<string, string>) => string
 
@@ -112,6 +112,8 @@ export interface PortsDeck {
   open: OpenFlags
   /** Whether the slide's file exists, in the latest reading (null: not in it). */
   built(slug: string): boolean | null
+  /** Whether the latest reading lists an art direction. */
+  artListed(): boolean
 }
 
 export interface PortsHost {
@@ -169,7 +171,10 @@ export function viewPorts(call: Call, deck: PortsDeck, { sendMessage, words, box
 
   async function loadArtDirection(): Promise<ArtDirection> {
     const p = await ask("art_direction", {}, isArtDirection)
-    return p.available ? { kind: "slides", stamp: p.stamp, parts: parts(p) } : { kind: "none" }
+    if (p.available) return { kind: "slides", stamp: p.stamp, parts: parts(p) }
+    // The deck names one that could not be read: a fault with its reason, not "none".
+    if (deck.artListed()) throw new Error(words("artDirectionUnreadable"))
+    return { kind: "none" }
   }
 
   async function listStyles(): Promise<StyleSummary[]> {

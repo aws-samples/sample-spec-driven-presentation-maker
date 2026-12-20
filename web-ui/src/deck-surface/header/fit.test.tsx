@@ -24,6 +24,12 @@ describe("headerFits", () => {
   it("does not hold with the row running past its box", () => {
     expect(headerFits({ ...ROW, scrollWidth: 810 })).toBe(false)
   })
+
+  it("does not hold with the deck's name wider than its group's room", () => {
+    expect(headerFits({ ...ROW, title: { scrollWidth: 180, clientWidth: 120 } })).toBe(false)
+    expect(headerFits({ ...ROW, title: { scrollWidth: 120, clientWidth: 120 } })).toBe(true)
+    expect(headerFits({ ...ROW, title: { scrollWidth: 121, clientWidth: 120.6 } })).toBe(true)
+  })
 })
 
 const DECK: DeckSnapshot = {
@@ -64,6 +70,28 @@ describe("the header's tab words", () => {
     expect(art.getAttribute("title")).toBe("Art direction")
     expect(art.querySelector("span")!.className).toContain("group-data-[tab-words=hidden]/header:sr-only")
     expect(header().className).toContain("group/header")
+  })
+
+  it("go before the deck's name is cut, and the name is cut only when that is not enough", () => {
+    layOut(10)
+    // The title group: 240 px of name in 200 px of room; 260 px of room once the words are gone.
+    const group = (el: HTMLElement) => el.firstElementChild?.tagName === "H2"
+    const room = { withoutWords: 260 }
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) { return group(this) ? 240 : 0 })
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      if (!group(this)) return 0
+      return this.closest<HTMLElement>("[data-surface='header']")!.dataset.tabWords === "hidden" ? room.withoutWords : 200
+    })
+    const view = renderWithIntl(<Header snapshot={DECK} tabs={TABS} operations={undefined} />)
+    expect(header().dataset.tabWords).toBe("hidden")
+    expect(header().dataset.titleFit).toBeUndefined()
+    room.withoutWords = 220
+    view.rerender(<Header snapshot={{ ...DECK, title: "Quarterly review, second half" }} tabs={TABS} operations={undefined} />)
+    expect(header().dataset.tabWords).toBe("hidden")
+    expect(header().dataset.titleFit).toBe("cut")
+    const name = screen.getByRole("heading", { name: "Quarterly review, second half" })
+    expect(name.className).toContain("flex-none")
+    expect(name.className).toContain("group-data-[title-fit=cut]/header:shrink")
   })
 
   it("are not measured before the header is laid out", () => {
