@@ -701,7 +701,8 @@ class TestWhatWentWrongIsDrawnAsThat:
             proceed = dom.words("deckSurface.outline.proceed")
             assert host.wait(
                 "Array.prototype.some.call(" + DOC + ".querySelectorAll('button'),function(b){"
-                f"return b.textContent.trim()==={json.dumps(proceed)}&&!b.disabled}})"), "the outline cannot go on"
+                f"return b.textContent.trim()==={json.dumps(proceed)}&&b.getAttribute('aria-disabled')!=='true'}})"), \
+                "the outline cannot go on"
             assert dom.click_named(host, proceed)
             done = f'{dom.NOTICE}[data-surface-notice="success"]'
             assert host.wait(f"window.viewCount({json.dumps(done)}) > 0"), host.log()

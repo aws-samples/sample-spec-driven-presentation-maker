@@ -491,5 +491,6 @@ def test_a_deck_with_no_specs_yet_says_so(tmp_path: Path) -> None:
         assert _soon(lambda: dom.shows(host, dom.words("deckSurface.states.noOutline"), dom.panel("outline")))
         enabled = host.eval(
             "Array.prototype.filter.call(" + DOC + ".querySelectorAll('button'),"
-            f"function (b) {{ return b.textContent.trim() === {json.dumps(proceed)} && !b.disabled; }}).length")
+            f"function (b) {{ return b.textContent.trim() === {json.dumps(proceed)} && !b.disabled"
+            " && b.getAttribute('aria-disabled') !== 'true'; }).length")
         assert enabled == 0, "it offers to accept an outline that is not there"

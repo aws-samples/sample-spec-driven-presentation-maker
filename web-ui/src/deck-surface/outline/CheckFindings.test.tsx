@@ -27,6 +27,7 @@ const FAILED: SpecCheck = { ok: false, errors: ["specs/outline.md line 5: slide 
 
 const row = (slug: string) => document.querySelector<HTMLElement>(`[data-surface='outline-row'][data-slug='${slug}']`)!
 const proceed = () => screen.getByRole("button", { name: /Outline looks good/ }) as HTMLButtonElement
+const refused = () => proceed().getAttribute("aria-disabled") === "true"
 const notice = () => document.querySelector<HTMLElement>("[data-surface-notice]")?.textContent ?? ""
 const flush = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve() })
 
@@ -82,18 +83,35 @@ describe("the outline with a check", () => {
 
   it("Outline looks good waits for the check, for unsent edits and for the agent", async () => {
     const view = mount(FAILED, { tellChat: vi.fn() })
-    expect(proceed().disabled).toBe(true)
+    expect(refused()).toBe(true)
     view.unmount()
     const again = mount(PASSED, { tellChat: vi.fn() }, true)
-    expect(proceed().disabled).toBe(true)
+    expect(refused()).toBe(true)
     again.unmount()
     mount(PASSED, { tellChat: vi.fn() })
-    expect(proceed().disabled).toBe(false)
+    expect(refused()).toBe(false)
+    expect(proceed().getAttribute("aria-describedby")).toBeNull()
     fireEvent.doubleClick(row("a1").querySelector("[data-row-button]")!)
     const field = row("a1").querySelector<HTMLTextAreaElement>("textarea[name='outline-claim']")!
     fireEvent.change(field, { target: { value: "Edited" } })
     fireEvent.keyDown(field, { key: "Enter" })
-    expect(proceed().disabled).toBe(true)
+    expect(refused()).toBe(true)
+  })
+
+  it("Outline looks good, while it cannot act, takes the focus, is described by why, and sends nothing", async () => {
+    const tellChat = vi.fn(async () => "sent" as const)
+    mount(FAILED, { tellChat })
+    const button = proceed()
+    expect(button.disabled).toBe(false)
+    button.focus()
+    expect(document.activeElement).toBe(button)
+    const why = document.getElementById(button.getAttribute("aria-describedby")!)!
+    expect(why.textContent).toBe(button.getAttribute("title"))
+    expect(why.textContent).not.toBe("")
+    fireEvent.click(button)
+    await flush()
+    expect(tellChat).not.toHaveBeenCalled()
+    expect(notice()).toBe("")
   })
 
   it("an error about a slide is drawn as an error in its row and in its detail", () => {

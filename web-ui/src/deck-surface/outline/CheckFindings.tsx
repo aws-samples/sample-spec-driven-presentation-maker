@@ -9,14 +9,16 @@
  * - `CheckList`: one line per kind of finding, with the slides it names as chips that select
  *   their row; a note on what errors and warnings mean.
  * - `ProceedButton`: "Outline looks good" tells the chat to go on with the outline as it is.
- *   It can be pressed only while the check passes, nothing is unsent and the agent is not at
- *   work.
+ *   It acts only while the check passes, nothing is unsent and the agent is not at work;
+ *   otherwise it stays focusable (`aria-disabled`) and describes why it does not act, so the
+ *   reason reaches the keyboard and screen readers, not only a pointer's tooltip.
  *
  * `LEVEL` is each level's icon and colour, shared with the outline's rows and detail.
  */
 
 "use client"
 
+import { useId } from "react"
 import { Check, CircleAlert, CircleX } from "lucide-react"
 import { useTranslations } from "next-intl"
 import type { DeckPorts, SpecCheck } from "@/deck-surface/ports"
@@ -104,8 +106,10 @@ export interface ProceedButtonProps {
 export function ProceedButton({ check, tellChat, dirty, busy }: ProceedButtonProps) {
   const t = useTranslations("deckSurface.outline")
   const notify = useNotice()
+  const whyId = useId()
   const why = !check.ok ? t("proceedNeedsCheck") : dirty ? t("proceedNeedsSend") : busy ? t("busyRefused") : null
   const proceed = async () => {
+    if (why !== null) return
     try {
       const delivery = await tellChat({ text: t("proceedMessage") })
       notify(delivery === "sent" ? { kind: "success", text: t("sent") } : { kind: "success", text: t("proceedHanded") })
@@ -114,16 +118,21 @@ export function ProceedButton({ check, tellChat, dirty, busy }: ProceedButtonPro
       notify({ kind: "error", text: reason ? t("failure", { what: t("proceedFailed"), reason }) : t("proceedFailed") })
     }
   }
+  // The reason is a hidden node outside the button: inside, it would join the button's name.
   return (
-    <button
-      type="button"
-      onClick={() => void proceed()}
-      disabled={why !== null}
-      title={why ?? undefined}
-      className="inline-flex h-7 flex-none items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <Check className="h-3.5 w-3.5" aria-hidden />
-      {t("proceed")}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => void proceed()}
+        aria-disabled={why !== null || undefined}
+        aria-describedby={why !== null ? whyId : undefined}
+        title={why ?? undefined}
+        className="inline-flex h-7 flex-none items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Check className="h-3.5 w-3.5" aria-hidden />
+        {t("proceed")}
+      </button>
+      {why !== null && <span id={whyId} hidden>{why}</span>}
+    </>
   )
 }
