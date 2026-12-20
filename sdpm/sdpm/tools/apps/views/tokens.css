@@ -3,9 +3,10 @@
    and in the light one (--light-*). The Web UI takes one of the two by its data-theme
    (globals.css); a view takes both, as a light-dark() pair resolved against its colour scheme
    (base.css), because its scheme is the host's or the system's and is known only where the
-   colour is used. These are the colours globals.css hands Tailwind (@theme inline); what is
-   built from them there (shadows, gradients, the storyboard, the hearing card, the SDPM mark)
-   stays in globals.css. --font-ja is the Japanese fallback after each one's Latin face.
+   colour is used. These are the colours globals.css hands Tailwind (@theme inline). The values
+   of the storyboard, the hearing card and the SDPM mark are in this file too; globals.css
+   composes them, and the shadows and the gradients stay there. --font-ja is the Japanese
+   fallback after each one's Latin face.
 
    The source is sdpm/sdpm/tools/apps/views/tokens.css, in the sdpm package, where a view finds
    it in every install, one with no Node and no web-ui included. web-ui/src/app/tokens.css is
@@ -24,6 +25,9 @@
   --light-agent-data: oklch(0.48 0.14 70);
   --dark-agent-decorator: oklch(0.72 0.16 330);
   --light-agent-decorator: oklch(0.48 0.20 330);
+  /* An agent with no hue of its own. */
+  --dark-agent-neutral: oklch(0.55 0 0);
+  --light-agent-neutral: oklch(0.45 0 0);
   --dark-state-error: oklch(0.65 0.2 25);
   --light-state-error: oklch(0.65 0.2 25);
   --dark-human: oklch(0.87 0.17 95);
@@ -62,6 +66,11 @@
   --light-primary: oklch(0.22 0.01 260);
   --dark-primary-foreground: oklch(0.165 0.004 70);
   --light-primary-foreground: oklch(0.995 0.002 85);
+  /* The strongest neutral (slide numbers, tooltips); primary is the main button and what is selected. */
+  --dark-inverse: oklch(0.95 0 0);
+  --light-inverse: oklch(0.22 0.01 260);
+  --dark-inverse-foreground: oklch(0.165 0.004 70);
+  --light-inverse-foreground: oklch(0.995 0.002 85);
   --dark-secondary: oklch(0.225 0.004 70);
   --light-secondary: oklch(0.92 0.006 85);
   --dark-secondary-foreground: oklch(0.88 0 0);
@@ -76,6 +85,27 @@
   --light-accent-foreground: oklch(0.22 0.01 260);
   --dark-destructive: oklch(0.65 0.2 25);
   --light-destructive: oklch(0.55 0.2 25);
+  /* Status roles. The bare name is the fill and the line; -text is the colour of words and
+     icons on the ground (as human / human-text). attachment-file is the document icon of an
+     attachment. */
+  --dark-danger: oklch(63.7% 0.237 25.331);
+  --light-danger: oklch(63.7% 0.237 25.331);
+  --dark-danger-text: oklch(70.4% 0.191 22.216);
+  --light-danger-text: oklch(70.4% 0.191 22.216);
+  --dark-warning: oklch(76.9% 0.188 70.08);
+  --light-warning: oklch(76.9% 0.188 70.08);
+  --dark-warning-text: oklch(87.9% 0.169 91.605);
+  --light-warning-text: oklch(66.6% 0.179 58.318);
+  --dark-success: oklch(72.3% 0.219 149.579);
+  --light-success: oklch(72.3% 0.219 149.579);
+  --dark-success-text: oklch(79.2% 0.209 151.711);
+  --light-success-text: oklch(79.2% 0.209 151.711);
+  --dark-info: oklch(62.3% 0.214 259.815);
+  --light-info: oklch(62.3% 0.214 259.815);
+  --dark-info-text: oklch(70.7% 0.165 254.624);
+  --light-info-text: oklch(70.7% 0.165 254.624);
+  --dark-attachment-file: oklch(75% 0.183 55.934);
+  --light-attachment-file: oklch(75% 0.183 55.934);
   --dark-border: oklch(1 0 0 / 9%);
   --light-border: oklch(0.2 0.01 260 / 9%);
   --dark-border-hover: oklch(1 0 0 / 16%);
@@ -84,4 +114,22 @@
   --light-input: oklch(0.2 0.01 260 / 12%);
   --dark-ring: oklch(0.65 0 0 / 40%);
   --light-ring: oklch(0.22 0.01 260 / 40%);
+  /* What a translucent tint or hairline is a share of (globals.css mixes it with transparent). */
+  --dark-overlay: oklch(1 0 0);
+  --light-overlay: oklch(0.2 0.01 260);
+  /* Storyboard: the second and third strengths of text on the paper. */
+  --dark-storyboard-ink-2: oklch(0.78 0 0);
+  --light-storyboard-ink-2: oklch(0.42 0.008 260);
+  --dark-storyboard-ink-3: oklch(0.62 0 0);
+  --light-storyboard-ink-3: oklch(0.55 0.006 260);
+  /* Hearing card: the ground of an option row. */
+  --dark-hearing-option: oklch(0.231 0.004 70);
+  --light-hearing-option: oklch(0.975 0.004 85);
+  /* SDPM mark: the app icon's three hues, darker on a light ground. */
+  --dark-mark-visual: #b385fb;
+  --light-mark-visual: #7a3fd0;
+  --dark-mark-content: #3bc59e;
+  --light-mark-content: #0a9478;
+  --dark-mark-data: #efac44;
+  --light-mark-data: #c77a00;
 }

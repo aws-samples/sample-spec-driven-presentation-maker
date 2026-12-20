@@ -217,7 +217,7 @@ export function AppShell({ children, deckName, onBack, onNavDecks }: AppShellPro
                     ref={el => { itemsRef.current[0] = el }}
                     role="menuitem"
                     onClick={() => { closeMenu(); signOut() }}
-                    className="w-full flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium text-foreground/70 hover:text-red-400 hover:bg-red-500/10 transition-colors menu-item-stagger"
+                    className="w-full flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium text-foreground/70 hover:text-danger-text hover:bg-danger/10 transition-colors menu-item-stagger"
                     style={{ "--stagger": "0ms" } as React.CSSProperties}
                   >
                     <LogOut className="h-3.5 w-3.5" />

@@ -227,15 +227,15 @@ export function TagField({
     if (option.kind === "fixed") {
       const Icon = FIXED_ICONS[option.value] ?? Shapes
       cls = cn(base, "border-transparent pl-2", isCurrent && "border-foreground-secondary")
-      style = { background: `color-mix(in oklch, var(--foreground) ${isCurrent ? 16 : 10}%, ${surface})` }
+      style = { background: `color-mix(in oklab, var(--foreground) ${isCurrent ? 16 : 10}%, ${surface})` }
       body = <><Icon className="h-3 w-3 shrink-0 text-foreground-secondary" strokeWidth={2} /><span className="min-w-0 truncate">{fixedLabel(option.field, option.value)}</span></>
     } else if (option.kind === "tag") {
       cls = cn(base, isCurrent ? "border-foreground-secondary" : "border-border-hover")
-      style = isCurrent ? { background: `color-mix(in oklch, var(--foreground) 8%, ${surface})` } : undefined
+      style = isCurrent ? { background: `color-mix(in oklab, var(--foreground) 8%, ${surface})` } : undefined
       body = <><span className="min-w-0 truncate">{emphasis(option.tag, nq)}</span><span className="tabular-nums text-foreground-muted">{option.count}</span></>
     } else {
       cls = cn(base, "pl-1.5 text-foreground-secondary", isCurrent ? "border-foreground-secondary text-foreground" : "border-transparent")
-      style = isCurrent ? { background: `color-mix(in oklch, var(--foreground) 8%, ${surface})` } : undefined
+      style = isCurrent ? { background: `color-mix(in oklab, var(--foreground) 8%, ${surface})` } : undefined
       body = <><Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} /><span className="min-w-0 truncate">{t.rich("addAs", { text: option.text, b: (c) => <b className="font-bold">{c}</b> })}</span></>
     }
     return (

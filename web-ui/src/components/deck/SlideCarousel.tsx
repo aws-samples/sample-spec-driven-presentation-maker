@@ -405,7 +405,7 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
                   <div
                     className="build-shimmer-el absolute inset-0"
                     style={{
-                      background: `linear-gradient(90deg, transparent, color-mix(in oklch, ${WAIT_COLORS[i]} 25%, transparent), transparent)`,
+                      background: `linear-gradient(90deg, transparent, color-mix(in oklab, ${WAIT_COLORS[i]} 25%, transparent), transparent)`,
                       opacity: 0.35,
                       animation: `build-shimmer 2.8s ease-in-out ${i * 0.3}s infinite`,
                     }}
@@ -448,7 +448,7 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
                       "--fan-r": `${(i - 1.5) * 8}deg`,
                       border: `1.5px solid ${color}`,
                       background: `oklch(0.14 0.01 260 / ${0.8 - i * 0.1})`,
-                      boxShadow: `0 0 12px color-mix(in oklch, ${color} 19%, transparent)`,
+                      boxShadow: `0 0 12px color-mix(in oklab, ${color} 19%, transparent)`,
                       animation: `compose-fan 2.4s ease-in-out ${i * 0.15}s infinite`,
                     } as React.CSSProperties}
                   >

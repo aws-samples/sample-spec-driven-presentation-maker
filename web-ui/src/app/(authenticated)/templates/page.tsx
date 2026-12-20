@@ -205,7 +205,7 @@ export default function TemplatesPage() {
       {/* Toast */}
       {toast && (
         <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-sm font-medium shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-200 ${
-          toast.type === "error" ? "bg-red-500/20 text-red-300 border border-red-500/20" : "bg-brand-teal/20 text-brand-teal border border-brand-teal/20"
+          toast.type === "error" ? "bg-danger/20 text-red-300 border border-danger/20" : "bg-brand-teal/20 text-brand-teal border border-brand-teal/20"
         }`}>
           {toast.message}
         </div>
@@ -301,9 +301,9 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
                     onChange={e => { setRenameValue(e.target.value); setRenameError("") }}
                     onBlur={handleRenameSubmit}
                     onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); handleRenameSubmit() } if (e.key === "Escape") { setRenaming(false); setRenameValue(template.name); setRenameError("") } }}
-                    className={`text-sm font-semibold bg-foreground/[0.06] rounded px-1.5 py-0.5 -ml-1.5 outline-none ring-1 transition-colors ${renameError ? "ring-red-400/60" : "ring-brand-teal/40 focus:ring-brand-teal/60"}`}
+                    className={`text-sm font-semibold bg-foreground/[0.06] rounded px-1.5 py-0.5 -ml-1.5 outline-none ring-1 transition-colors ${renameError ? "ring-danger-text/60" : "ring-brand-teal/40 focus:ring-brand-teal/60"}`}
                   />
-                  {renameError && <span className="text-[11px] text-red-400 mt-0.5">{renameError}</span>}
+                  {renameError && <span className="text-[11px] text-danger-text mt-0.5">{renameError}</span>}
                 </span>
               ) : (
                 <h3
@@ -362,7 +362,7 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
             {onDelete && (
               <button
                 onClick={() => onDelete(template.name)}
-                className="p-1.5 rounded-md text-foreground-muted hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                className="p-1.5 rounded-md text-foreground-muted hover:text-danger-text hover:bg-danger/10 transition-colors"
                 aria-label={t("deleteAria", { name: template.name })}
               >
                 <Trash2 className="h-3.5 w-3.5" />

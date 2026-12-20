@@ -162,7 +162,7 @@ function PresetForm({ initial, slash, onCancel, onSave, onSaved }: {
   const inputClass = "w-full rounded-lg bg-foreground/[0.04] border border-border focus:border-brand-teal/40 focus:ring-1 focus:ring-brand-teal/20 px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted outline-none transition-colors"
   const labelClass = "block text-xs font-medium text-foreground-muted mb-1.5"
   const errorFor = (field: Field) => problem?.field === field
-    ? <p id={`${id}-${field}-error`} role="alert" className="text-xs text-red-400 mt-1">{problem.message}</p>
+    ? <p id={`${id}-${field}-error`} role="alert" className="text-xs text-danger-text mt-1">{problem.message}</p>
     : null
   const describedBy = (field: Field, extra?: string) =>
     [problem?.field === field ? `${id}-${field}-error` : null, extra].filter(Boolean).join(" ") || undefined

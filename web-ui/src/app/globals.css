@@ -5,6 +5,10 @@
 
 @plugin "@tailwindcss/typography";
 
+/* The test helpers name classes they only talk about (the colour allowlist, its reasons); a
+   class is built from what a component or a page names, never from these. */
+@source not "../test";
+
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
@@ -22,12 +26,13 @@
   --color-brand-teal-bright: var(--foreground);
   --color-brand-teal-soft: var(--brand-soft);
   --color-brand-amber: var(--agent-data);
-  --color-brand-amber-soft: color-mix(in oklch, var(--agent-data) 15%, transparent);
+  --color-brand-amber-soft: color-mix(in oklab, var(--agent-data) 15%, transparent);
   --color-agent-layout: var(--agent-layout);
   --color-agent-content: var(--agent-content);
   --color-agent-visual: var(--agent-visual);
   --color-agent-data: var(--agent-data);
   --color-agent-decorator: var(--agent-decorator);
+  --color-agent-neutral: var(--agent-neutral);
   --color-state-error: var(--state-error);
   --color-human: var(--human);
   --color-human-ink: var(--human-ink);
@@ -37,6 +42,15 @@
   --color-border: var(--border);
   --color-border-hover: var(--border-hover);
   --color-destructive: var(--destructive);
+  --color-danger: var(--danger);
+  --color-danger-text: var(--danger-text);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-success: var(--success);
+  --color-success-text: var(--success-text);
+  --color-info: var(--info);
+  --color-info-text: var(--info-text);
+  --color-attachment-file: var(--attachment-file);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -45,10 +59,19 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-inverse-foreground: var(--inverse-foreground);
+  --color-inverse: var(--inverse);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-overlay: var(--overlay);
+  --color-storyboard-ink-2: var(--storyboard-ink-2);
+  --color-storyboard-ink-3: var(--storyboard-ink-3);
+  --color-hearing-option: var(--hearing-option);
+  --color-mark-visual: var(--mark-visual);
+  --color-mark-content: var(--mark-content);
+  --color-mark-data: var(--mark-data);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -73,14 +96,14 @@
   --agent-visual: var(--dark-agent-visual);
   --agent-data: var(--dark-agent-data);
   --agent-decorator: var(--dark-agent-decorator);
-  --agent-neutral: oklch(0.55 0 0);
+  --agent-neutral: var(--dark-agent-neutral);
   --team-gradient: linear-gradient(90deg, var(--agent-layout), var(--agent-content), var(--agent-visual), var(--agent-data), var(--agent-decorator));
   --team-spine-gradient: linear-gradient(180deg, var(--agent-layout), var(--agent-content), var(--agent-visual), var(--agent-data), var(--agent-decorator));
   /* SDPM mark (SdpmMark.tsx): the app icon's colours, drawn without its tile. */
-  --mark-frame: #eeeeee;
-  --mark-visual: #b385fb;
-  --mark-content: #3bc59e;
-  --mark-data: #efac44;
+  --mark-frame: var(--foreground);
+  --mark-visual: var(--dark-mark-visual);
+  --mark-content: var(--dark-mark-content);
+  --mark-data: var(--dark-mark-data);
   --mark-slot-opacity: 0.22;
   --entry-action-spectrum: conic-gradient(
     from var(--team-angle, 0deg),
@@ -99,8 +122,8 @@
   --human: var(--dark-human);
   --human-ink: var(--dark-human-ink);
   --human-text: var(--dark-human-text);
-  --surface-subtle: oklch(1 0 0 / 4%);
-  --surface-stage: oklch(0.156 0.004 70);
+  /* What a tint or a hairline is a share of; the mixes are at the end of this rule. */
+  --overlay: var(--dark-overlay);
   /* Elevation: 0 chrome · 1 canvas · 2 objects (cards, input) · 3 floating (menus, dialogs).
      Higher = lighter + a 1px top highlight; shadows only grow from 2 upward. */
   --shadow-card: inset 0 1px 0 oklch(1 0 0 / 6%), 0 1px 2px oklch(0 0 0 / 30%), 0 6px 16px oklch(0 0 0 / 20%);
@@ -108,11 +131,9 @@
   --shadow-float: inset 0 1px 0 oklch(1 0 0 / 8%), 0 0 0 1px oklch(0 0 0 / 45%), 0 2px 6px oklch(0 0 0 / 30%), 0 16px 40px oklch(0 0 0 / 50%);
   --shadow-lift: inset 0 1px 0 oklch(1 0 0 / 6%), 0 2px 4px oklch(0 0 0 / 30%), 0 16px 40px oklch(0 0 0 / 35%);
   --shadow-slide: 0 4px 24px oklch(0 0 0 / 45%), 0 0 0 1px oklch(1 0 0 / 6%);
-  --storyboard-paper: oklch(0.213 0.004 70);
-  --storyboard-ink: oklch(0.95 0 0);
-  --storyboard-ink-2: oklch(0.78 0 0);
-  --storyboard-ink-3: oklch(0.62 0 0);
-  --storyboard-rule: oklch(1 0 0 / 10%);
+  --storyboard-ink: var(--foreground);
+  --storyboard-ink-2: var(--dark-storyboard-ink-2);
+  --storyboard-ink-3: var(--dark-storyboard-ink-3);
   --storyboard-shadow: 0 4px 24px oklch(0 0 0 / 55%), 0 0 0 1px oklch(1 0 0 / 10%);
 
   /* Agent identity tokens are used directly; no waiting-color aliases needed. */
@@ -133,6 +154,8 @@
   --popover-foreground: var(--dark-popover-foreground);
   --primary: var(--dark-primary);
   --primary-foreground: var(--dark-primary-foreground);
+  --inverse: var(--dark-inverse);
+  --inverse-foreground: var(--dark-inverse-foreground);
   --secondary: var(--dark-secondary);
   --secondary-foreground: var(--dark-secondary-foreground);
   --muted: var(--dark-muted);
@@ -140,15 +163,32 @@
   --accent: var(--dark-accent);
   --accent-foreground: var(--dark-accent-foreground);
   --destructive: var(--dark-destructive);
+  /* Status roles: the bare name fills and outlines, -text is words and icons on the ground. */
+  --danger: var(--dark-danger);
+  --danger-text: var(--dark-danger-text);
+  --warning: var(--dark-warning);
+  --warning-text: var(--dark-warning-text);
+  --success: var(--dark-success);
+  --success-text: var(--dark-success-text);
+  --info: var(--dark-info);
+  --info-text: var(--dark-info-text);
+  --attachment-file: var(--dark-attachment-file);
   --border: var(--dark-border);
   --border-hover: var(--dark-border-hover);
   --input: var(--dark-input);
   --ring: var(--dark-ring);
   /* Hearing card: lifted off the chat background, option rows clearly outlined */
-  --hearing-card: oklch(0.207 0.004 70);
-  --hearing-option: oklch(0.231 0.004 70);
-  --hearing-option-border: oklch(1 0 0 / 14%);
-  --hearing-field: oklch(0.174 0.004 70);
+  --hearing-card: var(--muted);
+  --hearing-option: var(--dark-hearing-option);
+  /* Mixed from the tokens above: a tint or a hairline is a share of --overlay. These stay the
+     last declarations of the rule. Lightning CSS (the build) ends a rule's lab() form at its
+     first color-mix(), so a colour written after one is served as 8-bit hex only, and a
+     shadow's or a gradient's alpha rounds one level off. */
+  --surface-subtle: color-mix(in oklab, var(--overlay) 4%, transparent);
+  --storyboard-paper: color-mix(in oklab, var(--card), var(--background-hover) 75%);
+  --storyboard-rule: color-mix(in oklab, var(--overlay) 10%, transparent);
+  --hearing-option-border: color-mix(in oklab, var(--overlay) 14%, transparent);
+  --hearing-field: color-mix(in oklab, var(--background), var(--background-panel));
 }
 
 [data-theme="light"] {
@@ -158,16 +198,19 @@
   --agent-visual: var(--light-agent-visual);
   --agent-data: var(--light-agent-data);
   --agent-decorator: var(--light-agent-decorator);
-  --agent-neutral: oklch(0.45 0 0);
+  --agent-neutral: var(--light-agent-neutral);
   --human-text: var(--light-human-text);
   --state-error: var(--light-state-error);
   --human: var(--light-human);
   --human-ink: var(--light-human-ink);
+  /* Said again with the root's own expression (--storyboard-ink and --storyboard-rule below
+     too): a custom property is computed where it is declared, so without these a light scope
+     below the root element would inherit the values computed from the dark tokens. */
+  --mark-frame: var(--foreground);
   /* Darker versions of the same mark hues, for light backgrounds. */
-  --mark-frame: #181b1f;
-  --mark-visual: #7a3fd0;
-  --mark-content: #0a9478;
-  --mark-data: #c77a00;
+  --mark-visual: var(--light-mark-visual);
+  --mark-content: var(--light-mark-content);
+  --mark-data: var(--light-mark-data);
   --mark-slot-opacity: 0.2;
   --entry-action-spectrum: conic-gradient(
     from var(--team-angle, 0deg),
@@ -183,18 +226,16 @@
     oklch(0.60 0.23 300) 324deg,
     oklch(0.60 0.22 262) 360deg
   );
-  --surface-subtle: oklch(0.2 0.01 260 / 3%);
-  --surface-stage: oklch(0.93 0.008 85);
+  --overlay: var(--light-overlay);
   --shadow-card: 0 1px 2px oklch(0.2 0.02 260 / 8%), 0 8px 24px oklch(0.2 0.02 260 / 8%);
   --shadow-lift: 0 2px 4px oklch(0.2 0.02 260 / 10%), 0 16px 48px oklch(0.2 0.02 260 / 14%);
   --shadow-sheet: -1px 0 6px oklch(0.2 0.02 260 / 8%);
   --shadow-float: 0 0 0 1px oklch(0.2 0.02 260 / 6%), 0 2px 6px oklch(0.2 0.02 260 / 8%), 0 16px 40px oklch(0.2 0.02 260 / 16%);
   --shadow-slide: 0 6px 28px oklch(0.2 0.02 260 / 18%), 0 0 0 1px oklch(0.2 0.02 260 / 6%);
   --storyboard-paper: var(--card);
-  --storyboard-ink: oklch(0.22 0.01 260);
-  --storyboard-ink-2: oklch(0.42 0.008 260);
-  --storyboard-ink-3: oklch(0.55 0.006 260);
-  --storyboard-rule: oklch(0.2 0.01 260 / 10%);
+  --storyboard-ink: var(--foreground);
+  --storyboard-ink-2: var(--light-storyboard-ink-2);
+  --storyboard-ink-3: var(--light-storyboard-ink-3);
   --storyboard-shadow: var(--shadow-slide);
   --background: var(--light-background);
   --background-raised: var(--light-background-raised);
@@ -213,6 +254,8 @@
   --popover-foreground: var(--light-popover-foreground);
   --primary: var(--light-primary);
   --primary-foreground: var(--light-primary-foreground);
+  --inverse: var(--light-inverse);
+  --inverse-foreground: var(--light-inverse-foreground);
   --secondary: var(--light-secondary);
   --secondary-foreground: var(--light-secondary-foreground);
   --muted: var(--light-muted);
@@ -220,14 +263,33 @@
   --accent: var(--light-accent);
   --accent-foreground: var(--light-accent-foreground);
   --destructive: var(--light-destructive);
+  --danger: var(--light-danger);
+  --danger-text: var(--light-danger-text);
+  --warning: var(--light-warning);
+  --warning-text: var(--light-warning-text);
+  --success: var(--light-success);
+  --success-text: var(--light-success-text);
+  --info: var(--light-info);
+  --info-text: var(--light-info-text);
+  --attachment-file: var(--light-attachment-file);
   --border: var(--light-border);
   --border-hover: var(--light-border-hover);
   --input: var(--light-input);
   --ring: var(--light-ring);
-  --hearing-card: oklch(0.995 0.002 85);
-  --hearing-option: oklch(0.975 0.004 85);
-  --hearing-option-border: oklch(0.2 0.01 260 / 16%);
-  --hearing-field: oklch(0.985 0.003 85);
+  --hearing-card: var(--card);
+  --hearing-option: var(--light-hearing-option);
+  /* Mixed values, last in the rule as in :root. */
+  --surface-subtle: color-mix(in oklab, var(--overlay) 3%, transparent);
+  --storyboard-rule: color-mix(in oklab, var(--overlay) 10%, transparent);
+  --hearing-option-border: color-mix(in oklab, var(--overlay) 16%, transparent);
+  --hearing-field: color-mix(in oklab, var(--background), var(--card));
+}
+
+/* The tooltip primitive (components/ui/tooltip.tsx, upstream code, not edited) is drawn with
+   bg-primary. A tooltip is the strongest neutral, not a main button, so it reads inverse. */
+[data-slot="tooltip-content"] {
+  --primary: var(--inverse);
+  --primary-foreground: var(--inverse-foreground);
 }
 
 @layer base {
@@ -310,7 +372,7 @@ body {
   min-height: 48px;
   margin: 0 -28px 18px;
   padding: 8px 28px;
-  background: color-mix(in oklch, var(--background) 94%, transparent);
+  background: color-mix(in oklab, var(--background) 94%, transparent);
   border-bottom: 1px solid transparent;
   backdrop-filter: blur(14px);
   transition: border-color 200ms ease;
@@ -447,8 +509,8 @@ body {
   left: -10px;
   width: 28px;
   height: 28px;
-  color: var(--primary-foreground);
-  background: var(--primary);
+  color: var(--inverse-foreground);
+  background: var(--inverse);
   border-radius: 50%;
   box-shadow: var(--shadow-card);
   font-family: var(--font-geist-mono), ui-monospace, monospace;
@@ -515,7 +577,7 @@ body {
   padding: 0 0.4em;
   margin: 0 0.15em;
   color: var(--storyboard-ink);
-  border: 1px solid color-mix(in oklch, var(--storyboard-ink) 28%, transparent);
+  border: 1px solid color-mix(in oklab, var(--storyboard-ink) 28%, transparent);
   border-radius: 4px;
   font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-size: 0.85em;
@@ -559,7 +621,7 @@ body {
 }
 .brief-waiting { animation: brief-page-in 0.6s ease-out both; }
 .brief-waiting:hover .brief-cursor-glow {
-  box-shadow: 0 0 20px var(--agent-layout), 0 0 40px color-mix(in oklch, var(--agent-layout) 30%, transparent);
+  box-shadow: 0 0 20px var(--agent-layout), 0 0 40px color-mix(in oklab, var(--agent-layout) 30%, transparent);
 }
 .brief-waiting:hover .brief-line-el { animation-duration: 2s; }
 
@@ -776,7 +838,7 @@ body {
 
 /* ── Phase track: the first open step is half lit ── */
 .step-track-next {
-  background: linear-gradient(90deg, color-mix(in oklch, var(--foreground) 55%, transparent) 50%, color-mix(in oklch, var(--foreground) 12%, transparent) 50%);
+  background: linear-gradient(90deg, color-mix(in oklab, var(--foreground) 55%, transparent) 50%, color-mix(in oklab, var(--foreground) 12%, transparent) 50%);
 }
 
 /* ── Home conversation → chat sheet (ChatPanelShell, lib/motion) ── */
@@ -813,7 +875,7 @@ body {
 }
 .search-glow:focus-within {
   border-color: var(--border-hover);
-  box-shadow: 0 0 0 1px var(--border-hover), 0 0 24px color-mix(in oklch, var(--foreground) 4%, transparent);
+  box-shadow: 0 0 0 1px var(--border-hover), 0 0 24px color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
 /* ── Tab underline ── */
@@ -981,7 +1043,7 @@ body {
 
 /* ── Slide update glow highlight ── */
 @keyframes slide-update-glow {
-  0%   { box-shadow: 0 0 0 1px color-mix(in oklch, var(--agent-layout) 60%, transparent), 0 0 16px color-mix(in oklch, var(--agent-layout) 25%, transparent); }
+  0%   { box-shadow: 0 0 0 1px color-mix(in oklab, var(--agent-layout) 60%, transparent), 0 0 16px color-mix(in oklab, var(--agent-layout) 25%, transparent); }
   100% { box-shadow: 0 0 0 1px transparent, 0 0 0 transparent; }
 }
 .slide-updated {
@@ -1026,7 +1088,7 @@ body {
   background: var(--card);
   border: 2px solid transparent;
   background-clip: padding-box;
-  box-shadow: 0 0 12px -4px color-mix(in oklch, var(--agent-layout) 25%, transparent);
+  box-shadow: 0 0 12px -4px color-mix(in oklab, var(--agent-layout) 25%, transparent);
 }
 .team-action-btn::before {
   content: "";
@@ -1102,9 +1164,9 @@ body {
   background: var(--hearing-option);
   border: 1px solid var(--hearing-option-border);
 }
-.hearing-row:hover { border-color: color-mix(in oklch, var(--foreground) 40%, transparent); }
+.hearing-row:hover { border-color: color-mix(in oklab, var(--foreground) 40%, transparent); }
 .hearing-row[aria-checked="true"] {
-  background: color-mix(in oklch, var(--foreground) 10%, var(--hearing-card));
+  background: color-mix(in oklab, var(--foreground) 10%, var(--hearing-card));
   border-color: var(--foreground);
 }
 .hearing-ind {
@@ -1125,7 +1187,7 @@ body {
 }
 .hearing-rec {
   color: var(--agent-data);
-  background: color-mix(in oklch, var(--agent-data) 16%, transparent);
+  background: color-mix(in oklab, var(--agent-data) 16%, transparent);
 }
 .hearing-kbd {
   font-family: inherit;
@@ -1139,7 +1201,7 @@ body {
   outline: none;
 }
 .hearing-field::placeholder { color: var(--foreground-muted); }
-.hearing-field:focus { border-color: color-mix(in oklch, var(--foreground) 50%, transparent); }
+.hearing-field:focus { border-color: color-mix(in oklab, var(--foreground) 50%, transparent); }
 .hearing-primary {
   background: var(--foreground);
   color: var(--background);
@@ -1151,8 +1213,8 @@ body {
   to { opacity: 1; transform: none; }
 }
 @keyframes slash-landed {
-  0% { box-shadow: 0 0 0 1px var(--brand), 0 0 24px color-mix(in oklch, var(--brand) 18%, transparent); }
-  100% { box-shadow: 0 0 0 1px var(--border-hover), 0 0 24px color-mix(in oklch, var(--foreground) 4%, transparent); }
+  0% { box-shadow: 0 0 0 1px var(--brand), 0 0 24px color-mix(in oklab, var(--brand) 18%, transparent); }
+  100% { box-shadow: 0 0 0 1px var(--border-hover), 0 0 24px color-mix(in oklab, var(--foreground) 4%, transparent); }
 }
 .search-glow[data-landed] {
   animation: slash-landed 400ms ease-out;
@@ -1226,7 +1288,7 @@ body {
   background: var(--surface-subtle);
 }
 .prose.prose-invert code:not(pre code) {
-  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 0.85em;
@@ -1305,8 +1367,8 @@ body {
 
 /* Active node pulse ring */
 @keyframes outline-node-pulse {
-  0%, 100% { box-shadow: 0 0 0 4px color-mix(in oklch, var(--foreground) 10%, transparent); }
-  50%      { box-shadow: 0 0 0 6px color-mix(in oklch, var(--foreground) 18%, transparent); }
+  0%, 100% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--foreground) 10%, transparent); }
+  50%      { box-shadow: 0 0 0 6px color-mix(in oklab, var(--foreground) 18%, transparent); }
 }
 .outline-node-pulse {
   animation: outline-node-pulse 2.5s ease-in-out infinite;
@@ -1359,15 +1421,15 @@ body {
 
 /* A steer the agent just read: its bubble glows once where it landed */
 @keyframes steer-arrived {
-  0%   { box-shadow: 0 0 0 0 color-mix(in oklch, var(--brand) 0%, transparent); }
-  20%  { box-shadow: 0 0 0 3px color-mix(in oklch, var(--brand) 35%, transparent); }
-  100% { box-shadow: 0 0 0 6px color-mix(in oklch, var(--brand) 0%, transparent); }
+  0%   { box-shadow: 0 0 0 0 color-mix(in oklab, var(--brand) 0%, transparent); }
+  20%  { box-shadow: 0 0 0 3px color-mix(in oklab, var(--brand) 35%, transparent); }
+  100% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--brand) 0%, transparent); }
 }
 .steer-arrived {
   animation: steer-arrived 1.6s ease-out both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .steer-arrived { animation: none; outline: 2px solid color-mix(in oklch, var(--brand) 35%, transparent); outline-offset: 1px; }
+  .steer-arrived { animation: none; outline: 2px solid color-mix(in oklab, var(--brand) 35%, transparent); outline-offset: 1px; }
 }
 
 /* --- AnimatedSlidePreview keyframes --- */
@@ -1393,10 +1455,10 @@ body {
   transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 .storyboard-edit::placeholder { color: var(--storyboard-ink-3); opacity: 0.72; }
-.storyboard-edit:hover { box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--storyboard-ink) 28%, transparent); }
+.storyboard-edit:hover { box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--storyboard-ink) 28%, transparent); }
 .storyboard-edit:focus {
-  background: color-mix(in oklch, var(--storyboard-ink) 4%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--storyboard-ink) 35%, transparent);
+  background: color-mix(in oklab, var(--storyboard-ink) 4%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--storyboard-ink) 35%, transparent);
 }
 .storyboard-title-edit {
   font: inherit;
@@ -1480,7 +1542,7 @@ body {
   display: flex;
   gap: 2px;
   padding: 2px;
-  background: color-mix(in oklch, var(--storyboard-ink) 4%, transparent);
+  background: color-mix(in oklab, var(--storyboard-ink) 4%, transparent);
   border-radius: 8px;
   opacity: 0;
   transition: opacity 150ms ease;
@@ -1495,7 +1557,7 @@ body {
   border-radius: 6px;
   place-items: center;
 }
-.storyboard-card-tools button:hover { color: var(--storyboard-ink); background: color-mix(in oklch, var(--storyboard-ink) 7%, transparent); }
+.storyboard-card-tools button:hover { color: var(--storyboard-ink); background: color-mix(in oklab, var(--storyboard-ink) 7%, transparent); }
 .storyboard-card-tools button:last-child:hover { color: var(--destructive); }
 .storyboard-card-tools svg { width: 14px; height: 14px; }
 .storyboard-edit-footer { display: grid; }
@@ -1521,7 +1583,7 @@ body {
 .storyboard-ghost:focus-visible,
 .storyboard-ghost[data-drop-target="true"] {
   color: var(--foreground);
-  background: color-mix(in oklch, var(--storyboard-paper) 50%, transparent);
+  background: color-mix(in oklab, var(--storyboard-paper) 50%, transparent);
   border-color: var(--foreground-muted);
   outline: none;
 }
@@ -1564,7 +1626,7 @@ body {
   padding: 5px 13px;
   margin: 34px 0 -80px auto;
   color: var(--foreground-muted);
-  background: color-mix(in oklch, var(--background) 92%, transparent);
+  background: color-mix(in oklab, var(--background) 92%, transparent);
   border: 1px solid var(--border);
   border-radius: 999px;
   backdrop-filter: blur(6px);
@@ -1656,12 +1718,12 @@ body {
 
 /* ── Comment tool: frames on the preview and the comment card (mock: region / #pop) ── */
 .review-tooling {
-  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--human) 35%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--human) 35%, transparent);
 }
 .review-temp {
   position: absolute;
   border: 1.5px solid var(--human);
-  background: color-mix(in oklch, var(--human) 8%, transparent);
+  background: color-mix(in oklab, var(--human) 8%, transparent);
   border-radius: 3px;
   pointer-events: none;
 }
@@ -1669,20 +1731,20 @@ body {
   position: absolute;
   border: 1.5px solid var(--human);
   border-radius: 3px;
-  background: color-mix(in oklch, var(--human) 8%, transparent);
+  background: color-mix(in oklab, var(--human) 8%, transparent);
   pointer-events: auto;
   cursor: grab;
   touch-action: none;
   transition: background 0.15s, box-shadow 0.15s;
 }
-.review-frame:hover { background: color-mix(in oklch, var(--human) 14%, transparent); }
+.review-frame:hover { background: color-mix(in oklab, var(--human) 14%, transparent); }
 .review-frame[data-selected="true"] {
-  background: color-mix(in oklch, var(--human) 14%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in oklch, var(--human) 35%, transparent);
+  background: color-mix(in oklab, var(--human) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--human) 35%, transparent);
 }
 .review-frame[data-highlight="true"] {
-  background: color-mix(in oklch, var(--human) 14%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in oklch, var(--human) 35%, transparent);
+  background: color-mix(in oklab, var(--human) 14%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--human) 35%, transparent);
 }
 .review-tag {
   position: absolute;
@@ -1737,8 +1799,8 @@ body {
 .review-card[data-mode="peek"] { pointer-events: none; box-shadow: 0 10px 28px oklch(0 0 0 / 40%); }
 /* Editing: the card takes on the frame's colour, so it reads as "this frame is open". */
 .review-card[data-mode="edit"] {
-  border-color: color-mix(in oklch, var(--human) 45%, transparent);
-  box-shadow: 0 16px 48px oklch(0 0 0 / 50%), 0 0 0 3px color-mix(in oklch, var(--human) 10%, transparent);
+  border-color: color-mix(in oklab, var(--human) 45%, transparent);
+  box-shadow: 0 16px 48px oklch(0 0 0 / 50%), 0 0 0 3px color-mix(in oklab, var(--human) 10%, transparent);
 }
 .review-card[data-glide="true"] {
   transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),

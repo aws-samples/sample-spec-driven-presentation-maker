@@ -26,7 +26,7 @@ export function DeckActions({ visibility, onVisibilityChange }: DeckActionsProps
       <button
         onClick={() => { if (isPublic) onVisibilityChange("private"); else setShowPublishConfirm(true) }}
         className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors ${
-          isPublic ? "bg-green-500/10 text-green-400 border border-green-500/30" : "bg-muted/50 text-muted-foreground border border-border/40 hover:text-foreground"
+          isPublic ? "bg-success/10 text-success-text border border-success/30" : "bg-muted/50 text-muted-foreground border border-border/40 hover:text-foreground"
         }`}
       >
         {isPublic ? <Building2 className="h-3 w-3" /> : <Lock className="h-3 w-3" />}

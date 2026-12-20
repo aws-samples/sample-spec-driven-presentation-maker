@@ -69,14 +69,14 @@ export function SourceList({ sources, selected, onSelect, onToggle, onDelete, bu
                         <button
                           type="button"
                           onClick={() => onDelete(row)}
-                          className="rounded-md p-1 text-foreground-muted hover:bg-red-500/10 hover:text-red-400"
+                          className="rounded-md p-1 text-foreground-muted hover:bg-danger/10 hover:text-danger-text"
                           aria-label={t("deleteSourceAria", { source: row.source })}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       )}
                     </div>
-                    {row.conflict && <p className="mt-1 max-w-[16rem] text-xs text-amber-500">{t("conflictNote")}</p>}
+                    {row.conflict && <p className="mt-1 max-w-[16rem] text-xs text-warning">{t("conflictNote")}</p>}
                   </li>
                 )
               })}

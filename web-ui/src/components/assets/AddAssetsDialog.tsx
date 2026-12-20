@@ -498,7 +498,7 @@ function DialogBody({ imp, rules, sources, allSources, disabledSources, keys }: 
       )}
 
       {drag && !empty && !saving && (
-        <div className="pointer-events-none absolute inset-0 z-[45] flex flex-col items-center justify-center gap-2 rounded-[inherit] text-foreground-secondary animate-in fade-in duration-100 before:absolute before:inset-3 before:rounded-2xl before:border-[1.5px] before:border-foreground-muted" style={{ background: "color-mix(in oklch, var(--background) 88%, transparent)" }}>
+        <div className="pointer-events-none absolute inset-0 z-[45] flex flex-col items-center justify-center gap-2 rounded-[inherit] text-foreground-secondary animate-in fade-in duration-100 before:absolute before:inset-3 before:rounded-2xl before:border-[1.5px] before:border-foreground-muted" style={{ background: "color-mix(in oklab, var(--background) 88%, transparent)" }}>
           <Upload className="h-7 w-7 text-foreground-muted" strokeWidth={1.6} />
           <span className="text-[15px] font-medium text-foreground">{t("dropMore.title")}</span>
           <span className="text-xs text-foreground-muted">{t("dropMore.hint", { count: rows.length })}</span>

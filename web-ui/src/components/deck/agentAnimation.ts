@@ -44,8 +44,8 @@ function resolveAgents(): ResolvedAgent[] {
     const base = raw || "oklch(0.6 0 0)"
     return {
       name: agent.name,
-      color: `color-mix(in oklch, ${base} 55%, transparent)`,
-      glow: `color-mix(in oklch, ${base} 10%, transparent)`,
+      color: `color-mix(in oklab, ${base} 55%, transparent)`,
+      glow: `color-mix(in oklab, ${base} 10%, transparent)`,
       bg: base,
     }
   })
@@ -101,7 +101,7 @@ export function startAgentAnimation(
     cursor.className = "absolute"
     cursor.style.cssText = "left:0;top:0;opacity:0;z-index:20;will-change:transform,opacity;transition:transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease-out;"
     moveCursor(cursor, left, top)
-    cursor.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M5 3l14 8.5L12 14l-2.5 7L5 3z" fill="${agent.bg}" stroke="color-mix(in oklch, var(--background) 60%, transparent)" stroke-width="1.5"/></svg><span style="position:absolute;left:12px;top:12px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;white-space:nowrap;background:${agent.bg};color:var(--background);box-shadow:var(--shadow-card)">${agent.name}</span>`
+    cursor.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M5 3l14 8.5L12 14l-2.5 7L5 3z" fill="${agent.bg}" stroke="color-mix(in oklab, var(--background) 60%, transparent)" stroke-width="1.5"/></svg><span style="position:absolute;left:12px;top:12px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;white-space:nowrap;background:${agent.bg};color:var(--background);box-shadow:var(--shadow-card)">${agent.name}</span>`
     overlayContainer.appendChild(cursor)
     requestAnimationFrame(() => {
       if (!cancelled) cursor.style.opacity = "1"

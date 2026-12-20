@@ -13,9 +13,9 @@ export type ToolCategory = "build" | "explore" | "produce" | "compute" | "hearin
  */
 const agent = (token: string, alpha = { bg: 6, glow: 12, border: 18 }) => ({
   accent: `var(${token})`,
-  bg: `color-mix(in oklch, var(${token}) ${alpha.bg}%, transparent)`,
-  glow: `color-mix(in oklch, var(${token}) ${alpha.glow}%, transparent)`,
-  border: `color-mix(in oklch, var(${token}) ${alpha.border}%, transparent)`,
+  bg: `color-mix(in oklab, var(${token}) ${alpha.bg}%, transparent)`,
+  glow: `color-mix(in oklab, var(${token}) ${alpha.glow}%, transparent)`,
+  border: `color-mix(in oklab, var(${token}) ${alpha.border}%, transparent)`,
 })
 
 export const CAT: Record<ToolCategory, { accent: string; bg: string; glow: string; border: string }> = {

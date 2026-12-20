@@ -205,7 +205,7 @@ export default function DecksPage() {
                   >
                     <ImageIcon className="h-4 w-4" />
                     {t("preview")}
-                    {ws.hasSlides && <span className="w-1.5 h-1.5 rounded-full bg-green-500" />}
+                    {ws.hasSlides && <span className="w-1.5 h-1.5 rounded-full bg-success" />}
                   </button>
                 </div>
               )}
@@ -304,7 +304,7 @@ export default function DecksPage() {
               />
               {list.error && (
                 <div className="max-w-5xl mx-auto px-5 sm:px-8">
-                  <div className="text-[12px] text-red-400 bg-red-500/10 rounded-lg px-4 py-3 mb-6 border border-red-500/20">
+                  <div className="text-[12px] text-danger-text bg-danger/10 rounded-lg px-4 py-3 mb-6 border border-danger/20">
                     {list.error}
                   </div>
                 </div>

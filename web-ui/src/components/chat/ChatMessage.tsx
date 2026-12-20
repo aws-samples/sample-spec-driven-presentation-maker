@@ -88,7 +88,7 @@ function highlightMentions(text: string): (string | React.JSX.Element)[] {
       return <FormatHtmlChip key={i} />
     }
     if (MENTION_RE.test(part)) {
-      return <span key={i} className="text-blue-400 font-medium">{part}</span>
+      return <span key={i} className="text-info-text font-medium">{part}</span>
     }
     if (COLOR_CODE_RE.test(part)) {
       // Reset lastIndex since we use global regex for test
@@ -278,8 +278,8 @@ export function ChatMessage({ role, content, toolUses = [], blocks, snippets = [
                 {attachments.map((att, i) => (
                   <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border border-border/40 bg-background/30">
                     {att.fileType.startsWith("image/")
-                      ? <ImageIcon className="h-3 w-3 text-blue-400" />
-                      : <FileTextIcon className="h-3 w-3 text-orange-400" />}
+                      ? <ImageIcon className="h-3 w-3 text-info-text" />
+                      : <FileTextIcon className="h-3 w-3 text-attachment-file" />}
                     <span className="max-w-[140px] truncate">{att.fileName}</span>
                   </span>
                 ))}
@@ -295,8 +295,8 @@ export function ChatMessage({ role, content, toolUses = [], blocks, snippets = [
                 {attachments.map((att, i) => (
                   <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border border-border/40 bg-background/30">
                     {att.fileType.startsWith("image/")
-                      ? <ImageIcon className="h-3 w-3 text-blue-400" />
-                      : <FileTextIcon className="h-3 w-3 text-orange-400" />}
+                      ? <ImageIcon className="h-3 w-3 text-info-text" />
+                      : <FileTextIcon className="h-3 w-3 text-attachment-file" />}
                     <span className="max-w-[140px] truncate">{att.fileName}</span>
                   </span>
                 ))}
