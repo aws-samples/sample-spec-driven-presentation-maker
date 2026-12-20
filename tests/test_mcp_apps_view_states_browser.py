@@ -41,8 +41,6 @@ pytestmark = pytest.mark.skipif(
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 TABS = ["brief", "artDirection", "outline", "slides"]
-#: The hand-written view's tabs, for TestTheDeckViewersTabs (deleted with it, FEAT-004).
-TABS_WRITTEN = ["brief", "art", "outline", "slides"]
 #: The padding #app (the gallery) and #root (the deck viewer, view.css) put round their content.
 PADDING = 12
 #: Each view's controls: the gallery's own, the deck viewer's ``ViewChrome`` (design §10.3).
@@ -96,33 +94,6 @@ def _open(host, view: dict, tab: str) -> None:
 def _press(host, tab: str) -> None:
     assert host.click(dom.tab(tab)), f"there is no {tab} tab"
     host.settle(0.35)
-
-
-# --- the hand-written view, for the two tests FEAT-004 deletes with it ------------------------
-
-
-@contextlib.contextmanager
-def _deck_written(tmp_path: Path, view: dict, previews: dict, *, width: int = 770, theme: str = "dark",
-                  tab: str | None = "slides", answers: dict | None = None):
-    """The hand-written deck viewer in a panel ``width`` wide, handed ``view`` on ``tab``."""
-    given = _answers(view, previews) if answers is None else answers
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, theme=theme, answers=given) as host:
-        host.set_width(width)
-        host.settle(0.4)
-        if tab:
-            _open_written(host, view, tab)
-        yield host
-
-
-def _open_written(host, view: dict, tab: str) -> None:
-    host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": tab}})
-    assert host.wait('window.viewAttr("#app","data-state") === "ready"'), host.log()
-    if tab == "slides" and view["slides"]:
-        assert host.wait("window.viewCount('#stage > iframe, #stage > img') > 0"), "no slide was drawn"
-    host.settle(0.4)
-
-
-# ------------------------------------------------------------------------------------------------
 
 
 def _fits(host) -> None:
@@ -310,22 +281,6 @@ class TestOneHeightForTheTabs:
             assert host.frame_height() == whole, "the cap came back by itself"
             assert dom.click_named(host, fit, within=brief)
             host.settle(0.5)
-            assert host.frame_height() == tall
-
-    def test_the_editor_is_in_the_same_room_and_gives_back_what_it_took(self, tmp_path: Path) -> None:
-        view, previews = _specs()
-        with _deck_written(tmp_path, view, previews, tab="outline") as host:
-            tall = host.frame_height()
-            assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
-            assert host.click("#outline-edit")
-            assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}')
-            host.settle(0.4)
-            assert host.frame_height() >= tall
-            assert host.scrolls("#ed-list"), "eight slides in the editor and nothing to scroll"
-            assert host.box("#outline-send")[3] <= host.frame_height() - PADDING + 1
-            _fits(host)
-            assert host.click("#outline-cancel")
-            host.settle(0.4)
             assert host.frame_height() == tall
 
     @needs_surface
@@ -1044,45 +999,6 @@ class TestTheGallery:
             assert json.loads(host.eval(marks)) == ["自作"]
             assert host.attr("#grid .thumb iframe", "title") == "プレビュー"
             assert host.attr("#grid .card button", "aria-label") == "スタイル style-00 を使う"
-
-
-class TestTheDeckViewersTabs:
-    def test_each_tab_names_its_panel_and_each_panel_its_tab(self, tmp_path: Path) -> None:
-        view, previews = _specs()
-        with _deck_written(tmp_path, view, previews) as host:
-            for tab in TABS_WRITTEN:
-                assert host.attr(f"#tab-{tab}", "aria-controls") == f"panel-{tab}"
-                assert host.attr(f"#panel-{tab}", "aria-labelledby") == f"tab-{tab}"
-
-    def test_a_tab_that_is_only_its_icon_still_has_a_name(self, tmp_path: Path) -> None:
-        """Under 480 px the word is not drawn, and a word that is not drawn names nothing. The
-        Slides tab carried no label and was a button with no name there."""
-        view, previews = _specs()
-        with _deck_written(tmp_path, view, previews, width=400) as host:
-            assert host.style("#tab-slides .tab-label", "display") == "none"
-            assert host.attr("#tab-brief", "aria-label") == "Brief (specs/brief.md)"
-            assert host.attr("#tab-art", "aria-label") == "Art direction (specs/art-direction.html)"
-            assert host.attr("#tab-outline", "aria-label") == "Outline (specs/outline.md)"
-            assert host.attr("#tab-slides", "aria-label") == "Slides"
-
-    def test_the_outline_tab_is_named_as_the_rest_of_the_view_names_it(self, tmp_path: Path) -> None:
-        """In Japanese the view says アウトライン everywhere but on its tab, which said Outline."""
-        view, previews = _specs()
-        with _deck_written(tmp_path, view, previews) as host:
-            assert host.text("#tab-outline") == "Outline"
-            assert host.choose("#lang", "ja") == "ja"
-            host.settle(0.4)
-            assert host.text("#tab-outline") == "アウトライン"
-            assert host.attr("#tab-outline", "aria-label") == "アウトライン（specs/outline.md）"
-            assert host.text("#tab-slides") == "スライド"
-
-    def test_one_slide_is_counted_in_the_readers_language(self, tmp_path: Path) -> None:
-        view, previews = _payloads(SIXTEEN_NINE_BOX, ["cover"], declare_size=True)
-        with _deck_written(tmp_path, view, previews) as host:
-            assert host.text("#strip-count") == "1 slide"
-            assert host.choose("#lang", "ja") == "ja"
-            host.settle(0.4)
-            assert host.text("#strip-count") == "1 枚"
 
 
 def _contrast(host, selector: str, on: str | None = None) -> float:
