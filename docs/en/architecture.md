@@ -464,6 +464,14 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
   navigates, and the sandbox lets a frame navigate itself; the page's `frame-src` refuses
   that navigation, for a deck, a block and a complete document from an import alike, without
   changing the document. `srcdoc` frames are not affected.
+- Next to it the pages send `Content-Security-Policy-Report-Only` with the
+  `web-ui-report-only` entry of the same file: what a page may load (`default-src 'self'`,
+  scripts and styles from the page with `'unsafe-inline'` for Next.js, images also as
+  `data:`, `blob:` and from the deck bucket, `connect-src` to the REST API, Cognito,
+  AgentCore and the bucket's global host for presigned uploads on the AWS stack,
+  `object-src 'none'`, `base-uri 'none'`). It blocks nothing; the browser reports a miss in
+  the console. The style previews are `srcdoc` frames and fall under it. Locally the dev
+  server (`next dev`) adds `'unsafe-eval'`, which React's dev build needs.
 - An HTML block of a PPTX slide runs in the slide view the same way: the document the build
   put into the PPTX, stored as `html/{deckId}/block/{slug}_{epoch}_{n}.html` and given to the
   Web UI as a 900 s presigned URL (`blockUrls` in `GET /decks/{id}`), in an iframe with
