@@ -25,7 +25,7 @@ function fakeCall(answers: Record<string, Answer>) {
 }
 
 function deckOf(change: Partial<PortsDeck> = {}): PortsDeck {
-  return { deckId: "decks/q3", writable: true, open: { file: true, folder: false }, built: () => true, ...change }
+  return { deckId: "decks/q3", writable: true, open: { file: true, folder: false }, built: () => true, artListed: () => false, ...change }
 }
 
 function make(answers: Record<string, Answer>, deck: Partial<PortsDeck> = {}, sent: { isError?: boolean } | undefined = {}) {
@@ -177,6 +177,13 @@ describe("the art direction, the styles and the templates", () => {
     expect(await make({ art_direction: { available: true, stamp: "s1", head: "", prelude: "", slides: ["<html>"], whole: true } }).ports.loadArtDirection!("s1"))
       .toEqual({ kind: "slides", stamp: "s1", parts: { head: "", prelude: "", slides: ["<html>"] } })
     expect(await make({ art_direction: { available: false, stamp: null } }).ports.loadArtDirection!("s1")).toEqual({ kind: "none" })
+  })
+
+  it("loadArtDirection: one the deck lists and cannot be read is a fault with its reason", async () => {
+    await expect(make({ art_direction: { available: false, stamp: null } }, { artListed: () => true }).ports.loadArtDirection!("s1"))
+      .rejects.toThrow("artDirectionUnreadable")
+    expect(await make({ art_direction: { available: false, stamp: null } }, { artListed: () => false }).ports.loadArtDirection!("s1"))
+      .toEqual({ kind: "none" })
   })
 
   it("listStyles and listTemplates pass no cover", async () => {

@@ -43,6 +43,10 @@ export function App({ host }: { host: Host }) {
       const now = host.getSnapshot().read
       return now.status === "ready" ? now.deck.snapshot.slides.find((s) => s.slug === slug)?.built ?? null : null
     },
+    artListed: () => {
+      const now = host.getSnapshot().read
+      return now.status === "ready" && now.deck.snapshot.artDirection !== null
+    },
   }, { sendMessage: host.sendMessage, words: text, boxes }), [host, deckId, writable, openFile, openFolder, text, boxes])
 
   const onState = useCallback((surface: SurfaceState) => host.setHeld(surface.dragging), [host])
