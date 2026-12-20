@@ -524,6 +524,8 @@ The Outline tab is edited field by field, and the view puts the file back togeth
 sends the lot as the `text` of `outline_edit`, so the diff holds only what the reader changed. The
 grammar it parses is the one `parse_outline_entries` defines (`sdpm/engine/schema/slugs.py`), and the
 read view is drawn from that tool's own `outline` entries.
+`show_deck` is listed with `app_action`: only to clients that declare MCP Apps. The `check_specs`
+result is unchanged.
 
 `app_action` also has what a view needs to save an outline edit before it tells the chat, as the
 Web UI does; today's deck viewer does not call these yet. `save_outline` writes `specs/outline.md`:
@@ -554,8 +556,6 @@ The full list of actions:
 | `outline_edit` | An outline edit as a diff for the chat | — | `read` |
 | `save_outline` | `{bytes, replaced}` | `specs/outline.md` | `edit_slide` |
 | `open` (Local only) | The opened file or folder name | — (opens it on the user's machine) | Not offered |
-`show_deck` is listed with `app_action`: only to clients that declare MCP Apps. The `check_specs`
-result is unchanged.
 
 A PPTX slide's HTML blocks run in the deck viewer over the slide, as in the Web UI's slide view.
 `slide_preview` gives each block's box (`blocks`, fractions of the slide, from the compose payload),
