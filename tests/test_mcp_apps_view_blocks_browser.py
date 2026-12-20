@@ -19,28 +19,38 @@ import os
 import zlib
 from pathlib import Path
 
+import deck_surface_dom as dom
 import pytest
 from mcp_app_host import mounted
 from deck_viewer_answers import BLOCK_SLUGS as SLUGS
-from deck_viewer_answers import BOX, SAYS_EVERY_MS
+from deck_viewer_answers import BOX, SAYS_EVERY_MS, needs_surface, served
 from deck_viewer_answers import block as _block
 from deck_viewer_answers import block_answers as _answers
-from deck_surface_dom import _go, _open
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("SDPM_TEST_BROWSER") != "1" and find_browser() is None,
-    reason="no Chrome or Edge on this machine (SDPM_TEST_BROWSER=1 makes this a failure)",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        os.environ.get("SDPM_TEST_BROWSER") != "1" and find_browser() is None,
+        reason="no Chrome or Edge on this machine (SDPM_TEST_BROWSER=1 makes this a failure)",
+    ),
+    needs_surface,
+]
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 
 #: Virtual key codes of the keys these tests press.
 ARROW_LEFT, ARROW_RIGHT = 37, 39
-BLOCKS = "#stage > iframe.block"
-MARKS = "#stage > .frame"
+#: A block on the stage (``BlockFrames.tsx``: ``data-surface="frame"``, named ``<slug>/<n>``),
+#: and the frame it runs in.
+BLOCKS = dom.FRAME
+BLOCK_DOCUMENT = f"{dom.FRAME} iframe"
+MARKS = dom.MARK
+SLIDES = dom.panel("slides")
+#: What the line under the slide says where a host changed a block on its way, so the slide's
+#: picture is shown (user decision, pr8-prep §6 item 1 (c); the words PR 7's second half adds).
+PREVIEW_LINE = {"en": "Showing the slide's preview image.", "ja": "スライドのプレビュー画像を表示しています"}
 
 
 @pytest.fixture(autouse=True)
@@ -53,6 +63,25 @@ def use_browser(monkeypatch):
         monkeypatch.delenv("SDPM_BROWSER", raising=False)
     if os.environ.get("SDPM_TEST_BROWSER") == "1" and find_browser() is None:
         pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
+
+
+def _open(host, answers: dict, *, width: int = 770) -> None:
+    """Hand the view its deck on the Slides tab and wait for the first slide (``cover``)."""
+    host.set_width(width)
+    host.settle(0.3)
+    dom.started(host, answers["deck"]["deck_id"])
+    host.settle(0.3)
+
+
+def _go(host, slug: str) -> None:
+    """Step to ``slug`` with the view's own keys and wait until it is the slide on the stage."""
+    dom.go(host, slug, SLUGS)
+    host.settle(0.3)
+
+
+def _block_title(number: int) -> str:
+    # deckSurface.slides.htmlBlockTitle: "HTML block {number}"
+    return dom.words("deckSurface.slides.htmlBlockTitle").replace("{number}", str(number))
 
 
 def _running(host, name: str) -> dict:
@@ -115,7 +144,7 @@ def _centre(host, selector: str) -> tuple[float, float]:
 class TestABlockRunsOverTheSlide:
     def test_it_runs_in_a_frame_of_its_own_over_its_box(self, tmp_path: Path) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             said = _running(host, "gauge")
@@ -123,10 +152,11 @@ class TestABlockRunsOverTheSlide:
             assert host.count(BLOCKS) == 1
             # Scripts and nothing else: with an origin of its own, a block reads neither the
             # view nor the host, opens no window and moves no page.
-            assert host.attr(BLOCKS, "sandbox") == "allow-scripts"
-            assert host.attr(BLOCKS, "referrerpolicy") == "no-referrer"
-            assert host.attr(BLOCKS, "title") == "Interactive part 1"
-            stage, block = host.box("#stage"), host.box(BLOCKS)
+            assert host.attr(BLOCK_DOCUMENT, "sandbox") == "allow-scripts"
+            assert host.attr(BLOCK_DOCUMENT, "referrerpolicy") == "no-referrer"
+            assert host.attr(BLOCK_DOCUMENT, "title") == _block_title(1)
+            assert host.attr(BLOCKS, "data-name") == "gauge/1"
+            stage, block = host.box(dom.STAGE), host.box(BLOCKS)
             width, height = stage[2] - stage[0], stage[3] - stage[1]
             want = (stage[0] + BOX["x"] * width, stage[1] + BOX["y"] * height,
                     stage[0] + (BOX["x"] + BOX["width"]) * width, stage[1] + (BOX["y"] + BOX["height"]) * height)
@@ -134,21 +164,21 @@ class TestABlockRunsOverTheSlide:
 
     def test_two_blocks_are_each_over_their_own_box(self, tmp_path: Path) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "pair")
             _running(host, "left")
             _running(host, "right")
             assert host.count(BLOCKS) == 2
-            first, second = host.box(BLOCKS + ":nth-of-type(2)"), host.box(BLOCKS + ":nth-of-type(3)")
+            first, second = host.box(dom.block_frame("pair/1")), host.box(dom.block_frame("pair/2"))
             assert first[2] < second[0], f"the first block {first} is not left of the second {second}"
-            assert [host.attr(BLOCKS + f":nth-of-type({n})", "title") for n in (2, 3)] == \
-                ["Interactive part 1", "Interactive part 2"]
+            assert [host.attr(f'{dom.block_frame(f"pair/{n}")} iframe', "title") for n in (1, 2)] == \
+                [_block_title(1), _block_title(2)]
 
     def test_a_slide_without_blocks_asks_for_no_documents(self, tmp_path: Path) -> None:
         """A block's document can be over a megabyte: only a slide that has one costs the call."""
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "plain")
             host.settle(0.4)
@@ -158,7 +188,7 @@ class TestABlockRunsOverTheSlide:
 
     def test_the_view_is_no_taller_for_a_running_block(self, tmp_path: Path) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             host.settle(0.6)
             tall, said = host.frame_height(), len(host.sizes())
@@ -166,29 +196,29 @@ class TestABlockRunsOverTheSlide:
             _running(host, "gauge")
             host.settle(0.6)
             assert host.frame_height() == tall and host.sizes()[said:] == []
-            assert host.attr("#image-note", "hidden") is not None, host.text("#image-note")
+            assert not dom.shows(host, PREVIEW_LINE["en"], SLIDES)
 
     def test_the_reader_operates_it_with_the_pointer(self, tmp_path: Path) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             _running(host, "gauge")
             _slide_the_slider(host)
             _moved(host, "gauge", ">= 8")
             # The drag was the block's, not a mark on the slide.
-            assert host.count(MARKS) == 0 and host.count("#comments input") == 0
+            assert host.count(MARKS) == 0 and host.count(dom.CARD) == 0
 
     def test_only_the_slide_on_the_stage_runs_its_blocks(self, tmp_path: Path) -> None:
         """A thumbnail is the picture of its slide: fifteen of them are not fifteen running blocks."""
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
-            assert host.click("#strip-toggle")
-            host.settle(1.0)
-            assert host.count("#thumbs iframe") >= len(SLUGS) - 1, "the strip drew no thumbnails"
-            assert host.count("#thumbs iframe.block") == 0
-            assert host.count('#thumbs iframe[sandbox="allow-scripts"]') == 0
+            drawn = f"{dom.THUMB} svg:not([aria-hidden])"
+            assert host.wait(f"window.viewCount({json.dumps(drawn)}) >= {len(SLUGS) - 1}"), \
+                f"the strip drew {host.count(drawn)} thumbnails"
+            assert host.count(f"{dom.THUMB} {dom.FRAME}") == 0
+            assert host.count(f"{dom.THUMB} iframe") == 0
 
     def test_a_document_the_build_wraps_runs_as_the_build_wrote_it(self, tmp_path: Path) -> None:
         """The engine's own document for a fragment: its policy, its runtime, ``stage`` and
@@ -207,7 +237,7 @@ class TestABlockRunsOverTheSlide:
         built = build_document(fragment, deck_dir=tmp_path, where="gauge", width=960, height=540, theme=theme)
         assert built.wrapped and "Content-Security-Policy" in built.html
         answers = _answers({"gauge": [(BOX, built.html)]})
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             said = host.frame_said("built", "said.shown >= 1")
@@ -219,7 +249,7 @@ class TestABlockRunsOverTheSlide:
 class TestWhereABlockStops:
     def test_it_stops_when_its_slide_leaves_the_stage_and_starts_over_on_return(self, tmp_path: Path) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             first = _running(host, "gauge")
@@ -235,21 +265,23 @@ class TestWhereABlockStops:
         """The slide being left stays on the stage, dimmed, until the next one is here. Its
         block does not go on running under that."""
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             _running(host, "gauge")
             host.slow(1500)
             host.press("ArrowRight")  # plain, which was not fetched yet
             host.settle(0.4)
-            assert host.text("#stage-slug") == "plain"
-            assert host.count("#stage > iframe:not(.block)") == 1, "the slide before is not kept while the next is on its way"
+            assert dom.stage_slug(host) == "plain"
+            assert host.count(dom.BUSY) == 1, "the next slide is not on its way"
+            assert host.count(f"{dom.STAGE} svg:not([aria-hidden])") == 1, \
+                "the slide before is not kept while the next is on its way"
             assert host.count(BLOCKS) == 0, "the block of the slide being left is still on the stage"
             assert _stopped(host, "gauge")
 
     def test_documents_that_land_after_the_reader_moved_on_are_not_run(self, tmp_path: Path) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "pair")  # every slide has been drawn once, and the documents kept are pair's
             _running(host, "left")
@@ -258,20 +290,20 @@ class TestWhereABlockStops:
             host.press("ArrowLeft")  # gauge: its documents are asked for again
             host.press("ArrowRight")  # plain, before they are here
             host.settle(1.3)
-            assert host.text("#stage-slug") == "plain"
+            assert dom.stage_slug(host) == "plain"
             assert [line for line in _asked(host) if line.endswith("gauge")][1:], "gauge's documents were not asked for again"
             assert _stopped(host, "gauge"), "gauge's block runs over another slide"
 
     def test_a_slide_drawn_again_on_another_tab_starts_no_block(self, tmp_path: Path) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             _running(host, "gauge")
-            assert host.click('[role="tab"][data-tab="outline"]')
+            dom.press_tab(host, "outline")
             host.settle(0.5)
             said = len(host.calls("deck"))
-            assert host.click("#refresh")
+            assert host.click(dom.CHROME["reload"])
             assert host.wait(f'window.hostArgs.filter(function (a) {{ return a.action === "deck"; }}).length > {said}')
             host.settle(0.8)
             assert _stopped(host, "gauge")
@@ -279,20 +311,20 @@ class TestWhereABlockStops:
     @pytest.mark.parametrize("away", ["another tab", "the view folded away"])
     def test_it_stops_where_it_cannot_be_seen_and_starts_over_when_it_can(self, tmp_path: Path, away) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             first = _running(host, "gauge")
             if away == "another tab":
-                assert host.click('[role="tab"][data-tab="outline"]')
+                dom.press_tab(host, "outline")
             else:
-                assert host.click("#fold")
+                assert host.click(dom.CHROME["fold"])
             host.settle(0.3)
             assert _stopped(host, "gauge"), f"the block runs on with {away}"
             if away == "another tab":
-                assert host.click('[role="tab"][data-tab="slides"]')
+                dom.press_tab(host, "slides")
             else:
-                assert host.click("#fold")
+                assert host.click(dom.CHROME["fold"])
             # Waited for, however long the block takes to speak. chrome-headless-shell 159 was
             # measured running this block's 40 ms timer once a second after the view is
             # unfolded (every 40 ms after another tab, and in full Chrome either way), and
@@ -303,7 +335,7 @@ class TestWhereABlockStops:
 
     def test_full_screen_and_back_leave_it_in_the_state_it_was_in(self, tmp_path: Path) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             first = _running(host, "gauge")
@@ -351,29 +383,26 @@ class TestDocumentsThatAreNotTheSlides:
         """Box and document are one block only when both come from the same build, and a
         block is run whole or not at all."""
         answers = _other(_answers(), change)
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             assert host.wait('window.hostLog.join("|").indexOf("tools/call slide_blocks gauge") >= 0'), host.log()
             host.settle(0.6)
             assert host.count(BLOCKS) == 0 and host.frame_says("gauge") is None
-            assert host.count("#stage > iframe") == 1, "the slide's own picture went with its blocks"
-            assert host.attr("#image-note", "hidden") is not None, host.text("#image-note")
+            assert host.count(dom.DRAWN) == 1, "the slide's own picture went with its blocks"
+            assert not dom.shows(host, PREVIEW_LINE["en"], SLIDES)
 
     def test_a_host_that_answers_no_call_leaves_the_pictures(self, tmp_path: Path) -> None:
         answers = _answers()
         del answers["slide_blocks:gauge"]
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             host.settle(0.8)
-            assert host.count(BLOCKS) == 0 and host.count("#stage > iframe") == 1
-            assert host.text("#status") == "", "a block that could not be had is not an error to report"
+            assert host.count(BLOCKS) == 0 and host.count(dom.DRAWN) == 1
+            assert host.count(dom.NOTICE) == 0, "a block that could not be had is not an error to report"
 
-    @pytest.mark.parametrize(("language", "says"), [
-        ("en", "This host changed an interactive part of the slide on its way here, so its picture is shown."),
-        ("ja", "このホストがスライドの操作できる部分を書き換えて渡したため、画像を表示しています。"),
-    ])
+    @pytest.mark.parametrize(("language", "says"), [("en", PREVIEW_LINE["en"]), ("ja", PREVIEW_LINE["ja"])])
     def test_a_document_the_host_changed_on_its_way_is_not_run(self, tmp_path: Path, language, says) -> None:
         """Kiro Crew redacts what looks like a credential in a view's call results. A script
         with a piece of it replaced is not the block the deck holds."""
@@ -381,16 +410,19 @@ class TestDocumentsThatAreNotTheSlides:
             answer["blocks"][0]["html"] = answer["blocks"][0]["html"].replace("began", "[REDACTED]")
 
         answers = _other(_answers(), redact)
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
-            assert host.choose("#lang", language) == language
+            assert dom.choose(host, "lang", language) == language
             _go(host, "gauge")
-            assert host.wait("window.viewAttr('#image-note','hidden') === null"), host.log()
-            assert host.text("#image-note") == says
+            for _ in range(20):
+                if dom.shows(host, says, SLIDES):
+                    break
+                host.settle(0.2)
+            assert dom.shows(host, says, SLIDES), host.log()
             assert host.count(BLOCKS) == 0 and host.frame_says("gauge") is None
             # Said under the slide it is true of, and gone with it.
             _go(host, "plain")
-            assert host.attr("#image-note", "hidden") is not None
+            assert not dom.shows(host, says, SLIDES)
 
     def test_the_check_is_of_the_document_as_utf8(self, tmp_path: Path) -> None:
         """The server takes the checksum of the bytes it read and the view of the text it was
@@ -399,7 +431,7 @@ class TestDocumentsThatAreNotTheSlides:
         html = _block("gauge", words)
         answers = _answers({"gauge": [(BOX, html)]})
         assert answers["slide_blocks:gauge"]["blocks"][0]["check"] == zlib.crc32(html.encode("utf-8"))
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             assert _running(host, "gauge")["words"] == words
@@ -408,56 +440,57 @@ class TestDocumentsThatAreNotTheSlides:
 class TestMarkingAPartOfTheSlide:
     def test_a_drag_marks_nothing_until_comment_is_pressed(self, tmp_path: Path) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "plain")
-            left, top, right, bottom = host.page_box("#stage")
+            left, top, right, bottom = host.page_box(dom.STAGE)
             start, end = (left + 30, top + 30), (left + 200, top + 140)
-            assert host.attr("#mark-tool", "aria-pressed") == "false"
-            assert host.style("#stage", "cursor") != "crosshair"
+            assert host.attr(dom.COMMENT_TOOL, "aria-pressed") == "false"
+            assert dom.cursor_over(host, dom.STAGE) != "crosshair"
             host.drag(start, end)
             host.settle(0.3)
-            assert host.count(MARKS) == 0 and host.count("#comments input") == 0
-            assert host.attr("#review", "hidden") is not None
+            assert host.count(MARKS) == 0 and host.count(dom.CARD) == 0
 
-            host.click_at(*_centre(host, "#mark-tool"))
+            host.click_at(*_centre(host, dom.COMMENT_TOOL))
             host.settle(0.2)
-            assert host.attr("#mark-tool", "aria-pressed") == "true"
-            assert host.style("#stage", "cursor") == "crosshair"
+            assert host.attr(dom.COMMENT_TOOL, "aria-pressed") == "true"
+            assert dom.cursor_over(host, dom.STAGE) == "crosshair"
             host.drag(start, end)
             host.settle(0.3)
-            assert host.count(MARKS) == 1 and host.count("#comments input") == 1
-            assert host.attr("#review", "hidden") is None
+            assert host.count(MARKS) == 1 and host.count(dom.CARD_FIELD) == 1
             # It stays pressed for the next mark, as in the Web UI.
             host.drag((left + 300, top + 60), (left + 420, top + 160))
             host.settle(0.3)
-            assert host.count(MARKS) == 2 and host.attr("#mark-tool", "aria-pressed") == "true"
+            assert host.count(MARKS) == 2 and host.attr(dom.COMMENT_TOOL, "aria-pressed") == "true"
 
     def test_a_part_of_a_block_is_marked_and_the_block_goes_on(self, tmp_path: Path) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             first = _running(host, "gauge")
             _slide_the_slider(host)
             value = _moved(host, "gauge", ">= 8")["value"]
 
-            host.click_at(*_centre(host, "#mark-tool"))
+            host.click_at(*_centre(host, dom.COMMENT_TOOL))
             host.settle(0.2)
             # A drag across the slider: with Comment pressed it is the slide's.
             left, top, right, bottom = host.page_box(BLOCKS)
             host.drag((left + (right - left) * 0.2, top + (bottom - top) * 0.3),
                       (left + (right - left) * 0.8, top + (bottom - top) * 0.7))
             host.settle(0.3)
-            assert host.count(MARKS) == 1 and host.count("#comments input") == 1
+            assert host.count(MARKS) == 1 and host.count(dom.CARD_FIELD) == 1
             said = host.frame_speaks("gauge")
             assert said is not None, "the block stopped when a part of it was marked"
             assert (said["began"], said["value"]) == (first["began"], value), said
-            # The mark is where the drag was: inside the block's box.
-            mark, block = host.box(MARKS), host.box(BLOCKS)
+            # The mark is where the drag was: inside the block's box. Its card is beside it,
+            # covering none of it.
+            mark, block, card = host.box(MARKS), host.box(BLOCKS), host.box(dom.CARD)
             assert block[0] <= mark[0] and mark[2] <= block[2] and block[1] <= mark[1] and mark[3] <= block[3]
+            assert card[2] <= mark[0] or mark[2] <= card[0] or card[3] <= mark[1] or mark[3] <= card[1], \
+                f"the card {card} lies over its mark {mark}"
 
-            host.click_at(*_centre(host, "#mark-tool"))
+            host.click_at(*_centre(host, dom.COMMENT_TOOL))
             host.settle(0.2)
             low, high, y, _ = _slider(host)
             host.drag((low + (high - low) * 0.95, y), (low + (high - low) * 0.1, y))
@@ -468,32 +501,29 @@ class TestMarkingAPartOfTheSlide:
         """A block is put on the stage after the marks when the reader comes back to its
         slide. Drawn over them, it would hide what the reader marked on it."""
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             _running(host, "gauge")
-            assert host.click("#mark-tool")
+            assert host.click(dom.COMMENT_TOOL)
             left, top, right, bottom = host.page_box(BLOCKS)
             host.drag((left + 20, top + 20), (right - 20, bottom - 20))
             host.settle(0.3)
             assert host.count(MARKS) == 1
             # Another tab and back: the block is started again with the mark already there.
-            assert host.click('[role="tab"][data-tab="outline"]')
+            dom.press_tab(host, "outline")
             host.settle(0.5)
             assert host.count(BLOCKS) == 0
-            assert host.click('[role="tab"][data-tab="slides"]')
+            dom.press_tab(host, "slides")
             host.settle(0.5)
             assert host.count(BLOCKS) == 1 and host.count(MARKS) == 1
-            order = json.loads(host.eval(
-                "JSON.stringify(Array.prototype.map.call(document.getElementById('frame').contentDocument"
-                ".querySelector('#stage').children, function (c) { return c.className || c.tagName.toLowerCase(); }))"))
-            assert order == ["iframe", "block", "frame"], order
+            assert dom.on_top(host, MARKS), "the block is drawn over the mark made on it"
 
     def test_c_presses_it_and_lets_it_go_and_escape_lets_it_go(self, tmp_path: Path) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
-            pressed = lambda: host.attr("#mark-tool", "aria-pressed")  # noqa: E731
+            pressed = lambda: host.attr(dom.COMMENT_TOOL, "aria-pressed")  # noqa: E731
             host.press("c")
             assert pressed() == "true"
             host.press("c")
@@ -506,69 +536,96 @@ class TestMarkingAPartOfTheSlide:
             assert pressed() == "false"
             # Typed into a comment, a c is a letter.
             host.press("c")
-            left, top, _, _ = host.page_box("#stage")
+            left, top, _, _ = host.page_box(dom.STAGE)
             host.drag((left + 30, top + 30), (left + 200, top + 140))
             host.settle(0.3)
-            assert host.eval("document.getElementById('frame').contentDocument.activeElement.tagName") == "INPUT"
+            assert host.eval("document.getElementById('frame').contentDocument.activeElement.tagName") == "TEXTAREA"
             host.press("c")
             assert pressed() == "true"
             # On another tab there is no slide to comment on.
-            assert host.click('[role="tab"][data-tab="outline"]')
+            dom.press_tab(host, "outline")
             host.eval("document.getElementById('frame').contentDocument.activeElement.blur();0")
             host.press("c")
             assert pressed() == "true"
 
-    @pytest.mark.parametrize(("language", "name", "off", "on"), [
-        ("en", "Comment", "Press Comment to mark a part of the slide and write what to change.",
-         "Drag on the preview to mark a part of the slide, then write what to change."),
-        ("ja", "コメント", "「コメント」を押すと、スライドの一部を囲んで直したいことを書けます。",
-         "プレビューの上をドラッグしてスライドの一部を囲み、直したいことを書いてください。"),
-    ])
-    def test_the_line_under_the_slide_says_what_a_drag_does_now(self, tmp_path: Path, language, name, off, on) -> None:
+    @pytest.mark.parametrize("language", ["en", "ja"])
+    def test_the_line_under_the_slide_says_what_a_drag_does_now(self, tmp_path: Path, language) -> None:
+        """With Comment pressed, the line over the slide says what a drag and a click do
+        (``ReviewToolHint``); before, the button says what pressing it does."""
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
-            assert host.choose("#lang", language) == language
-            assert host.text("#mark-hint") == off
-            assert host.text("#mark-tool") == name == host.attr("#mark-tool", "aria-label")
-            assert host.attr("#mark-tool", "title").endswith("(C)")
-            assert host.click("#mark-tool")
-            assert host.text("#mark-hint") == on
+            assert dom.choose(host, "lang", language) == language
+            hint = dom.words("deckSurface.comments.hintDrag", language)
+            assert not dom.shows(host, hint, SLIDES)
+            assert host.text(dom.COMMENT_TOOL).startswith(dom.words("deckSurface.comments.tool", language))
+            assert host.attr(dom.COMMENT_TOOL, "title") == dom.words("deckSurface.comments.toolTitle", language)
+            assert host.attr(dom.COMMENT_TOOL, "title").endswith("(C)")
+            assert host.click(dom.COMMENT_TOOL)
+            assert dom.shows(host, hint, SLIDES)
+            assert dom.shows(host, dom.words("deckSurface.comments.hintClick", language), SLIDES)
             # Said again in the language the reader changes to.
             other = "ja" if language == "en" else "en"
-            assert host.choose("#lang", other) == other
-            assert host.text("#mark-hint") != on and host.attr("#mark-tool", "aria-pressed") == "true"
+            assert dom.choose(host, "lang", other) == other
+            assert dom.shows(host, dom.words("deckSurface.comments.hintDrag", other), SLIDES)
+            assert not dom.shows(host, hint, SLIDES) and host.attr(dom.COMMENT_TOOL, "aria-pressed") == "true"
 
     def test_the_button_keeps_its_name_where_its_word_does_not_fit(self, tmp_path: Path) -> None:
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers, width=400)
-            assert host.style("#mark-tool span", "display") == "none"
-            assert host.attr("#mark-tool", "aria-label") == "Comment"
-            bar, tool = host.box("#stage-bar"), host.box("#mark-tool")
+            word = host.rect(f"{dom.COMMENT_TOOL} span")
+            assert word is not None and word[0] <= 1, f"the word is drawn {word[0]} px wide"
+            assert host.text(dom.COMMENT_TOOL).startswith(dom.words("deckSurface.comments.tool"))
+            bar, tool = host.box(SLIDES), host.box(dom.COMMENT_TOOL)
             assert bar[0] <= tool[0] and tool[2] <= bar[2], f"the button {tool} is outside its row {bar}"
 
     def test_a_mark_the_pointer_was_taken_from_is_not_left_on_the_slide(self, tmp_path: Path) -> None:
         """A drag that ended in something else left its frame on the slide, with no comment
         to its name and no way to remove it."""
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "plain")
-            assert host.click("#mark-tool")
-            left, top, _, _ = host.page_box("#stage")
+            assert host.click(dom.COMMENT_TOOL)
+            left, top, _, _ = host.page_box(dom.STAGE)
             host.move_pointer(left + 30, top + 30)
             host._mouse("mousePressed", left + 30, top + 30, True)
             host._mouse("mouseMoved", left + 160, top + 120, True)
             host.settle(0.2)
-            assert host.count(MARKS) == 1, "no mark is drawn while the reader drags"
-            host.eval("(function(){var w=document.getElementById('frame').contentWindow;"
-                      "w.document.querySelector('#stage').dispatchEvent(new w.PointerEvent('lostpointercapture'));})();0")
+            assert host.count(MARKS) == 0 and host.count(dom.CARD) == 0, "a drag on its way is already a comment"
+            # Taken from the layer the pointer went down on, as another element would take it.
+            host.eval("(function(){var f=document.getElementById('frame'),w=f.contentWindow,d=f.contentDocument;"
+                      f"var r=d.querySelector({json.dumps(dom.STAGE)}).getBoundingClientRect();"
+                      "d.elementFromPoint(r.left+30,r.top+30)"
+                      ".dispatchEvent(new w.PointerEvent('lostpointercapture',{bubbles:true}));})();0")
             host.settle(0.2)
-            assert host.count(MARKS) == 0 and host.count("#comments input") == 0
+            assert host.count(MARKS) == 0 and host.count(dom.CARD) == 0
             host._mouse("mouseReleased", left + 160, top + 120, False)
             host.settle(0.2)
-            assert host.count(MARKS) == 0 and host.count("#comments input") == 0
+            assert host.count(MARKS) == 0 and host.count(dom.CARD) == 0
+
+    def test_drawing_a_frame_puts_the_reader_in_its_cards_field(self, tmp_path: Path) -> None:
+        """A comment is written in the card beside its frame. A frame drawn low on a wide
+        screen's slide has its card below what the window shows: after the drag the caret is
+        in the card's field, and the field is inside the window, also though the frame only
+        becomes tall enough for it once the host has applied the view's new size."""
+        answers = _answers()
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers, window=(1400, 800)) as host:
+            _open(host, answers, width=1400)
+            _go(host, "plain")
+            left, top, right, bottom = host.page_box(dom.STAGE)
+            assert host.click(dom.COMMENT_TOOL)
+            host.drag((left + (right - left) * 0.3, top + (bottom - top) * 0.6),
+                      (left + (right - left) * 0.6, top + (bottom - top) * 0.9))
+            assert host.wait(f"window.viewCount({json.dumps(dom.CARD_FIELD)}) === 1"), "no card was opened"
+            doc = "document.getElementById('frame').contentDocument"
+            assert host.eval(f"{doc}.activeElement === {doc}.querySelector({json.dumps(dom.CARD_FIELD)})"), \
+                "the caret is not in the card's field"
+            host.settle(1.5)
+            _, field_top, _, field_bottom = host.page_box(dom.CARD_FIELD)
+            assert 0 <= field_top and field_bottom <= host.eval("innerHeight"), \
+                f"the field is at {field_top:.0f}..{field_bottom:.0f} of a window {host.eval('innerHeight')} tall"
 
 
 class TestTheKeysWithABlockOnTheSlide:
@@ -576,14 +633,17 @@ class TestTheKeysWithABlockOnTheSlide:
         """An arrow pressed after operating a block moved its slider, and went on doing so:
         nothing gave the slides their keys back."""
         answers = _answers()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
             _go(host, "gauge")
             _running(host, "gauge")
-            # The reader has clicked in the view, so its keys are its own to begin with.
-            host.click_at(*_centre(host, "#stage-title"))
+            in_block = dom.words("deckSurface.slides.keysInBlock")
+            # The reader has clicked in the view (on the slide, beside its block), so its keys
+            # are its own to begin with.
+            left, top, _, _ = host.page_box(dom.STAGE)
+            host.click_at(left + 12, top + 12)
             host.settle(0.3)
-            assert host.attr("#app", "data-focused") == "true"
+            assert not dom.shows(host, in_block, SLIDES)
             low, high, y, _ = _slider(host)
             host.click_at(low + (high - low) * 0.5, y)
             host.settle(0.3)
@@ -591,12 +651,12 @@ class TestTheKeysWithABlockOnTheSlide:
             said = host.frame_said("gauge", "said.keys.length > 0")
             assert said is not None, "the key did not reach the block that was clicked"
             assert said["keys"] == ["ArrowLeft"]
-            assert host.text("#stage-slug") == "gauge", "the arrow moved the slides from inside a block"
-            assert host.attr("#app", "data-focused") == "false", "the hint says the keys are the view's"
+            assert dom.stage_slug(host) == "gauge", "the arrow moved the slides from inside a block"
+            assert dom.shows(host, in_block, SLIDES), "the line under the slide says the keys are the view's"
 
-            host.move_pointer(*_centre(host, "#stage-title"))
+            host.move_pointer(left + 12, top + 12)
             host.settle(0.3)
-            assert host.attr("#app", "data-focused") == "true"
+            assert not dom.shows(host, in_block, SLIDES)
             host.type_key("ArrowRight", ARROW_RIGHT)
             host.settle(0.4)
-            assert host.text("#stage-slug") == "plain", "the keys did not come back to the view"
+            assert dom.stage_slug(host) == "plain", "the keys did not come back to the view"

@@ -31,6 +31,12 @@ CHROME = {
 DRAWN = f"{STAGE} [role=img]"
 #: A slide on its way (``Stage.tsx``: ``role="status"`` with the loading word).
 BUSY = f"{STAGE} [role=status]"
+#: A comment's frame on the slide (``ReviewSlideLayer.tsx``: ``role="button"`` named by the comment).
+MARK = f"{STAGE} [role=button]"
+#: The comment tool on the Slides tab (``ReviewToolButton.tsx``: the button there with ``aria-pressed``).
+COMMENT_TOOL = f'{PANEL}[data-tab="slides"] button[aria-pressed]'
+#: The field a comment is written in, in its card.
+CARD_FIELD = f"{CARD} textarea"
 
 _MESSAGES = Path(__file__).resolve().parents[1] / "web-ui" / "messages"
 #: Elements of a role without the attribute, by their tag (the roles these tests look for).
@@ -180,6 +186,62 @@ def type_into(host, selector: str, value: str) -> str | None:
         " Object.getOwnPropertyDescriptor(proto, 'value').set.call(n, " + _js(value) + ");"
         " n.dispatchEvent(new Event('input', { bubbles: true }));"
         " return String(n.value); })()")
+
+
+def choose(host, name: str, value: str) -> str | None:
+    """Choose ``value`` in the settings' ``name`` control (``lang``, ``theme``) the way a reader
+    does: open the settings, choose, close them again. Returns what the control holds."""
+    open_settings(host)
+    chosen = host.choose(CHROME[name], value)
+    assert host.click(CHROME["settings"]), "no settings button"
+    return chosen
+
+
+def chosen(host, name: str) -> str | None:
+    """What the settings' ``name`` control (``lang``, ``theme``) holds, read with them open."""
+    open_settings(host)
+    value = host.value(CHROME[name])
+    assert host.click(CHROME["settings"]), "no settings button"
+    return value
+
+
+def open_settings(host) -> None:
+    """Open the settings panel, unless it is open."""
+    if host.count(CHROME["settings-panel"]) == 0:
+        assert host.click(CHROME["settings"]), "no settings button"
+    assert host.wait(f"window.viewCount({_js(CHROME['settings-panel'])}) === 1"), "the settings did not open"
+
+
+def shows(host, text: str, selector: str = ROOT) -> bool:
+    """Whether the words ``text`` are drawn inside ``selector`` (its rendered text, so what a
+    hidden panel holds does not count)."""
+    return host.eval(
+        f"(function () {{ var n = document.getElementById('frame').contentDocument.querySelector({_js(selector)});"
+        f" return !!n && n.innerText.indexOf({_js(text)}) >= 0; }})()")
+
+
+def _centre_of(selector: str) -> str:
+    """A JS expression: the element under the middle of ``selector``, or null."""
+    return (
+        "(function () { var d = document.getElementById('frame').contentDocument;"
+        f" var n = d.querySelector({_js(selector)}); if (!n) return null;"
+        " var r = n.getBoundingClientRect();"
+        " return d.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); })()")
+
+
+def on_top(host, selector: str) -> bool:
+    """Whether what the pointer reaches at the middle of ``selector`` is that element (or
+    inside it): nothing is drawn over it there."""
+    return host.eval(
+        f"(function () {{ var n = document.getElementById('frame').contentDocument.querySelector({_js(selector)});"
+        f" var hit = {_centre_of(selector)}; return !!n && !!hit && n.contains(hit); }})()")
+
+
+def cursor_over(host, selector: str) -> str | None:
+    """The pointer's shape over the middle of ``selector``."""
+    return host.eval(
+        f"(function () {{ var hit = {_centre_of(selector)};"
+        " return hit ? getComputedStyle(hit).cursor : null; })()")
 
 
 # --- hand-written view, removed at the end of phase 1 ------------------------------------------
