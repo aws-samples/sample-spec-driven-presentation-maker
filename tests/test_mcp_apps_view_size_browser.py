@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from deck_surface_dom import CHROME
+from deck_viewer_answers import served
 from mcp_app_host import FULLSCREEN_HEIGHT, mounted
 
 from sdpm.engine.html.browser import find_browser
@@ -25,15 +26,14 @@ real_browser = pytest.mark.skipif(
     reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed")
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
-# Each document by test id; the generated deck viewer is the one SDPM_DECK_VIEWER=surface serves.
+# Each document by test id: the deck viewer's tests mount the generated one.
 DOCUMENTS = {
-    apps.DECK_VIEWER: lambda: apps.view_html(apps.DECK_VIEWER),
-    apps.GALLERY: lambda: apps.view_html(apps.GALLERY),
-    "deck-viewer-generated": lambda: apps.view_html(apps.DECK_VIEWER, built=True),
+    apps.DECK_VIEWER: lambda: served(apps.DECK_VIEWER),
+    apps.GALLERY: lambda: served(apps.GALLERY),
 }
 VIEWS = list(DOCUMENTS)
-# The full-screen control: the hand-written views' id, the generated one's data-chrome (design §10.3).
-FULL_SCREEN = {"deck-viewer-generated": CHROME["fullscreen"]}
+# The full-screen control: the gallery's id, the deck viewer's data-chrome (design §10.3).
+FULL_SCREEN = {apps.DECK_VIEWER: CHROME["fullscreen"]}
 
 
 @pytest.fixture

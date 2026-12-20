@@ -18,10 +18,10 @@ from pathlib import Path
 
 import deck_surface_dom as dom
 import pytest
+from deck_viewer_answers import block_answers as _block_answers
 from mcp_app_host import FULLSCREEN_HEIGHT, mounted
 from test_mcp_apps_deck import Fake
 from test_mcp_apps_view_art_browser import _style
-from test_mcp_apps_view_blocks_browser import _answers as _block_answers
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps

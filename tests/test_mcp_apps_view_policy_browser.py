@@ -20,7 +20,8 @@ from pathlib import Path
 import deck_surface_dom as dom
 import pytest
 from mcp_app_host import mounted
-from test_mcp_apps_view_blocks_browser import BOX, SAYS_EVERY_MS, _answers, _go, _open
+from deck_viewer_answers import BLOCK_SLUGS, BOX, SAYS_EVERY_MS, needs_surface
+from deck_viewer_answers import block_answers as _answers
 from test_mcp_apps_view_surface_browser import full_screen_and_back, save_the_outline, send_a_comment, surface_answers, visit_the_tabs
 
 from sdpm.engine.html.browser import find_browser
@@ -61,49 +62,54 @@ def _document(name: str, script: str) -> str:
 
 def _on_gauge(host, answers: dict) -> None:
     """Open the deck, start listening to what the view refuses, and go to the block's slide."""
-    _open(host, answers)
+    host.set_width(770)
+    dom.started(host, answers["deck"]["deck_id"])
     host.eval("window.viewRefused = [];"
               "frame.contentDocument.addEventListener('securitypolicyviolation', function (e) {"
               " window.viewRefused.push([e.effectiveDirective, e.blockedURI]); }); true")
-    _go(host, "gauge")
+    dom.go(host, "gauge", BLOCK_SLUGS)
 
 
+@needs_surface
 def test_the_view_carries_its_policy_where_the_host_gives_none(tmp_path: Path) -> None:
     answers = _answers()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+    with mounted(apps.view_html(apps.DECK_VIEWER, built=True), tmp_path, answers=answers) as host:
         meta = host.eval("frame.contentDocument.querySelector('meta[http-equiv=\"Content-Security-Policy\"]').content")
         assert meta == apps.view_policy()
 
 
+@needs_surface
 def test_a_complete_document_cannot_send_its_frame_to_another_site(tmp_path: Path) -> None:
     """The view's frame-src refuses it (the event names only the origin, a browser's rule
     for a cross-origin navigation)."""
     away = _document("away", f"result='loaded';setTimeout(function(){{location.href={json.dumps(ELSEWHERE)}}},300);")
     answers = _answers({"gauge": [(BOX, away)]})
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+    with mounted(apps.view_html(apps.DECK_VIEWER, built=True), tmp_path, answers=answers) as host:
         _on_gauge(host, answers)
         assert host.frame_said("away", "said.result === 'loaded'") is not None, host.log()
         assert host.wait("window.viewRefused.some(function (v) { return v[0] === 'frame-src'"
                          " && v[1] === 'https://example.com'; })"), host.eval("JSON.stringify(window.viewRefused)")
 
 
+@needs_surface
 def test_a_complete_document_loads_nothing_from_the_network(tmp_path: Path) -> None:
     net = _document("net", "result='sent';"
                            "fetch('https://example.com/f').catch(function(){});"
                            "new Image().src='https://example.com/i.png';")
     answers = _answers({"gauge": [(BOX, net)]})
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+    with mounted(apps.view_html(apps.DECK_VIEWER, built=True), tmp_path, answers=answers) as host:
         _on_gauge(host, answers)
         said = host.frame_said("net", "said.refused.indexOf('connect-src') >= 0 && said.refused.indexOf('img-src') >= 0")
         assert said is not None, host.frame_says("net")
 
 
+@needs_surface
 def test_eval_does_not_run_in_a_block(tmp_path: Path) -> None:
     """No 'unsafe-eval' in the view's policy: a block that calls eval (PowerPoint was seen
     running one, the note in interactive/document.py) gets an EvalError in the viewer."""
     calls = _document("eval", "try{result='ran: '+eval('6*7')}catch(e){result='refused: '+e.name}")
     answers = _answers({"gauge": [(BOX, calls)]})
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+    with mounted(apps.view_html(apps.DECK_VIEWER, built=True), tmp_path, answers=answers) as host:
         _on_gauge(host, answers)
         said = host.frame_said("eval", "said.result !== null")
         assert said is not None, host.log()

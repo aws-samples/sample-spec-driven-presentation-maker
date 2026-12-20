@@ -128,50 +128,6 @@ def test_the_gallery_view_carries_the_bridge_and_fetches_nothing() -> None:
     assert html.count("requestDisplayMode(") == 1
 
 
-def test_the_deck_viewer_carries_the_bridge_and_fetches_nothing() -> None:
-    html = apps.view_html(apps.DECK_VIEWER)
-    assert re.fullmatch(r"ui://sdpm/deck-viewer-[0-9a-f]{12}\.html", apps.view_uri(apps.DECK_VIEWER))
-    assert "/*__SDPM_BRIDGE__*/" not in html
-    assert "window.sdpmBridge" in html and "ui/initialize" in html and "ui/notifications/tool-input" in html
-    assert 'data-app="sdpm-deck-viewer"' in html
-    assert not re.search(r"https?://", html)
-    assert "<link" not in html and "@import" not in html
-    assert not re.search(r"\ssrc\s*=", html)
-    assert ".innerHTML" not in html
-    assert apps.APP_TOOL in html
-    for action in ('"deck"', '"art_direction"', '"slide_preview"', '"submit_review"', '"outline_edit"', '"open"'):
-        assert f"action: {action}" in html, action
-    for hook in ('data-tab="brief"', 'data-tab="art"', 'data-tab="outline"', 'data-tab="slides"', "aria-selected",
-                 'id="art-slides"', 'id="art-open"', 'id="art-count"', "data.art_direction",
-                 'id="refresh"', 'id="fullscreen"', 'id="open-file" hidden', 'id="open-folder" hidden',
-                 "data.open", 'id="status" role="status"', 'id="brief"',
-                 'id="brief" class="md"', 'id="toc"', 'id="brief-open"', 'id="outline-open"',
-                 "data-doc-open", "markdown(data.brief)",
-                 'id="check"', 'id="check-pill"', '"ck-group"', '"ck-slugs"',
-                 '"ol-slide"', '"ol-sec"', '"ol-lead"', "dataset.slug",
-                 'id="outline-edit"', 'id="ed-list"', 'id="outline-send"', 'id="outline-ok"',
-                 'id="ed-undo"', 'id="ed-redo"', 'id="ed-add-slide"', 'id="ed-dirty"',
-                 "parseDoc", "serializeDoc", '"slugfield"', '"addsub"',
-                 '"thumb"', 'id="thumbs"', 'id="strip"', 'id="strip-toggle"', "--slide-ar",
-                 'id="stage"', '"frame"', "dataset.frame", 'id="note"',
-                 'id="send-comments"', 'id="prev"', 'id="next"', "No preview yet",
-                 'setAttribute("sandbox", "")', "frame.srcdoc", '"text/html"', 'id="image-note"',
-                 "This host does not show embedded images",
-                 "This host did not pass the deck to the view.", "sendMessage", "requestDisplayMode",
-                 'id="theme"', 'value="default"', "bridge.setTheme", "light-dark("):
-        assert hook in html, hook
-    # Choosing a slide does not change the host's layout: the full-screen control is the one
-    # place this view asks for a display mode. Both names below carried the other path.
-    for gone in ("leftFullscreen", "byUser"):
-        assert gone not in html, gone
-    # The control is the bridge's, shared with the gallery, and it is the only thing in the
-    # document that asks: the bridge's own function, and the one call the control makes to it
-    # (one more on the version that also changed the mode when a slide was chosen).
-    assert html.count("bridge.fullScreen(") == 1
-    assert html.count("requestDisplayMode(") == 1
-    assert html.count("bridge.requestDisplayMode =") == 1
-
-
 _VIEWS = Path(apps.__file__).resolve().parent / "views"
 
 
@@ -184,21 +140,17 @@ def test_the_deck_viewers_tabs_are_the_web_uis_four_steps() -> None:
         (name, name) for name in ("brief", "art", "outline", "slides")]
 
 
-def test_both_views_draw_a_styles_slide_the_same_way() -> None:
-    """The gallery's cards and "All slides" and the deck viewer's Art direction tab show a
-    style's slide with one function and one box (``bridge.styleSlide``, ``.style-slide``), so
-    a deck's style looks in the viewer as it did in the gallery it was picked from. The
-    viewer only shows it: picking a style is the gallery's, and applying one the agent's."""
+def test_the_gallery_draws_a_styles_slide_with_the_bridge() -> None:
+    """The gallery's cards and "All slides" show a style's slide with one function and one box
+    (``bridge.styleSlide``, ``.style-slide``). The deck viewer's Art direction tab draws it with
+    the surface's ``ScaledFrame`` (web-ui/src/deck-surface/ui/ScaledFrame.test.tsx)."""
     bridge = (_VIEWS / "bridge.js").read_text(encoding="utf-8")
     assert bridge.count("bridge.styleSlide = function") == 1
     assert 'frame.setAttribute("sandbox", "")' in bridge.split("bridge.styleSlide = function")[1].split("};")[0]
     assert "\n.style-slide{" in (_VIEWS / "base.css").read_text(encoding="utf-8")
-    for name in (apps.GALLERY, apps.DECK_VIEWER):
-        own = (_VIEWS / f"{name}.html").read_text(encoding="utf-8")
-        assert "bridge.styleSlide(" in own, f"{name} draws a style's slide its own way"
-        assert "data-preview-reset" not in own and "\n.style-slide{" not in own, name
-    viewer = (_VIEWS / f"{apps.DECK_VIEWER}.html").read_text(encoding="utf-8")
-    assert "apply_style" not in viewer and "style_previews" not in viewer
+    own = (_VIEWS / f"{apps.GALLERY}.html").read_text(encoding="utf-8")
+    assert "bridge.styleSlide(" in own, "the gallery draws a style's slide its own way"
+    assert "data-preview-reset" not in own and "\n.style-slide{" not in own
 
 
 def test_the_deck_viewer_carries_the_shared_policy_first() -> None:
@@ -209,7 +161,7 @@ def test_the_deck_viewer_carries_the_shared_policy_first() -> None:
     directives = json.loads(source.read_text(encoding="utf-8"))["mcp-view"]
     policy = "; ".join(" ".join([name, *sources]) for name, sources in directives.items())
     assert apps.view_policy() == policy
-    html = apps.view_html(apps.DECK_VIEWER)
+    html = apps.view_html(apps.DECK_VIEWER, built=True)
     head = html.split("<head>", 1)[1].lstrip()
     assert head.startswith(f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{policy}">\n')
     assert html.count("Content-Security-Policy") == 1
@@ -232,9 +184,12 @@ def test_the_generated_deck_viewer_takes_what_every_view_shares() -> None:
     for mark in ("/*__SDPM_BRIDGE__*/", "/*__SDPM_TOKENS__*/", "<!--__SDPM_ICONS__-->", "<!--__SDPM_CSP__-->"):
         assert written.count(mark) == 1, f"the generated deck viewer asks for {mark} {written.count(mark)} times"
     assert "/*__SDPM_BASE_CSS__*/" not in written
+    assert re.fullmatch(r"ui://sdpm/deck-viewer-[0-9a-f]{12}\.html", apps.view_uri(apps.DECK_VIEWER, built=True))
     served = apps.view_html(apps.DECK_VIEWER, built=True)
     assert "__SDPM_" not in served
-    assert "window.sdpmBridge" in served and "ui/initialize" in served
+    assert "window.sdpmBridge" in served and "ui/initialize" in served and "ui/notifications/tool-input" in served
+    assert apps.APP_TOOL in served
+    assert (_VIEWS / "icons.svg").read_text(encoding="utf-8") in served
     assert (_VIEWS / "bridge.js").read_text(encoding="utf-8") in served
     assert 'data-app="sdpm-deck-viewer"' in served
     head = served.split("<head>", 1)[1].lstrip()
@@ -301,7 +256,7 @@ def test_the_package_carries_the_view_policy() -> None:
     assert "outer_page_csp.json" in project["tool"]["setuptools"]["package-data"]["sdpm.engine.html"]
 
 
-@pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])
+@pytest.mark.parametrize("name", [apps.GALLERY])
 def test_a_view_is_served_with_what_every_view_shares(name: str) -> None:
     """A view is one document and cannot load a file, so the bridge, the stylesheet and the
     icons are files beside it that go in when it is served. Each view asks for each once.
@@ -327,7 +282,7 @@ def test_no_shared_file_names_a_placeholder() -> None:
             assert placeholder not in text, f"{shared} names {placeholder}"
 
 
-@pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])
+@pytest.mark.parametrize("name", [apps.GALLERY])
 def test_a_view_does_not_draw_the_shared_things_its_own_way(name: str) -> None:
     """The gallery had a stylesheet of its own, and its header, buttons and drop-downs were
     not the deck viewer's. What both views have is in base.css and nowhere else: a view that
