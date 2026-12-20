@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * Checks of an edited outline, per slide: what the panel marks on the row and lists in the
- * detail. They never stop a send.
+ * detail; and of the head and the chapters: what it marks under the preamble and a chapter's
+ * heading. They never stop a send, and never change what was typed.
  *
  * The slug's shape is Python's `OUTLINE_SLUG` (tests/test_slug_parity.py holds the two
  * together) and the reserved names are its `RESERVED_SLUGS` (the shared fixture
  * tests/fixtures/outline_cases.json carries them to outlineCases.test.ts).
  */
 
-import type { OutlineDocument, SlideNode } from "./outlineDocument"
+import { preambleRange } from "./chapters"
+import { parseOutlineDocument, type OutlineDocument, type SlideNode } from "./outlineDocument"
 import type { SubItemKey } from "./outlineParser"
 
 export const OUTLINE_SLUG_RE = /^[a-z0-9-]+$/
@@ -27,6 +29,13 @@ export type Problem =
   | { kind: "subItemEmpty"; key: SubItemKey }
   /** A `- key:` line under the slide that the outline reads as text, not as a field. */
   | { kind: "readAsProse"; key: string }
+  /** A line of the preamble that reading the saved outline back takes for a slide or a chapter. */
+  | { kind: "readAsStructure" }
+  /** A chapter heading with no title: read back, it is no chapter and its slides join the one before. */
+  | { kind: "chapterUntitled" }
+
+/** The key of the preamble's problems in `outlineProblems`; node ids never take this form. */
+export const PREAMBLE = "preamble"
 
 export function slugProblems(slug: string, slugCount: number): Problem[] {
   const problems: Problem[] = []
@@ -56,6 +65,25 @@ export function slideProblems(doc: OutlineDocument): Map<string, Problem[]> {
     }
     if (found.length > 0) problems.set(node.id, found)
   })
+  return problems
+}
+
+/**
+ * Every problem of the outline: each slide's (`slideProblems`), each chapter's by its node id, and
+ * the preamble's under `PREAMBLE`. Whatever has none is not in the map.
+ */
+export function outlineProblems(doc: OutlineDocument): Map<string, Problem[]> {
+  const problems = slideProblems(doc)
+  for (const node of doc.nodes) {
+    if (node.type === "section" && node.title.trim() === "") problems.set(node.id, [{ kind: "chapterUntitled" }])
+  }
+  const { from, to } = preambleRange(doc)
+  const structural = doc.nodes.slice(from, to).some((node) => {
+    if (node.type !== "prose") return false
+    const read = parseOutlineDocument(node.text).nodes[0]
+    return read?.type === "slide" || read?.type === "section"
+  })
+  if (structural) problems.set(PREAMBLE, [{ kind: "readAsStructure" }])
   return problems
 }
 

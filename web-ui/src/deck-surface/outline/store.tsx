@@ -27,7 +27,7 @@ import type { ChatMessage, DeckPorts } from "@/deck-surface/ports"
 import { guardedStorage } from "@/deck-surface/state/storage"
 import { useNotice, type Notify } from "@/deck-surface/ui/Notice"
 import { chapterGroups, preamble, type ChapterGroup } from "./chapters"
-import { slideProblems, type Problem } from "./checks"
+import { outlineProblems, type Problem } from "./checks"
 import {
   appendSection, deleteSection as removeSection, deleteSlide as removeSlide, insertAfter, insertAtChapterEnd,
   moveSlideInDocument, nudgeSlide as nudge, replaceNode, setPreamble as writePreamble, setSlideSlug as writeSlug, slideCopy,
@@ -68,7 +68,7 @@ export interface OutlineContextValue {
   canRedo: boolean
   slides: SlideNode[]
   groups: ChapterGroup[]
-  /** By slide id; a slide without problems is not there. */
+  /** By slide or chapter id, the preamble's under `PREAMBLE` (`outlineProblems`); what has none is not there. */
   problems: Map<string, Problem[]>
   deckName: string
   preamble: string
@@ -238,7 +238,7 @@ export function OutlineProvider({ deckId, outline, ports, agentBusy, onDirtyChan
   const { operations, stats } = useMemo(() => editorDiff(core), [core])
   const slides = useMemo(() => slidesOf(core.doc), [core.doc])
   const groups = useMemo(() => chapterGroups(core.doc), [core.doc])
-  const problems = useMemo(() => slideProblems(core.doc), [core.doc])
+  const problems = useMemo(() => outlineProblems(core.doc), [core.doc])
   const selectedId = selected && slides.some((slide) => slide.id === selected) ? selected : (slides[0]?.id ?? null)
   const sendBlock: SendBlock | null = !canEdit ? "readOnly"
     : sending ? "sending"

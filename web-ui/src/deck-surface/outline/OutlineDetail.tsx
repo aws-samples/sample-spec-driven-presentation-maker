@@ -13,7 +13,7 @@
 "use client"
 
 import { useState } from "react"
-import { ChevronDown, ChevronUp, Copy } from "lucide-react"
+import { ChevronDown, ChevronUp, CircleAlert, Copy } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { CHAPTER_CLASSES, type ChapterColour } from "./chapters"
 import { slugProblems, type Problem } from "./checks"
@@ -46,7 +46,25 @@ export function problemText(t: Translate, problem: Problem, slug: string): strin
     case "saysNothing": return t("problemSaysNothing")
     case "subItemEmpty": return t("problemSubItemEmpty", { key: problem.key })
     case "readAsProse": return t("problemReadAsProse", { key: problem.key })
+    case "readAsStructure": return t("problemReadAsStructure")
+    case "chapterUntitled": return t("problemChapterUntitled")
   }
+}
+
+/** The problems of the preamble or a chapter's heading, under it: the mark and the words. */
+export function ProblemNote({ problems, surface }: { problems: readonly Problem[] | undefined; surface: string }) {
+  const t = useTranslations("deckSurface.outline")
+  if (!problems || problems.length === 0) return null
+  return (
+    <ul data-surface={surface} className="mt-1 space-y-0.5 text-xs text-danger-text">
+      {problems.map((problem, index) => (
+        <li key={`${problem.kind}-${index}`} className="flex items-center gap-1">
+          <CircleAlert className="h-3.5 w-3.5 flex-none" aria-hidden />
+          {problemText(t, problem, "")}
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 const ADD_LABEL = { body: "addBody", visual: "addVisual", evidence: "addEvidence" } as const

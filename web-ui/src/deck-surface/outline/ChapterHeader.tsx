@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * A chapter's heading in the outline: its number in the chapter's colour, its title (16 px,
- * editable), how many slides it has, and a delete button that shows on hover and focus.
+ * editable), how many slides it has, and a delete button that shows on hover and focus. A
+ * heading with no title is marked under it (`chapterUntitled`).
  */
 
 "use client"
@@ -11,6 +12,7 @@ import { Trash2 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { CHAPTER_CLASSES, type ChapterColour } from "./chapters"
 import { EditableField } from "./EditableField"
+import { ProblemNote } from "./OutlineDetail"
 import type { SectionNode } from "./outlineDocument"
 import { useOutline } from "./store"
 
@@ -53,6 +55,7 @@ export function ChapterHeader({ section, position, colour, slideCount, editTitle
         ) : (
           <h3 className="text-base font-semibold text-foreground">{section.title}</h3>
         )}
+        {canEdit && <ProblemNote problems={outline?.problems.get(section.id)} surface="outline-chapter-problems" />}
       </div>
       <span className="flex-none whitespace-nowrap text-xs text-foreground-muted">{t("slideCount", { count: slideCount })}</span>
       {canEdit && (
