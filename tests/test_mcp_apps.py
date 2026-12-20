@@ -157,8 +157,9 @@ def test_a_view_carries_the_shared_policy_first(name: str) -> None:
     html = apps.view_html(name)
     head = html.split("<head>", 1)[1].lstrip()
     assert head.startswith(f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{policy}">\n')
-    # The view's one <meta> policy; the other is the style frames', a string in bridge.js.
-    assert html.count('<meta http-equiv="Content-Security-Policy"') == 2
+    # The view's one <meta> policy; the others are the style frames', a string in bridge.js and,
+    # in the deck viewer, the deck surface's copy (web-ui/src/deck-surface/ui/styleFrame.ts).
+    assert html.count('<meta http-equiv="Content-Security-Policy"') == (3 if name == apps.DECK_VIEWER else 2)
     assert html.count("var STYLE_FRAME_META = '<meta http-equiv=\"Content-Security-Policy\"") == 1
     assert directives["default-src"] == ["'none'"]
     assert directives["frame-src"] == ["'none'"] and directives["connect-src"] == ["'none'"]
@@ -185,12 +186,18 @@ def test_the_generated_deck_viewer_takes_what_every_view_shares() -> None:
     assert "window.sdpmBridge" in served and "ui/initialize" in served and "ui/notifications/tool-input" in served
     assert apps.APP_TOOL in served
     assert (_VIEWS / "icons.svg").read_text(encoding="utf-8") in served
-    assert (_VIEWS / "bridge.js").read_text(encoding="utf-8") in served
+    # bridge.js with the style frames' policy filled in.
+    assert (_VIEWS / "bridge.js").read_text(encoding="utf-8").replace(
+        apps._STYLE_FRAME_MARK, json.dumps(apps.style_frame_policy())) in served
     assert 'data-app="sdpm-deck-viewer"' in served
     head = served.split("<head>", 1)[1].lstrip()
     assert head.startswith(
         f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{apps.view_policy()}">\n')
-    assert served.count("Content-Security-Policy") == 1
+    # One policy of the view's own; the other two name the style frames' policy (bridge.js and
+    # the deck surface's copy, web-ui/src/deck-surface/ui/styleFrame.ts).
+    assert served.count(f'content="{apps.view_policy()}"') == 1
+    assert served.count("Content-Security-Policy") == 3
+    assert served.count(apps.style_frame_policy()) == 2
     assert "<symbol" in served
 
 
@@ -270,6 +277,15 @@ def test_a_view_puts_the_style_frame_policy_first_in_a_style_frame(name: str) ->
             in served)
     assert r"var LEADING_DOCTYPE = /^[\t\n\f\r ]*<!doctype[^>]*>/i;" in served
     assert "frame.srcdoc = styleFrameDoc(parts.whole ? parts.slides[0]" in served
+
+
+def test_the_deck_viewer_carries_the_style_frame_policy_in_its_bundle() -> None:
+    """The deck viewer draws a style's slides with the deck surface (``ScaledFrame``), which
+    opens each frame's document with its copy of the policy (``styleFrameDoc``,
+    web-ui/src/deck-surface/ui/styleFrame.ts), so the built document holds it before it is
+    served. That it holds in a browser is in test_mcp_apps_view_style_frame_browser.py (M2)."""
+    built = (Path(apps.__file__).resolve().parent / "views" / "built" / f"{apps.DECK_VIEWER}.html").read_text(encoding="utf-8")
+    assert apps.style_frame_policy() in built
 
 
 def test_the_package_carries_the_view_policy() -> None:

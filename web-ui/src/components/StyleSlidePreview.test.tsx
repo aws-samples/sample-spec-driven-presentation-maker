@@ -14,7 +14,7 @@ vi.mock("@/services/deckService", () => ({ createReview: vi.fn() }))
 
 import { ReviewProvider } from "@/deck-surface"
 import { splitStyleSlides, StyleSlidePreview, buildCoverDoc } from "./StyleSlidePreview"
-import { STYLE_FRAME_POLICY, styleFrameDoc } from "@/lib/styleFrame"
+import { STYLE_FRAME_POLICY, styleFrameDoc } from "@/deck-surface"
 
 const POLICY_META = `<meta http-equiv="Content-Security-Policy" content="${STYLE_FRAME_POLICY}">`
 

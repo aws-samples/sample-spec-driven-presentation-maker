@@ -197,8 +197,9 @@ def view_policy() -> str:
 def style_frame_policy() -> str:
     """The policy of a frame that shows a style's HTML (``style-frame`` in
     ``engine/html/outer_page_csp.json``), which ``bridge.styleSlide`` puts first in the frame's
-    document: no script and no request, whatever the style holds. The Web UI's style frames
-    carry the same policy (``web-ui/src/lib/styleFrame.ts``)."""
+    document (the style gallery): no script and no request, whatever the style holds. The deck
+    viewer, built from the Web UI's deck surface, and the Web UI's style frames carry the same
+    policy (``web-ui/src/deck-surface/ui/styleFrame.ts``)."""
     return _policy("style-frame")
 
 

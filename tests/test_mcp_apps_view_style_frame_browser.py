@@ -6,8 +6,9 @@ Run by the browser job (``SDPM_TEST_BROWSER=1``). The styles are the payloads in
 tests/fixtures/style_frame/payloads.json: the HTML that got past the PR 2 style check in its
 review and made Chrome fetch outside URLs, and what only a policy can stop. Their URLs point at
 ``https://e.example/<id>``. The host here gives the view no policy, so what holds is the view's
-own and the one ``bridge.styleSlide`` opens every style frame with (``style-frame`` in
-engine/html/outer_page_csp.json).
+own and the one every style frame opens with (``style-frame`` in
+engine/html/outer_page_csp.json): ``bridge.styleSlide`` puts it in the style gallery's,
+the deck surface's ``ScaledFrame`` in the deck viewer's.
 
 What the browser asks the network for is read with the DevTools ``Fetch`` domain on the
 browser's own session, which sees every page and frame: a request a policy refuses never gets
@@ -30,8 +31,7 @@ from pathlib import Path
 
 import pytest
 from mcp_app_host import mounted
-from test_mcp_apps_view_art_browser import _deck_with, _open_art
-from test_mcp_apps_view_deck_browser import _started
+from test_mcp_apps_view_art_browser import SAMPLE_FRAMES, _deck_with, _open_art, _started
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
@@ -181,19 +181,19 @@ def test_m2_the_deck_viewers_art_direction_of_many_slides(tmp_path: Path) -> Non
         _started(host, view)
         requests.forget()
         _open_art(host, len(PAYLOADS))
-        _holds(host, requests, _frames(host, "#art-slides .style-slide iframe"), "M2 slides")
+        _holds(host, requests, _frames(host, SAMPLE_FRAMES), "M2 slides")
 
 
 @pytest.mark.parametrize("payload", [p for p in PAYLOADS if p["id"].startswith("p5-")], ids=lambda p: p["id"])
 def test_m2_the_deck_viewers_art_direction_of_a_whole_document(tmp_path: Path, payload: dict) -> None:
     """The review's last payloads (pass 5), each the deck's whole art direction. Every payload
-    is a slide of the art direction above, and a whole style in the gallery (M1), which draws
-    both with the same ``bridge.styleSlide``; one view per document is what costs here."""
+    is a slide of the art direction above, and a whole style in the gallery (M1); one view per
+    document is what costs here."""
     view, answers = _deck_with(_whole(payload))
     with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
         requests = Requests(host)
         _started(host, view)
         requests.forget()
         _open_art(host, 1)
-        _holds(host, requests, _frames(host, "#art-slides .style-slide iframe"), f"M2 {payload['id']}",
+        _holds(host, requests, _frames(host, SAMPLE_FRAMES), f"M2 {payload['id']}",
                control=payload["loadsWithoutPolicy"])

@@ -14,8 +14,8 @@
  * every per-slide document and the cover so `<use href="#…">` resolves there.
  *
  * Every document built here for a frame (a slide, the cover, the whole style) opens with the
- * style frames' Content-Security-Policy (`styleFrameDoc`, lib/styleFrame.ts): no script and no
- * request, whatever the style holds.
+ * style frames' Content-Security-Policy (`styleFrameDoc`, deck-surface/ui/styleFrame.ts): no
+ * script and no request, whatever the style holds.
  *
  * Comment tool (`commentable`, inside an enabled ReviewProvider, split path only): each card
  * carries a ReviewSlideLayer keyed by its 1-based number ("1", "2", …) and the hover CTA; the
@@ -26,8 +26,7 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
-import { ReviewCommentCard, ReviewKeyboard, ReviewSlideCta, ReviewSlideLayer, ReviewToolHint, useReview } from "@/deck-surface"
-import { styleFrameDoc } from "@/lib/styleFrame"
+import { ReviewCommentCard, ReviewKeyboard, ReviewSlideCta, ReviewSlideLayer, ReviewToolHint, styleFrameDoc, useReview } from "@/deck-surface"
 
 // Slide native dimensions (CSS px at 100%)
 const SLIDE_WIDTH = 1920

@@ -503,10 +503,12 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
   `base-uri 'none'`, `form-action 'none'`), as a `<meta>` before the style's first character
   (after a doctype the document starts with, so the style keeps its rendering mode). A policy
   can be added to but never loosened, so nothing in the style undoes it, however its markup is
-  written: the frame runs no script and sends no request. The Web UI builds these documents in
-  `components/StyleSlidePreview.tsx` with `styleFrameDoc` (`web-ui/src/lib/styleFrame.ts`, a
-  copy of the entry that a test holds equal); the views in `bridge.styleSlide`, which gets the
-  entry where the view is served. The frames are also sandboxed with no scripts and take no
+  written: the frame runs no script and sends no request. `styleFrameDoc`
+  (`web-ui/src/deck-surface/ui/styleFrame.ts`, a copy of the entry that a test holds equal)
+  puts it in: in the deck surface's `ScaledFrame`, which draws the Art direction tab on the
+  Web UI's deck page and in the MCP Apps deck viewer, and in `components/StyleSlidePreview.tsx`
+  for the styles page and the chat. The style gallery's frames get it in `bridge.styleSlide`,
+  which takes the entry where the view is served. The frames are also sandboxed with no scripts and take no
   pointer events, and the style gallery carries the views' own policy (`mcp-view`) as the deck
   viewer does.
 

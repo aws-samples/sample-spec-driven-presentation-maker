@@ -4,7 +4,7 @@
  * E2E: a style's HTML loads nothing from outside, on every Web UI surface that shows a style.
  *
  * Every style frame is a `srcdoc` frame, and the page around it names only `frame-src`, so
- * the frame's own document carries the style frames' policy (lib/styleFrame.ts, the
+ * the frame's own document carries the style frames' policy (deck-surface/ui/styleFrame.ts, the
  * `style-frame` entry of sdpm/sdpm/engine/html/outer_page_csp.json). The styles here are the
  * payloads in tests/fixtures/style_frame/payloads.json: the HTML that got past the PR 2 style
  * check in its review and made Chrome fetch outside URLs, and what only a policy can stop. They
@@ -28,7 +28,7 @@ import http from "http"
 import type { AddressInfo } from "net"
 import path from "path"
 import { test, expect, type Locator, type Page } from "@playwright/test"
-import { STYLE_FRAME_POLICY, styleFrameDoc } from "../src/lib/styleFrame"
+import { STYLE_FRAME_POLICY, styleFrameDoc } from "../src/deck-surface/ui/styleFrame"
 import { writeHtmlDeck } from "./fixtures/reveal-deck"
 
 type Payload = { id: string; html: string; loadsWithoutPolicy: boolean }
@@ -188,12 +188,17 @@ test("W2: a style's preview on the styles page", async ({ page }) => {
   await holds(page, wholes, "W2 whole")
 })
 
-/** A deck's Art direction tab. */
+/** A deck's Art direction tab (the deck surface's). */
 async function artDirection(page: Page, deck: string) {
   await page.goto("about:blank")
   await page.goto(`/decks/#${deck}`)
-  await page.getByRole("tab", { name: /Art Direction/ }).click({ timeout: 30_000 })
+  await page.getByRole("tab", { name: /Art direction/ }).click({ timeout: 30_000 })
 }
+
+/** The frames of a style's slides in the deck surface (`StyleSlides`: "{name}: slide {number}"). */
+const slidesOf = (page: Page, name: string) => page.locator(`iframe[title^=${JSON.stringify(`${name}: slide `)}]`)
+/** What the deck surface names the deck's own style (deckSurface.art.deckStyle). */
+const DECK_STYLE = "This deck's style"
 
 test("W3 and W4: the deck page's style gallery and a style's preview there", async ({ page }) => {
   test.setTimeout(300_000)
@@ -202,16 +207,16 @@ test("W3 and W4: the deck page's style gallery and a style's preview there", asy
   const cards = await load(page.locator('iframe[title^="sfp-"]'), STYLE_NAMES)
   await holds(page, cards, "W3")
 
-  const card = (name: string) => page.getByRole("button", { name: `Preview ${name} style` })
-  const back = page.getByRole("button", { name: "Back to styles" })
+  const card = (name: string) => page.getByRole("button", { name: `Preview the ${name} style` })
+  const back = page.getByRole("button", { name: "Back", exact: true })
   await card(SLIDES).click()
-  const slides = await load(page.locator('iframe[title^="Slide "]'), ALL)
+  const slides = await load(slidesOf(page, SLIDES), ALL)
   await holds(page, slides, "W4 slides")
   await back.click()
   const wholes: Shown[] = []
   for (const p of payloads) {
     await card(`sfp-w-${p.id}`).click()
-    wholes.push(...await load(page.locator('iframe[title="Style Preview"]'), 1))
+    wholes.push(...await load(slidesOf(page, `sfp-w-${p.id}`), 1))
     await back.click()
   }
   await holds(page, wholes, "W4 whole")
@@ -221,12 +226,12 @@ test("W5: the deck's own art direction", async ({ page }) => {
   test.setTimeout(300_000)
   forget()
   await artDirection(page, SLIDES_DECK)
-  const slides = await load(page.locator('iframe[title^="Slide "]'), ALL)
+  const slides = await load(slidesOf(page, DECK_STYLE), ALL)
   await holds(page, slides, "W5 slides")
   const wholes: Shown[] = []
   for (const p of payloads) {
     await artDirection(page, wholeDeck(p.id))
-    wholes.push(...await load(page.locator('iframe[title="Style Preview"]'), 1))
+    wholes.push(...await load(slidesOf(page, DECK_STYLE), 1))
   }
   await holds(page, wholes, "W5 whole")
 })
