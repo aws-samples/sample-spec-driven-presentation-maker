@@ -10,6 +10,9 @@
  * a frame, or why there is nothing; while the next one is read, the one before stays, dimmed,
  * under a ring. An HTML deck plays in its player unless the comment tool is on. The comment
  * layer and its "Comment" button lie over the slide.
+ *
+ * In `fill` the slide is as large as its box allows in both directions; in `content` (an
+ * inline view, whose height is its content's) its width decides, at most 1280 px (§6.8).
  */
 
 "use client"
@@ -62,9 +65,10 @@ interface StageProps {
   onNext(): void
   /** The comments not sent, shown beside the comment button; pressing it opens the tray. */
   countButton?: { count: number; onShow(): void } | null
+  placement?: "fill" | "content"
 }
 
-export function Stage({ snapshot, slug, index, title, show, player, playerRef, reducedMotion, onDrawing, onBlanked, blocks, onPrev, onNext, countButton }: StageProps) {
+export function Stage({ snapshot, slug, index, title, show, player, playerRef, reducedMotion, onDrawing, onBlanked, blocks, onPrev, onNext, countButton, placement = "fill" }: StageProps) {
   const t = useTranslations("deckSurface.slides")
   const tComments = useTranslations("deckSurface.comments")
   const review = useReview()
@@ -167,7 +171,7 @@ export function Stage({ snapshot, slug, index, title, show, player, playerRef, r
         </button>
       </div>
       <div
-        className="surface-stage-box relative flex min-h-0 flex-1 items-center justify-center"
+        className={placement === "content" ? "relative flex flex-none items-center justify-center" : "surface-stage-box relative flex min-h-0 flex-1 items-center justify-center"}
         onMouseEnter={reviewOn && player ? () => setHover(true) : undefined}
         onMouseLeave={reviewOn && player ? () => setHover(false) : undefined}
       >
@@ -177,8 +181,11 @@ export function Stage({ snapshot, slug, index, title, show, player, playerRef, r
           data-review-slide={reviewOn && slug && !player ? slug : undefined}
           data-hover={hover ? "" : undefined}
           className={`group/slide relative overflow-hidden rounded-lg border border-border bg-muted ${toolOn ? "review-tooling" : ""}`}
-          // As large as the box allows in both directions, at most 1280 px wide.
-          style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100cqw, calc(100cqh * ${size.width / size.height}), 1280px)` }}
+          // As large as the box allows in both directions (inline: as wide as the panel), at most 1280 px wide.
+          style={{
+            aspectRatio: `${size.width} / ${size.height}`,
+            width: placement === "content" ? "min(100%, 1280px)" : `min(100cqw, calc(100cqh * ${size.width / size.height}), 1280px)`,
+          }}
         >
           {body}
           {reviewOn && slug && !player && <ReviewSlideLayer slug={slug} index={index} />}

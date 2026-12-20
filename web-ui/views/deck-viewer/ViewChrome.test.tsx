@@ -118,12 +118,13 @@ describe("the view's controls", () => {
       await bridge.resolveReady()
     })
     expect((chrome("reload") as HTMLButtonElement).disabled).toBe(false)
-    expect(screen.getByText("2 slides in the outline")).toBeTruthy()
+    const slidesTab = () => document.querySelector<HTMLElement>('[data-surface="tab"][data-tab="slides"]')!.textContent
+    expect(slidesTab()).toContain("2")
     bridge.answers.deck = deckPayload({ slides: [{ slug: "a", built: true, preview: null }] })
     await act(async () => {
       fireEvent.click(chrome("reload"))
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    expect(screen.getByText("1 slide in the outline")).toBeTruthy()
+    expect(slidesTab()).toContain("0/1")
   })
 })

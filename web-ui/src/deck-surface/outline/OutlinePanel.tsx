@@ -21,6 +21,8 @@
  *   while dragging). The list scrolls near its top and bottom edges. Esc cancels.
  * - Without the ports to edit (`canEdit` false) everything can be read and selected; no field,
  *   no edit control and no send is drawn.
+ * - With a check (`check`, the deck viewer's), the top row has its badge and "Outline looks
+ *   good" (`CheckFindings.tsx`); a row named by a finding is marked, and the detail lists them.
  */
 
 "use client"
@@ -28,12 +30,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Code2, Plus, Redo2, Send, Undo2 } from "lucide-react"
 import { useTranslations } from "next-intl"
+import type { DeckPorts, SpecCheck } from "@/deck-surface/ports"
 import { measure, play, type FlipSnapshot } from "@/deck-surface/ui/flip"
 import type { DragPoint } from "@/deck-surface/ui/pointerDrag"
 import { useSurfaceKeys } from "@/deck-surface/state/keys"
 import { CHAPTER_CLASSES, chapterColour, type ChapterGroup } from "./chapters"
 import { ChapterHeader } from "./ChapterHeader"
 import { PREAMBLE } from "./checks"
+import { CheckBadge, CheckList, ProceedButton } from "./CheckFindings"
+import { findingsBySlug, groupFindings } from "./findings"
 import { EditableField, type FieldDone } from "./EditableField"
 import { MarkdownDrawer } from "./MarkdownDrawer"
 import { OutlineDetail, ProblemNote, type DetailChapter } from "./OutlineDetail"
@@ -77,9 +82,22 @@ function slideInfo(groups: ChapterGroup[]): { info: Map<string, SlideInfo>; posi
   return { info, positions }
 }
 
-export function OutlinePanel() {
+export interface OutlinePanelProps {
+  /** What check_specs found; null or left out where the outer part has no check (the Web UI). */
+  check?: SpecCheck | null
+  /** To tell the chat the outline can be used as it is ("Outline looks good"). */
+  tellChat?: DeckPorts["tellChat"]
+}
+
+export function OutlinePanel({ check = null, tellChat }: OutlinePanelProps = {}) {
   const t = useTranslations("deckSurface.outline")
   const outline = useOutline()
+  const checkGroups = useMemo(() => (check ? groupFindings(check) : []), [check])
+  const bySlug = useMemo(() => findingsBySlug(checkGroups), [checkGroups])
+  // The list is open while there are errors (they hold up "Outline looks good"); a new check decides again.
+  const checkKey = check ? JSON.stringify(check) : ""
+  const [checkOpen, setCheckOpen] = useState({ key: checkKey, open: !!check && check.errors.length > 0 })
+  if (checkOpen.key !== checkKey) setCheckOpen({ key: checkKey, open: !!check && check.errors.length > 0 })
   const rootRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const markdownButton = useRef<HTMLButtonElement | null>(null)
@@ -317,8 +335,15 @@ export function OutlinePanel() {
         const id = outline.duplicateSlide(selected.id)
         if (id) pending.current = { kind: "reveal", id }
       }}
+      findings={selected ? bySlug.get(selected.slug) : undefined}
     />
   )
+  const pickSlug = (slug: string) => {
+    const slide = slides.find((one) => one.slug === slug)
+    if (!slide) return
+    outline.select(slide.id)
+    pending.current = { kind: "reveal", id: slide.id }
+  }
   const onEditDone = (id: string) => (how: FieldDone) => {
     setEditingId((current) => (current === id ? null : current))
     if (how !== "blur") focusRow(id)
@@ -347,6 +372,7 @@ export function OutlinePanel() {
           <span aria-hidden className="px-1">·</span>
           {t("chapterCount", { count: chapterCount })}
         </span>
+        {check && <CheckBadge check={check} open={checkOpen.open} onToggle={() => setCheckOpen((c) => ({ ...c, open: !c.open }))} />}
         <span className="flex-1" />
         {canEdit && (
           <>
@@ -406,7 +432,9 @@ export function OutlinePanel() {
             </button>
           </div>
         )}
+        {check && tellChat && <ProceedButton check={check} tellChat={tellChat} dirty={dirty} busy={outline.busy} />}
       </div>
+      {check && checkOpen.open && <CheckList check={check} groups={checkGroups} onPick={pickSlug} />}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] @min-[800px]/outline:grid-cols-[minmax(0,1fr)_clamp(240px,calc(100%_-_640px),440px)] @min-[800px]/outline:gap-8">
         {/* The list: the deck's title, the preamble, the chapters and their slides */}
@@ -517,6 +545,7 @@ export function OutlinePanel() {
                             selected={node.id === selectedId}
                             changed={isChanged(node)}
                             hasProblems={canEdit && outline.problems.has(node.id)}
+                            findings={bySlug.get(node.slug)?.length ?? 0}
                             editing={editingId === node.id}
                             dragged={dragView?.id === node.id}
                             dropLine={dropLine}
