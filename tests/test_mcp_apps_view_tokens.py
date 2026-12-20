@@ -148,12 +148,17 @@ def _base() -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
 BASE_PLAIN, BASE_PAIRS = _base()
 
 
-def _generated() -> dict[Path, str]:
-    """What ``make tokens`` writes, by path (``scripts/build_theme_tokens.py``)."""
+def _build_theme_tokens():
+    """``scripts/build_theme_tokens.py`` (``make tokens``), as a module."""
     spec = importlib.util.spec_from_file_location("build_theme_tokens", ROOT / "scripts" / "build_theme_tokens.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.outputs()
+    return module
+
+
+def _generated() -> dict[Path, str]:
+    """What ``make tokens`` writes, by path."""
+    return _build_theme_tokens().outputs()
 
 
 def test_the_generated_files_are_what_the_themes_give() -> None:
@@ -167,6 +172,27 @@ def test_the_generated_files_are_what_the_themes_give() -> None:
     for path, text in generated.items():
         assert path.read_text(encoding="utf-8") == text, (
             f"{path.relative_to(ROOT).as_posix()} is not what the colour themes give: run `make tokens`")
+
+
+def test_a_bundled_theme_that_fails_its_checks_stops_the_build(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """``make tokens`` writes nothing while a bundled theme cannot be used, and says why."""
+    build = _build_theme_tokens()
+    themes = build.themes
+    failing = themes.load(ROOT / "tests" / "fixtures" / "themes" / "pale-supporting-text.json")
+    bundled = themes.builtin()
+    monkeypatch.setattr(themes, "builtin", lambda: [*bundled, failing])
+    monkeypatch.setattr(build, "ROOT", tmp_path)
+
+    with pytest.raises(themes.ThemeRefused) as refused:
+        build.outputs()
+    assert "pale-supporting-text: dark: foreground-muted on background is 3.73:1, needs 4.5:1" in refused.value.reasons
+
+    assert build.main() == 1
+    err = capsys.readouterr().err
+    assert "nothing was written" in err
+    assert "  pale-supporting-text: dark: foreground-muted on background is 3.73:1, needs 4.5:1" in err
+    assert list(tmp_path.rglob("*")) == []
 
 
 def test_the_web_uis_copy_is_the_source() -> None:
