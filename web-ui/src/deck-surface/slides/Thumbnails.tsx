@@ -25,7 +25,9 @@ import type { SlideContents } from "./useSlideContents"
 
 // The class strings the Slides tab's placeholder draws with too (`SlidesPlaceholder`), so the two cannot drift.
 export const THUMBS = "flex min-w-0 flex-col gap-1.5"
-export const THUMBS_COUNT = "text-xs text-foreground-muted"
+// The count heads the column beside the stage only. Under the stage the keys' line (← → slide)
+// is right above the strip, and the slide count is in the header and the stage's row already.
+export const THUMBS_COUNT = "hidden text-xs text-foreground-muted @5xl/surface:block"
 export const THUMBS_LIST = "flex gap-1.5 overflow-x-auto p-0.5 @5xl/surface:min-h-0 @5xl/surface:flex-1 @5xl/surface:flex-col @5xl/surface:overflow-x-hidden @5xl/surface:overflow-y-auto"
 export const THUMB = "relative block w-28 flex-none overflow-hidden rounded-md border border-border bg-muted text-left transition-colors hover:border-border-hover aria-[current=true]:border-agent-layout aria-[current=true]:ring-1 aria-[current=true]:ring-agent-layout @5xl/surface:w-full"
 export const THUMB_LABEL = "flex items-center gap-1.5 px-1.5 py-0.5 text-xs text-foreground-muted"
