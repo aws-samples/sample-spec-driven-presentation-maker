@@ -115,6 +115,7 @@ def cmd_generate(args):
             print("Run the following command to download assets:", file=sys.stderr)
             print("  python3 scripts/download_aws_icons.py", file=sys.stderr)
             print("  python3 scripts/download_material_icons.py", file=sys.stderr)
+            print("  python3 scripts/download_lucide_icons.py", file=sys.stderr)
         sys.exit(1)
 
     print(f"Generated: {Path(result['output_path']).resolve()}")

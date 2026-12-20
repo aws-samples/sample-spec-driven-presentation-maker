@@ -445,6 +445,40 @@ class TestKinds:
 # Manifest shapes and unreadable manifests
 # ---------------------------------------------------------------------------
 
+class TestBuiltinOrder:
+    """A built-in source added later (``rules.late_rank``) comes after every other source."""
+
+    @pytest.fixture
+    def three(self, catalog):
+        builtin = catalog["builtin"]
+        _v2(builtin / "lucide", "lucide", {"camera": {"file": "camera.svg"}, "feather": {"file": "feather.svg"}})
+        _v2(builtin / "material", "material", {"camera": {"file": "camera.svg"}, "person": {"file": "person.svg"}},
+            recolor=False)
+        _v2(builtin / "acme", "acme", {"logo": {"file": "logo.svg"}})
+        assets.invalidate_manifest_cache()
+        return builtin
+
+    def test_load_and_search_order(self, three):
+        firsts = list(dict.fromkeys(m["_source"] for m in assets._load_manifests()))
+        assert firsts == ["acme", "aws", "material", "lucide"]
+        assert [d.name for d, _ in assets._search_dirs()] == ["acme", "aws", "material", "lucide"]
+
+    @pytest.mark.parametrize("ref", ["icons:camera", "assets:camera", "camera"])
+    def test_a_name_both_have_resolves_to_the_earlier_built_in(self, three, ref):
+        assert assets.resolve_asset_path(ref) == three / "material" / "camera.svg"
+        if ":" in ref:  # a bare name is never recolor-protected
+            assert assets.is_recolor_protected(ref) is True  # material's manifest says recolor: false
+        assert assets.asset_kind(ref) == "builtin"
+        assert assets.resolve_asset_path("assets:lucide/camera") == three / "lucide" / "camera.svg"
+        assert assets.resolve_asset_path("feather") == three / "lucide" / "feather.svg"
+
+    def test_the_same_inside_a_build_scope(self, three):
+        with assets.assets_dir_scope(three):
+            firsts = list(dict.fromkeys(m["_source"] for m in assets._load_manifests()))
+            assert firsts == ["acme", "aws", "material", "lucide"]
+            assert assets.resolve_asset_path("icons:camera") == three / "material" / "camera.svg"
+
+
 class TestManifests:
     def test_list_shaped_manifest_is_read_and_names_filled(self, catalog):
         listed = catalog["builtin"] / "listed"

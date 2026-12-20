@@ -304,7 +304,7 @@ MCP Apps に対応したクライアントでは、ツールの結果がチャ�
 
 ### 組み込みのアセットソース
 
-spec-driven-presentation-maker には、2 つのアイコンセットのダウンロードスクリプトが付いています。
+spec-driven-presentation-maker には、3 つのアイコンセットのダウンロードスクリプトが付いています。
 
 ```bash
 # AWS Architecture Icons
@@ -312,6 +312,9 @@ uv run python3 scripts/download_aws_icons.py
 
 # Material Symbols (Google)
 uv run python3 scripts/download_material_icons.py
+
+# Lucide
+uv run python3 scripts/download_lucide_icons.py
 ```
 
 アイコンは `sdpm/assets/` に、ソースごとの `manifest.json` と一緒に保存されます。
@@ -323,10 +326,20 @@ sdpm/assets/
 ├── aws/
 │   ├── manifest.json    # sdpm-assets/2（下を参照）
 │   └── *.svg
-└── material/
+├── material/
+│   ├── manifest.json
+│   └── *.svg
+└── lucide/
     ├── manifest.json
+    ├── LICENSE.txt      # Lucide のライセンス（ISC。Feather 由来のアイコンは MIT）
     └── *.svg
 ```
+
+| ソース | アイコン | ライセンス |
+|---|---|---|
+| `aws` | AWS Architecture Icons | AWS の利用条件（aws.amazon.com/architecture/icons） |
+| `material` | Material Symbols（outlined、ウェイト 400） | Apache-2.0 |
+| `lucide` | Lucide の線のアイコン | ISC。Feather 由来のアイコンは MIT（`lucide/LICENSE.txt`） |
 
 ダウンロードスクリプトは、配布元ごとの取り込みスクリプト（`sdpm.knowledge.assets.importers`）でカタログを
 書きます。AWS の取り込みは、AWS 自身のファイル名の `_Dark` / `_Light`（そのアイコンを置く背景を表す）から
@@ -336,6 +349,17 @@ sdpm/assets/
 
 Google Fonts のメタデータを取得できなかったときは、Material のアイコンはカテゴリなしで入り、失敗は manifest の
 `attrs.material.categories.error` に残ります。Material のダウンロードスクリプトをもう一度実行すると取得し直します。
+
+Lucide の取り込みは、固定した Lucide のリリース（`importers/lucide.py` のタグとそのコミット。タグが別のコミットを
+指していれば取り込みを止めます）のアイコンを取り、SVG はそのまま写します。各アイコンのタグは Lucide のカテゴリ、
+別の呼び名（aliases）はキーのあとに Lucide が記録しているこれまでの名前で、ラベルはキーのままです。Lucide 自身の
+キーワードは使いません。カタログには Lucide のライセンスが `LICENSE.txt` として入ります。セットは ISC（manifest の
+`license`）で、Lucide が Feather 由来と記しているアイコンには `license: "MIT"` と MIT の著作権表示が付きます。
+
+ほかの組み込みのソースが入っていて 1 つだけ欠けているときは、次の起動か `sdpm update` で欠けたソースが入ります。
+新しい組み込みのソースは既存のインストールにもこうして入ります。要らないソースは Assets ページのスイッチで隠せます。
+同じ名前が複数の組み込みのソースにあるときは、名前だけの参照と検索の同点では先に組み込まれたソース（`aws`、
+`material`、`lucide` の順）が先になります。
 
 #### manifest の形式（`sdpm-assets/2`）
 
@@ -509,7 +533,7 @@ Web UI の **Assets** ページ（Local モードと AWS スタックの両方�
 同じ名前のアセットが複数のソースにある場合は、先のソースが優先されます。
 
 1. `config.json` の `extra_sources`: 明示的な上書き
-2. `sdpm/assets/`: 組み込みのソース（aws、material）
+2. `sdpm/assets/`: 組み込みのソース（aws、material、lucide）
 3. 旧来の `icons/` ディレクトリ（ある場合のみ）
 4. `<user-config>/assets/`: ユーザーローカルのソース
 
@@ -563,7 +587,7 @@ uv run python scripts/upload_assets.py \
 上げずに終了コード 1 で止まります。ファイル名か manifest を直して、もう一度実行してください。
 
 `--source` はリソースバケットの `assets/` の下のフォルダー名です。同梱カタログの名前
-（`aws`、`material`）は使えません。SdpmData のデプロイがこれらのフォルダーの中身を毎回置き換えるためです。
+（`aws`、`material`、`lucide`）は使えません。SdpmData のデプロイがこれらのフォルダーの中身を毎回置き換えるためです。
 
 ---
 

@@ -21,6 +21,7 @@ from sdpm import tools
 from sdpm.knowledge import assets
 from sdpm.knowledge.assets import download, local_library
 from sdpm.knowledge.assets.importers import aws as aws_importer
+from sdpm.knowledge.assets.importers import lucide as lucide_importer
 from sdpm.knowledge.assets.importers import material as material_importer
 from sdpm.knowledge.assets.manifest import dump_manifest
 
@@ -67,7 +68,8 @@ def test_tool_reports_background_install_in_progress(no_assets, monkeypatch):
     assert "retry" in result["error"]
 
 
-_IMPORTER_VERSIONS = {"aws": aws_importer.IMPORTER_VERSION, "material": material_importer.IMPORTER_VERSION}
+_IMPORTER_VERSIONS = {"aws": aws_importer.IMPORTER_VERSION, "material": material_importer.IMPORTER_VERSION,
+                      "lucide": lucide_importer.IMPORTER_VERSION}
 
 
 def _v2_catalog(root, source, description="cloud"):
@@ -96,7 +98,8 @@ def test_ensure_assets_installed_async_runs_once_and_reports(no_assets, monkeypa
 
     def fake_install(sources, dest=None):
         calls.append(list(sources))
-        _v2_catalog(no_assets, "aws")
+        for source in sources:
+            _v2_catalog(no_assets, source)
         return {"destination": str(dest), "sources": []}
 
     monkeypatch.setattr(download, "install_assets", fake_install)
@@ -124,14 +127,14 @@ def test_ensure_assets_installed_async_failure_is_reported_not_raised(no_assets,
     assert result["install_status"]["state"] == "failed"
 
 
-def test_ensure_assets_installed_async_skips_when_present(no_assets, monkeypatch):
-    monkeypatch.setattr(download, "_background", {"state": "idle", "error": None, "thread": None})
+def test_ensure_assets_installed_async_installs_the_missing_built_ins(no_assets, background, monkeypatch):
     _v2_catalog(no_assets, "aws")
     assets.invalidate_manifest_cache()
-    called = []
-    monkeypatch.setattr(download, "install_assets", lambda *a, **k: called.append(1))
-    assert download.ensure_assets_installed_async() is False
-    assert called == []
+    calls: list[list[str]] = []
+    monkeypatch.setattr(download, "install_assets", _recording_install(calls))
+    assert download.ensure_assets_installed_async() is True
+    background["thread"].join(timeout=10)
+    assert calls == [["material", "lucide"]]
 
 
 def _web_ui_asset(root, source="my-company"):
@@ -262,7 +265,7 @@ def test_an_outdated_catalog_is_reinstalled_in_the_background(no_assets, backgro
     monkeypatch.setattr(download, "install_assets", _recording_install(calls))
     assert download.ensure_assets_installed_async() is True
     background["thread"].join(timeout=10)
-    assert calls == [["aws"]]
+    assert calls == [["aws", "lucide"]]
     assert download.install_status() == {"state": "done", "error": None}
     assert not _lock(no_assets).exists()
 
@@ -270,6 +273,16 @@ def test_an_outdated_catalog_is_reinstalled_in_the_background(no_assets, backgro
 def test_v2_catalogs_are_not_reinstalled(no_assets, background, monkeypatch):
     _v2_catalog(no_assets, "aws")
     _v2_catalog(no_assets, "material")
+    calls: list[list[str]] = []
+    monkeypatch.setattr(download, "install_assets", _recording_install(calls))
+    assert download.ensure_assets_installed_async() is True
+    background["thread"].join(timeout=10)
+    assert calls == [["lucide"]]
+
+
+def test_every_built_in_v2_catalog_installed_starts_nothing(no_assets, background, monkeypatch):
+    for source in ("aws", "material", "lucide"):
+        _v2_catalog(no_assets, source)
     calls: list[list[str]] = []
     monkeypatch.setattr(download, "install_assets", _recording_install(calls))
     assert download.ensure_assets_installed_async() is False
@@ -286,7 +299,7 @@ def test_an_unreadable_or_unknown_manifest_is_reinstalled(no_assets, background,
     monkeypatch.setattr(download, "install_assets", _recording_install(calls))
     assert download.ensure_assets_installed_async() is True
     background["thread"].join(timeout=10)
-    assert calls == [["aws"]]
+    assert calls == [["aws", "lucide"]]
 
 
 def test_outdated_sources_reads_manifests_as_utf_8(no_assets, monkeypatch):
@@ -315,12 +328,15 @@ def test_a_fresh_lock_starts_nothing_and_reports_running(no_assets, background, 
     # One waiter per process.
     assert download.ensure_assets_installed_async() is False
     assert background["waiter"] is waiter
-    # The owner finishes: the waiter sees the v2 catalogs and ends without installing.
+    # The owner finishes with aws and material: the waiter installs the missing lucide.
     _v2_catalog(no_assets, "aws")
     _v2_catalog(no_assets, "material")
     lock.rmdir()
     waiter.join(timeout=10)
-    assert not waiter.is_alive() and calls == []
+    assert not waiter.is_alive()
+    assert _wait_until(lambda: background["thread"] is not None)
+    background["thread"].join(timeout=10)
+    assert calls == [["lucide"]]
 
 
 def test_the_waiter_starts_the_install_once_the_lock_goes_stale(no_assets, background, monkeypatch):
