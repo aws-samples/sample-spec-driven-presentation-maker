@@ -466,10 +466,10 @@ def _process_media(section, slide_index: int, resolver: _Resolver, where: str,
             path = resolver.path(ref, where)
             if path is None:
                 continue
-            # Only catalog icons are inlined; a deck SVG and the user's own SVG assets stay
-            # images (inert, offline, and out of reach of the deck's CSS).
+            # Only catalog icons are inlined; a deck SVG and the user's or the organisation's SVG
+            # assets stay images (inert, offline, and out of reach of the deck's CSS).
             if (tag == "img" and attr == "src" and url_kind(ref) == "assets"
-                    and path.suffix.lower() == ".svg" and _asset_kind(ref) != "user"):
+                    and path.suffix.lower() == ".svg" and _asset_kind(ref) not in ("user", "org")):
                 n += 1
                 svg = _inline_svg_text(path, el, f"s{slide_index}i{n}-")
                 if svg is not None:

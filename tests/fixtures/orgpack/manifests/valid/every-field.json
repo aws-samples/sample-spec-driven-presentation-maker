@@ -1,0 +1,25 @@
+{
+  "format": "sdpm-assets/2",
+  "source": "acme",
+  "description": "Acme brand assets",
+  "license": "LicenseRef-Acme",
+  "kind": "logo",
+  "recolor": false,
+  "attrs": {"acme": {"importedFrom": "brand portal"}},
+  "assets": {
+    "logo": {
+      "file": "logo.svg",
+      "description": "The Acme logo",
+      "tags": ["brand", "logo"],
+      "aliases": ["acme-logo"],
+      "kind": "logo",
+      "background": "light",
+      "aspectRatio": 2.5,
+      "recolor": false,
+      "license": "LicenseRef-Acme",
+      "creditText": "Acme Corp.",
+      "copyrightHolder": "Acme Corp."
+    },
+    "photos/office": {"file": "photos/office.png", "kind": "photo"}
+  }
+}

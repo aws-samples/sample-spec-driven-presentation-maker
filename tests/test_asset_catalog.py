@@ -412,14 +412,20 @@ class TestKinds:
         assert assets.asset_kind("assets:aws/nope") is None
         assert assets.asset_kind("assets:../x") is None
 
-    def test_builtin_wins_over_user_source_of_the_same_name(self, catalog):
+    def test_a_user_source_wins_over_a_built_in_one_of_the_same_name(self, catalog):
         mine = _web_ui_source(catalog["user"] / "assets", "aws",
                               [{"name": "lambda", "file": "lambda.svg"}, {"name": "extra", "file": "extra.svg"}],
                               files=["lambda.svg", "extra.svg"])
-        assert assets.resolve_asset_path("assets:aws/lambda") == catalog["builtin"] / "aws" / "lambda.svg"
-        assert assets.asset_kind("assets:aws/lambda") == "builtin"
+        assert assets.resolve_asset_path("assets:aws/lambda") == mine / "lambda.svg"
+        assert assets.asset_kind("assets:aws/lambda") == "user"
         assert assets.resolve_asset_path("assets:aws/extra") == mine / "extra.svg"
         assert assets.asset_kind("assets:aws/extra") == "user"
+        # A key only the built-in source has is found there.
+        assert assets.resolve_asset_path("assets:aws/s3") == catalog["builtin"] / "aws" / "s3.svg"
+        assert assets.asset_kind("assets:aws/s3") == "builtin"
+        # A name without a source never takes the user's entry.
+        assert assets.resolve_asset_path("icons:lambda") == catalog["builtin"] / "aws" / "lambda.svg"
+        assert assets.asset_kind("icons:lambda") == "builtin"
 
     def test_recolor_protection_is_per_source(self, catalog):
         _web_ui_source(catalog["user"] / "assets", "brand", [{"name": "logo_light", "file": "logo_light.svg"}],
@@ -439,6 +445,111 @@ class TestKinds:
         _manifest(catalog["user"] / "assets" / "hand", [{"name": "H", "file": "h.svg"}])
         assets.invalidate_manifest_cache()
         assert assets.catalog_installed() is True
+
+
+class TestOrgLayer:
+    """The organisation's sources (kind ``org``): read from a build scope's ``org_dir``."""
+
+    @pytest.fixture
+    def layout(self, catalog):
+        root = catalog["tmp"] / "build"
+        builtin = root / "assets"
+        _v2(builtin / "aws", "aws", {"lambda": {"file": "lambda.svg"}, "s3": {"file": "s3.svg"}})
+        _v2(builtin / "material", "material", {"person": {"file": "person.svg"}})
+        _v2(root / "icons", "icons", {"old": {"file": "old.svg"}})
+        org = root / "org-assets"
+        _v2(org / "acme", "acme", {k: {"file": f"{k}.svg"} for k in ("logo", "mark", "old", "s3")},
+            recolor=False, description="Acme brand")
+        _v2(org / "aws", "aws", {"lambda": {"file": "lambda.svg"}, "only-org": {"file": "only-org.svg"}})
+        user = root / "user-assets"
+        _web_ui_source(user, "acme", [{"name": "logo", "file": "logo.svg"}], files=["logo.svg"])
+        return {"builtin": builtin, "legacy": root / "icons", "org": org, "user": user}
+
+    def _scope(self, layout, org_dir="default"):
+        return assets.assets_dir_scope(layout["builtin"], user_dir=layout["user"],
+                                       org_dir=layout["org"] if org_dir == "default" else org_dir)
+
+    def test_load_and_search_order(self, layout):
+        with self._scope(layout):
+            firsts = list(dict.fromkeys((m["_source"], m["_kind"]) for m in assets._load_manifests()))
+            assert firsts == [("aws", "builtin"), ("material", "builtin"), ("icons-legacy", "builtin"),
+                              ("acme", "org"), ("aws", "org"), ("acme", "user")]
+            assert assets._search_dirs() == [
+                (layout["builtin"] / "aws", "builtin"), (layout["builtin"] / "material", "builtin"),
+                (layout["legacy"], "builtin"), (layout["org"] / "acme", "org"), (layout["org"] / "aws", "org"),
+                (layout["user"] / "acme", "user")]
+            assert assets.source_descriptions()["acme"] == "Acme brand"
+
+    def test_a_reference_with_a_source_takes_the_highest_layer(self, layout):
+        org, user, builtin = layout["org"], layout["user"], layout["builtin"]
+        with self._scope(layout):
+            for ref, path, kind in (
+                ("assets:acme/logo", user / "acme" / "logo.svg", "user"),
+                ("assets:acme/mark", org / "acme" / "mark.svg", "org"),
+                ("assets:aws/lambda", org / "aws" / "lambda.svg", "org"),
+                ("assets:aws/s3", builtin / "aws" / "s3.svg", "builtin"),
+                ("assets:aws/only-org", org / "aws" / "only-org.svg", "org"),
+            ):
+                assert (assets.resolve_asset_path(ref), assets.asset_kind(ref)) == (path, kind), ref
+
+    def test_a_name_without_a_source_takes_the_first_in_load_order(self, layout):
+        with self._scope(layout):
+            for ref in ("s3", "icons:s3"):
+                assert assets.resolve_asset_path(ref) == layout["builtin"] / "aws" / "s3.svg"
+                assert assets.asset_kind(ref) == "builtin"
+            assert assets.resolve_asset_path("old") == layout["legacy"] / "old.svg"
+            assert assets.resolve_asset_path("mark") == layout["org"] / "acme" / "mark.svg"
+            assert assets.asset_kind("mark") == "org"
+
+    def test_recolor_follows_the_org_manifest(self, layout):
+        with self._scope(layout):
+            assert assets.asset_kind("assets:acme/mark") == "org"
+            assert assets.is_recolor_protected("assets:acme/mark") is True  # acme says recolor: false
+            assert assets.is_recolor_protected("assets:aws/only-org") is False
+
+    def test_a_scope_without_org_dir_reads_no_org_source(self, layout, monkeypatch):
+        monkeypatch.setattr(assets, "_org_assets_dir", lambda: layout["org"])
+        with self._scope(layout, org_dir=None):
+            entries = assets._load_manifests()
+            assert all(m["_kind"] != "org" for m in entries)
+            assert all(kind != "org" for _, kind in assets._search_dirs())
+            assert "acme" not in assets.source_descriptions()
+
+    def test_outside_a_scope_there_is_no_org_source(self, layout, catalog):
+        assets.invalidate_manifest_cache()
+        assert assets._org_assets_dir() is None
+        assert all(m["_kind"] != "org" for m in assets._load_manifests())
+
+    def test_outside_a_scope_org_comes_before_hand_placed_sources(self, layout, catalog, monkeypatch):
+        monkeypatch.setattr(assets, "_org_assets_dir", lambda: layout["org"])
+        hand = catalog["user"] / "assets" / "hand"
+        _manifest(hand, [{"name": "mark", "file": "mark.svg", "tags": ["brand"]}])
+        (hand / "mark.svg").write_text("<svg/>")
+        assets.invalidate_manifest_cache()
+        assert assets.resolve_asset_path("mark") == layout["org"] / "acme" / "mark.svg"
+        assert assets.asset_kind("mark") == "org"
+        matches = _search("mark")[0]["matches"]
+        assert {"ref": "assets:acme/mark", "owner": "org"} in [
+            {k: m[k] for k in ("ref", "owner")} for m in matches]
+        assert {m["owner"] for m in matches if m["ref"].startswith("assets:acme/")} == {"org"}
+
+    def test_the_layer_does_not_order_search_results(self, layout, catalog, monkeypatch):
+        """The same entries give the same order whether they are org or built-in (§15.0)."""
+        org = catalog["tmp"] / "org-only"
+        _v2(org / "brand", "brand", {
+            "logo-wide": {"file": "logo-wide.svg", "tags": ["logo"]},
+            "logo": {"file": "logo.svg", "tags": ["logo"]},
+        })
+        _v2(catalog["builtin"] / "zeta", "zeta", {"logo-mark": {"file": "logo-mark.svg", "tags": ["logo"]}})
+        monkeypatch.setattr(assets, "_org_assets_dir", lambda: org)
+        assets.invalidate_manifest_cache()
+        with_org = _refs(_search("logo")[0])
+        assert {"assets:brand/logo", "assets:zeta/logo-mark"} <= set(with_org)
+
+        monkeypatch.setattr(assets, "_org_assets_dir", lambda: None)
+        (org / "brand").rename(catalog["builtin"] / "brand")
+        assets.invalidate_manifest_cache()
+        assert _refs(_search("logo")[0]) == with_org
 
 
 # ---------------------------------------------------------------------------

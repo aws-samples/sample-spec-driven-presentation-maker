@@ -628,6 +628,24 @@ def test_list_assets_and_not_found(env):
         assert error.value.code == "not_found"
 
 
+def test_list_assets_of_the_organisation_inside_a_build_scope(env, monkeypatch):
+    org = env["tmp"] / "org-assets"
+    _manifest(org / "acme", [{"name": "Logo", "file": "logo.svg"}, {"name": "Mark", "file": "mark.svg"}],
+              source="acme")
+    _manifest(org / "aws", [{"name": "Lambda", "file": "lambda.svg"}], source="aws")
+    for f in ("acme/logo.svg", "acme/mark.svg", "aws/lambda.svg"):
+        (org / f).write_bytes(SVG)
+    monkeypatch.setattr(assets, "get_disabled_asset_sources", lambda: ["acme"])
+    with assets.assets_dir_scope(env["builtin"], user_dir=env["user"], org_dir=org):
+        listing = lib.list_assets("acme", "org")
+        assert listing["total"] == 2
+        assert [a["url"] for a in listing["assets"]] == [
+            "/api/assets/file/org/acme/logo.svg", "/api/assets/file/org/acme/mark.svg"]
+        assert {a["sourceKind"] for a in listing["assets"]} == {"org"}
+        assert [a["key"] for a in lib.list_assets("aws", "builtin")["assets"]] == ["s3"]
+        assert [a["key"] for a in lib.list_assets("aws", "org")["assets"]] == ["lambda"]
+
+
 def test_asset_names(env):
     lib.register("brand", [_item(env, "b"), _item(env, "a")])
     assert lib.asset_names("brand") == ["a", "b"]

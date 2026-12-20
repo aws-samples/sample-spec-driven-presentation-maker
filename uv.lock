@@ -3608,6 +3608,7 @@ dependencies = [
     { name = "pypdf" },
     { name = "python-docx" },
     { name = "python-pptx" },
+    { name = "pyyaml" },
     { name = "qrcode" },
     { name = "websockets" },
 ]
@@ -3623,6 +3624,7 @@ requires-dist = [
     { name = "pypdf", specifier = ">=6.15.0" },
     { name = "python-docx", specifier = ">=1.0.0" },
     { name = "python-pptx" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "qrcode" },
     { name = "websockets", specifier = ">=13" },
 ]

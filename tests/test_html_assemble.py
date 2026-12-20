@@ -391,6 +391,49 @@ def test_builtin_svg_asset_is_still_inlined_in_a_scope(tmp_path: Path) -> None:
     assert not doc.xpath('//section[@data-slug="icon"]//img')
 
 
+def _org_catalog(tmp_path: Path) -> Path:
+    """An organisation source ``acme`` whose logo is :data:`_TEST_SVG`, laid out as a build's org_dir."""
+    org = tmp_path / "org-assets"
+    (org / "acme").mkdir(parents=True)
+    (org / "acme" / "manifest.json").write_text(json.dumps(
+        {"source": "acme", "icons": [{"name": "logo", "file": "logo.svg"}]}))
+    (org / "acme" / "logo.svg").write_text(_TEST_SVG)
+    return org
+
+
+def test_org_svg_asset_is_embedded_as_an_image(tmp_path: Path) -> None:
+    from sdpm.knowledge.assets import assets_dir_scope
+
+    deck = _make_deck(tmp_path)
+    builtin, user_dir = _scoped_catalog(tmp_path)
+    org = _org_catalog(tmp_path)
+    slides = {"logo": '<section data-layout="Blank"><img src="assets:acme/logo" alt="Logo"></section>'}
+    with assets_dir_scope(builtin, user_dir=user_dir, org_dir=org):
+        result = _assemble(deck, slides=slides)
+    assert not result.warnings
+    doc = lxml_html.document_fromstring(result.html)
+    assert not doc.xpath('//section[@data-slug="logo"]//svg')
+    [img] = doc.xpath('//section[@data-slug="logo"]//img')
+    src = img.get("src")
+    assert src.startswith("data:image/svg+xml;base64,")
+    assert base64.b64decode(src.split(",", 1)[1]).decode() == _TEST_SVG
+    assert "rect{fill:red}" not in result.html
+
+
+def test_builtin_svg_asset_is_still_inlined_with_an_org_dir(tmp_path: Path) -> None:
+    from sdpm.knowledge.assets import assets_dir_scope
+
+    deck = _make_deck(tmp_path)
+    builtin, user_dir = _scoped_catalog(tmp_path)
+    slides = {"icon": '<section data-layout="Blank"><img src="assets:aws/Icon" alt="Icon"></section>'}
+    with assets_dir_scope(builtin, user_dir=user_dir, org_dir=_org_catalog(tmp_path)):
+        result = _assemble(deck, slides=slides)
+    assert not result.warnings
+    doc = lxml_html.document_fromstring(result.html)
+    assert len(doc.xpath('//section[@data-slug="icon"]/svg')) == 1
+    assert not doc.xpath('//section[@data-slug="icon"]//img')
+
+
 def test_unparseable_slide_is_skipped_with_warning(tmp_path: Path) -> None:
     deck = _make_deck(tmp_path)
     slides = {"ok": SLIDES["cover"], "bad": "<div>no section</div>"}
