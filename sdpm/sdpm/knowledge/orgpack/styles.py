@@ -12,6 +12,16 @@ attribute or in CSS. Beyond ``url()`` and the link and source attributes, that r
 covers the quoted URLs of CSS ``image-set()`` and ``-webkit-image-set()`` and the legacy
 ``background`` attribute, which browsers still load.
 
+Every attribute value is also read as CSS for ``@import``, ``url()`` and ``image-set()``,
+because SVG takes ``fill``, ``stroke``, ``filter``, ``mask``, ``clip-path``, ``marker-*``
+and the other presentation attributes as CSS values and loads what their ``url()`` points
+at. The SVG animation elements (``<set>``, ``<animate>``, ``<animateMotion>``,
+``<animateTransform>``, ``<animateColor>``, ``<discard>``) are refused: they run without
+scripts and can set an ``href`` to any URL. A ``<style>`` inside ``<svg>`` or ``<math>`` is
+refused as well. A browser builds that sheet from the element's text children only, so a
+comment, an element or a CDATA marker inside it can split ``@import`` or ``url(`` for a
+checker that reads the raw text, while the browser reads the keyword whole.
+
 Two readings of the HTML are checked, and an element either one finds counts. The first
 is lxml's tree. The second is a tokenizer pass over every start tag, because lxml's tree can
 differ from a browser's: lxml drops what follows ``</html>``, which a browser still shows,
@@ -32,7 +42,10 @@ from typing import Iterable
 import lxml.html
 from lxml import etree
 
-_TAGS = frozenset({"script", "iframe", "frame", "object", "embed", "link", "base", "form", "portal"})
+_TAGS = frozenset({"script", "iframe", "frame", "object", "embed", "link", "base", "form", "portal",
+                   "set", "animate", "animatemotion", "animatetransform", "animatecolor", "discard"})
+_FOREIGN = frozenset({"svg", "math"})
+_FOREIGN_STYLE = "<style> inside <svg> or <math> is not accepted"
 _URL_ATTRS = ("href", "src", "xlink:href", "srcset", "action", "formaction", "poster", "background")
 _MARKUP = re.compile(r"<[A-Za-z/!?]")
 _MAX_DEPTH = 8
@@ -121,15 +134,16 @@ def _image_set_urls(css: str) -> list[str]:
     return urls
 
 
-def _css_problems(css: str, where: str) -> list[str]:
+def _css_problems(css: str, where: str, scripts: bool = True) -> list[str]:
+    """Every reason the CSS ``css`` is refused; ``scripts`` adds ``expression()`` and ``javascript:``."""
     css = _strip_comments(css)
     css = _ESCAPE.sub(_unescape, css).lower()
     problems = []
     if "@import" in css:
         problems.append(f"{where}: @import is not accepted")
-    if "expression(" in css:
+    if scripts and "expression(" in css:
         problems.append(f"{where}: expression() is not accepted")
-    if "javascript:" in css:
+    if scripts and "javascript:" in css:
         problems.append(f"{where}: javascript: is not accepted")
     for match in _URL_CALL.finditer(css):
         target = match.group(1).strip().strip("\"'").strip()
@@ -159,6 +173,8 @@ def _element_problems(tag: str, attrs: Iterable[tuple[str, str]]) -> list[str]:
                     problems.append(f'<{tag}> {name}="{url.strip()[:_SHOWN]}": only #… and data:image/ URLs are accepted')
         elif name == "style":
             problems += _css_problems(value, f"<{tag}> style")
+        else:
+            problems += _css_problems(value, f"<{tag}> {name}", scripts=False)
     return problems
 
 
@@ -176,17 +192,33 @@ class _TagScan(HTMLParser):
 
     Text that holds markup (the content of ``<style>``, or of ``<title>`` and the like where
     the tokenizer reads it as text) is scanned again as markup, up to ``_MAX_DEPTH`` deep.
+    ``foreign`` says the text sits inside ``<svg>`` or ``<math>``; open ``<svg>`` and
+    ``<math>`` tags are counted so a ``<style>`` inside one is refused.
     """
 
-    def __init__(self, depth: int):
+    def __init__(self, depth: int, foreign: bool):
         super().__init__(convert_charrefs=False)
         self.depth = depth
+        self.outer_foreign = foreign
+        self.open_foreign = 0
         self.problems: list[str] = []
 
-    def handle_starttag(self, tag, attrs):
-        self.problems += _element_problems(tag, attrs)
+    def _in_foreign(self) -> bool:
+        return self.outer_foreign or self.open_foreign > 0
 
-    handle_startendtag = handle_starttag
+    def handle_startendtag(self, tag, attrs):
+        self.problems += _element_problems(tag, attrs)
+        if tag == "style" and self._in_foreign():
+            self.problems.append(_FOREIGN_STYLE)
+
+    def handle_starttag(self, tag, attrs):
+        self.handle_startendtag(tag, attrs)
+        if tag in _FOREIGN:
+            self.open_foreign += 1
+
+    def handle_endtag(self, tag):
+        if tag in _FOREIGN and self.open_foreign:
+            self.open_foreign -= 1
 
     def handle_data(self, data):
         if getattr(self, "cdata_elem", None) == "style":
@@ -195,11 +227,11 @@ class _TagScan(HTMLParser):
             if self.depth >= _MAX_DEPTH:
                 self.problems.append(f"markup nested more than {_MAX_DEPTH} deep in element text is not accepted")
             else:
-                self.problems += _scan(data, self.depth + 1)
+                self.problems += _scan(data, self.depth + 1, self._in_foreign())
 
 
-def _scan(html: str, depth: int = 0) -> list[str]:
-    scan = _TagScan(depth)
+def _scan(html: str, depth: int = 0, foreign: bool = False) -> list[str]:
+    scan = _TagScan(depth, foreign)
     scan.feed(html)
     scan.close()
     return scan.problems
@@ -218,6 +250,8 @@ def style_problems(html: str) -> list[str]:
         tag = element.tag.lower()
         problems += _element_problems(tag, element.attrib.items())
         if tag == "style":
+            if any(isinstance(a.tag, str) and a.tag.lower() in _FOREIGN for a in element.iterancestors()):
+                problems.append(_FOREIGN_STYLE)
             problems += _style_text_problems(element.text_content())
     problems += _scan(html)
     return list(dict.fromkeys(problems))

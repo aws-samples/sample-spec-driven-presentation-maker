@@ -137,6 +137,7 @@ def test_css_url_to_a_data_image_is_accepted():
 _EXTERNAL_IMG = '<img src="https://example.com/x.png" onerror="x()">'
 _EXTERNAL_IMG_PROBLEMS = ['<img> src="https://example.com/x.png": only #… and data:image/ URLs are accepted',
                           "<img> onerror: event handler attributes are not accepted"]
+_FOREIGN_STYLE = "<style> inside <svg> or <math> is not accepted"
 
 
 @pytest.mark.parametrize("wrapper", ["svg|style", "svg|title", "svg|textarea", "svg|xmp", "svg|noembed",
@@ -144,16 +145,18 @@ _EXTERNAL_IMG_PROBLEMS = ['<img> src="https://example.com/x.png": only #… and 
 def test_markup_inside_text_only_elements_in_svg_or_math_is_checked(wrapper):
     tags = wrapper.split("|")
     body = "".join(f"<{t}>" for t in tags) + _EXTERNAL_IMG + "".join(f"</{t}>" for t in reversed(tags))
-    assert style_problems(_page(body)) == _EXTERNAL_IMG_PROBLEMS
+    foreign_style = [_FOREIGN_STYLE] if tags[-1] == "style" else []
+    assert style_problems(_page(body)) == [*foreign_style, *_EXTERNAL_IMG_PROBLEMS]
 
 
 def test_a_script_inside_an_svg_style_is_refused():
-    assert style_problems(_page("<svg><style><script>x()</script></style></svg>")) == ["<script> is not accepted"]
+    assert style_problems(_page("<svg><style><script>x()</script></style></svg>")) == [
+        _FOREIGN_STYLE, "<script> is not accepted"]
 
 
 def test_css_in_an_svg_style_is_checked_with_its_references_decoded():
     assert style_problems(_page("<svg><style>@&#105;mport 'https://example.com/a.css';</style></svg>")) == [
-        "<style>: @import is not accepted"]
+        _FOREIGN_STYLE, "<style>: @import is not accepted"]
 
 
 def test_what_follows_the_closing_html_tag_is_checked():
@@ -167,7 +170,64 @@ def test_harmless_markup_inside_a_style_is_accepted():
 
 def test_markup_nested_too_deep_in_element_text_is_refused():
     assert style_problems(_page("<svg><style>" * 20 + "x")) == [
-        "markup nested more than 8 deep in element text is not accepted"]
+        _FOREIGN_STYLE, "markup nested more than 8 deep in element text is not accepted"]
+
+
+@pytest.mark.parametrize("body", [
+    '<svg><style>@im<!---->port "https://e.example/a.css";</style></svg>',
+    '<svg><style>@im<a></a>port "https://e.example/a.css";</style></svg>',
+    '<svg><style>@im<![CDATA[port]]> "https://e.example/a.css";</style></svg>',
+    '<svg><style>@im<?x?>port "https://e.example/a.css";</style></svg>',
+    "<svg><style>rect{fill:ur<!---->l(https://e.example/x.png)}</style></svg>",
+    '<math><mtext><style>@im<!---->port "https://e.example/a.css";</style></mtext></math>',
+    '<svg><title><style>@im<!---->port "https://e.example/a.css";</style></title></svg>',
+    "<svg><style>rect { fill: red }</style></svg>",
+], ids=["comment", "element", "cdata", "pi", "url-split", "math", "title", "plain"])
+def test_a_style_inside_svg_or_math_is_refused(body):
+    assert style_problems(_page(body)) == [_FOREIGN_STYLE]
+
+
+def test_a_style_after_a_closed_svg_is_accepted():
+    assert style_problems(_page("<svg><rect/></svg>", "<style>rect { fill: red }</style>")) == []
+
+
+@pytest.mark.parametrize("attr", ["fill", "stroke", "filter", "mask", "clip-path", "marker-start", "marker-mid",
+                                  "marker-end"])
+def test_a_url_in_an_svg_presentation_attribute_is_refused(attr):
+    assert style_problems(_page(f'<svg><rect {attr}="url(https://e.example/{attr}.svg#g)"/></svg>')) == [
+        f"<rect> {attr}: url(https://e.example/{attr}.svg#g): only #… and data:image/ URLs are accepted"]
+
+
+def test_an_import_or_image_set_in_any_attribute_is_refused():
+    assert style_problems(_page("<div title=\"@import 'a.css'\" data-x='image-set(\"https://e.example/a.png\" 1x)'>"
+                                "</div>")) == [
+        "<div> title: @import is not accepted",
+        '<div> data-x: image-set("https://e.example/a.png"): only #… and data:image/ URLs are accepted']
+
+
+def test_a_fragment_url_in_a_presentation_attribute_is_accepted():
+    assert style_problems(_page('<svg><rect fill="url(#g)" mask="url(#m)"/></svg>')) == []
+
+
+@pytest.mark.parametrize("element, tag", [
+    ('<set attributeName="href" to="https://e.example/x.png"/>', "set"),
+    ('<set attributeName="xlink:href" to="https://e.example/x.png"/>', "set"),
+    ('<animate attributeName="href" values="https://e.example/x.png"/>', "animate"),
+    ('<animate attributeName="opacity" values="0;1"/>', "animate"),
+    ('<animateMotion path="M0 0"/>', "animatemotion"),
+    ('<animateTransform attributeName="transform"/>', "animatetransform"),
+    ('<animateColor attributeName="fill"/>', "animatecolor"),
+    ("<discard/>", "discard"),
+])
+def test_an_svg_animation_element_is_refused(element, tag):
+    assert style_problems(_page(f"<svg><image>{element}</image></svg>")) == [f"<{tag}> is not accepted"]
+
+
+def test_an_animation_of_fill_to_an_external_url_is_refused():
+    assert style_problems(_page('<svg><rect><animate attributeName="fill" values="url(https://e.example/p.svg#p)"/>'
+                                "</rect></svg>")) == [
+        "<animate> is not accepted",
+        "<animate> values: url(https://e.example/p.svg#p): only #… and data:image/ URLs are accepted"]
 
 
 @pytest.mark.parametrize("css, url", [
