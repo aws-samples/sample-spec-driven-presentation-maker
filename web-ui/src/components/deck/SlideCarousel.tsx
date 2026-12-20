@@ -20,7 +20,7 @@
 
 "use client"
 
-import { useState, useEffect, useRef, useCallback } from "react"
+import { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { SlidePreview, downloadDeckPptx, fetchHtmlUrl } from "@/services/deckService"
 import { openInOs } from "@/services/localService"
@@ -46,7 +46,7 @@ import {
   NoticeProvider, ReviewCommentCard, ReviewKeyboard, ReviewSlideCta, ReviewSlideLayer, ReviewToolButton, ReviewToolHint, useReview,
   type NoticeHandle,
 } from "@/deck-surface"
-import { OutlineProvider } from "@/deck-surface"
+import { ChapterBand, OutlineProvider, slideChapters } from "@/deck-surface"
 import type { DeckSurfacePorts } from "@/components/deck/useDeckSurfacePorts"
 import { useLeaveGuard } from "@/components/deck/useLeaveGuard"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -131,6 +131,8 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
   const t = useTranslations("carousel")
   const [outlineDirty, setOutlineDirty] = useState(false)
   useLeaveGuard(outlineDirty)
+  // Grid thumbnails carry their chapter's colour, from the saved outline.
+  const chapters = useMemo(() => slideChapters(specs?.outline ?? null), [specs?.outline])
   const isHtml = outputFormat === "html"
   const slidesWithPreview = slides.filter((s) => s.previewUrl || s.composeUrl)
   const slugs = slides.map(s => s.slug)
@@ -546,6 +548,7 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
                     <span className="absolute bottom-1.5 right-2 text-[11px] font-medium text-white/30 group-hover:text-white/50 transition-colors">
                       {i + 1}
                     </span>
+                    {chapters.get(slide.slug) && <ChapterBand chapter={chapters.get(slide.slug)!} />}
                   </SlideThumbnail>
                 </SlideCard>
               ))}

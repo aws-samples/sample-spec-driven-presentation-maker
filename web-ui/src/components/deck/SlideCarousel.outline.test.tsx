@@ -79,4 +79,22 @@ describe("SlideCarousel — the outline", () => {
     expect(screen.queryByText(/unsent changed line/)).toBeNull()
     expect(screen.getByText("Changes sent").closest("[data-surface-notice]")).not.toBeNull()
   })
+
+  it("grid thumbnails carry their chapter's colour from the saved outline; a slide before the first chapter has none", () => {
+    const slugs = ["intro", "c1", "c2", "c3", "c4", "c5", "c6", "c7"]
+    const outline = [
+      "# Deck", "", "- [intro] Before any chapter", "",
+      ...slugs.slice(1).flatMap((slug, i) => [`## Chapter ${i + 1}`, "", `- [${slug}] Claim ${i + 1}`, ""]),
+    ].join("\n")
+    const slides = slugs.map((slug) => ({ slug, previewUrl: `https://example.test/${slug}.png`, updatedAt: "2026-12-20T00:00:00Z" }))
+    renderWithIntl(<SlideCarousel slides={slides} deckId="d1" deckName="Deck" specs={{ ...specs, outline }} />)
+    fireEvent.click(tab("Slides"))
+    const thumbnail = (slug: string) => document.querySelector(`[data-slide-id='${slug}']`)
+    const band = (slug: string) => thumbnail(slug)?.querySelector("[data-surface='chapter-band']")?.className.match(/bg-chapter-\d/)?.[0] ?? null
+    expect(thumbnail("intro")).not.toBeNull()
+    expect(band("intro")).toBeNull()
+    expect(band("c1")).toBe("bg-chapter-1")
+    expect(band("c2")).toBe("bg-chapter-2")
+    expect(band("c7")).toBe("bg-chapter-1")
+  })
 })

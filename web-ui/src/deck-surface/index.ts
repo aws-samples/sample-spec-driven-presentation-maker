@@ -30,6 +30,9 @@ export type { OutlineEntry, OutlineSubItem, ProseEntry, SectionEntry, SlideEntry
 // The outline's store sits at the surface's root (inside its NoticeProvider); the panel draws it.
 export { OutlineProvider } from "./outline/store"
 export { OutlinePanel } from "./outline/OutlinePanel"
+// The chapter colour on slide thumbnails, from the saved outline.
+export { ChapterBand } from "./outline/ChapterBand"
+export { slideChapters } from "./outline/chapters"
 
 // Shared with the chat input: Enter during an IME conversion is not a send.
 export { useCompositionSafe } from "./ui/useCompositionSafe"
