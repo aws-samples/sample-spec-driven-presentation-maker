@@ -20,13 +20,15 @@ import zlib
 from pathlib import Path
 
 import pytest
-from compose_fixture import compose_files
 from mcp_app_host import mounted
-from test_mcp_apps_deck import Fake
+from deck_viewer_answers import BLOCK_SLUGS as SLUGS
+from deck_viewer_answers import BOX, SAYS_EVERY_MS
+from deck_viewer_answers import block as _block
+from deck_viewer_answers import block_answers as _answers
+from deck_surface_dom import _go, _open
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
-from sdpm.tools.apps import deck
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("SDPM_TEST_BROWSER") != "1" and find_browser() is None,
@@ -35,11 +37,6 @@ pytestmark = pytest.mark.skipif(
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 
-SLUGS = ["cover", "gauge", "plain", "pair"]
-#: The middle of the slide.
-BOX = {"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5}
-LEFT = {"x": 0.05, "y": 0.2, "width": 0.4, "height": 0.6}
-RIGHT = {"x": 0.55, "y": 0.2, "width": 0.4, "height": 0.6}
 #: Virtual key codes of the keys these tests press.
 ARROW_LEFT, ARROW_RIGHT = 37, 39
 BLOCKS = "#stage > iframe.block"
@@ -56,83 +53,6 @@ def use_browser(monkeypatch):
         monkeypatch.delenv("SDPM_BROWSER", raising=False)
     if os.environ.get("SDPM_TEST_BROWSER") == "1" and find_browser() is None:
         pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
-
-
-#: How often a block of these tests says what it holds, in ms. No test may depend on it: a
-#: browser may run a frame's timers as seldom as once a second, so what a block holds is
-#: waited for (``Host.frame_said``, ``frame_speaks``, ``frame_silent``) and the tests pass
-#: with 900 here as they do with 40.
-SAYS_EVERY_MS = 40
-
-
-def _block(name: str, words: str = "") -> str:
-    """A block that says what it holds, every ``SAYS_EVERY_MS``: a slider across it, when it
-    began, and the keys it was given."""
-    return (
-        '<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0">'
-        f"<p>{words}</p>"
-        '<input type="range" min="1" max="10" value="4" style="position:absolute;left:10%;top:45%;width:80%;margin:0">'
-        "<script>var began=Date.now()+Math.random(),keys=[];"
-        "addEventListener('keydown',function(e){keys.push(e.key)});"
-        "setInterval(function(){top.postMessage({said:" + json.dumps(name) + ","
-        "value:document.querySelector('input').value,began:began,keys:keys,"
-        f"words:document.querySelector('p').textContent}},'*')}},{SAYS_EVERY_MS});</script></body></html>"
-    )
-
-
-def _answers(blocks: dict[str, list[tuple[dict, str]]] | None = None) -> dict:
-    """What a host answers the view for a deck of ``SLUGS``, where ``blocks`` gives a slide
-    its HTML blocks as ``(box, document)`` pairs. By default ``gauge`` has one block in the
-    middle of the slide and ``pair`` two side by side."""
-    if blocks is None:
-        blocks = {"gauge": [(BOX, _block("gauge"))], "pair": [(LEFT, _block("left")), (RIGHT, _block("right"))]}
-    fake = Fake(files={
-        "deck.json": json.dumps({"template": "blank-dark", "defaultTextColor": "#A1B2C3"}),
-        "specs/brief.md": "Brief line\n",
-        "specs/outline.md": "# Deck\n" + "".join(f"- [{slug}] Slide {slug}\n" for slug in SLUGS),
-    })
-    fake.built = set(SLUGS)
-    fake.images = {}
-    source = {name.rsplit("_", 1)[0]: data for name, data in compose_files().items()}
-    documents: dict[str, bytes] = {}
-    for index, slug in enumerate(["defs", *SLUGS]):
-        payload = json.loads(source["defs" if slug == "defs" else "cover"])
-        if slug in blocks:
-            payload["blocks"] = [box for box, _ in blocks[slug]]
-            documents.update({f"{slug}/{n}": html.encode("utf-8") for n, (_, html) in enumerate(blocks[slug])})
-        stamp = f"decks/d1/compose/{slug}_{100 + index}.json"
-        fake.compose[slug] = stamp
-        fake.compose_data[stamp] = json.dumps(payload).encode("utf-8")
-    access = fake.access(
-        blocks=lambda d, slug, stamp: sorted(name for name in documents if name.startswith(slug + "/")),
-        read_block=lambda d, name: documents.get(name),
-    )
-    answers = {"deck": deck.deck_view("d1", access)}
-    for slug in SLUGS:
-        answers[f"slide_preview:{slug}"] = deck.slide_preview("d1", slug, access)
-        answers[f"slide_blocks:{slug}"] = deck.slide_blocks("d1", slug, access)
-    return answers
-
-
-def _open(host, answers: dict, *, width: int = 770) -> None:
-    """Hand the view its deck on the Slides tab and wait for the first slide (``cover``)."""
-    host.set_width(width)
-    host.settle(0.3)
-    host.tool_result({"structuredContent": {"deck_id": answers["deck"]["deck_id"], "tab": "slides"}})
-    assert host.wait("window.viewCount('#stage > iframe, #stage > img') > 0"), f"no slide was drawn: {host.log()}"
-    host.settle(0.3)
-
-
-def _go(host, slug: str) -> None:
-    """Step to ``slug`` with the view's own keys and wait until it is the slide on the stage."""
-    for _ in range(len(SLUGS)):
-        if host.text("#stage-slug") == slug:
-            break
-        at = SLUGS.index(host.text("#stage-slug"))
-        host.press("ArrowRight" if SLUGS.index(slug) > at else "ArrowLeft")
-        host.settle(0.15)
-    assert host.text("#stage-slug") == slug, host.log()
-    host.settle(0.3)
 
 
 def _running(host, name: str) -> dict:

@@ -148,6 +148,56 @@ describe("outlineDocument round trip", () => {
   })
 })
 
+// A field holds one line of the file: a line break typed or pasted into it must not reach the
+// file as a line between the slides, which would end the slide and orphan the sub-items under it.
+describe("a field is one line of the outline whatever is typed into it", () => {
+  const OUTLINE = `# Deck
+
+## The outline of the product
+
+- [cover] What this is and why now
+- [points] The three things that are new
+  - body: One graph, open standards.
+  - visual: Three cards.
+  - evidence: The brief's table.
+- [close] The one thing to take away
+`
+  const edit = (slug: string, change: (node: SlideNode) => SlideNode) => {
+    const doc = parseOutlineDocument(OUTLINE)
+    return serializeOutline({
+      ...doc,
+      nodes: doc.nodes.map((n) => (n.type === "slide" && n.slug === slug ? change(n) : n)),
+    })
+  }
+  const differing = (out: string) => {
+    const base = OUTLINE.split("\n")
+    const next = out.split("\n")
+    return next.filter((line, i) => line !== base[i])
+  }
+
+  it("what the slide says stays one `- [slug]` line", () => {
+    const out = edit("points", (n) => setSlideMessage(n, "Three things\nare new now"))
+    expect(out.split("\n")).toHaveLength(OUTLINE.split("\n").length)
+    expect(differing(out)).toEqual(["- [points] Three things are new now"])
+    expect(out).toContain("- [points] Three things are new now\n  - body: One graph, open standards.\n  - visual:")
+  })
+
+  it("a sub-item typed over lines is `- key:` items of the same slide, and every other line is as it was", () => {
+    const out = edit("points", (n) => setSubItemText(n, "body", "One graph.\r\nOpen standards."))
+    const lines = out.split("\n")
+    const at = lines.indexOf("- [points] The three things that are new")
+    expect(lines.slice(at + 1, at + 5)).toEqual([
+      "  - body: One graph.",
+      "  - body: Open standards.",
+      "  - visual: Three cards.",
+      "  - evidence: The brief's table.",
+    ])
+    expect(lines[at + 5]).toBe("- [close] The one thing to take away")
+    const base = OUTLINE.split("\n")
+    expect([...lines.slice(0, at + 1), ...lines.slice(at + 3)]).toEqual([...base.slice(0, at + 1), ...base.slice(at + 2)])
+  })
+})
+
 describe("outlineDocument with CRLF line ends", () => {
   const CRLF = "# Deck\r\n\r\n## A\r\n- [one] First\r\n  - body: b\r\n- [two] Second\r\nnote\r\n"
 

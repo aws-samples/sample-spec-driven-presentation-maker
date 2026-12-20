@@ -20,13 +20,14 @@ were wrong, and nothing but a browser shows them:
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
 import pytest
 from mcp_app_host import mounted
-from test_mcp_apps_view_deck_browser import SIXTEEN_NINE_BOX, _answers, _payloads
+from deck_viewer_answers import SIXTEEN_NINE_BOX
+from deck_viewer_answers import answers as _answers
+from deck_viewer_answers import payloads as _payloads
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
@@ -98,32 +99,6 @@ def use_browser(monkeypatch):
         pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
 
 
-#: Lines wrapped where a mark ends or begins, in English and in Japanese. Two Latin words
-#: that meet across a wrap take a space, and two Japanese ones take none, whatever marks
-#: stand between them: the reader sees the words, not the marks.
-WRAPPED_AT_MARKS = """# Brief
-
-## Latin
-
-Use the `foo`
-tool and **bold**
-text here.
-
-Read it with
-`cat` first, then ~~drop~~
-it.
-
-- Call the `tool`
-  again later.
-
-## Japanese
-
-日本語の文が**強調**
-で終わる。設定は `fast`
-にする。
-"""
-
-
 def _brief_deck(brief: str = BRIEF) -> tuple[dict, dict]:
     view, previews = _payloads(SIXTEEN_NINE_BOX, SLUGS, declare_size=True, brief=brief)
     view["deck_id"] = DECK_PATH
@@ -134,105 +109,6 @@ def _opened(host, view: dict) -> None:
     host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "brief"}})
     assert host.wait('window.viewAttr("#panel-brief","hidden") === null'), "the brief did not open"
     assert host.wait('window.viewCount("#brief h1") === 1'), "the brief was never read"
-
-
-class TestTheBriefAsItIsWritten:
-    def test_a_paragraph_wrapped_over_two_lines_is_one_paragraph(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            # Three paragraphs are written: the audience over two lines, the bare URL, the link.
-            assert host.count("#brief > p") == 3, host.count("#brief > p")
-            opening = host.text("#brief > p")
-            assert "知りたい。画面共有で" in opening, opening
-
-    def test_a_list_item_wrapped_over_two_lines_is_one_item(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            # Three numbered items before the table, each one wrapped; four after it.
-            assert host.count("#brief ol") == 2, host.count("#brief ol")
-            assert host.count("#brief ol li") == 4, host.count("#brief ol li")
-            assert "知覚と理解の基盤モデルである" in (host.text("#brief ol li") or "")
-
-    def test_a_numbered_list_that_resumes_counts_from_its_own_number(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            # The item after the table is written as 4, and read as 4: the list used to
-            # start over at 1, because its numbers are drawn, not written.
-            resumed = host.attr("#brief ol:last-of-type", "start")
-            assert resumed == "4", resumed
-
-    def test_a_mark_the_wrap_split_in_two_is_still_one_mark(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            # The bold phrase opens on one line and closes on the next.
-            assert host.count("#brief strong") == 2, host.count("#brief strong")
-            assert "**" not in (host.text("#brief") or ""), "a bold mark was left as its characters"
-
-    def test_code_inside_a_bold_phrase_is_code(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            assert host.count("#brief strong code") == 3, host.count("#brief strong code")
-            assert "`" not in (host.text("#brief strong") or ""), "backticks are on screen"
-
-    def test_a_link_in_a_paragraph_keeps_its_label_and_its_address(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            assert host.text("#brief .lnk") == "FAR blog"
-            assert host.text("#brief .url") == "https://far.amazon.invalid/blog/far-1-base/"
-
-    def test_a_quote_wrapped_over_two_lines_is_one_paragraph(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            assert host.count("#brief blockquote") == 1
-            assert host.count("#brief blockquote p") == 1, host.count("#brief blockquote p")
-
-    def test_writing_under_a_bullet_stays_inside_that_bullet(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            # The indented sentence under the first bullet belongs to it. Read as a
-            # paragraph of its own it ended the list, and the bullet after it began a
-            # second one.
-            assert host.count("#brief ul") == 1, host.count("#brief ul")
-            assert host.count("#brief ul > li") == 2, host.count("#brief ul > li")
-            assert host.count("#brief ul > li p") == 1
-            assert "リハーサルで" in (host.text("#brief ul > li p") or "")
-
-
-class TestWordsThatMeetAcrossAWrap:
-    """Whether a wrap between two lines is a space is decided by the words on either side of
-    it. Read off the markdown as written, a line ending in a mark ended in a backtick or an
-    asterisk, which is no Latin letter, and the space was lost: "Use the footool"."""
-
-    def _paragraphs(self, tmp_path: Path) -> list[str]:
-        view, previews = _brief_deck(WRAPPED_AT_MARKS)
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            return json.loads(host.eval(
-                "JSON.stringify(Array.prototype.map.call("
-                "document.getElementById('frame').contentDocument.querySelectorAll('#brief p, #brief li'),"
-                "function(n){return n.textContent}))"))
-
-    def test_a_line_that_ends_in_a_mark_keeps_its_space(self, tmp_path: Path) -> None:
-        assert self._paragraphs(tmp_path)[0] == "Use the foo tool and bold text here."
-
-    def test_a_line_that_starts_with_a_mark_keeps_its_space(self, tmp_path: Path) -> None:
-        assert self._paragraphs(tmp_path)[1] == "Read it with cat first, then drop it."
-
-    def test_a_list_item_wrapped_after_a_mark_keeps_its_space(self, tmp_path: Path) -> None:
-        assert self._paragraphs(tmp_path)[2] == "Call the tool again later."
-
-    def test_japanese_lines_join_with_nothing_between_them(self, tmp_path: Path) -> None:
-        # Not after a bold phrase, and not where the line before ends in Latin code either:
-        # a space there shows as a gap in the middle of a sentence.
-        assert self._paragraphs(tmp_path)[3] == "日本語の文が強調で終わる。設定は fastにする。"
 
 
 class TestNothingReachesOutsideTheView:
