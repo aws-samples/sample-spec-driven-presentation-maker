@@ -254,6 +254,21 @@ def test_the_generated_deck_viewer_names_no_url_but_the_allowed_ones() -> None:
     assert set(found) <= allowed, sorted(set(found) - allowed)
 
 
+def test_the_url_allowlist_names_only_what_the_generated_deck_viewer_holds() -> None:
+    """Every entry is in the committed document (an ``optional`` one may be missing), and an
+    entry with a ``count`` is there exactly that many times: the bare ``http://`` of marked's
+    autolinks is once, so a second one built by concatenation fails."""
+    allowlist = json.loads(_URLS.read_text(encoding="utf-8"))
+    written = (_BUILT / f"{apps.DECK_VIEWER}.html").read_text(encoding="utf-8")
+    found = re.findall(allowlist["pattern"], written)
+    for entry in allowlist["allowed"]:
+        times = found.count(entry["text"])
+        if "count" in entry:
+            assert times == entry["count"], (entry["text"], times)
+        elif not entry.get("optional"):
+            assert times > 0, f"{entry['text']} is not in the generated deck viewer: remove it from the list"
+
+
 def test_view_html_reads_the_generated_document_only_when_asked(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
