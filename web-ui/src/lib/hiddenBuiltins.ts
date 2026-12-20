@@ -13,7 +13,7 @@ export type HiddenKind = "styles" | "templates"
 
 export interface HideableItem {
   name: string
-  source: "builtin" | "user"
+  kind: "builtin" | "user"
   hidden?: boolean
 }
 
@@ -21,9 +21,9 @@ export interface HideableItem {
 export function hideError(items: HideableItem[], hiddenNames: string[], name: string): string | null {
   const hidden = new Set(hiddenNames)
   const target = items.find(i => i.name === name)
-  if (!target || target.source !== "builtin") return "Only a built-in can be hidden"
+  if (!target || target.kind !== "builtin") return "Only a built-in can be hidden"
   if (hidden.has(name)) return null
-  const visible = items.filter(i => !(i.source === "builtin" && hidden.has(i.name)))
+  const visible = items.filter(i => !(i.kind === "builtin" && hidden.has(i.name)))
   if (visible.length === 1 && visible[0].name === name) return "The last visible one cannot be hidden"
   return null
 }
@@ -36,7 +36,7 @@ export function updatedHidden(hiddenNames: string[], name: string, hidden: boole
 
 /** Whether the UI should offer to hide `item`: a visible built-in that is not the last one shown. */
 export function canHide(items: HideableItem[], item: HideableItem): boolean {
-  if (item.source !== "builtin" || item.hidden) return false
+  if (item.kind !== "builtin" || item.hidden) return false
   return items.filter(i => !i.hidden).length > 1
 }
 

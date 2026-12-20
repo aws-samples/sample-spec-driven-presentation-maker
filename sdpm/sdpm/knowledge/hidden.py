@@ -21,28 +21,28 @@ HIDDEN_KINDS = ("styles", "templates")
 
 def is_hidden(item: dict, hidden_names: Iterable[str]) -> bool:
     """Whether ``item`` is a built-in whose name is in ``hidden_names``."""
-    return item.get("source", "builtin") == "builtin" and item["name"] in set(hidden_names)
+    return item.get("kind", "builtin") == "builtin" and item["name"] in set(hidden_names)
 
 
 def mark_hidden(items: list[dict], hidden_names: Iterable[str]) -> list[dict]:
-    """Every item, each with ``source`` (default ``"builtin"``) and ``hidden: bool``.
+    """Every item, each with ``kind`` (default ``"builtin"``) and ``hidden: bool``.
 
     For the library pages, which show hidden items on request.
     """
     hidden = set(hidden_names)
     marked = []
     for item in items:
-        tagged = {**item, "source": item.get("source", "builtin")}
+        tagged = {**item, "kind": item.get("kind", "builtin")}
         tagged["hidden"] = is_hidden(tagged, hidden)
         marked.append(tagged)
     return marked
 
 
 def drop_hidden(items: list[dict], hidden_names: Iterable[str]) -> list[dict]:
-    """The items that are not hidden, each with ``source`` (default ``"builtin"``)."""
+    """The items that are not hidden, each with ``kind`` (default ``"builtin"``)."""
     hidden = set(hidden_names)
     return [
-        {**item, "source": item.get("source", "builtin")}
+        {**item, "kind": item.get("kind", "builtin")}
         for item in items
         if not is_hidden(item, hidden)
     ]
@@ -55,7 +55,7 @@ def hide_error(items: list[dict], hidden_names: Iterable[str], name: str) -> str
     """
     hidden = set(hidden_names)
     target = next((i for i in items if i["name"] == name), None)
-    if target is None or target.get("source", "builtin") != "builtin":
+    if target is None or target.get("kind", "builtin") != "builtin":
         return "Only a built-in can be hidden"
     if name in hidden:
         return None

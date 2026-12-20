@@ -23,11 +23,11 @@ def bundled_styles() -> tuple[dict[str, str], ...]:
     """
     from sdpm.knowledge.reference import BUNDLED_STYLES_DIR, list_styles as _list_bundled_styles
 
-    return tuple({**s, "source": "builtin"} for s in _list_bundled_styles(BUNDLED_STYLES_DIR))
+    return tuple({**s, "kind": "builtin"} for s in _list_bundled_styles(BUNDLED_STYLES_DIR))
 
 
 def list_styles(storage: Storage, user_id: str = "") -> dict[str, Any]:
-    """List the design styles the user has not hidden, with source metadata.
+    """List the design styles the user has not hidden, with kind metadata.
 
     Combines bundled styles (references/examples/styles/, baked into the
     image) and user styles (user-styles/{user_id}/ on S3), one entry per name:
@@ -40,7 +40,7 @@ def list_styles(storage: Storage, user_id: str = "") -> dict[str, Any]:
         user_id: User ID for fetching user styles and hidden built-ins. Empty = builtin only.
 
     Returns:
-        Dict with styles list (name, description, source).
+        Dict with styles list (name, description, kind).
     """
     from sdpm.knowledge.reference import build_styles_listing
 

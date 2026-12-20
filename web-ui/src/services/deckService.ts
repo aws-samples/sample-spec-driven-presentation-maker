@@ -509,7 +509,7 @@ export interface StyleEntry {
   html: string
   /** A built-in the user hid: shown only on the Styles page, on request. */
   hidden: boolean
-  source: "builtin" | "user"
+  kind: "builtin" | "user"
 }
 
 /**
@@ -525,11 +525,11 @@ export async function fetchStyles(idToken: string): Promise<StyleEntry[]> {
   })
   if (!res.ok) return []
   const data = await res.json()
-  // Backfill defaults for APIs that don't yet return hidden/source
+  // Backfill defaults for APIs that don't yet return hidden/kind
   return (data.styles || []).map((s: Partial<StyleEntry>) => ({
     ...s,
     hidden: s.hidden ?? false,
-    source: s.source ?? "builtin",
+    kind: s.kind ?? "builtin",
   })) as StyleEntry[]
 }
 
@@ -779,7 +779,7 @@ export async function deletePromptPreset(id: string, idToken: string): Promise<P
 /** Template entry returned by GET /templates. */
 export interface TemplateEntry {
   name: string
-  source: "builtin" | "user"
+  kind: "builtin" | "user"
   description: string
   theme_colors: Record<string, string>
   fonts: { fullwidth?: string | null; halfwidth?: string | null }

@@ -67,7 +67,7 @@ export function TemplatePickerSection({ idToken, currentTemplate, onTemplateSele
   // within each group. Deliberately NOT current-first: reordering on
   // confirmation breaks spatial memory — the check icon, accent border,
   // and header label are the current-template indicators instead.
-  const rank = (tpl: TemplateEntry) => (tpl.source === "user" ? 0 : 1)
+  const rank = (tpl: TemplateEntry) => (tpl.kind === "user" ? 0 : 1)
   // A hidden built-in is not offered, unless it is the deck's current template.
   const offered = templates.filter((tpl) => !tpl.hidden || tpl.name === current)
   const sorted = [...offered].sort((a, b) => rank(a) - rank(b))
@@ -156,7 +156,7 @@ function TemplatePickCard({ template, isCurrent, pulsing, onClick }: {
       <div className={`px-2.5 pt-2 flex items-center gap-1.5 ${template.description ? "pb-0.5" : "pb-2"}`}>
         {isCurrent && <Check className="h-3 w-3 text-brand-teal shrink-0" aria-hidden="true" />}
         <span className={`text-xs font-medium truncate ${isCurrent ? "text-here-text" : ""}`}>{template.name}</span>
-        {template.source === "user" && (
+        {template.kind === "user" && (
           <span className="text-[11px] text-foreground-secondary font-medium shrink-0">{t("custom")}</span>
         )}
       </div>

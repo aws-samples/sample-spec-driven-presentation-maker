@@ -488,7 +488,7 @@ def get_style(name: str) -> Dict[str, Any]:
     """Get full HTML for a single style (user or builtin).
 
     Returns:
-        Dict with name, source, fullHtml (the stored file: Export / Copy) and html
+        Dict with name, kind, fullHtml (the stored file: Export / Copy) and html
         (the display copy with the referenced catalog icons drawn in).
     """
     if not user_library.is_valid_style_name(name):
@@ -500,7 +500,7 @@ def get_style(name: str) -> Dict[str, Any]:
     user_key = user_library.user_style_key(user_id, name)
     try:
         body = s3_client.get_object(Bucket=BUCKET_NAME, Key=user_key)["Body"].read().decode("utf-8")
-        return {"name": name, "fullHtml": body, "html": _display_html([body])[0], "source": "user"}
+        return {"name": name, "fullHtml": body, "html": _display_html([body])[0], "kind": "user"}
     except Exception:
         pass
 
@@ -509,7 +509,7 @@ def get_style(name: str) -> Dict[str, Any]:
         builtin_key = user_library.builtin_style_key(name)
         try:
             body = s3_client.get_object(Bucket=RESOURCE_BUCKET, Key=builtin_key)["Body"].read().decode("utf-8")
-            return {"name": name, "fullHtml": body, "html": _display_html([body])[0], "source": "builtin"}
+            return {"name": name, "fullHtml": body, "html": _display_html([body])[0], "kind": "builtin"}
         except Exception:
             pass
 
@@ -574,18 +574,18 @@ class _HideRefused(Exception):
 
 
 def _hideable_items(kind: str, user_id: str) -> List[Dict[str, Any]]:
-    """Every item of ``kind`` the user has, by name and source (built-in and own)."""
+    """Every item of ``kind`` the user has, by name and layer (``kind``: built-in or own)."""
     if kind == "styles":
-        builtins = [{"name": st["name"], "source": "builtin"} for st in _styles_cache or []]
+        builtins = [{"name": st["name"], "kind": "builtin"} for st in _styles_cache or []]
         if not builtins and RESOURCE_BUCKET:
-            builtins = [{"name": st["name"], "source": "builtin"}
+            builtins = [{"name": st["name"], "kind": "builtin"}
                         for st in user_library.list_builtin_styles(s3_client, RESOURCE_BUCKET, include_html=False)]
-        own = [{"name": st["name"], "source": "user"}
+        own = [{"name": st["name"], "kind": "user"}
                for st in user_library.list_user_styles(s3_client, BUCKET_NAME, user_id)]
         return user_library.merge_styles(own, builtins)
-    builtins = [{"name": b["name"], "source": "builtin"}
+    builtins = [{"name": b["name"], "kind": "builtin"}
                 for b in user_library.list_builtin_templates(s3_client, table, RESOURCE_BUCKET)] if RESOURCE_BUCKET else []
-    own = [{"name": t.get("name", ""), "source": "user"} for t in user_library.list_user_templates(table, user_id)]
+    own = [{"name": t.get("name", ""), "kind": "user"} for t in user_library.list_user_templates(table, user_id)]
     return [*builtins, *own]
 
 
@@ -957,7 +957,7 @@ def list_templates() -> Dict[str, Any]:
             analysis = user_library.parse_analysis(cached.get("analysisJson", ""))
             templates.append({
                 "name": name,
-                "source": "builtin",
+                "kind": "builtin",
                 "description": builtin_notes.get(name, cached.get("description", "")),
                 "theme_colors": analysis.get("theme_colors", {}),
                 "fonts": cached.get("fonts", {}),
@@ -967,7 +967,7 @@ def list_templates() -> Dict[str, Any]:
             to_analyze.append(builtin)
             templates.append({
                 "name": name,
-                "source": "builtin",
+                "kind": "builtin",
                 "description": builtin_notes.get(name, ""),
                 "theme_colors": {},
                 "fonts": {},
@@ -990,7 +990,7 @@ def list_templates() -> Dict[str, Any]:
                 ))
                 # Update the placeholder in templates list
                 for t in templates:
-                    if t["name"] == name and t["source"] == "builtin":
+                    if t["name"] == name and t["kind"] == "builtin":
                         t["theme_colors"] = analysis.get("theme_colors", {})
                         t["fonts"] = analysis.get("fonts", {})
                         t["layout_count"] = len(analysis.get("layouts", []))
@@ -1001,7 +1001,7 @@ def list_templates() -> Dict[str, Any]:
         analysis = user_library.parse_analysis(t.get("analysisJson", ""))
         templates.append({
             "name": t.get("name", ""),
-            "source": "user",
+            "kind": "user",
             "description": t.get("description", ""),
             "theme_colors": analysis.get("theme_colors", {}),
             "fonts": t.get("fonts", {}),

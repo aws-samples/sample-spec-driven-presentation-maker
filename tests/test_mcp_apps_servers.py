@@ -270,7 +270,7 @@ def remote_user(remote, monkeypatch: pytest.MonkeyPatch):
             return self.objects[key]
 
         def list_user_styles(self, user_id: str) -> list[dict]:
-            return [{"name": "mine", "description": "mine — a user style", "source": "user"}]
+            return [{"name": "mine", "description": "mine — a user style", "kind": "user"}]
 
         def get_hidden_builtins(self, user_id: str, kind: str) -> list[str]:
             return ["report"]

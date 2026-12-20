@@ -75,7 +75,7 @@ export default function TemplatesPage() {
     if (!idToken) return
     const result = await updateBuiltinTemplateNote(name, description, idToken)
     if (result.error) { showToast(result.error, "error"); return }
-    setTemplates(prev => prev.map(t => t.name === name && t.source === "builtin" ? { ...t, description } : t))
+    setTemplates(prev => prev.map(t => t.name === name && t.kind === "builtin" ? { ...t, description } : t))
   }
 
   const handleRename = async (oldName: string, newName: string): Promise<string | null> => {
@@ -102,8 +102,8 @@ export default function TemplatesPage() {
     await refresh()
   }
 
-  const userTemplates = templates.filter(t => t.source === "user")
-  const builtinTemplates = templates.filter(t => t.source === "builtin")
+  const userTemplates = templates.filter(t => t.kind === "user")
+  const builtinTemplates = templates.filter(t => t.kind === "builtin")
   const hiddenCount = builtinTemplates.filter(t => t.hidden).length
   const shownBuiltins = hiding.showHidden ? builtinTemplates : builtinTemplates.filter(t => !t.hidden)
 
@@ -313,7 +313,7 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
                   {template.name}
                 </h3>
               )}
-              {template.source === "user" && !renaming && (
+              {template.kind === "user" && !renaming && (
                 <span className="text-[11px] text-foreground-secondary font-medium shrink-0">{t("custom")}</span>
               )}
             </div>

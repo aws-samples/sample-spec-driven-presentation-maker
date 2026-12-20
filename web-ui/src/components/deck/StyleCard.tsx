@@ -70,7 +70,7 @@ export function StyleCard({ style, index, onClick }: { style: StyleEntry; index:
       <div className="px-3 py-2.5 border-t border-border">
         <div className="flex items-center gap-1.5">
           <p className="text-sm font-medium text-foreground group-hover:text-brand-teal transition-colors truncate">{style.name}</p>
-          {style.source === "user" && (
+          {style.kind === "user" && (
             <span className="flex-none text-[11px] px-1.5 py-0.5 rounded-full bg-foreground/10 text-foreground font-medium">{t("custom")}</span>
           )}
         </div>

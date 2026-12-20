@@ -20,7 +20,7 @@ import { fetchTemplates } from "@/services/deckService"
 const TEMPLATES: TemplateEntry[] = [
   {
     name: "builtin-a",
-    source: "builtin",
+    kind: "builtin",
     description: "Builtin A",
     theme_colors: { background: "#ffffff", text: "#111111", accent1: "#ff0000" },
     fonts: { halfwidth: "Arial", fullwidth: null },
@@ -28,7 +28,7 @@ const TEMPLATES: TemplateEntry[] = [
   },
   {
     name: "my-brand",
-    source: "user",
+    kind: "user",
     description: "Company brand",
     theme_colors: { background: "#001122", text: "#eeeeee" },
     fonts: {},
@@ -36,7 +36,7 @@ const TEMPLATES: TemplateEntry[] = [
   },
   {
     name: "corporate",
-    source: "builtin",
+    kind: "builtin",
     description: "",
     theme_colors: {},
     fonts: {},

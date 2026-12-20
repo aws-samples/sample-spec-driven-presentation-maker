@@ -99,7 +99,7 @@ describe("Styles page chat", () => {
   })
 
   it("leaves a closed panel closed when the agent saves the style being edited", async () => {
-    listed.styles = [{ name: "brand-blue", source: "user", hidden: false } as StyleEntry]
+    listed.styles = [{ name: "brand-blue", kind: "user", hidden: false } as StyleEntry]
     window.location.hash = "#brand-blue"
     renderWithIntl(<StylesPage />)
     fireEvent.click(await screen.findByRole("button", { name: "Edit with AI" }))

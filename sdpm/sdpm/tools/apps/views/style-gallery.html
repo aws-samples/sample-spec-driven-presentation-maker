@@ -275,7 +275,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
     var name = document.createElement("div");
     name.className = "name";
     name.textContent = s.name;
-    if (s.source === "user") badge(name, t("yours"));
+    if (s.kind === "user") badge(name, t("yours"));
     var desc = document.createElement("div");
     desc.className = "desc";
     meta.appendChild(name);
@@ -423,12 +423,12 @@ header h1{font-size:14px;font-weight:600;margin:0}
   }
 
   function addCards(grid, styles) {
-    var mine = styles.filter(function (s) { return s.source === "user"; }).length;
+    var mine = styles.filter(function (s) { return s.kind === "user"; }).length;
     var both = mine > 0 && mine < styles.length;
     var headed = {};
     styles.forEach(function (s) {
-      var kind = s.source === "user";
-      if (both && !headed[kind]) { headed[kind] = true; grid.appendChild(section(kind)); }
+      var own = s.kind === "user";
+      if (both && !headed[own]) { headed[own] = true; grid.appendChild(section(own)); }
       cards[s.name] = card(s);
       grid.appendChild(cards[s.name]);
       if (previews[s.name]) showPreview(s.name);
