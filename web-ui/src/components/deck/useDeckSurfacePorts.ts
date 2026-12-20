@@ -12,11 +12,16 @@
  * - `submitComments`: the API writes the review file and answers with the chat message.
  *   Left out when the reader cannot write to the deck's chat (a deck that is not theirs, a
  *   deck that is not open yet) and below the phone breakpoint, where comments are not drawn.
+ * - `tellChat`: sends the message through the chat panel and resolves once it is in the chat
+ *   (the agent's turn is not waited for); throws when the chat refused it. Left out when the
+ *   reader cannot chat.
  * - `storage`: localStorage, wrapped so it never throws.
  */
 
-import { useMemo } from "react"
+import { useMemo, type RefObject } from "react"
+import { useTranslations } from "next-intl"
 import type { DeckPorts } from "@/deck-surface"
+import type { ChatPanelHandle } from "@/components/chat/ChatPanel"
 import { surfaceStorage } from "@/lib/surfaceStorage"
 import { createReview } from "@/services/deckService"
 
@@ -28,15 +33,26 @@ export interface DeckSurfacePortsInput {
   /** Phone width: the comment tool is not offered. */
   isMobile: boolean
   idToken: string
+  /** The deck page's chat panel, which `tellChat` sends through. */
+  chatRef: RefObject<ChatPanelHandle | null>
 }
 
-export type DeckSurfacePorts = Pick<DeckPorts, "submitComments" | "storage">
+export type DeckSurfacePorts = Pick<DeckPorts, "submitComments" | "storage" | "tellChat">
 
-export function useDeckSurfacePorts({ deckId, canChat, isMobile, idToken }: DeckSurfacePortsInput): DeckSurfacePorts {
+export function useDeckSurfacePorts({ deckId, canChat, isMobile, idToken, chatRef }: DeckSurfacePortsInput): DeckSurfacePorts {
+  const t = useTranslations("decksPage")
   return useMemo<DeckSurfacePorts>(() => ({
     submitComments: deckId && canChat && !isMobile
       ? (submission) => createReview(deckId, submission, idToken)
       : undefined,
+    tellChat: canChat
+      ? async ({ text, display }, options) => {
+        const chat = chatRef.current
+        const ok = chat ? await chat.sendMessage(text, { displayContent: display, onTurnFailed: options?.onTurnFailed }) : false
+        if (!ok) throw new Error(t("chatRefused"))
+        return "sent"
+      }
+      : undefined,
     storage: surfaceStorage,
-  }), [deckId, canChat, isMobile, idToken])
+  }), [deckId, canChat, isMobile, idToken, chatRef, t])
 }

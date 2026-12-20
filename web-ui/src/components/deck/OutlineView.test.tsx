@@ -40,7 +40,7 @@ const BASE = [
 function renderOutline(content = BASE, bridge?: Partial<OutlineChatBridge>) {
   const value: OutlineChatBridge = {
     isLoading: false,
-    sendMessage: vi.fn<(text: string, options?: { displayContent?: string }) => Promise<void>>(async () => {}),
+    sendMessage: vi.fn<(text: string, options?: { displayContent?: string }) => Promise<boolean>>(async () => true),
     ...bridge,
   }
   const view = (nextContent = content, nextBridge = value) => (
@@ -76,7 +76,7 @@ describe("OutlineView editing", () => {
   })
 
   it("writes the outline before sending the localized chat message with all conditions", async () => {
-    const sendMessage = vi.fn<(text: string, options?: { displayContent?: string }) => Promise<void>>(async () => {})
+    const sendMessage = vi.fn<(text: string, options?: { displayContent?: string }) => Promise<boolean>>(async () => true)
     const { rerenderOutline } = renderOutline(BASE, { sendMessage })
     const title = screen.getByRole("textbox", { name: "Slide 1 claim" })
     fireEvent.focus(title)
@@ -100,7 +100,7 @@ describe("OutlineView editing", () => {
   })
 
   it("does not send a chat message when persistence fails", async () => {
-    const sendMessage = vi.fn<(text: string, options?: { displayContent?: string }) => Promise<void>>(async () => {})
+    const sendMessage = vi.fn<(text: string, options?: { displayContent?: string }) => Promise<boolean>>(async () => true)
     putOutline.mockRejectedValueOnce(new Error("disk full"))
     renderOutline(BASE, { sendMessage })
     fireEvent.change(screen.getByRole("textbox", { name: "Slide 1 claim" }), { target: { value: "Changed" } })

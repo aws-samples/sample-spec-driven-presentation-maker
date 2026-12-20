@@ -535,6 +535,7 @@
     "pendingAria": "ブリーフは承認待ち — アウトラインはまだ未作成"
   },
   "decksPage": {
+    "chatRefused": "チャットがメッセージを受け付けられる状態ではありません。少し待ってから、もう一度送ってください。",
     "removeFromFavorites": "お気に入りから削除",
     "addToFavorites": "お気に入りに追加",
     "deleteTitle": "このデッキを削除しますか?",
