@@ -106,10 +106,13 @@ test.afterAll(async () => {
   await new Promise((resolve) => server.close(resolve))
 })
 
+/** `text` as a regular expression that matches it literally. */
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
 /** The payload ids a document's URLs name. */
 function idsIn(doc: string): string[] {
   const out = new Set<string>()
-  for (const m of doc.matchAll(new RegExp(`${OUT.replace(/[.:/]/g, "\\$&")}/([\\w-]+)`, "g"))) out.add(m[1])
+  for (const m of doc.matchAll(new RegExp(`${escapeRegExp(OUT)}/([\\w-]+)`, "g"))) out.add(m[1])
   return [...out]
 }
 

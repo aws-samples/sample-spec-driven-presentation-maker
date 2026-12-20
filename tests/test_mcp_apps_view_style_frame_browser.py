@@ -153,12 +153,26 @@ def _parts(htmls: list[str]) -> list[dict]:
     return gallery.display_parts(htmls)
 
 
-def test_m1_the_style_gallery(tmp_path: Path) -> None:
-    """Every payload as a whole style and as the one slide of a style, as cards; then a style
-    holding every payload as a slide of its own, opened."""
+#: How many cards one gallery is given. The time the gallery takes to draw its cards grows
+#: faster than their count (93 at once kept a CI runner's page busy past CDP's 15 s), so the
+#: payloads come in galleries of this many.
+CARDS = 24
+
+
+def _galleries() -> list[dict[str, str]]:
+    """Every payload as a whole style and as the one slide of a style, in galleries of at most
+    ``CARDS`` cards; the last also holds ``sfp-slides``, every payload as a slide of its own."""
     styles = {f"sfp-w-{p['id']}": _whole(p) for p in PAYLOADS}
     styles |= {f"sfp-s-{p['id']}": _one_slide(p) for p in PAYLOADS}
     styles["sfp-slides"] = _all_slides()
+    items = list(styles.items())
+    return [dict(items[i:i + CARDS]) for i in range(0, len(items), CARDS)]
+
+
+@pytest.mark.parametrize("index", range(len(_galleries())))
+def test_m1_the_style_gallery(tmp_path: Path, index: int) -> None:
+    """One gallery of payload cards (``_galleries``); the last then opens ``sfp-slides``."""
+    styles = _galleries()[index]
     names = list(styles)
     previews = {"previews": dict(zip(names, _parts(list(styles.values())))), "missing": []}
     listing = {"styles": [{"name": n, "description": "A payload.", "kind": "user"} for n in names]}
@@ -167,7 +181,9 @@ def test_m1_the_style_gallery(tmp_path: Path) -> None:
         requests = Requests(host)
         host.tool_result({"structuredContent": listing})
         assert host.wait(f'window.viewCount("#grid .thumb iframe") === {len(names)}', 30), "previews did not arrive"
-        _holds(host, requests, _frames(host, "#grid .thumb iframe"), "M1 cards")
+        _holds(host, requests, _frames(host, "#grid .thumb iframe"), f"M1 cards {index}")
+        if "sfp-slides" not in styles:
+            return
 
         assert host.click('.card[data-style="sfp-slides"] button[data-action="all"]')
         assert host.wait(f'window.viewCount("#detail .slides iframe") === {len(PAYLOADS)}'), "the slides did not draw"
