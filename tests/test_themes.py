@@ -262,8 +262,8 @@ def test_a_file_that_is_too_large_or_missing_is_refused(tmp_path: Path) -> None:
 # --- derivation ------------------------------------------------------------------------------
 
 
-def test_there_are_74_tokens_each_once() -> None:
-    assert len(themes.TOKENS) == 74 == len(set(themes.TOKENS))
+def test_there_are_75_tokens_each_once() -> None:
+    assert len(themes.TOKENS) == 75 == len(set(themes.TOKENS))
 
 
 @pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)

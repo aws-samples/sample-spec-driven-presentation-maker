@@ -38,8 +38,6 @@
   --font-display: var(--font-geist), var(--font-ja), sans-serif;
   --font-document: var(--font-fraunces), "Hiragino Mincho ProN", "Noto Serif JP", "Yu Mincho", serif;
   --display-weight: 600;
-  /* The deck surface's ground (src/deck-surface/tokens.ts): the page's own. */
-  --deck-ground: var(--background);
   --display-tracking: -0.025em;
   --document-display-weight: 550;
   --document-display-tracking: -0.015em;
@@ -96,6 +94,8 @@
   --background-raised: var(--dark-background-raised);
   --background-hover: var(--dark-background-hover);
   --background-panel: var(--dark-background-panel);
+  /* The ground under the deck surface (src/deck-surface/tokens.ts). */
+  --deck-ground: var(--dark-deck-ground);
   --foreground: var(--dark-foreground);
   --foreground-secondary: var(--dark-foreground-secondary);
   --foreground-muted: var(--dark-foreground-muted);
@@ -214,6 +214,7 @@
   --background-raised: var(--light-background-raised);
   --background-hover: var(--light-background-hover);
   --background-panel: var(--light-background-panel);
+  --deck-ground: var(--light-deck-ground);
   --foreground: var(--light-foreground);
   --foreground-secondary: var(--light-foreground-secondary);
   --foreground-muted: var(--light-foreground-muted);

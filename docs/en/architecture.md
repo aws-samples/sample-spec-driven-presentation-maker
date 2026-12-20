@@ -80,7 +80,7 @@ Key capabilities:
 
 ### Colour themes
 
-The Web UI and the MCP Apps views draw with 74 colour tokens, each with a dark and a light value
+The Web UI and the MCP Apps views draw with 75 colour tokens, each with a dark and a light value
 (`--dark-NAME` / `--light-NAME`). A colour theme is one set of those values. Themes are data:
 `sdpm.knowledge.themes` reads a theme file, derives the tokens from it and checks the result, and
 this is the one implementation. A browser reads generated values and computes no colour.
