@@ -634,7 +634,7 @@
       "noteLabel": "Note for the whole request",
       "notePlaceholder": "Note for the whole request (optional)",
       "sent": "Change requested",
-      "handed": "Passed to the chat. If you cleared it there, you can restore the drafts.",
+      "handed": "Passed to the chat.",
       "restoreDrafts": "Restore the drafts",
       "submitFailed": "Couldn't send the comments. {reason}",
       "chatFailed": "Couldn't pass the request to the chat. {reason}",

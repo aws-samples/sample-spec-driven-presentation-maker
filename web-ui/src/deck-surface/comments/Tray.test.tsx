@@ -23,7 +23,7 @@ function Capture() {
 }
 
 const SENT = "Change requested"
-const HANDED = "Passed to the chat. If you cleared it there, you can restore the drafts."
+const HANDED = "Passed to the chat."
 
 describe.each(PORT_SETS)("Tray ($name ports)", ({ name, make }) => {
   let ports: MemoryPorts

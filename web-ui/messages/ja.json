@@ -634,7 +634,7 @@
       "noteLabel": "全体へのひと言",
       "notePlaceholder": "全体へのひと言（任意）",
       "sent": "修正を依頼しました",
-      "handed": "チャットに渡しました。入力欄から消したときは、下書きに戻せます。",
+      "handed": "チャットに渡しました。",
       "restoreDrafts": "下書きに戻す",
       "submitFailed": "コメントを送れませんでした。{reason}",
       "chatFailed": "チャットに渡せませんでした。{reason}",
