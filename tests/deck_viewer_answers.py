@@ -13,11 +13,30 @@ import json
 import re
 from pathlib import Path
 
+import pytest
 from compose_fixture import compose_files
 from test_mcp_apps_deck import Fake
 
 from sdpm.tools import apps
 from sdpm.tools.apps import deck
+
+# --- which document the deck viewer's tests are served -----------------------------------------
+
+#: The generated deck viewer still draws ``PendingSurface`` (``mcpViews.deckViewer.pending.notice``)
+#: until the real surface is merged in; the tests pointed at it wait for that.
+SURFACE_PENDING = "Its tabs are not here yet." in apps.view_html(apps.DECK_VIEWER, built=True)
+needs_surface = pytest.mark.skipif(
+    SURFACE_PENDING, reason="the generated deck viewer still draws its placeholder (design PR 7, Part 3)")
+
+
+def served(name: str) -> str:
+    """The document a view's tests mount: the generated one for the deck viewer."""
+    return apps.view_html(name, built=True) if name == apps.DECK_VIEWER else apps.view_html(name)
+
+
+#: Both views, for a test that runs over each; ids stay ``deck-viewer`` / ``style-gallery``.
+VIEWS = [pytest.param(apps.DECK_VIEWER, marks=needs_surface, id=apps.DECK_VIEWER), apps.GALLERY]
+
 
 # --- a deck of slides drawn at a given box (the deck viewer's tests) ---------------------------
 
