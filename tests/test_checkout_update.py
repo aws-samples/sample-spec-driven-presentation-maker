@@ -845,7 +845,13 @@ def test_an_update_without_any_icon_catalog_downloads_none(world):
 
 
 def test_the_icon_sets_are_the_built_in_sources():
-    from sdpm.knowledge.assets.rules import BUILTIN_SOURCES
+    # Read the tuple from the source: this file also runs on Python 3.8 without the sdpm package.
+    rules = LOCAL.parents[1] / "sdpm" / "sdpm" / "knowledge" / "assets" / "rules.py"
+    BUILTIN_SOURCES = next(
+        ast.literal_eval(node.value)
+        for node in ast.parse(rules.read_text(encoding="utf-8")).body
+        if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == ["BUILTIN_SOURCES"]
+    )
 
     assert tuple(folder for _, folder, _ in cu.ICON_SETS) == BUILTIN_SOURCES
     assert [script for _, _, script in cu.ICON_SETS] == [f"download_{s}_icons.py" for s in BUILTIN_SOURCES]

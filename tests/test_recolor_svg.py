@@ -115,10 +115,10 @@ class TestRecolorSVGCurrentColorOnly:
             b'stroke-width="2"><path d="M8 2v3"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>')
 
     def test_stroke_and_fill_in_current_color_take_the_colour(self):
-        import xml.etree.ElementTree as ET
+        from lxml import etree
 
         out = _recolor_svg(self.LINE, "#1A73E8")
-        root = ET.fromstring(out)
+        root = etree.fromstring(out)
         assert root.get("stroke") == "#1A73E8" and root.get("fill") == "none"
         assert root.find("{http://www.w3.org/2000/svg}circle").get("fill") == "#1A73E8"
         assert b"currentColor" not in out
