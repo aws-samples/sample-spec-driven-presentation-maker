@@ -126,6 +126,27 @@ def get_extra_sources() -> list[dict]:
     return get_config().get("extra_sources", [])
 
 
+def configured_org_dir() -> Optional[Path]:
+    """The organisation pack folder ``config.json`` names in ``org_dir`` (``~`` expanded), or None.
+
+    ``org_dir`` is for a pack folder the user keeps themselves (a git working copy, say);
+    an empty string counts as not set.
+    """
+    value = get_config().get("org_dir")
+    if isinstance(value, str) and value:
+        return Path(value).expanduser()
+    return None
+
+
+def get_org_dir() -> Path:
+    """The organisation pack folder sdpm reads.
+
+    ``org_dir`` from ``config.json`` when set (see :func:`configured_org_dir`), else
+    ``get_user_config_dir() / "org"``, where ``sdpm org install`` puts the pack.
+    """
+    return configured_org_dir() or get_user_config_dir() / "org"
+
+
 # ── State (app-managed, separate from user-editable config) ──
 
 
