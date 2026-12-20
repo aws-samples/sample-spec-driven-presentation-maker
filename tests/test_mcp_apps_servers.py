@@ -642,8 +642,17 @@ def test_local_deck_actions_refuse_bad_arguments(local, local_deck, arguments) -
     assert _act(local, arguments).is_error
 
 
-def test_local_show_deck_needs_a_deck(local, tmp_path) -> None:
+def test_local_show_deck_needs_a_deck(local, tmp_path, monkeypatch) -> None:
     assert _call(local, apps.DECK_TOOL, {"deck_id": str(tmp_path / "none")}).is_error
+    # A deck's name alone is not looked up: the refusal says what to pass and lists the
+    # deck folders of the deck root that carry the name, as run_python's does.
+    root = tmp_path / "decks"
+    (root / "20261220-2040-route53-restore").mkdir(parents=True)
+    monkeypatch.setenv("SDPM_DECK_ROOT", str(root))
+    refusal = _refused(_call(local, apps.DECK_TOOL, {"deck_id": "route53-restore"}))
+    assert "No deck at route53-restore: pass the output_dir returned by init_deck_workspace." in refusal
+    assert refusal.endswith(f"Decks with that name: {root / '20261220-2040-route53-restore'}")
+    assert "Decks with that name" not in _refused(_call(local, apps.DECK_TOOL, {"deck_id": "nothing-like-it"}))
 
 
 def test_local_check_specs_result_is_unchanged(local, local_deck) -> None:

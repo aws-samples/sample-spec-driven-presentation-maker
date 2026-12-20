@@ -51,9 +51,29 @@ def _writable(deck_id: str) -> bool:
     return (_deck(deck_id) / "deck.json").is_file()
 
 
+def similar_decks(deck_id: str, limit: int = 5) -> list[str]:
+    """Deck folders in the output directory named ``<name>`` or ``…-<name>`` (deck folders are
+    ``YYYYMMDD-HHMM-<name>``), where ``<name>`` is the last part of *deck_id*; newest first."""
+    name = Path(deck_id).name if deck_id else ""
+    if not name:
+        return []
+    try:
+        root = _get_output_base_dir()
+        found = [p for p in root.iterdir() if p.is_dir() and (p.name == name or p.name.endswith(f"-{name}"))]
+    except OSError:
+        return []
+    return [str(p) for p in sorted(found, key=lambda p: p.name, reverse=True)[:limit]]
+
+
 def _open(deck_id: str, write: bool) -> None:
     if not _writable(deck_id):
-        raise ValueError(f"No deck at {deck_id}")
+        # Said the way run_python says it: a name alone is not looked up, the deck folders
+        # that carry it are listed for the next call.
+        message = f"No deck at {deck_id}: pass the output_dir returned by init_deck_workspace."
+        similar = similar_decks(deck_id)
+        if similar:
+            message += " Decks with that name: " + ", ".join(similar)
+        raise ValueError(message)
 
 
 def _read_text(deck_id: str, rel: str) -> str | None:
