@@ -1198,6 +1198,12 @@ def remote_account(remote, monkeypatch: pytest.MonkeyPatch):
             self.asked.append(("templates", user_id))
             return [{"name": f"template-of-{user_id}", "description": "a user template"}]
 
+        def org_layer(self, strict: bool = False):
+            return None  # no organisation pack in this account
+
+        def list_org_templates(self) -> list[dict]:
+            return []
+
     storage = Storage()
     who: dict[str, str | None] = {"id": "u1"}
     signed_out = remote._get_user_id  # the test client sends no Authorization header
