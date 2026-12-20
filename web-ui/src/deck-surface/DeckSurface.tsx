@@ -335,10 +335,14 @@ function Surface({
   )
 }
 
-/** Inline, the one grid cell the panels share; filling the parent, the panels as they are. */
-function Cell({ content, children }: { content: boolean; children: ReactNode }) {
-  if (!content) return <>{children}</>
-  return <div className="relative grid min-w-0 grid-cols-[minmax(0,1fr)] [&>*]:[grid-area:1/1]">{children}</div>
+/**
+ * The panels' box: inline, the one grid cell they share; filling the parent, a column that
+ * fills it. One element in both, so a change of placement (full screen and back) keeps the
+ * panels mounted, and what they show and run.
+ */
+function Cell({ content, hidden, children }: { content: boolean; hidden?: boolean; children: ReactNode }) {
+  const className = content ? "relative grid min-w-0 grid-cols-[minmax(0,1fr)] [&>*]:[grid-area:1/1]" : "flex min-h-0 min-w-0 flex-1 flex-col"
+  return <div className={className} hidden={hidden}>{children}</div>
 }
 
 /** Inline, before the Slides panel stands in the cell: the room its slide will take, so the view is that tall already. */

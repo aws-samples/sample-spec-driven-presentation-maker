@@ -308,6 +308,16 @@ describe.each(PORT_SETS)("DeckSurface ($name ports)", ({ name, make }) => {
       expect(panelOf("brief").className).toContain("absolute")
     })
 
+    it("full screen and back keep the stage: the same node, not drawn again", () => {
+      const view = mount({ placement: { height: "content", wide: false } })
+      const stage = document.querySelector("[data-surface='stage']")
+      expect(stage).not.toBeNull()
+      view.rerender({ placement: { height: "fill" } })
+      expect(document.querySelector("[data-surface='stage']")).toBe(stage)
+      view.rerender({ placement: { height: "content", wide: false } })
+      expect(document.querySelector("[data-surface='stage']")).toBe(stage)
+    })
+
     it("before the deck, a box of a slide's shape holds the height; no slides yet, the same", () => {
       const view = mount({ placement: { height: "content", wide: false }, read: { status: "loading" } })
       expect(keeper()).not.toBeNull()
