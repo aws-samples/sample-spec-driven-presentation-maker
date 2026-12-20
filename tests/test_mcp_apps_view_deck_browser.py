@@ -204,6 +204,9 @@ def test_the_arrow_keys_only_move_a_slide_on_the_slides_tab(tmp_path: Path) -> N
         host.press("ArrowRight")
         host.settle(0.4)
         assert len(host.calls("slide_preview")) == asked, "an arrow key on Outline fetched a preview"
+        # Every thumbnail is read at once into the cache the stage shares, so a stage moved on
+        # Outline may fetch nothing: what is on the stage says whether it moved.
+        assert dom.stage_slug(host) == "cover", "an arrow key on Outline moved the stage"
         dom.press_tab(host, "slides")
         host.press("ArrowRight")
         for _ in range(25):

@@ -427,14 +427,22 @@ def test_four_tabs_and_a_local_servers_toolbar_share_a_row(tmp_path: Path, langu
         # fit: the header keeps room for the location and the deck's name (its give-way order).
         may_drop = language == "ja" and 770 <= width < 900
         if not worded and width > 480 and not may_drop:
-            # With its words back the row does not hold: giving them up was needed.
+            # With its words back the row does not hold: giving them up was needed. Holding is
+            # what the header's fit looks at (fit.ts): the controls beside the tabs, nothing past
+            # the row or the panel, and the deck's name whole in its group (the words give way
+            # before the name is cut). Without the last two a CI machine's wider letters failed
+            # this at 690 px, where the panel held and the row or the name did not.
             holds = host.eval(
                 "(function(){var d=" + DOC + f";var w=d.querySelectorAll({json.dumps(TAB_WORDS)});"
                 "w.forEach(function(e){e.style.cssText='position:static;width:auto;height:auto;margin:0;"
                 "overflow:visible;clip:auto;clip-path:none;white-space:nowrap'});"
-                f"var t=d.querySelector('[role=tablist]').getBoundingClientRect(),"
-                f"f=d.querySelector({json.dumps(dom.CHROME['fullscreen'])}).getBoundingClientRect();"
-                "var ok=f.top<t.bottom-4&&d.documentElement.scrollWidth<=d.documentElement.clientWidth;"
+                f"var l=d.querySelector('[role=tablist]'),b=d.querySelector({json.dumps(dom.CHROME['fullscreen'])});"
+                "var t=l.getBoundingClientRect(),f=b.getBoundingClientRect();"
+                "var n=l;while(n&&!n.contains(b))n=n.parentElement;"
+                "var h=n&&n.querySelector('h1,h2,h3,h4,h5,h6'),g=h&&h.parentElement;"
+                "var ok=f.top<t.bottom-4&&d.documentElement.scrollWidth<=d.documentElement.clientWidth"
+                "&&n.scrollWidth<=n.clientWidth"
+                "&&(!g||g.scrollWidth<=g.clientWidth+0.5);"
                 "w.forEach(function(e){e.style.cssText=''});return ok})()")
             assert holds is False, f"the tabs gave up their words at {width} px with room for them"
         art = dom.tab("artDirection")
