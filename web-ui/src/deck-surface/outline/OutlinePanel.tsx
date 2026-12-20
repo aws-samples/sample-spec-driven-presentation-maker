@@ -376,7 +376,7 @@ export function OutlinePanel() {
             className={`${toolButton} text-foreground-secondary`}
           >
             <span aria-hidden className={`relative inline-block h-4 w-7 flex-none rounded-full transition-colors ${outline.polish ? "bg-here" : "bg-border-hover"}`}>
-              <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-background transition-transform ${outline.polish ? "translate-x-3.5" : "translate-x-0.5"}`} />
+              <span className={`absolute left-0 top-0.5 h-3 w-3 rounded-full bg-background transition-transform ${outline.polish ? "translate-x-3.5" : "translate-x-0.5"}`} />
             </span>
             {t("polish")}
           </button>
