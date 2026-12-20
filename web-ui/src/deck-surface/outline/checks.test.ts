@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT-0
 
 import { describe, expect, it } from "vitest"
-import { parseOutlineDocument, type SlideNode } from "./outlineDocument"
-import { OUTLINE_SLUG_RE, slideProblems, slugProblems } from "./checks"
+import { newSection, parseOutlineDocument, type SlideNode } from "./outlineDocument"
+import { setPreamble } from "./edits"
+import { OUTLINE_SLUG_RE, PREAMBLE, outlineProblems, slideProblems, slugProblems } from "./checks"
 
 const problemsBySlug = (text: string) => {
   const doc = parseOutlineDocument(text)
@@ -52,5 +53,20 @@ describe("the outline's checks", () => {
 
   it("a slide without problems is not in the map", () => {
     expect(slideProblems(parseOutlineDocument("- [a] Claim\n")).size).toBe(0)
+  })
+
+  it("mark a preamble line that reads back as a slide or a chapter, and a chapter with no title", () => {
+    const doc = parseOutlineDocument("# Deck\n\nAbout it.\n\n## One\n\n- [a] Claim\n")
+    expect(outlineProblems(doc).size).toBe(0)
+    for (const line of ["- [x] y", "## y", "-[x]"]) {
+      expect(outlineProblems(setPreamble(doc, `About it.\n${line}`)).get(PREAMBLE)).toEqual([{ kind: "readAsStructure" }])
+    }
+    for (const line of ["### y", "##y", "- x", "a - [x] y"]) {
+      expect(outlineProblems(setPreamble(doc, `About it.\n${line}`)).has(PREAMBLE)).toBe(false)
+    }
+    const untitled = newSection("")
+    const problems = outlineProblems({ ...doc, nodes: [...doc.nodes, untitled] })
+    expect(problems.get(untitled.id)).toEqual([{ kind: "chapterUntitled" }])
+    expect(problems.size).toBe(1)
   })
 })
