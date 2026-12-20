@@ -74,9 +74,13 @@ and template listings, `analyze_template`, `start_translation`, style pins and P
   `_pointXml`, `style.markerSize`, `style.lineWidth`, `style.gapWidth`, `style.fontColor`,
   `style.fontSize`, `titleFontSize` or `titleFontColor`; lint's `chart-renamed-field` names
   the new field for each. A chart imported from a PPTX and not edited builds as before.
+- **Lint reports `chart-field-no-effect` in place of `chart-holeSize-wrong-type` and
+  `chart-stacked-wrong-type`.** A script that filters lint output by the old codes looks for the
+  new one.
 - **`search_assets` takes `queries` and `kind_filter`.** Pass `queries=["..."]` where
   `query="..."` was and `kind_filter` where `type_filter` was. The words of one query must now
-  all match, and a match carries `ref` and `owner`; its `source` and `category` are gone. The
+  all match, and a match carries `ref` and `owner`; its `source` and `category`, and the
+  answer's top-level `query`, are gone. The
   CLI takes one argument per search and `-k/--kind` in place of `-t/--type`.
 - **Style and template listings carry `kind`, not `source`.** A script reading `source` from
   an entry of `list_styles`, `list_templates`, `start_presentation`'s `templates`,
@@ -222,6 +226,16 @@ and template listings, `analyze_template`, `start_translation`, style pins and P
   included, where you can edit it before sending. The / picker also works in a prompt's body, so
   one prompt can start from a copy of another. Local mode (~/.config/sdpm/prompts/) and the AWS
   stack (SdpmWebUi).
+- **Scatter charts** (`chartType: "scatter"`, #622; from #654 by @kushaldave002). A scatter
+  chart takes no categories: each series carries `points: [[x, y], ...]` and is drawn as
+  markers in its `color`, with `marker.size`; `yAxis` sets the Y axis and the X axis scales
+  to the points unless `xAxis` sets its range. `dataLabels` labels its points. A point that is not two numbers gets
+  a `chart-invalid-point` lint diagnostic and the build skips it. `pptx_to_json` reads a
+  marker-only scatter chart back as `scatter`, pairing each point's X and Y by its index, so a
+  blank cell drops that point and no other, and an edited one is rebuilt from its JSON. A
+  scatter chart with lines, which `pptx_to_json` used to leave out of the slide, is now kept
+  from its `_chartXml`. New `chart-scatter` guide, and scatter in `chart-choice`. Local mode
+  and the AWS stack (SdpmRuntime and SdpmData).
 - **The Web UI runs a PPTX slide's HTML blocks in its slide view.** A slide with an
   `htmlBlock` shows the block running over its box, moving and answering the mouse as in
   PowerPoint, instead of its picture. It runs the document the build put into the PPTX, in
@@ -229,16 +243,6 @@ and template listings, `analyze_template`, `start_translation`, style pins and P
   like an HTML deck), while the slide is on screen and not being drawn; the grid of
   thumbnails keeps the pictures. Local and AWS stack (redeploy SdpmRuntime, SdpmWebUi and
   the Web UI).
-- **The deck viewer has an Art direction tab.** Its tabs are the Web UI's four steps, Brief,
-  Art direction, Outline and Slides. The new one shows the deck's style
-  (`specs/art-direction.html`) as its numbered sample slides, drawn as the style gallery
-  draws a style's slides: a grid that scrolls in the tab in a chat column, a page of larger
-  slides from 1024 px wide. A viewer left open draws another style by itself
-  once it is applied. The tab also names the template the deck uses, and a style file that
-  is there and cannot be read says so. The app-only `app_action` tool gains the action
-  `art_direction`, and its `deck` result an `art_direction` stamp and the `template` name. With a fourth tab the tabs are icons
-  wherever their words and the toolbar no longer share a row.
-  Local mode and the AWS stack (SdpmRuntime).
 - **The deck viewer and the style gallery fold away to one row.** A view sits in the
   conversation at the height of its content, a slide's worth for the deck viewer, and stays
   there, one for every tool call that drew one. MCP Apps has display modes for more room
@@ -261,16 +265,16 @@ and template listings, `analyze_template`, `start_translation`, style pins and P
   MCP server, so an existing install shows the button once that server is updated and the
   view is drawn again; a view already on screen keeps the markup it was opened with. Local
   mode and the AWS stack (SdpmRuntime).
-- **Scatter charts** (`chartType: "scatter"`, #622; from #654 by @kushaldave002). A scatter
-  chart takes no categories: each series carries `points: [[x, y], ...]` and is drawn as
-  markers in its `color`, with `marker.size`; `yAxis` sets the Y axis and the X axis scales
-  to the points unless `xAxis` sets its range. `dataLabels` labels its points. A point that is not two numbers gets
-  a `chart-invalid-point` lint diagnostic and the build skips it. `pptx_to_json` reads a
-  marker-only scatter chart back as `scatter`, pairing each point's X and Y by its index, so a
-  blank cell drops that point and no other, and an edited one is rebuilt from its JSON. A
-  scatter chart with lines, which `pptx_to_json` used to leave out of the slide, is now kept
-  from its `_chartXml`. New `chart-scatter` guide, and scatter in `chart-choice`. Local mode
-  and the AWS stack (SdpmRuntime and SdpmData).
+- **The deck viewer has an Art direction tab.** Its tabs are the Web UI's four steps, Brief,
+  Art direction, Outline and Slides. The new one shows the deck's style
+  (`specs/art-direction.html`) as its numbered sample slides, drawn as the style gallery
+  draws a style's slides: a grid that scrolls in the tab in a chat column, a page of larger
+  slides from 1024 px wide. A viewer left open draws another style by itself
+  once it is applied. The tab also names the template the deck uses, and a style file that
+  is there and cannot be read says so. The app-only `app_action` tool gains the action
+  `art_direction`, and its `deck` result an `art_direction` stamp and the `template` name. With a fourth tab the tabs are icons
+  wherever their words and the toolbar no longer share a row.
+  Local mode and the AWS stack (SdpmRuntime).
 
 ### Changed
 
@@ -373,6 +377,21 @@ and template listings, `analyze_template`, `start_translation`, style pins and P
   Present tab stops working. To show a deck to others, share your screen; to give it to them,
   download the PDF or the HTML. `GET /decks/{id}/html?purpose=present` now returns 400; the
   PDF button uses `purpose=print` (15 minutes). AWS stack (redeploy SdpmWebUi).
+- **Breaking: `analyze_template` returns every listed layout's placeholders and takes no
+  `layout` argument.** Each entry in `layouts` (the layouts the template's own slides use)
+  now carries `placeholders`: `idx`, `x`, `y`, `width`, `height` in px, plus `fontSize` (pt)
+  and `description` where the layout sets them. That is what `layout=<name>` used to return
+  one layout at a time under `layout_detail.placeholders`; `layout_detail` and
+  `layout_detail_error` are gone. `start_composing`'s `template_analysis` is the same
+  analysis, so a slide-JSON composer has the positions from its first call. Before this, a
+  composer that called `analyze_template` without `layout` found no positions and went
+  looking for the .pptx itself, and the cloud's `analyze_template`, which never took
+  `layout`, had no way to return them at all. The cloud server returns the same shape and
+  re-analyzes a template whose cached analysis predates it. The CLI's
+  `pptx_builder.py analyze_template` prints each layout's placeholders and drops `--layout`.
+  Migration: read `layouts[i].placeholders` instead of calling with `layout=` and reading
+  `layout_detail.placeholders`. The `grid`, `slide-json-spec` and `style-from-pptx` guides
+  say so. Local mode (`sdpm update`) and the AWS stack (SdpmRuntime and SdpmData).
 - **Breaking: built-in styles and templates are hidden instead of pinned.** Pinning a style
   is gone. On the Styles and Templates pages a built-in now has a hide button (with Undo in
   the notice that follows); a hidden one leaves the `/` picker, the deck's style and template
@@ -564,8 +583,8 @@ and template listings, `analyze_template`, `start_translation`, style pins and P
   with a document scrolling in what is under its bar; pressing a tab reports no size to the
   host. A reader who shows a whole document gets the room on that tab and gives it
   back by leaving it. The style gallery opened as a header alone and grew
-  twice; its list is now a slide's height whatever number of styles it holds, from the
-  first frame, and opening a style's slides no longer adds the bar that names the style to
+  twice; it now has its height from the first frame, and opening a style's slides no
+  longer adds the bar that names the style to
   the view's height (45 px, taken back on **Back**): the bar comes out of the room under
   it, and a slide is as large as lets all of it show there. While a deck or the styles are on their way, the view says so where they
   will be, with a ring; when they could not be loaded it gives the reason there, in the
@@ -628,21 +647,6 @@ and template listings, `analyze_template`, `start_translation`, style pins and P
   all of it show, where a slide as wide as the screen ran past the bottom of it. A view is
   served by the MCP server, so an existing install shows this once that server is updated
   and the view is drawn again. Local mode and the AWS stack (SdpmRuntime).
-- **Breaking: `analyze_template` returns every listed layout's placeholders and takes no
-  `layout` argument.** Each entry in `layouts` (the layouts the template's own slides use)
-  now carries `placeholders`: `idx`, `x`, `y`, `width`, `height` in px, plus `fontSize` (pt)
-  and `description` where the layout sets them. That is what `layout=<name>` used to return
-  one layout at a time under `layout_detail.placeholders`; `layout_detail` and
-  `layout_detail_error` are gone. `start_composing`'s `template_analysis` is the same
-  analysis, so a slide-JSON composer has the positions from its first call. Before this, a
-  composer that called `analyze_template` without `layout` found no positions and went
-  looking for the .pptx itself, and the cloud's `analyze_template`, which never took
-  `layout`, had no way to return them at all. The cloud server returns the same shape and
-  re-analyzes a template whose cached analysis predates it. The CLI's
-  `pptx_builder.py analyze_template` prints each layout's placeholders and drops `--layout`.
-  Migration: read `layouts[i].placeholders` instead of calling with `layout=` and reading
-  `layout_detail.placeholders`. The `grid`, `slide-json-spec` and `style-from-pptx` guides
-  say so. Local mode (`sdpm update`) and the AWS stack (SdpmRuntime and SdpmData).
 
 ### Removed
 
@@ -670,6 +674,17 @@ and template listings, `analyze_template`, `start_translation`, style pins and P
   cancel ran: the task failed with "check_specs not called: the work was stopped", or
   the report read `status: completed` with a `build_error`. Both now give the cancelled
   report. AWS stack: redeploy SdpmAgent.
+- **A chat tab that reconnects no longer shows another tab's work as the rest of its reply.**
+  A tab that lost its connection asked to resume from the last event number it had. Those
+  numbers start at 1 again when the session is made again (a new agent instance, or the
+  session reopened), and the server only keeps the current work period. So a tab that came
+  back after another tab started a new period, or after a restart, was told it had
+  everything: it lost the end of its reply and took the other tab's answer into it. The
+  server also said `complete: false` when it had dropped events over its size limit, and the
+  page ignored it. Now each session's events carry a ring id, the tab resumes from (ring id,
+  number), and the server says `complete: false` when the tab missed events it cannot send
+  again. The tab then keeps what it showed and adds a note to reload the page.
+  AWS stack: redeploy SdpmAgent, then the Web UI (`scripts/deploy_webui.sh`).
 - **A comment's card no longer covers its frame in a narrow window, and an interrupted drag
   leaves nothing behind.** The card went to the right of its frame, or to the left when the
   right had no room, even where neither side had room, and then sat on top of the frame. It
@@ -678,6 +693,21 @@ and template listings, `analyze_template`, `start_translation`, style pins and P
   on the slide and a frame being moved goes back to where it was. An Esc that the comment
   tool used (closing a card, clearing a selection, leaving the tool) is no longer passed on
   to the browser. Local mode and the AWS stack (Web UI via `scripts/deploy_webui.sh`).
+- **A rebuilt slide no longer puts one shape id on two shapes.** A group or shape the
+  import keeps as verbatim XML (a rotated group, a group with a fill of its own, scaled
+  vector art, WordArt) is written back with the ids it had in the source file, and
+  references inside that XML name shapes by them — a connector's endpoints, preserved
+  animation timing. Every other shape is numbered by python-pptx from the ids the slide
+  holds at that moment, which does not yet include those, and a group is numbered by
+  filling the lowest gap, so a built shape could land on an id the raw XML was about to
+  bring in. Nothing visibly broke, but a reference aimed at one of the two shapes could
+  resolve to the other. The built shapes now move off those ids; the raw XML keeps them,
+  whether it is written on the slide or arrives through an `include`. A video that moves
+  takes its play control with it, which names the video by that id. Rebuilding eight
+  imported decks: 23 of 339 slides carried a repeated id before, with 149 ids in total,
+  and none do now. Two copies of one imported group on a slide still share their ids:
+  neither can give way without the references inside it being renumbered too. Local mode
+  and the AWS stack (SdpmRuntime).
 - **A run_python preview no longer loses its icons when the next call finishes first.**
   Each remote build used to point the process-wide asset lookup at its own temporary copy
   of the icons and delete that copy when it ended. A run_python's previews and live-preview
@@ -741,7 +771,7 @@ and template listings, `analyze_template`, `start_translation`, style pins and P
   was white on a light blue at 2.85:1 and is now 4.63:1 (WCAG AA asks 4.5:1). A long slug
   ran a narrow panel off its side. Under 480 px the Slides tab was a button with no
   accessible name, and the tabs now name their panels. A deck of one slide was counted as
-  "1 slide" in Japanese; the Outline tab, the gallery's "pinned" and "yours" marks and its
+  "1 slide" in Japanese; the Outline tab, the gallery's "yours" mark and its
   previews' titles are in Japanese when the view is; and each card's buttons say which
   style they are for, where every card's read "Use this style". A view could also report
   its inline size to a host that had just taken it to full screen. Local mode and the AWS
@@ -777,12 +807,51 @@ and template listings, `analyze_template`, `start_translation`, style pins and P
   the call to end. These calls now run on a worker thread: Stop ends the compose at once,
   the call in flight finishes alone with its result dropped, and no retry starts after the
   Stop. AWS stack: redeploy SdpmAgent.
+- **The build summary names a slide by its placeholder title** (#800). A slide whose title is
+  set through `placeholders`, the way the bundled guides build slides, printed as
+  `page01 - (no title)` in the `generate_pptx` summary while the built .pptx carried the text.
+  The summary now reads placeholder `"0"`, the one the builder fills as the title, so a body or
+  subtitle placeholder is never used as one and `"0": ""` means the slide has no title. It
+  accepts the object form `{"text": ...}` and drops Styled Text markup. The speaker-notes heading
+  (`speakerNotes: "markdown"`) reads a slide the same way, so a slide whose only placeholder is
+  a body one now has no heading text where the body text used to be printed as the title. Local
+  mode and the AWS stack (SdpmRuntime).
+- **The deck viewer's Brief tab reads a brief as it is actually written.** A brief for a
+  real deck is wrapped at a column, its marks straddle those wraps, and its tables carry the
+  deck-relative path of every asset. Four things went wrong with that, all of them visible
+  only once the view is laid out. Every line of a wrapped paragraph became a paragraph of its
+  own and every continuation line of a numbered item became a new item, so a list of four read
+  1, 2, 3 and then 1, 2, 3 again; a list that resumes after a table started over at 1 rather
+  than at the number it is written with. A mark the wrap split in two was left as its
+  characters, and `code` inside a bold phrase showed its backticks. An asset path has nowhere
+  to break, so the table holding one was as wide as the path: it ran 800 px past the text and
+  under the list of headings, and the whole document scrolled sideways — as did the brief at
+  any width under 760 px, where the text was sized to its own content rather than to the
+  panel, 593 px of it in a 262 px panel. The deck's name in the header is the whole path of
+  its folder for a local deck, and asking for that width sent the toolbar to a second row
+  under the tabs, which in turn opened the settings panel partly outside the view. The
+  folders of a path now give way before the deck's own name, the toolbar keeps its row, a
+  table too wide for the column scrolls inside its own box, and the settings panel is moved
+  back inside however narrow the panel is. Writing indented under a bullet stays inside that
+  bullet instead of ending the list. Local mode and the AWS stack (SdpmRuntime).
 - **The picture of a block, and the HTML deck check's PNG, show the end of a transition
   that another transition started.** When a transition ending moved a value that a second
   transition follows (a registered custom property inside a `transform`, say), the build
   finished the first one and took the picture while the second was still under way, with no
   warning: a stack of layers that opens was pictured closed. The build now finishes what
   finishing starts, up to ten times. Local mode and the AWS stack (redeploy SdpmRuntime).
+- **Translating a deck no longer needs a shell** (local installs). The translate role ran
+  `scripts/translate_extract.py` and `scripts/translate_apply.py` from a shell, which the
+  Kiro CLI agent `sdpm register` writes, the Web UI's translate agent and Claude Desktop do
+  not have: an agent there reported it could not run the scripts and rewrote the slide JSON
+  by hand. The two steps are now `run_python` helpers in the deck being translated:
+  `translate_extract()` writes `translate/translation_map.json`, `translate_apply()`
+  (`dry_run=True` to preview) writes the filled values into the slides and rebuilds the deck.
+  They run the same scripts the CLI runs, and `run_python` keeps its limits: user code still
+  cannot import, and both helpers read and write inside the deck folder only (a symlink
+  leading out of it is refused). On the CLI,
+  `scripts/translate_extract.py <deck> --dictionary-only` writes the dictionary
+  (`--target-lang` without that flag still copies and extracts in one go).
 - **Translucent greys in the Web UI no longer take a pink cast.** A grey drawn see-through
   or mixed with another grey (the Outline tab's pinned toolbar and the keyboard help under
   it, a chosen answer in the hearing card, tag suggestions; in the light theme also inline
@@ -814,71 +883,6 @@ and template listings, `analyze_template`, `start_translation`, style pins and P
   `sdpm.engine.schema` (`KEPT_DECK_PATHS`), and the orchestrator's brief rule says that
   source data it puts together goes under `attachments/` (outside the read-only
   `attachments/imports/`). Local mode and the AWS stack (SdpmRuntime, SdpmData).
-- **A chat tab that reconnects no longer shows another tab's work as the rest of its reply.**
-  A tab that lost its connection asked to resume from the last event number it had. Those
-  numbers start at 1 again when the session is made again (a new agent instance, or the
-  session reopened), and the server only keeps the current work period. So a tab that came
-  back after another tab started a new period, or after a restart, was told it had
-  everything: it lost the end of its reply and took the other tab's answer into it. The
-  server also said `complete: false` when it had dropped events over its size limit, and the
-  page ignored it. Now each session's events carry a ring id, the tab resumes from (ring id,
-  number), and the server says `complete: false` when the tab missed events it cannot send
-  again. The tab then keeps what it showed and adds a note to reload the page.
-  AWS stack: redeploy SdpmAgent, then the Web UI (`scripts/deploy_webui.sh`).
-- **Translating a deck no longer needs a shell** (local installs). The translate role ran
-  `scripts/translate_extract.py` and `scripts/translate_apply.py` from a shell, which the
-  Kiro CLI agent `sdpm register` writes, the Web UI's translate agent and Claude Desktop do
-  not have: an agent there reported it could not run the scripts and rewrote the slide JSON
-  by hand. The two steps are now `run_python` helpers in the deck being translated:
-  `translate_extract()` writes `translate/translation_map.json`, `translate_apply()`
-  (`dry_run=True` to preview) writes the filled values into the slides and rebuilds the deck.
-  They run the same scripts the CLI runs, and `run_python` keeps its limits: user code still
-  cannot import, and both helpers read and write inside the deck folder only (a symlink
-  leading out of it is refused). On the CLI,
-  `scripts/translate_extract.py <deck> --dictionary-only` writes the dictionary
-  (`--target-lang` without that flag still copies and extracts in one go).
-- **The build summary names a slide by its placeholder title** (#800). A slide whose title is
-  set through `placeholders`, the way the bundled guides build slides, printed as
-  `page01 - (no title)` in the `generate_pptx` summary while the built .pptx carried the text.
-  The summary now reads placeholder `"0"`, the one the builder fills as the title, so a body or
-  subtitle placeholder is never used as one and `"0": ""` means the slide has no title. It
-  accepts the object form `{"text": ...}` and drops Styled Text markup. The speaker-notes heading
-  (`speakerNotes: "markdown"`) reads a slide the same way, so a slide whose only placeholder is
-  a body one now has no heading text where the body text used to be printed as the title. Local
-  mode and the AWS stack (SdpmRuntime).
-- **The deck viewer's Brief tab reads a brief as it is actually written.** A brief for a
-  real deck is wrapped at a column, its marks straddle those wraps, and its tables carry the
-  deck-relative path of every asset. Four things went wrong with that, all of them visible
-  only once the view is laid out. Every line of a wrapped paragraph became a paragraph of its
-  own and every continuation line of a numbered item became a new item, so a list of four read
-  1, 2, 3 and then 1, 2, 3 again; a list that resumes after a table started over at 1 rather
-  than at the number it is written with. A mark the wrap split in two was left as its
-  characters, and `code` inside a bold phrase showed its backticks. An asset path has nowhere
-  to break, so the table holding one was as wide as the path: it ran 800 px past the text and
-  under the list of headings, and the whole document scrolled sideways — as did the brief at
-  any width under 760 px, where the text was sized to its own content rather than to the
-  panel, 593 px of it in a 262 px panel. The deck's name in the header is the whole path of
-  its folder for a local deck, and asking for that width sent the toolbar to a second row
-  under the tabs, which in turn opened the settings panel partly outside the view. The
-  folders of a path now give way before the deck's own name, the toolbar keeps its row, a
-  table too wide for the column scrolls inside its own box, and the settings panel is moved
-  back inside however narrow the panel is. Writing indented under a bullet stays inside that
-  bullet instead of ending the list. Local mode and the AWS stack (SdpmRuntime).
-- **A rebuilt slide no longer puts one shape id on two shapes.** A group or shape the
-  import keeps as verbatim XML (a rotated group, a group with a fill of its own, scaled
-  vector art, WordArt) is written back with the ids it had in the source file, and
-  references inside that XML name shapes by them — a connector's endpoints, preserved
-  animation timing. Every other shape is numbered by python-pptx from the ids the slide
-  holds at that moment, which does not yet include those, and a group is numbered by
-  filling the lowest gap, so a built shape could land on an id the raw XML was about to
-  bring in. Nothing visibly broke, but a reference aimed at one of the two shapes could
-  resolve to the other. The built shapes now move off those ids; the raw XML keeps them,
-  whether it is written on the slide or arrives through an `include`. A video that moves
-  takes its play control with it, which names the video by that id. Rebuilding eight
-  imported decks: 23 of 339 slides carried a repeated id before, with 149 ids in total,
-  and none do now. Two copies of one imported group on a slide still share their ids:
-  neither can give way without the references inside it being renumbered too. Local mode
-  and the AWS stack (SdpmRuntime).
 
 ### Security
 
