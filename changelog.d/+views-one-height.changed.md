@@ -11,7 +11,7 @@
   the view's height (45 px, taken back on **Back**): the bar comes out of the room under
   it, and a slide is as large as lets all of it show there. While a deck or the styles are on their way, the view says so where they
   will be, with a ring; when they could not be loaded it gives the reason there, in the
-  colour of an error, with **Try again**; a deck with no slides and a gallery with no
+  colour of an error, with **Reload**; a deck with no slides and a gallery with no
   styles say that, where the deck viewer offered to "Select a slide" and the gallery showed
   a header over nothing. A reload that fails leaves the deck on screen. Stepping to a slide
   keeps the one before it, dimmed, until the new one lands, instead of emptying the stage
