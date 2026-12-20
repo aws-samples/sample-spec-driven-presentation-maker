@@ -6,26 +6,30 @@
  * same card into the editor in place: its height morphs, the header buttons and footer fade in, the border takes
  * the annotation colour. Moving between frames while peeking glides the card over.
  *
- * Placement (mock `placePop`): right of the frame (left when there is no room), top aligned to
- * the frame's tag, clamped inside the nearest `[data-slide-scroller]`. The peek hides on scroll;
- * the open card follows its frame. A pointerdown outside the card and the comment layers saves
- * and closes the editor (R3.3).
+ * Placement (`placeCard`): right of the frame, else left, else below, else above; beside the
+ * frame its top is on the frame's tag. It stays inside the nearest `[data-slide-scroller]` from
+ * top to bottom (the window where there is none) and inside the window from side to side. The
+ * peek hides on scroll; the open card follows its frame. A pointerdown outside the card and the
+ * comment layers saves and closes the editor (R3.3).
+ *
+ * The card is drawn where it is mounted, not in `document.body`: a view has no body of its own
+ * to share. It is `position: fixed`; an ancestor that contains fixed boxes (a transform, a
+ * container) moves the origin, so a zero-size anchor beside the card says where (0, 0) is.
  */
 
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { createPortal } from "react-dom"
 import TextareaAutosize from "react-textarea-autosize"
 import { useTranslations } from "next-intl"
 import { Trash2, X } from "lucide-react"
-import { useCompositionSafe } from "@/hooks/useCompositionSafe"
-import { MentionText } from "@/components/review/MentionText"
-import { frameElement, useReview, type ReviewContextValue } from "@/components/review/ReviewProvider"
-import type { DraftFrame } from "@/lib/review/drafts"
+import { useCompositionSafe } from "@/deck-surface/ui/useCompositionSafe"
+import { MentionText } from "./MentionText"
+import { frameElement, useReview, type ReviewContextValue } from "./ReviewProvider"
+import type { DraftFrame } from "./drafts"
+import { placeCard } from "./placement"
 
 const CARD_WIDTH = 300
-const GAP = 12
 const PEEK_DELAY_MS = 120
 const LEAVE_MS = 110
 const MORPH_MS = 230
@@ -37,8 +41,9 @@ const ICON_BUTTON = "inline-flex h-7 w-7 items-center justify-center rounded-md 
 
 export function ReviewCommentCard() {
   const review = useReview()
-  const t = useTranslations("review")
+  const t = useTranslations("deckSurface.comments")
   const cardRef = useRef<HTMLDivElement>(null)
+  const originRef = useRef<HTMLSpanElement>(null)
   const reviewRef = useRef(review)
   useEffect(() => { reviewRef.current = review })
 
@@ -87,13 +92,14 @@ export function ReviewCommentCard() {
     if (!el) return
     const b = el.getBoundingClientRect()
     const area = el.closest("[data-slide-scroller]")?.getBoundingClientRect()
-    let left = b.right + GAP
-    if (left + CARD_WIDTH > window.innerWidth - 8) left = Math.max(8, b.left - CARD_WIDTH - GAP)
-    const height = card.offsetHeight
-    const minTop = (area ? area.top : 0) + 8
-    const maxTop = (area ? area.bottom : window.innerHeight) - height - 8
-    card.style.left = `${left}px`
-    card.style.top = `${Math.max(minTop, Math.min(b.top - 20, maxTop))}px`
+    const at = placeCard(b, { width: CARD_WIDTH, height: card.offsetHeight }, {
+      left: 0, right: window.innerWidth, top: area ? area.top : 0, bottom: area ? area.bottom : window.innerHeight,
+    })
+    // Where this fixed box's (0, 0) is on screen: the window's corner unless an ancestor contains it.
+    const origin = originRef.current?.getBoundingClientRect()
+    card.style.left = `${at.left - (origin?.left ?? 0)}px`
+    card.style.top = `${at.top - (origin?.top ?? 0)}px`
+    card.dataset.side = at.side
     if (!morphing.current) lastHeight.current = card.getBoundingClientRect().height
   }, [])
 
@@ -189,7 +195,7 @@ export function ReviewCommentCard() {
     return () => document.removeEventListener("pointerdown", onDown, true)
   }, [pinned])
 
-  if (!review || !view || typeof document === "undefined") return null
+  if (!review || !view) return null
   const shown = review.lookup(view.key)
   if (!shown) return null
 
@@ -200,7 +206,9 @@ export function ReviewCommentCard() {
   const exists = (n: string) => draftNames.has(n)
   const mode = view.mode
 
-  return createPortal(
+  return (
+    <>
+    <span ref={originRef} className="review-card-origin" aria-hidden />
     <div
       key={`card-${view.seq}`}
       ref={cardRef}
@@ -236,8 +244,8 @@ export function ReviewCommentCard() {
       ) : (
         <div className="px-3 pb-2.5 text-sm text-muted-foreground" data-review-no-comment>{t("noComment")}</div>
       )}
-    </div>,
-    document.body,
+    </div>
+    </>
   )
 }
 
@@ -250,7 +258,7 @@ interface CardEditorProps {
 
 /** The draft's textarea with `@` completion of the other frames, with or without a comment (R3.4). */
 function CardEditor({ review, frame, reveal, onResize }: CardEditorProps) {
-  const t = useTranslations("review")
+  const t = useTranslations("deckSurface.comments")
   const [value, setValue] = useState(frame.text)
   const [caret, setCaret] = useState(frame.text.length)
   const [mi, setMi] = useState(0)
@@ -303,6 +311,7 @@ function CardEditor({ review, frame, reveal, onResize }: CardEditorProps) {
         minRows={1}
         maxRows={8}
         value={value}
+        name="comment"
         placeholder={t("placeholder")}
         aria-label={t("frameLabel", { name: frame.name })}
         className="block max-h-[200px] min-h-8 w-full resize-none overflow-auto border-0 bg-transparent px-3 pb-1 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"

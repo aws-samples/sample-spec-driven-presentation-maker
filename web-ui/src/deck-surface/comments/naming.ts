@@ -5,7 +5,7 @@
  * Names come from a per-deck sequence that only grows, so a deleted name is never reused.
  */
 
-import { NAME_RE } from "@/lib/review/schema"
+import { NAME_RE } from "./limits"
 
 /** Name for sequence number `index` (0 → A, 25 → Z, 26 → AA, 701 → ZZ, 702 → AAA). */
 export function frameName(index: number): string {

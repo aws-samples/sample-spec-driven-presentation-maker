@@ -41,7 +41,8 @@ import { useTranslations } from "next-intl"
 import { IS_LOCAL, CloudOnly } from "@/lib/mode"
 import { buildToken } from "@/lib/slashToken"
 import { OutlineChatContext } from "@/components/deck/OutlineChatContext"
-import { ReviewProvider } from "@/components/review/ReviewProvider"
+import { useDeckSurfacePorts } from "@/components/deck/useDeckSurfacePorts"
+import { ReviewProvider, unseenNotify, type NoticeHandle, type Notify } from "@/deck-surface"
 
 export default function DecksPage() {
   const t = useTranslations("decksPage")
@@ -143,6 +144,17 @@ export default function DecksPage() {
   )
   const { setChatOpen } = ws
   const openReviewChat = useCallback(() => setChatOpen(true), [setChatOpen])
+  // What the deck surface may do here: a port that is not passed is a function that is not shown.
+  const surfacePorts = useDeckSurfacePorts({
+    deckId: ws.deck ? reviewDeckId : null,
+    canChat: ws.isWorkspace && ws.canChat,
+    isMobile,
+    idToken: idToken ?? "",
+  })
+  // The surface's notice lives in the preview (SlideCarousel); the comment tool's state sits
+  // above it, with the chat, so it reaches the notice through this handle.
+  const surfaceNotice = useRef<NoticeHandle>(null)
+  const notifyInSurface = useCallback<Notify>((notice) => (surfaceNotice.current?.notify ?? unseenNotify)(notice), [])
 
   /** Handle inline style selection — insert a `@style:<name>` token into chat input. */
   const handleStyleSelect = useCallback((name: string) => {
@@ -161,10 +173,12 @@ export default function DecksPage() {
       deckId={reviewDeckId}
       slugs={reviewSlugs}
       slideSize={ws.deck?.slideSize}
-      enabled={!!ws.deck && ws.isWorkspace && ws.canChat && !isMobile}
+      enabled={!!ws.deck && ws.isWorkspace}
       agentBusy={agentIsLoading}
       openChat={openReviewChat}
-      idToken={idToken}
+      createRequest={surfacePorts.submitComments}
+      storage={surfacePorts.storage}
+      notify={notifyInSurface}
     >
     <AppShell
       deckName={ws.isWorkspace && ws.deck ? ws.deck.name : undefined}
@@ -242,6 +256,7 @@ export default function DecksPage() {
                     onTemplateSelect={handleTemplateSelect}
                     currentTemplate={ws.deck?.template}
                     idToken={idToken}
+                    noticeRef={surfaceNotice}
                     ownerAlias={!ws.isOwner ? ws.deck?.ownerAlias : undefined}
                     onOpenChat={!isMobile && !ws.chatOpen ? () => ws.setChatOpen(true) : undefined}
                     headerActions={

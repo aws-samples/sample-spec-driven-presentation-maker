@@ -247,9 +247,9 @@ the MCP server and the Web UI both read it (restart the Web UI after changing it
 You can mark what to change directly on the slides and send it as one change request.
 
 1. Open a deck and turn on the **Comment** tool in the preview header (or press `C`).
-2. Drag to outline an area, or click to place a frame. Each frame gets a letter (A, B, …).
-3. Write what should change. Type `@A` to refer to another frame.
-4. The frames collect above the chat input. Press **Request changes** to send them,
+2. Drag to outline an area, or click to place a frame. Each comment gets a letter (A, B, …).
+3. Write what should change. Type `@A` to refer to another comment.
+4. The comments collect above the chat input. Press **Request changes** to send them,
    together with anything you typed in the input.
 
 The agent sends one composer per slide to make the changes and replies to each comment.

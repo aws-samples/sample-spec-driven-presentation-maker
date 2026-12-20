@@ -11,6 +11,8 @@
  *
  * Frames (all unsent drafts, with or without a comment, drawn alike): body drag moves, the 8
  * handles of the selected frame resize, a click opens the card. Sent frames are not drawn.
+ * A drag whose pointer capture is lost (the window lost the pointer, the element went away)
+ * is cancelled like a `pointercancel`, so no half-drawn frame stays on the slide.
  */
 
 "use client"
@@ -18,12 +20,12 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import type { PointerEvent as ReactPointerEvent } from "react"
 import { useTranslations } from "next-intl"
-import { useReview } from "@/components/review/ReviewProvider"
+import { useReview } from "./ReviewProvider"
 import {
   HANDLES, clickFrame, moveRect, normalizeDrag, pointToSlide, resizeRect, toPercent, withMinSize,
   type Handle, type Point, type Rect, type SlideSize,
-} from "@/lib/review/geometry"
-import { exceedsClickTolerance, exceedsFrameDragTolerance, resolveBackgroundRelease } from "@/lib/review/interaction"
+} from "./geometry"
+import { exceedsClickTolerance, exceedsFrameDragTolerance, resolveBackgroundRelease } from "./interaction"
 
 type Drag =
   | { kind: "new"; p0: Point; p1: Point; moved: boolean; editingAtDown: boolean }
@@ -37,7 +39,7 @@ interface ReviewSlideLayerProps {
 
 export function ReviewSlideLayer({ slug, index }: ReviewSlideLayerProps) {
   const review = useReview()
-  const t = useTranslations("review")
+  const t = useTranslations("deckSurface.comments")
   const layerRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const [temp, setTemp] = useState<Rect | null>(null)
@@ -137,6 +139,7 @@ export function ReviewSlideLayer({ slug, index }: ReviewSlideLayerProps) {
       onPointerMove={onPointerMove}
       onPointerUp={() => finish(false)}
       onPointerCancel={() => finish(true)}
+      onLostPointerCapture={() => finish(true)}
     >
       {drafts.map((d) => {
         const rect = live?.name === d.name ? live.rect : d.rect

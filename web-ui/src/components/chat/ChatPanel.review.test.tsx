@@ -46,7 +46,8 @@ vi.mock("@/services/deckService", () => ({
 vi.mock("@/services/kiroSessionsService", () => ({ forkKiroSession: vi.fn(), listKiroSessions: vi.fn(async () => ({ recent: [] })) }))
 
 import { ChatPanel } from "./ChatPanel"
-import { ReviewProvider, useReview, type ReviewContextValue } from "@/components/review/ReviewProvider"
+import { ReviewProvider, useReview, type ReviewContextValue } from "@/deck-surface"
+import { surfaceStorage } from "@/lib/surfaceStorage"
 
 const fixture = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "../../../../tests/fixtures/review_submissions.json"), "utf-8"),
@@ -65,7 +66,10 @@ const fetchMock = vi.fn<(...args: unknown[]) => Promise<Response>>(async () => n
 
 async function renderPanel() {
   const view = renderWithIntl(
-    <ReviewProvider deckId="d1" slugs={["intro", "sales"]} enabled agentBusy={false} openChat={() => {}} idToken="tok">
+    <ReviewProvider
+      deckId="d1" slugs={["intro", "sales"]} enabled agentBusy={false} openChat={() => {}}
+      createRequest={(submission) => createReview("d1", submission, "tok")} storage={surfaceStorage}
+    >
       <Capture />
       <ChatPanel deckId="d1" />
     </ReviewProvider>,

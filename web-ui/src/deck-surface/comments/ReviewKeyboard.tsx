@@ -1,8 +1,8 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * ReviewKeyboard — the comment tool's shortcuts while the slides surface is on screen
- * (SlideCarousel mounts it only then) and focus is not in a text field:
+ * ReviewKeyboard — the comment tool's shortcuts while the slides are on screen (whoever shows
+ * them mounts it only then) and focus is not in a text field:
  * C toggles the tool; Esc closes an open card, else deselects, else turns the tool off (R1.4);
  * Delete / Backspace deletes the selected draft; ⌘Z / Ctrl+Z undoes the last delete.
  * The comment editor handles its own Enter / Esc.
@@ -14,8 +14,8 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { useReview } from "@/components/review/ReviewProvider"
-import { isTypingTarget } from "@/lib/review/interaction"
+import { useReview } from "./ReviewProvider"
+import { isTypingTarget } from "./interaction"
 
 export function ReviewKeyboard() {
   const review = useReview()
@@ -40,6 +40,8 @@ export function ReviewKeyboard() {
         return
       }
       if (e.key === "Escape") {
+        // A key this tool used is not left to the browser or the host (as C and Delete are not).
+        if (r.editor || r.selected || r.toolOn) e.preventDefault()
         if (r.editor) r.closeEditor(false)
         else if (r.selected) r.select(null)
         else if (r.toolOn) r.setToolOn(false)

@@ -34,13 +34,21 @@ const eslintConfig = [
   // stay in acp/engines/<id>/. One block per file group: a later block that matches a file
   // replaces an earlier block's options for this rule.
   ...localAcpLayers(),
+  // The deck surface (src/deck-surface) talks to what is outside it through its ports alone.
+  ...deckSurfaceLayer(),
 ]
 
 function restrict(files, patterns, ignores = []) {
+  // What is outside the deck surface enters it through its index, or through comments/limits
+  // (no React: server code may import it). Part of every block of this rule outside the surface.
+  const surfaceInternals = {
+    regex: "(^|/)deck-surface/(?!comments/limits$).",
+    message: "Import the deck surface from \"@/deck-surface\" (or \"@/deck-surface/comments/limits\" in server code), not from a file inside it.",
+  }
   return {
     files,
     ignores,
-    rules: { "@typescript-eslint/no-restricted-imports": ["error", { patterns }] },
+    rules: { "@typescript-eslint/no-restricted-imports": ["error", { patterns: [...patterns, surfaceInternals] }] },
   }
 }
 
@@ -58,8 +66,9 @@ function localAcpLayers() {
   const conversationEvents = { regex: "(^|/)conversation/events$", allowTypeImports: true, message: "An engine adapter imports only the LocalEvent types." }
   return [
     restrict(["src/**/*.ts", "src/**/*.tsx"], [engines], [
-      `${L}/acp/engine.ts`, `${L}/acp/engines/**`, `${L}/conversation/**`, `${L}/sse-bridge.ts`, ...TESTS,
+      `${L}/acp/engine.ts`, `${L}/acp/engines/**`, `${L}/conversation/**`, `${L}/sse-bridge.ts`, "src/deck-surface/**", ...TESTS,
     ]),
+    restrict([`${L}/acp/engine.ts`], []),
     restrict([`${L}/conversation/**/*.ts`, `${L}/sse-bridge.ts`], [engines, registry, processManager, transport, bridge, routes], TESTS),
     restrict([`${L}/acp/transport.ts`, `${L}/acp/schema.ts`, `${L}/acp/process-tree.ts`], [
       { regex: "(^|/)conversation(/|$)", message: "The transport knows JSON-RPC, not the conversation." },
@@ -78,6 +87,73 @@ function localAcpLayers() {
       { regex: "(^|/)v2(/|$)", message: "An engine adapter does not depend on another engine." },
       processManager, bridge, routes, conversation, conversationEvents,
     ], TESTS),
+  ]
+}
+
+/**
+ * The deck surface is drawn by the Web UI's page and, later, inside an MCP Apps view: a
+ * sandboxed frame with no storage, no network and no way to open a window. So the surface
+ * reaches none of those itself; whatever is outside passes them in as ports
+ * (src/deck-surface/ports.ts). These rules stop a breach where it is written, not in the
+ * frame where it would first fail. Tests and src/deck-surface/testing are not held to them.
+ */
+function deckSurfaceLayer() {
+  const S = "src/deck-surface"
+  const files = [`${S}/**/*.ts`, `${S}/**/*.tsx`]
+  const ignores = [`${S}/**/*.test.ts`, `${S}/**/*.test.tsx`, `${S}/testing/**`]
+  const PACKAGES = ["react", "react/jsx-runtime", "next-intl", "lucide-react", "react-textarea-autosize"]
+  const allowed = (packages) => `^(?!(?:${packages.map((name) => name.replace("/", "\\/")).join("|")})$|@\\/deck-surface(?:\\/|$)|\\.\\/)`
+  const imports = (packages) => ({
+    "@typescript-eslint/no-restricted-imports": ["error", {
+      patterns: [{
+        regex: allowed(packages),
+        message:
+          `The deck surface imports only ${packages.join(", ")}, "@/deck-surface/…" and files beside or below the importing one ("./…"). ` +
+          "What it needs from outside comes in as a port (src/deck-surface/ports.ts).",
+      }],
+    }],
+  })
+  const port = (what) => `${what} is not the deck surface's to reach: it comes in as a port (src/deck-surface/ports.ts).`
+  const GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "parent", "top", "opener"]
+  const PROPERTIES = [
+    ...["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "open", "parent", "top", "opener"]
+      .flatMap((property) => ["window", "globalThis", "self"].map((object) => ({ object, property }))),
+    { object: "document", property: "cookie" },
+    { object: "navigator", property: "clipboard" },
+  ]
+  const framesOnly = "The surface talks only to a sandboxed frame it made, through ui/SandboxFrame.tsx; it never talks to the window that hosts it."
+  const markup = "Markup from outside is drawn through slides/safeSvg.ts or a sandboxed frame (ui/SandboxFrame.tsx), never as HTML of the surface's own document."
+  const MESSAGING = [
+    { selector: "CallExpression[callee.property.name='postMessage']", message: framesOnly },
+    { selector: "CallExpression[callee.property.name='addEventListener'][arguments.0.value='message']", message: framesOnly },
+    { selector: "AssignmentExpression[left.property.name='onmessage']", message: framesOnly },
+    { selector: "JSXAttribute[name.name='onMessage']", message: framesOnly },
+  ]
+  const FRAME = [{ selector: "JSXOpeningElement[name.name='iframe']", message: framesOnly }]
+  const MARKUP = [
+    { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: markup },
+    { selector: "Property[key.name='dangerouslySetInnerHTML']", message: markup },
+    { selector: "AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]", message: markup },
+    { selector: "CallExpression[callee.property.name='insertAdjacentHTML']", message: markup },
+  ]
+  const syntax = (selectors) => ({ "no-restricted-syntax": ["error", ...selectors] })
+  return [
+    {
+      files,
+      ignores,
+      rules: {
+        ...imports(PACKAGES),
+        "no-restricted-globals": ["error", ...GLOBALS.map((name) => ({ name, message: port(name) }))],
+        "no-restricted-properties": ["error", ...PROPERTIES.map((entry) => ({ ...entry, message: port(`${entry.object}.${entry.property}`) }))],
+        ...syntax([...MESSAGING, ...FRAME, ...MARKUP]),
+        // Words come from the messages (useTranslations). A key's name, a separator dot and the @ of a mention are not words.
+        "react/jsx-no-literals": ["error", { noStrings: false, allowedStrings: ["C", "·", "@"], ignoreProps: true }],
+      },
+    },
+    // The one file that speaks to a frame, the one that parses markup, the one that calls marked.
+    { files: [`${S}/ui/SandboxFrame.tsx`], rules: syntax(MARKUP) },
+    { files: [`${S}/slides/safeSvg.ts`], rules: syntax([...MESSAGING, ...FRAME]) },
+    { files: [`${S}/markdown/tokens.ts`], rules: imports([...PACKAGES, "marked"]) },
   ]
 }
 

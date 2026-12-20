@@ -1,18 +1,12 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup } from "@testing-library/react"
 import { renderWithIntl } from "@/test/renderWithIntl"
-
-const { toastMock, createReview } = vi.hoisted(() => {
-  const toastMock = Object.assign(vi.fn<(...args: unknown[]) => string>(() => "toast-1"), { dismiss: vi.fn() })
-  return { toastMock, createReview: vi.fn() }
-})
-vi.mock("sonner", () => ({ toast: toastMock }))
-vi.mock("@/services/deckService", () => ({ createReview }))
-
-import { ReviewProvider, useReview, type ReviewContextValue, type SubmittedReview } from "./ReviewProvider"
+import { PORT_SETS, type MemoryPorts } from "@/deck-surface/testing/memoryPorts"
+import type { Notify, SurfaceNotice } from "@/deck-surface/ui/Notice"
+import { ReviewProvider, UNDO_MS, useReview, type ReviewContextValue, type SubmittedReview } from "./ReviewProvider"
 
 let api: ReviewContextValue
 const setApi = (value: ReviewContextValue | null) => { api = value as ReviewContextValue }
@@ -23,28 +17,49 @@ function Capture() {
 
 const openChat = vi.fn()
 
-function renderProvider(props: Partial<React.ComponentProps<typeof ReviewProvider>> = {}) {
-  return renderWithIntl(
-    <ReviewProvider deckId="d1" slugs={["intro", "sales"]} enabled agentBusy={false} openChat={openChat} idToken="tok" {...props}>
-      <Capture />
-    </ReviewProvider>,
-  )
+/** A notice's place that shows nothing and remembers what it was asked to show. */
+const notices: SurfaceNotice[] = []
+const notify: Notify = (notice) => {
+  notices.push(notice)
+  let open = true
+  return () => {
+    if (!open) return
+    open = false
+    notice.onClose?.()
+  }
 }
 
-/** Draw a frame and save its text, as the canvas and card do. */
-function addSaved(slide: string, text: string, rect: [number, number, number, number] = [10.4, 20.6, 300.2, 200.7]) {
-  let name = ""
-  act(() => { name = api.addFrame(slide, rect) })
-  act(() => { api.setEditorText(text) })
-  act(() => { api.closeEditor(true) })
-  return name
-}
+// The same behaviour whichever set of ports the surface is given: the Web UI's or a view's.
+describe.each(PORT_SETS)("ReviewProvider ($name ports)", ({ make }) => {
+  let ports: MemoryPorts
 
-describe("ReviewProvider", () => {
+  function provider(props: Partial<React.ComponentProps<typeof ReviewProvider>> = {}) {
+    return (
+      <ReviewProvider
+        deckId="d1" slugs={["intro", "sales"]} enabled agentBusy={false} openChat={openChat}
+        createRequest={ports.ports.submitComments} storage={ports.ports.storage} notify={notify} {...props}
+      >
+        <Capture />
+      </ReviewProvider>
+    )
+  }
+  const renderProvider = (props: Partial<React.ComponentProps<typeof ReviewProvider>> = {}) => renderWithIntl(provider(props))
+
+  /** Draw a frame and save its text, as the canvas and card do. */
+  function addSaved(slide: string, text: string, rect: [number, number, number, number] = [10.4, 20.6, 300.2, 200.7]) {
+    let name = ""
+    act(() => { name = api.addFrame(slide, rect) })
+    act(() => { api.setEditorText(text) })
+    act(() => { api.closeEditor(true) })
+    return name
+  }
+
   beforeEach(() => {
-    localStorage.clear()
+    ports = make()
+    notices.length = 0
     vi.clearAllMocks()
   })
+  afterEach(() => { vi.useRealTimers() })
 
   it("useReview is null without a provider", () => {
     renderWithIntl(<Capture />)
@@ -65,16 +80,29 @@ describe("ReviewProvider", () => {
     expect(openChat).toHaveBeenCalledTimes(1)
   })
 
-  it("keeps drafts across a remount (localStorage per deck)", () => {
+  it("keeps drafts across a remount where there is a storage port, per deck; without one they live with the provider", () => {
     const { unmount } = renderProvider()
     addSaved("intro", "make the logo smaller")
     unmount()
     renderProvider()
-    expect(api.drafts.map(d => [d.name, d.text])).toEqual([["A", "make the logo smaller"]])
-    expect(addSaved("intro", "next")).toBe("B")
+    if (ports.storage) {
+      expect(api.drafts.map(d => [d.name, d.text])).toEqual([["A", "make the logo smaller"]])
+      expect(addSaved("intro", "next")).toBe("B")
+      expect(JSON.parse(ports.storage.get("sdpm-review-drafts:d1")!).frames).toHaveLength(2)
+    } else {
+      expect(api.drafts).toEqual([])
+    }
     cleanup()
     renderProvider({ deckId: "d2" })
     expect(api.drafts).toEqual([])
+  })
+
+  it("without a port to send through, the tool is off", () => {
+    renderProvider({ createRequest: undefined })
+    expect(api.enabled).toBe(false)
+    cleanup()
+    renderProvider()
+    expect(api.enabled).toBe(true)
   })
 
   it("a frame stays without a comment; only Esc on a frame just drawn cancels it", () => {
@@ -99,7 +127,7 @@ describe("ReviewProvider", () => {
     act(() => { api.openEditor("A") })
     act(() => { api.closeEditor(false) })
     expect(api.drafts.map(d => [d.name, d.text])).toEqual([["A", ""], ["C", ""]])
-    expect(toastMock).not.toHaveBeenCalled()
+    expect(notices).toEqual([])
   })
 
   it("strips the whitespace the servers strip (U+001C, U+0085) from a comment", () => {
@@ -116,7 +144,7 @@ describe("ReviewProvider", () => {
     expect(api.canSubmit(" \u0085")).toBe(false)
     expect(api.canSubmit("overall")).toBe(true)
     await act(async () => { await expect(api.submit("")).rejects.toThrow() })
-    expect(createReview).not.toHaveBeenCalled()
+    expect(ports.calls).toEqual([])
     expect(api.drafts).toHaveLength(1)
     addSaved("sales", "bigger")
     expect(api.canSubmit("")).toBe(true)
@@ -138,18 +166,63 @@ describe("ReviewProvider", () => {
     addSaved("sales", "third")
     act(() => { api.deleteFrame("A") })
     expect(api.drafts.map(d => d.name)).toEqual(["B", "C"])
-    const [message, options] = toastMock.mock.calls[0] as [string, { action: { label: string; onClick: () => void }; duration: number }]
-    expect(message).toBe("Deleted A (referenced by B)")
-    expect(options.action.label).toBe("Undo")
-    expect(options.duration).toBe(5000)
-    act(() => { options.action.onClick() })
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toMatchObject({ kind: "info", text: "Deleted A (referenced by B)", duration: 6000 })
+    expect(notices[0].action?.label).toBe("Undo")
+    act(() => { notices[0].action!.run() })
     expect(api.drafts.map(d => d.name)).toEqual(["A", "B", "C"])
     expect(api.selected).toBe("A")
     expect(api.canUndo).toBe(false)
   })
 
+  it("a delete can be undone for as long as its notice is there", () => {
+    const closers: (() => void)[] = []
+    const shown: Notify = (notice) => {
+      const close = () => notice.onClose?.()
+      closers.push(close)
+      return close
+    }
+    renderProvider({ notify: shown })
+    addSaved("intro", "first")
+    act(() => { api.deleteFrame("A") })
+    expect(api.canUndo).toBe(true)
+    // The notice goes (its time was up, or it was pushed out): so does the undo.
+    act(() => { closers[0]() })
+    expect(api.canUndo).toBe(false)
+    act(() => { api.undoDelete() })
+    expect(api.drafts).toEqual([])
+  })
+
+  it("a second delete takes the first one's notice away and keeps its own undo", () => {
+    const open = new Set<SurfaceNotice>()
+    const shown: Notify = (notice) => {
+      open.add(notice)
+      return () => { if (open.delete(notice)) notice.onClose?.() }
+    }
+    renderProvider({ notify: shown })
+    addSaved("intro", "first")
+    addSaved("intro", "second")
+    act(() => { api.deleteFrame("A") })
+    act(() => { api.deleteFrame("B") })
+    expect([...open].map(n => n.text)).toEqual(["Deleted B"])
+    expect(api.canUndo).toBe(true)
+    act(() => { api.undoDelete() })
+    expect(api.drafts.map(d => d.name)).toEqual(["B"])
+    expect(open.size).toBe(0)
+  })
+
+  it("where no notice can be shown, the delete is silent and can be undone for the time a notice would stay", () => {
+    vi.useFakeTimers()
+    renderProvider({ notify: undefined })
+    addSaved("intro", "first")
+    act(() => { api.deleteFrame("A") })
+    act(() => { vi.advanceTimersByTime(UNDO_MS - 1) })
+    expect(api.canUndo).toBe(true)
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(api.canUndo).toBe(false)
+  })
+
   it("submit sends integer rects, clears the drafts, keeps the sequence and turns the tool off", async () => {
-    createReview.mockResolvedValue({ id: "20261101-102000-a1b2", message: "[review:20261101-102000-a1b2] …" })
     renderProvider()
     act(() => { api.setToolOn(true) })
     addSaved("intro", "\u0085 bigger \u001c")
@@ -158,15 +231,15 @@ describe("ReviewProvider", () => {
     addSaved("sales", "")
     let created: SubmittedReview | null = null
     await act(async () => { created = await api.submit("\u001f overall note \u0085") })
-    expect(created).toMatchObject({ id: "20261101-102000-a1b2", message: "[review:20261101-102000-a1b2] …" })
-    expect(createReview).toHaveBeenCalledWith("d1", {
+    expect(created).toMatchObject({ id: "20260101-000000-0001", message: "[review:20260101-000000-0001]" })
+    expect(ports.submissions).toEqual([{
       note: "overall note",
       comments: [
         { name: "A", slide: "intro", rect: [10, 21, 300, 201], text: "bigger" },
         { name: "B", slide: "sales", rect: [10, 21, 300, 201], text: "@A colour" },
         { name: "D", slide: "sales", rect: [10, 21, 300, 201], text: "" },
       ],
-    }, "tok")
+    }])
     // The sent frames leave the canvas at once.
     expect(api.drafts).toEqual([])
     expect(api.toolOn).toBe(false)
@@ -174,7 +247,6 @@ describe("ReviewProvider", () => {
   })
 
   it("restore puts the sent frames back in front of frames drawn since, once", async () => {
-    createReview.mockResolvedValue({ id: "20261101-102000-a1b2", message: "m" })
     renderProvider()
     addSaved("intro", "first")
     addSaved("sales", "second")
@@ -190,24 +262,18 @@ describe("ReviewProvider", () => {
   })
 
   it("restore writes the frames back to their deck's drafts when another deck is open", async () => {
-    createReview.mockResolvedValue({ id: "20261101-102000-a1b2", message: "m" })
     const { rerender } = renderProvider()
     addSaved("intro", "first")
     let created: SubmittedReview | null = null
     await act(async () => { created = await api.submit("") })
-    const other = (deckId: string) => (
-      <ReviewProvider deckId={deckId} slugs={["intro", "sales"]} enabled agentBusy={false} openChat={openChat}>
-        <Capture />
-      </ReviewProvider>
-    )
-    rerender(other("d2"))
+    rerender(provider({ deckId: "d2" }))
     act(() => { created!.restore() })
     expect(api.drafts).toEqual([])
-    rerender(other("d1"))
+    rerender(provider({ deckId: "d1" }))
     expect(api.drafts.map(d => d.text)).toEqual(["first"])
   })
 
-  it("submit builds the request with createRequest when given, not through the API", async () => {
+  it("submit builds the request with the createRequest it is given (a style's slides, built in the browser)", async () => {
     const createRequest = vi.fn().mockResolvedValue({ id: "20261112-213600-c0de", message: "[review:20261112-213600-c0de] style" })
     renderProvider({ deckId: "style:brand-blue", slugs: ["1", "2"], createRequest })
     addSaved("2", "bigger")
@@ -217,13 +283,13 @@ describe("ReviewProvider", () => {
       note: "note",
       comments: [{ name: "A", slide: "2", rect: [10, 21, 300, 201], text: "bigger" }],
     })
-    expect(createReview).not.toHaveBeenCalled()
+    expect(ports.submissions).toEqual([])
     expect(created).toMatchObject({ id: "20261112-213600-c0de", message: "[review:20261112-213600-c0de] style" })
     expect(api.drafts).toEqual([])
   })
 
   it("submit failure keeps the drafts", async () => {
-    createReview.mockRejectedValue(new Error("boom"))
+    ports.refuseSubmit("boom")
     renderProvider()
     addSaved("intro", "keep me")
     await act(async () => { await expect(api.submit("")).rejects.toThrow("boom") })
@@ -235,13 +301,19 @@ describe("ReviewProvider", () => {
     act(() => { api.setToolOn(true) })
     addSaved("intro", "x")
     act(() => { api.select("A") })
-    rerender(
-      <ReviewProvider deckId="d2" slugs={["intro"]} enabled agentBusy={false} openChat={openChat}>
-        <Capture />
-      </ReviewProvider>,
-    )
+    rerender(provider({ deckId: "d2", slugs: ["intro"] }))
     expect(api.toolOn).toBe(false)
     expect(api.selected).toBeNull()
     expect(api.drafts).toEqual([])
+  })
+
+  it("a storage port that throws does not stop drawing", () => {
+    const reported = vi.spyOn(console, "error").mockImplementation(() => {})
+    const broken = { get: () => { throw new Error("denied") }, set: () => { throw new Error("full") } }
+    renderProvider({ storage: broken })
+    expect(addSaved("intro", "still here")).toBe("A")
+    expect(api.drafts.map(d => d.text)).toEqual(["still here"])
+    expect(reported).toHaveBeenCalledTimes(1)
+    reported.mockRestore()
   })
 })

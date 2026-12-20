@@ -17,7 +17,7 @@ import type { ChatMessage as HistoryMessage } from "@/services/deckService"
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn() }) }))
 vi.mock("@/services/deckService", () => ({ createReview: vi.fn(), batchGetSlidePreviewUrls: vi.fn(async () => new Map()) }))
 
-import { ReviewProvider, useReview, type ReviewContextValue } from "./ReviewProvider"
+import { ReviewProvider, useReview, type ReviewContextValue } from "@/deck-surface"
 import { ReviewRequestCard } from "./ReviewRequestCard"
 import { ChatMessage } from "@/components/chat/ChatMessage"
 import { parseCloudHistory, parseLocalHistory } from "@/components/chat/chatHistory"
@@ -39,7 +39,7 @@ function Capture() {
 
 function withProvider(ui: ReactNode) {
   return renderWithIntl(
-    <ReviewProvider deckId="d1" slugs={["intro", "sales"]} enabled agentBusy={false} openChat={vi.fn()} idToken="tok">
+    <ReviewProvider deckId="d1" slugs={["intro", "sales"]} enabled agentBusy={false} openChat={vi.fn()} createRequest={vi.fn()}>
       <Capture />
       {ui}
     </ReviewProvider>,
@@ -52,9 +52,9 @@ describe("ReviewRequestCard", () => {
     vi.clearAllMocks()
   })
 
-  it("shows the frame count, the message, the frames with slide numbers, and no status", () => {
+  it("shows the comment count, the message, the comments with slide numbers, and no status", () => {
     const { container } = withProvider(<ReviewRequestCard request={REQUEST} />)
-    expect(screen.getByText("4 frames")).toBeTruthy()
+    expect(screen.getByText("4 comments")).toBeTruthy()
     expect(container.textContent).toContain("全体的に文字を減らして")
     // The message is shown as typed, without a label of its own.
     expect(container.textContent).not.toMatch(/whole deck|\bnote\b/i)
@@ -97,7 +97,7 @@ describe("ChatMessage with a change request", () => {
     const [msg] = parseCloudHistory([{ role: "user", content: [{ text: `<!--sdpm:include_images=true-->\n${MESSAGE}` }] } as unknown as HistoryMessage])
     const { container } = withProvider(<ChatMessage role={msg.role} content={msg.content} />)
     expect(container.querySelector("[data-review-request-card]")).toBeTruthy()
-    expect(screen.getByText("4 frames")).toBeTruthy()
+    expect(screen.getByText("4 comments")).toBeTruthy()
     expect(container.textContent).not.toContain("[review:")
   })
 

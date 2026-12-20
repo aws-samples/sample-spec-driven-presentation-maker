@@ -2,80 +2,27 @@
 @import "tw-animate-css";
 /* The palette and the type, shared with the MCP Apps views (see the file). */
 @import "./tokens.css";
+/* The names Tailwind gives those colours, and the radii. */
+@import "./theme-names.css";
+/* The deck surface's own rules (the comment tool, the notice). */
+@import "../deck-surface/surface.css";
 
 @plugin "@tailwindcss/typography";
 
 /* The test helpers name classes they only talk about (the colour allowlist, its reasons); a
-   class is built from what a component or a page names, never from these. */
+   class is built from what a component or a page names, never from these. The deck surface's
+   tests and test helpers do the same (classes its rules refuse). */
 @source not "../test";
+@source not "../deck-surface/**/*.test.ts";
+@source not "../deck-surface/**/*.test.tsx";
+@source not "../deck-surface/testing";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* The faces behind Tailwind's font names. The colour and radius names are in theme-names.css. */
 @theme inline {
-  --color-background: var(--background);
-  --color-background-raised: var(--background-raised);
-  --color-background-hover: var(--background-hover);
-  --color-background-panel: var(--background-panel);
-  --color-foreground: var(--foreground);
-  --color-foreground-secondary: var(--foreground-secondary);
-  --color-foreground-muted: var(--foreground-muted);
   --font-sans: var(--font-ui);
   --font-mono: var(--font-geist-mono);
-  /* Compatibility names are achromatic now; color belongs to the agents. */
-  --color-brand-teal: var(--brand);
-  --color-brand-teal-bright: var(--foreground);
-  --color-brand-teal-soft: var(--brand-soft);
-  --color-brand-amber: var(--agent-data);
-  --color-brand-amber-soft: color-mix(in oklab, var(--agent-data) 15%, transparent);
-  --color-agent-layout: var(--agent-layout);
-  --color-agent-content: var(--agent-content);
-  --color-agent-visual: var(--agent-visual);
-  --color-agent-data: var(--agent-data);
-  --color-agent-decorator: var(--agent-decorator);
-  --color-agent-neutral: var(--agent-neutral);
-  --color-state-error: var(--state-error);
-  --color-human: var(--human);
-  --color-human-ink: var(--human-ink);
-  --color-human-text: var(--human-text);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-border-hover: var(--border-hover);
-  --color-destructive: var(--destructive);
-  --color-danger: var(--danger);
-  --color-danger-text: var(--danger-text);
-  --color-warning: var(--warning);
-  --color-warning-text: var(--warning-text);
-  --color-success: var(--success);
-  --color-success-text: var(--success-text);
-  --color-info: var(--info);
-  --color-info-text: var(--info-text);
-  --color-attachment-file: var(--attachment-file);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-inverse-foreground: var(--inverse-foreground);
-  --color-inverse: var(--inverse);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --color-overlay: var(--overlay);
-  --color-storyboard-ink-2: var(--storyboard-ink-2);
-  --color-storyboard-ink-3: var(--storyboard-ink-3);
-  --color-hearing-option: var(--hearing-option);
-  --color-mark-visual: var(--mark-visual);
-  --color-mark-content: var(--mark-content);
-  --color-mark-data: var(--mark-data);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
 }
 
 /* Live Design Studio — dark is the default studio experience. */
@@ -1714,110 +1661,4 @@ body {
   .storyboard-ghost,
   .storyboard-polish-toggle > span,
   .storyboard-polish-toggle i { transition: none; }
-}
-
-/* ── Comment tool: frames on the preview and the comment card (mock: region / #pop) ── */
-.review-tooling {
-  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--human) 35%, transparent);
-}
-.review-temp {
-  position: absolute;
-  border: 1.5px solid var(--human);
-  background: color-mix(in oklab, var(--human) 8%, transparent);
-  border-radius: 3px;
-  pointer-events: none;
-}
-.review-frame {
-  position: absolute;
-  border: 1.5px solid var(--human);
-  border-radius: 3px;
-  background: color-mix(in oklab, var(--human) 8%, transparent);
-  pointer-events: auto;
-  cursor: grab;
-  touch-action: none;
-  transition: background 0.15s, box-shadow 0.15s;
-}
-.review-frame:hover { background: color-mix(in oklab, var(--human) 14%, transparent); }
-.review-frame[data-selected="true"] {
-  background: color-mix(in oklab, var(--human) 14%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--human) 35%, transparent);
-}
-.review-frame[data-highlight="true"] {
-  background: color-mix(in oklab, var(--human) 14%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in oklab, var(--human) 35%, transparent);
-}
-.review-tag {
-  position: absolute;
-  left: -1.5px;
-  top: 0;
-  transform: translateY(-100%);
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 7px;
-  background: var(--human);
-  color: var(--human-ink);
-  border-radius: 5px 5px 0 0;
-  white-space: nowrap;
-  cursor: pointer;
-}
-/* Resize handles on the selected draft: four corners + four edges. */
-.review-hd { position: absolute; z-index: 2; }
-.review-hd-nw, .review-hd-ne, .review-hd-se, .review-hd-sw {
-  width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--human); border-radius: 2px; z-index: 3;
-}
-.review-hd-nw { left: -5px; top: -5px; cursor: nwse-resize; }
-.review-hd-ne { right: -5px; top: -5px; cursor: nesw-resize; }
-.review-hd-se { right: -5px; bottom: -5px; cursor: nwse-resize; }
-.review-hd-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
-.review-hd-n, .review-hd-s { left: 6px; right: 6px; height: 10px; cursor: ns-resize; }
-.review-hd-n { top: -5px; }
-.review-hd-s { bottom: -5px; }
-.review-hd-e, .review-hd-w { top: 6px; bottom: 6px; width: 10px; cursor: ew-resize; }
-.review-hd-e { right: -5px; }
-.review-hd-w { left: -5px; }
-.review-hd-n::after, .review-hd-s::after, .review-hd-e::after, .review-hd-w::after {
-  content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  background: #fff; border: 1.5px solid var(--human); border-radius: 3px;
-}
-.review-hd-n::after, .review-hd-s::after { width: 16px; height: 5px; }
-.review-hd-e::after, .review-hd-w::after { width: 5px; height: 16px; }
-
-/* One card for hover (peek) and editing; it changes mode in place. */
-.review-card {
-  position: fixed;
-  z-index: 60;
-  width: 300px;
-  background: var(--popover);
-  color: var(--popover-foreground);
-  border: 1px solid var(--border-hover);
-  border-radius: 12px;
-  box-shadow: 0 16px 48px oklch(0 0 0 / 50%);
-  transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.review-card[data-mode="peek"] { pointer-events: none; box-shadow: 0 10px 28px oklch(0 0 0 / 40%); }
-/* Editing: the card takes on the frame's colour, so it reads as "this frame is open". */
-.review-card[data-mode="edit"] {
-  border-color: color-mix(in oklab, var(--human) 45%, transparent);
-  box-shadow: 0 16px 48px oklch(0 0 0 / 50%), 0 0 0 3px color-mix(in oklab, var(--human) 10%, transparent);
-}
-.review-card[data-glide="true"] {
-  transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
-    left 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.review-card[data-phase="enter"] { animation: review-card-in 0.14s ease-out; }
-.review-card[data-phase="leave"] { animation: review-card-out 0.11s ease-in forwards; pointer-events: none; }
-@keyframes review-card-in { from { opacity: 0; transform: translateY(4px); } }
-@keyframes review-card-out { to { opacity: 0; transform: translateY(3px); } }
-.review-reveal { animation: review-reveal 0.2s ease-out both; }
-.review-reveal-late { animation-delay: 0.05s; }
-@keyframes review-reveal { from { opacity: 0; transform: translateY(-3px); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .review-card[data-phase="enter"],
-  .review-card[data-phase="leave"],
-  .review-reveal { animation: none; }
-  .review-card[data-phase="leave"] { opacity: 0; }
-  .review-card, .review-card[data-glide="true"], .review-frame { transition: none; }
 }

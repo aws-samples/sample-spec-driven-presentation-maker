@@ -42,13 +42,10 @@ import { notifyError } from "@/lib/errors"
 import { presentPath } from "@/lib/present"
 import { useTranslations } from "next-intl"
 import { AGENT_WAIT_COLORS } from "@/components/deck/SpecWaiting"
-import { useReview } from "@/components/review/ReviewProvider"
-import { ReviewSlideLayer } from "@/components/review/ReviewSlideLayer"
-import { ReviewSlideCta } from "@/components/review/ReviewSlideCta"
-import { ReviewToolButton } from "@/components/review/ReviewToolButton"
-import { ReviewToolHint } from "@/components/review/ReviewToolHint"
-import { ReviewCommentCard } from "@/components/review/ReviewCommentCard"
-import { ReviewKeyboard } from "@/components/review/ReviewKeyboard"
+import {
+  NoticeProvider, ReviewCommentCard, ReviewKeyboard, ReviewSlideCta, ReviewSlideLayer, ReviewToolButton, ReviewToolHint, useReview,
+  type NoticeHandle,
+} from "@/deck-surface"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
 
@@ -115,11 +112,13 @@ interface SlideCarouselProps {
   scriptWarnings?: ScriptWarning[]
   /** PPTX decks: how the stored PPTX holds its speaker notes; "markdown" disables the download with notes. */
   speakerNotes?: "pptx" | "markdown"
+  /** The deck surface's notice, for a caller above this component (the comment tool's provider). */
+  noticeRef?: React.Ref<NoticeHandle>
 }
 
 const HEADER_BUTTON = "inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-md hover:bg-accent transition-colors"
 
-export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLoading, onSlideClick, scrollToSlide, onScrollComplete, headerActions, onOpenChat, ownerAlias, specs, workflowPhase, onStyleSelect, onTemplateSelect, currentTemplate, idToken, outputFormat, htmlUrl, slideSize, scriptWarnings, speakerNotes }: SlideCarouselProps) {
+export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLoading, onSlideClick, scrollToSlide, onScrollComplete, headerActions, onOpenChat, ownerAlias, specs, workflowPhase, onStyleSelect, onTemplateSelect, currentTemplate, idToken, outputFormat, htmlUrl, slideSize, scriptWarnings, speakerNotes, noticeRef }: SlideCarouselProps) {
   const t = useTranslations("carousel")
   const isHtml = outputFormat === "html"
   const slidesWithPreview = slides.filter((s) => s.previewUrl || s.composeUrl)
@@ -595,8 +594,11 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
     )
   }
 
+  // The root stands in for the deck surface's root until there is one: the surface's notices
+  // are drawn inside it, at its bottom edge (NoticeProvider adds nothing until there is one).
   return (
     <div className="h-full flex flex-col">
+      <NoticeProvider ref={noticeRef}>
       {defsUrl && viewMode === "full" && specTab === "slides" && (
         <DeckDefs defsUrl={defsUrl} onStatusChange={handleDefsStatus} />
       )}
@@ -756,6 +758,7 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
           outlineExists={specTab === "brief" ? (specs?.outline != null) : undefined}
         />
       )}
+      </NoticeProvider>
     </div>
   )
 }

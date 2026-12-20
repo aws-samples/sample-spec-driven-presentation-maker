@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * The sites that keep a colour of their own instead of a token (colour-tokens.test.ts fails on
- * any other). `file` is relative to src. In a component, and in an `@apply` of app/globals.css,
- * `match` is the whole class, with its variants and opacity, or the colour literal; in a
- * declaration of app/globals.css it is the declaration that holds a literal, written
- * `selector { property }`. `count` is how many times `match` is in the file: a site that goes,
- * or a second one that appears, fails the test.
+ * any other). `file` is relative to src. In a component, and in an `@apply` of a stylesheet
+ * (app/globals.css and what it imports: the deck surface's surface.css), `match` is the whole
+ * class, with its variants and opacity, or the colour literal; in a declaration of a stylesheet
+ * it is the declaration that holds a literal, written `selector { property }`. `count` is how
+ * many times `match` is in the file: a site that goes, or a second one that appears, fails the
+ * test.
  *
  * `fixed` is on purpose: the colour is right in every theme. `pending` is today's value kept
  * because the token that fits would change what is seen; each is a decision still to make.
@@ -75,6 +76,7 @@ const pending = (reason: string, file: string, ...matches: (string | [string, nu
   entries("pending", reason, file, matches)
 
 const CSS = "app/globals.css"
+const SURFACE_CSS = "deck-surface/surface.css"
 
 export const FIXED_COLOURS: FixedColour[] = [
   ...fixed(
@@ -94,7 +96,7 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...fixed(OVER_PICTURE, "components/deck/SlideCarousel.tsx", "text-white/30", "group-hover:text-white/50"),
   ...fixed(
     OVER_PICTURE,
-    CSS,
+    SURFACE_CSS,
     ".review-hd-nw, .review-hd-ne, .review-hd-se, .review-hd-sw { background }",
     ".review-hd-n::after, .review-hd-s::after, .review-hd-e::after, .review-hd-w::after { background }",
   ),
@@ -149,8 +151,8 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...fixed(BACKDROP, CSS, ".storyboard-drawer-scrim { background }"),
 
   ...fixed(SHADOW, "components/StyleSlidePreview.tsx", "rgba(0,0,0,0.2)", "rgba(0,0,0,0.26)"),
-  ...fixed(SHADOW, "components/review/ReviewToolHint.tsx", "oklch(0_0_0/35%)"),
-  ...fixed(SHADOW, "components/review/ReviewSlideCta.tsx", "oklch(0_0_0/30%)"),
+  ...fixed(SHADOW, "deck-surface/comments/ReviewToolHint.tsx", "oklch(0_0_0/35%)"),
+  ...fixed(SHADOW, "deck-surface/comments/ReviewSlideCta.tsx", "oklch(0_0_0/30%)"),
   ...fixed(SHADOW, "components/deck/SearchResultsGrid.tsx", "oklch(0_0_0/40%)"),
   ...fixed(SHADOW, "components/deck/SlideCarousel.tsx", "oklch(0_0_0/30%)"),
   ...fixed(SHADOW, "components/chat/StyleChatShell.tsx", "oklch(0 0 0 / 30%)"),
@@ -174,6 +176,10 @@ export const FIXED_COLOURS: FixedColour[] = [
     '[data-theme="light"] { --shadow-float }',
     '[data-theme="light"] { --shadow-slide }',
     ".storyboard-drawer { box-shadow }",
+  ),
+  ...fixed(
+    SHADOW,
+    SURFACE_CSS,
     ".review-card { box-shadow }",
     '.review-card[data-mode="peek"] { box-shadow }',
     '.review-card[data-mode="edit"] { box-shadow }',
@@ -199,8 +205,8 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...pending(CHECK_ON_BRAND, "components/chat/ForkProgressCard.tsx", "text-white"),
   ...pending(SWITCH_THUMB, "components/chat/SessionPickerDialog.tsx", "bg-white"),
   ...pending(SWITCH_THUMB, "components/chat/ChatPanel.tsx", "bg-white"),
-  ...pending(KEY_ON_HUMAN, "components/review/ReviewToolButton.tsx", "border-black/20"),
-  ...pending(KEY_ON_HUMAN, "components/review/ReviewSlideCta.tsx", "group-hover/cta:border-black/20"),
+  ...pending(KEY_ON_HUMAN, "deck-surface/comments/ReviewToolButton.tsx", "border-black/20"),
+  ...pending(KEY_ON_HUMAN, "deck-surface/comments/ReviewSlideCta.tsx", "group-hover/cta:border-black/20"),
   ...pending(SIGN_IN_TEXT, "components/auth/AuthProvider.tsx", "text-gray-500"),
   ...pending(
     MCP_OK,
@@ -211,7 +217,7 @@ export const FIXED_COLOURS: FixedColour[] = [
   ),
   ...pending(WHITE_IN_BOTH, CSS, ".chat-resize-handle::after { background }"),
   ...pending(WHITE_IN_BOTH, "components/deck/SpecWaiting.tsx", "oklch(1 0 0 / 25%)"),
-  ...pending(WHITE_IN_BOTH, "components/review/ReviewSlideCta.tsx", "oklch(1_0_0/10%)"),
+  ...pending(WHITE_IN_BOTH, "deck-surface/comments/ReviewSlideCta.tsx", "oklch(1_0_0/10%)"),
   ...pending(VEIL_UNDER_THEME_TEXT, "components/deck/TemplatePickerSection.tsx", "bg-black/60"),
   ...pending(THEME_COLOUR, "components/AppearanceProvider.tsx", "#1a1a1c", "#f8f7f2"),
   ...pending(THEME_COLOUR, "app/layout.tsx", "#1a1a1c"),
