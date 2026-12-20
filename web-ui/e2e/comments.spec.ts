@@ -126,6 +126,8 @@ for (const width of WIDTHS) {
     await page.getByRole("button", { name: "Request changes" }).click()
     const chat = page.getByRole("log", { name: "Chat messages" })
     await expect(chat.locator("[data-review-request-card]")).toBeVisible({ timeout: 15_000 })
+    // The card names the slide by its claim in the outline: the page's saved outline reaches it.
+    await expect(chat.locator("[data-review-request-card]")).toContainText(`The ${SLUGS[0]} slide`)
     await expect(tray.locator("[data-review-tray-line]")).toHaveText("Change requested")
     await expect(page.getByRole("button", { name: /unsent comment/ })).toHaveCount(0)
     // The note names this deck, so the stub's answer stays with it.
