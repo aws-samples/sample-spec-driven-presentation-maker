@@ -20,7 +20,7 @@ from pathlib import Path
 import deck_surface_dom as dom
 import pytest
 from mcp_app_host import mounted
-from deck_viewer_answers import BLOCK_SLUGS, BOX, SAYS_EVERY_MS, needs_surface
+from deck_viewer_answers import BLOCK_SLUGS, BOX, SAYS_EVERY_MS
 from deck_viewer_answers import block_answers as _answers
 from test_mcp_apps_view_surface_browser import full_screen_and_back, save_the_outline, send_a_comment, surface_answers, visit_the_tabs
 
@@ -70,7 +70,6 @@ def _on_gauge(host, answers: dict) -> None:
     dom.go(host, "gauge", BLOCK_SLUGS)
 
 
-@needs_surface
 def test_the_view_carries_its_policy_where_the_host_gives_none(tmp_path: Path) -> None:
     answers = _answers()
     with mounted(apps.view_html(apps.DECK_VIEWER, built=True), tmp_path, answers=answers) as host:
@@ -78,7 +77,6 @@ def test_the_view_carries_its_policy_where_the_host_gives_none(tmp_path: Path) -
         assert meta == apps.view_policy()
 
 
-@needs_surface
 def test_a_complete_document_cannot_send_its_frame_to_another_site(tmp_path: Path) -> None:
     """The view's frame-src refuses it (the event names only the origin, a browser's rule
     for a cross-origin navigation)."""
@@ -91,7 +89,6 @@ def test_a_complete_document_cannot_send_its_frame_to_another_site(tmp_path: Pat
                          " && v[1] === 'https://example.com'; })"), host.eval("JSON.stringify(window.viewRefused)")
 
 
-@needs_surface
 def test_a_complete_document_loads_nothing_from_the_network(tmp_path: Path) -> None:
     net = _document("net", "result='sent';"
                            "fetch('https://example.com/f').catch(function(){});"
@@ -103,7 +100,6 @@ def test_a_complete_document_loads_nothing_from_the_network(tmp_path: Path) -> N
         assert said is not None, host.frame_says("net")
 
 
-@needs_surface
 def test_eval_does_not_run_in_a_block(tmp_path: Path) -> None:
     """No 'unsafe-eval' in the view's policy: a block that calls eval (PowerPoint was seen
     running one, the note in interactive/document.py) gets an EvalError in the viewer."""
