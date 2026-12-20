@@ -54,6 +54,31 @@ _VIEW_MARK = "__VIEW_HTML__"
 _FULLSCREEN_MARK = "__FULLSCREEN_HEIGHT__"
 _ANSWERS_MARK = "__TOOL_ANSWERS__"
 
+# What ``mounted(..., watch=True)`` runs first in every document of the page, the view's
+# included: what the browser refused it (its policy), an uncaught error or rejection, and a
+# console.error, each as "kind: text" in ``window.__viewProblems``. DevTools puts it in before
+# the document's own scripts, and no policy of the document applies to it.
+_PROBLEMS = """(function () {
+  var problems = [];
+  Object.defineProperty(window, "__viewProblems", { value: problems });
+  function add(kind, text) { problems.push(kind + ": " + String(text).slice(0, 300)); }
+  document.addEventListener("securitypolicyviolation", function (e) {
+    add("refused", e.effectiveDirective + " " + e.blockedURI);
+  }, true);
+  window.addEventListener("error", function (e) {
+    add("error", e.message || (e.target && e.target.tagName) || "error");
+  }, true);
+  window.addEventListener("unhandledrejection", function (e) {
+    var why = e.reason;
+    add("rejection", why && (why.stack || why.message) || why);
+  });
+  var said = console.error;
+  console.error = function () {
+    add("console.error", Array.prototype.map.call(arguments, String).join(" "));
+    return said.apply(this, arguments);
+  };
+})();"""
+
 _HOST_HTML = """<!DOCTYPE html>
 <html lang="en" style="color-scheme:__HOST_SCHEME__">
 <head><meta charset="utf-8"><title>host</title>
@@ -72,6 +97,22 @@ _HOST_HTML = """<!DOCTYPE html>
   // The arguments of every app_action, so a test can read what the view would send and not
   // only that it asked.
   window.hostArgs = [];
+  // Every message from the view's window that is not the MCP Apps protocol bridge.js speaks
+  // (its six messages, and answers to the host's requests), cut to 300 characters. A host
+  // that drops what it does not read would never show a view that posts something else.
+  window.hostForeign = [];
+  var PROTOCOL = ["ui/initialize", "ui/notifications/initialized", "tools/call", "ui/message",
+                  "ui/request-display-mode", "ui/notifications/size-changed"];
+  function spoken(m) {
+    if (!m || m.jsonrpc !== "2.0") return false;
+    if (typeof m.method === "string") return PROTOCOL.indexOf(m.method) >= 0;
+    return m.id != null && m.method === undefined;
+  }
+  function foreign(m) {
+    var text;
+    try { text = JSON.stringify(m); } catch (e) { text = String(m); }
+    window.hostForeign.push(String(text).slice(0, 300));
+  }
 
   function log(text) { window.hostLog.push(text); }
   function post(msg) { frame.contentWindow.postMessage(msg, "*"); }
@@ -258,6 +299,7 @@ _HOST_HTML = """<!DOCTYPE html>
   window.addEventListener("message", function (ev) {
     if (ev.source !== frame.contentWindow) return;
     var m = ev.data;
+    if (!spoken(m)) foreign(m);
     if (!m || m.jsonrpc !== "2.0") return;
     if (m.method === "ui/initialize") {
       log("ui/initialize answered");
@@ -342,6 +384,18 @@ class Host:
 
     def sizes(self) -> list[int]:
         return json.loads(self.eval("JSON.stringify(window.hostSizes)"))
+
+    def foreign(self) -> list[str]:
+        """What the view's window posted that is not the MCP Apps protocol (``window.hostForeign``)."""
+        return json.loads(self.eval("JSON.stringify(window.hostForeign)"))
+
+    def view_problems(self) -> list[str]:
+        """What went wrong in the view's document so far: refusals, errors, rejections and
+        console errors (``mounted(..., watch=True)``)."""
+        out = self.eval("JSON.stringify(frame.contentWindow.__viewProblems || null)")
+        problems = json.loads(out) if out else None
+        assert problems is not None, "nothing records the view's problems: mount it with watch=True"
+        return problems
 
     def style(self, selector: str, prop: str) -> str:
         return self.eval(f"window.viewStyle({json.dumps(selector)},{json.dumps(prop)})")
@@ -568,14 +622,15 @@ def _script_literal(html: str) -> str:
 @contextlib.contextmanager
 def mounted(view_html: str, root: Path, *, theme: str = "dark",
             variables: dict | None = None, answers: dict | None = None,
-            window: tuple[int, int] = (1000, 900)) -> Iterator[Host]:
+            window: tuple[int, int] = (1000, 900), watch: bool = False) -> Iterator[Host]:
     """Write this host page around ``view_html`` and hand back the host, once the view is up.
 
     ``answers`` is what this host returns for ``tools/call``, keyed by the ``action`` argument
     (``"deck"``, ``"slide_preview"``), or by ``"slide_preview:<slug>"`` to answer one slide
     differently. Each value is the call's ``structuredContent``. Without it every call is an
     error, which is what the tests about the frame itself want. ``window`` is the browser's
-    ``(width, height)``: a panel wider than it runs off the screen.
+    ``(width, height)``: a panel wider than it runs off the screen. ``watch`` records what goes
+    wrong in the view from its first script on (``Host.view_problems``).
     """
     # A host declares its own colour scheme, as Kiro Crew's dashboard and Claude both do.
     # Without that, a frame whose scheme does not match its embedder's is given an opaque
@@ -595,6 +650,8 @@ def mounted(view_html: str, root: Path, *, theme: str = "dark",
             "Target.attachToTarget", {"targetId": target["targetId"], "flatten": True})["sessionId"]
         cdp.send("Page.enable", session=session)
         cdp.send("Runtime.enable", session=session)
+        if watch:
+            cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": _PROBLEMS}, session=session)
         cdp.send("Page.navigate", {"url": path.resolve().as_uri()}, session=session)
         host = Host(cdp, session)
         assert host.wait("window.hostReady === true"), "the view never finished the handshake"

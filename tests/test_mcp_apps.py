@@ -105,7 +105,7 @@ def test_view_uri_follows_the_document(monkeypatch: pytest.MonkeyPatch) -> None:
     uri = apps.view_uri(apps.GALLERY)
     assert re.fullmatch(r"ui://sdpm/style-gallery-[0-9a-f]{12}\.html", uri)
     assert apps.view_uri(apps.GALLERY) == uri
-    monkeypatch.setattr(apps, "view_html", lambda name: "<html>changed</html>")
+    monkeypatch.setattr(apps, "view_html", lambda name, built=False: "<html>changed</html>")
     assert apps.view_uri(apps.GALLERY) != uri
 
 
@@ -220,6 +220,56 @@ def test_the_deck_viewer_carries_the_shared_policy_first() -> None:
         assert not any(s == "*" or s.startswith(("http:", "https:")) for s in sources), sources
 
 
+_BUILT = _VIEWS / "built"
+_URLS = Path(__file__).resolve().parents[1] / "web-ui" / "scripts" / "view-url-allowlist.json"
+
+
+def test_the_generated_deck_viewer_takes_what_every_view_shares() -> None:
+    """``make views`` writes the deck viewer with a place for the bridge, the palette, the
+    icons and the policy, once each, and none for base.css (the surface draws with Tailwind).
+    Served, every place is filled and the document is the deck viewer, policy first."""
+    written = (_BUILT / f"{apps.DECK_VIEWER}.html").read_text(encoding="utf-8")
+    for mark in ("/*__SDPM_BRIDGE__*/", "/*__SDPM_TOKENS__*/", "<!--__SDPM_ICONS__-->", "<!--__SDPM_CSP__-->"):
+        assert written.count(mark) == 1, f"the generated deck viewer asks for {mark} {written.count(mark)} times"
+    assert "/*__SDPM_BASE_CSS__*/" not in written
+    served = apps.view_html(apps.DECK_VIEWER, built=True)
+    assert "__SDPM_" not in served
+    assert "window.sdpmBridge" in served and "ui/initialize" in served
+    assert (_VIEWS / "bridge.js").read_text(encoding="utf-8") in served
+    assert 'data-app="sdpm-deck-viewer"' in served
+    head = served.split("<head>", 1)[1].lstrip()
+    assert head.startswith(
+        f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{apps.view_policy()}">\n')
+    assert served.count("Content-Security-Policy") == 1
+    assert "<symbol" in served
+
+
+def test_the_generated_deck_viewer_names_no_url_but_the_allowed_ones() -> None:
+    """The build refuses a URL outside web-ui/scripts/view-url-allowlist.json; the served
+    document (with the shared parts in) holds to the same list."""
+    allowlist = json.loads(_URLS.read_text(encoding="utf-8"))
+    allowed = {entry["text"] for entry in allowlist["allowed"]}
+    found = re.findall(allowlist["pattern"], apps.view_html(apps.DECK_VIEWER, built=True))
+    assert found
+    assert set(found) <= allowed, sorted(set(found) - allowed)
+
+
+def test_view_html_reads_the_generated_document_only_when_asked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    assert 'id="strip"' in apps.view_html(apps.DECK_VIEWER)
+    assert 'id="strip"' not in apps.view_html(apps.DECK_VIEWER, built=True)
+    assert apps.view_uri(apps.DECK_VIEWER) != apps.view_uri(apps.DECK_VIEWER, built=True)
+    assert apps._view_file(apps.DECK_VIEWER) == _VIEWS / f"{apps.DECK_VIEWER}.html"
+    assert apps._view_file(apps.DECK_VIEWER, built=True) == _BUILT / f"{apps.DECK_VIEWER}.html"
+    # A view with no hand-written document is the built one.
+    (tmp_path / "built").mkdir()
+    (tmp_path / "built" / "x.html").write_text("<html>x</html>", encoding="utf-8")
+    monkeypatch.setattr(apps, "_VIEWS", tmp_path)
+    monkeypatch.setattr(apps, "_BUILT", tmp_path / "built")
+    assert apps._view_file("x") == tmp_path / "built" / "x.html"
+
+
 def test_outer_page_policy_file_holds_the_view_and_web_ui_entries() -> None:
     """One file for every outer-page policy: the MCP Apps view (``mcp-view``) and the Web UI
     pages (``web-ui``, read by infra/lib/web-ui-stack.ts and web-ui/next.config.ts)."""
@@ -320,7 +370,9 @@ def test_the_package_carries_every_file_a_view_is_made_of() -> None:
         (Path(__file__).resolve().parents[1] / "sdpm" / "pyproject.toml").read_text(encoding="utf-8"))
     named = project["tool"]["setuptools"]["package-data"]["sdpm.tools.apps"]
     files = sorted(f"views/{one.name}" for one in _VIEWS.iterdir() if one.is_file())
+    files += sorted(f"views/built/{one.name}" for one in _BUILT.iterdir() if one.is_file())
     assert {f"views/{shared}" for _, shared in apps._SHARED} <= set(files)
+    assert {f"views/built/{apps.DECK_VIEWER}.html", f"views/built/{apps.DECK_VIEWER}.licenses.txt"} <= set(files)
     for file in files:
         assert any(fnmatch.fnmatch(file, pattern) for pattern in named), \
             f"{file} is not in the package: package-data names {named}"
