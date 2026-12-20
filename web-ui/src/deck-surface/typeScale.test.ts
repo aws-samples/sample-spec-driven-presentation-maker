@@ -1,13 +1,8 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * The deck surface is written in one scale of type, the same wherever it is drawn:
- *
- *   11 px `text-[11px]` (badges, counts) · 12 px `text-xs` (supporting) · 14 px `text-sm`
- *   (everything read) · 15 px `text-[15px]` (an outline's claim) · 16 px `text-base` ·
- *   20 px `text-xl` (a document's title)
- *
- * and three weights: `font-normal`, `font-medium`, `font-semibold`; a comment's name is bold
+ * The deck surface is written in one scale of type, the same wherever it is drawn
+ * (testing/typeScale.ts: six sizes, three weights, sans and mono); a comment's name is bold
  * (`font-bold`, 700, as in the mock that was approved), in the files that draw one. Sizes are Tailwind classes
  * (rem), never a `font-size` in CSS, so the Web UI's text scale and a view's root size reach
  * them. This test reads the surface's sources and fails on anything else. The sites that keep
@@ -15,19 +10,12 @@
  */
 
 import { describe, expect, it } from "vitest"
-import { SURFACE_COLOURS } from "./tokens"
 import { lineAt, surfaceSources, withoutComments } from "./testing/sources"
+import { CLASS, CSS_FONT, FAMILIES, SIZES, TEXT_OTHER, WEIGHTS } from "./testing/typeScale"
 
-const SIZES = ["text-[11px]", "text-xs", "text-sm", "text-[15px]", "text-base", "text-xl"]
-const WEIGHTS = ["font-normal", "font-medium", "font-semibold"]
-const FAMILIES = ["font-sans", "font-mono"]
 // The name on a comment (its frame, its card, the @ list, the tray) is bold; nothing else is.
 const NAME_WEIGHT = "font-bold"
 const NAME_FILES = ["comments/ReviewSlideLayer.tsx", "comments/ReviewCommentCard.tsx", "comments/Tray.tsx"]
-// `text-` classes that set no size: a colour of the surface (with an opacity), alignment, wrapping, overflow.
-const TEXT_OTHER = new RegExp(
-  `^text-(?:(?:${[...SURFACE_COLOURS].sort((a, b) => b.length - a.length).join("|")})(?:/\\d+)?|left|center|right|start|end|justify|wrap|nowrap|balance|pretty|ellipsis|clip)$`,
-)
 
 /**
  * Today's value, kept because the scale's value would change what is seen. Each is a decision
@@ -36,8 +24,6 @@ const TEXT_OTHER = new RegExp(
 const PENDING: { file: string; match: string; count: number; reason: string }[] = []
 
 interface Finding { file: string; line: number; token: string }
-
-const CLASS = /(?<![\w-])(text|font)-(\[[^\]\s]*\]|[\w.-]+)(?:\/[\w.[\]%-]+)?/g
 
 function classFindings(): Finding[] {
   // tokens.ts names variables (`font-sans` is `--font-sans` there), not classes.
@@ -56,7 +42,7 @@ function classFindings(): Finding[] {
 function cssFindings(): Finding[] {
   return surfaceSources(".css").flatMap(({ file, text }) => {
     const css = withoutComments(text)
-    return [...css.matchAll(/(?<![\w-])(font-size|font-weight|font)\s*:/g)]
+    return [...css.matchAll(CSS_FONT)]
       .map((match) => ({ file, line: lineAt(css, match.index), token: match[1] }))
   })
 }

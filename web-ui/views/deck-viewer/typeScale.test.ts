@@ -1,26 +1,15 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * The deck viewer's outer part is written in the deck surface's scale of type (design §6.7):
- * sizes 11 `text-[11px]`, 12 `text-xs`, 14 `text-sm`, 15 `text-[15px]`, 16 `text-base`,
- * 20 `text-xl`; weights `font-normal`, `font-medium`, `font-semibold`; families sans and mono.
- * The same steps as src/deck-surface/typeScale.test.ts, kept apart while that file changes on
- * another branch (to be folded into it after the merges). The one size set in CSS is the
- * root's 16 px, which the surface's rem are counted from.
+ * The deck viewer's outer part is written in the deck surface's scale of type (design §6.7),
+ * the one src/deck-surface/typeScale.test.ts holds the surface to (testing/typeScale.ts). The
+ * one size set in CSS is the root's 16 px, which the surface's rem are counted from.
  */
 
 import { describe, expect, it } from "vitest"
-import { SURFACE_COLOURS } from "@/deck-surface/tokens"
 import { lineAt, withoutComments } from "@/deck-surface/testing/sources"
+import { CLASS, CSS_FONT, FAMILIES, SIZES, TEXT_OTHER, WEIGHTS } from "@/deck-surface/testing/typeScale"
 import { viewSources } from "./testing/sources"
-
-const SIZES = ["text-[11px]", "text-xs", "text-sm", "text-[15px]", "text-base", "text-xl"]
-const WEIGHTS = ["font-normal", "font-medium", "font-semibold"]
-const FAMILIES = ["font-sans", "font-mono"]
-const TEXT_OTHER = new RegExp(
-  `^text-(?:(?:${[...SURFACE_COLOURS].sort((a, b) => b.length - a.length).join("|")})(?:/\\d+)?|left|center|right|start|end|justify|wrap|nowrap|balance|pretty|ellipsis|clip)$`,
-)
-const CLASS = /(?<![\w-])(text|font)-(\[[^\]\s]*\]|[\w.-]+)(?:\/[\w.[\]%-]+)?/g
 
 /** The sizes set in CSS on purpose: `count` times `match` in `file`. */
 const IN_CSS: { file: string; match: string; count: number; reason: string }[] = [
@@ -45,7 +34,7 @@ function classFindings(): Finding[] {
 function cssFindings(): Finding[] {
   return viewSources(".css").flatMap(({ file, text }) => {
     const css = withoutComments(text)
-    return [...css.matchAll(/(?<![\w-])(font-size|font-weight|font)\s*:/g)]
+    return [...css.matchAll(CSS_FONT)]
       .map((match) => ({ file, line: lineAt(css, match.index), token: match[1] }))
   })
 }
