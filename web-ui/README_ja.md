@@ -183,6 +183,7 @@ web-ui/
 │   │   ├── layout.tsx              # RootLayout（認証なし）
 │   │   ├── globals.css
 │   │   ├── tokens.css              # MCP Apps の view と共通の配色・文字（生成物: `make tokens`）
+│   │   ├── theme-names.css         # 配色の色と角の丸みに Tailwind が付ける名前
 │   │   └── (authenticated)/
 │   │       ├── layout.tsx          # AuthProvider ラッパー
 │   │       ├── page.tsx            # / → /decks リダイレクト
@@ -193,6 +194,8 @@ web-ui/
 │   │   ├── chat/                   # ChatPanel, ChatMessage, ToolCard 等
 │   │   ├── deck/                   # DeckCard, SlideCarousel, OutlineView 等
 │   │   └── AppShell.tsx            # ヘッダー付きレイアウトシェル
+│   ├── deck-surface/               # デッキの面（今はコメントツールと知らせ）。ページとは口（ports.ts）だけで話す。
+│   │                               #   外からは "@/deck-surface" を import する
 │   ├── hooks/                      # useAuth, useDeckList, useWorkspace 等
 │   ├── lib/                        # auth.ts（Cognito設定）, utils.ts
 │   ├── services/                   # deckService, uploadService, agentCoreService

@@ -1,0 +1,143 @@
+/* The deck surface's own rules: what its components cannot say with Tailwind classes alone.
+   Colours come from the variables theme-names.css names (whoever draws the surface defines
+   them); the few colours fixed on purpose are listed in src/test/fixed-colours.ts. No font
+   size or weight is set here: the surface's type scale is Tailwind's classes (typeScale.test.ts). */
+
+/* ── Comment tool: frames on the preview and the comment card (mock: region / #pop) ── */
+.review-tooling {
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--human) 35%, transparent);
+}
+.review-temp {
+  position: absolute;
+  border: 1.5px solid var(--human);
+  background: color-mix(in oklab, var(--human) 8%, transparent);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.review-frame {
+  position: absolute;
+  border: 1.5px solid var(--human);
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--human) 8%, transparent);
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.review-frame:hover { background: color-mix(in oklab, var(--human) 14%, transparent); }
+.review-frame[data-selected="true"] {
+  background: color-mix(in oklab, var(--human) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--human) 35%, transparent);
+}
+.review-frame[data-highlight="true"] {
+  background: color-mix(in oklab, var(--human) 14%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--human) 35%, transparent);
+}
+.review-tag {
+  position: absolute;
+  left: -1.5px;
+  top: 0;
+  transform: translateY(-100%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  background: var(--human);
+  color: var(--human-ink);
+  border-radius: 5px 5px 0 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* Resize handles on the selected draft: four corners + four edges. */
+.review-hd { position: absolute; z-index: 2; }
+.review-hd-nw, .review-hd-ne, .review-hd-se, .review-hd-sw {
+  width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--human); border-radius: 2px; z-index: 3;
+}
+.review-hd-nw { left: -5px; top: -5px; cursor: nwse-resize; }
+.review-hd-ne { right: -5px; top: -5px; cursor: nesw-resize; }
+.review-hd-se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.review-hd-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+.review-hd-n, .review-hd-s { left: 6px; right: 6px; height: 10px; cursor: ns-resize; }
+.review-hd-n { top: -5px; }
+.review-hd-s { bottom: -5px; }
+.review-hd-e, .review-hd-w { top: 6px; bottom: 6px; width: 10px; cursor: ew-resize; }
+.review-hd-e { right: -5px; }
+.review-hd-w { left: -5px; }
+.review-hd-n::after, .review-hd-s::after, .review-hd-e::after, .review-hd-w::after {
+  content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  background: #fff; border: 1.5px solid var(--human); border-radius: 3px;
+}
+.review-hd-n::after, .review-hd-s::after { width: 16px; height: 5px; }
+.review-hd-e::after, .review-hd-w::after { width: 5px; height: 16px; }
+
+/* One card for hover (peek) and editing; it changes mode in place. */
+.review-card {
+  position: fixed;
+  /* Over whatever the surface is beside: the card is drawn inside the surface, not in the
+     document body, and may reach past the surface's edge (the Web UI's chat panel has a
+     resize handle at 60 and its navigation is at 70). */
+  z-index: 80;
+  width: 300px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border-hover);
+  border-radius: 12px;
+  box-shadow: 0 16px 48px oklch(0 0 0 / 50%);
+  transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.review-card[data-mode="peek"] { pointer-events: none; box-shadow: 0 10px 28px oklch(0 0 0 / 40%); }
+/* Editing: the card takes on the frame's colour, so it reads as "this frame is open". */
+.review-card[data-mode="edit"] {
+  border-color: color-mix(in oklab, var(--human) 45%, transparent);
+  box-shadow: 0 16px 48px oklch(0 0 0 / 50%), 0 0 0 3px color-mix(in oklab, var(--human) 10%, transparent);
+}
+.review-card[data-glide="true"] {
+  transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+    left 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.review-card[data-phase="enter"] { animation: review-card-in 0.14s ease-out; }
+.review-card[data-phase="leave"] { animation: review-card-out 0.11s ease-in forwards; pointer-events: none; }
+@keyframes review-card-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes review-card-out { to { opacity: 0; transform: translateY(3px); } }
+.review-reveal { animation: review-reveal 0.2s ease-out both; }
+.review-reveal-late { animation-delay: 0.05s; }
+@keyframes review-reveal { from { opacity: 0; transform: translateY(-3px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .review-card[data-phase="enter"],
+  .review-card[data-phase="leave"],
+  .review-reveal { animation: none; }
+  .review-card[data-phase="leave"] { opacity: 0; }
+  .review-card, .review-card[data-glide="true"], .review-frame { transition: none; }
+}
+
+/* Where the card's (0, 0) is: a fixed box of no size beside the card (ReviewCommentCard). */
+.review-card-origin { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+
+/* ── Notice: at the bottom of the part of the surface that is on screen (ui/Notice.tsx) ──
+   The anchor has no height and follows the surface's content, so it lies on the root's bottom
+   edge (pushed down to it where a column's content stops short); the notices hang 12 px above
+   it. The root itself is left as it is (not positioned). */
+.surface-notice-anchor { position: relative; z-index: 40; flex: none; height: 0; margin-top: auto; }
+.surface-notices {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  pointer-events: none;
+}
+.surface-notice {
+  pointer-events: auto;
+  max-width: min(420px, 100%);
+  animation: surface-notice-in 0.16s ease-out;
+}
+@keyframes surface-notice-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .surface-notice { animation: none; }
+}

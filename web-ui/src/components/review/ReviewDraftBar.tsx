@@ -16,8 +16,7 @@ import { useState } from "react"
 import type { KeyboardEvent } from "react"
 import { ChevronDown, Trash2 } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useReview } from "@/components/review/ReviewProvider"
-import { MentionText } from "@/components/review/MentionText"
+import { MentionText, useReview } from "@/deck-surface"
 import { stripWhitespace } from "@/lib/review/schema"
 
 interface ReviewDraftBarProps {

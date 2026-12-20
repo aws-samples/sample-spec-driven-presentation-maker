@@ -1,14 +1,15 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * Unsent comment frames, kept per deck in localStorage (`sdpm-review-drafts:<deckId>`,
- * `{v: 1, seq, frames}`, rects in slide px). A stored value of the wrong shape is dropped;
- * storage errors (quota, private mode) are swallowed so drawing never fails.
+ * Unsent comment frames, kept per deck through the surface's storage (`sdpm-review-drafts:<deckId>`,
+ * `{v: 1, seq, frames}`, rects in slide px). What is read back is not trusted: a stored value
+ * of the wrong shape is dropped. The storage never throws (`guardedStorage`), so drawing never fails.
  */
 
-import type { Rect } from "@/lib/review/geometry"
-import { NAME_RE } from "@/lib/review/schema"
-import { nextSeq } from "@/lib/review/naming"
+import type { SurfaceStorage } from "@/deck-surface/ports"
+import type { Rect } from "./geometry"
+import { NAME_RE } from "./limits"
+import { nextSeq } from "./naming"
 
 export interface DraftFrame {
   name: string
@@ -30,14 +31,6 @@ export function draftsKey(deckId: string): string {
   return `sdpm-review-drafts:${deckId}`
 }
 
-function storage(): Storage | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage
-  } catch {
-    return null
-  }
-}
-
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
 
 function parseFrame(v: unknown): DraftFrame | null {
@@ -49,10 +42,8 @@ function parseFrame(v: unknown): DraftFrame | null {
 }
 
 /** Drafts stored for `deckId`; empty when nothing (or something malformed) is stored. */
-export function loadDrafts(deckId: string): DraftState {
-  const raw = (() => {
-    try { return storage()?.getItem(draftsKey(deckId)) ?? null } catch { return null }
-  })()
+export function loadDrafts(storage: SurfaceStorage, deckId: string): DraftState {
+  const raw = storage.get(draftsKey(deckId))
   if (!raw) return { ...EMPTY_DRAFTS, frames: [] }
   let data: unknown
   try { data = JSON.parse(raw) } catch { return { ...EMPTY_DRAFTS, frames: [] } }
@@ -67,11 +58,7 @@ export function loadDrafts(deckId: string): DraftState {
   return { seq: Math.max(stored, nextSeq(frames.map(f => f.name))), frames }
 }
 
-/** Store drafts for `deckId`. Never throws. */
-export function saveDrafts(deckId: string, state: DraftState): void {
-  try {
-    storage()?.setItem(draftsKey(deckId), JSON.stringify({ v: VERSION, seq: state.seq, frames: state.frames }))
-  } catch {
-    /* quota exceeded or storage unavailable: drafts live in memory only */
-  }
+/** Store drafts for `deckId`. */
+export function saveDrafts(storage: SurfaceStorage, deckId: string, state: DraftState): void {
+  storage.set(draftsKey(deckId), JSON.stringify({ v: VERSION, seq: state.seq, frames: state.frames }))
 }

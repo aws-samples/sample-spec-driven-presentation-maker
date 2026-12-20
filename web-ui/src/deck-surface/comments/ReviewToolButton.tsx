@@ -8,7 +8,7 @@ import { MessageSquarePlus } from "lucide-react"
 import { useTranslations } from "next-intl"
 
 export function ReviewToolButton({ on, onClick }: { on: boolean; onClick: () => void }) {
-  const t = useTranslations("review")
+  const t = useTranslations("deckSurface.comments")
   return (
     <button
       type="button"

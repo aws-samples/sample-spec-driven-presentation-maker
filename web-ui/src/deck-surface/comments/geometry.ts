@@ -6,7 +6,7 @@
  * percentages only for drawing.
  */
 
-import type { ReviewRect } from "@/lib/review/schema"
+import type { ReviewRect } from "./limits"
 
 export type Rect = ReviewRect
 export type Point = [number, number]

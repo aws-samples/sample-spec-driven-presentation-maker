@@ -17,7 +17,7 @@ import type { ChatMessage as HistoryMessage } from "@/services/deckService"
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn() }) }))
 vi.mock("@/services/deckService", () => ({ createReview: vi.fn(), batchGetSlidePreviewUrls: vi.fn(async () => new Map()) }))
 
-import { ReviewProvider, useReview, type ReviewContextValue } from "./ReviewProvider"
+import { ReviewProvider, useReview, type ReviewContextValue } from "@/deck-surface"
 import { ReviewRequestCard } from "./ReviewRequestCard"
 import { ChatMessage } from "@/components/chat/ChatMessage"
 import { parseCloudHistory, parseLocalHistory } from "@/components/chat/chatHistory"
@@ -39,7 +39,7 @@ function Capture() {
 
 function withProvider(ui: ReactNode) {
   return renderWithIntl(
-    <ReviewProvider deckId="d1" slugs={["intro", "sales"]} enabled agentBusy={false} openChat={vi.fn()} idToken="tok">
+    <ReviewProvider deckId="d1" slugs={["intro", "sales"]} enabled agentBusy={false} openChat={vi.fn()} createRequest={vi.fn()}>
       <Capture />
       {ui}
     </ReviewProvider>,

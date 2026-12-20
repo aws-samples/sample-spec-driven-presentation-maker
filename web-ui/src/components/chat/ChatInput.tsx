@@ -18,7 +18,7 @@
 
 import { useRef, useState, useCallback, useEffect, useId, forwardRef, useImperativeHandle, FormEvent, KeyboardEvent, ReactNode } from "react"
 import TextareaAutosize from "react-textarea-autosize"
-import { useCompositionSafe } from "@/hooks/useCompositionSafe"
+import { useCompositionSafe } from "@/deck-surface"
 import { useIsMobile } from "@/hooks/UseMobile"
 import { useSlashPicker } from "@/hooks/useSlashPicker"
 import type { PickerItem, TokenMatch } from "@/lib/slashToken"

@@ -19,7 +19,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { useLocale, useTranslations } from "next-intl"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { SlashPickerPopup, slashOptionId } from "@/components/chat/SlashPickerPopup"
-import { useCompositionSafe } from "@/hooks/useCompositionSafe"
+import { useCompositionSafe } from "@/deck-surface"
 import { useSlashPicker } from "@/hooks/useSlashPicker"
 import { useSlashPickerItems } from "@/hooks/useSlashPickerItems"
 import {

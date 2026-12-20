@@ -7,7 +7,7 @@
 import { useTranslations } from "next-intl"
 
 export function ReviewToolHint() {
-  const t = useTranslations("review")
+  const t = useTranslations("deckSurface.comments")
   return (
     <div className="pointer-events-none sticky top-0 z-20 -mb-3 flex justify-center">
       <div className="flex items-center gap-3 rounded-full bg-human px-3 py-1 text-xs text-human-ink shadow-[0_6px_18px_oklch(0_0_0/35%)]" role="status">

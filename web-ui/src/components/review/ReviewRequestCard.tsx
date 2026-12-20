@@ -13,8 +13,7 @@
 "use client"
 
 import { useTranslations } from "next-intl"
-import { useReview } from "@/components/review/ReviewProvider"
-import { MentionText } from "@/components/review/MentionText"
+import { MentionText, useReview } from "@/deck-surface"
 import type { SentComment, SentReview } from "@/lib/review/marker"
 
 interface ReviewRequestCardProps {

@@ -25,7 +25,10 @@ vi.mock("@/hooks/usePreferences", async () => {
 })
 
 import { SlideCarousel } from "./SlideCarousel"
-import { ReviewProvider } from "@/components/review/ReviewProvider"
+import { ReviewProvider } from "@/deck-surface"
+import { surfaceStorage } from "@/lib/surfaceStorage"
+
+const createRequest = vi.fn()
 
 const HTML_URL = "https://bucket.s3.amazonaws.com/html/d1/abc.html?X-Amz-Signature=x"
 const slides = ["cover", "agenda", "body"].map((slug) => ({
@@ -165,7 +168,7 @@ describe("SlideCarousel — comment tool", () => {
   function renderWithReview(enabled = true, format: "html" | "pptx" = "html") {
     const deckSlides = format === "html" ? slides : slides.map((s) => ({ ...s, previewUrl: `https://bucket.s3.amazonaws.com/d1/${s.slug}.png` }))
     return renderWithIntl(
-      <ReviewProvider deckId="d1" slugs={slides.map((s) => s.slug)} enabled={enabled} agentBusy={false} openChat={() => {}}>
+      <ReviewProvider deckId="d1" slugs={slides.map((s) => s.slug)} enabled={enabled} agentBusy={false} openChat={() => {}} createRequest={createRequest} storage={surfaceStorage}>
         <SlideCarousel
           slides={deckSlides}
           deckId="d1"

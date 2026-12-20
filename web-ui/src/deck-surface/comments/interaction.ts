@@ -9,7 +9,7 @@
  * A press that moves beyond the tolerance draws a frame.
  */
 
-import type { Point, SlideSize } from "@/lib/review/geometry"
+import type { Point, SlideSize } from "./geometry"
 
 /** Movement (fraction of the slide side) below which a background press counts as a click. */
 export const CLICK_TOLERANCE_FRACTION = 0.012

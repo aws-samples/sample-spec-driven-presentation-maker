@@ -41,7 +41,9 @@ import { useTranslations } from "next-intl"
 import { IS_LOCAL, CloudOnly } from "@/lib/mode"
 import { buildToken } from "@/lib/slashToken"
 import { OutlineChatContext } from "@/components/deck/OutlineChatContext"
-import { ReviewProvider } from "@/components/review/ReviewProvider"
+import { useDeckSurfacePorts } from "@/components/deck/useDeckSurfacePorts"
+import { ReviewProvider } from "@/deck-surface"
+import { sonnerNotify } from "@/components/review/sonnerNotify"
 
 export default function DecksPage() {
   const t = useTranslations("decksPage")
@@ -143,6 +145,13 @@ export default function DecksPage() {
   )
   const { setChatOpen } = ws
   const openReviewChat = useCallback(() => setChatOpen(true), [setChatOpen])
+  // What the deck surface may do here: a port that is not passed is a function that is not shown.
+  const surfacePorts = useDeckSurfacePorts({
+    deckId: ws.deck ? reviewDeckId : null,
+    canChat: ws.isWorkspace && ws.canChat,
+    isMobile,
+    idToken: idToken ?? "",
+  })
 
   /** Handle inline style selection — insert a `@style:<name>` token into chat input. */
   const handleStyleSelect = useCallback((name: string) => {
@@ -161,10 +170,12 @@ export default function DecksPage() {
       deckId={reviewDeckId}
       slugs={reviewSlugs}
       slideSize={ws.deck?.slideSize}
-      enabled={!!ws.deck && ws.isWorkspace && ws.canChat && !isMobile}
+      enabled={!!ws.deck && ws.isWorkspace}
       agentBusy={agentIsLoading}
       openChat={openReviewChat}
-      idToken={idToken}
+      createRequest={surfacePorts.submitComments}
+      storage={surfacePorts.storage}
+      notify={sonnerNotify}
     >
     <AppShell
       deckName={ws.isWorkspace && ws.deck ? ws.deck.name : undefined}

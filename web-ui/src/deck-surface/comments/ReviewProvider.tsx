@@ -1,37 +1,42 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * ReviewProvider — the single owner of the comment tool's state on the deck and style screens.
+ * ReviewProvider — the single owner of the comment tool's state, wherever the slides are shown.
  *
- * The preview (SlideCarousel → ReviewSlideLayer / ReviewCommentCard) and the chat (draft bar,
- * request card, send) both read and change it through `useReview()`, which returns null on
- * screens without a provider so those components render nothing extra.
+ * The slides (ReviewSlideLayer / ReviewCommentCard) and whatever sends the comments (the chat's
+ * draft bar on the Web UI) read and change it through `useReview()`, which returns null without
+ * a provider so those components render nothing extra.
  *
- * State: tool on/off, unsent frames (persisted per deck in localStorage with a sequence that
- * only grows), selection, the open card, hover, mention highlight and one undo slot for the
- * last delete. A frame keeps its place whether or not it has a comment; only an explicit delete
+ * State: tool on/off, unsent frames (kept per deck through `storage` with a sequence that only
+ * grows), selection, the open card, hover, mention highlight and one undo slot for the last
+ * delete. A frame keeps its place whether or not it has a comment; only an explicit delete
  * removes it, and Esc on a frame just drawn cancels it. Sent frames leave the canvas once the
- * request is created. Pure rules live in `@/lib/review/*`. Changing deck resets everything
- * except whether the hint was seen. Nothing here reads the review files.
+ * request is created. Pure rules live beside this file. Changing deck resets everything except
+ * whether the hint was seen. Nothing here reads the review files.
  *
  * Frames are keyed by their name (`A`).
  *
- * The deck screen sends a request through the API, which writes a review file and returns the
- * chat message (`createReview`); the style screen passes `createRequest`, which builds the
- * message in the browser (no file).
+ * Where a request goes, where drafts are kept and how a notice is shown belong to what is
+ * outside: `createRequest` turns the submission into the chat message (the `submitComments`
+ * port: the deck page through the API, which writes a review file; the style page in the
+ * browser), `storage` is the `storage` port (memory without it), and `notify` shows the undo
+ * of a delete (the surface's notice; the style page's toast). Without `createRequest` the tool
+ * is off: a function whose port is not passed is not shown. Nothing here imports a service, a
+ * toast or the browser's storage.
  */
 
 "use client"
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
-import { toast } from "sonner"
 import { useTranslations } from "next-intl"
-import { createReview } from "@/services/deckService"
-import { DEFAULT_SIZE, roundRect, type Rect, type SlideSize } from "@/lib/review/geometry"
-import { loadDrafts, saveDrafts, type DraftFrame } from "@/lib/review/drafts"
-import { frameName, nextSeq } from "@/lib/review/naming"
-import { MENTION_RE, stripWhitespace, type ReviewSubmission } from "@/lib/review/schema"
+import type { SurfaceStorage } from "@/deck-surface/ports"
+import { guardedStorage } from "@/deck-surface/state/storage"
+import { unseenNotify, type Notify } from "@/deck-surface/ui/Notice"
+import { DEFAULT_SIZE, roundRect, type Rect, type SlideSize } from "./geometry"
+import { loadDrafts, saveDrafts, type DraftFrame } from "./drafts"
+import { frameName, nextSeq } from "./naming"
+import { MENTION_RE, stripWhitespace, type ReviewSubmission } from "./limits"
 
 export interface EditorState {
   key: string
@@ -113,7 +118,7 @@ export function useReview(): ReviewContextValue | null {
 }
 
 interface Core {
-  /** undefined until the first load (keeps localStorage out of the server render). */
+  /** undefined until the first load (keeps the storage out of the server render). */
   deckId: string | null | undefined
   seq: number
   drafts: DraftFrame[]
@@ -125,15 +130,16 @@ interface Core {
   undo: { frame: DraftFrame; index: number } | null
 }
 
-function initCore(deckId: string | null | undefined): Core {
-  const stored = deckId ? loadDrafts(deckId) : { seq: 0, frames: [] }
+function initCore(storage: SurfaceStorage, deckId: string | null | undefined): Core {
+  const stored = deckId ? loadDrafts(storage, deckId) : { seq: 0, frames: [] }
   return {
     deckId, seq: stored.seq, drafts: stored.frames, toolOn: false, selected: null, editor: null,
     peek: null, highlight: null, undo: null,
   }
 }
 
-const UNDO_MS = 5000
+/** How long a delete can be undone: the time a notice with a button stays. */
+export const UNDO_MS = 6000
 const FOCUS_OPEN_DELAY_MS = 380
 
 export interface ReviewProviderProps {
@@ -143,16 +149,28 @@ export interface ReviewProviderProps {
   slideSize?: SlideSize
   enabled: boolean
   agentBusy: boolean
-  openChat: () => void
-  idToken?: string
-  /** Builds the request in place of `createReview` (the API review file). */
+  /** Called when the first frame is drawn, where the drafts collect in a chat input. */
+  openChat?: () => void
+  /**
+   * Where a request goes (the `submitComments` port): creates it and resolves to its id and
+   * the chat message to send. Without it the tool is off.
+   */
   createRequest?: (submission: ReviewSubmission) => Promise<{ id: string; message: string }>
+  /** Where drafts are kept (the `storage` port). Without it they live while this provider does. */
+  storage?: SurfaceStorage
+  /** Shows the undo of a delete. Without it the delete is silent; ⌘Z still undoes for `UNDO_MS`. */
+  notify?: Notify
   children: ReactNode
 }
 
-export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, openChat, idToken, createRequest, children }: ReviewProviderProps) {
-  const t = useTranslations("review")
-  const [core, setCore] = useState<Core>(() => initCore(undefined))
+export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, openChat, createRequest, storage, notify, children }: ReviewProviderProps) {
+  const t = useTranslations("deckSurface.comments")
+  const tNotice = useTranslations("deckSurface.notice")
+  // One guarded storage per port (state, not a memo: the memory of a surface without a port must not be dropped).
+  const [held, setHeld] = useState(() => ({ port: storage, store: guardedStorage(storage) }))
+  if (held.port !== storage) setHeld({ port: storage, store: guardedStorage(storage) })
+  const store = held.store
+  const [core, setCore] = useState<Core>(() => initCore(store, undefined))
   const coreRef = useRef(core)
   const [hintSeen, setHintSeen] = useState(false)
 
@@ -163,15 +181,14 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
   const stableSlugs = useMemo(() => (slugKey ? slugKey.split(" ") : []), [slugKey])
 
   // Latest props for callbacks that outlive a render (fetches, timers).
-  const live = useRef({ openChat, idToken, slugs: stableSlugs, size, t, createRequest })
-  useEffect(() => { live.current = { openChat, idToken, slugs: stableSlugs, size, t, createRequest } })
+  const live = useRef({ openChat, notify, store, slugs: stableSlugs, size, t, tNotice, createRequest })
+  useEffect(() => { live.current = { openChat, notify, store, slugs: stableSlugs, size, t, tNotice, createRequest } })
 
   const editorText = useRef<string | null>(null)
-  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const undoToast = useRef<string | number | null>(null)
+  const undoNotice = useRef<(() => void) | null>(null)
   const moveListeners = useRef(new Set<() => void>())
   const dragging = useRef(false)
-  // Late-bound callback for the undo toast.
+  // Late-bound callback for the undo notice.
   const undoDeleteRef = useRef<() => void>(() => {})
 
   /** Apply a state change synchronously (coreRef is always current) and persist drafts. */
@@ -181,16 +198,15 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
     if (next === prev) return
     coreRef.current = next
     if (next.deckId && next.deckId === prev.deckId && (next.drafts !== prev.drafts || next.seq !== prev.seq)) {
-      saveDrafts(next.deckId, { seq: next.seq, frames: next.drafts })
+      saveDrafts(live.current.store, next.deckId, { seq: next.seq, frames: next.drafts })
     }
     setCore(next)
   }, [])
 
   const clearUndo = useCallback(() => {
-    if (undoTimer.current) clearTimeout(undoTimer.current)
-    undoTimer.current = null
-    if (undoToast.current !== null) toast.dismiss(undoToast.current)
-    undoToast.current = null
+    const dismiss = undoNotice.current
+    undoNotice.current = null
+    dismiss?.()
   }, [])
 
   // Deck change (and first mount): load that deck's drafts, drop everything else.
@@ -198,12 +214,10 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
     if (coreRef.current.deckId === deckId) return
     clearUndo()
     editorText.current = null
-    update(() => initCore(deckId))
-  }, [deckId, update, clearUndo])
+    update(() => initCore(store, deckId))
+  }, [deckId, store, update, clearUndo])
 
-  useEffect(() => () => {
-    if (undoTimer.current) clearTimeout(undoTimer.current)
-  }, [])
+  useEffect(() => () => { undoNotice.current?.() }, [])
 
   /* ── Derived ── */
   const readyDrafts = useMemo(() => {
@@ -239,17 +253,20 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
     }))
     clearUndo()
     const refs = rest.filter(d => mentionedNames(d.text).includes(name)).map(d => d.name)
-    const { t: tr } = live.current
-    const message = refs.length ? tr("deletedReferenced", { name, refs: refs.join(", ") }) : tr("deleted", { name })
-    undoToast.current = toast(message, {
-      duration: UNDO_MS,
-      action: { label: tr("undo"), onClick: () => undoDeleteRef.current() },
+    const { t: tr, tNotice: trNotice, notify: say } = live.current
+    const text = refs.length ? tr("deletedReferenced", { name, refs: refs.join(", ") }) : tr("deleted", { name })
+    // The delete can be undone for as long as its notice is there (a notice stays while the
+    // pointer is on it); where no notice is shown, for the time one would stay.
+    const shown: { dismiss: (() => void) | null } = { dismiss: null }
+    shown.dismiss = (say ?? unseenNotify)({
+      kind: "info", text, duration: UNDO_MS,
+      action: { label: trNotice("undo"), run: () => undoDeleteRef.current() },
+      onClose: () => {
+        if (undoNotice.current === shown.dismiss) undoNotice.current = null
+        update(cur => (cur.undo?.frame === frame ? { ...cur, undo: null } : cur))
+      },
     })
-    undoTimer.current = setTimeout(() => {
-      undoTimer.current = null
-      undoToast.current = null
-      update(cur => (cur.undo?.frame === frame ? { ...cur, undo: null } : cur))
-    }, UNDO_MS)
+    undoNotice.current = shown.dismiss
   }, [update, clearUndo])
 
   const undoDelete = useCallback(() => {
@@ -312,7 +329,7 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
       selected: name, editor: { key: name, isNew: true }, peek: null,
     }))
     setHintSeen(true)
-    if (first) live.current.openChat() // R4.4: the drafts collect in the chat input
+    if (first) live.current.openChat?.() // R4.4: the drafts collect in the chat input
     return name
   }, [update, closeEditor])
 
@@ -357,7 +374,8 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
     const c = coreRef.current
     const forDeck = c.deckId
     if (!forDeck) throw new Error("No deck is open")
-    const { slugs: currentSlugs, size: currentSize, idToken: token, createRequest: build } = live.current
+    const { slugs: currentSlugs, size: currentSize, createRequest: build, store: drafts } = live.current
+    if (!build) throw new Error("Comments cannot be sent here")
     const slugSet = new Set(currentSlugs)
     const frames = c.drafts.filter(d => slugSet.has(d.slide))
     if (!frames.length) throw new Error("No frames to send")
@@ -366,7 +384,7 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
       note: stripWhitespace(note) || null,
       comments: frames.map(d => ({ name: d.name, slide: d.slide, rect: roundRect(d.rect, currentSize), text: stripWhitespace(d.text) })),
     }
-    const created = build ? await build(submission) : await createReview(forDeck, submission, token ?? "")
+    const created = await build(submission)
     const sent = new Set(frames.map(f => f.name))
     update(cur => {
       if (cur.deckId !== forDeck) return cur
@@ -379,17 +397,17 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
       }
     })
     // Back in front of any frame drawn since (names are never reused, so none collide).
-    const back = (drafts: DraftFrame[]) => {
-      const names = new Set(drafts.map(d => d.name))
-      return [...frames.filter(f => !names.has(f.name)), ...drafts]
+    const back = (current: DraftFrame[]) => {
+      const names = new Set(current.map(d => d.name))
+      return [...frames.filter(f => !names.has(f.name)), ...current]
     }
     const restore = () => {
       if (coreRef.current.deckId === forDeck) {
         update(cur => ({ ...cur, drafts: back(cur.drafts) }))
         return
       }
-      const stored = loadDrafts(forDeck)
-      saveDrafts(forDeck, { seq: stored.seq, frames: back(stored.frames) })
+      const stored = loadDrafts(drafts, forDeck)
+      saveDrafts(drafts, forDeck, { seq: stored.seq, frames: back(stored.frames) })
     }
     return { ...created, restore }
   }, [closeEditor, update])
@@ -403,15 +421,17 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
   const setDragging = useCallback((v: boolean) => { dragging.current = v }, [])
   const isDragging = useCallback(() => dragging.current, [])
 
+  // No port to send through: the tool is not shown.
+  const on = enabled && !!createRequest
   const value = useMemo<ReviewContextValue>(() => ({
-    enabled, deckId: deckId ?? null, slugs: stableSlugs, slideSize: size, agentBusy,
+    enabled: on, deckId: deckId ?? null, slugs: stableSlugs, slideSize: size, agentBusy,
     toolOn: core.toolOn, hintSeen, drafts: core.drafts, readyDrafts, canSubmit, selected: core.selected, editor: core.editor,
     peek: core.peek, highlight: core.highlight, canUndo: core.undo !== null,
     setToolOn, toggleTool, addFrame, updateRect, commitText, deleteFrame, undoDelete, select, openEditor, closeEditor,
     setEditorText, setPeek, setHighlight, focusFrame, lookup, submit,
     notifyFrameMoved, onFrameMoved, setDragging, isDragging,
   }), [
-    enabled, deckId, stableSlugs, size, agentBusy, core, hintSeen, readyDrafts, canSubmit,
+    on, deckId, stableSlugs, size, agentBusy, core, hintSeen, readyDrafts, canSubmit,
     setToolOn, toggleTool, addFrame, updateRect, commitText, deleteFrame, undoDelete, select, openEditor, closeEditor,
     setEditorText, setPeek, setHighlight, focusFrame, lookup, submit,
     notifyFrameMoved, onFrameMoved, setDragging, isDragging,

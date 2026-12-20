@@ -207,6 +207,7 @@ web-ui/
 │   │   ├── layout.tsx                  # RootLayout (Geist font, Toaster, PWA)
 │   │   ├── globals.css
 │   │   ├── tokens.css                  # Palette + type shared with the MCP Apps views (generated: `make tokens`)
+│   │   ├── theme-names.css             # The names Tailwind gives the palette's colours, and the radii
 │   │   └── (authenticated)/
 │   │       ├── layout.tsx              # AuthProvider wrapper
 │   │       ├── page.tsx                # Root → /decks redirect
@@ -217,6 +218,8 @@ web-ui/
 │   │   ├── chat/                       # ChatPanel, ChatMessage, ToolCard, FileDropZone, etc.
 │   │   ├── deck/                       # DeckCard, SlideCarousel, OutlineView, DeckListView, etc.
 │   │   └── AppShell.tsx                # Header + layout shell
+│   ├── deck-surface/                   # What a reader sees and does with a deck (so far: the comment tool, the notice).
+│   │                                   #   Talks to the page only through its ports (ports.ts); import it from "@/deck-surface"
 │   ├── hooks/                          # useAuth, useDeckList, useWorkspace, useSwipe, etc.
 │   ├── lib/                            # auth.ts (Cognito config), utils.ts
 │   ├── services/                       # deckService, uploadService, agentCoreService, parsers

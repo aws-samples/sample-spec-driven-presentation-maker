@@ -10,8 +10,8 @@
 "use client"
 
 import { Fragment } from "react"
-import { MENTION_RE } from "@/lib/review/schema"
-import { useReview } from "@/components/review/ReviewProvider"
+import { MENTION_RE } from "./limits"
+import { useReview } from "./ReviewProvider"
 
 interface MentionTextProps {
   text: string

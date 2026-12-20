@@ -25,6 +25,7 @@ TOKENS_CSS = VIEWS / "tokens.css"
 BASE_CSS = VIEWS / "base.css"
 WEB_UI_TOKENS_CSS = ROOT / "web-ui" / "src" / "app" / "tokens.css"
 GLOBALS_CSS = ROOT / "web-ui" / "src" / "app" / "globals.css"
+THEME_NAMES_CSS = ROOT / "web-ui" / "src" / "app" / "theme-names.css"
 
 # view token -> the tokens.css colour it falls back to (design §3.4).
 MAPPED = {
@@ -169,8 +170,9 @@ def test_the_web_ui_reads_each_colour_from_tokens_css(name: str) -> None:
 
 
 def test_every_colour_the_web_ui_hands_tailwind_is_in_tokens_css() -> None:
-    # The statements before the first rule (@import, @plugin) are in its prelude.
-    theme = next(body for prelude, body in _blocks(_strip_comments(GLOBALS_CSS.read_text(encoding="utf-8")))
+    # The names are in a file of their own, which globals.css imports.
+    assert '@import "./theme-names.css";' in _strip_comments(GLOBALS_CSS.read_text(encoding="utf-8"))
+    theme = next(body for prelude, body in _blocks(_strip_comments(THEME_NAMES_CSS.read_text(encoding="utf-8")))
                  if prelude.endswith("@theme inline"))
     read = {m.group(1) for m in re.finditer(r"--color-[\w-]+:\s*var\(--([\w-]+)\)", theme)}
     assert read == set(COLOURS)

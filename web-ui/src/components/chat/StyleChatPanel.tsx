@@ -32,7 +32,7 @@ import { Sparkles, MessageSquare, Image, Palette } from "lucide-react"
 import type { UploadedFile } from "@/services/uploadService"
 import { buildAttachedMarkers } from "@/lib/attachmentMarker"
 import { notifyError } from "@/lib/errors"
-import { useReview, type SubmittedReview } from "@/components/review/ReviewProvider"
+import { useReview, type SubmittedReview } from "@/deck-surface"
 import { ReviewDraftBar } from "@/components/review/ReviewDraftBar"
 import { stripWhitespace } from "@/lib/review/schema"
 

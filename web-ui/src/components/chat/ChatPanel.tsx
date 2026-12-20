@@ -49,7 +49,7 @@ import { useLocale, useTranslations } from "next-intl"
 import { forkKiroSession, listKiroSessions } from "@/services/kiroSessionsService"
 import type { ForkSessionPhase, KiroSessionSummary, SessionOrigin } from "@/lib/local/kiro-sessions.types"
 import { isLocalSessionNoticeCode, LOCAL_SESSION_NOTICE_KEYS } from "@/lib/local/sessionNotices"
-import { useReview, type SubmittedReview } from "@/components/review/ReviewProvider"
+import { useReview, type SubmittedReview } from "@/deck-surface"
 import { ReviewDraftBar } from "@/components/review/ReviewDraftBar"
 import { stripWhitespace } from "@/lib/review/schema"
 
