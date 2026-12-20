@@ -18,7 +18,6 @@ from sdpm.knowledge.reference import style_display_parts
 MAX_NAMES = 6
 
 StyleReader = Callable[[list[str]], Mapping[str, str]]
-Lister = Callable[[], Any]
 
 
 def _choices(listing: Any, key: str) -> dict[str, list[dict[str, str]]]:
