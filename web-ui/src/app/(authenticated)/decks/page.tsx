@@ -201,7 +201,7 @@ export default function DecksPage() {
       {!isMobile && !ws.chatOpen && (
         <button onClick={() => ws.setChatOpen(true)} className={HEADER_BUTTON} aria-label={t("openChat")} title={t("openChat")}>
           <MessageSquare className="h-3.5 w-3.5" />
-          <span className="@max-5xl:sr-only">{t("chat")}</span>
+          <span className="@max-5xl/surface:sr-only">{t("chat")}</span>
         </button>
       )}
     </>
