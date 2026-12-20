@@ -175,7 +175,6 @@ export function Stage({ snapshot, slug, index, title, show, player, playerRef, r
         onMouseEnter={reviewOn && player ? () => setHover(true) : undefined}
         onMouseLeave={reviewOn && player ? () => setHover(false) : undefined}
       >
-        {toolOn && !review?.hintSeen && <ReviewToolHint />}
         <div
           data-surface="stage"
           data-review-slide={reviewOn && slug && !player ? slug : undefined}
@@ -188,6 +187,7 @@ export function Stage({ snapshot, slug, index, title, show, player, playerRef, r
           }}
         >
           {body}
+          {toolOn && !review?.hintSeen && <ReviewToolHint variant="overlay" />}
           {reviewOn && slug && !player && <ReviewSlideLayer slug={slug} index={index} />}
           {reviewOn && !toolOn && <ReviewSlideCta onClick={() => review?.setToolOn(true)} />}
         </div>

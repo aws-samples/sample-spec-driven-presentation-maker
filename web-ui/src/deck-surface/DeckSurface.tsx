@@ -15,8 +15,10 @@
  *   they outlive a change of tab.
  *
  * In the tree, in this order: the notice, the keys, the outline's store, the comment tool, the
- * header (in every state of the reading and when collapsed, always at this place), then, unless
- * collapsed, the panels inside a boundary that keeps a panel's failure to the panels. While the
+ * header (in every state of the reading and when collapsed, always at this place), then the
+ * panels inside a boundary that keeps a panel's failure to the panels. Collapsed, the panels
+ * stay mounted in a hidden cell, so what they read is kept and unfolding asks for nothing
+ * again; nothing in them is active then, so the Slides tab's blocks stop. While the
  * deck is loading or could not be read the panels' place says so; with no deck yet (`empty`)
  * every tab says "not yet" (or "making" while the agent works).
  *
@@ -291,54 +293,56 @@ function Surface({
           operations={deck ? ports.operations : undefined}
           slot={headerSlot}
         />
-        {!collapsed && (
-          <PanelBoundary onRetry={read.status === "ready" ? read.problem?.retry : NO_PROBLEM_RETRY}>
-            <Cell content={content}>
-              {reading && <ReadState read={read as Extract<DeckRead, { status: "loading" } | { status: "failed" }>} />}
-              {content && !slidesInFlow && <HeightKeeper size={deck ? deck.slideShape ?? deck.slideSize : null} />}
-              {TABS.map((tab) => {
-                const shown = !reading && core.tab === tab
-                // Inline, where each panel stands in the shared cell (the comment above the component).
-                const keepsPlace = content && tab === "slides" && slidesInFlow
-                const ownHeight = shown && ((tab === "brief" && whole) || (tab === "artDirection" && (wide || whole)))
-                const place = !content ? "flex min-h-0 flex-1 flex-col"
-                  : keepsPlace || ownHeight ? `flex min-w-0 flex-col ${keepsPlace && !shown ? "invisible" : ""}`
-                    : "absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-auto"
-                return (
-                  <div
-                    key={tab}
-                    role="tabpanel"
-                    id={panelId(idBase, tab)}
-                    aria-labelledby={tabId(idBase, tab)}
-                    data-surface="panel"
-                    data-tab={tab}
-                    hidden={keepsPlace ? undefined : !shown}
-                    aria-hidden={keepsPlace && !shown ? true : undefined}
-                    inert={keepsPlace && !shown ? true : undefined}
-                    className={place}
-                  >
-                    {panel(tab)}
-                  </div>
-                )
-              })}
-            </Cell>
-            {commentsOn && core.tab === "slides" && (
-              <>
-                <ReviewKeyboard />
-                <ReviewCommentCard />
-              </>
-            )}
-          </PanelBoundary>
-        )}
+        <PanelBoundary onRetry={read.status === "ready" ? read.problem?.retry : NO_PROBLEM_RETRY}>
+          <Cell content={content} hidden={collapsed}>
+            {reading && <ReadState read={read as Extract<DeckRead, { status: "loading" } | { status: "failed" }>} />}
+            {content && !slidesInFlow && <HeightKeeper size={deck ? deck.slideShape ?? deck.slideSize : null} />}
+            {TABS.map((tab) => {
+              const shown = !reading && core.tab === tab
+              // Inline, where each panel stands in the shared cell (the comment above the component).
+              const keepsPlace = content && tab === "slides" && slidesInFlow
+              const ownHeight = shown && ((tab === "brief" && whole) || (tab === "artDirection" && (wide || whole)))
+              const place = !content ? "flex min-h-0 flex-1 flex-col"
+                : keepsPlace || ownHeight ? `flex min-w-0 flex-col ${keepsPlace && !shown ? "invisible" : ""}`
+                  : "absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-auto"
+              return (
+                <div
+                  key={tab}
+                  role="tabpanel"
+                  id={panelId(idBase, tab)}
+                  aria-labelledby={tabId(idBase, tab)}
+                  data-surface="panel"
+                  data-tab={tab}
+                  hidden={keepsPlace ? undefined : !shown}
+                  aria-hidden={keepsPlace && !shown ? true : undefined}
+                  inert={keepsPlace && !shown ? true : undefined}
+                  className={place}
+                >
+                  {panel(tab)}
+                </div>
+              )
+            })}
+          </Cell>
+          {commentsOn && core.tab === "slides" && !collapsed && (
+            <>
+              <ReviewKeyboard />
+              <ReviewCommentCard />
+            </>
+          )}
+        </PanelBoundary>
       </ReviewProvider>
     </OutlineProvider>
   )
 }
 
-/** Inline, the one grid cell the panels share; filling the parent, the panels as they are. */
-function Cell({ content, children }: { content: boolean; children: ReactNode }) {
-  if (!content) return <>{children}</>
-  return <div className="relative grid min-w-0 grid-cols-[minmax(0,1fr)] [&>*]:[grid-area:1/1]">{children}</div>
+/**
+ * The panels' box: inline, the one grid cell they share; filling the parent, a column that
+ * fills it. One element in both, so a change of placement (full screen and back) keeps the
+ * panels mounted, and what they show and run.
+ */
+function Cell({ content, hidden, children }: { content: boolean; hidden?: boolean; children: ReactNode }) {
+  const className = content ? "relative grid min-w-0 grid-cols-[minmax(0,1fr)] [&>*]:[grid-area:1/1]" : "flex min-h-0 min-w-0 flex-1 flex-col"
+  return <div className={className} hidden={hidden}>{children}</div>
 }
 
 /** Inline, before the Slides panel stands in the cell: the room its slide will take, so the view is that tall already. */
