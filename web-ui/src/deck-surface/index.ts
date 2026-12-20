@@ -32,3 +32,7 @@ export { HtmlDeckFrame } from "./slides/HtmlDeckFrame"
 export type { HtmlDeckFrameHandle, HtmlDeckFrameProps } from "./slides/HtmlDeckFrame"
 export { notesText, parseRevealData, parseRevealMessage, revealCall } from "./slides/revealMessages"
 export type { RevealMessage } from "./slides/revealMessages"
+
+// The outline's read-only model (the Web UI's outline editor reads its types too).
+export { parseOutline } from "./outline/outlineParser"
+export type { OutlineEntry, OutlineSubItem, ProseEntry, SectionEntry, SlideEntry, SubItemKey } from "./outline/outlineParser"

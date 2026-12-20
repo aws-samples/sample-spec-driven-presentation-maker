@@ -44,7 +44,7 @@ import {
   type SectionNode,
   type SlideNode,
 } from "./outlineDocument"
-import type { SubItemKey } from "./outlineParser"
+import type { SubItemKey } from "@/deck-surface"
 import { buildOutlineEditMessage } from "./outlineEditMessage"
 import { useOutlineChat } from "./OutlineChatContext"
 import { useOutlineEditor, type OutlineEditor, type SlideDropTarget } from "./useOutlineEditor"

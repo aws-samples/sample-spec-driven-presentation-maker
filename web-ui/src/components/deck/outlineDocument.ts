@@ -3,7 +3,7 @@
 /**
  * outlineDocument — Editable, lossless model of `specs/outline.md`.
  *
- * `outlineParser.ts` is the read-only view model used by the storyboard. This module is
+ * The deck surface's `outline/outlineParser.ts` is the read-only view model. This module is
  * the *editing* model: every line of the file is represented, so that
  * `serializeOutline(parseOutlineDocument(md)) === md` holds byte for byte, and lines the
  * user never touched are written back exactly as the agent wrote them.
@@ -22,7 +22,7 @@
  * are re-emitted in canonical form.
  */
 
-import type { SubItemKey } from "./outlineParser"
+import type { SubItemKey } from "@/deck-surface"
 
 export const SUB_ITEM_KEYS: readonly SubItemKey[] = ["body", "visual", "evidence"] as const
 

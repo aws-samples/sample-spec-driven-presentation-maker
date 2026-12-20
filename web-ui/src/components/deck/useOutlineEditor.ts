@@ -23,7 +23,7 @@ import {
   type SectionNode,
   type SlideNode,
 } from "./outlineDocument"
-import type { SubItemKey } from "./outlineParser"
+import type { SubItemKey } from "@/deck-surface"
 import { diffLines, diffStats } from "./unifiedDiff"
 
 interface EditorState {
