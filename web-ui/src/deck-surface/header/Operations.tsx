@@ -44,8 +44,7 @@ export function Operations({ operations, format }: OperationsProps) {
   }
   const run = (key: Key, operation: Operation) => {
     const attempt = () => {
-      operation.run().catch((err: unknown) => {
-        console.error(t(ERROR[key]), err)
+      operation.run().catch(() => {
         notify({ kind: "error", text: t(ERROR[key]), action: { label: t("retry"), run: attempt } })
       })
     }

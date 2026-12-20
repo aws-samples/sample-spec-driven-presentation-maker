@@ -3,6 +3,14 @@
 
 import nextConfig from "eslint-config-next"
 
+/**
+ * What else reaches outside a document, for the deck surface and the deck viewer alike (beside
+ * storage, fetch, sockets and the other windows each layer lists): a stream from a server, a
+ * worker, a channel to other documents of the origin, the frames around or inside the window,
+ * and a message to the window itself. Also refused: navigator.sendBeacon.
+ */
+const REACH = ["EventSource", "Worker", "SharedWorker", "BroadcastChannel", "frames", "frameElement", "postMessage"]
+
 const eslintConfig = [
   {
     ignores: ["node_modules/**", "build/**", "delete/**", "tmp/**", ".next/**"],
@@ -118,12 +126,13 @@ function deckSurfaceLayer() {
     }],
   })
   const port = (what) => `${what} is not the deck surface's to reach: it comes in as a port (src/deck-surface/ports.ts).`
-  const GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "open", "parent", "top", "opener"]
+  const GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "open", "parent", "top", "opener", ...REACH]
   const PROPERTIES = [
-    ...["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "open", "parent", "top", "opener"]
+    ...["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "open", "parent", "top", "opener", ...REACH]
       .flatMap((property) => ["window", "globalThis", "self"].map((object) => ({ object, property }))),
     { object: "document", property: "cookie" },
     { object: "navigator", property: "clipboard" },
+    { object: "navigator", property: "sendBeacon" },
   ]
   const framesOnly = "The surface talks only to a sandboxed frame it made, through ui/SandboxFrame.tsx; it never talks to the window that hosts it."
   const markup = "Markup from outside is drawn through slides/safeSvg.ts or a sandboxed frame (ui/SandboxFrame.tsx), never as HTML of the surface's own document."
@@ -186,7 +195,7 @@ function deckSurfaceLayer() {
  * the host, through that bridge, and only views/deck-viewer/host.ts reads it. It takes the
  * surface from its index alone, and React, next-intl and the surface's own packages, nothing
  * of the Web UI. The lists are this layer's own (not deckSurfaceLayer()'s), so the two change
- * apart. Tests and their helpers (testing/) are not held to them.
+ * apart, but for REACH, which both refuse. Tests and their helpers (testing/) are not held to them.
  */
 function deckViewerLayer() {
   const V = "views"
@@ -208,12 +217,13 @@ function deckViewerLayer() {
     }],
   })
   const host = (what) => `${what} is not the deck viewer's to reach: the host is reached through bridge.js, in host.ts.`
-  const GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "parent", "top", "opener"]
+  const GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "parent", "top", "opener", ...REACH]
   const PROPERTIES = [
-    ...["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "open", "parent", "top", "opener"]
+    ...["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "open", "parent", "top", "opener", ...REACH]
       .flatMap((property) => ["window", "globalThis", "self"].map((object) => ({ object, property }))),
     { object: "document", property: "cookie" },
     { object: "navigator", property: "clipboard" },
+    { object: "navigator", property: "sendBeacon" },
   ]
   const BRIDGE = { object: "window", property: "sdpmBridge" }
   const properties = (list) => ({

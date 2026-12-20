@@ -11,6 +11,7 @@ import {
   nextPlaceholderSlug,
   parseOutlineDocument,
   serializeOutline,
+  serializeSlide,
   setDeckName,
   setSlideMessage,
   setSubItemText,
@@ -92,6 +93,20 @@ describe("outlineDocument round trip", () => {
     // visual / evidence keep their raw lines
     expect(next.subItems[2].raw).toBeDefined()
     expect(next.subItems[0].raw).toBeUndefined()
+  })
+
+  it("keeps the blank lines before a field it writes anew, and the rest of the file as it was", () => {
+    const text = "- [a] A\n  - visual: picture\n\n  - body: one\n  - body: two\n- [b] B\n"
+    const doc = parseOutlineDocument(text)
+    const a = doc.nodes.find((n): n is SlideNode => n.type === "slide")!
+    const edited = setSubItemText(a, "body", "one\nthree")
+    const out = serializeOutline({ ...doc, nodes: doc.nodes.map((n) => (n.id === a.id ? edited : n)) })
+    expect(out).toBe("- [a] A\n  - visual: picture\n\n  - body: one\n  - body: three\n- [b] B\n")
+    expect(diffStats(diffLines(text, out))).toEqual({ added: 1, deleted: 1 })
+    // Written again, the blank line still comes first; in a CRLF file it keeps its \r.
+    expect(serializeSlide(setSubItemText(edited, "body", "four"))).toEqual(["- [a] A", "  - visual: picture", "", "  - body: four"])
+    const crlf = slides("- [a] A\r\n\r\n  - body: one\r\n")[0]
+    expect(serializeSlide(setSubItemText(crlf, "body", "two"), "\r\n")).toEqual(["- [a] A\r", "\r", "  - body: two\r"])
   })
 
   it("inserts a new key in canonical order and drops emptied keys", () => {

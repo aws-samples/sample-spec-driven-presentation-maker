@@ -35,8 +35,8 @@ const PRESENTING = "Presenting: outside the app's chrome, black surround in ever
 const BACKDROP = "Backdrop that dims what is behind it; the uneditable ui/dialog.tsx and ui/sheet.tsx use black too"
 const SHADOW = "Shadow: black, or the light scheme's near-black, in every theme; no breakage was measured in six themes"
 const DARK_SHADOW =
-  "Shadow of the dark scheme: black, with a white top highlight or a white 1px ring at 6 to 10% (the ring of " +
-  "--storyboard-shadow has the value of --storyboard-rule); both stay as they are, and no breakage was measured in six themes"
+  "Shadow of the dark scheme: black, with a white top highlight or a white 1px ring at 6 to 10%; both stay as they " +
+  "are, and no breakage was measured in six themes"
 const SWATCH_HAIRLINE = "Hairline around a swatch of an arbitrary colour"
 const MASK = "Alpha mask, not a colour"
 const LIGHT_DECORATION = "Decoration of the light scheme; it did not break on any tinted ground that was tried"
@@ -137,7 +137,6 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...fixed(BACKDROP, "components/chat/StyleChatShell.tsx", "bg-black/60"),
   ...fixed(BACKDROP, "components/chat/ChatPanelShell.tsx", "bg-black/60"),
   ...fixed(BACKDROP, "components/assets/AddAssetsDialog.tsx", "bg-black/30", "dark:bg-black/50"),
-  ...fixed(BACKDROP, CSS, ".storyboard-drawer-scrim { background }"),
 
   ...fixed(SHADOW, "components/StyleSlidePreview.tsx", "rgba(0,0,0,0.2)", "rgba(0,0,0,0.26)"),
   ...fixed(SHADOW, "deck-surface/comments/ReviewToolHint.tsx", "oklch(0_0_0/35%)"),
@@ -153,7 +152,6 @@ export const FIXED_COLOURS: FixedColour[] = [
     ":root { --shadow-float }",
     ":root { --shadow-lift }",
     ":root { --shadow-slide }",
-    ":root { --storyboard-shadow }",
   ),
   ...fixed(
     SHADOW,
@@ -163,7 +161,6 @@ export const FIXED_COLOURS: FixedColour[] = [
     '[data-theme="light"] { --shadow-sheet }',
     '[data-theme="light"] { --shadow-float }',
     '[data-theme="light"] { --shadow-slide }',
-    ".storyboard-drawer { box-shadow }",
   ),
   ...fixed(
     SHADOW,

@@ -46,13 +46,14 @@ describe("Operations", () => {
     expect(screen.getByRole("button", { name: "Download HTML" }).getAttribute("aria-haspopup")).toBeNull()
   })
 
-  it("a failure is the surface's notice with Retry, which runs it again", async () => {
+  it("a failure is the surface's notice with Retry, which runs it again, and nothing in the console", async () => {
     const run = vi.fn().mockRejectedValueOnce(new Error("busy")).mockResolvedValue(undefined)
-    vi.spyOn(console, "error").mockImplementation(() => {})
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
     mount({ openFolder: { enabled: true, run } }, "pptx", "ja")
     fireEvent.click(screen.getByRole("button", { name: "フォルダを開く" }))
     expect(await screen.findByText("フォルダを開けませんでした")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "再試行" }))
     await waitFor(() => expect(run).toHaveBeenCalledTimes(2))
+    expect(consoleError).not.toHaveBeenCalled()
   })
 })

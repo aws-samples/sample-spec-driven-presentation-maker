@@ -134,6 +134,7 @@ describe("what fails before the deck is shown", () => {
     bridge.toolInput({ arguments: { deck_id: "decks/q3" } })
     expect(failure()).toMatchObject({ kind: "toolResult", retry: true })
     host.reload()
+    expect(read().status).toBe("loading")
     await settle()
     expect(bridge.calls).toEqual([{ action: "deck", args: { deck_id: "decks/q3" } }])
     expect(read().status).toBe("ready")
@@ -188,8 +189,18 @@ describe("what fails before the deck is shown", () => {
     if (words) expect((failure()?.error as Error).message).toBe(words)
     bridge.answers.deck = deckPayload()
     host.reload()
+    expect(read().status).toBe("loading")
     await settle()
     expect(read().status).toBe("ready")
+  })
+
+  it("the tool's error with a deck but a refused start: no retry, since a reading would wait for the start", async () => {
+    start()
+    bridge.toolInput({ arguments: { deck_id: "decks/q3" } })
+    bridge.toolResult({ isError: true, content: [{ type: "text", text: "x" }] })
+    expect(failure()).toMatchObject({ kind: "toolResult", retry: true })
+    await bridge.rejectReady(new Error("refused"))
+    expect(failure()).toMatchObject({ kind: "toolResult", retry: false })
   })
 
   it.each([

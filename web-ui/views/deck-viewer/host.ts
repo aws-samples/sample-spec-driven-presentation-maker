@@ -175,7 +175,8 @@ export function createHost({ clock = REAL_CLOCK }: HostOptions = {}): Host | nul
 
   function failure(): Failure | null {
     const id = deckId()
-    if (resultError && !pastError) return { kind: "toolResult", error: resultError, retry: id !== null }
+    // Its retry reads the deck, which waits for the host's answer to ui/initialize: none once that failed.
+    if (resultError && !pastError) return { kind: "toolResult", error: resultError, retry: id !== null && ready !== "failed" }
     if (ready === "failed") return { kind: "couldNotStart", error: readyError, retry: false }
     if (ready === "ok" && resultArrived && id === null) return { kind: "noDeckPassed", error: null, retry: false }
     if (ready === "ok" && !serverTools) return { kind: "noToolCalls", error: null, retry: false }
@@ -326,6 +327,8 @@ export function createHost({ clock = REAL_CLOCK }: HostOptions = {}): Host | nul
     reload() {
       if (deckId() === null) return
       pastError = true
+      // With no deck on screen, the read is loading again until the host answers (as the old view does).
+      if (!deck) loadError = null
       if (started) follow.reload()
       else maybeStart()
       emit()

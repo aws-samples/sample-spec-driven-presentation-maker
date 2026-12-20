@@ -217,9 +217,9 @@ web-ui/
 │   │   ├── ui/                         # shadcn/ui primitives
 │   │   ├── auth/                       # AuthProvider, AutoSignin
 │   │   ├── chat/                       # ChatPanel, ChatMessage, ToolCard, FileDropZone, etc.
-│   │   ├── deck/                       # DeckCard, SlideCarousel, OutlineView, DeckListView, etc.
+│   │   ├── deck/                       # DeckCard, SlideCarousel, DeckListView, useDeckSurfacePorts (the deck surface's ports), etc.
 │   │   └── AppShell.tsx                # Header + layout shell
-│   ├── deck-surface/                   # What a reader sees and does with a deck (so far: the comment tool, the notice).
+│   ├── deck-surface/                   # What a reader sees and does with a deck: slides, outline, brief, art direction, comments.
 │   │                                   #   Talks to the page only through its ports (ports.ts); import it from "@/deck-surface"
 │   ├── hooks/                          # useAuth, useDeckList, useWorkspace, useSwipe, etc.
 │   ├── lib/                            # auth.ts (Cognito config), utils.ts, colorTheme.ts + themes.generated.json (the colour themes offered; generated: `make tokens`)

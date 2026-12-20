@@ -100,18 +100,24 @@ describe("safeSvg", () => {
   })
 
   it.each([
+    ["a rule that would reach the whole page", "body{display:none}"],
+    ["only harmless rules", "rect{fill:red}"],
     ["@import", '@import "https://example.com/x.css"; rect{fill:red}'],
-    ["@import in another case", '@IMPORT url(x.css);'],
     ["an escaped at-rule", '@\\69mport "https://example.com/x.css";'],
-  ])("drops a <style> with %s", (_what, css) => {
+  ])("drops a <style>: %s", (_what, css) => {
     const svg = clean(`<g><style>${css.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</style><rect/></g>`)
     expect(svg.querySelector("style")).toBeNull()
     expect(svg.querySelector("rect")).not.toBeNull()
   })
 
-  it("cleans the url( of a <style> it keeps", () => {
-    const svg = clean("<g><style>rect{fill:url(https://example.com/x.svg#p)} circle{fill:url(#g)}</style></g>")
-    expect(svg.querySelector("style")!.textContent).toBe("rect{fill:none} circle{fill:url(#g)}")
+  it.each([
+    ["image-set", 'background:image-set("https://example.com/x.png" 1x)'],
+    ["-webkit-image-set", "background:-webkit-image-set('https://example.com/x.png' 1x)"],
+    ["image", 'background:image("https://example.com/x.png")'],
+    ["cross-fade", 'background:cross-fade("https://example.com/x.png", red)'],
+  ])("drops CSS that loads from a string: %s", (_what, css) => {
+    const svg = clean(`<g><rect style="${css.replace(/"/g, "&quot;")}"/><rect style="fill:red"/></g>`)
+    expect([...svg.querySelectorAll("rect")].map((el) => el.getAttribute("style"))).toEqual([null, "fill:red"])
   })
 
   it("is null when a fragment does not parse", () => {
