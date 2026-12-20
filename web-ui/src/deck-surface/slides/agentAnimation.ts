@@ -157,6 +157,8 @@ export function startAgentAnimation(
   let cancelled = false
 
   overlay.className = "absolute inset-0 pointer-events-none"
+  // Marks a drawing in progress; the docs' key-visual recorder (docs/assets/src/hero/record.cjs) waits on it.
+  overlay.dataset.agentDrawing = ""
   container.parentElement?.appendChild(overlay)
 
   const schedule = (callback: () => void, delay: number) => {
