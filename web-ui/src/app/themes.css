@@ -36,6 +36,8 @@
   --light-background-hover: #e1dee6;
   --dark-background-panel: oklch(0.2738 0.0178 307.712);
   --light-background-panel: #eae8ed;
+  --dark-deck-ground: #211d25;
+  --light-deck-ground: #f2f1f4;
   --dark-foreground: #ffffff;
   --light-foreground: #352f3d;
   --dark-foreground-secondary: oklch(0.8438 0.0033 307.712);
@@ -187,6 +189,8 @@
   --light-background-hover: oklch(0.955 0.005 85);
   --dark-background-panel: oklch(0.183 0.004 70);
   --light-background-panel: oklch(0.945 0.006 85);
+  --dark-deck-ground: oklch(0.165 0.004 70);
+  --light-deck-ground: oklch(0.975 0.004 85);
   --dark-foreground: oklch(0.95 0 0);
   --light-foreground: oklch(0.22 0.01 260);
   --dark-foreground-secondary: oklch(0.79 0.004 70);
@@ -338,6 +342,8 @@
   --light-background-hover: #ebdbb2;
   --dark-background-panel: #32302f;
   --light-background-panel: #f2e5bc;
+  --dark-deck-ground: #282828;
+  --light-deck-ground: #fbf1c7;
   --dark-foreground: #ebdbb2;
   --light-foreground: #3c3836;
   --dark-foreground-secondary: #d5c4a1;

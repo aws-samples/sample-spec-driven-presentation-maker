@@ -15,6 +15,8 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from deck_access import similar_decks as _similar_decks
+
 
 def _rejection_message(violations: list[str]) -> str:
     """Build an error message that helps the LLM rewrite rejected code."""
@@ -26,22 +28,6 @@ def _rejection_message(violations: list[str]) -> str:
     lines.append("  read_text(path) → str     write_text(path, text)")
     lines.append('  list_files(subdir=".") → list[str]  (folders end with "/")')
     return "\n".join(lines)
-
-
-def _similar_decks(deck_id: str, limit: int = 5) -> list[str]:
-    """Deck folders in the output directory named ``<name>`` or ``…-<name>`` (deck folders are
-    ``YYYYMMDD-HHMM-<name>``), where ``<name>`` is the last part of *deck_id*; newest first."""
-    name = Path(deck_id).name if deck_id else ""
-    if not name:
-        return []
-    from sdpm.api import _get_output_base_dir
-
-    try:
-        root = _get_output_base_dir()
-        found = [p for p in root.iterdir() if p.is_dir() and (p.name == name or p.name.endswith(f"-{name}"))]
-    except OSError:
-        return []
-    return [str(p) for p in sorted(found, key=lambda p: p.name, reverse=True)[:limit]]
 
 
 def _build_snapshot(deck_dir: Path, broken_links: list[str] | None = None) -> dict[str, tuple[int, int]]:

@@ -16,12 +16,16 @@ the frame's own height and not only what the view says about itself.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 from pathlib import Path
 
+import deck_surface_dom as dom
 import pytest
 from mcp_app_host import FULLSCREEN_HEIGHT, mounted
-from test_mcp_apps_view_deck_browser import SIXTEEN_NINE_BOX, _answers, _payloads, _started
+from deck_viewer_answers import VIEWS, SIXTEEN_NINE_BOX, served
+from deck_viewer_answers import answers as _answers
+from deck_viewer_answers import payloads as _payloads
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
@@ -32,7 +36,6 @@ pytestmark = pytest.mark.skipif(
     reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed")
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
-VIEWS = [apps.DECK_VIEWER, apps.GALLERY]
 
 SLUGS = ["cover", "points"]
 STYLES = {"styles": [{"name": "aws-sa-bloom"}]}
@@ -42,9 +45,16 @@ PREVIEWS = {"previews": {"aws-sa-bloom": {
             "missing": []}
 
 #: What each view shows under its header, which is what folding takes away.
-BODY = {apps.DECK_VIEWER: "#panel-slides", apps.GALLERY: "#list"}
-#: The padding #app puts above and below its content, which a folded view keeps.
+BODY = {apps.DECK_VIEWER: dom.panel("slides"), apps.GALLERY: "#list"}
+#: The padding #app (the gallery) and #root (the deck viewer, view.css) put above and below
+#: their content, which a folded view keeps.
 PADDING = 24
+#: Each view's controls: the gallery's own, the deck viewer's ``ViewChrome`` (design §10.3).
+FOLD = {apps.DECK_VIEWER: dom.CHROME["fold"], apps.GALLERY: "#fold"}
+FULLSCREEN = {apps.DECK_VIEWER: dom.CHROME["fullscreen"], apps.GALLERY: "#fullscreen"}
+SETTINGS = {apps.DECK_VIEWER: dom.CHROME["settings"], apps.GALLERY: "#settings"}
+SETTINGS_PANEL = {apps.DECK_VIEWER: dom.CHROME["settings-panel"], apps.GALLERY: "#settings-panel"}
+STATUS = {apps.DECK_VIEWER: dom.CHROME["status"], apps.GALLERY: "#status"}
 
 
 @pytest.fixture(autouse=True)
@@ -65,9 +75,9 @@ def _shown(name: str, tmp_path: Path):
     or a gallery of one style whose preview has arrived."""
     if name == apps.DECK_VIEWER:
         view, previews = _payloads(SIXTEEN_NINE_BOX, SLUGS, declare_size=True)
-        with mounted(apps.view_html(name), tmp_path, answers=_answers(view, previews)) as host:
-            _started(host, view)
-            assert host.wait('window.viewCount(".thumb") === 2')
+        with mounted(served(name), tmp_path, answers=_answers(view, previews)) as host:
+            dom.started(host, view["deck_id"])
+            assert host.wait(f"window.viewCount({json.dumps(dom.THUMB)}) === 2")
             host.settle(0.5)
             yield host
     else:
@@ -79,13 +89,33 @@ def _shown(name: str, tmp_path: Path):
             yield host
 
 
-def _folded(host) -> bool:
+def _folded(host, name: str) -> bool:
+    if name == apps.DECK_VIEWER:
+        return host.attr(dom.ROOT, "data-collapsed") == "true"
     return host.attr("#app", "data-folded") == "true"
 
 
-def _fold(host) -> None:
-    assert host.click("#fold"), "there is no fold button to press"
+def _fold(host, name: str) -> None:
+    assert host.click(FOLD[name]), "there is no fold button to press"
     host.settle(0.4)
+
+
+def _header_height(host, name: str) -> float:
+    if name == apps.DECK_VIEWER:
+        box = dom.header_box(host)
+        return box[3] - box[1]
+    return host.rect("header")[1]
+
+
+def _body_shown(host, name: str) -> bool:
+    """Whether what the view shows under its header is drawn (the deck viewer draws no panel
+    while it is folded)."""
+    return host.count(BODY[name]) > 0 and host.style(BODY[name], "display") != "none"
+
+
+def _choose_language(host, name: str, value: str) -> str | None:
+    """Choose a language in the view's settings (the deck viewer's are in a panel)."""
+    return dom.choose(host, "lang", value) if name == apps.DECK_VIEWER else host.choose("#lang", value)
 
 
 def _fits(host) -> None:
@@ -122,17 +152,31 @@ def _announces_nothing(host) -> None:
         "if(m&&m.method==='ui/notifications/host-context-changed')return;real(m,o)};})();0")
 
 
-def _arrow(host) -> str:
+def _arrow(host, name: str) -> str:
     """What the fold button draws: the symbol it uses, or the path it is drawn with."""
+    if name == apps.DECK_VIEWER:
+        return host.attr(f"{FOLD[name]} use", "href")
     return host.attr("#fold-icon use", "href") or host.attr("#fold-icon path", "d")
 
 
-def _visible_under_header(host) -> str:
-    """The ids of everything still drawn below the header, comma-separated.
+def _visible_under_header(host, name: str) -> str:
+    """The names of everything still drawn below the header, comma-separated: the gallery's
+    ids; the deck viewer's ``data-chrome`` or ``data-surface`` names of what its root holds
+    besides the header, and its status line wherever it is.
 
     Drawn is taking room: the status line with nothing to say stays in the page, so that a
     screen reader has met the region before a message arrives in it, and is no line and no
     margin, which is nothing a reader sees."""
+    if name == apps.DECK_VIEWER:
+        return host.eval(
+            "(function(){var d=document.getElementById('frame').contentDocument;"
+            f"var root=d.querySelector({json.dumps(dom.ROOT)}),tab=d.querySelector({json.dumps(dom.TAB)});"
+            f"var status=d.querySelector({json.dumps(STATUS[name])});"
+            "var nodes=Array.prototype.filter.call(root.children,function(n){return !n.contains(tab)});"
+            "if(status&&nodes.indexOf(status)<0&&!nodes.some(function(n){return n.contains(status)}))nodes.push(status);"
+            "return nodes.filter(function(n){var s=getComputedStyle(n);return s.display!=='none'&&"
+            "n.getBoundingClientRect().height+parseFloat(s.marginTop)+parseFloat(s.marginBottom)>0})"
+            ".map(function(n){return n.dataset.chrome||n.dataset.surface||n.id||n.tagName}).join(',')})()")
     return host.eval(
         "(function(){var d=document.getElementById('frame').contentDocument;"
         "return Array.prototype.filter.call(d.querySelectorAll('#app > :not(header)'),"
@@ -141,12 +185,12 @@ def _visible_under_header(host) -> str:
         ".map(function(n){return n.id||n.tagName}).join(',')})()")
 
 
-def _say(host, text: str) -> str:
+def _say(host, name: str, text: str) -> str:
     """Put ``text`` in the view's status line and return what it reads."""
     return host.eval(
         "(function(){var d=document.getElementById('frame').contentDocument;"
-        f"d.querySelector('#status').textContent={text!r};"
-        "return d.querySelector('#status').textContent})()")
+        f"d.querySelector({STATUS[name]!r}).textContent={text!r};"
+        f"return d.querySelector({STATUS[name]!r}).textContent}})()")
 
 
 def _bottom(host, selector: str) -> float:
@@ -162,9 +206,9 @@ class TestFoldingAViewAway:
         with _shown(name, tmp_path) as host:
             open_height = host.frame_height()
             assert open_height > 150, f"the view is only {open_height} px tall to begin with"
-            _fold(host)
-            assert _folded(host)
-            header = host.rect("header")[1]
+            _fold(host, name)
+            assert _folded(host, name)
+            header = _header_height(host, name)
             assert host.frame_height() == round(header) + PADDING, \
                 f"frame {host.frame_height()} px, header {header} px"
             assert host.frame_height() == host.content_height()
@@ -178,9 +222,9 @@ class TestFoldingAViewAway:
         carry a blank line it has no use for.
         """
         with _shown(name, tmp_path) as host:
-            _fold(host)
-            assert _visible_under_header(host) == "", \
-                f"still drawn under the header: {_visible_under_header(host)}"
+            _fold(host, name)
+            assert _visible_under_header(host, name) == "", \
+                f"still drawn under the header: {_visible_under_header(host, name)}"
 
     def test_a_message_stays_readable_while_the_view_is_folded(
         self, tmp_path: Path, name
@@ -194,22 +238,22 @@ class TestFoldingAViewAway:
         test is about the folded view, not about which button wrote the message.
         """
         with _shown(name, tmp_path) as host:
-            _fold(host)
+            _fold(host, name)
             quiet = host.frame_height()
-            assert _say(host, "Opened the deck folder") == "Opened the deck folder"
+            assert _say(host, name, "Opened the deck folder") == "Opened the deck folder"
             host.settle(0.4)
-            assert _folded(host), "writing a message opened the view"
-            assert host.style("#status", "display") != "none", \
+            assert _folded(host, name), "writing a message opened the view"
+            assert host.style(STATUS[name], "display") != "none", \
                 "the answer to a button that still works is invisible"
-            assert _visible_under_header(host) == "status", _visible_under_header(host)
+            assert _visible_under_header(host, name) == "status", _visible_under_header(host, name)
             assert host.frame_height() > quiet, (
                 f"the message is drawn but the frame stayed {host.frame_height()} px, "
                 f"so the host has nowhere to show it: {host.log()}")
             assert host.frame_height() == host.content_height()
-            assert _say(host, "") == ""
+            assert _say(host, name, "") == ""
             host.settle(0.4)
-            assert _visible_under_header(host) == "", _visible_under_header(host)
-            assert host.style("#status", "display") != "none", \
+            assert _visible_under_header(host, name) == "", _visible_under_header(host, name)
+            assert host.style(STATUS[name], "display") != "none", \
                 "the live region is out of the page, where a message would arrive unannounced"
             assert host.frame_height() == quiet, \
                 f"back to nothing to report, but {host.frame_height()} px not {quiet} px"
@@ -217,41 +261,42 @@ class TestFoldingAViewAway:
     def test_opening_it_again_gives_back_the_height_it_had(self, tmp_path: Path, name) -> None:
         with _shown(name, tmp_path) as host:
             open_height = host.frame_height()
-            _fold(host)
-            _fold(host)
-            assert not _folded(host)
-            assert host.style(BODY[name], "display") != "none"
+            _fold(host, name)
+            _fold(host, name)
+            assert not _folded(host, name)
+            assert _body_shown(host, name)
             assert host.frame_height() == open_height, host.log()
 
     def test_the_button_says_what_pressing_it_will_do(self, tmp_path: Path, name) -> None:
+        fold = FOLD[name]
         with _shown(name, tmp_path) as host:
-            assert host.attr("#fold", "aria-label") == "Fold this view away"
-            assert host.attr("#fold", "aria-expanded") == "true"
-            arrow_open = _arrow(host)
-            _fold(host)
-            assert host.attr("#fold", "aria-label") == "Open this view"
-            assert host.attr("#fold", "title") == "Open this view"
-            assert host.attr("#fold", "aria-expanded") == "false"
-            assert _arrow(host) != arrow_open, "the arrow points the same way folded and open"
-            _fold(host)
-            assert host.attr("#fold", "aria-label") == "Fold this view away"
-            assert host.attr("#fold", "aria-expanded") == "true"
-            assert _arrow(host) == arrow_open
+            assert host.attr(fold, "aria-label") == "Fold this view away"
+            assert host.attr(fold, "aria-expanded") == "true"
+            arrow_open = _arrow(host, name)
+            _fold(host, name)
+            assert host.attr(fold, "aria-label") == "Open this view"
+            assert host.attr(fold, "title") == "Open this view"
+            assert host.attr(fold, "aria-expanded") == "false"
+            assert _arrow(host, name) != arrow_open, "the arrow points the same way folded and open"
+            _fold(host, name)
+            assert host.attr(fold, "aria-label") == "Fold this view away"
+            assert host.attr(fold, "aria-expanded") == "true"
+            assert _arrow(host, name) == arrow_open
 
     def test_it_stays_folded_when_the_view_draws_itself_again(self, tmp_path: Path, name) -> None:
         """Choosing a language redraws everything the view says, which is the largest
         redraw a reader can ask for. It says the button's words again, in that language,
         and leaves the view as it was."""
         with _shown(name, tmp_path) as host:
-            _fold(host)
+            _fold(host, name)
             folded_height = host.frame_height()
-            assert host.choose("#lang", "ja") == "ja"
+            assert _choose_language(host, name, "ja") == "ja"
             host.settle(0.5)
-            assert _folded(host), "choosing a language opened the view"
-            assert host.attr("#fold", "aria-label") == "このビューを開く"
+            assert _folded(host, name), "choosing a language opened the view"
+            assert host.attr(FOLD[name], "aria-label") == "このビューを開く"
             assert host.frame_height() == folded_height, host.log()
-            _fold(host)
-            assert host.attr("#fold", "aria-label") == "このビューを畳む"
+            _fold(host, name)
+            assert host.attr(FOLD[name], "aria-label") == "このビューを畳む"
 
 
 @pytest.mark.parametrize("name", VIEWS)
@@ -260,43 +305,43 @@ class TestInFullScreen:
 
     def test_the_button_goes_and_comes_back(self, tmp_path: Path, name) -> None:
         with _shown(name, tmp_path) as host:
-            assert host.style("#fold", "display") != "none"
+            assert host.style(FOLD[name], "display") != "none"
             host.context(displayMode="fullscreen")
             host.settle(0.4)
-            assert host.style("#fold", "display") == "none", "a fold button in full screen"
+            assert host.style(FOLD[name], "display") == "none", "a fold button in full screen"
             host.context(displayMode="inline")
             host.settle(0.4)
-            assert host.style("#fold", "display") != "none", "the button did not come back"
+            assert host.style(FOLD[name], "display") != "none", "the button did not come back"
 
     def test_it_follows_the_mode_whatever_language_the_reader_chose(self, tmp_path: Path, name) -> None:
         """A view left on the host's language says everything again when the host's context
         changes, the fold button included, which hid whether the fold listens for itself.
         One whose reader chose a language does not."""
         with _shown(name, tmp_path) as host:
-            assert host.choose("#lang", "en") == "en"
+            assert _choose_language(host, name, "en") == "en"
             host.settle(0.3)
-            _fold(host)
+            _fold(host, name)
             host.context(displayMode="fullscreen")
             host.settle(0.4)
-            assert not _folded(host), "folded in full screen"
-            assert host.style("#fold", "display") == "none", "a fold button in full screen"
+            assert not _folded(host, name), "folded in full screen"
+            assert host.style(FOLD[name], "display") == "none", "a fold button in full screen"
             host.context(displayMode="inline")
             host.settle(0.4)
-            assert host.style("#fold", "display") != "none", "the button did not come back"
+            assert host.style(FOLD[name], "display") != "none", "the button did not come back"
 
     def test_a_folded_view_opens_when_the_host_takes_it_full_screen(self, tmp_path: Path, name) -> None:
         with _shown(name, tmp_path) as host:
             open_height = host.frame_height()
-            _fold(host)
+            _fold(host, name)
             host.context(displayMode="fullscreen")
             host.settle(0.4)
             assert host.frame_height() == FULLSCREEN_HEIGHT
-            assert not _folded(host), "the whole screen for a header and nothing under it"
-            assert host.style(BODY[name], "display") != "none"
+            assert not _folded(host, name), "the whole screen for a header and nothing under it"
+            assert _body_shown(host, name)
             # It comes back open, at the height it had before it was folded.
             host.context(displayMode="inline")
             host.settle(0.5)
-            assert not _folded(host)
+            assert not _folded(host, name)
             _same_height_again(host, open_height)
 
 
@@ -311,17 +356,17 @@ class TestTheControlsBesideIt:
         with _shown(name, tmp_path) as host:
             _announces_nothing(host)
             open_height = host.frame_height()
-            _fold(host)
-            assert host.click("#fullscreen"), host.log()
+            _fold(host, name)
+            assert host.click(FULLSCREEN[name]), host.log()
             assert host.wait('window.hostLog.join("|").indexOf("display mode fullscreen") >= 0'), host.log()
             host.settle(0.4)
-            assert not _folded(host)
-            assert host.style("#fold", "display") == "none"
-            assert host.style(BODY[name], "display") != "none"
-            assert host.click("#fullscreen"), host.log()
+            assert not _folded(host, name)
+            assert host.style(FOLD[name], "display") == "none"
+            assert _body_shown(host, name)
+            assert host.click(FULLSCREEN[name]), host.log()
             assert host.wait('window.hostLog.join("|").indexOf("display mode inline") >= 0'), host.log()
             host.settle(0.5)
-            assert host.style("#fold", "display") != "none"
+            assert host.style(FOLD[name], "display") != "none"
             if name == apps.GALLERY:
                 _same_height_again(host, open_height)
             else:
@@ -331,66 +376,71 @@ class TestTheControlsBesideIt:
         """The settings hang below the header, where a folded frame ends. The frame grows
         for them while they are open and goes back when they close."""
         with _shown(name, tmp_path) as host:
-            _fold(host)
+            _fold(host, name)
             folded_height = host.frame_height()
-            assert host.click("#settings")
+            assert host.click(SETTINGS[name])
             host.settle(0.4)
-            assert _folded(host)
-            assert _bottom(host, "#settings-panel") <= host.frame_height(), \
-                f'the settings end at {_bottom(host, "#settings-panel")} in a frame of {host.frame_height()}'
-            assert host.click("#settings")
+            assert _folded(host, name)
+            assert _bottom(host, SETTINGS_PANEL[name]) <= host.frame_height(), \
+                f'the settings end at {_bottom(host, SETTINGS_PANEL[name])} in a frame of {host.frame_height()}'
+            assert host.click(SETTINGS[name])
             host.settle(0.4)
             assert host.frame_height() == folded_height, host.log()
 
 
 class TestTheDeckViewer:
     def test_a_tab_pressed_while_folded_opens_the_view_on_that_tab(self, tmp_path: Path) -> None:
-        with _shown(apps.DECK_VIEWER, tmp_path) as host:
-            _fold(host)
-            assert host.click('[role="tab"][data-tab="outline"]')
+        name = apps.DECK_VIEWER
+        with _shown(name, tmp_path) as host:
+            _fold(host, name)
+            assert host.click(dom.tab("outline"))
             host.settle(0.4)
-            assert not _folded(host), "the tab was pressed and the view stayed folded"
-            assert host.attr("#panel-outline", "hidden") is None
-            assert host.style("#panel-outline", "display") != "none"
-            assert host.attr("#fold", "aria-expanded") == "true"
+            assert not _folded(host, name), "the tab was pressed and the view stayed folded"
+            assert host.attr(dom.tab("outline"), "aria-selected") == "true"
+            assert host.count(dom.panel("outline")) == 1
+            assert host.attr(dom.panel("outline"), "hidden") is None
+            assert host.style(dom.panel("outline"), "display") != "none"
+            assert host.attr(FOLD[name], "aria-expanded") == "true"
             assert host.frame_height() > 150
 
     def test_the_arrow_keys_move_no_slide_while_the_view_is_folded(self, tmp_path: Path) -> None:
         """They would move a slide nobody can see, and fetch its preview: a tool call for a
         change with nothing on screen to show it."""
-        with _shown(apps.DECK_VIEWER, tmp_path) as host:
-            assert host.text("#stage-n") == "1 / 2"
+        name = apps.DECK_VIEWER
+        with _shown(name, tmp_path) as host:
+            assert dom.stage_slug(host) == "cover"
             asked = len(host.calls("slide_preview"))
-            _fold(host)
+            _fold(host, name)
             host.press("ArrowRight")
             host.settle(0.4)
             assert len(host.calls("slide_preview")) == asked, "an arrow key fetched a preview"
-            _fold(host)
-            assert host.text("#stage-n") == "1 / 2", "a slide moved while the view was folded"
+            _fold(host, name)
+            assert dom.stage_slug(host) == "cover", "a slide moved while the view was folded"
             host.press("ArrowRight")
-            assert host.wait('window.viewText("#stage-n") === "2 / 2"'), host.text("#stage-n")
+            current = json.dumps(f'{dom.THUMB}[aria-current="true"]')
+            assert host.wait(f"window.viewAttr({current}, 'data-slide') === 'points'"), dom.stage_slug(host)
 
-    def test_the_tabs_and_the_toolbar_still_share_a_row_at_320_px(self, tmp_path: Path) -> None:
-        """One more button, and a local server's toolbar (which adds the two "open" buttons)
-        dropped under the tabs at 344 px, where it used to hold to 312. The room comes from
-        the tabs: under 480 px they were meant to close up, by a rule the stylesheet's own
-        order kept from applying."""
+    def test_the_controls_are_one_block_on_a_second_row_at_320_px(self, tmp_path: Path) -> None:
+        """At 320 px a local server's header (four tabs, the two "open" buttons, the view's
+        own four controls) has no one row to hold it: under 481 px of the surface the
+        operations and the view's controls go under the tabs as one block (design §6.8), and
+        nothing runs past the panel."""
         view, previews = _payloads(SIXTEEN_NINE_BOX, SLUGS, declare_size=True)
         view["open"] = {"file": True, "folder": True}
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _started(host, view)
-            assert host.attr("#open-file", "hidden") is None, "this host shows no open buttons"
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+            dom.started(host, view["deck_id"])
+            assert dom.named_count(host, dom.words("deckSurface.operations.openPptx")) == 1, \
+                "this host shows no open buttons"
             host.set_width(320)
             host.settle(0.4)
-            rows = host.eval(
-                "(function(){var d=document.getElementById('frame').contentDocument;"
-                "return Math.abs(d.querySelector('[role=\"tablist\"]').getBoundingClientRect().top"
-                "-d.querySelector('#controls').getBoundingClientRect().top)})()")
-            assert rows < 12, f"the toolbar is {rows} px below the tabs: a row of its own"
+            tabs = host.box('[role="tablist"]')
+            reload, full = host.box(dom.CHROME["reload"]), host.box(dom.CHROME["fullscreen"])
+            assert reload[1] >= tabs[3] - 1, f"the controls {reload} are not on a row under the tabs {tabs}"
+            assert abs(reload[1] - full[1]) < 2, f"the controls are not one block: {reload} vs {full}"
             assert host.overflow("html") == 0, "the header runs off the side of the panel"
-            # Folded, that one row is all there is.
-            _fold(host)
-            assert host.frame_height() == round(host.rect("header")[1]) + PADDING
+            # Folded, those two rows are all there is.
+            _fold(host, apps.DECK_VIEWER)
+            assert host.frame_height() == round(_header_height(host, apps.DECK_VIEWER)) + PADDING
 
 
 class TestTheStyleGallery:
@@ -413,7 +463,7 @@ class TestTheStyleGallery:
             assert host.count("#detail .thumb") == 0
             assert [line for line in host.log() if line.startswith("display mode")] == []
             _same_height_again(host, open_height)
-            _fold(host)
+            _fold(host, apps.GALLERY)
             assert host.frame_height() < 100, host.log()
 
     def test_back_leaves_the_reader_in_the_full_screen_they_chose(self, tmp_path: Path) -> None:

@@ -13,7 +13,7 @@ import { useRef, useEffect, useState, useCallback } from "react"
 import { StyleChatPanel } from "./StyleChatPanel"
 import { MessageSquare, PanelRightClose } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { isTypingTarget } from "@/lib/review/interaction"
+import { isTypingTarget } from "@/deck-surface"
 
 const CHAT_WIDTH_KEY = "sdpm-chat-width"
 const DEFAULT_WIDTH = 440

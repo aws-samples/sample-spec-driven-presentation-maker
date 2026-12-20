@@ -180,10 +180,10 @@ How each client shows them: Claude Desktop in the "+" menu, Claude Code as
 In a client that shows MCP Apps, asking for the styles shows them as cards in the chat, each
 with its slides; choosing one tells the agent to use it.
 
-In such a client the outline check and the finished deck also show in the chat, with Brief,
-Art direction, Outline and Slides tabs; comments you draw on a slide and edits to the outline
-go back to the agent as your message. Left open, it follows the deck: slides appear as the
-agent makes them.
+In such a client the outline check and the finished deck also show in the chat, with the
+same Brief, Art direction, Outline and Slides tabs as the Web UI. Comments you draw on a slide,
+edits to the outline (saved to `specs/outline.md` first) and a style you choose go back to the
+agent as your message. Left open, it follows the deck: slides appear as the agent makes them.
 
 Slide previews need LibreOffice and poppler. Without them the deck still builds. The build
 result then carries `preview: {"status": "unavailable", "install": "…"}` with the install
@@ -250,18 +250,19 @@ the MCP server and the Web UI both read it (restart the Web UI after changing it
 
 You can mark what to change directly on the slides and send it as one change request.
 
-1. Open a deck and turn on the **Comment** tool in the preview header (or press `C`).
-2. Drag to outline an area, or click to place a frame. Each frame gets a letter (A, B, …).
-3. Write what should change. Type `@A` to refer to another frame.
-4. The frames collect above the chat input. Press **Request changes** to send them,
-   together with anything you typed in the input.
+1. Open a deck and turn on the **Comment** tool above the slide (or press `C`).
+2. Drag to outline an area, or click to place a frame. Each comment gets a letter (A, B, …).
+3. Write what should change. Type `@A` to refer to another comment.
+4. The comments collect in the tray beside the slide (below it in a narrow preview; the
+   chat input says how many are unsent). Add a note for the whole request if you like and
+   press **Request changes** in the tray.
 
 The agent sends one composer per slide to make the changes and replies to each comment.
 The Comment tool is available on desktop only, in Local mode and on the AWS stack.
-The same tool works on your own styles from the Styles page, and the style agent changes
-only the slides you commented on.
+The same tool works on your own styles from the Styles page (there the comments collect
+above the chat input), and the style agent changes only the slides you commented on.
 
-![Comment frames on a slide in the Web UI, with the change request above the chat input](../assets/screenshots/webui-comments.png)
+![Comment frames on a slide in the Web UI, with the change request in the tray beside the slide](../assets/screenshots/webui-comments.png)
 
 ## HTML decks
 

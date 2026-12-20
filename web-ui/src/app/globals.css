@@ -4,109 +4,30 @@
    theme. themes.css holds the other themes, under :root[data-color-theme]. Both are generated. */
 @import "./tokens.css";
 @import "./themes.css";
+/* The names Tailwind gives those colours, and the radii. */
+@import "./theme-names.css";
+/* The deck surface's own rules (the comment tool, the notice). */
+@import "../deck-surface/surface.css";
 
 @plugin "@tailwindcss/typography";
 
 /* The test helpers name classes they only talk about (the colour allowlist, its reasons); a
-   class is built from what a component or a page names, never from these. */
+   class is built from what a component or a page names, never from these. The deck surface's
+   tests and test helpers do the same (classes its rules refuse). */
 @source not "../test";
+@source not "../deck-surface/**/*.test.ts";
+@source not "../deck-surface/**/*.test.tsx";
+@source not "../deck-surface/testing";
+/* The MCP Apps views (web-ui/views) are built into a stylesheet of their own
+   (views/deck-viewer/view.css); their classes are not the Web UI's. */
+@source not "../../views";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* The faces behind Tailwind's font names. The colour and radius names are in theme-names.css. */
 @theme inline {
-  --color-background: var(--background);
-  --color-background-raised: var(--background-raised);
-  --color-background-hover: var(--background-hover);
-  --color-background-panel: var(--background-panel);
-  --color-foreground: var(--foreground);
-  --color-foreground-secondary: var(--foreground-secondary);
-  --color-foreground-muted: var(--foreground-muted);
   --font-sans: var(--font-ui);
   --font-mono: var(--font-geist-mono);
-  /* "Here" marks where the reader is (the current tab, the selection, focus) as a line, a word
-     or an icon; the same idea as a fill is primary. here-text is the word on a tint of "here"
-     (a soft button, its badge): the themes' check measures it there, up to a 30% tint.
-     neutral-soft is a soft surface with no hue. */
-  --color-here: var(--here);
-  --color-here-text: var(--here-text);
-  --color-here-soft: var(--here-soft);
-  --color-neutral-soft: var(--neutral-soft);
-  /* Compatibility names: the brand-teal classes read "here", the brand-amber ones "attention". */
-  --color-brand-teal: var(--here);
-  --color-brand-teal-bright: var(--foreground);
-  --color-brand-teal-soft: var(--here-soft);
-  --color-brand-amber: var(--attention);
-  --color-brand-amber-soft: color-mix(in oklab, var(--attention) 15%, transparent);
-  --color-agent-layout: var(--agent-layout);
-  --color-agent-content: var(--agent-content);
-  --color-agent-visual: var(--agent-visual);
-  --color-agent-data: var(--agent-data);
-  --color-agent-decorator: var(--agent-decorator);
-  --color-agent-neutral: var(--agent-neutral);
-  --color-agent-content-text: var(--agent-content-text);
-  --color-agent-data-text: var(--agent-data-text);
-  --color-human: var(--human);
-  --color-human-ink: var(--human-ink);
-  --color-human-text: var(--human-text);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-border-hover: var(--border-hover);
-  /* One red. danger fills and outlines, danger-text is words and icons. destructive is the
-     name the ui/ primitives (upstream code, not edited) draw with: the same red. */
-  --color-danger: var(--danger);
-  --color-danger-text: var(--danger-text);
-  --color-destructive: var(--danger-text);
-  --color-warning: var(--warning);
-  --color-warning-text: var(--warning-text);
-  --color-success: var(--success);
-  --color-success-text: var(--success-text);
-  --color-info: var(--info);
-  --color-info-text: var(--info-text);
-  --color-attention: var(--attention);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-inverse-foreground: var(--inverse-foreground);
-  --color-inverse: var(--inverse);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --color-overlay: var(--overlay);
-  --color-slide-edge: var(--slide-edge);
-  --color-nav: var(--nav);
-  --color-nav-foreground: var(--nav-foreground);
-  --color-nav-foreground-secondary: var(--nav-foreground-secondary);
-  --color-nav-foreground-muted: var(--nav-foreground-muted);
-  --color-nav-hover: var(--nav-hover);
-  --color-nav-border: var(--nav-border);
-  --color-nav-here: var(--nav-here);
-  --color-nav-here-soft: var(--nav-here-soft);
-  --color-nav-mark-visual: var(--nav-mark-visual);
-  --color-nav-mark-content: var(--nav-mark-content);
-  --color-nav-mark-data: var(--nav-mark-data);
-  --color-chapter-1: var(--chapter-1);
-  --color-chapter-2: var(--chapter-2);
-  --color-chapter-3: var(--chapter-3);
-  --color-chapter-4: var(--chapter-4);
-  --color-chapter-5: var(--chapter-5);
-  --color-chapter-6: var(--chapter-6);
-  --color-storyboard-ink-2: var(--storyboard-ink-2);
-  --color-storyboard-ink-3: var(--storyboard-ink-3);
-  --color-hearing-option: var(--hearing-option);
-  --color-mark-visual: var(--mark-visual);
-  --color-mark-content: var(--mark-content);
-  --color-mark-data: var(--mark-data);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
 }
 
 /* Live Design Studio — dark is the default studio experience. */
@@ -163,16 +84,18 @@
   --shadow-float: inset 0 1px 0 oklch(1 0 0 / 8%), 0 0 0 1px oklch(0 0 0 / 45%), 0 2px 6px oklch(0 0 0 / 30%), 0 16px 40px oklch(0 0 0 / 50%);
   --shadow-lift: inset 0 1px 0 oklch(1 0 0 / 6%), 0 2px 4px oklch(0 0 0 / 30%), 0 16px 40px oklch(0 0 0 / 35%);
   --shadow-slide: 0 4px 24px oklch(0 0 0 / 45%), 0 0 0 1px var(--slide-edge);
-  --storyboard-ink: var(--foreground);
+  /* Read by no class of the Web UI or the views since the outline moved into the deck surface.
+     They stay while tokens.css has them: the Web UI reads every token. */
   --storyboard-ink-2: var(--dark-storyboard-ink-2);
   --storyboard-ink-3: var(--dark-storyboard-ink-3);
-  --storyboard-shadow: 0 4px 24px oklch(0 0 0 / 55%), 0 0 0 1px oklch(1 0 0 / 10%);
 
   /* Agent identity tokens are used directly; no waiting-color aliases needed. */
   --background: var(--dark-background);
   --background-raised: var(--dark-background-raised);
   --background-hover: var(--dark-background-hover);
   --background-panel: var(--dark-background-panel);
+  /* The ground under the deck surface (src/deck-surface/tokens.ts). */
+  --deck-ground: var(--dark-deck-ground);
   --foreground: var(--dark-foreground);
   --foreground-secondary: var(--dark-foreground-secondary);
   --foreground-muted: var(--dark-foreground-muted);
@@ -239,8 +162,6 @@
      first color-mix(), so a colour written after one is served as 8-bit hex only, and a
      shadow's or a gradient's alpha rounds one level off. */
   --surface-subtle: color-mix(in oklab, var(--overlay) 4%, transparent);
-  --storyboard-paper: color-mix(in oklab, var(--card), var(--background-hover) 75%);
-  --storyboard-rule: color-mix(in oklab, var(--overlay) 10%, transparent);
   --hearing-option-border: color-mix(in oklab, var(--overlay) 14%, transparent);
   --hearing-field: color-mix(in oklab, var(--background), var(--background-panel));
 }
@@ -258,9 +179,9 @@
   --human-text: var(--light-human-text);
   --human: var(--light-human);
   --human-ink: var(--light-human-ink);
-  /* Said again with the root's own expression (--storyboard-ink and --storyboard-rule below
-     too): a custom property is computed where it is declared, so without these a light scope
-     below the root element would inherit the values computed from the dark tokens. */
+  /* Said again with the root's own expression: a custom property is computed where it is
+     declared, so without this a light scope below the root element would inherit the value
+     computed from the dark tokens. */
   --mark-frame: var(--foreground);
   /* Darker versions of the same mark hues, for light backgrounds. */
   --mark-visual: var(--light-mark-visual);
@@ -287,15 +208,13 @@
   --shadow-sheet: -1px 0 6px oklch(0.2 0.02 260 / 8%);
   --shadow-float: 0 0 0 1px oklch(0.2 0.02 260 / 6%), 0 2px 6px oklch(0.2 0.02 260 / 8%), 0 16px 40px oklch(0.2 0.02 260 / 16%);
   --shadow-slide: 0 6px 28px oklch(0.2 0.02 260 / 18%), 0 0 0 1px var(--slide-edge);
-  --storyboard-paper: var(--card);
-  --storyboard-ink: var(--foreground);
   --storyboard-ink-2: var(--light-storyboard-ink-2);
   --storyboard-ink-3: var(--light-storyboard-ink-3);
-  --storyboard-shadow: var(--shadow-slide);
   --background: var(--light-background);
   --background-raised: var(--light-background-raised);
   --background-hover: var(--light-background-hover);
   --background-panel: var(--light-background-panel);
+  --deck-ground: var(--light-deck-ground);
   --foreground: var(--light-foreground);
   --foreground-secondary: var(--light-foreground-secondary);
   --foreground-muted: var(--light-foreground-muted);
@@ -354,7 +273,6 @@
   --hearing-option: var(--light-hearing-option);
   /* Mixed values, last in the rule as in :root. */
   --surface-subtle: color-mix(in oklab, var(--overlay) 3%, transparent);
-  --storyboard-rule: color-mix(in oklab, var(--overlay) 10%, transparent);
   --hearing-option-border: color-mix(in oklab, var(--overlay) 16%, transparent);
   --hearing-field: color-mix(in oklab, var(--background), var(--card));
 }
@@ -382,8 +300,7 @@
 
 .document-surface h1,
 .document-surface h2,
-.document-surface h3,
-.document-surface .document-title {
+.document-surface h3 {
   font-family: var(--font-document);
   font-weight: var(--document-display-weight);
   letter-spacing: var(--document-display-tracking);
@@ -391,17 +308,6 @@
 
 /* 11px absolute floor remains intact when the user selects 90% text scale. */
 .text-xs { font-size: max(11px, 0.75rem); }
-
-/* MUST NOT stays readable: an outline plus split rule, never text strike-through. */
-.requirement-must-not::before,
-.requirement-must-not::after {
-  content: "";
-  width: 0.3rem;
-  height: 1px;
-  flex: none;
-  background: currentColor;
-  opacity: 0.55;
-}
 
 /* ── Noise texture overlay ── */
 body {
@@ -419,357 +325,9 @@ body {
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
 
-/* Slide shadow keeps white previews distinct in both studio themes. A slide in the viewer
-   is outlined as its thumbnail is on the deck list (DeckCard: ring-border over the shadow):
-   the border's ring over the hairline of --shadow-slide. */
-.slide-shadow {
-  box-shadow: 0 0 0 1px var(--border), var(--shadow-slide);
-}
-
-/* ── Outline storyboard ── */
-.storyboard-view {
-  width: 100%;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 0 28px 72px;
-}
-/* A slim toolbar stays pinned while the storyboard scrolls; every control — counts, the
-   unsent-changes cluster, markdown, layout — lives here so nothing hides below the fold.
-   The deck heading itself scrolls with the content. */
-.storyboard-toolbar {
-  position: sticky;
-  z-index: 10;
-  top: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  min-height: 48px;
-  margin: 0 -28px 18px;
-  padding: 8px 28px;
-  background: color-mix(in oklab, var(--background) 94%, transparent);
-  border-bottom: 1px solid transparent;
-  backdrop-filter: blur(14px);
-  transition: border-color 200ms ease;
-}
-.storyboard-scroll[data-scrolled="true"] .storyboard-toolbar { border-bottom-color: var(--border); }
-.storyboard-toolbar-meta { display: flex; align-items: center; min-width: 0; }
-.storyboard-counts {
-  margin: 0;
-  color: var(--foreground-muted);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-.storyboard-title-block { margin: 4px 0 26px; }
-.storyboard-title-block h1 {
-  margin: 0;
-  color: var(--foreground);
-  font-family: var(--font-document);
-  font-size: 28px;
-  font-weight: 550;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
-}
-.storyboard-title-block p {
-  margin: 8px 0 0;
-  color: var(--foreground-muted);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 12px;
-  line-height: 1.4;
-  letter-spacing: 0.04em;
-}
-.storyboard-layout-toggle {
-  display: inline-flex;
-  flex: none;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 12px;
-  font-weight: 500;
-}
-.storyboard-layout-toggle button {
-  padding: 6px 12px;
-  color: var(--foreground-secondary);
-  cursor: pointer;
-}
-.storyboard-layout-toggle button[aria-pressed="true"] {
-  color: var(--primary-foreground);
-  background: var(--primary);
-}
-.storyboard-layout-toggle button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-.storyboard-chapter {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 16px;
-  margin: 38px 0 16px;
-}
-.storyboard-title-block + .storyboard-chapter {
-  margin-top: 0;
-}
-.storyboard-chapter-number,
-.storyboard-chapter-count {
-  color: var(--foreground-muted);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 12px;
-}
-.storyboard-chapter-number {
-  /* The chapter's colour, set on the chapter's group by OutlineView. */
-  color: var(--chapter, var(--foreground-muted));
-  font-weight: 500;
-  letter-spacing: 0.1em;
-}
-.storyboard-chapter-count {
-  font-size: 11px;
-}
-.storyboard-chapter h2 {
-  min-width: 2em;
-  margin: 0;
-  color: var(--foreground);
-  font-family: var(--font-document);
-  font-size: 17px;
-  font-weight: 550;
-  line-height: 1.25;
-  letter-spacing: -0.015em;
-}
-.storyboard-chapter-rule {
-  grid-column: 1 / -1;
-  height: 1px;
-  margin-top: 6px;
-  background: var(--border);
-}
-.storyboard-slides {
-  display: grid;
-  gap: 26px 22px;
-  align-items: stretch;
-}
-.storyboard-layout-grid .storyboard-slides {
-  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-}
-.storyboard-layout-column .storyboard-slides {
-  grid-template-columns: minmax(0, 760px);
-  justify-content: center;
-}
-.storyboard-layout-column .storyboard-title-block,
-.storyboard-layout-column .storyboard-chapter,
-.storyboard-layout-column .storyboard-prose {
-  max-width: 760px;
-  margin-right: auto;
-  margin-left: auto;
-}
-.storyboard-slide {
-  position: relative;
-  container-type: inline-size;
-}
-.storyboard-paper {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: calc(100cqw * 9 / 16);
-  padding: 6cqw 6.5cqw 5cqw;
-  color: var(--storyboard-ink);
-  background: var(--storyboard-paper);
-  border-radius: var(--radius);
-  box-shadow: var(--storyboard-shadow);
-}
-.storyboard-slide-number {
-  position: absolute;
-  z-index: 1;
-  top: -10px;
-  left: -10px;
-  width: 28px;
-  height: 28px;
-  color: var(--inverse-foreground);
-  background: var(--inverse);
-  border-radius: 50%;
-  box-shadow: var(--shadow-card);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 28px;
-  text-align: center;
-  user-select: none;
-}
-.storyboard-slide-number[data-active="true"] {
-  box-shadow: var(--shadow-card), 0 0 0 3px var(--background), 0 0 0 5px var(--storyboard-ink-3);
-}
-.storyboard-slug {
-  margin-bottom: 2.6cqw;
-  color: var(--storyboard-ink-3);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: max(11px, 2.2cqw);
-  line-height: 1;
-  letter-spacing: 0.04em;
-}
-.storyboard-slide-title {
-  margin: 0 0 3cqw;
-  color: var(--storyboard-ink);
-  font-family: var(--font-document);
-  font-size: max(16px, 4.8cqw);
-  font-weight: 550;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-}
-.storyboard-body {
-  min-height: 1.6em;
-  margin: 0 0 4cqw;
-  color: var(--storyboard-ink-2);
-  font-family: var(--font-ui);
-  font-size: max(12px, 2.7cqw);
-  font-weight: 400;
-  line-height: 1.6;
-}
-.storyboard-footer {
-  display: grid;
-  gap: 1.2cqw;
-  margin-top: auto;
-  padding-top: 2.2cqw;
-  color: var(--storyboard-ink-3);
-  border-top: 1px solid var(--storyboard-rule);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: max(11px, 1.9cqw);
-  font-weight: 400;
-  line-height: 1.45;
-}
-.storyboard-footer div {
-  display: grid;
-  grid-template-columns: max(44px, 8cqw) minmax(0, 1fr);
-  gap: 1.6cqw;
-}
-.storyboard-footer b {
-  color: var(--storyboard-ink-3);
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.storyboard-tbd {
-  display: inline-block;
-  padding: 0 0.4em;
-  margin: 0 0.15em;
-  color: var(--storyboard-ink);
-  border: 1px solid color-mix(in oklab, var(--storyboard-ink) 28%, transparent);
-  border-radius: 4px;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 0.85em;
-  font-weight: 500;
-}
-.storyboard-prose {
-  max-width: 760px;
-  color: var(--foreground-muted);
-  font-family: var(--font-ui);
-  font-size: 13px;
-  line-height: 1.7;
-}
-.storyboard-prose p {
-  margin: 16px 0;
-}
-@media (max-width: 639px) {
-  .storyboard-view {
-    padding: 22px 20px 96px;
-  }
-  .storyboard-layout-grid .storyboard-slides {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* ── Spec waiting states ── */
 
-/* Brief: page being written — lines expand with colorful glow cursor */
-@keyframes brief-line {
-  0% { width: 0; opacity: 0; }
-  15% { opacity: 1; }
-  75% { opacity: 1; }
-  100% { width: 100%; opacity: 0.5; }
-}
-@keyframes brief-cursor {
-  0%, 100% { opacity: 0.3; }
-  50% { opacity: 1; }
-}
-@keyframes brief-page-in {
-  from { opacity: 0; transform: scale(0.96); }
-  to   { opacity: 1; transform: scale(1); }
-}
-.brief-waiting { animation: brief-page-in 0.6s ease-out both; }
-.brief-waiting:hover .brief-cursor-glow {
-  box-shadow: 0 0 20px var(--agent-layout), 0 0 40px color-mix(in oklab, var(--agent-layout) 30%, transparent);
-}
-.brief-waiting:hover .brief-line-el { animation-duration: 2s; }
-
-/* Outline: tree growing — trunk extends, nodes branch out */
-@keyframes outline-trunk-grow {
-  from { height: 0; }
-  to   { height: 100%; }
-}
-@keyframes outline-wait-node {
-  0% { opacity: 0; transform: translateX(-12px) scale(0.5); }
-  50% { opacity: 1; transform: translateX(0) scale(1.15); }
-  100% { opacity: 1; transform: translateX(0) scale(1); }
-}
-@keyframes outline-wait-glow {
-  0%, 100% { box-shadow: 0 0 6px var(--node-color); }
-  50%      { box-shadow: 0 0 16px var(--node-color); }
-}
-@keyframes outline-wait-branch {
-  from { width: 0; opacity: 0; }
-  to   { width: 16px; opacity: 0.5; }
-}
-.outline-waiting:hover .outline-wait-node-el { animation-duration: 0.4s; }
-.outline-waiting:hover .outline-wait-glow-el { animation-duration: 1.5s; }
-
-/* Art Direction: orbiting color dots with glow trails */
-@keyframes art-orbit {
-  0% { transform: rotate(0deg) translateX(var(--orbit-r, 30px)) rotate(0deg) scale(1); }
-  50% { transform: rotate(180deg) translateX(var(--orbit-r, 30px)) rotate(-180deg) scale(1.3); }
-  100% { transform: rotate(360deg) translateX(var(--orbit-r, 30px)) rotate(-360deg) scale(1); }
-}
-@keyframes art-hue {
-  0% { filter: hue-rotate(0deg); }
-  100% { filter: hue-rotate(360deg); }
-}
-@keyframes art-center-pulse {
-  0%, 100% { transform: scale(1); opacity: 0.4; }
-  50%      { transform: scale(1.5); opacity: 0.8; }
-}
-.art-waiting:hover { --orbit-r: 22px; }
-.art-waiting:hover .art-dot { animation-duration: 2s; }
-
-/* Slides: cards fanning out with colorful borders */
-@keyframes compose-fan {
-  0%, 100% { transform: translateX(-50%) rotate(var(--fan-r)) translateY(0); opacity: 0.5; }
-  50% { transform: translateX(-50%) rotate(var(--fan-r)) translateY(-14px); opacity: 1; }
-}
-@keyframes compose-inner-line {
-  0% { width: 0; opacity: 0; }
-  50% { width: 100%; opacity: 0.6; }
-  100% { width: 100%; opacity: 0.2; }
-}
-.compose-waiting:hover .compose-card { animation-duration: 1.6s; }
-
-/* Build: slides developing like photos with strong shimmer */
-@keyframes build-develop {
-  0% { opacity: 0; transform: translateY(10px) scale(0.9); }
-  30% { opacity: 1; transform: translateY(0) scale(1); }
-  70% { opacity: 1; }
-  100% { opacity: 0.2; transform: translateY(-3px) scale(0.97); }
-}
-@keyframes build-shimmer {
-  0%, 20% { transform: translateX(-100%); }
-  60%, 100% { transform: translateX(100%); }
-}
-@keyframes build-glow-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 var(--card-color); }
-  40% { box-shadow: 0 0 12px 2px var(--card-color); }
-}
-.build-waiting:hover .build-card { animation-duration: 2s; }
-.build-waiting:hover .build-shimmer-el { opacity: 0.5; }
+/* Brief, art direction, outline and slides: in the deck surface (deck-surface/surface.css). */
 
 /* ── Waiting → Content transition ── */
 @keyframes wait-fade-out {
@@ -961,14 +519,6 @@ body {
   }
 }
 
-/* ── Phase track: the first open step is half lit; the current tab's segment is in "here" ── */
-.step-track-next {
-  background: linear-gradient(90deg, color-mix(in oklab, var(--step-track, var(--foreground)) 55%, transparent) 50%, color-mix(in oklab, var(--step-track, var(--foreground)) 12%, transparent) 50%);
-}
-.step-track-here {
-  --step-track: var(--here);
-}
-
 /* ── Home conversation → chat sheet (ChatPanelShell, lib/motion) ── */
 /* The centred column has the sheet's border and shadow, only invisible, so they fade in. */
 .chat-surface-center {
@@ -1004,34 +554,6 @@ body {
 .search-glow:focus-within {
   border-color: var(--border-hover);
   box-shadow: 0 0 0 1px var(--border-hover), 0 0 24px color-mix(in oklab, var(--foreground) 4%, transparent);
-}
-
-/* ── Tab underline ── */
-.tab-underline {
-  position: relative !important;
-}
-.tab-underline::after {
-  content: '' !important;
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--here);
-  transform: scaleX(0);
-  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-  transform-origin: left;
-  pointer-events: none;
-}
-.tab-underline[data-active="true"]::after {
-  transform: scaleX(1);
-}
-
-/* Progress sweep */
-@keyframes progress-sweep {
-  0% { width: 0%; margin-left: 0; }
-  50% { width: 60%; margin-left: 20%; }
-  100% { width: 0%; margin-left: 100%; }
 }
 
 /* ── Tool card entrance ── */
@@ -1107,15 +629,6 @@ body {
   animation: tool-check-enter 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-/* ── Tool completion ring draw ── */
-@keyframes tool-ring-draw {
-  from { stroke-dashoffset: 75.4; }
-  to { stroke-dashoffset: 0; }
-}
-.tool-ring-enter {
-  animation: tool-ring-draw 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
 /* ── Tool active spinner ── */
 @keyframes tool-spinner {
   to { transform: rotate(360deg); transform-origin: center; }
@@ -1147,35 +660,6 @@ body {
   inset: 0;
   background: linear-gradient(90deg, transparent, oklch(1 0 0 / 6%), transparent);
   animation: slide-shimmer 1.8s ease-in-out infinite;
-}
-
-/* ── Slide reveal (skeleton → image) ── */
-.slide-reveal {
-  opacity: 0;
-  transform: scale(0.97);
-}
-.slide-reveal[data-loaded="true"] {
-  animation: slide-reveal-in 400ms ease-out both;
-  animation-delay: var(--reveal-delay, 0ms);
-}
-@keyframes slide-reveal-in {
-  from { opacity: 0; transform: scale(0.97); }
-  to   { opacity: 1; transform: scale(1); }
-}
-
-/* ── Slide swap (regenerate): old image fades under the new one ── */
-.slide-swap-in { animation: slide-swap-in 260ms ease-out both; }
-.slide-swap-out { animation: slide-swap-out 260ms ease-out both; }
-@keyframes slide-swap-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes slide-swap-out { from { opacity: 1; } to { opacity: 0; } }
-
-/* ── Slide update glow highlight ── */
-@keyframes slide-update-glow {
-  0%   { box-shadow: 0 0 0 1px color-mix(in oklab, var(--agent-layout) 60%, transparent), 0 0 16px color-mix(in oklab, var(--agent-layout) 25%, transparent); }
-  100% { box-shadow: 0 0 0 1px transparent, 0 0 0 transparent; }
-}
-.slide-updated {
-  animation: slide-update-glow 1.5s ease-out both;
 }
 
 /* ── Compose card: stagger entrance ── */
@@ -1357,29 +841,13 @@ body {
   .compose-agent-enter { animation: none !important; opacity: 1; transform: none; }
   .tool-card-enter,
   .tool-check-enter,
-  .tool-ring-enter,
   .ledger-cursor,
   .ledger-cursor-active { animation: none; }
   @keyframes tool-spinner { to { transform: rotate(360deg); } }
   @keyframes tool-active-shimmer { 0%, 100% { opacity: 0.8; } }
   @keyframes tool-pulse { 0%, 100% { opacity: 0.6; } }
   @keyframes thinking-dots { 0%, 100% { content: "…"; } }
-  .brief-waiting,
-  .outline-waiting,
-  .art-waiting,
-  .compose-waiting,
-  .build-waiting { animation: none; }
-  .brief-waiting *,
-  .outline-waiting *,
-  .art-waiting *,
-  .compose-waiting *,
-  .build-waiting * { animation: none !important; }
-  @keyframes compose-fan { 0%, 100% { transform: translateX(-50%); opacity: 0.5; } }
-  @keyframes build-develop { 0%, 100% { opacity: 0.4; transform: none; } }
-  @keyframes build-shimmer { 0%, 100% { transform: none; } }
   .slide-skeleton::after { animation: none; }
-  .slide-reveal[data-loaded="true"] { animation: none; opacity: 1; transform: none; }
-  .slide-updated { animation: none; }
   .user-menu-enter { opacity: 1; transform: none; transition: none; }
   .menu-item-stagger { opacity: 1; transform: none; animation: none; }
 }
@@ -1438,86 +906,6 @@ body {
   color: var(--foreground-muted);
 }
 
-/* ── Spec prose refinements (editorial markdown preview) ── */
-.spec-prose {
-  font-size: 0.875rem; /* 14px base — up from prose-sm ~13.6px */
-  line-height: 1.75;
-}
-.spec-prose h1 {
-  font-size: 1.5rem; /* 24px — up from 22px */
-  letter-spacing: -0.01em;
-  margin-bottom: 1rem;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid var(--border);
-}
-.spec-prose h2 {
-  font-size: 1.125rem; /* 18px — up from 17.6px */
-  letter-spacing: -0.005em;
-  margin-top: 2rem;
-}
-.spec-prose h3 {
-  font-size: 0.9375rem; /* 15px */
-  color: var(--foreground-secondary);
-}
-.spec-prose li::marker {
-  color: var(--foreground-muted);
-}
-.spec-prose hr {
-  border-color: var(--border);
-  margin: 2rem 0;
-}
-
-/* ── Brief document — materials table enhancement ── */
-.brief-materials-table td:first-child {
-  font-weight: 500;
-}
-
-/* ── Outline timeline ── */
-
-/* Flow line draws top-to-bottom on mount */
-@keyframes outline-timeline-draw {
-  from { clip-path: inset(0 0 100% 0); }
-  to   { clip-path: inset(0 0 0% 0); }
-}
-.outline-timeline-draw {
-  animation: outline-timeline-draw 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-/* Nodes stagger in from left */
-@keyframes outline-node-enter {
-  from { opacity: 0; transform: translateX(-8px); }
-  to   { opacity: 1; transform: translateX(0); }
-}
-.outline-node-enter {
-  animation: outline-node-enter 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: var(--stagger, 0ms);
-}
-
-/* Active node pulse ring */
-@keyframes outline-node-pulse {
-  0%, 100% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--foreground) 10%, transparent); }
-  50%      { box-shadow: 0 0 0 6px color-mix(in oklab, var(--foreground) 18%, transparent); }
-}
-.outline-node-pulse {
-  animation: outline-node-pulse 2.5s ease-in-out infinite;
-}
-
-/* Detail panel expand */
-@keyframes outline-panel-enter {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.outline-panel-enter {
-  animation: outline-panel-enter 0.3s ease-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .outline-timeline-draw,
-  .outline-node-enter,
-  .outline-panel-enter { animation: none; }
-  .outline-node-pulse { animation: none; }
-}
-
 /* ── Streaming cursor ── */
 @keyframes cursor-blink {
   0%, 100% { opacity: 1; }
@@ -1558,394 +946,4 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .steer-arrived { animation: none; outline: 2px solid color-mix(in oklab, var(--here) 35%, transparent); outline-offset: 1px; }
-}
-
-/* --- AnimatedSlidePreview keyframes --- */
-@keyframes asp-wf-drag {
-  0%   { clip-path: inset(0 100% 100% 0); }
-  100% { clip-path: inset(0 0 0 0); }
-}
-
-/* ── Outline storyboard editing ── */
-.storyboard-edit {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  padding: 2px 3px;
-  margin: -2px -3px;
-  overflow: hidden;
-  color: inherit;
-  background: transparent;
-  border: 0;
-  border-radius: 4px;
-  outline: none;
-  resize: none;
-  transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
-}
-.storyboard-edit::placeholder { color: var(--storyboard-ink-3); opacity: 0.72; }
-.storyboard-edit:hover { box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--storyboard-ink) 28%, transparent); }
-.storyboard-edit:focus {
-  background: color-mix(in oklab, var(--storyboard-ink) 4%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--storyboard-ink) 35%, transparent);
-}
-.storyboard-title-edit {
-  font: inherit;
-  letter-spacing: inherit;
-}
-.storyboard-body-edit {
-  min-height: 1.6em;
-  margin: 0 0 4cqw;
-  color: var(--storyboard-ink-2);
-  font-family: var(--font-ui);
-  font-size: max(12px, 2.7cqw);
-  line-height: 1.6;
-}
-.storyboard-meta-edit {
-  color: var(--storyboard-ink-3);
-  font: inherit;
-  line-height: 1.45;
-}
-.storyboard-deck-title-edit,
-.storyboard-chapter-edit {
-  color: var(--foreground);
-  font: inherit;
-  letter-spacing: inherit;
-}
-.storyboard-deck-title-edit::placeholder,
-.storyboard-chapter-edit::placeholder { color: var(--foreground-muted); }
-.storyboard-deck-title-edit:hover,
-.storyboard-chapter-edit:hover { box-shadow: inset 0 -1px 0 var(--border-hover); }
-.storyboard-deck-title-edit:focus,
-.storyboard-chapter-edit:focus {
-  background: var(--surface-subtle);
-  box-shadow: 0 0 0 2px var(--ring);
-}
-.storyboard-header-actions { display: flex; align-items: center; gap: 8px; }
-.storyboard-chrome-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
-  color: var(--foreground-secondary);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 12px;
-  font-weight: 500;
-  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
-}
-.storyboard-chrome-button svg { width: 14px; height: 14px; }
-.storyboard-chrome-button:hover { color: var(--foreground); border-color: var(--border-hover); background: var(--surface-subtle); }
-.storyboard-layout-toggle button { display: grid; width: 34px; height: 30px; padding: 0; place-items: center; }
-.storyboard-layout-toggle svg { width: 14px; height: 14px; }
-.storyboard-chapter-group { margin-bottom: 42px; }
-.storyboard-chapter-group:last-of-type { margin-bottom: 0; }
-.storyboard-chapter { grid-template-columns: auto minmax(0, 1fr) auto auto; }
-.storyboard-delete-chapter {
-  color: var(--foreground-muted);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 11px;
-  opacity: 0;
-  transition: color 150ms ease, opacity 150ms ease;
-}
-.storyboard-chapter:hover .storyboard-delete-chapter,
-.storyboard-chapter:focus-within .storyboard-delete-chapter { opacity: 1; }
-.storyboard-delete-chapter:hover { color: var(--danger-text); }
-.storyboard-slide { outline: none; will-change: transform; }
-.storyboard-slide:focus-visible .storyboard-paper,
-.storyboard-slide:focus-within .storyboard-paper { box-shadow: var(--storyboard-shadow), 0 0 0 2px var(--ring); }
-.storyboard-slide[data-drop-target="true"] .storyboard-paper { box-shadow: var(--storyboard-shadow), 0 0 0 2px var(--foreground); }
-.storyboard-slide[data-landing="true"] .storyboard-paper { animation: storyboard-land 900ms ease-out; }
-.storyboard-paper { cursor: grab; transition: box-shadow 180ms ease; }
-.storyboard-paper:active { cursor: grabbing; }
-.storyboard-paper textarea,
-.storyboard-paper button { cursor: auto; }
-.storyboard-paper textarea { cursor: text; }
-.storyboard-paper button { cursor: pointer; }
-.storyboard-card-tools {
-  position: absolute;
-  z-index: 2;
-  top: 2.2cqw;
-  right: 2.2cqw;
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  background: color-mix(in oklab, var(--storyboard-ink) 4%, transparent);
-  border-radius: 8px;
-  opacity: 0;
-  transition: opacity 150ms ease;
-}
-.storyboard-slide:hover .storyboard-card-tools,
-.storyboard-slide:focus-within .storyboard-card-tools { opacity: 1; }
-.storyboard-card-tools button {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  color: var(--storyboard-ink-3);
-  border-radius: 6px;
-  place-items: center;
-}
-.storyboard-card-tools button:hover { color: var(--storyboard-ink); background: color-mix(in oklab, var(--storyboard-ink) 7%, transparent); }
-.storyboard-card-tools button:last-child:hover { color: var(--danger-text); }
-.storyboard-card-tools svg { width: 14px; height: 14px; }
-.storyboard-edit-footer { display: grid; }
-.storyboard-ghost {
-  display: grid;
-  width: 100%;
-  min-height: 150px;
-  aspect-ratio: 16 / 9;
-  align-self: start;
-  color: var(--foreground-muted);
-  border: 1.5px dashed var(--border-hover);
-  border-radius: var(--radius);
-  place-content: center;
-  place-items: center;
-  gap: 8px;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 13px;
-  font-weight: 500;
-  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
-}
-.storyboard-ghost svg { width: 18px; height: 18px; }
-.storyboard-ghost:hover,
-.storyboard-ghost:focus-visible,
-.storyboard-ghost[data-drop-target="true"] {
-  color: var(--foreground);
-  background: color-mix(in oklab, var(--storyboard-paper) 50%, transparent);
-  border-color: var(--foreground-muted);
-  outline: none;
-}
-.storyboard-ghost[data-drop-target="true"] { background: var(--muted); border-color: var(--foreground); }
-.storyboard-add-chapter {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  margin: 34px auto 0;
-  color: var(--foreground-muted);
-  border: 1.5px dashed var(--border-hover);
-  border-radius: 999px;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 12px;
-  font-weight: 500;
-}
-.storyboard-add-chapter:hover { color: var(--foreground); border-color: var(--foreground-muted); }
-.storyboard-add-chapter svg { width: 14px; height: 14px; }
-.storyboard-primary-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 15px;
-  margin-top: 18px;
-  color: var(--primary-foreground);
-  background: var(--primary);
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-}
-.storyboard-primary-button svg { width: 15px; height: 15px; }
-.storyboard-empty { max-width: 520px; margin: 80px auto; color: var(--foreground-muted); text-align: center; }
-.storyboard-empty h2 { margin: 0 0 8px; color: var(--foreground); font-family: var(--font-document); font-size: 22px; font-weight: 550; }
-.storyboard-empty p { margin: 0; font-size: 14px; line-height: 1.7; }
-.storyboard-keyboard-help {
-  position: sticky;
-  bottom: 12px;
-  width: fit-content;
-  padding: 5px 13px;
-  margin: 34px 0 -80px auto;
-  color: var(--foreground-muted);
-  background: color-mix(in oklab, var(--background) 92%, transparent);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  backdrop-filter: blur(6px);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 11px;
-  line-height: 1.8;
-}
-.storyboard-editbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  padding: 2px 4px 2px 12px;
-  color: var(--foreground-secondary);
-  background: var(--background-raised);
-  border: 1px solid var(--border-hover);
-  border-radius: 999px;
-  box-shadow: var(--shadow-lift);
-  font-size: 12px;
-}
-.storyboard-dirty-summary { display: flex; align-items: center; gap: 8px; flex: none; font-family: var(--font-geist-mono), ui-monospace, monospace; font-weight: 500; }
-.storyboard-dirty-summary > span { width: 8px; height: 8px; background: var(--foreground); border-radius: 50%; box-shadow: 0 0 0 4px var(--muted); }
-.storyboard-polish-toggle { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
-.storyboard-polish-toggle > span { position: relative; width: 30px; height: 17px; background: var(--muted); border: 1px solid var(--border-hover); border-radius: 999px; transition: background-color 180ms ease; }
-.storyboard-polish-toggle > span[data-on="true"] { background: var(--primary); }
-.storyboard-polish-toggle i { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; background: var(--foreground-muted); border-radius: 50%; transition: transform 180ms ease, background-color 180ms ease; }
-.storyboard-polish-toggle > span[data-on="true"] i { background: var(--primary-foreground); transform: translateX(13px); }
-.storyboard-streaming-hint { min-width: 0; margin: 0; color: var(--foreground-muted); font-size: 11px; line-height: 1.3; }
-.storyboard-send-actions { display: flex; align-items: center; gap: 4px; }
-.storyboard-send-actions > button { display: inline-flex; min-height: 30px; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; }
-.storyboard-send-actions > button:disabled { cursor: not-allowed; opacity: 0.42; }
-.storyboard-send-actions > button svg { width: 14px; height: 14px; }
-.storyboard-discard-button { color: var(--foreground-secondary); border: 1px solid var(--border); }
-.storyboard-discard-button:hover { color: var(--foreground); border-color: var(--border-hover); }
-.storyboard-send-button { color: var(--primary-foreground); background: var(--primary); border: 1px solid var(--primary); }
-.storyboard-send-button kbd { padding: 0 4px; color: inherit; border: 0; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; opacity: 0.72; }
-.storyboard-drag-preview { width: min(520px, 70vw); transform: rotate(-0.4deg) scale(1.03); }
-.storyboard-drag-preview .storyboard-paper { box-shadow: var(--shadow-lift), 0 0 0 1px var(--border-hover); }
-.storyboard-drawer-scrim { position: fixed; z-index: 39; inset: 48px 0 0; width: 100%; background: oklch(0 0 0 / 24%); cursor: default; }
-.storyboard-drawer {
-  position: fixed;
-  z-index: 40;
-  top: 48px;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  width: min(520px, 92vw);
-  color: var(--foreground);
-  background: var(--background-raised);
-  border-left: 1px solid var(--border-hover);
-  box-shadow: -20px 0 40px -30px oklch(0 0 0 / 50%);
-}
-.storyboard-drawer header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--border); }
-.storyboard-drawer header span { color: var(--foreground-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-.storyboard-drawer h2 { margin: 2px 0 0; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 13px; font-weight: 500; }
-.storyboard-drawer header button { display: grid; width: 32px; height: 32px; color: var(--foreground-muted); border-radius: 8px; place-items: center; }
-.storyboard-drawer header button:hover { color: var(--foreground); background: var(--background-hover); }
-.storyboard-drawer header svg { width: 16px; height: 16px; }
-.storyboard-drawer pre { flex: 1; padding: 18px 0; margin: 0; overflow: auto; color: var(--foreground-secondary); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 12px; line-height: 1.65; }
-.storyboard-drawer pre span { display: block; min-height: 1.65em; padding: 0 24px; white-space: pre-wrap; }
-.storyboard-drawer pre span[data-changed="true"] { color: var(--foreground); background: var(--muted); box-shadow: inset 3px 0 0 var(--foreground-muted); }
-@keyframes storyboard-land {
-  from { box-shadow: var(--storyboard-shadow), 0 0 0 3px var(--foreground); }
-  to { box-shadow: var(--storyboard-shadow), 0 0 0 3px transparent; }
-}
-@media (max-width: 900px) {
-  .storyboard-editbar { border-radius: 16px; }
-  .storyboard-streaming-hint { order: 3; width: 100%; }
-  .storyboard-send-actions { margin-left: auto; }
-}
-@media (max-width: 639px) {
-  .storyboard-header-actions { width: 100%; justify-content: space-between; }
-  .storyboard-chapter { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; }
-  .storyboard-delete-chapter { grid-column: 2 / -1; justify-self: end; opacity: 1; }
-  .storyboard-dirty-summary { width: 100%; }
-  .storyboard-polish-toggle { flex: 1; }
-  .storyboard-send-actions { width: 100%; justify-content: flex-end; }
-  .storyboard-keyboard-help { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .storyboard-slide[data-landing="true"] .storyboard-paper { animation: none; }
-  .storyboard-edit,
-  .storyboard-card-tools,
-  .storyboard-ghost,
-  .storyboard-polish-toggle > span,
-  .storyboard-polish-toggle i { transition: none; }
-}
-
-/* ── Comment tool: frames on the preview and the comment card (mock: region / #pop) ── */
-.review-tooling {
-  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--human) 35%, transparent);
-}
-.review-temp {
-  position: absolute;
-  border: 1.5px solid var(--human);
-  background: color-mix(in oklab, var(--human) 8%, transparent);
-  border-radius: 3px;
-  pointer-events: none;
-}
-.review-frame {
-  position: absolute;
-  border: 1.5px solid var(--human);
-  border-radius: 3px;
-  background: color-mix(in oklab, var(--human) 8%, transparent);
-  pointer-events: auto;
-  cursor: grab;
-  touch-action: none;
-  transition: background 0.15s, box-shadow 0.15s;
-}
-.review-frame:hover { background: color-mix(in oklab, var(--human) 14%, transparent); }
-.review-frame[data-selected="true"] {
-  background: color-mix(in oklab, var(--human) 14%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--human) 35%, transparent);
-}
-.review-frame[data-highlight="true"] {
-  background: color-mix(in oklab, var(--human) 14%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in oklab, var(--human) 35%, transparent);
-}
-.review-tag {
-  position: absolute;
-  left: -1.5px;
-  top: 0;
-  transform: translateY(-100%);
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 7px;
-  background: var(--human);
-  color: var(--human-ink);
-  border-radius: 5px 5px 0 0;
-  white-space: nowrap;
-  cursor: pointer;
-}
-/* Resize handles on the selected draft: four corners + four edges. */
-.review-hd { position: absolute; z-index: 2; }
-.review-hd-nw, .review-hd-ne, .review-hd-se, .review-hd-sw {
-  width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--human); border-radius: 2px; z-index: 3;
-}
-.review-hd-nw { left: -5px; top: -5px; cursor: nwse-resize; }
-.review-hd-ne { right: -5px; top: -5px; cursor: nesw-resize; }
-.review-hd-se { right: -5px; bottom: -5px; cursor: nwse-resize; }
-.review-hd-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
-.review-hd-n, .review-hd-s { left: 6px; right: 6px; height: 10px; cursor: ns-resize; }
-.review-hd-n { top: -5px; }
-.review-hd-s { bottom: -5px; }
-.review-hd-e, .review-hd-w { top: 6px; bottom: 6px; width: 10px; cursor: ew-resize; }
-.review-hd-e { right: -5px; }
-.review-hd-w { left: -5px; }
-.review-hd-n::after, .review-hd-s::after, .review-hd-e::after, .review-hd-w::after {
-  content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  background: #fff; border: 1.5px solid var(--human); border-radius: 3px;
-}
-.review-hd-n::after, .review-hd-s::after { width: 16px; height: 5px; }
-.review-hd-e::after, .review-hd-w::after { width: 5px; height: 16px; }
-
-/* One card for hover (peek) and editing; it changes mode in place. */
-.review-card {
-  position: fixed;
-  z-index: 60;
-  width: 300px;
-  background: var(--popover);
-  color: var(--popover-foreground);
-  border: 1px solid var(--border-hover);
-  border-radius: 12px;
-  box-shadow: 0 16px 48px oklch(0 0 0 / 50%);
-  transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.review-card[data-mode="peek"] { pointer-events: none; box-shadow: 0 10px 28px oklch(0 0 0 / 40%); }
-/* Editing: the card takes on the frame's colour, so it reads as "this frame is open". */
-.review-card[data-mode="edit"] {
-  border-color: color-mix(in oklab, var(--human) 45%, transparent);
-  box-shadow: 0 16px 48px oklch(0 0 0 / 50%), 0 0 0 3px color-mix(in oklab, var(--human) 10%, transparent);
-}
-.review-card[data-glide="true"] {
-  transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
-    left 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.review-card[data-phase="enter"] { animation: review-card-in 0.14s ease-out; }
-.review-card[data-phase="leave"] { animation: review-card-out 0.11s ease-in forwards; pointer-events: none; }
-@keyframes review-card-in { from { opacity: 0; transform: translateY(4px); } }
-@keyframes review-card-out { to { opacity: 0; transform: translateY(3px); } }
-.review-reveal { animation: review-reveal 0.2s ease-out both; }
-.review-reveal-late { animation-delay: 0.05s; }
-@keyframes review-reveal { from { opacity: 0; transform: translateY(-3px); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .review-card[data-phase="enter"],
-  .review-card[data-phase="leave"],
-  .review-reveal { animation: none; }
-  .review-card[data-phase="leave"] { opacity: 0; }
-  .review-card, .review-card[data-glide="true"], .review-frame { transition: none; }
 }

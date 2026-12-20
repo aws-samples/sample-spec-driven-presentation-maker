@@ -11,7 +11,8 @@ import { defineConfig } from "@playwright/test"
 import path from "path"
 
 const TMP = path.resolve(__dirname, "e2e", ".tmp")
-const PORT = 3199
+// SDPM_E2E_PORT: another checkout's run can hold the default port meanwhile.
+const PORT = Number(process.env.SDPM_E2E_PORT ?? 3199)
 
 export default defineConfig({
   testDir: "./e2e",

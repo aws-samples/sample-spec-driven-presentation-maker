@@ -437,6 +437,15 @@ def _request_mcp_session_id() -> str | None:
     return value if 0 < len(value) <= _MCP_SESSION_ID_MAX else None
 
 
+def _log_safe(value: str) -> str:
+    """``value`` for one log line, with control and non-ASCII characters escaped.
+
+    A deck_id comes from the caller (the model, or an MCP Apps view): a line break in it
+    would start a log line of the caller's own wording.
+    """
+    return value.encode("unicode_escape").decode("ascii")
+
+
 def _check_deck_access(deck_id: str, action: str = "read") -> None:
     """Verify current user has permission for the specified action on the deck.
 
@@ -452,7 +461,10 @@ def _check_deck_access(deck_id: str, action: str = "read") -> None:
     user_id = _get_user_id()
     decision = authorize(user_id=user_id, deck_id=deck_id, action=action, table=_storage.table)
     if not decision.allowed:
-        logger.warning("Access denied: user=%s deck=%s action=%s reason=%s", user_id, deck_id, action, decision.reason)
+        logger.warning(
+            "Access denied: user=%s deck=%s action=%s reason=%s",
+            user_id, _log_safe(deck_id), action, _log_safe(decision.reason),
+        )
         raise ValueError(f"Access denied: {decision.reason}")
 
 
@@ -1016,7 +1028,17 @@ from tools import deck_access as _deck_access  # noqa: E402
 
 _apps.register(
     mcp, read_styles=_read_style_htmls, load_icons=_load_style_icons,
-    deck=_deck_access.make(lambda: _storage, lambda deck_id, action: _check_deck_access(deck_id, action)),
+    deck=_deck_access.make(
+        lambda: _storage, lambda deck_id, action: _check_deck_access(deck_id, action),
+        # _check_deck_access's own decision for edit_slide, as a bool and without its log line.
+        can_write=lambda deck_id: authorize(
+            user_id=_get_user_id(), deck_id=deck_id, action="edit_slide", table=_storage.table,
+        ).allowed,
+        user_id=lambda: _get_user_id(),
+    ),
+    # What this server's list_styles and list_templates tools return: the caller's own lists.
+    list_styles=lambda: reference.list_styles(storage=_storage, user_id=_get_user_id()),
+    list_templates=lambda: template_mod.list_templates(storage=_storage, user_id=_get_user_id()),
 )
 
 

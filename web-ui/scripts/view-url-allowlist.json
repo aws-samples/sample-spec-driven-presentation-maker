@@ -1,0 +1,15 @@
+{
+  "pattern": "https?://[A-Za-z0-9._~/#%-]*",
+  "allowed": [
+    {"text": "http://www.w3.org/2000/svg", "from": "react-dom, lucide-react, the surface's SVG", "why": "a namespace name of elements and attributes; never opened as a URL"},
+    {"text": "http://www.w3.org/1999/xlink", "from": "react-dom, lucide-react, the surface's SVG", "why": "a namespace name of elements and attributes; never opened as a URL"},
+    {"text": "http://www.w3.org/1998/Math/MathML", "from": "react-dom", "why": "a namespace name of elements and attributes; never opened as a URL"},
+    {"text": "http://www.w3.org/XML/1998/namespace", "from": "react-dom", "why": "a namespace name of elements and attributes; never opened as a URL"},
+    {"text": "http://www.w3.org/1999/xhtml", "from": "react-dom (may appear with a react-dom version)", "why": "a namespace name of elements and attributes; never opened as a URL", "optional": true},
+    {"text": "http://www.w3.org/2000/xmlns/", "from": "react-dom (may appear with a react-dom version)", "why": "a namespace name of elements and attributes; never opened as a URL", "optional": true},
+    {"text": "https://react.dev/errors/", "from": "react-dom, react", "why": "the pointer added to minified error messages; only written to the console"},
+    {"text": "https://tailwindcss.com", "from": "the comment at the top of Tailwind's CSS (/*! tailwindcss v4 | MIT License | https://tailwindcss.com */)", "why": "a CSS comment"},
+    {"text": "https://github.com/markedjs/marked.", "from": "marked's error message (\"Please report this to ...\")", "why": "the text of an exception"},
+    {"text": "http://", "from": "marked's GFM autolinks (prefixes text starting with www. to make an href)", "why": "only builds the string of a link's href; the surface hands Markdown links to openLink or shows them as text. Exactly once: a second bare scheme is a URL built by concatenation somewhere else", "count": 1}
+  ]
+}

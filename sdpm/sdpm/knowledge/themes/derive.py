@@ -25,7 +25,7 @@ TOKENS: tuple[str, ...] = (
     "agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator", "agent-neutral",
     "agent-content-text", "agent-data-text",
     "human", "human-ink", "human-text",
-    "background", "background-raised", "background-hover", "background-panel",
+    "background", "background-raised", "background-hover", "background-panel", "deck-ground",
     "foreground", "foreground-secondary", "foreground-muted",
     "here", "here-text", "here-soft", "neutral-soft",
     "card", "card-foreground", "popover", "popover-foreground",
@@ -201,6 +201,8 @@ def derive(theme: Theme, brightness: str) -> dict[str, Colour]:
     t["background-raised"] = t["card"] = surface
     t["background-panel"] = panel
     t["background-hover"] = hover
+    # The ground under the deck surface (web-ui/src/deck-surface): the page's own.
+    t["deck-ground"] = ground
     t["muted"] = _step(ground, 0.04, 1.1) if dark else panel
     t["popover"] = _step(surface, 0.03) if dark else surface
     t["secondary"] = t["accent"] = _step(ground, 0.06, 1.15) if dark else _step(ground, -0.055, 2.5)
