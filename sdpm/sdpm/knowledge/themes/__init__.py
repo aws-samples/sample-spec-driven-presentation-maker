@@ -18,10 +18,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .checks import APART, GRAPHIC, TEXT, Report, Row, check
+from .checks import APART, GRAPHIC, HAIRLINE, TEXT, Report, Row, check
 from .derive import BRIGHTNESSES, TOKENS, derive
 from .format import FORMAT, Roles, Theme, ThemeRefused, load
-from .render import manifest, themes_css, tokens_css
+from .render import manifest, manifest_entry, themes_css, token_table, tokens_css
 
 #: The product's default theme, and the bundled themes in the order they are offered.
 DEFAULT = "ink"
@@ -30,9 +30,10 @@ BUILTIN = ("ink", "violet", "mono", "gruvbox")
 _BUILTIN_DIR = Path(__file__).resolve().parent / "builtin"
 
 __all__ = [
-    "APART", "BRIGHTNESSES", "BUILTIN", "DEFAULT", "FORMAT", "GRAPHIC", "TEXT", "TOKENS",
+    "APART", "BRIGHTNESSES", "BUILTIN", "DEFAULT", "FORMAT", "GRAPHIC", "HAIRLINE", "TEXT", "TOKENS",
     "Report", "Roles", "Row", "Theme", "ThemeRefused",
-    "builtin", "check", "derive", "load", "manifest", "themes_css", "tokens_css",
+    "builtin", "check", "derive", "load", "manifest", "manifest_entry", "themes_css", "token_table",
+    "tokens_css",
 ]
 
 
