@@ -179,7 +179,8 @@ export function Stage({ snapshot, slug, index, title, show, player, playerRef, r
           data-surface="stage"
           data-review-slide={reviewOn && slug && !player ? slug : undefined}
           data-hover={hover ? "" : undefined}
-          className={`group/slide relative overflow-hidden rounded-lg border border-border bg-muted ${toolOn ? "review-tooling" : ""}`}
+          // Outlined only while no slide picture is drawn on it.
+          className={`group/slide relative overflow-hidden rounded-lg bg-muted ${player || show.kind === "content" ? "border-0" : "border border-border"} ${toolOn ? "review-tooling" : ""}`}
           // As large as the box allows in both directions (inline: as wide as the panel), at most 1280 px wide.
           style={{
             aspectRatio: `${size.width} / ${size.height}`,

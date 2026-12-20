@@ -277,6 +277,24 @@ describe.each(PORT_SETS)("DeckSurface ($name ports)", ({ name, make }) => {
     expect(selectedTab()).toBe("outline")
   })
 
+  describe("a deck whose slides are not built yet", () => {
+    it("shows the first slide's stage saying it is not built, and a thumbnail per slide", () => {
+      const unbuilt = ["one", "two"].map((slug) => ({ slug, built: false, stamp: null }))
+      mount({ read: ready(deck({ slides: unbuilt })) })
+      const stage = document.querySelector<HTMLElement>("[data-surface='stage']")!
+      expect(stage.textContent).toContain("Not built yet")
+      expect(stage.className).toContain("border-border")
+      expect(document.querySelectorAll("[data-surface='thumb']")).toHaveLength(2)
+      expect(screen.queryByText("No slides yet")).toBeNull()
+    })
+
+    it("a deck without slides still says there are none", () => {
+      mount({ read: ready(deck({ slides: [] }, {})), initialTab: "slides" })
+      expect(document.querySelector("[data-surface='stage']")).toBeNull()
+      expect(screen.getByText("No slides yet")).toBeTruthy()
+    })
+  })
+
   describe("inline (content): one cell for the four panels", () => {
     const panelOf = (name: string) => document.querySelector<HTMLElement>(`[data-surface='panel'][data-tab='${name}']`)!
     const showAll = () => screen.queryByRole("button", { name: "Show all" })
@@ -323,7 +341,7 @@ describe.each(PORT_SETS)("DeckSurface ($name ports)", ({ name, make }) => {
     it("before the deck, a box of a slide's shape holds the height; no slides yet, the same", () => {
       const view = mount({ placement: { height: "content", wide: false }, read: { status: "loading" } })
       expect(keeper()).not.toBeNull()
-      view.rerender({ read: ready(deck({}, { one: null, two: null })) })
+      view.rerender({ read: ready(deck({ slides: [] }, {})) })
       expect(panelOf("slides").className).toContain("absolute")
       expect(keeper()).not.toBeNull()
     })

@@ -210,7 +210,8 @@ function Surface({
   const stampedKey = (slides ?? []).filter((s) => s.stamp !== null).map((s) => s.slug).join(" ")
   const stamped = useMemo(() => (stampedKey ? stampedKey.split(" ") : []), [stampedKey])
   const commentsOn = !!deck && !!ports.submitComments && !!ports.tellChat && stamped.length > 0
-  const slidesInFlow = !!deck && (stamped.length > 0 || !!deck.htmlDeck)
+  // A deck with slides shows its stage even when none is built yet (each says "Not built yet", §6.11).
+  const slidesInFlow = !!deck && (deck.slides.length > 0 || !!deck.htmlDeck)
   const reading = read.status === "loading" || read.status === "failed"
   const active = (tab: SurfaceTab) => core.tab === tab && onScreen && !collapsed
 
@@ -218,7 +219,7 @@ function Surface({
     if (reading) return null
     switch (tab) {
       case "slides":
-        return deck && (stamped.length > 0 || deck.htmlDeck)
+        return slidesInFlow && deck
           ? (
             <SlidesPanel
               key={deck.deckId}
