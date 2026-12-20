@@ -30,52 +30,23 @@ html,body{margin:0;background:var(--ground);color:var(--fg);font:14px/1.5 var(--
 /* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
 #app{padding:calc(12px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) calc(12px + var(--safe-bottom,0px)) calc(12px + var(--safe-left,0px))}
 /* The controls wrap as one block, so the row breaks after what the header opens with (the
-   deck viewer's tabs, the gallery's heading) or not at all: a single button on a second
-   line lands under that and reads as belonging to it. There is no
-   width in the rule, because the width the controls need depends on how the platform draws a
-   <select>; flex wraps them exactly when they do not fit, wherever that falls.
-   The row is 34 px in every view, which is the height of the tallest thing a header holds:
-   a bordered group of icon buttons (.cluster). A view whose header has none would be 28 px,
-   and two views one above the other in a conversation would not line up. */
+   gallery's heading) or not at all: a single button on a second line lands under that and
+   reads as belonging to it. There is no width in the rule, because the width the controls
+   need depends on how the platform draws a <select>; flex wraps them exactly when they do
+   not fit, wherever that falls.
+   The row is 34 px, the height it had while the deck viewer drew with this sheet too and a
+   bordered group of icon buttons was the tallest thing a header held; the gallery keeps it,
+   whatever its header holds. */
 header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;min-width:0;min-height:34px}
 header .spacer{flex:1 1 auto;min-width:0}
-header > [role="tablist"],#controls{flex:none}
-#controls{display:flex;align-items:center;gap:6px}
-/* For a view whose header opens with tabs, which is the deck viewer. Under 480px the
-   controls no longer fit beside the tabs' words and the row ran off the side of the panel:
-   158px of it at 300px, with the last controls cut off. The tabs keep their icons and drop
-   their labels (the rule after this one, since the fourth tab), which holds one row down to
-   about 320px. Each tab carries an aria-label, so hiding the word keeps its name. */
+#controls{flex:none;display:flex;align-items:center;gap:6px}
 @media (max-width:480px){
   header{gap:4px}
   #controls{gap:4px}
-  /* Named from the header so it outranks the tabs' own rule further down, which comes later
-     in this sheet and was winning: the tabs kept their 11 px and this rule did nothing. It
-     did not show while the toolbar was one button shorter. With the fold button, a local
-     server's toolbar (which adds the two "open" buttons) held one row only down to 344 px;
-     the 24 px this gives back is what makes it 320 again. */
-  header [role="tablist"] button{padding:5px 7px}
-}
-/* The deck viewer has four tabs, and their words and its toolbar share a row: a toolbar
-   under the tabs reads as theirs, and makes the view a row taller. Where the row cannot hold
-   the words they go and the icons stay. The view marks its header when that is so (fitTabs
-   in the deck viewer), from the row as it is laid out and not from a width: the words are as
-   wide as the reader's font draws them, and a width that was right for one system's letters
-   (596 px in English, 684 in Japanese) left the toolbar under the tabs on another's. */
-header[data-tabs="icons"] .tab-label{display:none}
-/* Four tabs as icons and that toolbar are 326 px, and a panel of 320 has 296: the row holds
-   there with every button in it 26 px where it was 30 or 28, which is still a target of
-   24 px and more. Only this narrow, so a wider panel keeps the sizes it had. */
-@media (max-width:360px){
-  header [role="tablist"]{gap:1px}
-  header [role="tablist"] button{padding:5px}
-  [role="tablist"] ~ #controls{gap:3px}
-  [role="tablist"] ~ #controls button.icon-only{padding:5px}
 }
 /* Language and colour theme are settings, not things to reach for while reading: two
-   drop-downs sitting in the header competed with what the view is for, and in the deck
-   viewer ran 47 px off the side of a 300 px panel. They live behind one button in every
-   view, and the row holds icons at any width. */
+   drop-downs sitting in the header competed with what the view is for. They live behind one
+   button, as in the deck viewer, and the row holds icons at any width. */
 /* The panel hangs from the right edge of its button and opens leftwards, which keeps it
    inside the view wherever the button sits — except in a panel narrow enough that the
    toolbar wraps to a row of its own, where it ran off the left side, cut off mid-word.
@@ -88,13 +59,12 @@ header[data-tabs="icons"] .tab-label{display:none}
 #settings-panel label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted)}
 #settings-panel select{border:var(--border-width-regular,1px) solid var(--line);
   border-radius:var(--border-radius-sm,5px);padding:4px 6px;font-size:12px;color:var(--fg)}
-/* Folded away, a view is its header: what it is and its controls (the deck viewer's tabs
-   and the deck's name, the gallery's heading and count), so the reader can still tell the
-   views in a conversation apart and open the one they want. Everything under the header
-   goes, and the frame becomes as tall as what is left (bridge.foldable). */
-/* The status line stays: a header's buttons still work while folded (the deck
-   viewer's open-file, open-folder and refresh), and their answer — "Opened …",
-   "Couldn't open …", a load error — is what the reader gets back. Hiding it also stops
+/* Folded away, a view is its header: what it is and its controls (the gallery's heading and
+   count), so the reader can still tell the views in a conversation apart and open the one
+   they want. Everything under the header goes, and the frame becomes as tall as what is left
+   (bridge.foldable). */
+/* The status line stays: a header's buttons still work while folded, and their answer
+   is what the reader gets back. Hiding it also stops
    a screen reader announcing the live region, because display:none takes it
    out of the accessibility tree. With nothing to say it is hidden again, so
    a folded view with no message is still one row. */
@@ -131,13 +101,6 @@ button.quiet:hover{color:var(--fg)}
 select{font:inherit;font-size:12px;color:var(--fg);background:transparent;border:0;
   border-radius:var(--border-radius-sm,5px);padding:5px 4px;cursor:pointer}
 select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-[role="tablist"]{display:flex;gap:2px;padding:2px;background:var(--thumb);
-  border-radius:var(--border-radius-md,8px)}
-[role="tablist"] button{padding:5px 11px;color:var(--muted);font-weight:500}
-button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);font-weight:600;
-  box-shadow:0 1px 2px rgba(0,0,0,.12)}
-.cluster{display:flex;align-items:center;gap:1px;padding:2px;
-  border:var(--border-width-regular,1px) solid var(--line);border-radius:var(--border-radius-md,8px)}
 [hidden]{display:none!important}
 /* The line a view answers a button on: "Opened …", "Sent …", what went wrong. It takes no
    room while it has nothing to say: no line and no margin, so nothing of it is drawn. It
@@ -178,39 +141,19 @@ button[role="tab"][aria-selected="true"]{background:var(--bg);color:var(--fg);fo
    slide drawn at 1920 × 1080 in a frame that is scaled down to it. */
 .style-slide{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--thumb)}
 .style-slide iframe{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
-.slug{font:11px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--muted)}
 .sub{font-size:12px;color:var(--muted)}
-.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 9px;
-  border-radius:999px;border:var(--border-width-regular,1px) solid var(--line);color:var(--muted)}
-.pill.ok{border-color:color-mix(in srgb,var(--good) 55%,var(--line));color:var(--good)}
-.pill.warn{border-color:color-mix(in srgb,var(--human) 55%,var(--line));color:var(--human-text)}
-.pill.bad{border-color:color-mix(in srgb,var(--bad) 55%,var(--line));color:var(--bad)}
 
-/* A document's room: what is longer than it scrolls inside it, so a view is not as tall as
-   what it holds. The brief of a real deck is 102 lines, and the view grew to 2300 px on it.
-   The room is a slide's height at most. The deck viewer's Brief and Outline were this, and
-   are now stretched to the Slides tab instead (#panels in its own stylesheet), since a cap
-   left three heights for three tabs; the gallery's list is this only in full screen, where
-   the host owns the height (inline, nothing in it scrolls). The stage says a slide's size as
-   a WIDTH, and its aspect-ratio gives the height; a max-height cannot read that back, so the
-   height is spelled out. Both arms match the stage's: the band binds a deck taller than it
-   is wide, the panel's own width binds every other.
-   The panel's width is asked for as 100cqi, not 100vw, because a view whose own document
-   scrolls is a scrollbar narrower than its viewport — which the stage's 100% knows and vw
-   does not, and it showed as 8 px. An engine with no container queries keeps the vw form:
-   out by that scrollbar, and still bounded.
-   --doc-min is a floor and --doc-less an amount taken off the room, for a view whose
-   document is not text or has something above it some of the time. No view sets either
-   now, and max() of nothing and the cap is the cap. */
-.doc{max-height:calc(max(var(--doc-min,0px),min(var(--band,62vw),calc(100vw * var(--slide-h,9) / var(--slide-w,16)))) - var(--doc-less,0px));
-  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
+/* A document's room: what is longer than it scrolls inside it. In the conversation the
+   gallery's list does not scroll (the frame is as tall as what it shows, style-gallery.html);
+   in full screen, where the host owns the height, the list is this room and scrolls in it.
+   #app is a container so that a size inside it can be asked for as 100cqi, which a view whose
+   own document scrolls needs: it is a scrollbar narrower than its viewport, and vw does not
+   know that. */
+.doc{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
 @supports (container-type:inline-size){
   #app{container-type:inline-size}
-  .doc{max-height:calc(max(var(--doc-min,0px),min(var(--band,62vw),calc(100cqi * var(--slide-h,9) / var(--slide-w,16)))) - var(--doc-less,0px))}
 }
-#app[data-doc-open="true"] .doc{max-height:none;overflow-y:visible}
 .doc-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;
   margin-bottom:10px;border-bottom:var(--border-width-regular,1px) solid var(--line)}
-.doc-bar .name{font:12px var(--font-mono, ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--muted)}
 .doc-bar .count{font-size:12px;color:var(--faint,var(--muted))}
 .doc-bar .spacer{flex:1 1 auto;min-width:0}

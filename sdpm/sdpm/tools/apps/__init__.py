@@ -46,14 +46,14 @@ _BUILT = _VIEWS / "built"
 #: the document when it is served.
 #:
 #: - ``bridge.js``: the MCP Apps protocol, and the controls the views have in common.
-#: - ``base.css``: the look. The style gallery had a stylesheet of its own, written before
-#:   the deck viewer's settled, and the two views of one server did not look like it: other
-#:   buttons, another header, another type scale. One file is what keeps them from parting
-#:   again.
+#: - ``base.css``: the style gallery's look (the palette, the header row, the buttons, the
+#:   settings panel). The deck viewer is the Web UI's deck surface and draws with Tailwind, so
+#:   it takes no ``base.css``.
 #: - ``tokens.css``: the palette and the type, the Web UI's own (the default colour theme;
-#:   ``globals.css`` reads a copy of it, ``make tokens``), which ``base.css`` draws with. A view
-#:   gets the part of it that it reads (:func:`view_tokens`), not the file.
-#: - ``icons.svg``: the icons, as symbols a view draws with ``<use href="#i-…">``.
+#:   ``globals.css`` reads a copy of it, ``make tokens``), which ``base.css`` and the deck
+#:   viewer draw with. A view gets the part of it that it reads (:func:`view_tokens`), not the
+#:   file.
+#: - ``icons.svg``: the icons the views draw, as symbols named with ``<use href="#i-…">``.
 _SHARED = (
     ("/*__SDPM_BRIDGE__*/", "bridge.js"),
     ("/*__SDPM_TOKENS__*/", "tokens.css"),
