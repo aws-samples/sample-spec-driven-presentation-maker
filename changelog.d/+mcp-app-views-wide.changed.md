@@ -1,7 +1,7 @@
 - **The style gallery and the deck viewer are a page on a wide screen.** From 1024 px wide
   the views lay out as the Web UI's pages do: the gallery is a centred column of every style
   under "My styles" and "Built-in styles", and the deck viewer puts the thumbnails in a rail
-  beside a slide of at most 1280 px, with Brief and Outline in a centred reading column.
+  beside a slide of at most 1280 px, with Brief in a centred reading column.
   Narrower, nothing in the gallery scrolls inside it any more: it shows the first two rows
   of cards (or of one style's slides) and "Show all (n)", which grows the view to the rest. A
   host that sends no colours gets the Web UI's palette, read from the same file as the Web

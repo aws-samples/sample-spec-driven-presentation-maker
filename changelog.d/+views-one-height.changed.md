@@ -4,8 +4,8 @@
   its document (229 px for a brief of three lines), so the conversation under a view moved
   whenever a tab was pressed. The three tabs are now exactly as tall as the Slides tab,
   with a document scrolling in what is under its bar; pressing a tab reports no size to the
-  host. A reader who shows a whole document, or edits the outline, gets the room on that
-  tab and gives it back by leaving it. The style gallery opened as a header alone and grew
+  host. A reader who shows a whole document gets the room on that tab and gives it
+  back by leaving it. The style gallery opened as a header alone and grew
   twice; its list is now a slide's height whatever number of styles it holds, from the
   first frame, and opening a style's slides no longer adds the bar that names the style to
   the view's height (45 px, taken back on **Back**): the bar comes out of the room under
