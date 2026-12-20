@@ -436,6 +436,15 @@ def _request_mcp_session_id() -> str | None:
     return value if 0 < len(value) <= _MCP_SESSION_ID_MAX else None
 
 
+def _log_safe(value: str) -> str:
+    """``value`` for one log line, with control and non-ASCII characters escaped.
+
+    A deck_id comes from the caller (the model, or an MCP Apps view): a line break in it
+    would start a log line of the caller's own wording.
+    """
+    return value.encode("unicode_escape").decode("ascii")
+
+
 def _check_deck_access(deck_id: str, action: str = "read") -> None:
     """Verify current user has permission for the specified action on the deck.
 
@@ -451,7 +460,10 @@ def _check_deck_access(deck_id: str, action: str = "read") -> None:
     user_id = _get_user_id()
     decision = authorize(user_id=user_id, deck_id=deck_id, action=action, table=_storage.table)
     if not decision.allowed:
-        logger.warning("Access denied: user=%s deck=%s action=%s reason=%s", user_id, deck_id, action, decision.reason)
+        logger.warning(
+            "Access denied: user=%s deck=%s action=%s reason=%s",
+            user_id, _log_safe(deck_id), action, _log_safe(decision.reason),
+        )
         raise ValueError(f"Access denied: {decision.reason}")
 
 

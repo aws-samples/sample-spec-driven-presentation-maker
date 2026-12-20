@@ -1249,6 +1249,34 @@ def test_remote_save_outline_is_the_owners_alone(remote, remote_account, caller,
                    for r in caplog.records)
 
 
+@pytest.mark.parametrize("deck_id", [
+    "d1\nWARNING Access granted: user=u1 deck=priv action=edit_slide",
+    "d1\r\n2026-12-20 00:00:00 INFO outline saved: deck='priv' bytes=1",
+    "d1\x1b[2K\x1b[1A",
+    "デッキ\u2028d1",
+])
+def test_remote_refusal_log_keeps_the_deck_id_on_its_own_line(remote, remote_account, caplog, deck_id) -> None:
+    """The deck_id is the view's; what it holds must not read as a log line of the server's."""
+    storage, _ = remote_account
+    caplog.set_level("INFO")
+    refusal = _refused(_act(remote, {"action": "save_outline", "deck_id": deck_id, "text": "- [a] mine\n"}))
+    assert "Access denied: Role 'none'" in refusal and storage.uploads == []
+    line, = [r.getMessage() for r in caplog.records if r.name == "sdpm.mcp" and "Access denied" in r.getMessage()]
+    assert line.isascii() and line.isprintable()
+    assert line.startswith("Access denied: user=u1 deck=d1\\") or line.startswith("Access denied: user=u1 deck=\\u")
+    assert line.count("Access denied") == 1 and " action=edit_slide reason=Role 'none' cannot perform" in line
+    # Nor does any other line of the call (the SDK logs the refusal too) carry it raw.
+    assert not [r for r in caplog.records if set(r.getMessage()) & set("\n\r\x1b\u2028")]
+
+
+def test_remote_refusal_log_of_an_ordinary_deck_id_reads_as_before(remote, remote_account, caplog) -> None:
+    caplog.set_level("WARNING")
+    _refused(_act(remote, {"action": "save_outline", "deck_id": "pub", "text": "- [a] mine\n"}))
+    assert [r.getMessage() for r in caplog.records if r.name == "sdpm.mcp"] == [
+        "Access denied: user=u1 deck=pub action=edit_slide "
+        "reason=Role 'viewer' cannot perform 'edit_slide' on deck 'pub'"]
+
+
 def test_remote_viewer_of_a_public_deck_sees_it_as_not_writable(remote, remote_account, caplog) -> None:
     storage, _ = remote_account
     caplog.set_level("WARNING")
