@@ -266,15 +266,26 @@ class TestOneHeightForTheTabs:
 
     def test_the_view_is_that_tall_before_a_deck_is_in_it(self, tmp_path: Path) -> None:
         """It was 141 px of an empty Outline tab, and everything under it in the conversation
-        moved down by the rest when the deck landed."""
+        moved down by the rest when the deck landed.
+
+        Where scrollbars take room (Linux, Windows) the thumbnails of a long deck overflow
+        their strip and its scrollbar adds its own height once the deck is in: an accepted
+        leftover (an always-shown empty track looks broken on a small deck, a hidden one takes
+        the visible way to scroll from a mouse). Nothing else may grow."""
         view, previews = _specs()
         with _deck(tmp_path, view, previews, tab=None) as host:
             empty = host.frame_height()
             _fits(host)
             reported = len(host.sizes())
             _open(host, view, "slides")
-            assert host.frame_height() == empty, f"{empty} px before the deck, {host.frame_height()} px with it"
-            assert host.sizes()[reported:] == [], host.log()
+            bar = host.eval(
+                f"(function(){{var t={DOC}.querySelector({json.dumps(dom.THUMB)});"
+                "if(!t)return 0;var s=t.parentElement,c=getComputedStyle(s);"
+                "return s.offsetHeight-s.clientHeight-parseFloat(c.borderTopWidth)-parseFloat(c.borderBottomWidth)})()")
+            assert host.frame_height() == empty + bar, \
+                f"{empty} px before the deck, {host.frame_height()} px with it (the strip's scrollbar {bar} px)"
+            if not bar:
+                assert host.sizes()[reported:] == [], host.log()
 
     def test_a_reader_who_lifts_the_cap_gets_the_room_on_that_tab_only(self, tmp_path: Path) -> None:
         view, previews = _specs()

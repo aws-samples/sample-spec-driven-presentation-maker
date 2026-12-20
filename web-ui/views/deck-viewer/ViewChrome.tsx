@@ -116,11 +116,13 @@ export function ViewChrome({ host, canReload, languageChoice, themeChoice }: Vie
       <button type="button" data-chrome="reload" className={QUIET} disabled={!canReload} onClick={host.reload} aria-label={t("reload")} title={t("reload")}>
         <Glyph name="i-refresh" />
       </button>
+      {/* The button is the span's line, aligned to its top: on its baseline the line also held
+          the font's descent, a px taller than the button with some fonts and the header with it. */}
       <span ref={menu} className="relative flex-none">
         <button
           type="button"
           data-chrome="settings"
-          className={QUIET}
+          className={`${QUIET} align-top`}
           aria-expanded={open}
           aria-controls={open ? panelId : undefined}
           aria-label={t("settings")}

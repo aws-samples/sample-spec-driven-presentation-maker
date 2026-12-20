@@ -264,7 +264,8 @@ def test_folding_leaves_the_header_and_unfolding_brings_the_tab_back(tmp_path: P
         assert host.click(dom.CHROME["fold"]), host.log()
         assert host.wait(f"window.viewCount({json.dumps(dom.ROOT + '[data-collapsed=true]')}) === 1"), host.log()
         host.settle(0.5)
-        assert host.count(dom.PANEL) == 0
+        # Folded, the panels stay mounted in a hidden cell (B11: unfolding asks nothing again).
+        assert not any(_shown(host, dom.panel(t)) for t in ("slides", "artDirection", "brief", "outline"))
         assert host.count(dom.TAB) == 4
         assert host.frame_height() < before / 2, (host.frame_height(), before)
         assert host.click(dom.CHROME["fold"]), host.log()
