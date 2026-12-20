@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from .derive import BRIGHTNESSES, TOKENS, derive
+from .derive import BRIGHTNESSES, TOKENS, WORD_TINTS, derive
 from .format import FORMAT, Theme
 
 FONT_JA = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo'
@@ -102,7 +102,8 @@ def themes_css(themes: Iterable[Theme]) -> str:
 def manifest(themes: Iterable[Theme], default: str) -> dict[str, Any]:
     """The list of themes a client offers (``themes.generated.json``): id, name, kind, the
     browser chrome colour (the navigation's ground) and five swatches, per brightness, each
-    ``#rrggbb``."""
+    ``#rrggbb``. Besides, ``wordTints``: the strongest tint the checks measure under words with
+    a hue of their own (:data:`.derive.WORD_TINTS`, in percent), for the Web UI's tests."""
     listed = []
     for theme in themes:
         chrome, swatch = {}, {}
@@ -116,4 +117,5 @@ def manifest(themes: Iterable[Theme], default: str) -> dict[str, Any]:
                                     ("text", "foreground"), ("here", "here"))
             }
         listed.append({"id": theme.id, "name": theme.name, "kind": theme.kind, "chrome": chrome, "swatch": swatch})
-    return {"format": FORMAT, "default": default, "themes": listed}
+    tints = {words: {tint: round(share * 100) for tint, share in under.items()} for words, under in WORD_TINTS.items()}
+    return {"format": FORMAT, "default": default, "themes": listed, "wordTints": tints}

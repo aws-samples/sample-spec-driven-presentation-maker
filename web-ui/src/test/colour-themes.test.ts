@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest"
 import fs from "fs"
 import path from "path"
+import manifest from "../lib/themes.generated.json"
 
 const css = fs
   .readFileSync(path.resolve(process.cwd(), "src/app/globals.css"), "utf-8")
@@ -57,6 +58,67 @@ describe("the navigation scope", () => {
 })
 
 /**
+ * Inside the navigation a text colour reads the navigation's value only when its token is one
+ * the scope re-points (or a `nav-*` token). Any other (`here-text`, `muted-foreground`,
+ * `danger-text`, ...) has no navigation value and would draw the page's colour on the
+ * navigation's ground. What floats over the page from the navigation is a `.page-scope` and
+ * reads the page's values, so it is left out.
+ */
+describe("text colours in the navigation", () => {
+  // Tailwind colour name → the custom properties it reads (@theme inline).
+  const colours = new Map(
+    [...css.matchAll(/--color-([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], [...m[2].matchAll(/var\(--([\w-]+)\)/g)].map((v) => v[1])]),
+  )
+  const navValue = (token: string) => nav.has(`--${token}`) || token.startsWith("nav-")
+
+  /** The markup inside `<header className="header-glass …">`, each `.page-scope` element cut out. */
+  function navigationMarkup(source: string): string {
+    let header = source.slice(source.indexOf("<header"), source.indexOf("</header>"))
+    for (let at = header.indexOf("page-scope"); at >= 0; at = header.indexOf("page-scope")) {
+      const start = header.lastIndexOf("<div", at)
+      const tags = /<div\b[^>]*?\/>|<div\b|<\/div>/g
+      tags.lastIndex = start
+      let depth = 0
+      let end = header.length
+      for (let tag = tags.exec(header); tag; tag = tags.exec(header)) {
+        if (tag[0].endsWith("/>")) continue
+        depth += tag[0] === "</div>" ? -1 : 1
+        if (depth === 0) {
+          end = tags.lastIndex
+          break
+        }
+      }
+      header = header.slice(0, start) + header.slice(end)
+    }
+    return header
+  }
+
+  /** The text colour classes in ``markup`` whose token has no navigation value. */
+  function pageOnly(markup: string): string[] {
+    return [...markup.matchAll(/(?:^|[\s"'`:])text-([a-z][\w-]*?)(?:\/\d+)?(?=[\s"'`]|$)/g)]
+      .filter((m) => colours.get(m[1])?.some((token) => !navValue(token)))
+      .map((m) => `text-${m[1]}`)
+  }
+
+  it("finds a page-only colour in the navigation and skips a page scope", () => {
+    expect(pageOnly(navigationMarkup('<header className="header-glass"><span className="text-here-text" /></header>'))).toEqual([
+      "text-here-text",
+    ])
+    const scoped = '<header className="header-glass"><div className="page-scope"><div /><div className="text-danger-text"></div></div><p className="hover:text-muted-foreground"></p></header>'
+    expect(pageOnly(navigationMarkup(scoped))).toEqual(["text-muted-foreground"])
+  })
+
+  it("AppShell's navigation draws text only in colours the scope gives a navigation value", () => {
+    const shell = fs.readFileSync(path.resolve(process.cwd(), "src/components/AppShell.tsx"), "utf-8")
+    const markup = navigationMarkup(shell)
+    expect(markup).toContain("header-glass")
+    expect(markup).not.toContain("page-scope")
+    expect(markup).toMatch(/text-foreground-muted/)
+    expect(pageOnly(markup)).toEqual([])
+  })
+})
+
+/**
  * Two places draw an agent colour as small words, each on a tint. The words have a token of
  * their own (`agent-*-text`), and the themes' check measures it on that tint over the grounds
  * under it: `word_grounds` in sdpm/sdpm/knowledge/themes/derive.py states the same tints, shares
@@ -89,22 +151,25 @@ describe("an agent colour as small words", () => {
 /**
  * "Here" drawn as small words on a tint of "here" (a soft button, its badge, a text button
  * under the pointer) reads `here-text`, which the themes' check measures on the bare grounds,
- * on `here-soft` and on the strongest tint in use: `HERE_TINT` in
- * sdpm/sdpm/knowledge/themes/derive.py is 30%. A class that lays a stronger tint under these
- * words, or draws the bare "here" as words on a tint, is outside what the check measures.
+ * on `here-soft` and on the strongest tint in use (`WORD_TINTS` in
+ * sdpm/sdpm/knowledge/themes/derive.py, written by `make tokens` into themes.generated.json as
+ * `wordTints`). A class that lays a stronger tint under these words, or draws the bare "here"
+ * as words on a tint, is outside what the check measures.
  */
+const src = path.resolve(process.cwd(), "src")
+const files = (dir: string): string[] =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) return entry.name === "ui" || entry.name === "test" ? [] : files(full)
+    return /\.tsx$/.test(entry.name) && !/\.test\.tsx$/.test(entry.name) ? [full] : []
+  })
+const lines = files(src).flatMap((file) =>
+  fs.readFileSync(file, "utf-8").split("\n").map((text, i) => ({ where: `${path.relative(src, file)}:${i + 1}`, text })),
+)
+const wordTints: Record<string, Record<string, number>> = manifest.wordTints
+
 describe('"here" as words on a tint of "here"', () => {
-  const HERE_TINT = 30
-  const src = path.resolve(process.cwd(), "src")
-  const files = (dir: string): string[] =>
-    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) return entry.name === "ui" || entry.name === "test" ? [] : files(full)
-      return /\.tsx$/.test(entry.name) && !/\.test\.tsx$/.test(entry.name) ? [full] : []
-    })
-  const lines = files(src).flatMap((file) =>
-    fs.readFileSync(file, "utf-8").split("\n").map((text, i) => ({ where: `${path.relative(src, file)}:${i + 1}`, text })),
-  )
+  const HERE_TINT = wordTints["here-text"].here
   // A tint of "here" as a background, at rest or in a state: its share in percent (the soft token is under 30%).
   const tints = (text: string) =>
     [...text.matchAll(/(?:^|[\s"'`:])bg-(?:brand-teal|here)(?:-soft|\/(\d+)|\/\[(0?\.\d+)\])(?=[\s"'`]|$)/g)].map((m) =>
@@ -138,5 +203,38 @@ describe('"here" as words on a tint of "here"', () => {
     expect(css).toContain("--color-here-text: var(--here-text);")
     expect(customProperties(":root").get("--here-text")).toBe("var(--dark-here-text)")
     expect(customProperties('[data-theme="light"]').get("--here-text")).toBe("var(--light-here-text)")
+  })
+})
+
+/**
+ * A status's words (`danger-text`, …) on a tint of its own colour: the themes' check measures
+ * them on the bare grounds and on the strongest tint in use (`wordTints`). A class on the same
+ * line as the words that lays a stronger tint of that colour is outside what the check measures.
+ */
+describe("status words on a tint of their own colour", () => {
+  const statuses = Object.entries(wordTints).filter(([words]) => words !== "here-text")
+  // The share in percent of a tint of `token` as a background, at rest or in a state; 100 when bare.
+  const shares = (text: string, token: string) =>
+    [...text.matchAll(new RegExp(`(?:^|[\\s"'\`:])bg-${token}(?:/(\\d+)|/\\[(\\d+(?:\\.\\d+)?)%\\]|/\\[(0?\\.\\d+)\\])?(?=[\\s"'\`]|$)`, "g"))].map(
+      (m) => (m[1] ? Number(m[1]) : m[2] ? Number(m[2]) : m[3] ? Number(m[3]) * 100 : 100),
+    )
+  const words = (text: string, token: string) => new RegExp(`(?:^|[\\s"'\`:])text-${token}(?=[\\s"'\`]|$)`).test(text)
+
+  it("has the ceilings of the four statuses", () => {
+    expect(statuses.map(([name]) => name).sort()).toEqual(["danger-text", "info-text", "success-text", "warning-text"])
+  })
+
+  it("reads a tint's share in each form a class writes it", () => {
+    expect(shares("bg-danger/20 hover:bg-danger/25 bg-danger-text/[8%] bg-danger", "danger")).toEqual([20, 25, 100])
+    expect(shares("bg-danger-text/[8%] focus:bg-danger-text/[0.1]", "danger-text")).toEqual([8, 10])
+  })
+
+  it.each(statuses)("lays at most the measured tint under %s", (name, ceilings) => {
+    const over = lines.filter(
+      ({ text }) => words(text, name) && Object.entries(ceilings).some(([tint, ceiling]) => shares(text, tint).some((share) => share > ceiling)),
+    )
+    expect(over.map(({ where }) => where)).toEqual([])
+    const uses = lines.filter(({ text }) => words(text, name) && Object.keys(ceilings).some((tint) => shares(text, tint).length > 0))
+    if (name === "danger-text") expect(uses.length).toBeGreaterThan(0)
   })
 })

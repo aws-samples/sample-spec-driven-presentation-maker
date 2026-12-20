@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from .colour import Colour, contrast, lightness_for, mix, parse, toward_ground
+from .colour import Colour, apart_by_lightness, contrast, lightness_for, mix, parse, toward_ground
 
 if TYPE_CHECKING:
     from .format import Theme
@@ -55,6 +55,15 @@ BRIGHTNESSES = ("dark", "light")
 # that writing it with four decimals cannot take it under.
 _TEXT_GOAL = 4.6
 _GRAPHIC_GOAL = 3.2
+# Distance a derived colour is brought to from the colours that carry a meaning: a little over
+# what the checks ask (0.10), for the same reason.
+_APART_GOAL = 0.105
+
+#: The colours that carry a meaning, which the "here" colours are held apart from.
+MEANING: tuple[str, ...] = (
+    "human", "human-text", "agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator",
+    "danger", "danger-text", "warning", "warning-text", "success", "success-text", "info", "info-text", "attention",
+)
 
 
 def _pair(dark: str, light: str) -> dict[str, Colour]:
@@ -88,16 +97,32 @@ _CHAPTER_HUES = (145, 180, 210, 240, 270, 300)
 
 
 # A colour drawn as small words on a tint (globals.css and the Web UI's classes): the token of
-# the words and the colour they are a readable form of. A theme states neither; both follow
-# what it does state.
+# the words and the colour they are a readable form of. A theme states the first three never
+# and the status words seldom; each follows what the theme does state.
 _TINT_WORDS = (
     ("agent-content-text", "agent-content"),   # inline code in prose
     ("agent-data-text", "agent-data"),         # the hearing card's "recommended" badge
+    ("danger-text", "danger-text"),            # the error toast, a destructive button, a menu item
+    ("warning-text", "warning-text"),          # a notice on the assets page
+    ("success-text", "success-text"),          # a deck's "public" badge
+    ("info-text", "info-text"),                # a pasted-text chip
     ("here-text", "here"),                     # a soft button, its badge, a text button under the pointer
 )
-#: The strongest tint of "here" the Web UI lays under ``here-text`` (a soft button under the
-#: pointer). A weaker tint is between this and the bare ground, and so is its contrast.
-HERE_TINT = 0.30
+#: The strongest tint the Web UI lays under words that have a hue of their own: by the token of
+#: the words, the token the tint is a share of and that share. A weaker tint is between the
+#: bare ground and this one, and so is its contrast. ``make tokens`` writes these into
+#: themes.generated.json, where the Web UI's tests read them (colour-themes.test.ts).
+WORD_TINTS: dict[str, dict[str, float]] = {
+    # A soft button under the pointer.
+    "here-text": {"here": 0.30},
+    # A destructive button under the pointer (the error toast is 20%); a text button under the pointer.
+    "danger-text": {"danger": 0.25, "danger-text": 0.10},
+    "warning-text": {"warning": 0.10},
+    "success-text": {"success": 0.10},
+    "info-text": {"info": 0.10},
+}
+#: The strongest tint of "here" under ``here-text``.
+HERE_TINT = WORD_TINTS["here-text"]["here"]
 
 
 def word_grounds(tokens: Mapping[str, Colour], brightness: str) -> dict[str, dict[str, Colour]]:
@@ -108,7 +133,10 @@ def word_grounds(tokens: Mapping[str, Colour], brightness: str) -> dict[str, dic
     - ``agent-data-text``: the badge on an option row of the hearing card; a chosen row is the
       card's ground with a tenth of "here" mixed in.
     - ``here-text``: "here" as the words of a soft button, from the bare ground to the
-      strongest tint of "here" (:data:`HERE_TINT`), and on ``here-soft``.
+      strongest tint of "here" (:data:`HERE_TINT`), and on ``here-soft``, over the page's
+      surfaces and over a row's ``accent`` and ``background-hover``.
+    - ``danger-text``, ``warning-text``, ``success-text``, ``info-text``: a status as words on a
+      tint of its own colour, from the bare surface to the strongest tint (:data:`WORD_TINTS`).
     - ``foreground``: the main text on the two soft surfaces (``here-soft``: a chosen tile;
       ``neutral-soft``: the reader's own bubble).
     - ``nav-foreground``: a navigation item under the pointer.
@@ -120,17 +148,22 @@ def word_grounds(tokens: Mapping[str, Colour], brightness: str) -> dict[str, dic
     def laid(label: str, tint: Colour, grounds: Mapping[str, Colour]) -> dict[str, Colour]:
         return {f"{label} over {name}": tint.over(ground) for name, ground in grounds.items()}
 
+    def tinted(name: str, grounds: Mapping[str, Colour]) -> dict[str, Colour]:
+        """The bare grounds and each strongest tint under ``name`` laid over them."""
+        under = dict(grounds)
+        for tint, share in WORD_TINTS[name].items():
+            under.update(laid(f"{tint} {share:.0%}", tokens[tint].with_alpha(share), grounds))
+        return under
+
+    rows = {**page, "accent": tokens["accent"], "background-hover": tokens["background-hover"]}
     return {
         "agent-content-text": laid("foreground 6%", tokens["foreground"].with_alpha(0.06), words),
         "agent-data-text": laid("agent-data 16%", tokens["agent-data"].with_alpha(0.16), {
             "hearing-option": tokens["hearing-option"],
             "a chosen hearing-option": mix(hearing_card, tokens["here"], 0.10),
         }),
-        "here-text": {
-            **page,
-            **laid(f"here {HERE_TINT:.0%}", tokens["here"].with_alpha(HERE_TINT), page),
-            **laid("here-soft", tokens["here-soft"], page),
-        },
+        "here-text": {**tinted("here-text", rows), **laid("here-soft", tokens["here-soft"], rows)},
+        **{name: tinted(name, page) for name in ("danger-text", "warning-text", "success-text", "info-text")},
         "foreground": {**laid("here-soft", tokens["here-soft"], page), **laid("neutral-soft", tokens["neutral-soft"], words)},
         "nav-foreground": laid("nav-hover", tokens["nav-hover"], {"nav": tokens["nav"]}),
     }
@@ -252,8 +285,18 @@ def derive(theme: Theme, brightness: str) -> dict[str, Colour]:
 
     t.update(roles.overrides)
     # After the overrides: a theme that overrides a ground, a tint or the colour itself and does
-    # not state these words still gets words that can be read on what it stated.
+    # not state these words still gets words that can be read on what it stated. A tint of the
+    # words themselves moves with them, so they are measured again on the tint they now make.
     for name, source in _TINT_WORDS:
         if name not in roles.overrides:
-            t[name] = lightness_for(t[source], list(word_grounds(t, brightness)[name].values()), _TEXT_GOAL)
+            t[name] = t[source]
+            for _ in range(3):
+                t[name] = lightness_for(t[name], list(word_grounds(t, brightness)[name].values()), _TEXT_GOAL)
+    if not {"attention", "warning-text"} & roles.overrides.keys():
+        t["attention"] = t["warning-text"]
+    # "Here" as words is held apart from the meanings as "here" is: moved further the way that
+    # adds contrast, when it is that close. A theme that states it is left to the check.
+    if "here-text" not in roles.overrides:
+        t["here-text"] = apart_by_lightness(t["here-text"], [t[name] for name in MEANING], _APART_GOAL,
+                                            lighter=t["background"].L < 0.5)
     return {name: t[name].quantised() for name in TOKENS}

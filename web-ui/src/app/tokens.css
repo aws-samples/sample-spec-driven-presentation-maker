@@ -62,8 +62,8 @@
      same idea as a fill, with primary-foreground on it. */
   --dark-here: oklch(0.76 0.16 50);
   --light-here: oklch(0.52 0.16 48);
-  --dark-here-text: oklch(0.8103 0.1192 50);
-  --light-here-text: oklch(0.4324 0.118 48);
+  --dark-here-text: oklch(0.8133 0.117 50);
+  --light-here-text: oklch(0.4068 0.111 48);
   --dark-here-soft: oklch(0.76 0.16 50 / 16%);
   --light-here-soft: oklch(0.52 0.16 48 / 12%);
   /* A soft surface with no hue (the reader's own bubble, the tile of a plain icon). */
@@ -101,24 +101,24 @@
   /* Status roles. The bare name is the fill and the line; -text is the colour of words and
      icons on the ground (as human / human-text). attention draws the eye (a favourite's
      star, a warning's icon). */
-  --dark-danger: oklch(0.637 0.237 25.3);
+  --dark-danger: oklch(0.65 0.2 12);
   --light-danger: oklch(0.53 0.21 18);
-  --dark-danger-text: oklch(0.65 0.2 25);
-  --light-danger-text: oklch(0.53 0.21 18);
+  --dark-danger-text: oklch(0.742 0.1604 12);
+  --light-danger-text: oklch(0.4434 0.1778 18);
   --dark-warning: oklch(0.85 0.16 90);
   --light-warning: oklch(0.8 0.16 90);
   --dark-warning-text: oklch(0.879 0.169 90);
-  --light-warning-text: oklch(0.5257 0.1075 90);
+  --light-warning-text: oklch(0.5138 0.1051 90);
   --dark-success: oklch(0.723 0.219 149.6);
   --light-success: oklch(0.723 0.219 149.6);
   --dark-success-text: oklch(0.792 0.209 151.7);
-  --light-success-text: oklch(0.5098 0.1351 151.7);
+  --light-success-text: oklch(0.4922 0.1305 151.7);
   --dark-info: oklch(0.623 0.214 259.8);
   --light-info: oklch(0.623 0.214 259.8);
   --dark-info-text: oklch(0.707 0.165 254.6);
-  --light-info-text: oklch(0.5277 0.165 254.6);
+  --light-info-text: oklch(0.5028 0.1635 254.6);
   --dark-attention: oklch(0.879 0.169 90);
-  --light-attention: oklch(0.5257 0.1075 90);
+  --light-attention: oklch(0.5138 0.1051 90);
   --dark-border: oklch(0.96 0.01 255 / 12%);
   --light-border: oklch(0.24 0.04 255 / 12%);
   --dark-border-hover: oklch(0.96 0.01 255 / 22%);

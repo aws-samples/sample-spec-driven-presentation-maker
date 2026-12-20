@@ -130,12 +130,16 @@ colours are also drawn as small words on a tint, inline code and the hearing car
 "recommended" badge; those words read `agent-content-text` and `agent-data-text`, the agent
 colour made readable on that tint. "Here" is drawn as words on a tint of itself too (a soft
 button, its badge, a text button under the pointer); those words read `here-text`, "here" made
-readable from the bare surface up to a 30% tint of "here", the strongest in use. Where "here" is
-the text colour (Monochrome) `here-text` is the same colour. The three are derived after the
-overrides, so a theme that overrides a ground, a tint or the colour itself and does not state
-them still gets readable words.
+readable from the bare surface up to a 30% tint of "here", the strongest in use, and held 0.10
+apart from the meaning colours by a further move in lightness. Where "here" is the text colour
+(Monochrome) `here-text` is the same colour. The status words (`danger-text`, `warning-text`,
+`success-text`, `info-text`) are made readable on the strongest tint of their own colour in use
+as well (25% of `danger` and 10% of `danger-text` for the red, 10% of the fill for the others).
+These are derived after the overrides, so a theme that overrides a ground, a tint or the colour
+itself and does not state them still gets readable words. The tint ceilings are written into
+`themes.generated.json` (`wordTints`, in percent), where the Web UI's tests read them.
 
-**Checks** (`check(theme)`, 188 measurements per brightness, on the values as they are written to
+**Checks** (`check(theme)`, 246 measurements per brightness, on the values as they are written to
 the stylesheet). One pair short refuses the whole theme, and every short pair is reported with
 what was measured and what is needed.
 
@@ -144,24 +148,25 @@ what was measured and what is needed.
   on. 4.5:1: the three text levels on every surface they are read on (the raised surface
   included), the words of a card, a menu and a hover row on theirs, `here` on the ground, the
   card and the chat panel, the ink on each fill, the navigation's text and "here" on the
-  navigation, the status text colours, the chapter colours; the two agent text colours on the
+  navigation, the status text colours on each surface bare and under the strongest tint of their
+  own colour, the chapter colours; the two agent text colours on the
   tint they are drawn on (6% of the text colour over each surface for inline code; 16% of
   `agent-data` over an option row and over a chosen one for the badge); `here-text` on each
-  surface bare, under 30% of `here` and under `here-soft`; the main text on `here-soft` and on
+  surface and on `accent` and `background-hover`, bare, under 30% of `here` and under
+  `here-soft`; the main text on `here-soft` and on
   `neutral-soft` over each surface; and the navigation's text on `nav-hover`. 3:1 (shapes): the
   agent colours, an icon in `here` on `here-soft`, and the navigation's `nav-here` on
   `nav-here-soft`. A tint stated at full strength therefore fails as the ground of what is
   drawn on it.
-- Distance in OKLab of 0.10 or more: `here`, `nav-here` and `primary` from each of the 16 meaning
+- Distance in OKLab of 0.10 or more: `here`, `nav-here`, `primary` and `here-text` from each of the 16 meaning
   colours, and each chapter colour from `here`, the error red and the comment yellow.
 - Not checked: the comment frame `human` (its words are `human-text`), the status fills (their
-  words are the `-text` tokens, which are measured on the plain surfaces and not on a tint of the
-  fill), hairlines (a theme can make a border as faint as it likes), the mark, and the distance
+  words are the `-text` tokens), hairlines (a theme can make a border as faint as it likes), the mark, and the distance
   between two meaning colours.
 
 ```bash
 uv run python -m sdpm.knowledge.themes check path/to/theme.json
-# exit 0: "theme <id> passes 376 checks"; exit 1 with every reason, for example
+# exit 0: "theme <id> passes 492 checks"; exit 1 with every reason, for example
 #   dark: foreground-muted on background is 3.73:1, needs 4.5:1
 ```
 
@@ -170,7 +175,8 @@ uv run python -m sdpm.knowledge.themes check path/to/theme.json
 (the default theme), `web-ui/src/app/tokens.css` (the same file; the Web UI's build sees `web-ui/`
 alone), `web-ui/src/app/themes.css` (every other theme under `:root[data-color-theme="<id>"]`) and
 `web-ui/src/lib/themes.generated.json` (the list the Web UI offers: id, name, kind, swatch
-colours, the browser's theme colour). A bundled theme that fails its checks stops the build.
+colours, the browser's theme colour, and the tint ceilings `wordTints`). A bundled theme that fails
+its checks stops the build.
 
 **In the Web UI** the theme is `<html data-color-theme="<id>">` (no attribute for the default),
 next to next-themes' `data-theme` for brightness. The id is kept in `localStorage`

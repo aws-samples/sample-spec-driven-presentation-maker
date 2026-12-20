@@ -23,7 +23,7 @@ import pytest
 from sdpm.knowledge import themes
 from sdpm.knowledge.themes import colour
 from sdpm.knowledge.themes.__main__ import main
-from sdpm.knowledge.themes.derive import HERE_TINT, TRANSLUCENT, shape_grounds, word_grounds
+from sdpm.knowledge.themes.derive import HERE_TINT, MEANING, TRANSLUCENT, WORD_TINTS, shape_grounds, word_grounds
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILTIN_DIR = ROOT / "sdpm" / "sdpm" / "knowledge" / "themes" / "builtin"
@@ -63,7 +63,7 @@ def test_the_package_carries_the_bundled_themes() -> None:
 def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> None:
     report = themes.check(themes.load(BUILTIN_DIR / f"{theme_id}.json"))
     rows = [row for row in report.rows if row.brightness == brightness]
-    assert len(rows) == 188
+    assert len(rows) == 246
     assert [row.sentence() for row in rows if not row.ok] == []
 
 
@@ -73,7 +73,7 @@ def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> N
 @pytest.mark.parametrize(("fixture", "reason"), [
     ("pale-supporting-text", "dark: foreground-muted on background is 3.73:1, needs 4.5:1"),
     ("here-is-agent-visual", "dark: here is too close to agent-visual: OKLab distance 0.000, needs 0.10"),
-    ("error-on-here", "dark: here is too close to danger-text: OKLab distance 0.026, needs 0.10"),
+    ("error-on-here", "dark: here is too close to danger: OKLab distance 0.026, needs 0.10"),
     # Words whose colour only `overrides` can set apart from the main text.
     ("dim-overridden-words", "dark: card-foreground on card is 2.18:1, needs 4.5:1"),
     ("dim-overridden-words", "dark: popover-foreground on popover is 1.99:1, needs 4.5:1"),
@@ -336,6 +336,79 @@ def test_here_as_words_follows_an_overridden_tint(brightness: str) -> None:
     assert all(colour.contrast(tokens["here-text"], ground) >= themes.TEXT for ground in soft)
 
 
+STATUS_WORDS = ("danger-text", "warning-text", "success-text", "info-text")
+
+
+@pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
+@pytest.mark.parametrize("theme_id", themes.BUILTIN)
+def test_status_words_read_on_the_strongest_tint_of_their_own_colour(theme_id: str, brightness: str) -> None:
+    """An error toast, a destructive button under the pointer, a notice, a "public" badge: a
+    status's words on a tint of its colour, from the bare surface to the strongest tint in use."""
+    tokens = themes.derive(themes.load(BUILTIN_DIR / f"{theme_id}.json"), brightness)
+    for words in STATUS_WORDS:
+        grounds = word_grounds(tokens, brightness)[words]
+        for tint, share in WORD_TINTS[words].items():
+            for surface in ("background", "card", "background-panel", "popover"):
+                laid = grounds[f"{tint} {share:.0%} over {surface}"]
+                assert laid == tokens[tint].with_alpha(share).over(tokens[surface])
+        assert all(colour.contrast(tokens[words], ground) >= themes.TEXT for ground in grounds.values())
+    report = themes.check(themes.load(BUILTIN_DIR / f"{theme_id}.json"))
+    measured = {(row.token, row.against) for row in report.rows if row.brightness == brightness}
+    assert ("danger-text", "danger 25% over popover") in measured
+    assert ("danger-text", "danger-text 10% over card") in measured
+    assert ("info-text", "info 10% over background-panel") in measured
+
+
+@pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
+def test_stated_status_words_that_read_only_on_the_bare_surface_are_refused(brightness: str) -> None:
+    """Monochrome's red before the status words were measured on their tints: readable on the
+    surfaces, short on the tint of the error fill."""
+    data = json.loads((BUILTIN_DIR / "mono.json").read_text(encoding="utf-8"))
+    data[brightness]["overrides"]["danger-text"] = {"dark": "oklch(0.65 0.2 25)", "light": "oklch(0.55 0.2 25)"}[brightness]
+    theme = themes.load(data, kind="user")
+    short = [row for row in themes.check(theme).rows if not row.ok]
+    assert short and all(row.brightness == brightness and row.token == "danger-text" for row in short)
+    assert any(row.against == "danger 25% over popover" for row in short)
+    tokens = themes.derive(theme, brightness)
+    for surface in ("background", "card", "background-panel"):
+        assert colour.contrast(tokens["danger-text"], tokens[surface]) >= themes.TEXT
+
+
+@pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
+def test_here_as_words_reads_on_the_rows_a_soft_button_can_sit_on(brightness: str) -> None:
+    """``accent`` (a selected row of a menu) and ``background-hover`` are grounds too, bare,
+    under the strongest tint of "here" and under ``here-soft``."""
+    tokens = themes.derive(themes.load(BUILTIN_DIR / "violet.json"), brightness)
+    grounds = word_grounds(tokens, brightness)["here-text"]
+    for row in ("accent", "background-hover"):
+        assert grounds[row] == tokens[row]
+        assert grounds[f"here {HERE_TINT:.0%} over {row}"] == tokens["here"].with_alpha(HERE_TINT).over(tokens[row])
+        assert grounds[f"here-soft over {row}"] == tokens["here-soft"].over(tokens[row])
+    assert all(colour.contrast(tokens["here-text"], ground) >= themes.TEXT for ground in grounds.values())
+
+
+@pytest.mark.parametrize("theme_id", themes.BUILTIN)
+def test_here_as_words_is_apart_from_every_meaning(theme_id: str) -> None:
+    theme = themes.load(BUILTIN_DIR / f"{theme_id}.json")
+    for brightness in themes.BRIGHTNESSES:
+        tokens = themes.derive(theme, brightness)
+        assert min(colour.distance(tokens["here-text"], tokens[name]) for name in MEANING) >= themes.APART
+    rows = [row for row in themes.check(theme).rows if row.kind == "apart" and row.token == "here-text"]
+    assert len(rows) == 2 * len(MEANING)
+
+
+def test_here_as_words_too_close_to_a_meaning_is_moved_or_refused() -> None:
+    """Gruvbox-inspired's dark "here" made readable on its tint lands near the comment yellow;
+    the derivation moves it on, lighter. Stated by the theme at that colour, it is refused."""
+    data = json.loads((BUILTIN_DIR / "gruvbox.json").read_text(encoding="utf-8"))
+    tokens = themes.derive(themes.load(data), "dark")
+    assert tokens["here-text"].h == pytest.approx(tokens["here"].h, abs=0.5)
+    assert colour.distance(tokens["here-text"], tokens["human"]) >= themes.APART
+    data["dark"]["overrides"] = {"here-text": "#ffbf99"}
+    reasons = themes.check(themes.load(data, kind="user")).failures
+    assert "dark: here-text is too close to human: OKLab distance 0.097, needs 0.10" in reasons
+
+
 def test_a_tint_is_measured_as_the_ground_it_makes() -> None:
     """Every ground a word or an icon is measured on over a tint is opaque: the tint laid over
     a surface, never the tint alone."""
@@ -430,6 +503,10 @@ def test_the_stylesheets_hold_every_token_twice_and_literal_values_only() -> Non
 def test_the_list_of_themes_is_values_only() -> None:
     listed = themes.manifest(themes.builtin(), themes.DEFAULT)
     assert listed["format"] == themes.FORMAT and listed["default"] == themes.DEFAULT
+    # The tint ceilings the Web UI's tests read (colour-themes.test.ts), in percent.
+    assert listed["wordTints"] == {words: {tint: round(share * 100) for tint, share in under.items()}
+                                   for words, under in WORD_TINTS.items()}
+    assert listed["wordTints"]["here-text"] == {"here": round(HERE_TINT * 100)}
     assert [entry["id"] for entry in listed["themes"]] == list(themes.BUILTIN)
     for entry in listed["themes"]:
         assert set(entry) == {"id", "name", "kind", "chrome", "swatch"} and entry["kind"] == "builtin"
@@ -445,7 +522,7 @@ def test_the_list_of_themes_is_values_only() -> None:
 
 def test_the_command_passes_a_bundled_theme(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["check", str(BUILTIN_DIR / "ink.json")]) == 0
-    assert capsys.readouterr().out == "ink.json: theme ink passes 376 checks\n"
+    assert capsys.readouterr().out == "ink.json: theme ink passes 492 checks\n"
 
 
 def test_the_command_says_which_pair_is_short_and_by_how_much(capsys: pytest.CaptureFixture[str]) -> None:

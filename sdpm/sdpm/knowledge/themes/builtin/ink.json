@@ -7,6 +7,7 @@
     "text": "oklch(0.96 0.01 255)",
     "here": "oklch(0.76 0.16 50)",
     "nav": "oklch(0.155 0.03 255)",
+    "error": "oklch(0.65 0.2 12)",
     "warning": "oklch(0.85 0.16 90)",
     "agents": { "data": "oklch(0.80 0.12 205)" }
   },
