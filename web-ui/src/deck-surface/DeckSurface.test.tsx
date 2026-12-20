@@ -264,11 +264,13 @@ describe.each(PORT_SETS)("DeckSurface ($name ports)", ({ name, make }) => {
     expect(document.querySelector("[data-surface='doc']")?.textContent).toContain("What the deck is for.")
   })
 
-  it("collapsed: the header alone; a tab pressed asks to expand and is chosen", () => {
+  it("collapsed: the header alone in sight, the panels kept in a hidden cell; a tab pressed asks to expand and is chosen", () => {
     const onExpandRequest = vi.fn()
     mount({ placement: { height: "content", wide: true, collapsed: true }, onExpandRequest, headerSlot: <button>Fold</button> })
     expect(root().dataset.collapsed).toBe("true")
-    expect(document.querySelectorAll("[data-surface='panel']")).toHaveLength(0)
+    const slides = document.querySelector<HTMLElement>("[data-surface='panel'][data-tab='slides']")!
+    expect(slides.querySelector("[data-surface='stage']")).not.toBeNull()
+    expect(slides.closest("[hidden]")).not.toBeNull()
     expect(screen.getByRole("button", { name: "Fold" })).toBeTruthy()
     fireEvent.click(tab("outline"))
     expect(onExpandRequest).toHaveBeenCalledTimes(1)
