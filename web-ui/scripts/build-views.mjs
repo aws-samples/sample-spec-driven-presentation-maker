@@ -8,13 +8,14 @@
  * it bundles in deck-viewer.licenses.txt next to it.
  *
  *   make views                                  (= cd web-ui && npm run build:views)
- *   npm run build:views -- --check              compare with the committed files, write nothing
+ *   npm run build:views -- --check              compare with the committed files, write neither
  *   npm run build:views -- --sourcemap          also print the JS bytes per package
  *
  * Two Vite passes (library mode, one IIFE). The first collects the bundle's module ids: its
  * web-ui/src and web-ui/views files go into views/<view>/.sources.css as Tailwind @source lines
- * (so the CSS holds the utilities of exactly those files), its node_modules packages make the
- * licence list. The second is the build. Before anything is written the JS and CSS are checked:
+ * (so the CSS holds the utilities of exactly those files; gitignored, and written by --check
+ * too, since the second pass reads it), its node_modules packages make the licence list. The
+ * second is the build. Before anything is written the JS and CSS are checked:
  * nothing may end their element or open an HTML comment (`</script` and `<!--` are escaped in the
  * JS, which must still parse), nothing may look like one of the server's marks (`__SDPM_`), and
  * every URL-like string must be in scripts/view-url-allowlist.json. The document is the view's
