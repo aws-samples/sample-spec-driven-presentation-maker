@@ -147,9 +147,19 @@ describe("loadBlocks", () => {
     expect(crc32("日本語")).toBe(0xA80B52E5)
   })
 
-  it("drops every block when one document arrived changed", async () => {
+  it("drops every block when one document arrived changed, and says they changed", async () => {
     const { ports } = make({ slide_blocks: { slug: "title", stamp: "a1", blocks: [block("<p>a</p>"), block("<p>[REDACTED]</p>", crc32("<p>key</p>"))] } })
-    expect(await ports.loadBlocks!("title", "a1")).toEqual([])
+    expect(await ports.loadBlocks!("title", "a1")).toEqual({ changed: true })
+  })
+
+  it("ports made again for the same deck keep the picture's count of boxes", async () => {
+    const boxes = new Map<string, number>()
+    const answers = { slide_preview: svgPreview, slide_blocks: { slug: "title", stamp: "a1", blocks: [block("<p>"), block("<i>")] } }
+    const { call } = fakeCall(answers)
+    const first = viewPorts(call, deckOf(), { sendMessage: vi.fn(), words, boxes })
+    await first.loadSlide("title", "a1")
+    const again = viewPorts(call, deckOf({ writable: false }), { sendMessage: vi.fn(), words, boxes })
+    expect(await again.loadBlocks!("title", "a1")).toEqual([])
   })
 
   it("drops documents of another build, or of another count than the picture's boxes", async () => {

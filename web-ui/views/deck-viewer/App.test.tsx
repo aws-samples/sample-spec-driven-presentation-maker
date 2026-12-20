@@ -44,9 +44,9 @@ describe("the deck viewer", () => {
       bridge.toolResult({ structuredContent: { deck_id: "decks/q3" } })
       await bridge.rejectReady(new Error("refused"))
     })
-    expect(screen.getByRole("alert").textContent).toBe("The host did not start this view: refused")
+    expect(screen.getByText("The host did not start this view: refused")).toBeTruthy()
     act(() => host.setLanguage("ja"))
-    expect(screen.getByRole("alert").textContent).toBe("ホストがこのビューを開始できませんでした: refused")
+    expect(screen.getByText("ホストがこのビューを開始できませんでした: refused")).toBeTruthy()
   })
 
   it("says a reading of another shape in the view's words, with a retry", async () => {
@@ -55,13 +55,16 @@ describe("the deck viewer", () => {
       bridge.toolResult({ structuredContent: { deck_id: "decks/q3" } })
       await bridge.resolveReady()
     })
-    expect(screen.getByRole("alert").textContent).toBe("Could not load the deck: The server's answer was not in the shape this view reads.")
+    expect(screen.getByText("Could not load the deck: The server's answer was not in the shape this view reads.")).toBeTruthy()
     bridge.answers.deck = deckPayload()
     await act(async () => {
-      screen.getByRole("button", { name: "Try again" }).click()
+      screen.getByRole("button", { name: "Reload" }).click()
       await settle()
     })
-    expect(screen.getByRole("heading").textContent).toBe("Q3 review")
+    expect(document.querySelector('[data-surface="root"]')!.getAttribute("data-state")).toBe("ready")
+    expect(screen.getAllByText("Q3 review").length).toBeGreaterThan(0)
+    // The surface's four tabs, the one the tool asked for first (none here: the outline).
+    expect([...document.querySelectorAll<HTMLElement>('[data-surface="tab"]')].map((t) => t.dataset.tab)).toEqual(["brief", "artDirection", "outline", "slides"])
   })
 
   it("is placed inline as the host lays it out, and fills the frame in full screen", async () => {

@@ -10,7 +10,7 @@
 
 import { deckChanged } from "@/deck-surface"
 import type {
-  ArtDirection, ChatMessage, DeckOperations, DeckPorts, DeckSnapshot, Delivery, Operation, SlideBlock, SlideContent,
+  ArtDirection, BlocksChanged, ChatMessage, DeckOperations, DeckPorts, DeckSnapshot, Delivery, Operation, SlideBlock, SlideContent,
   StyleParts, StyleSummary, TemplateSummary,
 } from "@/deck-surface"
 import {
@@ -114,10 +114,19 @@ export interface PortsDeck {
   built(slug: string): boolean | null
 }
 
-export interface PortsHost { sendMessage: SendMessage; words: Words }
+export interface PortsHost {
+  sendMessage: SendMessage
+  words: Words
+  /**
+   * How many blocks each slide's picture has, by slug and stamp: documents of another count
+   * are not its. Held by the caller per deck, so the ports made again when `writable` or `open`
+   * change still know what the slides they read had.
+   */
+  boxes?: Map<string, number>
+}
 
 /** The ports of design §2.6's table. No `openLink`, `storage` or `speaker`: a view frame has none of them. */
-export function viewPorts(call: Call, deck: PortsDeck, { sendMessage, words }: PortsHost): DeckPorts {
+export function viewPorts(call: Call, deck: PortsDeck, { sendMessage, words, boxes = new Map() }: PortsHost): DeckPorts {
   const deck_id = deck.deckId
 
   async function ask<T>(action: string, args: Record<string, unknown>, shaped: (v: unknown) => v is T): Promise<T> {
@@ -130,9 +139,6 @@ export function viewPorts(call: Call, deck: PortsDeck, { sendMessage, words }: P
     if (!shaped(answer)) throw new Error(words("badAnswer"))
     return answer
   }
-
-  // How many blocks the slide's picture has, per slug and stamp: documents of another count are not its.
-  const boxes = new Map<string, number>()
 
   async function loadSlide(slug: string): Promise<SlideContent> {
     const p = await ask("slide_preview", { slug }, isSlidePreview)
@@ -149,14 +155,15 @@ export function viewPorts(call: Call, deck: PortsDeck, { sendMessage, words }: P
     }
   }
 
-  async function loadBlocks(slug: string, stamp: string): Promise<SlideBlock[]> {
+  async function loadBlocks(slug: string, stamp: string): Promise<SlideBlock[] | BlocksChanged> {
     const p = await ask("slide_blocks", { slug }, isBlocks)
     if (p.stamp !== stamp) return []
     const count = boxes.get(`${slug}\n${stamp}`)
     if (count !== undefined && count !== p.blocks.length) return []
     // A host may change the strings of a call's answer on their way (Kiro Crew redacts what
-    // looks like a credential): a slide whose documents did not arrive whole keeps its pictures.
-    if (!p.blocks.every((b) => crc32(b.html) === b.check)) return []
+    // looks like a credential): a slide whose documents did not arrive whole keeps its pictures,
+    // and the surface says so.
+    if (!p.blocks.every((b) => crc32(b.html) === b.check)) return { changed: true }
     return p.blocks.map(({ x, y, width, height, html }) => ({ x, y, width, height, srcDoc: html }))
   }
 
