@@ -36,6 +36,15 @@
   --agent-decorator: var(--light-agent-decorator);
   --danger: var(--light-danger);
   --danger-text: var(--color-text-danger, var(--light-danger-text));
+  --here: var(--light-here);
+  --here-text: var(--light-here-text);
+  --here-soft: var(--light-here-soft);
+  --chapter-1: var(--light-chapter-1);
+  --chapter-2: var(--light-chapter-2);
+  --chapter-3: var(--light-chapter-3);
+  --chapter-4: var(--light-chapter-4);
+  --chapter-5: var(--light-chapter-5);
+  --chapter-6: var(--light-chapter-6);
   --font-document: var(--font-sans);
   --radius: var(--border-radius-lg, 0.625rem);
   --shadow-float: 0 0 0 1px oklch(0.2 0.02 260 / 6%), 0 2px 6px oklch(0.2 0.02 260 / 8%), 0 16px 40px oklch(0.2 0.02 260 / 16%);
@@ -72,6 +81,15 @@
     --agent-decorator: light-dark(var(--light-agent-decorator), var(--dark-agent-decorator));
     --danger: light-dark(var(--light-danger), var(--dark-danger));
     --danger-text: var(--color-text-danger, light-dark(var(--light-danger-text), var(--dark-danger-text)));
+    --here: light-dark(var(--light-here), var(--dark-here));
+    --here-text: light-dark(var(--light-here-text), var(--dark-here-text));
+    --here-soft: light-dark(var(--light-here-soft), var(--dark-here-soft));
+    --chapter-1: light-dark(var(--light-chapter-1), var(--dark-chapter-1));
+    --chapter-2: light-dark(var(--light-chapter-2), var(--dark-chapter-2));
+    --chapter-3: light-dark(var(--light-chapter-3), var(--dark-chapter-3));
+    --chapter-4: light-dark(var(--light-chapter-4), var(--dark-chapter-4));
+    --chapter-5: light-dark(var(--light-chapter-5), var(--dark-chapter-5));
+    --chapter-6: light-dark(var(--light-chapter-6), var(--dark-chapter-6));
     /* The Web UI's two shadows (globals.css), one colour pair at a time. */
     --shadow-float:
       inset 0 1px 0 light-dark(transparent, oklch(1 0 0 / 8%)),
