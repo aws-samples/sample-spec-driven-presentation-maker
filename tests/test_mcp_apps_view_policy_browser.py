@@ -21,6 +21,7 @@ import deck_surface_dom as dom
 import pytest
 from mcp_app_host import mounted
 from test_mcp_apps_view_blocks_browser import BOX, SAYS_EVERY_MS, _answers, _go, _open
+from test_mcp_apps_view_surface_browser import full_screen_and_back, save_the_outline, send_a_comment, surface_answers, visit_the_tabs
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
@@ -173,10 +174,15 @@ def test_the_generated_view_loads_and_is_used_with_no_refusal_and_no_error(tmp_p
 
 
 def test_the_host_hears_nothing_from_the_view_but_the_protocol(tmp_path: Path) -> None:
-    """Only bridge.js talks to the host; React's scheduler and the surface's own frames post
-    messages too, and none of them may reach it. The tabs, a comment sent and an outline saved
-    join these steps with the later view work (design §10.2)."""
-    answers = _answers()
+    """Only bridge.js talks to the host; React's scheduler and the surface's own frames (the
+    HTML blocks, the sample slides) post messages too, and none of them may reach it: through
+    the settings, folding, full screen, the four tabs, a comment sent and an outline saved
+    (design §10.2)."""
+    answers = surface_answers()
     with mounted(apps.view_html(apps.DECK_VIEWER, built=True), tmp_path, answers=answers) as host:
         _use_the_generated_view(host, answers)
+        visit_the_tabs(host)
+        send_a_comment(host)
+        save_the_outline(host)
+        full_screen_and_back(host)
         assert host.foreign() == []

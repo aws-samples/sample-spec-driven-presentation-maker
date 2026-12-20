@@ -253,7 +253,8 @@ function Result({ art, failed, onRetry, busy, onChange, openLink, placement, fit
   const count = art.kind === "slides" ? art.parts.slides.length : 0
   return (
     <section className="px-6 pb-6 pt-4">
-      <div className="mx-auto max-w-4xl">
+      {/* Inline, the samples' grid sets its own width (at most 1120 px when wide: StyleSlides). */}
+      <div className={`mx-auto ${placement === "content" ? "max-w-[1120px]" : "max-w-4xl"}`}>
         <div className="mb-3 flex items-center justify-between gap-3">
           <div className="flex items-baseline gap-2.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">{t("styleTitle")}</h3>
