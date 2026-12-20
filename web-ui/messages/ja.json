@@ -488,16 +488,8 @@
     "slides": "スライド"
   },
   "specWaiting": {
-    "draftingBrief": "ブリーフを作成中…",
     "structuringOutline": "アウトラインを構成中…",
     "composingArtDirection": "アートディレクションを構成中…"
-  },
-  "briefDocument": {
-    "filePath": "specs/brief.md",
-    "approved": "承認済み",
-    "pending": "承認待ち",
-    "approvedAria": "ブリーフは承認済み — アウトラインが存在",
-    "pendingAria": "ブリーフは承認待ち — アウトラインはまだ未作成"
   },
   "decksPage": {
     "chatRefused": "チャットがメッセージを受け付けられる状態ではありません。少し待ってから、もう一度送ってください。",
@@ -811,6 +803,22 @@
       "errorDownloadHtml": "HTML をダウンロードできませんでした",
       "errorPresent": "発表を開けませんでした",
       "errorPdf": "PDF 用の画面を開けませんでした"
+    },
+    "brief": {
+      "file": "specs/brief.md",
+      "lines": "{count} 行",
+      "approved": "承認済み",
+      "pending": "承認待ち",
+      "approvedHint": "ブリーフは承認済み（アウトラインがあります）",
+      "pendingHint": "ブリーフは承認待ち（アウトラインはまだありません）",
+      "headings": "このブリーフの中身"
+    },
+    "markdown": {
+      "colour": "色 {value}"
+    },
+    "states": {
+      "noBrief": "ブリーフはまだありません",
+      "makingBrief": "ブリーフを作成中…"
     }
   },
   "review": {

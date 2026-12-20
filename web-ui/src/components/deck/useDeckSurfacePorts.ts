@@ -20,6 +20,7 @@
  *   (the agent's turn is not waited for); throws when the chat refused it. Left out when the
  *   reader cannot chat.
  * - `storage`: localStorage, wrapped so it never throws.
+ * - `openLink`: a link of the brief opens in a new tab that cannot reach this one.
  * - `operations`: open the folder and the file (Local); download, present and print to PDF
  *   (the AWS stack). An operation the deck cannot do is left out.
  * - `speaker`: the speaker view's window, for an HTML deck that is built; the page renders
@@ -270,6 +271,7 @@ export function useDeckSurfacePorts({ deckId, canChat, isMobile, idToken, chatRe
         : undefined,
       storage: surfaceStorage,
       operations,
+      openLink: (url) => { window.open(url, "_blank", "noopener,noreferrer") },
       speaker: htmlUrl ? speakerPort : undefined,
     }
   }, [deckId, canChat, isMobile, idToken, chatRef, t, operations, htmlUrl, speakerPort])

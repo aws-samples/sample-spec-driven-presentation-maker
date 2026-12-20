@@ -1,9 +1,9 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * Spec waiting animations — shown while the agent is drafting each spec file.
+ * Spec waiting animations — shown while the agent is drafting each spec file (the brief's is
+ * the deck surface's, brief/BriefWaiting.tsx).
  *
- * BriefWaiting: page being written with colorful lines and glowing cursor.
  * OutlineWaiting: tree growing with trunk, branches, and colorful nodes.
  * ArtDirectionWaiting: orbiting color dots with glow trails and pointer interaction.
  *
@@ -27,52 +27,6 @@ export const AGENT_WAIT_COLORS = [
   { css: "var(--agent-data)" },
   { css: "var(--agent-decorator)" },
 ]
-
-/** Brief: page being written with colorful lines and glowing cursor. */
-export function BriefWaiting() {
-  const t = useTranslations("specWaiting")
-  const lines = [
-    { w: 85, color: 0 }, { w: 65, color: 1 }, { w: 90, color: 2 },
-    { w: 50, color: 3 }, { w: 75, color: 4 }, { w: 60, color: 0 },
-  ]
-  return (
-    <div className="brief-waiting flex flex-col items-center gap-6">
-      <div
-        className="w-64 rounded-2xl p-6 flex flex-col gap-2.5"
-        style={{
-          background: "var(--background-raised)",
-          border: "1px solid var(--border)",
-          boxShadow: "var(--shadow-card)",
-        }}
-      >
-        {lines.map((l, i) => (
-          <div
-            key={i}
-            className="brief-line-el h-[5px] rounded-full"
-            style={{
-              width: `${l.w}%`,
-              background: AGENT_WAIT_COLORS[l.color].css,
-              opacity: 0.5,
-              animation: `brief-line 3s ease-in-out ${i * 0.35}s infinite`,
-            }}
-          />
-        ))}
-        <div className="flex items-center mt-1">
-          <div
-            className="brief-cursor-glow w-[3px] h-5 rounded-full"
-            style={{
-              background: AGENT_WAIT_COLORS[0].css,
-              boxShadow: `0 0 12px ${AGENT_WAIT_COLORS[0].css}`,
-              animation: "brief-cursor 0.8s step-end infinite",
-              transition: "box-shadow 0.3s ease",
-            }}
-          />
-        </div>
-      </div>
-      <p className="text-sm text-foreground-muted">{t("draftingBrief")}</p>
-    </div>
-  )
-}
 
 /** Outline: tree growing with trunk, branches, and colorful nodes. */
 export function OutlineWaiting() {

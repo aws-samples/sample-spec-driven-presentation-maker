@@ -34,7 +34,6 @@ import { toast } from "sonner"
 import { useTranslations } from "next-intl"
 import { useLocale } from "@/i18n/LocaleProvider"
 import { putOutline } from "@/services/deckService"
-import { renderColorSwatches } from "./colorSwatches"
 import {
   getDeckName,
   getSubItemText,
@@ -44,7 +43,7 @@ import {
   type SectionNode,
   type SlideNode,
 } from "./outlineDocument"
-import type { SubItemKey } from "@/deck-surface"
+import { renderColorSwatches, type SubItemKey } from "@/deck-surface"
 import { buildOutlineEditMessage } from "./outlineEditMessage"
 import { useOutlineChat } from "./OutlineChatContext"
 import { useOutlineEditor, type OutlineEditor, type SlideDropTarget } from "./useOutlineEditor"

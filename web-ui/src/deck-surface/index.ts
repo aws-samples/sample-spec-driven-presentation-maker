@@ -44,3 +44,8 @@ export { Operations } from "./header/Operations"
 export { initialSlide, keptSlide } from "./slides/selection"
 export { slideTitles } from "./slides/titles"
 export type { SlideTitle } from "./slides/titles"
+
+// The Brief tab, and the swatch beside a HEX colour (the Web UI's outline draws it in its prose too).
+export { BriefPanel } from "./brief/BriefPanel"
+export type { BriefPanelProps } from "./brief/BriefPanel"
+export { renderColorSwatches } from "./markdown/Markdown"

@@ -27,7 +27,7 @@ import type { SpecTab } from "@/components/deck/SpecStepNav"
 import { ScriptWarningBadge } from "@/components/deck/ScriptWarningBadge"
 import { AGENT_WAIT_COLORS } from "@/components/deck/SpecWaiting"
 import {
-  NoticeProvider, Operations, ReviewCommentCard, ReviewKeyboard, ReviewProvider, SlidesPanel, initialSlide, keptSlide, useNotice, useReview,
+  BriefPanel, NoticeProvider, Operations, ReviewCommentCard, ReviewKeyboard, ReviewProvider, SlidesPanel, initialSlide, keptSlide, useNotice, useReview,
   type DeckPorts, type DeckSnapshot, type DeckSurfaceHandle, type SlideStamp, type SurfaceState,
 } from "@/deck-surface"
 
@@ -398,6 +398,8 @@ function Carousel({
       )}
       {specTab === "slides" ? (
         !panel && renderSlidesEmpty()
+      ) : specTab === "brief" ? (
+        <BriefPanel brief={snapshot?.brief ?? null} approved={snapshot?.outline != null} busy={agentBusy} openLink={ports?.openLink} />
       ) : (
         <SpecMarkdownPreview
           content={specs?.[specTab] ?? null}
@@ -408,7 +410,6 @@ function Carousel({
           currentTemplate={specTab === "artDirection" ? currentTemplate : undefined}
           idToken={idToken}
           deckId={deckId}
-          outlineExists={specTab === "brief" ? (specs?.outline != null) : undefined}
         />
       )}
     </ReviewProvider>

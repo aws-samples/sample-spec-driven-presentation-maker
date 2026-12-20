@@ -3,7 +3,6 @@
 /**
  * SpecMarkdownPreview — Renders spec markdown content with editorial styling.
  * Outline uses the dedicated OutlineView timeline component.
- * Brief uses react-markdown with HEX color swatches.
  * Art Direction renders a persistent template picker section (header-like,
  * non-sticky) above an inline style gallery (gallery → preview → result
  * states). Both sections share one scroll container but keep independent
@@ -27,9 +26,8 @@ import { OutlineView } from "./OutlineView"
 import { StyleSlidePreview, splitStyleSlides } from "@/components/StyleSlidePreview"
 import { StyleCard } from "./StyleCard"
 import { TemplatePickerSection } from "./TemplatePickerSection"
-import { BriefWaiting, OutlineWaiting, ArtDirectionWaiting } from "./SpecWaiting"
-import { BriefDocumentView } from "./BriefDocumentView"
-import { renderColorSwatches } from "./colorSwatches"
+import { OutlineWaiting, ArtDirectionWaiting } from "./SpecWaiting"
+import { renderColorSwatches } from "@/deck-surface"
 import { useTranslations } from "next-intl"
 
 /**
@@ -64,7 +62,7 @@ const specComponents = {
   },
 }
 
-export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect, onTemplateSelect, currentTemplate, idToken, outlineExists, deckId }: { content: string | null; specName: string; specKey?: string; onStyleSelect?: (name: string) => void; onTemplateSelect?: (name: string) => void; currentTemplate?: string | null; idToken?: string; outlineExists?: boolean; deckId?: string }) {
+export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect, onTemplateSelect, currentTemplate, idToken, deckId }: { content: string | null; specName: string; specKey?: string; onStyleSelect?: (name: string) => void; onTemplateSelect?: (name: string) => void; currentTemplate?: string | null; idToken?: string; deckId?: string }) {
   const t = useTranslations("stylePicker")
   // Hooks must be called unconditionally — before any early returns.
 
@@ -282,9 +280,8 @@ export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect,
   if (!content) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-20">
-        {specKey === "brief" && <BriefWaiting />}
         {specKey === "outline" && <OutlineWaiting />}
-        {(!specKey || !["brief", "outline", "artDirection"].includes(specKey)) && (
+        {(!specKey || !["outline", "artDirection"].includes(specKey)) && (
           <>
             <div className="w-12 h-12 rounded-xl bg-muted/50 flex items-center justify-center mb-4 text-foreground-muted/40">
               <FileText className="h-5 w-5" />
@@ -293,16 +290,6 @@ export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect,
           </>
         )}
       </div>
-    )
-  }
-
-  // Brief tab: use the contract-document metaphor with approval status
-  if (specKey === "brief") {
-    return (
-      <BriefDocumentView
-        content={content}
-        outlineExists={outlineExists ?? false}
-      />
     )
   }
 

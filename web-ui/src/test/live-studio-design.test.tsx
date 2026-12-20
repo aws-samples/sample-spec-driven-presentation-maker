@@ -52,8 +52,11 @@ describe("Agent token mapping (globals.css)", () => {
   })
 
   it("styles MUST NOT without striking through its text", () => {
-    expect(css).toContain(".requirement-must-not::before")
-    expect(css).toContain(".requirement-must-not::after")
+    // The brief is drawn by the deck surface, whose stylesheet globals.css imports.
+    const surface = fs.readFileSync(sourcePath("deck-surface/surface.css"), "utf-8")
+    expect(css).toContain('@import "../deck-surface/surface.css";')
+    expect(surface).toContain(".requirement-must-not::before")
+    expect(surface).toContain(".requirement-must-not::after")
   })
 
   it("disables team-action animation in reduced-motion", () => {

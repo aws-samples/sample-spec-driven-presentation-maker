@@ -488,16 +488,8 @@
     "slides": "Slides"
   },
   "specWaiting": {
-    "draftingBrief": "Drafting the brief…",
     "structuringOutline": "Structuring the outline…",
     "composingArtDirection": "Composing art direction…"
-  },
-  "briefDocument": {
-    "filePath": "specs/brief.md",
-    "approved": "Approved",
-    "pending": "Pending approval",
-    "approvedAria": "Brief has been approved — outline exists",
-    "pendingAria": "Brief is pending approval — no outline yet"
   },
   "decksPage": {
     "chatRefused": "The chat is not ready for a message. Try again in a moment.",
@@ -811,6 +803,22 @@
       "errorDownloadHtml": "Couldn't download the HTML",
       "errorPresent": "Couldn't open the presentation",
       "errorPdf": "Couldn't open the PDF view"
+    },
+    "brief": {
+      "file": "specs/brief.md",
+      "lines": "{count, plural, one {# line} other {# lines}}",
+      "approved": "Approved",
+      "pending": "Pending approval",
+      "approvedHint": "The brief is approved: the outline is written",
+      "pendingHint": "The brief waits for approval: there is no outline yet",
+      "headings": "In this brief"
+    },
+    "markdown": {
+      "colour": "Colour {value}"
+    },
+    "states": {
+      "noBrief": "No brief yet",
+      "makingBrief": "Drafting the brief…"
     }
   },
   "review": {
