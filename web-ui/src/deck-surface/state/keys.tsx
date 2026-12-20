@@ -10,6 +10,9 @@
  *
  * A panel drawn alone (a test, without the surface's root) listens by itself, with the same
  * rule and its own element (`scope`), or any surface root when it has none, in place of the root.
+ *
+ * Code inside a surface with a listener of its own (the comment tool's keys, which other
+ * pages use outside any surface) asks the surface's rule through `useSurfaceKeyGate`.
  */
 
 "use client"
@@ -24,7 +27,11 @@ export interface SurfaceKey {
 
 export type SurfaceKeyHandler = (key: SurfaceKey) => void
 
-interface KeysContextValue { add(handler: RefObject<SurfaceKeyHandler>): () => void }
+interface KeysContextValue {
+  add(handler: RefObject<SurfaceKeyHandler>): () => void
+  /** Whether the surface takes this key: it is enabled and the focus is inside its root or on the body. */
+  gate(event: KeyboardEvent): boolean
+}
 
 const KeysContext = createContext<KeysContextValue | null>(null)
 
@@ -47,24 +54,33 @@ export function SurfaceKeysProvider({ root, enabled, children }: { root: RefObje
   const handlers = useRef(new Set<RefObject<SurfaceKeyHandler>>())
   const on = useRef(enabled)
   useEffect(() => { on.current = enabled }, [enabled])
+  const gate = useMemo(() => (event: KeyboardEvent) => {
+    const element = root.current
+    if (!on.current || !element) return false
+    const { active, onBody } = focused(event)
+    return onBody || element.contains(active)
+  }, [root])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const element = root.current
-      if (!on.current || !element) return
-      const { active, onBody } = focused(event)
-      if (!onBody && !element.contains(active)) return
-      run(event, active, [...handlers.current])
+      if (!gate(event)) return
+      run(event, focused(event).active, [...handlers.current])
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [root])
+  }, [gate])
   const value = useMemo<KeysContextValue>(() => ({
     add: (handler) => {
       handlers.current.add(handler)
       return () => { handlers.current.delete(handler) }
     },
-  }), [])
+    gate,
+  }), [gate])
   return <KeysContext.Provider value={value}>{children}</KeysContext.Provider>
+}
+
+/** The surface's rule for a key (see `SurfaceKeysProvider`); null outside a surface. */
+export function useSurfaceKeyGate(): ((event: KeyboardEvent) => boolean) | null {
+  return useContext(KeysContext)?.gate ?? null
 }
 
 /** Takes the surface's keys with `handler` while `enabled` (default true). */

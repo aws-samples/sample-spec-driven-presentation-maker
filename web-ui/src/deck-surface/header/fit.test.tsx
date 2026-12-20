@@ -43,13 +43,28 @@ const TABS = {
   written: { brief: false, artDirection: false, outline: false }, slides: { done: 0, total: 0 }, held: [],
 }
 
-/** Lays the header out as the browser would: the tablist on the first row, the controls at `controlsTop`. */
-function layOut(controlsTop: number) {
+/**
+ * Lays the header out as the browser would: the tablist on the first row, the controls at
+ * `controlsTop` (or where `controlsTop` puts them for the header's attributes as they are).
+ */
+function layOut(controlsTop: number | ((header: HTMLElement) => number)) {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const top = this.getAttribute("role") === "tablist" ? 8 : controlsTop
+    const top = this.getAttribute("role") === "tablist" ? 8
+      : typeof controlsTop === "number" ? controlsTop : controlsTop(this.closest<HTMLElement>("[data-surface='header']")!)
     return { top, bottom: top + 28, left: 0, right: 100, width: 100, height: 28, x: 0, y: top, toJSON: () => ({}) } as DOMRect
   })
 }
+
+/** Has the header's row wrap, as it does at 480 px of the surface and narrower. */
+function wrapRow() {
+  const real = window.getComputedStyle.bind(window)
+  vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+    const style = real(el, pseudo)
+    return el instanceof HTMLElement && el.dataset.surface === "header" ? ({ ...style, flexWrap: "wrap" } as CSSStyleDeclaration) : style
+  })
+}
+
+const WRITTEN = { ...TABS, written: { brief: true, artDirection: true, outline: true }, slides: { done: 3, total: 5 } }
 
 const header = () => document.querySelector<HTMLElement>("[data-surface='header']")!
 
@@ -92,6 +107,44 @@ describe("the header's tab words", () => {
     const name = screen.getByRole("heading", { name: "Quarterly review, second half" })
     expect(name.className).toContain("flex-none")
     expect(name.className).toContain("group-data-[title-fit=cut]/header:shrink")
+  })
+
+  it("give way to the tabs' marks before the deck's name, and the marks stay hidden only when that is what holds the row", () => {
+    // The controls go beside the tabs once both the words and the marks are gone.
+    layOut((h) => h.dataset.tabWords === "hidden" && h.dataset.tabMarks === "hidden" ? 10 : 44)
+    const view = renderWithIntl(<Header snapshot={DECK} tabs={WRITTEN} operations={undefined} />)
+    expect(header().dataset.tabWords).toBe("hidden")
+    expect(header().dataset.tabMarks).toBe("hidden")
+    expect(header().dataset.titleFit).toBeUndefined()
+    const slides = screen.getByRole("tab", { name: "Slides, 3 of 5 slides" })
+    expect(slides.querySelector("[aria-hidden='true'].tabular-nums")!.className).toContain("group-data-[tab-marks=hidden]/header:hidden")
+    expect(screen.getByRole("tab", { name: "Brief: written" }).querySelector("[data-mark='done']")!.getAttribute("class"))
+      .toContain("group-data-[tab-marks=hidden]/header:hidden")
+    // Nothing holds the row: the marks come back and the name is cut.
+    vi.restoreAllMocks()
+    layOut(44)
+    view.rerender(<Header snapshot={{ ...DECK, title: "Quarterly review, second half" }} tabs={WRITTEN} operations={undefined} />)
+    expect(header().dataset.tabWords).toBe("hidden")
+    expect(header().dataset.tabMarks).toBeUndefined()
+    expect(header().dataset.titleFit).toBe("cut")
+  })
+
+  it("where the row wraps, leave the words to the stylesheet and hide the marks when that keeps the controls beside the tabs", () => {
+    wrapRow()
+    layOut((h) => h.dataset.tabMarks === "hidden" ? 10 : 44)
+    renderWithIntl(<Header snapshot={DECK} tabs={WRITTEN} operations={undefined} slot={<button type="button">x</button>} />)
+    expect(header().dataset.tabMarks).toBe("hidden")
+    expect(header().dataset.tabWords).toBeUndefined()
+    expect(header().dataset.titleFit).toBeUndefined()
+  })
+
+  it("where the row wraps and hiding the marks does not help, keep them", () => {
+    wrapRow()
+    layOut(44)
+    renderWithIntl(<Header snapshot={DECK} tabs={WRITTEN} operations={undefined} slot={<button type="button">x</button>} />)
+    expect(header().dataset.tabMarks).toBeUndefined()
+    expect(header().dataset.tabWords).toBeUndefined()
+    expect(header().dataset.titleFit).toBeUndefined()
   })
 
   it("are not measured before the header is laid out", () => {

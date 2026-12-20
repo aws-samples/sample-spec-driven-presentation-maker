@@ -317,7 +317,7 @@ function Surface({
           operations={deck ? ports.operations : undefined}
           slot={headerSlot}
         />
-        <PanelBoundary onRetry={read.status === "ready" ? read.problem?.retry : NO_PROBLEM_RETRY}>
+        <PanelBoundary onRetry={read.status === "ready" ? read.problem?.retry : NO_PROBLEM_RETRY} resetKey={deck?.deckId ?? null}>
           <Cell content={content} hidden={collapsed}>
             {reading && <ReadState read={read as Extract<DeckRead, { status: "loading" } | { status: "failed" }>} />}
             {content && !slidesInFlow && <SlidesPlaceholder size={deck ? deck.slideShape ?? deck.slideSize : null} tray={deck ? !!ports.tellChat : true} />}

@@ -394,13 +394,14 @@ def test_four_tabs_and_a_local_servers_toolbar_share_a_row(tmp_path: Path, langu
     was measured on, and the toolbar dropped under the tabs for it between 480 px and 596
     (684 in Japanese), and again under 348 px. The words give way where they do not fit, so
     the header is one row from 481 px; narrower, the view's controls are one block on a
-    second row, and nothing runs past the panel.
+    second row (or beside the tabs, where the tabs' marks gave way for that), and nothing runs
+    past the panel.
 
     Where they fit depends on the font that draws them (a CI machine's letters are wider and
     the row that held at 601 px here did not hold there), so this asks what must hold with
     any font: one row; words only given up where the row could not hold them; words at a
     width with room to spare, none at the narrowest. The header gives way in an order: the
-    location first, then the tabs' words, then the deck's name; so at 770 px the words are
+    location first, then the tabs' words, then their marks, then the deck's name; so at 770 px the words are
     sure in English only, and Japanese, whose words are longer, has them sure at 900 px."""
     view, answers = _deck_with(_style(2))
     view["open"] = {"file": True, "folder": True}
@@ -414,7 +415,10 @@ def test_four_tabs_and_a_local_servers_toolbar_share_a_row(tmp_path: Path, langu
         if width > 480:
             assert abs(tabs[1] - controls[1]) < 12, f"the toolbar is on a row of its own: {tabs} vs {controls}"
         else:
-            assert controls[1] >= tabs[3] - 1, f"the controls {controls} are not on a row under the tabs {tabs}"
+            # The row wraps: the controls are one block under the tabs, or beside them where
+            # the tabs' check marks and slide count gave way for that (fit.ts).
+            if abs(tabs[1] - controls[1]) >= 12:
+                assert controls[1] >= tabs[3] - 1, f"the controls {controls} are not on a row under the tabs {tabs}"
             assert abs(host.box(dom.CHROME["reload"])[1] - host.box(dom.CHROME["fullscreen"])[1]) < 2, \
                 "the controls are not one block"
         assert host.overflow("html") == 0, "the header runs off the side of the panel"

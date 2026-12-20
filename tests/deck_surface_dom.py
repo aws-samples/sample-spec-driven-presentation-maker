@@ -20,6 +20,17 @@ NOTICE = '[data-surface="notice"]'
 OUTLINE_ROW = '[data-surface="outline-row"]'
 OUTLINE_DETAIL = '[data-surface="outline-detail"]'
 DOC = '[data-surface="doc"]'
+#: What stands where the panels go while the deck is on its way or could not be had
+#: (``ReadState.tsx``: ``role="status"`` loading, ``role="alert"`` failed).
+READ_STATE = '[data-surface="read-state"]'
+#: The outline check's result, its value ``ok`` / ``warning`` / ``error`` (``CheckFindings.tsx``).
+CHECK = "[data-surface-check]"
+#: The check's list of findings, open when asked (``CheckFindings.tsx``).
+CHECK_LIST = "[data-surface-check-list]"
+#: The chip on an outline row the check names, its value the level (``OutlineRow.tsx``).
+CHECK_MARK = "[data-surface-check-mark]"
+#: The findings for one slide in its outline detail (``OutlineDetail.tsx``).
+CHECK_DETAIL = "[data-surface-check-detail]"
 #: ``ViewChrome``'s controls by name.
 CHROME = {
     name: f'[data-chrome="{name}"]'

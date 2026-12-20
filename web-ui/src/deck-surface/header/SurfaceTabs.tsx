@@ -7,7 +7,9 @@
  * slides), and a dot on a tab the surface held an automatic switch back from (the reader was
  * editing). Where the header's row cannot hold the words (`data-tab-words="hidden"` on the
  * header, measured by `useHeaderFit`) and at 480 px of the surface and narrower, the word is
- * hidden and still names the tab.
+ * hidden and still names the tab. Where hiding them is what lets the row hold
+ * (`data-tab-marks="hidden"`), the check marks and the count are hidden too; the tab's name
+ * still carries them, and the dot stays.
  *
  * ARIA tablist: the focus goes to the current tab only (roving tabindex); ← → Home End move
  * and select. While the deck is loading or could not be read the tabs are drawn but cannot be
@@ -100,8 +102,8 @@ export function SurfaceTabs({ idBase, tab, onPick, disabled, written, slides, he
           >
             <Icon className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
             <span className="whitespace-nowrap group-data-[tab-words=hidden]/header:sr-only @max-[480px]/surface:sr-only">{word}</span>
-            {done && <Check className="h-3 w-3 flex-none text-foreground-muted" aria-hidden="true" data-mark="done" />}
-            {count !== null && <span className="text-[11px] font-medium tabular-nums text-foreground-muted" aria-hidden="true">{count}</span>}
+            {done && <Check className="h-3 w-3 flex-none text-foreground-muted group-data-[tab-marks=hidden]/header:hidden" aria-hidden="true" data-mark="done" />}
+            {count !== null && <span className="text-[11px] font-medium tabular-nums text-foreground-muted group-data-[tab-marks=hidden]/header:hidden" aria-hidden="true">{count}</span>}
             {dot && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-here" aria-hidden="true" data-mark="held" />}
           </button>
         )

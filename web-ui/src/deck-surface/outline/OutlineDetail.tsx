@@ -17,7 +17,8 @@ import { useState } from "react"
 import { ChevronDown, ChevronUp, CircleAlert, Copy } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { CHAPTER_CLASSES, type ChapterColour } from "./chapters"
-import type { Finding } from "./findings"
+import { LEVEL } from "./CheckFindings"
+import type { LevelledFinding } from "./findings"
 import { slugProblems, type Problem } from "./checks"
 import { EditableField } from "./EditableField"
 import { getSubItemText, SUB_ITEM_KEYS, type OutlineDocument, type SlideNode } from "./outlineDocument"
@@ -37,7 +38,7 @@ export interface OutlineDetailProps {
   onNext(): void
   onDuplicate(): void
   /** What check_specs says about this slide. */
-  findings?: Finding[]
+  findings?: LevelledFinding[]
 }
 
 type Translate = ReturnType<typeof useTranslations<"deckSurface.outline">>
@@ -193,13 +194,16 @@ export function OutlineDetail({ place, slide, number, total, chapter, onPrevious
       )}
 
       {findings && findings.length > 0 && (
-        <ul aria-label={t("checkFindings")} data-surface-check-detail="" className="mt-3 space-y-1 text-xs text-warning-text">
-          {findings.map((one, index) => (
-            <li key={index} className="flex items-start gap-1">
-              <CircleAlert className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden />
-              <span className="min-w-0 wrap-break-word">{one.kind}</span>
-            </li>
-          ))}
+        <ul aria-label={t("checkFindings")} data-surface-check-detail="" className="mt-3 space-y-1 text-xs">
+          {findings.map((one, index) => {
+            const { Icon, text } = LEVEL[one.level]
+            return (
+              <li key={index} data-level={one.level} className={`flex items-start gap-1 ${text}`}>
+                <Icon className="mt-0.5 h-3.5 w-3.5 flex-none" aria-label={t(one.level === "error" ? "checkError" : "checkWarning")} />
+                <span className="min-w-0 wrap-break-word">{one.kind}</span>
+              </li>
+            )
+          })}
         </ul>
       )}
 

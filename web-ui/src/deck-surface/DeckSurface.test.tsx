@@ -265,6 +265,19 @@ describe.each(PORT_SETS)("DeckSurface ($name ports)", ({ name, make }) => {
     expect(document.querySelector("[data-surface='doc']")?.textContent).toContain("What the deck is for.")
   })
 
+  it("a panel's fault clears when another deck is shown, without Reload", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    brief.fail = true
+    const view = mount({ read: ready(deck({ deckId: "first" }, { one: null })) })
+    expect(screen.getByText("Something went wrong while showing this")).toBeTruthy()
+    brief.fail = false
+    view.rerender({ read: ready(deck({ deckId: "first", title: "Again" }, { one: null })) })
+    expect(screen.getByText("Something went wrong while showing this")).toBeTruthy()
+    view.rerender({ read: ready(deck({ deckId: "second" }, { one: null })) })
+    expect(screen.queryByText("Something went wrong while showing this")).toBeNull()
+    expect(document.querySelector("[data-surface='doc']")?.textContent).toContain("What the deck is for.")
+  })
+
   it("collapsed: the header alone in sight, the panels kept in a hidden cell; a tab pressed asks to expand and is chosen", () => {
     const onExpandRequest = vi.fn()
     mount({ placement: { height: "content", wide: true, collapsed: true }, onExpandRequest, headerSlot: <button>Fold</button> })
@@ -468,6 +481,28 @@ describe("DeckSurface — an HTML deck on the Slides tab, and the comment tool",
     await waitFor(() => expect(document.querySelector('iframe[sandbox=""]')?.getAttribute("src")).toBe("https://bucket.s3.amazonaws.com/d1/s1.html"))
     fireEvent.keyDown(window, { key: "Escape" })
     expect(player()).not.toBeNull()
+  })
+
+  it("C follows the surface's keys: not with the focus outside the surface, yes on the body, nothing while collapsed", () => {
+    const outside = document.createElement("button")
+    document.body.appendChild(outside)
+    try {
+      const view = mount()
+      outside.focus()
+      fireEvent.keyDown(outside, { key: "c" })
+      expect(toolButton().getAttribute("aria-pressed")).toBe("false")
+      outside.blur()
+      fireEvent.keyDown(document.body, { key: "c" })
+      expect(toolButton().getAttribute("aria-pressed")).toBe("true")
+      fireEvent.keyDown(document.body, { key: "c" })
+      expect(toolButton().getAttribute("aria-pressed")).toBe("false")
+      view.unmount()
+      mount(htmlDeck(), htmlPorts(), { placement: { height: "content", wide: true, collapsed: true } })
+      fireEvent.keyDown(document.body, { key: "c" })
+      expect(toolButton().getAttribute("aria-pressed")).toBe("false")
+    } finally {
+      outside.remove()
+    }
   })
 
   it("with the tool on, its hint lies over the slide, inside the stage, so the stage keeps its size", () => {

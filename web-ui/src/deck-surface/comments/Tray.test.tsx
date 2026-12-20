@@ -133,7 +133,7 @@ describe.each(PORT_SETS)("Tray ($name ports)", ({ name, make }) => {
   })
 
   it("sends the request's message to the chat, empties the note, and says it was sent", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.useFakeTimers()
     renderTray({ side: true })
     addSaved("intro", "bigger")
     fireEvent.change(noteField(), { target: { value: "overall" } })
@@ -213,7 +213,7 @@ describe.each(PORT_SETS)("Tray ($name ports)", ({ name, make }) => {
   })
 
   it("a turn that fails afterwards: the comments come back, the line goes, an error stays until it is closed", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.useFakeTimers()
     renderTray({ side: true })
     addSaved("intro", "bigger")
     await send()

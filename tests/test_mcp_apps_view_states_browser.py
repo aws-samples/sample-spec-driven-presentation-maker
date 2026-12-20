@@ -50,7 +50,7 @@ STATUS = {apps.DECK_VIEWER: dom.CHROME["status"], apps.GALLERY: "#status"}
 #: The last thing each view draws, which its padding is under.
 LAST = {apps.DECK_VIEWER: dom.ROOT, apps.GALLERY: "#list"}
 #: What stands where the content will be while there is none (the deck viewer's ``ReadState``).
-BLANK = {apps.DECK_VIEWER: f"{dom.ROOT} [role=status]", apps.GALLERY: "#blank"}
+BLANK = {apps.DECK_VIEWER: dom.READ_STATE, apps.GALLERY: "#blank"}
 #: How long the slow host of these tests takes to answer, in ms, and how long to wait for it.
 SLOW = 1200
 LANDED = SLOW / 1000 + 0.8
@@ -73,10 +73,11 @@ def use_browser(monkeypatch):
 
 @contextlib.contextmanager
 def _deck(tmp_path: Path, view: dict, previews: dict, *, width: int = 770, theme: str = "dark",
-          tab: str | None = "slides", answers: dict | None = None):
-    """The deck viewer in a panel ``width`` wide, handed ``view`` on ``tab`` (None: not yet)."""
+          tab: str | None = "slides", answers: dict | None = None, window: tuple[int, int] = (1000, 900)):
+    """The deck viewer in a panel ``width`` wide, handed ``view`` on ``tab`` (None: not yet), in
+    a browser window of ``window`` ``(width, height)``."""
     given = _answers(view, previews) if answers is None else answers
-    with mounted(served(apps.DECK_VIEWER), tmp_path, theme=theme, answers=given) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, theme=theme, answers=given, window=window) as host:
         host.set_width(width)
         host.settle(0.4)
         if tab:
@@ -125,14 +126,21 @@ def _saying(host, selector: str) -> int:
         " function (n) { return n.textContent.trim() !== ''; }).length")
 
 
-def _scroll_box(host, selector: str) -> dict:
-    """The box ``selector`` scrolls in (its nearest scrolling ancestor): its four edges and
-    whether it holds more than it shows."""
-    out = host.eval(
+def _scroller(selector: str) -> str:
+    """A JS expression: the element ``selector``'s first match scrolls in, its nearest
+    ancestor that scrolls (the body when none does); null when nothing matches."""
+    return (
         "(function(){var d=" + DOC + ",w=d.defaultView;"
         f"var n=d.querySelector({json.dumps(selector)});if(!n)return null;n=n.parentElement;"
         "while(n&&n!==d.body){var s=w.getComputedStyle(n).overflowY+' '+w.getComputedStyle(n).overflowX;"
-        "if(/auto|scroll/.test(s))break;n=n.parentElement}"
+        "if(/auto|scroll/.test(s))break;n=n.parentElement}return n})()")
+
+
+def _scroll_box(host, selector: str) -> dict:
+    """The box ``selector`` scrolls in (:func:`_scroller`): its four edges and whether it
+    holds more than it shows."""
+    out = host.eval(
+        "(function(){var n=" + _scroller(selector) + ";if(!n)return null;"
         "var r=n.getBoundingClientRect();"
         "return JSON.stringify({box:[r.left,r.top,r.right,r.bottom],"
         "scrolls:n.scrollHeight>n.clientHeight+1||n.scrollWidth>n.clientWidth+1})})()")
@@ -152,6 +160,14 @@ def _line(host, text: str, within: str = dom.ROOT, *, exact: bool = False) -> tu
         "if(!found)return null;var r=found.getBoundingClientRect();"
         "return JSON.stringify([r.left,r.top,r.right,r.bottom])})()")
     return tuple(json.loads(out)) if out else None
+
+
+def _notice_says(words) -> str:
+    """A JS expression: whether one of the surface's notices (``Notice.tsx``) holds one of
+    ``words`` in its drawn text."""
+    return (
+        f"Array.prototype.some.call({DOC}.querySelectorAll({json.dumps(dom.NOTICE)}),function(n){{"
+        f"return {json.dumps(list(words))}.some(function(w){{return n.innerText.indexOf(w)>=0}})}})")
 
 
 def _drawn(host, selector: str) -> bool:
@@ -264,28 +280,32 @@ class TestOneHeightForTheTabs:
                 seen[opened] = heights
         assert len({h for heights in seen.values() for h in heights}) == 1, seen
 
-    def test_the_view_is_that_tall_before_a_deck_is_in_it(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("width", [300, 480, 770])
+    def test_the_view_is_that_tall_before_a_deck_is_in_it(self, tmp_path: Path, width: int) -> None:
         """It was 141 px of an empty Outline tab, and everything under it in the conversation
-        moved down by the rest when the deck landed.
+        moved down by the rest when the deck landed. In a 300 px panel it grew 34 px more: the
+        tabs gained their check marks and slide count and the controls wrapped under them.
 
         Where scrollbars take room (Linux, Windows) the thumbnails of a long deck overflow
         their strip and its scrollbar adds its own height once the deck is in: an accepted
         leftover (an always-shown empty track looks broken on a small deck, a hidden one takes
         the visible way to scroll from a mouse). Nothing else may grow."""
         view, previews = _specs()
-        with _deck(tmp_path, view, previews, tab=None) as host:
+        with _deck(tmp_path, view, previews, tab=None, width=width) as host:
             empty = host.frame_height()
             _fits(host)
             reported = len(host.sizes())
             _open(host, view, "slides")
+            # The strip is the box the thumbnails scroll in; its scrollbar is its height less
+            # what it shows and its borders.
             bar = host.eval(
-                f"(function(){{var t={DOC}.querySelector({json.dumps(dom.THUMB)});"
-                "if(!t)return 0;var s=t.parentElement,c=getComputedStyle(s);"
+                "(function(){var s=" + _scroller(dom.THUMB) + ";if(!s)return 0;"
+                "var c=s.ownerDocument.defaultView.getComputedStyle(s);"
                 "return s.offsetHeight-s.clientHeight-parseFloat(c.borderTopWidth)-parseFloat(c.borderBottomWidth)})()")
             assert host.frame_height() == empty + bar, \
                 f"{empty} px before the deck, {host.frame_height()} px with it (the strip's scrollbar {bar} px)"
-            if not bar:
-                assert host.sizes()[reported:] == [], host.log()
+            # One new size for the scrollbar, and none without one.
+            assert host.sizes()[reported:] == ([empty + bar] if bar else []), host.log()
 
     def test_a_reader_who_lifts_the_cap_gets_the_room_on_that_tab_only(self, tmp_path: Path) -> None:
         view, previews = _specs()
@@ -445,9 +465,7 @@ class TestBeforeThereIsADeck:
         with _deck(tmp_path, view, previews) as host:
             host.answers({"deck": None})
             assert host.click(dom.CHROME["reload"])
-            assert host.wait(
-                " || ".join(f"{DOC}.querySelector({json.dumps(dom.ROOT)}).innerText.indexOf({json.dumps(w)}) >= 0"
-                            for w in said)), host.log()
+            assert host.wait(_notice_says(said)), host.log()
             host.settle(0.3)
             assert _state(host) == "ready", "the deck on screen went away"
             assert host.count(dom.DRAWN) == 1
@@ -699,7 +717,8 @@ class TestWhatWentWrongIsDrawnAsThat:
             proceed = dom.words("deckSurface.outline.proceed")
             assert host.wait(
                 "Array.prototype.some.call(" + DOC + ".querySelectorAll('button'),function(b){"
-                f"return b.textContent.trim()==={json.dumps(proceed)}&&!b.disabled}})"), "the outline cannot go on"
+                f"return b.textContent.trim()==={json.dumps(proceed)}&&b.getAttribute('aria-disabled')!=='true'}})"), \
+                "the outline cannot go on"
             assert dom.click_named(host, proceed)
             done = f'{dom.NOTICE}[data-surface-notice="success"]'
             assert host.wait(f"window.viewCount({json.dumps(done)}) > 0"), host.log()
@@ -874,6 +893,43 @@ class TestAHostWithACeilingOnTheFrame:
             assert host.eval(page + ".scrollTop") == scrolled, \
                 f"the page was at {scrolled} px and is at {host.eval(page + '.scrollTop')} px after the view measured itself"
             assert host.sizes()[-1] == tall
+
+
+def test_a_notice_is_drawn_where_the_reader_can_see_it_in_a_view_taller_than_the_window(tmp_path: Path) -> None:
+    """An inline deck viewer is as tall as what it holds, and can be taller than the window
+    showing it: a notice at the root's bottom edge would be drawn under the window, where the
+    reader does not see it. The notice follows the part of the view that is on screen
+    (``visibleBand.ts``), here with the view's top and bottom both scrolled out of sight."""
+    view, previews = _specs()
+    said = (dom.words("mcpViews.deckViewer.followingTrouble"), "no data in this host")
+    with _deck(tmp_path, view, previews, window=(1000, 400)) as host:
+        window = host.eval("window.innerHeight")
+        assert host.frame_height() > window + 200, \
+            f"a view of {host.frame_height()} px fits a window of {window} px: nothing to follow here"
+        host.eval("window.scrollTo(0, 100);0")
+        host.settle(0.4)
+        host.answers({"deck": None})
+        assert host.click(dom.CHROME["reload"])
+        assert host.wait(_notice_says(said)), host.log()
+
+        def boxes() -> dict:
+            # The notice and the root in the host window's coordinates: the frame's place on
+            # the host page plus their place in the frame.
+            return json.loads(host.eval(
+                f"(function(){{var f={FRAME},d=f.contentDocument,o=f.getBoundingClientRect();"
+                f"var n=d.querySelector({json.dumps(dom.NOTICE)}).getBoundingClientRect(),"
+                f"r=d.querySelector({json.dumps(dom.ROOT)}).getBoundingClientRect();"
+                "return JSON.stringify({top:o.top+n.top,bottom:o.top+n.bottom,root:o.top+r.bottom,"
+                "window:window.innerHeight})})()"))
+
+        def seen() -> bool:
+            box = boxes()
+            return box["top"] >= 0 and box["bottom"] <= box["window"]
+
+        assert _soon(seen), f"the notice is drawn out of sight: {boxes()}"
+        box = boxes()
+        assert box["root"] > box["window"], f"the view's bottom edge is in sight: {box}"
+        assert box["root"] - box["bottom"] > 13, f"the notice is at the root's bottom edge: {box}"
 
 
 def test_a_list_put_back_under_its_cap_gives_the_frame_back_under_a_ceiling(tmp_path: Path) -> None:

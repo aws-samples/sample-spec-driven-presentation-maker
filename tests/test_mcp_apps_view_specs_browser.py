@@ -55,9 +55,6 @@ def use_browser(monkeypatch):
 
 DOC = "document.getElementById('frame').contentDocument"
 BRIEF_TEXT = f'{dom.panel("brief")} {dom.DOC}'
-#: What check_specs says, in the outline's top row (``CheckFindings``): its badge and its list.
-CHECK = "[data-surface-check]"
-CHECK_LIST = "[data-surface-check-list]"
 
 
 def _on(host, view: dict, tab: str) -> None:
@@ -362,17 +359,17 @@ def test_one_finding_about_many_slides_is_one_line(tmp_path: Path) -> None:
     assert view["check"]["ok"] and len(warnings) >= 3, warnings
     with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "outline")
-        assert host.wait(f"window.viewCount({json.dumps(CHECK)}) === 1"), "the check is not reported"
-        assert host.attr(CHECK, "data-surface-check") == "warning"
-        assert host.count(CHECK_LIST) == 0, "a passing check opens its own list"
-        assert "warning" in (host.text(CHECK) or "")
-        assert host.click(CHECK)
-        assert host.wait(f"window.viewCount({json.dumps(CHECK_LIST)}) === 1")
+        assert host.wait(f"window.viewCount({json.dumps(dom.CHECK)}) === 1"), "the check is not reported"
+        assert host.attr(dom.CHECK, "data-surface-check") == "warning"
+        assert host.count(dom.CHECK_LIST) == 0, "a passing check opens its own list"
+        assert "warning" in (host.text(dom.CHECK) or "")
+        assert host.click(dom.CHECK)
+        assert host.wait(f"window.viewCount({json.dumps(dom.CHECK_LIST)}) === 1")
         # One row per kind, not one per slide, and every slide named is a chip on its row.
-        assert host.count(f"{CHECK_LIST} li") < len(view["check"]["warnings"])
+        assert host.count(f"{dom.CHECK_LIST} li") < len(view["check"]["warnings"])
         named = host.eval(
             "JSON.stringify(Array.prototype.map.call(" + DOC
-            + f".querySelectorAll({json.dumps(CHECK_LIST + ' li button')}), function (b) {{ return b.textContent; }}))")
+            + f".querySelectorAll({json.dumps(dom.CHECK_LIST + ' li button')}), function (b) {{ return b.textContent; }}))")
         assert "cover" in named and "next" in named
 
 
@@ -384,19 +381,19 @@ def test_a_slide_the_check_names_is_marked_where_it_is_read_and_written(tmp_path
     view, previews = _specs()
     missing = [w for w in view["check"]["warnings"] if "slide cover missing" in w]
     assert missing, view["check"]["warnings"]
-    mark = "[data-surface-check-mark]"
+    mark = dom.CHECK_MARK
     with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "outline")
         assert host.count(f'{dom.outline_row("cover")} {mark}') == 1, "the row is not marked"
         assert host.count(f'{dom.outline_row("points")} {mark}') == 0, \
             "a slide with every sub-item is marked too"
-        if host.count(CHECK_LIST) == 0:
-            assert host.click(CHECK)
-        assert host.wait(f"window.viewCount({json.dumps(CHECK_LIST)}) === 1")
-        assert dom.click_named(host, "cover", within=CHECK_LIST), "the finding names no cover"
+        if host.count(dom.CHECK_LIST) == 0:
+            assert host.click(dom.CHECK)
+        assert host.wait(f"window.viewCount({json.dumps(dom.CHECK_LIST)}) === 1")
+        assert dom.click_named(host, "cover", within=dom.CHECK_LIST), "the finding names no cover"
         assert host.wait(f"window.viewCount({json.dumps(dom.outline_row('cover') + ' [aria-current=true]')}) === 1"), \
             "the chip did not select the row"
-        assert _soon(lambda: dom.drawn_count(host, dom.OUTLINE_DETAIL + " [data-surface-check-detail]") == 1), \
+        assert _soon(lambda: dom.drawn_count(host, f"{dom.OUTLINE_DETAIL} {dom.CHECK_DETAIL}") == 1), \
             "the detail does not list the finding"
         for key in ("deckSurface.outline.addBody", "deckSurface.outline.addVisual"):
             assert dom.named_count(host, dom.words(key), within=dom.OUTLINE_DETAIL) == 1, f"no {dom.words(key)}"
@@ -491,5 +488,6 @@ def test_a_deck_with_no_specs_yet_says_so(tmp_path: Path) -> None:
         assert _soon(lambda: dom.shows(host, dom.words("deckSurface.states.noOutline"), dom.panel("outline")))
         enabled = host.eval(
             "Array.prototype.filter.call(" + DOC + ".querySelectorAll('button'),"
-            f"function (b) {{ return b.textContent.trim() === {json.dumps(proceed)} && !b.disabled; }}).length")
+            f"function (b) {{ return b.textContent.trim() === {json.dumps(proceed)} && !b.disabled"
+            " && b.getAttribute('aria-disabled') !== 'true'; }).length")
         assert enabled == 0, "it offers to accept an outline that is not there"

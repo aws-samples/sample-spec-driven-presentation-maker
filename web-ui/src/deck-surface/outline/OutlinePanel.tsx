@@ -546,6 +546,7 @@ export function OutlinePanel({ check = null, tellChat }: OutlinePanelProps = {})
                             changed={isChanged(node)}
                             hasProblems={canEdit && outline.problems.has(node.id)}
                             findings={bySlug.get(node.slug)?.length ?? 0}
+                            findingLevel={bySlug.get(node.slug)?.[0]?.level}
                             editing={editingId === node.id}
                             dragged={dragView?.id === node.id}
                             dropLine={dropLine}
