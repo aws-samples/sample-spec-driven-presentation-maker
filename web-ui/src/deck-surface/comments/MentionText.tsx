@@ -35,7 +35,7 @@ export function MentionText({ text, exists, highlight = true }: MentionTextProps
       <span
         key={`m${start}`}
         data-mention={name}
-        className={ok ? "font-semibold text-human-text" : "text-muted-foreground line-through"}
+        className={ok ? "font-semibold text-human-text" : "text-foreground-muted line-through"}
         onMouseEnter={ok && review ? () => review.setHighlight(name) : undefined}
         onMouseLeave={ok && review ? () => review.setHighlight(null) : undefined}
       >

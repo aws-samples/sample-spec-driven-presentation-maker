@@ -115,6 +115,24 @@ describe("the colour theme", () => {
     expect(getColorTheme("violet").chrome.light).not.toBe(getColorTheme("violet").chrome.dark)
   })
 
+  it.each(["dark", "light"] as const)(
+    "keeps the head script's theme colour through hydration in the %s scheme (no frame of the default's)",
+    (brightness) => {
+      localStorage.setItem("theme", brightness)
+      localStorage.setItem(COLOR_THEME_KEY, "gruvbox")
+      const meta = document.querySelector('meta[name="theme-color"]')!
+      meta.setAttribute("content", getColorTheme("gruvbox").chrome[brightness])
+      // Every colour the meta takes on the way (an old value is what the one before set).
+      const observer = new MutationObserver(() => {})
+      observer.observe(meta, { attributes: true, attributeFilter: ["content"], attributeOldValue: true })
+      mount()
+      const taken = [...observer.takeRecords().map((record) => record.oldValue), meta.getAttribute("content")]
+      observer.disconnect()
+      expect(new Set(taken)).toEqual(new Set([getColorTheme("gruvbox").chrome[brightness]]))
+      expect(metaColour()).toBe(getColorTheme("gruvbox").chrome[brightness])
+    },
+  )
+
   it("makes the meta when the page has none", () => {
     document.querySelector('meta[name="theme-color"]')?.remove()
     localStorage.setItem(COLOR_THEME_KEY, "mono")

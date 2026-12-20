@@ -701,6 +701,8 @@
       "problemSaysNothing": "The claim is empty",
       "problemSubItemEmpty": "{key, select, body {The body line is empty} visual {The visual line is empty} other {The evidence line is empty}}",
       "problemReadAsProse": "“- {key}:” is read as plain text, not as a field of this slide",
+      "problemReadAsStructure": "Read back as a slide or a chapter",
+      "problemChapterUntitled": "This chapter has no title",
       "undo": "Undo",
       "redo": "Redo",
       "undoShortcut": "Undo (⌘Z)",

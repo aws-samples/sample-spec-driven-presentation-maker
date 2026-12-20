@@ -45,7 +45,6 @@ const NO_DOCUMENT = "Fallback when there is no document to read the token from"
 // pending
 const DISCARD_HOVER = "Hover tint is red-50 / red-950; hover:bg-danger/10 is a different tint"
 const SWITCH_THUMB = "The switch thumb is white in both schemes; bg-background would darken it in the dark scheme"
-const KEY_ON_HUMAN = "Key outline on the human fill is black at 20%; human-ink at 20% is a slightly different line"
 const SIGN_IN_TEXT = "gray-500; text-muted-foreground is a different grey"
 const MCP_OK = "The connected green is its own value; success (green-500) or agent-content is a different green"
 const WHITE_IN_BOTH =
@@ -68,7 +67,6 @@ const pending = (reason: string, file: string, ...matches: (string | [string, nu
   entries("pending", reason, file, matches)
 
 const CSS = "app/globals.css"
-const SURFACE_CSS = "deck-surface/surface.css"
 
 export const FIXED_COLOURS: FixedColour[] = [
   ...fixed(
@@ -85,12 +83,6 @@ export const FIXED_COLOURS: FixedColour[] = [
     "oklch(0.9 0.1 160)",
   ),
   ...fixed(OVER_PICTURE, "components/assets/TrayTile.tsx", "border-white", "bg-black/30", "rgba(0,0,0,.12)"),
-  ...fixed(
-    OVER_PICTURE,
-    SURFACE_CSS,
-    ".review-hd-nw, .review-hd-ne, .review-hd-se, .review-hd-sw { background }",
-    ".review-hd-n::after, .review-hd-s::after, .review-hd-e::after, .review-hd-w::after { background }",
-  ),
 
   ...fixed(SLIDE_GROUND, "components/deck/useDeckSurfacePorts.ts", "#000"),
   ...fixed(SLIDE_GROUND, "deck-surface/slides/BlockFrames.tsx", "bg-white"),
@@ -138,8 +130,6 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...fixed(BACKDROP, "components/assets/AddAssetsDialog.tsx", "bg-black/30", "dark:bg-black/50"),
 
   ...fixed(SHADOW, "components/StyleSlidePreview.tsx", "rgba(0,0,0,0.2)", "rgba(0,0,0,0.26)"),
-  ...fixed(SHADOW, "deck-surface/comments/ReviewToolHint.tsx", "oklch(0_0_0/35%)"),
-  ...fixed(SHADOW, "deck-surface/comments/ReviewSlideCta.tsx", "oklch(0_0_0/30%)"),
   ...fixed(SHADOW, "components/deck/SearchResultsGrid.tsx", "oklch(0_0_0/40%)"),
   ...fixed(SHADOW, "components/chat/StyleChatShell.tsx", "oklch(0 0 0 / 30%)"),
   ...fixed(SHADOW, "components/chat/ChatPanelShell.tsx", "oklch(0 0 0 / 30%)"),
@@ -161,13 +151,6 @@ export const FIXED_COLOURS: FixedColour[] = [
     '[data-theme="light"] { --shadow-float }',
     '[data-theme="light"] { --shadow-slide }',
   ),
-  ...fixed(
-    SHADOW,
-    SURFACE_CSS,
-    ".review-card { box-shadow }",
-    '.review-card[data-mode="peek"] { box-shadow }',
-    '.review-card[data-mode="edit"] { box-shadow }',
-  ),
 
   ...fixed(SWATCH_HAIRLINE, "app/(authenticated)/templates/page.tsx", "ring-black/10"),
   ...fixed(SWATCH_HAIRLINE, "components/chat/SlashTokenReflection.tsx", "border-black/10", "ring-black/10"),
@@ -182,8 +165,6 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...pending(DISCARD_HOVER, "components/chat/SessionPickerDialog.tsx", "hover:bg-red-50", "dark:hover:bg-red-950"),
   ...pending(SWITCH_THUMB, "components/chat/SessionPickerDialog.tsx", "bg-white"),
   ...pending(SWITCH_THUMB, "components/chat/ChatPanel.tsx", "bg-white"),
-  ...pending(KEY_ON_HUMAN, "deck-surface/comments/ReviewToolButton.tsx", "border-black/20"),
-  ...pending(KEY_ON_HUMAN, "deck-surface/comments/ReviewSlideCta.tsx", "group-hover/cta:border-black/20"),
   ...pending(SIGN_IN_TEXT, "components/auth/AuthProvider.tsx", "text-gray-500"),
   ...pending(
     MCP_OK,
@@ -194,5 +175,4 @@ export const FIXED_COLOURS: FixedColour[] = [
   ),
   ...pending(WHITE_IN_BOTH, CSS, ".chat-resize-handle::after { background }"),
   ...pending(WHITE_IN_BOTH, "deck-surface/art/ArtWaiting.tsx", "oklch(1 0 0 / 25%)"),
-  ...pending(WHITE_IN_BOTH, "deck-surface/comments/ReviewSlideCta.tsx", "oklch(1_0_0/10%)"),
 ]

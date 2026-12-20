@@ -701,6 +701,8 @@
       "problemSaysNothing": "主張が空です",
       "problemSubItemEmpty": "{key, select, body {本文の行が空です} visual {ビジュアルの行が空です} other {出典の行が空です}}",
       "problemReadAsProse": "「- {key}:」はこのスライドの項目ではなく、ただの文として読まれます",
+      "problemReadAsStructure": "スライドや章として読まれます",
+      "problemChapterUntitled": "章の題がありません",
       "undo": "元に戻す",
       "redo": "やり直す",
       "undoShortcut": "元に戻す（⌘Z）",

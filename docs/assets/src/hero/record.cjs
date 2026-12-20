@@ -5,20 +5,28 @@
  *
  *   node record.cjs <plan.json>
  *
- * Opens the Local Web UI on the replay deck, starts a CDP screencast and runs the plan's
+ * Opens the Local Web UI on the replay deck, closes the chat panel (plan.close_chat, the
+ * button's name) so the deck has the window, waits for the first slide's thumbnail
+ * (plan.first_thumbnail, a name regex), starts a CDP screencast and runs the plan's
  * actions in order:
  *
- *   {"place": [[src, dst], ...], "show_ms": N?, "tail_cut_ms": N?, "pin": true?}
- *       Copy compose payloads into the deck (the Web UI picks them up on its next poll and
- *       animates the visible slides), then wait until no animation is on screen. The idle
- *       stretch between placing and the animation starting is cut; so is everything after
- *       the first show_ms of the animation (when given), or the last tail_cut_ms of it.
+ *   {"place": [[src, dst], ...], "pin": "<thumbnail name regex>", "show_ms": N?, "tail_cut_ms": N?}
+ *       Copy compose payloads into the deck (the Web UI picks them up on its next poll and the
+ *       stage draws the slide on it), then wait until no drawing is on screen. While it waits,
+ *       the pinned slide's thumbnail is chosen again every 800 ms: the stage moves to a slide
+ *       that changed unless the reader chose a slide in the last 3 s, and the next poll can be
+ *       up to 6 s away. The idle stretch between placing and the drawing starting is cut; so is
+ *       everything after the first show_ms of the drawing (when given), or the last tail_cut_ms
+ *       of it.
+ *   {"pick": "<thumbnail name regex>", "show_ms": N?, "tail_cut_ms": N?}
+ *       Choose a slide by its thumbnail: the stage draws the slide's build it has not shown
+ *       yet. Waits and cuts as `place` does.
  *   {"speed": F}           the GIF plays the recording from here on F times faster
- *   {"resize": [[w, h], ...], "step_ms": N}   viewport sizes in turn (a zoom-out)
- *   {"scroll": slug, "ms": N}   smooth-scroll the slide list so the slug's slide is on top
- *   {"click": "<aria-label regex>", "ms": N, "cut_until_images": true?}
- *       click a button, then wait N ms (after the view's images loaded, cutting until then)
  *   {"sleep": N}
+ *
+ * A drawing is on screen while the stage holds an element marked data-agent-drawing
+ * (web-ui/src/deck-surface/slides/agentAnimation.ts). Thumbnails are chosen with a click
+ * event, not the mouse, so no hover state shows in the frames.
  *
  * Writes every frame to plan.frames_dir and a frames.json with the frame times, the cuts
  * (idle / trim) and the speed changes; replay.py turns that into the GIF.
@@ -82,6 +90,9 @@ async function waitFor(check, timeoutMs, label) {
   // Warm-up load: the dev server compiles the route on first request.
   await page.goto(plan.url, { waitUntil: "networkidle", timeout: 120000 })
   await page.reload({ waitUntil: "networkidle", timeout: 120000 })
+  await page.getByRole("button", { name: plan.close_chat, exact: true }).click()
+  // The slides are listed (not built yet): the first thumbnail is there to choose.
+  await page.getByRole("button", { name: new RegExp(plan.first_thumbnail) }).waitFor()
   await page.waitForTimeout(2500)
   await page.mouse.move(plan.viewport[0] - 2, plan.viewport[1] - 2)
 
@@ -106,76 +117,50 @@ async function waitFor(check, timeoutMs, label) {
   let firstAnimation = null
   const t0 = now()
   await sleep(plan.hold_start_ms)
-  // The Web UI follows compose updates to the slide that changed last, and starts following
-  // again 3 s after the user last scrolled. While `pin` is set, a 1 px wheel tick (back and
-  // forth) every 800 ms keeps the list where the plan scrolled it.
-  let lastNudge = 0
-  let nudgeDir = 1
-  const nudge = async () => {
-    if (Date.now() - lastNudge < 800) return
-    lastNudge = Date.now()
-    await page.mouse.move(12, 400)
-    await page.mouse.wheel(0, nudgeDir)
-    nudgeDir = -nudgeDir
+
+  const thumbnail = (name) => page.getByRole("button", { name: new RegExp(name) })
+  const choose = (name) => thumbnail(name).dispatchEvent("click")
+  let lastPin = 0
+  const drawings = async (pin) => {
+    if (pin && Date.now() - lastPin >= 800) {
+      lastPin = Date.now()
+      await choose(pin)
+    }
+    return page.locator("[data-slide-scroller] [data-agent-drawing]").count()
   }
-  const overlays = async (pin) => {
-    if (pin) await nudge()
-    return page.locator(".asp-overlay").count()
+  /** From `startAt` (the file placed, the slide chosen): wait for the drawing, then for its end, and cut. */
+  const drawn = async (label, action, startAt, pin) => {
+    await waitFor(async () => (await drawings(pin)) > 0, 20000, `${label} drawing start`)
+    const startedAt = now()
+    firstAnimation ??= startedAt
+    cuts.push([startAt, startedAt, "idle"])
+    // Done when no drawing has been on screen for 400 ms.
+    let quietSince = null
+    await waitFor(async () => {
+      if ((await drawings(pin)) > 0) { quietSince = null; return false }
+      quietSince ??= now()
+      return now() - quietSince >= 0.4
+    }, 90000, `${label} drawing end`)
+    const doneAt = now()
+    if (action.show_ms) cuts.push([startedAt + action.show_ms / 1000, doneAt, "trim"])
+    else cuts.push([quietSince - (action.tail_cut_ms ?? 0) / 1000, doneAt, "trim"])
+    return quietSince - startedAt
   }
   for (const [index, action] of plan.actions.entries()) {
     const label = `action ${index + 1}`
     if (action.place) {
       const placedAt = now()
+      if (action.pin) await choose(action.pin)
       for (const [src, dst] of action.place) place(src, dst)
-      await waitFor(async () => (await overlays(action.pin)) > 0, 20000, `${label} animation start`)
-      const startedAt = now()
-      firstAnimation ??= startedAt
-      cuts.push([placedAt, startedAt, "idle"])
-      // Done when no animation overlay has been on screen for 400 ms.
-      let quietSince = null
-      await waitFor(async () => {
-        if ((await overlays(action.pin)) > 0) { quietSince = null; return false }
-        quietSince ??= now()
-        return now() - quietSince >= 0.4
-      }, 90000, `${label} animation end`)
-      const doneAt = now()
-      if (action.show_ms) cuts.push([startedAt + action.show_ms / 1000, doneAt, "trim"])
-      else cuts.push([quietSince - (action.tail_cut_ms ?? 0) / 1000, doneAt, "trim"])
-      console.log(`${label}: placed ${action.place.length} file(s), animated ${(quietSince - startedAt).toFixed(1)} s`)
+      const took = await drawn(label, action, placedAt, action.pin)
+      console.log(`${label}: placed ${action.place.length} file(s), drew ${took.toFixed(1)} s`)
+    } else if (action.pick) {
+      const pickedAt = now()
+      await choose(action.pick)
+      const took = await drawn(label, action, pickedAt, null)
+      console.log(`${label}: chose ${action.pick}, drew ${took.toFixed(1)} s`)
     } else if (action.speed) {
       speeds.push([now(), action.speed])
-    } else if (action.resize) {
-      for (const [width, height] of action.resize) {
-        await page.setViewportSize({ width, height })
-        await sleep(action.step_ms ?? 40)
-      }
-    } else if (action.scroll) {
-      // A wheel tick over the list first: the Web UI stops following compose updates once the
-      // user scrolls, so the slides placed next do not pull the list to the last of them.
-      await page.mouse.move(12, 400)
-      await page.mouse.wheel(0, 1)
-      await page.mouse.move(plan.viewport[0] - 2, plan.viewport[1] - 2)
-      await page.evaluate((slug) => {
-        const scroller = document.querySelector("[data-slide-scroller]")
-        const slide = scroller?.querySelector(`[data-slide-id="${slug}"]`)
-        if (!scroller || !slide) throw new Error(`no slide ${slug}`)
-        const top = slide.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 24
-        scroller.scrollTo({ top, behavior: "smooth" })
-      }, action.scroll)
-      await sleep(action.ms ?? 700)
-    } else if (action.click) {
-      const clickedAt = now()
-      await page.getByRole("button", { name: new RegExp(action.click) }).click()
-      await page.mouse.move(2, plan.viewport[1] - 2)
-      if (action.cut_until_images) {
-        // The view change fades the new view in while its images load: cut to the settled view.
-        await sleep(300)
-        await waitFor(() => page.evaluate(() => [...document.querySelectorAll("[data-slide-scroller] img")]
-          .every((img) => img.complete && img.naturalWidth > 0)), 20000, `${label} images`)
-        await sleep(400)
-        cuts.push([clickedAt, now(), "trim"])
-      }
-      await sleep(action.ms ?? 0)
     } else if (action.sleep) {
       await sleep(action.sleep)
     }

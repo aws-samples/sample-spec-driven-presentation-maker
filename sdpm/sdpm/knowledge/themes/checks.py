@@ -16,16 +16,17 @@ short is reported with what was measured and what is needed.
   and on the navigation's hover, an icon in "here" on its soft tint. Where the Web UI draws a
   colour with a hue as small words on a tint, the words have a token of their own
   (``agent-*-text`` for inline code and the hearing card's "recommended" badge, ``here-text``
-  for a soft button), measured as words on that tint.
-- Two colours are apart when their distance in OKLab is 0.10 or more. The "here" colours are
-  held apart from every colour that carries a meaning, and the chapter colours from "here",
-  the error red and the comment yellow.
+  for a soft button), measured as words on that tint. A status's words (``danger-text``,
+  ``warning-text``, ``success-text``, ``info-text``) are measured on the strongest tint of its
+  own colour the Web UI lays under them (:data:`sdpm.knowledge.themes.derive.WORD_TINTS`).
+- Two colours are apart when their distance in OKLab is 0.10 or more. The "here" colours
+  (``here-text`` among them) are held apart from every colour that carries a meaning, and the
+  chapter colours from "here", the error red and the comment yellow.
 
 Not checked: ``human`` (a frame drawn over a slide; its words are ``human-text``), the fills
-``danger`` / ``warning`` / ``success`` / ``info`` (their words are ``-text``, measured on the
-surfaces and not on a tint of the fill), hairlines (``border``, ``border-hover``, ``input``,
-``ring``, ``slide-edge``, ``nav-border``: a theme can make them as faint as it likes), the
-mark, and the distance between two meaning colours.
+``danger`` / ``warning`` / ``success`` / ``info`` (their words are ``-text``), hairlines
+(``border``, ``border-hover``, ``input``, ``ring``, ``slide-edge``, ``nav-border``: a theme can
+make them as faint as it likes), the mark, and the distance between two meaning colours.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ import math
 from dataclasses import dataclass
 
 from .colour import contrast, distance
-from .derive import BRIGHTNESSES, derive, shape_grounds, word_grounds
+from .derive import BRIGHTNESSES, MEANING, derive, shape_grounds, word_grounds
 from .format import Theme
 
 TEXT = 4.5
@@ -65,13 +66,9 @@ _CONTRAST: tuple[tuple[tuple[str, ...], tuple[str, ...], float], ...] = (
     (("agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator", "agent-neutral"),
      _WORDS, GRAPHIC),
 )
-_MEANING = (
-    "human", "human-text", "agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator",
-    "danger", "danger-text", "warning", "warning-text", "success", "success-text", "info", "info-text", "attention",
-)
 # (these, each apart from each of those)
 _APART: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
-    (("here", "nav-here", "primary"), _MEANING),
+    (("here", "nav-here", "primary", "here-text"), MEANING),
     (_CHAPTERS, ("here", "danger-text", "human")),
 )
 

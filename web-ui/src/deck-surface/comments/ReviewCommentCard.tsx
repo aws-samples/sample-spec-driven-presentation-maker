@@ -38,7 +38,7 @@ const MORPH_MS = 230
 type Mode = "peek" | "edit"
 interface CardView { key: string; mode: Mode; phase: "enter" | "steady" | "leave"; glide: boolean; reveal: boolean; seq: number }
 
-const ICON_BUTTON = "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background-hover hover:text-foreground"
+const ICON_BUTTON = "inline-flex h-7 w-7 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-background-hover hover:text-foreground"
 
 export function ReviewCommentCard() {
   const review = useReview()
@@ -232,7 +232,7 @@ export function ReviewCommentCard() {
     >
       <div className="flex h-9 items-center gap-2 pl-3 pr-1.5">
         <span className="inline-flex h-5 flex-none items-center rounded-[5px] bg-human px-[7px] text-xs font-bold text-human-ink">{name}</span>
-        {slideIndex >= 0 && <span className="text-xs text-muted-foreground">{t("slide", { n: slideIndex + 1 })}</span>}
+        {slideIndex >= 0 && <span className="text-xs text-foreground-muted">{t("slide", { n: slideIndex + 1 })}</span>}
         <span className="flex-1" />
         {mode === "edit" && !review.editor?.isNew && (
           <button type="button" className={`${ICON_BUTTON} ${reveal}`} aria-label={t("deleteLabel")} title={t("deleteLabel")} onClick={() => review.deleteFrame(name)}>
@@ -252,7 +252,7 @@ export function ReviewCommentCard() {
           <MentionText text={shown.frame.text} exists={exists} />
         </div>
       ) : (
-        <div className="px-3 pb-2.5 text-sm text-muted-foreground" data-review-no-comment>{t("noComment")}</div>
+        <div className="px-3 pb-2.5 text-sm text-foreground-muted" data-review-no-comment>{t("noComment")}</div>
       )}
     </div>
     </>
@@ -324,7 +324,7 @@ function CardEditor({ review, frame, reveal, onResize }: CardEditorProps) {
         name="comment"
         placeholder={t("placeholder")}
         aria-label={t("frameLabel", { name: frame.name })}
-        className="block max-h-[200px] min-h-8 w-full resize-none overflow-auto border-0 bg-transparent px-3 pb-1 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
+        className="block max-h-[200px] min-h-8 w-full resize-none overflow-auto border-0 bg-transparent px-3 pb-1 text-sm leading-relaxed outline-none placeholder:text-foreground-muted"
         onChange={(e) => { change(e.target.value, e.target.selectionStart); setMi(0) }}
         // While a mention insert is pending, the DOM still holds the old caret.
         onSelect={(e) => { if (pendingCaret.current === null) setCaret(e.currentTarget.selectionStart) }}
@@ -363,13 +363,13 @@ function CardEditor({ review, frame, reveal, onResize }: CardEditorProps) {
               <span className="inline-flex h-5 flex-none items-center rounded-[5px] bg-human px-[7px] text-xs font-bold text-human-ink">{d.name}</span>
               {d.text
                 ? <span className="max-w-[170px] truncate text-foreground-secondary">{d.text}</span>
-                : <span className="max-w-[170px] truncate text-muted-foreground">{t("noComment")}</span>}
-              <span className="ml-auto text-xs text-muted-foreground">{t("slide", { n: review.slugs.indexOf(d.slide) + 1 })}</span>
+                : <span className="max-w-[170px] truncate text-foreground-muted">{t("noComment")}</span>}
+              <span className="ml-auto text-xs text-foreground-muted">{t("slide", { n: review.slugs.indexOf(d.slide) + 1 })}</span>
             </div>
           ))}
         </div>
       )}
-      <div className={`px-3 pb-2.5 text-xs text-muted-foreground ${reveal ? "review-reveal review-reveal-late" : ""}`}>{t("footer")}</div>
+      <div className={`px-3 pb-2.5 text-xs text-foreground-muted ${reveal ? "review-reveal review-reveal-late" : ""}`}>{t("footer")}</div>
     </>
   )
 }

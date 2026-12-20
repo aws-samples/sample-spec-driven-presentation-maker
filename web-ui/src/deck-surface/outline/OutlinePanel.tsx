@@ -33,9 +33,10 @@ import type { DragPoint } from "@/deck-surface/ui/pointerDrag"
 import { useSurfaceKeys } from "@/deck-surface/state/keys"
 import { CHAPTER_CLASSES, chapterColour, type ChapterGroup } from "./chapters"
 import { ChapterHeader } from "./ChapterHeader"
+import { PREAMBLE } from "./checks"
 import { EditableField, type FieldDone } from "./EditableField"
 import { MarkdownDrawer } from "./MarkdownDrawer"
-import { OutlineDetail, type DetailChapter } from "./OutlineDetail"
+import { OutlineDetail, ProblemNote, type DetailChapter } from "./OutlineDetail"
 import { OutlineRow, type RowDragHandlers } from "./OutlineRow"
 import { parseOutlineDocument, serializeSlide, type SlideNode } from "./outlineDocument"
 import { dropTarget, edgeScroll, type Drop, type RowBox } from "./rowDrag"
@@ -439,6 +440,7 @@ export function OutlinePanel() {
                   ) : (
                     <p className={`whitespace-pre-wrap ${folded ? "line-clamp-3" : ""}`}>{outline.preamble}</p>
                   )}
+                  {canEdit && <ProblemNote problems={outline.problems.get(PREAMBLE)} surface="outline-preamble-problems" />}
                   {preambleRows > PREAMBLE_ROWS && (
                     <button
                       type="button"

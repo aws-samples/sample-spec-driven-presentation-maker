@@ -273,6 +273,30 @@ describe.each(PORT_SETS)("the outline panel ($name ports)", ({ make }) => {
     expect(slugs()).toEqual(["lead", "a1", "a-two", "b1", "g1"])
   })
 
+  it("marks a preamble line read back as a slide or a chapter, and a chapter with no title; what was typed stays", () => {
+    renderPanel(ports.ports)
+    const preamble = screen.getByRole("textbox", { name: "Preamble" }) as HTMLTextAreaElement
+    focus(preamble)
+    fireEvent.change(preamble, { target: { value: "What the deck is about.\n- [x] y" } })
+    const note = () => document.querySelector("[data-surface='outline-preamble-problems']")
+    expect(note()?.textContent).toBe("Read back as a slide or a chapter")
+    expect(preamble.value).toBe("What the deck is about.\n- [x] y")
+    expect(slugs()).toEqual(["lead", "a1", "a2", "b1", "g1"])
+    fireEvent.change(preamble, { target: { value: "## y" } })
+    expect(note()?.textContent).toBe("Read back as a slide or a chapter")
+    fireEvent.change(preamble, { target: { value: "About ## y and - [x] y" } })
+    expect(note()).toBeNull()
+
+    const title = screen.getByRole("textbox", { name: "Chapter 2 title" }) as HTMLTextAreaElement
+    focus(title)
+    fireEvent.change(title, { target: { value: "" } })
+    const chapter = title.closest("[data-surface='outline-chapter-header']")!
+    expect(chapter.querySelector("[data-surface='outline-chapter-problems']")?.textContent).toBe("This chapter has no title")
+    expect(document.querySelectorAll("[data-surface='outline-chapter-problems']")).toHaveLength(1)
+    fireEvent.change(title, { target: { value: "Two again" } })
+    expect(document.querySelector("[data-surface='outline-chapter-problems']")).toBeNull()
+  })
+
   it("the Markdown drawer shows the whole text with marks on changed lines; Esc closes it", () => {
     renderPanel(ports.ports)
     const drawer = document.querySelector<HTMLElement>("[data-surface='outline-drawer']")!
@@ -313,6 +337,10 @@ describe("the outline panel's words", () => {
     expect(screen.getByText(/スライド 5 枚/).textContent).toBe("スライド 5 枚·7 章")
     fireEvent.click(screen.getByRole("button", { name: "第 3 章を削除" }))
     expect(screen.getByText("未送信の変更 1 行")).toBeTruthy()
+    const title = screen.getByRole("textbox", { name: "第 1 章のタイトル" })
+    focus(title)
+    fireEvent.change(title, { target: { value: "" } })
+    expect(screen.getByText("章の題がありません")).toBeTruthy()
     expect(screen.getByRole("button", { name: /変更を送信/ })).toBeTruthy()
     expect(screen.getByRole("switch", { name: "表現を整えてもらう" })).toBeTruthy()
     expect(within(notice()!).getByRole("button", { name: "元に戻す" })).toBeTruthy()

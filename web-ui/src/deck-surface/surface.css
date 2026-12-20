@@ -59,7 +59,7 @@
 /* Resize handles on the selected draft: four corners + four edges. */
 .review-hd { position: absolute; z-index: 2; }
 .review-hd-nw, .review-hd-ne, .review-hd-se, .review-hd-sw {
-  width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--human); border-radius: 2px; z-index: 3;
+  width: 9px; height: 9px; background: var(--background); border: 1.5px solid var(--human); border-radius: 2px; z-index: 3;
 }
 .review-hd-nw { left: -5px; top: -5px; cursor: nwse-resize; }
 .review-hd-ne { right: -5px; top: -5px; cursor: nesw-resize; }
@@ -73,7 +73,7 @@
 .review-hd-w { left: -5px; }
 .review-hd-n::after, .review-hd-s::after, .review-hd-e::after, .review-hd-w::after {
   content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  background: #fff; border: 1.5px solid var(--human); border-radius: 3px;
+  background: var(--background); border: 1.5px solid var(--human); border-radius: 3px;
 }
 .review-hd-n::after, .review-hd-s::after { width: 16px; height: 5px; }
 .review-hd-e::after, .review-hd-w::after { width: 5px; height: 16px; }
@@ -91,15 +91,15 @@
   color: var(--popover-foreground);
   border: 1px solid var(--border-hover);
   border-radius: 12px;
-  box-shadow: 0 16px 48px oklch(0 0 0 / 50%);
+  box-shadow: var(--shadow-float);
   transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .surface-root .review-card { z-index: 30; }
-.review-card[data-mode="peek"] { pointer-events: none; box-shadow: 0 10px 28px oklch(0 0 0 / 40%); }
+.review-card[data-mode="peek"] { pointer-events: none; }
 /* Editing: the card takes on the frame's colour, so it reads as "this frame is open". */
 .review-card[data-mode="edit"] {
   border-color: color-mix(in oklab, var(--human) 45%, transparent);
-  box-shadow: 0 16px 48px oklch(0 0 0 / 50%), 0 0 0 3px color-mix(in oklab, var(--human) 10%, transparent);
+  box-shadow: var(--shadow-float), 0 0 0 3px color-mix(in oklab, var(--human) 10%, transparent);
 }
 .review-card[data-glide="true"] {
   transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),

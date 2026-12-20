@@ -37,7 +37,8 @@ function readStored(): string {
 }
 
 function ColorThemeProvider({ children }: { children: React.ReactNode }) {
-  const [colorTheme, setColorThemeState] = useState(DEFAULT_COLOR_THEME)
+  // null until the stored choice has been read after mount.
+  const [colorTheme, setColorThemeState] = useState<string | null>(null)
 
   // Hydrate from localStorage after mount (the head script has already set the attribute),
   // and follow a change made in another tab.
@@ -67,18 +68,28 @@ function ColorThemeProvider({ children }: { children: React.ReactNode }) {
     applyColorTheme(next)
   }, [])
 
-  const value = useMemo(() => ({ colorTheme, setColorTheme, themes: COLOR_THEMES }), [colorTheme, setColorTheme])
-  return <ColorThemeContext.Provider value={value}>{children}</ColorThemeContext.Provider>
+  const value = useMemo(
+    () => ({ colorTheme: colorTheme ?? DEFAULT_COLOR_THEME, setColorTheme, themes: COLOR_THEMES }),
+    [colorTheme, setColorTheme],
+  )
+  return (
+    <ColorThemeContext.Provider value={value}>
+      <ThemeChromeSync colorTheme={colorTheme} />
+      {children}
+    </ColorThemeContext.Provider>
+  )
 }
 
-/** The browser's own chrome takes the navigation's ground of the theme and brightness in use. */
-function ThemeChromeSync() {
+/**
+ * The browser's own chrome takes the navigation's ground of the theme and brightness in use.
+ * Until both are known (the stored theme read, next-themes resolved) the head script's colour
+ * stays: the default theme's colour would otherwise show for a frame at hydration.
+ */
+function ThemeChromeSync({ colorTheme }: { colorTheme: string | null }) {
   const { resolvedTheme } = useTheme()
-  const { colorTheme } = useColorTheme()
 
   useEffect(() => {
-    // Before next-themes has resolved the brightness, the head script's colour stays.
-    if (!resolvedTheme) return
+    if (!resolvedTheme || colorTheme === null) return
     const brightness = resolvedTheme === "light" ? "light" : "dark"
     applyChromeColor(colorTheme, brightness)
   }, [resolvedTheme, colorTheme])
@@ -95,10 +106,7 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
       enableSystem
       disableTransitionOnChange
     >
-      <ColorThemeProvider>
-        <ThemeChromeSync />
-        {children}
-      </ColorThemeProvider>
+      <ColorThemeProvider>{children}</ColorThemeProvider>
     </NextThemesProvider>
   )
 }

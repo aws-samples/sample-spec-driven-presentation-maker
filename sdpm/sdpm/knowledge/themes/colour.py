@@ -215,6 +215,23 @@ def lightness_for(colour: Colour, grounds: Sequence[Colour], target: float) -> C
     return colour.with_lightness(hi)
 
 
+def apart_by_lightness(colour: Colour, others: Sequence[Colour], target: float, *, lighter: bool) -> Colour:
+    """``colour`` with its lightness moved the least, lighter or darker as asked, that puts it
+    ``target`` or more from each of ``others`` in OKLab, hue and chroma kept (chroma fitted to
+    sRGB). Unchanged when it already is, and when no lightness that way does."""
+    def apart(candidate: Colour) -> bool:
+        return min(distance(candidate, other) for other in others) >= target
+
+    if apart(colour):
+        return colour
+    end = 1.0 if lighter else 0.0
+    for step in range(1, 401):
+        candidate = colour.with_lightness(colour.L + (end - colour.L) * step / 400)
+        if apart(candidate):
+            return candidate
+    return colour
+
+
 def toward_ground(text: Colour, ground: Colour, grounds: Sequence[Colour], target: float) -> Colour:
     """The colour on the OKLab line from ``text`` to ``ground`` whose lowest contrast over
     ``grounds`` is ``target``; ``text`` itself when it is no stronger than that."""

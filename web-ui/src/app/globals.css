@@ -299,8 +299,7 @@
 
 .document-surface h1,
 .document-surface h2,
-.document-surface h3,
-.document-surface .document-title {
+.document-surface h3 {
   font-family: var(--font-document);
   font-weight: var(--document-display-weight);
   letter-spacing: var(--document-display-tracking);
@@ -324,13 +323,6 @@ body {
 /* Hide scrollbar for horizontal tab scroll */
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
-
-/* Slide shadow keeps white previews distinct in both studio themes. A slide in the viewer
-   is outlined as its thumbnail is on the deck list (DeckCard: ring-border over the shadow):
-   the border's ring over the hairline of --shadow-slide. */
-.slide-shadow {
-  box-shadow: 0 0 0 1px var(--border), var(--shadow-slide);
-}
 
 /* ── Spec waiting states ── */
 
@@ -563,27 +555,6 @@ body {
   box-shadow: 0 0 0 1px var(--border-hover), 0 0 24px color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
-/* ── Tab underline ── */
-.tab-underline {
-  position: relative !important;
-}
-.tab-underline::after {
-  content: '' !important;
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--here);
-  transform: scaleX(0);
-  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-  transform-origin: left;
-  pointer-events: none;
-}
-.tab-underline[data-active="true"]::after {
-  transform: scaleX(1);
-}
-
 /* ── Tool card entrance ── */
 
 /* Compose previews skip layout/paint work until they approach the scroller. */
@@ -657,15 +628,6 @@ body {
   animation: tool-check-enter 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-/* ── Tool completion ring draw ── */
-@keyframes tool-ring-draw {
-  from { stroke-dashoffset: 75.4; }
-  to { stroke-dashoffset: 0; }
-}
-.tool-ring-enter {
-  animation: tool-ring-draw 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
 /* ── Tool active spinner ── */
 @keyframes tool-spinner {
   to { transform: rotate(360deg); transform-origin: center; }
@@ -697,35 +659,6 @@ body {
   inset: 0;
   background: linear-gradient(90deg, transparent, oklch(1 0 0 / 6%), transparent);
   animation: slide-shimmer 1.8s ease-in-out infinite;
-}
-
-/* ── Slide reveal (skeleton → image) ── */
-.slide-reveal {
-  opacity: 0;
-  transform: scale(0.97);
-}
-.slide-reveal[data-loaded="true"] {
-  animation: slide-reveal-in 400ms ease-out both;
-  animation-delay: var(--reveal-delay, 0ms);
-}
-@keyframes slide-reveal-in {
-  from { opacity: 0; transform: scale(0.97); }
-  to   { opacity: 1; transform: scale(1); }
-}
-
-/* ── Slide swap (regenerate): old image fades under the new one ── */
-.slide-swap-in { animation: slide-swap-in 260ms ease-out both; }
-.slide-swap-out { animation: slide-swap-out 260ms ease-out both; }
-@keyframes slide-swap-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes slide-swap-out { from { opacity: 1; } to { opacity: 0; } }
-
-/* ── Slide update glow highlight ── */
-@keyframes slide-update-glow {
-  0%   { box-shadow: 0 0 0 1px color-mix(in oklab, var(--agent-layout) 60%, transparent), 0 0 16px color-mix(in oklab, var(--agent-layout) 25%, transparent); }
-  100% { box-shadow: 0 0 0 1px transparent, 0 0 0 transparent; }
-}
-.slide-updated {
-  animation: slide-update-glow 1.5s ease-out both;
 }
 
 /* ── Compose card: stagger entrance ── */
@@ -907,7 +840,6 @@ body {
   .compose-agent-enter { animation: none !important; opacity: 1; transform: none; }
   .tool-card-enter,
   .tool-check-enter,
-  .tool-ring-enter,
   .ledger-cursor,
   .ledger-cursor-active { animation: none; }
   @keyframes tool-spinner { to { transform: rotate(360deg); } }
@@ -915,8 +847,6 @@ body {
   @keyframes tool-pulse { 0%, 100% { opacity: 0.6; } }
   @keyframes thinking-dots { 0%, 100% { content: "…"; } }
   .slide-skeleton::after { animation: none; }
-  .slide-reveal[data-loaded="true"] { animation: none; opacity: 1; transform: none; }
-  .slide-updated { animation: none; }
   .user-menu-enter { opacity: 1; transform: none; transition: none; }
   .menu-item-stagger { opacity: 1; transform: none; animation: none; }
 }
@@ -973,52 +903,6 @@ body {
 .prose.prose-invert blockquote {
   border-left-color: var(--border-hover);
   color: var(--foreground-muted);
-}
-
-/* ── Outline timeline ── */
-
-/* Flow line draws top-to-bottom on mount */
-@keyframes outline-timeline-draw {
-  from { clip-path: inset(0 0 100% 0); }
-  to   { clip-path: inset(0 0 0% 0); }
-}
-.outline-timeline-draw {
-  animation: outline-timeline-draw 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-/* Nodes stagger in from left */
-@keyframes outline-node-enter {
-  from { opacity: 0; transform: translateX(-8px); }
-  to   { opacity: 1; transform: translateX(0); }
-}
-.outline-node-enter {
-  animation: outline-node-enter 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: var(--stagger, 0ms);
-}
-
-/* Active node pulse ring */
-@keyframes outline-node-pulse {
-  0%, 100% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--foreground) 10%, transparent); }
-  50%      { box-shadow: 0 0 0 6px color-mix(in oklab, var(--foreground) 18%, transparent); }
-}
-.outline-node-pulse {
-  animation: outline-node-pulse 2.5s ease-in-out infinite;
-}
-
-/* Detail panel expand */
-@keyframes outline-panel-enter {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.outline-panel-enter {
-  animation: outline-panel-enter 0.3s ease-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .outline-timeline-draw,
-  .outline-node-enter,
-  .outline-panel-enter { animation: none; }
-  .outline-node-pulse { animation: none; }
 }
 
 /* ── Streaming cursor ── */
