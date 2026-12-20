@@ -181,6 +181,34 @@ describe.each(PORT_SETS)("the outline's store ($name ports)", ({ name, make }) =
     expect(onDirtyChange.mock.calls).toEqual([[true]])
   })
 
+  it("a save that ends after another deck opened tells that deck's chat nothing", async () => {
+    let finish: (value: { replaced: boolean }) => void = () => {}
+    const held: OutlinePorts = { ...ports.ports, saveOutline: () => new Promise((resolve) => { finish = resolve }) }
+    const view = renderStore({ ports: held })
+    editFirstClaim()
+    let sending: Promise<void> = Promise.resolve()
+    act(() => { sending = api.send() })
+    view.rerender({ ports: held, deckId: "d2", outline: OUTLINE })
+    await act(async () => { finish({ replaced: false }); await sending })
+    expect(ports.calls.filter((call) => call.port === "tellChat")).toEqual([])
+    expect(api.deckId).toBe("d2")
+    expect(api.dirty).toBe(false)
+    expect(notices()).toEqual([])
+  })
+
+  it("says when a row's drag starts and stops, once each", () => {
+    const onDraggingChange = vi.fn()
+    renderWithIntl(
+      <NoticeProvider>
+        <OutlineProvider deckId="d1" outline={OUTLINE} ports={ports.ports} agentBusy={false} onDraggingChange={onDraggingChange}>
+          <Capture />
+        </OutlineProvider>
+      </NoticeProvider>,
+    )
+    act(() => { api.setDragging(true); api.setDragging(true); api.setDragging(false) })
+    expect(onDraggingChange.mock.calls).toEqual([[true], [false]])
+  })
+
   it("a save after the file changed says it was overwritten", async () => {
     const { rerender } = renderStore()
     editFirstClaim()

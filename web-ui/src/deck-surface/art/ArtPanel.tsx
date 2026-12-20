@@ -31,6 +31,7 @@ import { useTranslations } from "next-intl"
 import type { ArtDirection, DeckPorts, DeckSnapshot, Delivery, StyleParts } from "@/deck-surface/ports"
 import { Markdown } from "@/deck-surface/markdown/Markdown"
 import { lexMarkdown } from "@/deck-surface/markdown/tokens"
+import { useSurfaceKeys } from "@/deck-surface/state/keys"
 import { useNotice } from "@/deck-surface/ui/Notice"
 import { ArtWaiting } from "./ArtWaiting"
 import { Failure, Reading } from "./Failure"
@@ -142,16 +143,12 @@ export function ArtPanel({ snapshot, ports, busy, active, placement = "fill" }: 
   const pickTemplate = (name: string) => { if (chooseTemplate) void deliver(() => chooseTemplate(name)) }
 
   /* ── Esc steps back ── */
-  useEffect(() => {
-    if (!active) return
-    const back = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || typing(e.target)) return
-      if (mode.kind === "preview") setMode({ kind: "gallery", asked: true })
-      else if (mode.kind === "gallery" && hasArt) setMode({ kind: "result" })
-    }
-    document.addEventListener("keydown", back)
-    return () => document.removeEventListener("keydown", back)
-  }, [active, mode.kind, hasArt])
+  const rootRef = useRef<HTMLDivElement>(null)
+  useSurfaceKeys(({ event, active: focus }) => {
+    if (event.key !== "Escape" || typing(focus)) return
+    if (mode.kind === "preview") setMode({ kind: "gallery", asked: true })
+    else if (mode.kind === "gallery" && hasArt) setMode({ kind: "result" })
+  }, { enabled: active, scope: rootRef })
 
   /* ── What is drawn ── */
   let body
@@ -211,7 +208,7 @@ export function ArtPanel({ snapshot, ports, busy, active, placement = "fill" }: 
   }
 
   return (
-    <div hidden={!active} data-art-panel={mode.kind} className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
+    <div ref={rootRef} hidden={!active} data-art-panel={mode.kind} className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
       <TemplatePicker
         template={snapshot?.template ?? null}
         templates={templatable ? templates.load : undefined}
@@ -272,7 +269,7 @@ function Result({ art, failed, onRetry, busy, onChange, openLink, placement }: R
         {art.kind === "slides" ? (
           <StyleSlides parts={art.parts} name={t("deckStyle")} placement={placement} />
         ) : (
-          <article data-art-markdown="" className="mx-auto max-w-[46rem] min-w-0 wrap-break-word">
+          <article data-art-markdown="" data-surface="doc" className="mx-auto max-w-[46rem] min-w-0 wrap-break-word">
             <Markdown tokens={tokens} openLink={openLink} />
           </article>
         )}

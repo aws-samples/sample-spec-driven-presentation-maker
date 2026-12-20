@@ -1,7 +1,7 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * The outline on the deck page: its store sits at SlideCarousel's root, so edits stay while
+ * The outline on the deck page: its store sits at the deck surface's root, so edits stay while
  * the reader switches tabs and nothing is saved until they are sent; sending saves through the
  * API, then passes the message to the chat panel.
  */
@@ -23,7 +23,7 @@ vi.mock("@/services/deckService", async (orig) => ({
   putOutline,
 }))
 
-import { SlideCarousel } from "./SlideCarousel"
+import { DeckSurface, type DeckRead } from "@/deck-surface"
 import { snapshotOf, useDeckSurfacePorts } from "./useDeckSurfacePorts"
 
 const OUTLINE = ["# Deck", "", "## Opening", "", "- [one] First claim", "", "- [two] Second claim", ""].join("\n")
@@ -38,15 +38,15 @@ const deckOf = (change: Partial<DeckDetail> = {}): DeckDetail => ({
 
 function Page({ deck = deckOf() }: { deck?: DeckDetail }) {
   const { ports } = useDeckSurfacePorts({ deckId: "d1", canChat: true, isMobile: false, idToken: "tok", chatRef, deck })
-  const snapshot = useMemo(() => snapshotOf(deck, null), [deck])
-  return <SlideCarousel snapshot={snapshot} ports={ports} deckId="d1" deckName="Deck" specs={deck.specs} agentBusy={false} />
+  const read = useMemo<DeckRead>(() => ({ status: "ready", deck: snapshotOf(deck, null) }), [deck])
+  return <DeckSurface read={read} ports={ports} placement={{ height: "fill" }} agent={{ busy: false, phase: null }} />
 }
 
 const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(name) }) // nosemgrep: detect-non-literal-regexp — test pattern from the fixed tab labels of this file
 const firstRow = () => document.querySelector<HTMLElement>("[data-surface='outline-row'][data-slug='one']")!
 const flush = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve() })
 
-describe("SlideCarousel — the outline", () => {
+describe("DeckSurface on the deck page — the outline", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     putOutline.mockResolvedValue(undefined)
@@ -83,7 +83,7 @@ describe("SlideCarousel — the outline", () => {
     const [, options] = chatSend.mock.calls[0]
     expect(options?.displayContent).toContain("Edited and sent outline")
     expect(screen.queryByText(/unsent changed line/)).toBeNull()
-    expect(screen.getByText("Changes sent").closest("[data-surface-notice]")).not.toBeNull()
+    expect([...document.querySelectorAll("[data-surface='notice']")].map((n) => n.textContent)).toContainEqual(expect.stringContaining("Changes sent"))
   })
 
   it("slide thumbnails carry their chapter's colour from the saved outline; a slide before the first chapter has none", () => {

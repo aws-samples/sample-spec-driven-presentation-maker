@@ -175,18 +175,22 @@ export function Tray({ side, tellChat, openSignal = 0, onHeaderVisible }: TrayPr
       <span className="h-[7px] w-[7px] flex-none rounded-full bg-human" aria-hidden />
       <span className="flex-none text-sm font-semibold text-human-text">{t("draftTitle")}</span>
       {!(line && count === 0) && <span className="flex-none text-xs tabular-nums text-foreground-secondary">{t("draftCount", { count })}</span>}
-      {line && (
-        <span role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-foreground-secondary" data-review-tray-line={line.kind}>
-          <Check className="h-3.5 w-3.5 flex-none" aria-hidden />
-          <span className="truncate">{line.kind === "sent" ? t("sent") : t("handed")}</span>
-        </span>
-      )}
+      {/* Always in the document, empty without a line: a live region added with its words is not read by every screen reader. */}
+      <span role="status" className={line ? "flex min-w-0 items-center gap-1.5 text-xs text-foreground-secondary" : "sr-only"} data-review-tray-line={line?.kind}>
+        {line && (
+          <>
+            <Check className="h-3.5 w-3.5 flex-none" aria-hidden />
+            <span className="truncate">{line.kind === "sent" ? t("sent") : t("handed")}</span>
+          </>
+        )}
+      </span>
     </>
   )
 
   return (
     <section
       aria-label={t("draftTitle")}
+      data-surface="tray"
       data-review-tray={side ? "side" : "bottom"}
       data-open={shown ? "true" : "false"}
       className={`min-w-0 rounded-[9px] bg-human/8 ring-1 ring-inset ring-human/28 ${side ? "flex min-h-0 flex-1 flex-col" : "flex-none"} ${idle ? "invisible" : ""}`}

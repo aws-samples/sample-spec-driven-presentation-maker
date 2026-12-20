@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, fireEvent, screen } from "@testing-library/react"
+import { act, fireEvent, screen, within } from "@testing-library/react"
 import { renderWithIntl } from "@/test/renderWithIntl"
 import { PORT_SETS, type MemoryPorts } from "@/deck-surface/testing/memoryPorts"
 import { NoticeProvider } from "@/deck-surface/ui/Notice"
@@ -157,6 +157,17 @@ describe.each(PORT_SETS)("Tray ($name ports)", ({ name, make }) => {
     expect(notices()).toEqual([])
     addSaved("sales", "next")
     expect(noteField().value).toBe("")
+  })
+
+  it("the after-send line is written into a status region that was there before it", async () => {
+    renderTray({ side: true })
+    addSaved("intro", "bigger")
+    const tray = document.querySelector<HTMLElement>("[data-surface='tray']")!
+    const region = within(tray).getByRole("status")
+    expect(region.textContent).toBe("")
+    await send()
+    expect(within(tray).getByRole("status")).toBe(region)
+    expect(region.textContent).toBe(name === "webui" ? SENT : HANDED)
   })
 
   it("stays busy until tellChat resolves", async () => {

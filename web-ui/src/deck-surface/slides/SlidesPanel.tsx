@@ -26,6 +26,7 @@ import type { DeckPorts, DeckSnapshot, RevealState, SlideBlock, SpeakerLive } fr
 import { useReview } from "@/deck-surface/comments/ReviewProvider"
 import { Tray } from "@/deck-surface/comments/Tray"
 import { slideChapters } from "@/deck-surface/outline/chapters"
+import { useSurfaceKeys } from "@/deck-surface/state/keys"
 import { useNotice } from "@/deck-surface/ui/Notice"
 import { BlockFrames } from "./BlockFrames"
 import { afterDrawing, followAllowed, nextStageSlide, seedDrawn, shouldDraw } from "./followChange"
@@ -184,7 +185,7 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
     )
     return () => { live = false }
   }, [loadBlocks, svgBlocks, active, slide, stamp, entryKey, blocks?.key])
-  const running = active && !drawing && blocks?.key === entryKey && blocks.blocks.length > 0 ? <BlockFrames blocks={blocks.blocks} /> : null
+  const running = active && !drawing && blocks?.key === entryKey && blocks.blocks.length > 0 ? <BlockFrames slug={slide?.slug ?? ""} blocks={blocks.blocks} /> : null
 
   /* ── The HTML deck's player and the speaker view ── */
   const frame = useRef<HtmlDeckFrameHandle>(null)
@@ -237,33 +238,29 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
 
   /* ── Keys ── */
   const [blockHasKeys, setBlockHasKeys] = useState(false)
+  useSurfaceKeys(({ event: e, active: focus }) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    if (typing(focus) || focus?.closest?.('[role="tablist"],[role="menu"]')) return
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault()
+      step(e.key === "ArrowLeft" ? -1 : 1)
+    } else if ((e.key === "s" || e.key === "S") && !e.repeat && !e.shiftKey && player?.onSpeaker) {
+      e.preventDefault()
+      player.onSpeaker()
+    }
+  }, { enabled: active })
   useEffect(() => {
     if (!active) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
-      const target = e.target as HTMLElement | null
-      const inSurface = !!target?.closest?.("[data-deck-surface]")
-      if (!(inSurface || target === document.body) || typing(target) || target?.closest?.('[role="tablist"],[role="menu"]')) return
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        e.preventDefault()
-        step(e.key === "ArrowLeft" ? -1 : 1)
-      } else if ((e.key === "s" || e.key === "S") && !e.repeat && !e.shiftKey && player?.onSpeaker) {
-        e.preventDefault()
-        player.onSpeaker()
-      }
-    }
     // An HTML block that has the focus has the keys too: say so until the page has them back.
     const onBlur = () => setTimeout(() => setBlockHasKeys(!!document.activeElement?.closest?.("[data-html-block]")), 0)
     const onFocus = () => setBlockHasKeys(false)
-    document.addEventListener("keydown", onKey)
     window.addEventListener("blur", onBlur)
     window.addEventListener("focus", onFocus)
     return () => {
-      document.removeEventListener("keydown", onKey)
       window.removeEventListener("blur", onBlur)
       window.removeEventListener("focus", onFocus)
     }
-  }, [active, step, player])
+  }, [active])
 
   /* ── Comments by slide ── */
   const drafts = review?.enabled ? review.drafts : null

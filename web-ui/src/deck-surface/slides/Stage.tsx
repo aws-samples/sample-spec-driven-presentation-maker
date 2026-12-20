@@ -173,6 +173,7 @@ export function Stage({ snapshot, slug, index, title, show, player, playerRef, r
       >
         {toolOn && !review?.hintSeen && <ReviewToolHint />}
         <div
+          data-surface="stage"
           data-review-slide={reviewOn && slug && !player ? slug : undefined}
           data-hover={hover ? "" : undefined}
           className={`group/slide relative overflow-hidden rounded-lg border border-border bg-muted ${toolOn ? "review-tooling" : ""}`}
