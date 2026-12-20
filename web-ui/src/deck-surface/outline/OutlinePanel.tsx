@@ -366,7 +366,7 @@ export function OutlinePanel({ check = null, tellChat }: OutlinePanelProps = {})
       className="@container/outline relative flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       {/* Toolbar */}
-      <div className="flex min-h-12 flex-none flex-wrap items-center gap-x-2 gap-y-1 px-6 py-2 text-xs text-foreground-muted">
+      <div className="flex min-h-12 flex-none flex-wrap items-center gap-x-2 gap-y-1 px-6 py-2 text-xs text-foreground-muted @max-[480px]/outline:px-3">
         <span data-surface="outline-counts" className="whitespace-nowrap">
           {t("slideCount", { count: slides.length })}
           <span aria-hidden className="px-1">·</span>
@@ -409,7 +409,7 @@ export function OutlinePanel({ check = null, tellChat }: OutlinePanelProps = {})
           </button>
         )}
         {canEdit && dirty && (
-          <div role="group" aria-label={t("unsentChanges", { count: changedCount })} className="flex items-center gap-2">
+          <div role="group" aria-label={t("unsentChanges", { count: changedCount })} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span data-surface="outline-unsent" className="flex items-center gap-1.5 whitespace-nowrap text-foreground-secondary">
               <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-human" />
               {t("unsentChanges", { count: changedCount })}
@@ -428,7 +428,7 @@ export function OutlinePanel({ check = null, tellChat }: OutlinePanelProps = {})
             >
               <Send className="h-3.5 w-3.5" aria-hidden />
               {outline.sending ? t("sending") : t("sendChanges")}
-              <kbd className="rounded border border-primary-foreground/30 px-1 font-mono text-[11px] leading-none opacity-70">{t("sendShortcut")}</kbd>
+              <kbd className="rounded border @max-[480px]/outline:hidden border-primary-foreground/30 px-1 font-mono text-[11px] leading-none opacity-70">{t("sendShortcut")}</kbd>
             </button>
           </div>
         )}
