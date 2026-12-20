@@ -13,7 +13,9 @@ What ``register`` installs on a server whose tools are already registered:
   ``<meta>`` policy, ``apps.view_policy``, for a host that applies none)
 - ``app_action``, the one tool the views call (``visibility: ["app"]``). Its ``open`` action
   (the deck's built file or folder, opened on the user's machine) is in its schema only when
-  the deck access opens files (``DeckAccess.opens``, the Local server)
+  the deck access opens files (``DeckAccess.opens``, the Local server). Every action's rules
+  (what it checks, what it returns) are in ``deck`` and ``gallery``; this module only names
+  the arguments and passes them on
 - a ``tools/list`` that leaves out ``app_action`` and ``show_deck`` unless the caller declared
   MCP Apps. ``tools/call`` is not gated: a host may call for its view without declaring
 - ``extensions["io.modelcontextprotocol/ui"]`` in the initialize capabilities
@@ -29,17 +31,24 @@ from sdpm.tools import apps
 from sdpm.tools.apps import deck as _deck
 from sdpm.tools.apps import gallery
 
-_ACTIONS = ("style_previews", "deck", "art_direction", "slide_preview", "slide_blocks", "submit_review", "outline_edit")
+_ACTIONS = (
+    "style_previews", "deck", "art_direction", "slide_preview", "slide_blocks", "submit_review", "outline_edit",
+    "save_outline", "styles", "templates",
+)
 # Offered only with a deck access that opens files (``DeckAccess.opens``: the Local server).
 _OPEN = "open"
+# A host that declared MCP Apps lists this text, so it stays within the ceiling every tool
+# description has (tests/test_mcp_apps_servers.py); a new action rewrites lines, not adds one.
 _DESCRIPTION = """Data for sdpm's MCP Apps views; only the views call it.
-style_previews: the named styles cut into slides, icons drawn in.
-deck: brief, outline, check result and slide list (no images).
+style_previews: named styles cut into slides.
+deck: brief, outline, check result, slide list.
 art_direction: the deck's style, cut into slides.
-slide_preview: one slide as compose SVG parts, else a JPEG.
-slide_blocks: one slide's HTML blocks: documents and boxes.
-submit_review: save slide comments as reviews/<id>.json; returns the chat message.
-outline_edit: an outline edit as a diff for the chat; writes nothing."""
+slide_preview: one slide as SVG parts, else a JPEG.
+slide_blocks: one slide's HTML blocks and boxes.
+submit_review: save comments as reviews/<id>.json; returns the chat message.
+outline_edit: an outline diff; writes nothing.
+save_outline: write specs/outline.md.
+styles, templates: what can be chosen."""
 _OPEN_DESCRIPTION = "\nopen: open the deck's built file or folder (target)."
 
 
@@ -143,12 +152,21 @@ def _register_deck_viewer(mcp: Any, access: _deck.DeckAccess) -> None:
     mcp.tool(name=apps.DECK_TOOL, meta=_ui_meta(uri))(show_deck)
 
 
-def register(mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck: Any = None) -> None:
+def register(
+    mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck: Any = None,
+    list_styles: Any = None, list_templates: Any = None,
+) -> None:
     """Install the MCP Apps wiring. ``read_styles(names) -> {name: html}`` and
     ``load_icons(ids) -> {id: svg bytes}`` default to the local files and catalog; ``deck``
-    (a ``DeckAccess``) adds the deck viewer, which a server without it does not offer."""
+    (a ``DeckAccess``) adds the deck viewer, which a server without it does not offer.
+    ``list_styles()`` and ``list_templates()`` return what the server's tools of those names
+    return (the caller's own list on a server with users) and default to the local ones."""
     if read_styles is None:
         from sdpm.api import read_style_htmls as read_styles
+    if list_styles is None:
+        from sdpm.tools import list_styles
+    if list_templates is None:
+        from sdpm.tools import list_templates
 
     listing = mcp._tool_manager.get_tool("list_styles")
     if listing is None:
@@ -172,11 +190,15 @@ def register(mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck:
         review: Annotated[
             dict[str, Any], Field(description="Change request for submit_review: {note, comments}."),
         ] = {},  # noqa: B006 (MCPServer copies defaults)
+        # The schema's ceiling is the larger of the two actions' (characters; save_outline
+        # counts bytes, outline_edit its own MAX_TEXT), and each action checks its own.
         base: Annotated[
-            str, Field(description="Outline as loaded, for outline_edit.", max_length=_deck.MAX_TEXT),
+            str,
+            Field(description="Outline as loaded, for outline_edit and save_outline.", max_length=_deck.MAX_OUTLINE_BYTES),
         ] = "",
         text: Annotated[
-            str, Field(description="Outline as edited, for outline_edit.", max_length=_deck.MAX_TEXT),
+            str,
+            Field(description="Outline as edited, for outline_edit and save_outline.", max_length=_deck.MAX_OUTLINE_BYTES),
         ] = "",
         target: Annotated[
             Literal[_deck.OPEN_TARGETS], Field(description="For open: the deck's built file, or its folder."),  # type: ignore[valid-type]
@@ -185,6 +207,13 @@ def register(mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck:
         if action == "style_previews":
             payload = await asyncio.to_thread(gallery.style_previews, names, read_styles, load_icons)
             return _text(f"{len(payload['previews'])} style previews", payload)
+        # Neither touches a deck, so a server without the deck viewer answers them too.
+        if action == "styles":
+            payload = await asyncio.to_thread(lambda: gallery.styles_listing(list_styles()))
+            return _text(f"{len(payload['styles'])} styles", payload)
+        if action == "templates":
+            payload = await asyncio.to_thread(lambda: gallery.templates_listing(list_templates()))
+            return _text(f"{len(payload['templates'])} templates", payload)
         if access is None:
             raise ValueError("the deck viewer is not available here")
         if action == "deck":
@@ -202,6 +231,9 @@ def register(mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck:
         if action == "submit_review":
             payload = await asyncio.to_thread(_deck.submit_review, deck_id, review, access)
             return _text(f"review {payload['id']} saved", payload)
+        if action == "save_outline":
+            payload = await asyncio.to_thread(_deck.save_outline, deck_id, base, text, access)
+            return _text(f"outline saved ({payload['bytes']} bytes)", payload)
         if action == _OPEN:
             payload = await asyncio.to_thread(_deck.open_target, deck_id, target, access)
             return _text(f"opened {payload['name']}", payload)

@@ -1,12 +1,14 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
 """The deck viewer's operations (``app_action`` with ``action`` deck / art_direction /
-slide_preview / slide_blocks / submit_review / outline_edit / open).
+slide_preview / slide_blocks / submit_review / outline_edit / save_outline / open).
 
 Pure: the server passes in a ``DeckAccess`` that reads its own storage (the deck directory on
 the Local server, S3 with the caller's permission check on the remote). Arguments from the
-view are checked here; a bad one raises ``ValueError``. Outline edits are never written: the
-user's edit comes back as a message for the agent to apply. Opening the deck's file or folder
+view are checked here; a bad one raises ``ValueError``. ``outline_edit`` writes nothing: the
+user's edit comes back as a message for the agent to apply. ``save_outline`` writes the
+outline: the view passes the deck and the text and never a path, and the server's
+``write_outline`` puts the text at ``specs/outline.md``. Opening the deck's file or folder
 on the user's machine is the server's ``locate`` and ``launch`` (the Local server only); this
 module only calls them.
 
@@ -45,6 +47,10 @@ from sdpm.tools.apps.gallery import display_parts
 ART_DIRECTION = "specs/art-direction.html"
 DECK_FILES = ("deck.json", "specs/brief.md", "specs/outline.md", ART_DIRECTION)
 MAX_TEXT = 200_000
+# The outline ``save_outline`` writes, as UTF-8: the Web UI's own limit for the same file
+# (``shared.schema.OUTLINE_MAX_BYTES``; the core does not import ``shared``, so the number is
+# written here and tests/test_mcp_apps_outline_save.py holds the two equal).
+MAX_OUTLINE_BYTES = 256 * 1024
 MAX_DECK_ID = 1024
 PREVIEW_EDGE = 1280
 OUTLINE = "specs/outline.md"
@@ -93,7 +99,7 @@ class DeckAccess:
     """How a server reads and writes a deck for the viewer. ``deck_id`` is the id the deck tools take.
 
     - ``open(deck_id, write)``: raises ValueError when the deck is unknown or the caller may
-      not read it (``write=False``) or comment on it (``write=True``)
+      not read it (``write=False``) or write to it (``write=True``: comments and the outline)
     - ``read_text(deck_id, rel)``: the UTF-8 text of ``rel`` (one of ``DECK_FILES``), or None
     - ``slide_slugs(deck_id)``: slugs that have a ``slides/<slug>.json|html``
     - ``previews(deck_id, fmt)``: ``{slug: stamp}`` of the slide preview images; a stamp
@@ -116,6 +122,13 @@ class DeckAccess:
       exist or the server does not open it
     - ``launch(path)``: open ``path`` with the OS default app. Given both, the viewer offers
       ``open``; a server without them leaves both None
+    - ``write_outline(deck_id, data)``: put ``data`` at the deck's ``specs/outline.md``, as the
+      bytes given. It takes no path: where the file is belongs to the server. ``save_outline``
+      calls it only after ``open(deck_id, True)``; a server that does not save leaves it None
+    - ``writable(deck_id)``: whether the caller may write to the deck (which includes reading
+      it), without raising and without logging for a deck they may not: the viewer asks on
+      every read of the deck. None on a server that does not say, where a deck that opens for
+      reading counts as writable
     """
 
     open: Callable[[str, bool], None]
@@ -132,6 +145,8 @@ class DeckAccess:
     read_block: Callable[[str, str], bytes | None] = field(default=_no_block)
     locate: Callable[[str, str], Path | None] | None = None
     launch: Callable[[Path], None] | None = None
+    write_outline: Callable[[str, bytes], None] | None = None
+    writable: Callable[[str], bool] | None = None
 
     @property
     def opens(self) -> bool:
@@ -266,9 +281,17 @@ def deck_view(deck_id: Any, access: DeckAccess) -> dict[str, Any]:
     ``template`` is deck.json's template name (None without one), shown beside the art direction.
     ``art_direction`` is the stamp of ``specs/art-direction.html`` (None without one): the viewer
     asks for the slides (``art_direction``) when it shows them and when the stamp has changed.
+    ``name`` is deck.json's ``name`` (None without one). ``writable`` is whether the caller may
+    write to the deck (comments and the outline): a view hides what would be refused, and the
+    refusal itself is ``submit_review``'s and ``save_outline``'s own check.
     """
     deck_id = _deck_id(deck_id)
-    access.open(deck_id, False)
+    # One permission check for a caller who may write (which includes reading); a caller who
+    # may not is checked for reading, and refused here when that fails too.
+    writable = access.writable is not None and access.writable(deck_id)
+    if not writable:
+        access.open(deck_id, False)
+        writable = access.writable is None
     deck_text = access.read_text(deck_id, "deck.json")
     brief = access.read_text(deck_id, "specs/brief.md")
     outline_text = access.read_text(deck_id, OUTLINE)
@@ -290,6 +313,8 @@ def deck_view(deck_id: Any, access: DeckAccess) -> dict[str, Any]:
     ratio = None if _declares_slide_size(deck_json) else _drawn_ratio(deck_id, fmt, access)
     return {
         "deck_id": deck_id,
+        "name": _name(deck_json),
+        "writable": writable,
         "format": fmt,
         "slide_size": [width, height],
         "slide_shape": [width, max(1, round(width / ratio))] if ratio else None,
@@ -308,6 +333,12 @@ def deck_view(deck_id: Any, access: DeckAccess) -> dict[str, Any]:
 def _template(deck_json: Any) -> str | None:
     """deck.json's ``template``, the name the Art direction tab shows; None without one."""
     name = deck_json.get("template") if isinstance(deck_json, dict) else None
+    return name if isinstance(name, str) and name and len(name) <= MAX_DECK_ID else None
+
+
+def _name(deck_json: Any) -> str | None:
+    """deck.json's ``name``, the deck's title; None without one."""
+    name = deck_json.get("name") if isinstance(deck_json, dict) else None
     return name if isinstance(name, str) and name and len(name) <= MAX_DECK_ID else None
 
 
@@ -382,7 +413,32 @@ def _compose_parts(compose: Any, defs: Any) -> dict[str, Any] | None:
     parts = {"viewBox": view_box, "bgFill": bg_fill, "bgSvg": bg_svg, "components": svgs, "defs": used}
     if len(view_box) + len(bg_fill) + len(bg_svg or "") + len(used) + sum(map(len, svgs)) > MAX_SVG_CHARS:
         return None
+    detail = _component_detail(components)
+    if detail is not None:
+        parts["detail"] = detail
     return parts
+
+
+def _component_detail(components: list[dict]) -> list[dict[str, Any]] | None:
+    """What a view needs to draw the components in turn, one entry per component in the same
+    order: its ``class``, its ``bbox`` (``{x, y, w, h}`` in viewBox units, or None), whether
+    it ``changed`` since the build before, and ``chars``, the length of its text (the text
+    itself is in the SVG). None when any component is not of that shape: the slide is then
+    drawn whole, as it is without ``detail``."""
+    detail = []
+    for component in components:
+        cls, bbox, changed, text = (component.get(key) for key in ("class", "bbox", "changed", "text"))
+        if not isinstance(cls, str) or not isinstance(changed, bool) or not isinstance(text, str):
+            return None
+        if bbox is not None:
+            if not isinstance(bbox, dict):
+                return None
+            bbox = {key: bbox.get(key) for key in ("x", "y", "w", "h")}
+            if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+                       for v in bbox.values()):
+                return None
+        detail.append({"class": cls, "bbox": bbox, "changed": changed, "chars": len(text)})
+    return detail
 
 
 def _block_boxes(compose: Any) -> list[dict[str, float]]:
@@ -434,6 +490,10 @@ def slide_preview(deck_id: Any, slug: Any, access: DeckAccess) -> dict[str, Any]
     A slide with HTML blocks also has ``blocks``: each block's box as fractions of the slide
     (``x``, ``y``, ``width``, ``height``), in drawing order. The SVG draws the picture of
     each block there; ``slide_blocks`` returns the documents to run over them.
+
+    An SVG preview whose components all say so also has ``detail``, one entry per component
+    in the order of ``components``: ``{"class", "bbox", "changed", "chars"}``
+    (``_component_detail``), for a view that draws the slide a component at a time.
     """
     deck_id = _deck_id(deck_id)
     if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
@@ -535,6 +595,57 @@ def outline_edit(deck_id: Any, base: Any, text: Any, access: DeckAccess) -> dict
     if current != base:
         message = f"{message}\n\n{stale}"
     return {"message": message, "added": added, "deleted": deleted}
+
+
+def _outline_bytes(name: str, value: Any) -> bytes:
+    """``value`` (the argument ``name`` of ``save_outline``) as the UTF-8 bytes of an outline;
+    ValueError for anything but text of at most ``MAX_OUTLINE_BYTES`` bytes. The messages name
+    the argument and never repeat its content."""
+    if not isinstance(value, str):
+        raise ValueError(f"{name} must be a string")
+    too_long = ValueError(f"{name} exceeds {MAX_OUTLINE_BYTES} bytes")
+    if len(value) > MAX_OUTLINE_BYTES:  # a character is at least a byte: not encoded to be counted
+        raise too_long
+    try:
+        data = value.encode("utf-8")
+    except UnicodeEncodeError:  # a lone surrogate: JSON can carry one, UTF-8 cannot
+        raise ValueError(f"{name} must be text that UTF-8 can encode") from None
+    if len(data) > MAX_OUTLINE_BYTES:
+        raise too_long
+    return data
+
+
+def save_outline(deck_id: Any, base: Any, text: Any, access: DeckAccess) -> dict[str, Any]:
+    """Write the user's outline to ``specs/outline.md``: ``text`` as it is, in UTF-8, with
+    its line ends untouched. Returns ``{"bytes", "replaced"}``: the bytes written, and whether
+    the file was no longer ``base`` (the text the view loaded; "" when there was no file).
+
+    The file is overwritten either way, as the Web UI's own outline write does: the view
+    tells the agent what changed in the same turn, and says so when ``replaced``. The view
+    passes no path: the server's ``write_outline`` knows where the outline is.
+
+    Refused with ``ValueError``, in this order and before anything is read or written: a bad
+    ``deck_id``; a ``text`` that is not a string, is empty (``app_action`` gives an argument
+    left out the empty string, and a call without ``text`` must not empty the file), holds a
+    NUL or is over ``MAX_OUTLINE_BYTES`` in UTF-8 (the Web UI's rule for the same file,
+    ``shared.schema.validate_outline_content``); a ``base`` that is not a string of that
+    size; a caller who may not write to the deck (``access.open(deck_id, True)``); a server
+    that does not save the outline. The outline's format is not checked here: ``deck`` reports
+    it (``check``) on the next read.
+    """
+    deck_id = _deck_id(deck_id)
+    data = _outline_bytes("text", text)
+    if not data:
+        raise ValueError("text must not be empty")
+    if "\x00" in text:
+        raise ValueError("text must not contain NUL bytes")
+    _outline_bytes("base", base)
+    access.open(deck_id, True)
+    if access.write_outline is None:
+        raise ValueError("this server does not save the outline")
+    replaced = (access.read_text(deck_id, OUTLINE) or "") != base
+    access.write_outline(deck_id, data)
+    return {"bytes": len(data), "replaced": replaced}
 
 
 def submit_review(deck_id: Any, review: Any, access: DeckAccess) -> dict[str, Any]:

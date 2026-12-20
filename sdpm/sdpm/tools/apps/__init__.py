@@ -163,8 +163,14 @@ def view_uri(name: str) -> str:
     return f"ui://sdpm/{name}-{digest}.html"
 
 
-def register(mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck: Any = None) -> None:
+def register(
+    mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck: Any = None,
+    list_styles: Any = None, list_templates: Any = None,
+) -> None:
     """Install sdpm's MCP Apps wiring on an MCPServer (see ``binding.register``)."""
     from .binding import register as _register
 
-    _register(mcp, read_styles=read_styles, load_icons=load_icons, deck=deck)
+    _register(
+        mcp, read_styles=read_styles, load_icons=load_icons, deck=deck,
+        list_styles=list_styles, list_templates=list_templates,
+    )

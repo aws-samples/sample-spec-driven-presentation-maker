@@ -13,6 +13,16 @@ file created only if absent), through the shared contract in ``shared/review.py`
 The viewer's ``open`` opens a deck folder that sits directly in the deck root, or its built
 ``output.pptx`` / ``output.html``, with the OS default app (``_launch``): the path is resolved
 here from ``deck_id``, and the app is started from an argv list, without a shell.
+
+The outline is written (``_write_outline``) at ``specs/outline.md`` of the deck and nowhere
+else, the way the Web UI's Local outline route writes it: a ``specs`` or an ``outline.md``
+that is a link is refused, and the bytes go to a temporary file that then replaces the
+outline. Text is read as the bytes say (``_read_text``), so a CRLF outline keeps its line ends
+on the way to a view and back.
+
+This server serves the one MCP client that started it, over stdio, with the user's own
+rights, and ``deck_id`` is a folder the client names, as for every local deck tool. A deck
+is a folder that holds a ``deck.json``; that is the only test ``_open`` and ``_writable`` make.
 """
 
 from __future__ import annotations
@@ -22,11 +32,12 @@ import os
 import shutil
 import subprocess  # nosec B404 - _launch starts the OS opener from a fixed argv
 import sys
+import time
 from pathlib import Path
 
 from sdpm.api import _get_output_base_dir
 from sdpm.engine.schema import SLUG_RE, read_deck_format
-from sdpm.tools.apps.deck import ART_DIRECTION, DECK_FILES, DeckAccess
+from sdpm.tools.apps.deck import ART_DIRECTION, DECK_FILES, OUTLINE, DeckAccess
 from shared.artifact_keys import BLOCK_NAME_RE, COMPOSE_NAME_RE, block_keys_of, latest_compose_keys
 from shared.review import create_review, older_review_files
 
@@ -35,8 +46,12 @@ def _deck(deck_id: str) -> Path:
     return Path(deck_id).expanduser()
 
 
+def _writable(deck_id: str) -> bool:
+    return (_deck(deck_id) / "deck.json").is_file()
+
+
 def _open(deck_id: str, write: bool) -> None:
-    if not (_deck(deck_id) / "deck.json").is_file():
+    if not _writable(deck_id):
         raise ValueError(f"No deck at {deck_id}")
 
 
@@ -44,7 +59,9 @@ def _read_text(deck_id: str, rel: str) -> str | None:
     if rel not in DECK_FILES:
         return None
     try:
-        return (_deck(deck_id) / rel).read_text(encoding="utf-8")
+        # The bytes decoded, not read_text(): that turns CRLF into LF, and a view that saves
+        # the outline it read would rewrite every line of a CRLF file. The remote reads the same way.
+        return (_deck(deck_id) / rel).read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return None
 
@@ -154,6 +171,49 @@ def _same_dir(a: Path, b: Path) -> bool:
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 
+def _is_itself(path: str) -> bool:
+    """Whether ``path`` (under a resolved folder) is where it resolves to: no link at it."""
+    return os.path.normcase(os.path.realpath(path)) == os.path.normcase(path)
+
+
+def _write_outline(deck_id: str, data: bytes) -> None:
+    """Put ``data`` at ``specs/outline.md`` of the deck (``_open`` has found its deck.json).
+
+    The file's place is fixed here; nothing of it comes from the caller. ``specs`` is made
+    when missing. A ``specs`` or an ``outline.md`` that is a link (to anywhere, a dangling one
+    included), or an ``outline.md`` that is not a regular file, is refused before anything is
+    written: ``ValueError("the outline cannot be written here")``. The bytes go to a new
+    temporary file in ``specs`` that then replaces the outline, so a build reading the outline
+    sees the old one or the new one, and a link put at ``outline.md`` is replaced, not followed.
+    An ``OSError`` on the way (no permission, no space, the file open elsewhere on Windows)
+    removes the temporary file and becomes a ``ValueError`` with the system's reason.
+    """
+    folder, name = OUTLINE.split("/")
+    specs = os.path.join(os.path.realpath(_deck(deck_id)), folder)
+    target = os.path.join(specs, name)
+    tmp = os.path.join(specs, f".{name}.{os.getpid()}.{time.time_ns()}.tmp")
+    refused = ValueError("the outline cannot be written here")
+    made = False
+    try:
+        if not os.path.lexists(specs):
+            os.mkdir(specs)  # never through a link: mkdir fails on a name that exists
+        if not _is_itself(specs) or not os.path.isdir(specs):
+            raise refused
+        if os.path.lexists(target) and not (_is_itself(target) and os.path.isfile(target)):
+            raise refused
+        with open(tmp, "xb") as f:
+            made = True
+            f.write(data)
+        os.replace(tmp, target)
+    except OSError as e:
+        if made:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+        raise ValueError(f"the outline could not be written: {e.strerror or type(e).__name__}") from e
+
+
 def _deck_in_root(deck_id: str) -> Path | None:
     """The deck folder, resolved, when it sits directly in the deck root; None otherwise."""
     try:
@@ -228,4 +288,6 @@ ACCESS = DeckAccess(
     read_block=_read_block,
     locate=_locate,
     launch=_launch,
+    write_outline=_write_outline,
+    writable=_writable,
 )

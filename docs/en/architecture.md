@@ -524,6 +524,36 @@ The Outline tab is edited field by field, and the view puts the file back togeth
 sends the lot as the `text` of `outline_edit`, so the diff holds only what the reader changed. The
 grammar it parses is the one `parse_outline_entries` defines (`sdpm/engine/schema/slugs.py`), and the
 read view is drawn from that tool's own `outline` entries.
+
+`app_action` also has what a view needs to save an outline edit before it tells the chat, as the
+Web UI does; today's deck viewer does not call these yet. `save_outline` writes `specs/outline.md`:
+the view passes `deck_id`, `text` and `base` (the outline it loaded) and no path, and gets back
+`{bytes, replaced}`, `replaced` saying that the file was no longer `base` when it was overwritten.
+The rules are the Web UI's own outline write: text of at most 256 KiB in UTF-8 without NUL (and not
+empty, since an argument a view leaves out arrives as the empty string), written as the bytes given
+so untouched lines keep their line ends, by a caller who may write to the deck. On the remote that
+is the `edit_slide` permission (the deck's owner), and the object key is fixed to
+`decks/{deck_id}/specs/outline.md`; on the Local server a deck is a folder that holds a
+`deck.json`, the file is that folder's `specs/outline.md`, a `specs` or `outline.md` that is a link
+is refused, and the text goes to a temporary file that then replaces the outline. `styles` and
+`templates` return what `list_styles` and `list_templates` list (the caller's own lists on the
+remote), cut to `{name, description, source}`. `deck` carries the deck's `name` and `writable`
+(whether the caller may comment and save), and an SVG `slide_preview` carries `detail`, each
+component's class, box, changed flag and text length, for a view that draws a slide part by part.
+The full list of actions:
+
+| Action | Returns | Writes | Permission on the remote |
+|---|---|---|---|
+| `style_previews` | Named styles cut into slides | — | Signed-in user |
+| `styles`, `templates` | What can be chosen: `{name, description, source}` | — | Signed-in user (their own lists) |
+| `deck` | Brief, outline, check result, slide list, `name`, `writable` | — | `read` |
+| `art_direction` | The deck's style, cut into slides | — | `read` |
+| `slide_preview` | One slide as SVG parts (with `detail`), else a JPEG | — | `read` |
+| `slide_blocks` | One slide's HTML blocks and their boxes | — | `read` |
+| `submit_review` | The review id and the chat message | `reviews/<id>.json` | `edit_slide` |
+| `outline_edit` | An outline edit as a diff for the chat | — | `read` |
+| `save_outline` | `{bytes, replaced}` | `specs/outline.md` | `edit_slide` |
+| `open` (Local only) | The opened file or folder name | — (opens it on the user's machine) | Not offered |
 `show_deck` is listed with `app_action`: only to clients that declare MCP Apps. The `check_specs`
 result is unchanged.
 

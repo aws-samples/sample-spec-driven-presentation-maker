@@ -253,6 +253,43 @@ def test_the_deck_names_its_template(deck_json: str, name: str | None) -> None:
     assert deck.deck_view("d1", fake.access())["template"] == name
 
 
+@pytest.mark.parametrize("deck_json, name", [
+    ('{"name": "Q3 review"}', "Q3 review"), ("{}", None), ('{"name": 3}', None), ('{"name": ""}', None),
+    (json.dumps({"name": "x" * 1025}), None), ("not json", None),
+])
+def test_the_deck_says_its_name(deck_json: str, name: str | None) -> None:
+    fake = Fake(files={"deck.json": deck_json})
+    assert deck.deck_view("d1", fake.access())["name"] == name
+
+
+def test_a_server_that_does_not_say_who_may_write_counts_a_readable_deck_as_writable() -> None:
+    fake = Fake()
+    assert deck.deck_view("d1", fake.access())["writable"] is True
+    assert fake.opened == [("d1", False)]
+
+
+def test_a_caller_who_may_write_is_checked_once() -> None:
+    fake = Fake()
+    asked: list[str] = []
+    got = deck.deck_view("d1", fake.access(writable=lambda d: asked.append(d) or True))
+    assert got["writable"] is True
+    assert asked == ["d1"] and fake.opened == []
+
+
+def test_a_caller_who_may_only_read_sees_the_deck_as_not_writable() -> None:
+    fake = Fake()
+    got = deck.deck_view("d1", fake.access(writable=lambda d: False))
+    assert got["writable"] is False and got["outline_text"] == OUTLINE
+    assert fake.opened == [("d1", False)]
+
+
+def test_a_deck_the_caller_may_neither_write_nor_read_is_refused_before_it_is_read() -> None:
+    fake = Fake()
+    with pytest.raises(ValueError, match="No deck at nope"):
+        deck.deck_view("nope", fake.access(writable=lambda d: False))
+    assert fake.opened == [("nope", False)] and fake.text_reads == []
+
+
 def test_a_deck_without_an_art_direction_has_none_to_show() -> None:
     fake = Fake()
     assert deck.art_direction("d1", fake.access()) == {"available": False, "stamp": None}
@@ -335,6 +372,53 @@ def test_slide_preview_is_the_compose_svg() -> None:
     assert f'id="{BULLET}"' in points["defs"] and UNUSED_BULLET not in points["defs"]
     assert "Master_Slide" not in points["defs"]
     assert deck.slide_preview("d1", "cover", fake.access())["defs"] == ""
+
+
+def test_the_svg_preview_says_what_each_component_is() -> None:
+    fake = Fake()
+    fake.use_fixture()
+    files = compose_files()
+    for slug in SLUGS:
+        got = deck.slide_preview("d1", slug, fake.access())
+        components = json.loads(files[f"{slug}_100.json"])["components"]
+        assert len(got["detail"]) == len(got["components"]) == len(components)
+        assert got["detail"] == [
+            {"class": c["class"], "bbox": c["bbox"], "changed": c["changed"], "chars": len(c["text"])}
+            for c in components
+        ]
+    cover = deck.slide_preview("d1", "cover", fake.access())["detail"]
+    assert cover[0] == {"class": "com.sun.star.drawing.CustomShape",
+                        "bbox": {"x": 1693.0, "y": 5000.0, "w": 20000.0, "h": 3000.0},
+                        "changed": True, "chars": len("Compose preview fixture")}
+    assert all(set(d) == {"class", "bbox", "changed", "chars"} for d in cover)  # the text is not sent twice
+
+
+@pytest.mark.parametrize("spoil", [
+    {"class": 3}, {"changed": "yes"}, {"changed": None}, {"text": None}, {"bbox": [0, 0, 1, 1]},
+    {"bbox": {"x": 0, "y": 0, "w": 1}}, {"bbox": {"x": 0, "y": 0, "w": 1, "h": "1"}},
+    {"bbox": {"x": 0, "y": 0, "w": 1, "h": True}}, {"bbox": {"x": 0, "y": 0, "w": 1, "h": float("nan")}},
+])
+def test_a_component_of_another_shape_leaves_the_slide_without_detail(spoil) -> None:
+    fake = Fake()
+    fake.use_fixture()
+    stamp = fake.compose["cover"]
+    payload = json.loads(fake.compose_data[stamp])
+    payload["components"][-1].update(spoil)
+    fake.compose_data[stamp] = json.dumps(payload).encode("utf-8")
+    got = deck.slide_preview("d1", "cover", fake.access())
+    assert got["kind"] == "svg" and "detail" not in got
+    assert got["components"] == [c["svg"] for c in payload["components"]]  # the picture is as before
+
+
+def test_a_component_without_a_box_keeps_its_place_in_the_detail() -> None:
+    fake = Fake()
+    fake.use_fixture()
+    stamp = fake.compose["cover"]
+    payload = json.loads(fake.compose_data[stamp])
+    payload["components"][0]["bbox"] = None
+    fake.compose_data[stamp] = json.dumps(payload).encode("utf-8")
+    got = deck.slide_preview("d1", "cover", fake.access())
+    assert got["detail"][0]["bbox"] is None and len(got["detail"]) == len(got["components"])
 
 
 def test_the_svg_payload_carries_no_base64_outside_its_embedded_images() -> None:
@@ -593,6 +677,135 @@ def test_outline_edit_of_a_crlf_outline_diffs_only_the_edit() -> None:
     assert "changed after" not in got["message"]
 
 
+# --- save_outline ------------------------------------------------------------------------
+
+
+def _saving(fake: Fake, **over) -> tuple[deck.DeckAccess, list[tuple[str, bytes]]]:
+    """An access that writes the outline into ``fake.files``, and the writes it was asked for."""
+    written: list[tuple[str, bytes]] = []
+
+    def write(deck_id: str, data: bytes) -> None:
+        written.append((deck_id, data))
+        fake.files["specs/outline.md"] = data.decode("utf-8")
+
+    return fake.access(**{"write_outline": write, **over}), written
+
+
+def test_save_outline_writes_the_text_as_it_is_after_opening_for_writing() -> None:
+    fake = Fake()
+    access, written = _saving(fake)
+    text = OUTLINE.replace("The ask", "The ask, 率直に") + "- [crlf] kept\r\n"
+    got = deck.save_outline("d1", OUTLINE, text, access)
+    assert got == {"bytes": len(text.encode("utf-8")), "replaced": False}
+    assert written == [("d1", text.encode("utf-8"))]
+    assert fake.opened == [("d1", True)]
+    assert fake.text_reads == ["specs/outline.md"]  # only the outline is read, to compare with base
+
+
+def test_save_outline_says_when_the_file_was_no_longer_what_the_view_loaded() -> None:
+    fake = Fake()
+    access, written = _saving(fake)
+    fake.files["specs/outline.md"] = OUTLINE + "- [late] added by the agent\n"
+    got = deck.save_outline("d1", OUTLINE, "- [a] mine\n", access)
+    assert got == {"bytes": 11, "replaced": True}
+    assert written == [("d1", b"- [a] mine\n")]  # written all the same, as the Web UI writes it
+
+
+def test_save_outline_of_a_deck_without_an_outline() -> None:
+    fake = Fake(files={"deck.json": "{}"})
+    access, written = _saving(fake)
+    assert deck.save_outline("d1", "", "- [a] first\n", access)["replaced"] is False
+    assert deck.save_outline("d1", "", "- [a] second\n", access)["replaced"] is True
+    assert [data for _, data in written] == [b"- [a] first\n", b"- [a] second\n"]
+
+
+def test_save_outline_takes_text_up_to_the_limit_in_bytes() -> None:
+    fake = Fake()
+    access, written = _saving(fake)
+    text = "あ" * (deck.MAX_OUTLINE_BYTES // 3) + "x"
+    assert len(text.encode("utf-8")) == deck.MAX_OUTLINE_BYTES
+    assert deck.save_outline("d1", OUTLINE, text, access)["bytes"] == deck.MAX_OUTLINE_BYTES
+    assert len(written) == 1
+
+
+#: A bad argument of save_outline, and the words of the refusal that is that check's own.
+_BAD_OUTLINE_ARGUMENTS = [
+    ({"text": None}, "text must be a string"),
+    ({"text": 3}, "text must be a string"),
+    ({"text": ["- [a] b"]}, "text must be a string"),
+    ({"text": b"- [a] b"}, "text must be a string"),
+    ({"text": ""}, "text must not be empty"),
+    ({"text": "- [a] b\x00"}, "text must not contain NUL bytes"),
+    ({"text": "x" * (deck.MAX_OUTLINE_BYTES + 1)}, f"text exceeds {deck.MAX_OUTLINE_BYTES} bytes"),
+    # Fewer characters than the limit, more bytes: the limit counts UTF-8.
+    ({"text": "あ" * (deck.MAX_OUTLINE_BYTES // 3 + 1)}, f"text exceeds {deck.MAX_OUTLINE_BYTES} bytes"),
+    ({"text": "- [a] \ud800"}, "text must be text that UTF-8 can encode"),
+    ({"base": None}, "base must be a string"),
+    ({"base": 3}, "base must be a string"),
+    ({"base": "x" * (deck.MAX_OUTLINE_BYTES + 1)}, f"base exceeds {deck.MAX_OUTLINE_BYTES} bytes"),
+    ({"base": "\ud800"}, "base must be text that UTF-8 can encode"),
+    ({"deck_id": ""}, "deck_id must be a deck id"),
+    ({"deck_id": "a\x00b"}, "deck_id must be a deck id"),
+    ({"deck_id": "x" * 1025}, "deck_id must be a deck id"),
+    ({"deck_id": None}, "deck_id must be a deck id"),
+]
+
+
+@pytest.mark.parametrize(("bad", "refusal"), _BAD_OUTLINE_ARGUMENTS)
+def test_save_outline_refuses_a_bad_argument_before_it_opens_the_deck(bad, refusal) -> None:
+    fake = Fake()
+    access, written = _saving(fake)
+    arguments = {"deck_id": "d1", "base": OUTLINE, "text": "- [a] b\n", **bad}
+    with pytest.raises(ValueError, match=re.escape(refusal)) as refused:
+        deck.save_outline(arguments["deck_id"], arguments["base"], arguments["text"], access)
+    assert written == [] and fake.opened == [] and fake.text_reads == []
+    assert fake.files["specs/outline.md"] == OUTLINE
+    # The refusal names the argument and repeats none of it.
+    assert "[a]" not in str(refused.value) and "xxxx" not in str(refused.value)
+
+
+def test_save_outline_is_refused_to_a_caller_who_may_only_read() -> None:
+    fake = Fake()
+
+    def open_(deck_id: str, write: bool) -> None:
+        fake.opened.append((deck_id, write))
+        if write:
+            raise ValueError("Access denied: Role 'viewer' cannot perform 'edit_slide' on deck 'd1'")
+
+    access, written = _saving(fake, open=open_)
+    assert deck.deck_view("d1", access)["outline_text"] == OUTLINE  # the same caller reads the deck
+    fake.opened.clear()
+    fake.text_reads.clear()
+    with pytest.raises(ValueError, match="Access denied: Role 'viewer' cannot perform 'edit_slide'"):
+        deck.save_outline("d1", OUTLINE, "- [a] mine\n", access)
+    assert fake.opened == [("d1", True)]
+    assert written == [] and fake.text_reads == [] and fake.files["specs/outline.md"] == OUTLINE
+
+
+def test_save_outline_of_an_unknown_deck_writes_nothing() -> None:
+    fake = Fake()
+    access, written = _saving(fake)
+    with pytest.raises(ValueError, match="No deck at nope"):
+        deck.save_outline("nope", "", "- [a] mine\n", access)
+    assert written == [] and fake.text_reads == []
+
+
+def test_a_server_that_does_not_save_the_outline_says_so() -> None:
+    fake = Fake()
+    with pytest.raises(ValueError, match="this server does not save the outline"):
+        deck.save_outline("d1", OUTLINE, "- [a] mine\n", fake.access())
+    assert fake.opened == [("d1", True)]  # asked only of a caller who may write
+    assert fake.text_reads == [] and fake.files["specs/outline.md"] == OUTLINE
+
+
+def test_save_outline_checks_no_format() -> None:
+    fake = Fake()
+    access, written = _saving(fake)
+    deck.save_outline("d1", OUTLINE, "not an outline at all", access)
+    assert written == [("d1", b"not an outline at all")]
+    assert deck.deck_view("d1", access)["check"]["ok"] is False  # the next read of the deck reports it
+
+
 # --- submit_review -----------------------------------------------------------------------
 
 
@@ -679,3 +892,32 @@ def test_open_refuses_a_bad_target_or_deck(deck_id, target) -> None:
 ])
 def test_slide_size_matches_the_review_contract(deck_json) -> None:
     assert deck._slide_size(deck_json) == slide_size_of(deck_json)
+
+
+# --- styles / templates ------------------------------------------------------------------
+
+
+def test_the_listings_carry_three_fields_of_each_entry() -> None:
+    listing = {"styles": [
+        {"name": "report", "description": "A report", "source": "builtin", "cover": "<html>big</html>"},
+        {"name": "mine", "description": "Mine", "source": "user", "path": "/home/me/styles/mine.html"},
+        {"name": "odd", "description": None, "source": "elsewhere"},
+        {"name": 3},
+        "not an entry",
+    ], "other": 1}
+    assert gallery.styles_listing(listing) == {"styles": [
+        {"name": "report", "description": "A report", "source": "builtin"},
+        {"name": "mine", "description": "Mine", "source": "user"},
+        {"name": "odd", "description": "", "source": "builtin"},
+        {"name": "", "description": "", "source": "builtin"},
+    ]}
+    templates = {"templates": [{"name": "blank-dark", "source": "builtin", "description": "Dark",
+                               "fonts": {"halfwidth": "Amazon Ember"}, "layout_count": 12}]}
+    assert gallery.templates_listing(templates) == {"templates": [
+        {"name": "blank-dark", "description": "Dark", "source": "builtin"}]}
+
+
+@pytest.mark.parametrize("listing", [None, [], "styles", {}, {"styles": None}, {"styles": {"name": "x"}}])
+def test_a_listing_of_another_shape_is_an_empty_one(listing) -> None:
+    assert gallery.styles_listing(listing) == {"styles": []}
+    assert gallery.templates_listing(listing) == {"templates": []}
