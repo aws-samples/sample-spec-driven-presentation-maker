@@ -7,6 +7,9 @@
  * the number in a column of 36 px, 14 px from the slide, 22 px between slides: the panel
  * scrolls, so there is no reason to draw them small. `content` (an inline view): a grid of
  * small ones, whose size the root's `data-layout` sets (220 px and up, 480 px and up when wide).
+ * Compact columns are counted from the root's width, which no scrollbar of the tab narrows:
+ * the section's 48 px of padding and 12 px gaps give 2 / 3 / 4 columns of 220 px from 500 /
+ * 732 / 964 px, auto-fill's count with no scrollbar.
  */
 
 "use client"
@@ -26,7 +29,9 @@ export interface StyleSlidesProps {
 const LIST = {
   fill: "mx-auto flex w-full max-w-[896px] flex-col gap-[22px]",
   content:
-    "grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3 group-data-[layout=wide]/surface:mx-auto group-data-[layout=wide]/surface:max-w-[1120px] "
+    "grid grid-cols-1 gap-3 group-data-[layout=compact]/surface:@min-[500px]/surface:grid-cols-2 "
+    + "group-data-[layout=compact]/surface:@min-[732px]/surface:grid-cols-3 group-data-[layout=compact]/surface:@min-[964px]/surface:grid-cols-4 "
+    + "group-data-[layout=wide]/surface:mx-auto group-data-[layout=wide]/surface:max-w-[1120px] "
     + "group-data-[layout=wide]/surface:grid-cols-[repeat(auto-fill,minmax(480px,1fr))] group-data-[layout=wide]/surface:gap-x-4 group-data-[layout=wide]/surface:gap-y-5",
 }
 const ITEM = {

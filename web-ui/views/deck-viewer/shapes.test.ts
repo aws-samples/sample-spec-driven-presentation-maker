@@ -70,6 +70,11 @@ describe("the other answers", () => {
     expect(isBlocks({ slug: "a", stamp: "s", blocks: [{ x: 0, y: 0, width: 1, height: 1, html: "<p>", check: 1 }] })).toBe(true)
     expect(isBlocks({ slug: "a", stamp: null, blocks: [] })).toBe(true)
     expect(isBlocks({ slug: "a", stamp: "s", blocks: [{ x: 0, y: 0, width: 1, height: 1, html: "<p>" }] })).toBe(false)
+    const block = (box: Record<string, number>) => ({ slug: "a", stamp: "s", blocks: [{ x: 0, y: 0, width: 1, height: 1, ...box, html: "<p>", check: 1 }] })
+    expect(isBlocks(block({ x: 1.5 }))).toBe(false)
+    expect(isBlocks(block({ width: -0.1 }))).toBe(false)
+    expect(isBlocks(block({ y: Number.NaN }))).toBe(false)
+    expect(isBlocks(block({ x: 0, y: 1, width: 0, height: 1 }))).toBe(true)
   })
 
   it("the art direction", () => {

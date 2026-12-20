@@ -11,7 +11,7 @@ import { createHost, type Host } from "./host"
 import { deckPayload } from "./testing/fixtures"
 import { installFakeBridge } from "./testing/fakeBridge"
 import { REPO, viewSources } from "./testing/sources"
-import { CHROME_ICONS, ViewChrome } from "./ViewChrome"
+import { CHROME_ICONS, ViewChrome, ViewStatus } from "./ViewChrome"
 
 const chrome = (name: string) => document.querySelector<HTMLElement>(`[data-chrome="${name}"]`)!
 
@@ -94,6 +94,14 @@ describe("the view's controls", () => {
     fireEvent.click(document.body)
     expect(chrome("settings-panel")).toBeNull()
     expect(host.reportSize).toHaveBeenCalledTimes(4)
+  })
+
+  it("have a status line that is a live region, empty and drawn as the gallery's #status", () => {
+    renderWithIntl(<ViewStatus />)
+    const status = chrome("status")
+    expect(status.getAttribute("role")).toBe("status")
+    expect(status.textContent).toBe("")
+    expect(status.className.split(" ")).toEqual(expect.arrayContaining(["mt-2", "text-xs", "text-foreground-muted", "empty:mt-0"]))
   })
 
   it("hand the language and the theme chosen to the host", () => {

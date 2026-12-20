@@ -5,7 +5,9 @@
  * and its word, a check mark on Brief, Art direction and Outline once the spec is written, the
  * Slides tab's count (`done/total` while some slides have no preview yet, nothing without
  * slides), and a dot on a tab the surface held an automatic switch back from (the reader was
- * editing). Under 691 px of the surface the word is hidden and still names the tab.
+ * editing). Where the header's row cannot hold the words (`data-tab-words="hidden"` on the
+ * header, measured by `useHeaderFit`) and at 480 px of the surface and narrower, the word is
+ * hidden and still names the tab.
  *
  * ARIA tablist: the focus goes to the current tab only (roving tabindex); ← → Home End move
  * and select. While the deck is loading or could not be read the tabs are drawn but cannot be
@@ -92,12 +94,12 @@ export function SurfaceTabs({ idBase, tab, onPick, disabled, written, slides, he
             data-surface="tab"
             data-tab={key}
             onClick={() => { if (!disabled) onPick(key) }}
-            className={`relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[480px]/surface:px-1.5 ${
+            className={`relative inline-flex min-h-6 min-w-6 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-sm motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[800px]/surface:px-1.5 ${
               selected ? "bg-background font-semibold text-foreground shadow-sm" : "font-medium text-foreground-muted"
             } ${disabled ? "cursor-default" : selected ? "" : "hover:text-foreground"}`}
           >
             <Icon className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
-            <span className="whitespace-nowrap @max-[690px]/surface:sr-only">{word}</span>
+            <span className="whitespace-nowrap group-data-[tab-words=hidden]/header:sr-only @max-[480px]/surface:sr-only">{word}</span>
             {done && <Check className="h-3 w-3 flex-none text-foreground-muted" aria-hidden="true" data-mark="done" />}
             {count !== null && <span className="text-[11px] font-medium tabular-nums text-foreground-muted" aria-hidden="true">{count}</span>}
             {dot && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-here" aria-hidden="true" data-mark="held" />}

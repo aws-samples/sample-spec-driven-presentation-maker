@@ -643,7 +643,8 @@
     },
     "notice": {
       "undo": "元に戻す",
-      "dismiss": "閉じる"
+      "dismiss": "閉じる",
+      "resumeFollowing": "追従を再開"
     },
     "outline": {
       "listLabel": "アウトライン",
@@ -923,7 +924,8 @@
       "hostRefusedCall": "ホストが呼び出しを断りました: {reason}",
       "hostRefusedMessage": "ホストがメッセージを受け取りませんでした。",
       "badAnswer": "サーバーの答えの形が、この view の読める形ではありません。",
-      "styleMissing": "スタイル「{name}」を読み込めませんでした。"
+      "styleMissing": "スタイル「{name}」を読み込めませんでした。",
+      "artDirectionUnreadable": "デッキにアートディレクションが指定されていますが、読み込めませんでした。"
     }
   },
   "review": {

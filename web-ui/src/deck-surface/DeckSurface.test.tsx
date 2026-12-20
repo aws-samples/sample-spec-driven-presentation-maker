@@ -258,21 +258,42 @@ describe.each(PORT_SETS)("DeckSurface ($name ports)", ({ name, make }) => {
     expect(tabs()).toHaveLength(4)
     expect(screen.getByRole("button", { name: "Favorite" })).toBeTruthy()
     brief.fail = false
-    fireEvent.click(screen.getByRole("button", { name: "Reload" }))
+    // The boundary's Reload (the reading's trouble has its own in a notice).
+    fireEvent.click(screen.getAllByRole("button", { name: "Reload" }).find((button) => !button.closest("[data-surface='notice']"))!)
     expect(retry).toHaveBeenCalledTimes(1)
     expect(screen.queryByText("Something went wrong while showing this")).toBeNull()
     expect(document.querySelector("[data-surface='doc']")?.textContent).toContain("What the deck is for.")
   })
 
-  it("collapsed: the header alone; a tab pressed asks to expand and is chosen", () => {
+  it("collapsed: the header alone in sight, the panels kept in a hidden cell; a tab pressed asks to expand and is chosen", () => {
     const onExpandRequest = vi.fn()
     mount({ placement: { height: "content", wide: true, collapsed: true }, onExpandRequest, headerSlot: <button>Fold</button> })
     expect(root().dataset.collapsed).toBe("true")
-    expect(document.querySelectorAll("[data-surface='panel']")).toHaveLength(0)
+    const slides = document.querySelector<HTMLElement>("[data-surface='panel'][data-tab='slides']")!
+    expect(slides.querySelector("[data-surface='stage']")).not.toBeNull()
+    expect(slides.closest("[hidden]")).not.toBeNull()
     expect(screen.getByRole("button", { name: "Fold" })).toBeTruthy()
     fireEvent.click(tab("outline"))
     expect(onExpandRequest).toHaveBeenCalledTimes(1)
     expect(selectedTab()).toBe("outline")
+  })
+
+  describe("a deck whose slides are not built yet", () => {
+    it("shows the first slide's stage saying it is not built, and a thumbnail per slide", () => {
+      const unbuilt = ["one", "two"].map((slug) => ({ slug, built: false, stamp: null }))
+      mount({ read: ready(deck({ slides: unbuilt })) })
+      const stage = document.querySelector<HTMLElement>("[data-surface='stage']")!
+      expect(stage.textContent).toContain("Not built yet")
+      expect(stage.className).toContain("border-border")
+      expect(document.querySelectorAll("[data-surface='thumb']")).toHaveLength(2)
+      expect(screen.queryByText("No slides yet")).toBeNull()
+    })
+
+    it("a deck without slides still says there are none", () => {
+      mount({ read: ready(deck({ slides: [] }, {})), initialTab: "slides" })
+      expect(document.querySelector("[data-surface='stage']")).toBeNull()
+      expect(screen.getByText("No slides yet")).toBeTruthy()
+    })
   })
 
   describe("inline (content): one cell for the four panels", () => {
@@ -308,13 +329,41 @@ describe.each(PORT_SETS)("DeckSurface ($name ports)", ({ name, make }) => {
       expect(panelOf("brief").className).toContain("absolute")
     })
 
+    it("full screen and back keep the stage: the same node, not drawn again", () => {
+      const view = mount({ placement: { height: "content", wide: false } })
+      const stage = document.querySelector("[data-surface='stage']")
+      expect(stage).not.toBeNull()
+      view.rerender({ placement: { height: "fill" } })
+      expect(document.querySelector("[data-surface='stage']")).toBe(stage)
+      view.rerender({ placement: { height: "content", wide: false } })
+      expect(document.querySelector("[data-surface='stage']")).toBe(stage)
+    })
+
     it("before the deck, a box of a slide's shape holds the height; no slides yet, the same", () => {
       const view = mount({ placement: { height: "content", wide: false }, read: { status: "loading" } })
       expect(keeper()).not.toBeNull()
-      view.rerender({ read: ready(deck({}, { one: null, two: null })) })
+      view.rerender({ read: ready(deck({ slides: [] }, {})) })
       expect(panelOf("slides").className).toContain("absolute")
       expect(keeper()).not.toBeNull()
     })
+  })
+
+  it("trouble reading the deck again is an error notice with its retry; the deck stays, and the notice goes with the trouble", () => {
+    const retry = vi.fn()
+    const view = mount()
+    const stage = document.querySelector("[data-surface='stage']")
+    const notices = () => document.querySelectorAll<HTMLElement>("[data-surface='notice'][data-surface-notice='error']")
+    view.rerender({ read: { status: "ready", deck: deck(), problem: { kind: "stale", message: "m", retry } } })
+    expect(notices()).toHaveLength(1)
+    expect(notices()[0].textContent).toContain("m")
+    expect(document.querySelector("[data-surface='stage']")).toBe(stage)
+    fireEvent.click(within(notices()[0]).getByRole("button", { name: "Reload" }))
+    expect(retry).toHaveBeenCalledTimes(1)
+    view.rerender({ read: { status: "ready", deck: deck(), problem: { kind: "stopped", message: "gone", retry } } })
+    expect(notices()).toHaveLength(1)
+    expect(within(notices()[0]).getByRole("button", { name: "Resume following" })).toBeTruthy()
+    view.rerender({ read: ready() })
+    expect(notices()).toHaveLength(0)
   })
 
   it("the notice's live regions are there before any notice and read its words", async () => {
@@ -419,6 +468,14 @@ describe("DeckSurface — an HTML deck on the Slides tab, and the comment tool",
     await waitFor(() => expect(document.querySelector('iframe[sandbox=""]')?.getAttribute("src")).toBe("https://bucket.s3.amazonaws.com/d1/s1.html"))
     fireEvent.keyDown(window, { key: "Escape" })
     expect(player()).not.toBeNull()
+  })
+
+  it("with the tool on, its hint lies over the slide, inside the stage, so the stage keeps its size", () => {
+    mount()
+    fireEvent.keyDown(window, { key: "c" })
+    const hint = screen.getAllByRole("status").find((element) => element.textContent?.includes("Drag to outline"))!
+    expect(hint.closest("[data-surface='stage']")).not.toBeNull()
+    expect(hint.parentElement!.className).toContain("absolute")
   })
 
   it("the slide's hover button turns the tool on; over the player, the box around it marks the hover", () => {

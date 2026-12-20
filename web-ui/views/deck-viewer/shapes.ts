@@ -68,6 +68,10 @@ const orNull = (check: (v: unknown) => boolean) => (v: unknown) => v === null ||
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(isString)
 const isPair = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every(isNumber)
 const isBox = (v: unknown): v is Box => isObject(v) && ["x", "y", "width", "height"].every((key) => isNumber(v[key]))
+/** A share of the slide's side, as the Web UI reads a block's box (`parseBlockBoxes`). */
+const isFraction = (v: unknown): v is number => isNumber(v) && v >= 0 && v <= 1
+/** A box on the slide: a block whose box lies off it is not run. */
+const isFractionBox = (v: unknown): v is Box => isObject(v) && ["x", "y", "width", "height"].every((key) => isFraction(v[key]))
 
 const isCheck = (v: unknown) =>
   isObject(v) && isBool(v.ok) && isStrings(v.errors) && isStrings(v.warnings) && isStrings(v.slugs)
@@ -108,7 +112,7 @@ export function isSlidePreview(v: unknown): v is SlidePreviewPayload {
 
 export function isBlocks(v: unknown): v is BlocksPayload {
   return isObject(v) && isString(v.slug) && orNull(isString)(v.stamp)
-    && Array.isArray(v.blocks) && v.blocks.every((b) => isObject(b) && isBox(b) && isString(b.html) && isNumber(b.check))
+    && Array.isArray(v.blocks) && v.blocks.every((b) => isObject(b) && isFractionBox(b) && isString(b.html) && isNumber(b.check))
 }
 
 const isParts = (v: unknown): v is StylePartsPayload =>

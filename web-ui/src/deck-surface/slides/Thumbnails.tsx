@@ -23,6 +23,13 @@ import { SvgSlide } from "./SvgSlide"
 import type { SlideTitle } from "./titles"
 import type { SlideContents } from "./useSlideContents"
 
+// The class strings the Slides tab's placeholder draws with too (`SlidesPlaceholder`), so the two cannot drift.
+export const THUMBS = "flex min-w-0 flex-col gap-1.5"
+export const THUMBS_COUNT = "text-xs text-foreground-muted"
+export const THUMBS_LIST = "flex gap-1.5 overflow-x-auto p-0.5 @5xl/surface:min-h-0 @5xl/surface:flex-1 @5xl/surface:flex-col @5xl/surface:overflow-x-hidden @5xl/surface:overflow-y-auto"
+export const THUMB = "relative block w-28 flex-none overflow-hidden rounded-md border border-border bg-muted text-left transition-colors hover:border-border-hover aria-[current=true]:border-agent-layout aria-[current=true]:ring-1 aria-[current=true]:ring-agent-layout @5xl/surface:w-full"
+export const THUMB_LABEL = "flex items-center gap-1.5 px-1.5 py-0.5 text-xs text-foreground-muted"
+
 interface ThumbnailsProps {
   slides: readonly SlideStamp[]
   titles: ReadonlyMap<string, SlideTitle>
@@ -43,12 +50,9 @@ export function Thumbnails({ slides, titles, current, contents, drawn, comments,
   const t = useTranslations("deckSurface.slides")
   const list = useRef<HTMLDivElement>(null)
   return (
-    <div className={`flex min-w-0 flex-col gap-1.5 ${className ?? ""}`}>
-      <p className="text-xs text-foreground-muted">{t("count", { count: slides.length })}</p>
-      <div
-        ref={list}
-        className="flex gap-1.5 overflow-x-auto p-0.5 @5xl/surface:min-h-0 @5xl/surface:flex-1 @5xl/surface:flex-col @5xl/surface:overflow-x-hidden @5xl/surface:overflow-y-auto"
-      >
+    <div className={`${THUMBS} ${className ?? ""}`}>
+      <p className={THUMBS_COUNT}>{t("count", { count: slides.length })}</p>
+      <div ref={list} className={THUMBS_LIST}>
         {slides.map((slide, index) => (
           <Thumb
             key={slide.slug}
@@ -124,7 +128,7 @@ function Thumb({ slide, number, title, current, contents, rebuilt, comments, cha
       data-surface="thumb"
       data-slide={slug}
       onClick={() => onPick(slug)}
-      className="relative block w-28 flex-none overflow-hidden rounded-md border border-border bg-muted text-left transition-colors hover:border-border-hover aria-[current=true]:border-agent-layout aria-[current=true]:ring-1 aria-[current=true]:ring-agent-layout @5xl/surface:w-full"
+      className={THUMB}
     >
       <span
         key={rebuilt ? stamp ?? "" : "shown"}
@@ -136,7 +140,7 @@ function Thumb({ slide, number, title, current, contents, rebuilt, comments, cha
         {content?.kind === "frame" && <FrameSlide src={content.src} title={title} size={slideSize} />}
         {chapter !== undefined && <ChapterBand chapter={chapter} />}
       </span>
-      <span className="flex items-center gap-1.5 px-1.5 py-0.5 text-xs text-foreground-muted">
+      <span className={THUMB_LABEL}>
         <span className="tabular-nums">{number}</span>
         <span className="min-w-0 truncate">{title}</span>
       </span>

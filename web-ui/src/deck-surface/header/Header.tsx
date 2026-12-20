@@ -7,16 +7,19 @@
  * operations (once it is read); the outer part's own controls (`headerSlot`) at the right end.
  *
  * One row from 481 px of the surface; narrower, the title hides and the operations and the
- * outer part's controls wrap below as one block. The header is drawn in every state of the
+ * outer part's controls wrap below as one block. Under 800 px the row's spacing is cut; where
+ * the row still cannot hold everything, the location gives way first, then the tabs' words
+ * (the tabs are their icons), and only then is the deck's name cut (measured, `useHeaderFit`). The header is drawn in every state of the
  * reading and when the surface is collapsed, at the same place in the tree, so what the outer
  * part puts in its slot is never rebuilt.
  */
 
 "use client"
 
-import type { ReactNode } from "react"
-import { useTranslations } from "next-intl"
+import { useRef, type ReactNode } from "react"
+import { useLocale, useTranslations } from "next-intl"
 import type { DeckOperations, DeckSnapshot } from "@/deck-surface/ports"
+import { useHeaderFit } from "./fit"
 import { Operations } from "./Operations"
 import { ScriptWarning } from "./ScriptWarning"
 import { SurfaceTabs } from "./SurfaceTabs"
@@ -40,12 +43,17 @@ export function deckName(deck: DeckSnapshot): string {
 
 export function Header({ snapshot, tabs, operations, slot }: HeaderProps) {
   const t = useTranslations("deckSurface.header")
+  const locale = useLocale()
   const name = snapshot ? deckName(snapshot) : null
+  const row = useRef<HTMLDivElement>(null)
+  const controls = useRef<HTMLDivElement>(null)
+  const title = useRef<HTMLDivElement>(null)
+  useHeaderFit({ row, controls, title }, `${locale}\n${name ?? ""}\n${snapshot?.location ?? ""}`)
   return (
-    <div data-surface="header" className="flex flex-none items-center gap-x-3 gap-y-1.5 border-b border-border px-5 py-2 @max-[480px]/surface:flex-wrap @max-[480px]/surface:px-3">
+    <div ref={row} data-surface="header" className="group/header flex flex-none items-center gap-x-3 gap-y-1.5 border-b border-border px-5 py-2 @max-[800px]/surface:gap-x-2 @max-[800px]/surface:px-3 @max-[480px]/surface:flex-wrap @max-[480px]/surface:px-3">
       {snapshot && name !== null && (
-        <div className="flex min-w-0 shrink items-center gap-2 @max-[480px]/surface:hidden">
-          <h2 className="min-w-0 truncate text-sm font-semibold text-foreground" title={name}>{name}</h2>
+        <div ref={title} className="flex min-w-0 shrink items-center gap-2 @max-[480px]/surface:hidden">
+          <h2 className="flex-none truncate group-data-[title-fit=cut]/header:min-w-0 group-data-[title-fit=cut]/header:shrink text-sm font-semibold text-foreground" title={name}>{name}</h2>
           {snapshot.format === "html" && (
             <span className="flex-none rounded border border-border px-1.5 py-px text-[11px] font-medium text-foreground-secondary" title={t("htmlTitle")}>
               {t("html")}
@@ -59,7 +67,7 @@ export function Header({ snapshot, tabs, operations, slot }: HeaderProps) {
         </div>
       )}
       <SurfaceTabs {...tabs} />
-      <div className="ml-auto flex flex-none items-center gap-1">
+      <div ref={controls} className="ml-auto flex flex-none items-center gap-1">
         {snapshot && <Operations operations={operations} format={snapshot.format} />}
         {slot}
       </div>

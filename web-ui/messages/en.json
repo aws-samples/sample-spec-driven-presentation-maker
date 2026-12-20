@@ -643,7 +643,8 @@
     },
     "notice": {
       "undo": "Undo",
-      "dismiss": "Dismiss"
+      "dismiss": "Dismiss",
+      "resumeFollowing": "Resume following"
     },
     "outline": {
       "listLabel": "Outline",
@@ -923,7 +924,8 @@
       "hostRefusedCall": "The host refused the call: {reason}",
       "hostRefusedMessage": "The host did not accept the message.",
       "badAnswer": "The server's answer was not in the shape this view reads.",
-      "styleMissing": "The style \"{name}\" could not be read."
+      "styleMissing": "The style \"{name}\" could not be read.",
+      "artDirectionUnreadable": "The deck lists an art direction, but it could not be read."
     }
   },
   "review": {
