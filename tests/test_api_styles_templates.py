@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from org_pack_fakes import seed_org_pack
 from test_api_html_routes import BUCKET, _Event, index  # noqa: F401 — index is a fixture
 from user_library_fakes import FakeS3, FakeTable, style_html
 
@@ -51,6 +52,7 @@ def api(index, monkeypatch):  # noqa: F811
     monkeypatch.setattr(index, "table", table)
     monkeypatch.setattr(index, "RESOURCE_BUCKET", RESOURCE)
     monkeypatch.setattr(index, "_styles_cache", None)
+    monkeypatch.setattr(index, "_org_styles_cache", None)
     monkeypatch.setattr(index.user_library, "_icon_cache", {})
     index.app.current_event = _JsonEvent("u1")
     index.s3, index.ddb = s3, table
@@ -73,7 +75,7 @@ def test_list_styles_one_entry_per_name_user_first(api):
     report = styles[1]
     assert report == {
         "name": "report", "description": "My report", "html": style_html("My report").decode(),
-        "kind": "user", "hidden": False,
+        "kind": "user", "hidden": False, "shadows": ["builtin"],
     }
 
 
@@ -350,3 +352,119 @@ def test_download_template_user_first_then_builtin(api):
     assert f"/{BUCKET}/user-templates/u1/blank-dark.pptx" in _call(api, api.download_template, "blank-dark")["downloadUrl"]
     assert f"/{RESOURCE}/templates/blank-dark.pptx" in _call(api, api.download_template, "blank-dark", user="u2")["downloadUrl"]
     assert _call(api, api.download_template, "nope")[1] == 404
+
+
+# --- the organisation's styles and templates ----------------------------------
+
+
+_ORG_STYLE_KEY = "org/styles/acme-standard.html"
+_ORG_TEMPLATE_KEY = "org/templates/acme-16x9.pptx"
+
+
+@pytest.fixture()
+def org(api, tmp_path, monkeypatch):
+    """The api fixture with the test organisation pack in the resource bucket.
+
+    The pack hides the built-in style ``plain`` and names ``acme-standard`` / ``acme-16x9``
+    its defaults; seeding also puts the built-ins ``plain``, ``dark`` and ``blank-light`` there.
+    """
+    monkeypatch.setattr(api.user_assets, "_catalog_cache", {})
+    api.s3.etags[(RESOURCE, _ORG_TEMPLATE_KEY)] = '"o1"'
+    seed_org_pack(api.s3, RESOURCE, tmp_path)
+    return api
+
+
+def test_org_styles_sit_between_user_and_builtin_with_the_policy_applied(org):
+    styles = _call(org, org.list_styles)["styles"]
+    assert [(s["name"], s["kind"]) for s in styles] == [
+        ("acme-standard", "org"), ("mine", "user"), ("report", "user"),
+        ("dark", "builtin"), ("hub", "builtin"), ("minimal", "builtin"),
+    ]
+    acme = styles[0]
+    assert acme == {
+        "name": "acme-standard", "description": "Acme standard", "kind": "org", "default": True, "hidden": False,
+        "html": org.s3.buckets[RESOURCE][_ORG_STYLE_KEY].decode(),
+    }
+    assert all("default" not in s for s in styles[1:])
+
+
+def test_a_user_style_of_an_org_name_wins(org):
+    org.s3.buckets[BUCKET]["user-styles/u1/acme-standard.html"] = style_html("My Acme")
+    styles = _call(org, org.list_styles)["styles"]
+    [acme] = [s for s in styles if s["name"] == "acme-standard"]
+    assert (acme["kind"], acme["description"], acme["shadows"], acme["default"]) == ("user", "My Acme", ["org"], True)
+
+
+def test_get_style_finds_the_org_style_after_the_users(org):
+    got = _call(org, org.get_style, "acme-standard")
+    assert got["kind"] == "org" and got["fullHtml"] == got["html"] == org.s3.buckets[RESOURCE][_ORG_STYLE_KEY].decode()
+    org.s3.buckets[BUCKET]["user-styles/u1/acme-standard.html"] = style_html("My Acme")
+    assert _call(org, org.get_style, "acme-standard")["kind"] == "user"
+
+
+def test_a_user_style_cannot_take_an_org_name(org):
+    refused = ({"error": "acme-standard is used by your organisation", "code": "name_reserved"}, 409)
+    assert _call(org, org.save_user_style, body={"name": "acme-standard", "html": "<title>A</title>"}) == refused
+    assert _call(org, org.rename_user_style, "mine", body={"newName": "acme-standard"}) == refused
+    assert "user-styles/u1/acme-standard.html" not in org.s3.buckets[BUCKET]
+    assert "user-styles/u1/mine.html" in org.s3.buckets[BUCKET]
+
+
+def test_an_org_style_can_be_hidden_and_a_policy_hidden_one_cannot(org):
+    assert _call(org, org.hide_style, body={"name": "acme-standard", "hidden": True}) == {
+        "ok": True, "hidden": ["acme-standard"],
+    }
+    [acme] = [s for s in _call(org, org.list_styles)["styles"] if s["name"] == "acme-standard"]
+    assert acme["hidden"] is True
+    assert _call(org, org.hide_style, body={"name": "plain", "hidden": True}) == (
+        {"error": "Only a built-in or organisation item can be hidden"}, 400,
+    )
+
+
+def test_org_templates_are_listed_and_their_analysis_cached(org):
+    first = _call(org, org.list_templates)["templates"]
+    assert [(t["name"], t["kind"]) for t in first] == [
+        ("acme-16x9", "org"), ("blank-dark", "builtin"), ("blank-light", "builtin"),
+    ]
+    acme = first[0]
+    assert (acme["description"], acme["default"]) == ("The Acme 16:9 deck.", True)
+    assert acme["layout_count"] > 0 and acme["theme_colors"] and acme["fonts"]
+    row = org.ddb.items[("ORG_TEMPLATE#acme-16x9", "META")]
+    assert (row["s3Key"], row["s3ETag"]) == (_ORG_TEMPLATE_KEY, '"o1"')
+    assert (RESOURCE, _ORG_TEMPLATE_KEY) in [(b, k) for b, k, _ in org.s3.downloads]
+
+    downloads = len(org.s3.downloads)
+    assert _call(org, org.list_templates)["templates"] == first
+    assert len(org.s3.downloads) == downloads
+
+
+def test_a_users_note_wins_over_the_packs_description(org):
+    assert _call(org, org.patch_builtin_template_note, "acme-16x9", body={"description": "Mine"}) == {
+        "updated": "acme-16x9", "description": "Mine",
+    }
+    assert org.ddb.items[("USER#u1", "BUILTIN_NOTE#acme-16x9")]["description"] == "Mine"
+    descriptions = {t["name"]: t["description"] for t in _call(org, org.list_templates)["templates"]}
+    assert descriptions["acme-16x9"] == "Mine"
+    other = {t["name"]: t["description"] for t in _call(org, org.list_templates, user="u2")["templates"]}
+    assert other["acme-16x9"] == "The Acme 16:9 deck."
+
+
+def test_download_template_presigns_the_org_template(org):
+    assert f"/{RESOURCE}/{_ORG_TEMPLATE_KEY}" in _call(org, org.download_template, "acme-16x9")["downloadUrl"]
+
+
+def test_a_user_template_cannot_take_an_org_name(org):
+    refused = ({"error": "acme-16x9 is used by your organisation", "code": "name_reserved"}, 409)
+    org.s3.buckets[BUCKET]["user-templates/u1/acme-16x9.pptx"] = _TEMPLATE.read_bytes()
+    assert _call(org, org.presign_template_upload, body={"name": "acme-16x9"}) == refused
+    assert _call(org, org.upload_user_template, body={"name": "acme-16x9"}) == refused
+    org.ddb.put_item(Item={"PK": "USER#u1", "SK": "TEMPLATE#Mine", "name": "Mine", "s3Key": "user-templates/u1/Mine.pptx"})
+    assert _call(org, org.patch_user_template, "Mine", body={"newName": "acme-16x9"}) == refused
+    assert ("USER#u1", "TEMPLATE#acme-16x9") not in org.ddb.items and ("USER#u1", "TEMPLATE#Mine") in org.ddb.items
+    assert org.s3.downloads == []
+
+
+def test_an_org_template_can_be_hidden(org):
+    assert _call(org, org.hide_template, body={"name": "acme-16x9", "hidden": True})["hidden"] == ["acme-16x9"]
+    [acme] = [t for t in _call(org, org.list_templates)["templates"] if t["name"] == "acme-16x9"]
+    assert acme["hidden"] is True
