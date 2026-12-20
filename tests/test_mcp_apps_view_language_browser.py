@@ -18,7 +18,7 @@ from pathlib import Path
 import deck_surface_dom as dom
 import pytest
 from mcp_app_host import mounted
-from deck_viewer_answers import SIXTEEN_NINE_BOX, needs_surface, served
+from deck_viewer_answers import SIXTEEN_NINE_BOX, served
 from deck_viewer_answers import SPEC_BRIEF as BRIEF
 from deck_viewer_answers import SPEC_OUTLINE as OUTLINE
 from deck_viewer_answers import SPEC_SLUGS as SLUGS
@@ -70,7 +70,8 @@ def _field(key: str, number: int, language: str) -> str:
     """A field of the outline's detail by its name (``deckSurface.outline.claimField`` and the
     like: "Slide {number} claim")."""
     name = dom.words(key, language).replace("{number}", str(number))
-    return f"{dom.OUTLINE_DETAIL} [aria-label={json.dumps(name)}]"
+    # Written out, not \u-escaped: CSS does not read a JSON escape.
+    return f"{dom.OUTLINE_DETAIL} [aria-label={json.dumps(name, ensure_ascii=False)}]"
 
 
 def _soon(check, seconds: float = 5.0) -> bool:
@@ -90,7 +91,6 @@ def _outline_open(host, view: dict) -> None:
 
 
 @real_browser
-@needs_surface
 def test_the_reader_chooses_japanese_or_english(tmp_path: Path) -> None:
     """The choice reaches the whole view at once: the chrome drawn at the start, each tab's
     own row, and the words the outline puts up as it is edited where it is read."""
@@ -112,13 +112,18 @@ def test_the_reader_chooses_japanese_or_english(tmp_path: Path) -> None:
         # The words of an edit are drawn after the choice, and say the same language.
         assert dom.click_named(host, _row_name(1, "What this is and why now", "ja")), "no row for cover"
         claim = _field("deckSurface.outline.claimField", 1, "ja")
-        assert host.wait(f"window.viewCount({json.dumps(claim)}) === 1"), "the detail has no claim field"
+        assert _soon(lambda: dom.drawn_count(host, claim) == 1), "the detail has no claim field"
         assert dom.type_into(host, claim, "What this is, and why now") == "What this is, and why now"
         send, discard = "deckSurface.outline.sendChanges", "deckSurface.outline.discard"
-        assert _soon(lambda: dom.named_count(host, dom.words(send, "ja")) > 0), "no edit to send"
+
+        def sent(language: str) -> str:
+            # The send button's words and, in it, its key (deckSurface.outline.sendShortcut).
+            return dom.words(send, language) + dom.words("deckSurface.outline.sendShortcut", language)
+
+        assert _soon(lambda: dom.named_count(host, sent("ja")) > 0), "no edit to send"
         edited = _words(host)
-        assert dom.words(send, "ja") in edited and dom.words(discard, "ja") in edited, edited
-        assert not [word for word in edited if word in (dom.words(send), dom.words(discard))], edited
+        assert sent("ja") in edited and dom.words(discard, "ja") in edited, edited
+        assert not [word for word in edited if word in (sent("en"), dom.words(discard))], edited
 
         # And back: nothing is one-way.
         assert dom.click_named(host, dom.words(discard, "ja"))
@@ -129,7 +134,6 @@ def test_the_reader_chooses_japanese_or_english(tmp_path: Path) -> None:
 
 
 @real_browser
-@needs_surface
 def test_the_hosts_language_is_followed_when_it_changes_and_the_view_is_left_alone_when_it_does_not(
         tmp_path: Path) -> None:
     """A view on Default takes the host's language when the host changes it. A change of
@@ -164,7 +168,6 @@ def test_the_hosts_language_is_followed_when_it_changes_and_the_view_is_left_alo
 
 
 @real_browser
-@needs_surface
 def test_the_decks_own_words_are_left_alone(tmp_path: Path) -> None:
     """A brief, an outline, a slug and what a check found are the user's and the tool's
     words. The view writes its own chrome in the reader's language and shows theirs as it
@@ -176,13 +179,14 @@ def test_the_decks_own_words_are_left_alone(tmp_path: Path) -> None:
         assert dom.choose(host, "lang", "ja") == "ja"
         assert host.wait('window.viewAttr("html","lang") === "ja"')
         host.settle(0.3)
-        title = f'{dom.panel("outline")} [aria-label={json.dumps(dom.words("deckSurface.outline.deckTitleField", "ja"))}]'
-        assert host.value(title) == OUTLINE.split("\n")[0]
+        # This outline has no title line: its first line opens the preamble.
+        preamble = f'{dom.panel("outline")} [aria-label={json.dumps(dom.words("deckSurface.outline.preambleField", "ja"), ensure_ascii=False)}]'
+        assert dom.value(host, preamble).startswith(OUTLINE.split("\n")[0] + "\n")
         assert dom.shows(host, "What this is and why now", dom.outline_row("cover"))
         assert dom.click_named(host, _row_name(1, "What this is and why now", "ja")), "no row for cover"
         slug = _field("deckSurface.outline.slugField", 1, "ja")
-        assert host.wait(f"window.viewCount({json.dumps(slug)}) === 1"), "the detail has no slug field"
-        assert host.value(slug) == "cover"
+        assert _soon(lambda: dom.drawn_count(host, slug) == 1), "the detail has no slug field"
+        assert dom.value(host, slug) == "cover"
         # The check's list (warnings only: it opens when asked).
         if host.count("[data-surface-check-list]") == 0:
             assert host.click("[data-surface-check]")

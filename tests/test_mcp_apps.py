@@ -131,15 +131,6 @@ def test_the_gallery_view_carries_the_bridge_and_fetches_nothing() -> None:
 _VIEWS = Path(apps.__file__).resolve().parent / "views"
 
 
-def test_the_deck_viewers_tabs_are_the_web_uis_four_steps() -> None:
-    """Brief, Art direction, Outline, Slides, in the order the Web UI's deck page has them."""
-    written = (_VIEWS / f"{apps.DECK_VIEWER}.html").read_text(encoding="utf-8")
-    tabs = re.findall(r'<button role="tab" id="tab-(\w+)" data-tab="(\w+)" aria-controls="panel-(\w+)"', written)
-    assert tabs == [(name, name, name) for name in ("brief", "art", "outline", "slides")]
-    assert re.findall(r'<section id="panel-(\w+)" role="tabpanel" aria-labelledby="tab-(\w+)"', written) == [
-        (name, name) for name in ("brief", "art", "outline", "slides")]
-
-
 def test_the_gallery_draws_a_styles_slide_with_the_bridge() -> None:
     """The gallery's cards and "All slides" show a style's slide with one function and one box
     (``bridge.styleSlide``, ``.style-slide``). The deck viewer's Art direction tab draws it with

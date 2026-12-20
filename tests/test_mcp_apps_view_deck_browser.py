@@ -32,7 +32,6 @@ from deck_viewer_answers import (
     WIDE_BOX,
     WIDE_RATIO,
     apps_wide_min,
-    needs_surface,
     served,
 )
 from deck_viewer_answers import answers as _answers
@@ -44,8 +43,6 @@ from sdpm.tools import apps
 real_browser = pytest.mark.skipif(
     os.environ.get("SDPM_TEST_BROWSER") != "1",
     reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed")
-pytestmark = needs_surface
-
 #: A thumbnail that has drawn its slide (the surface draws SVG inline; its icons are aria-hidden).
 THUMB_DRAWN = f"{dom.THUMB} svg:not([aria-hidden])"
 
@@ -80,15 +77,19 @@ def _drawn(host) -> int:
 
 
 def _scroller(host, selector: str) -> dict | None:
-    """The nearest element at or above ``selector`` that scrolls on its own: its box
-    (``left, top, right, bottom``) and whether it holds more than it shows."""
+    """The nearest element at or above the first drawn ``selector`` that scrolls on its own:
+    its box (``left, top, right, bottom``), whether it holds more than it shows, and the box of
+    the element that holds it (``outer``). An element ``display: none`` hides is passed over:
+    the outline draws a slide's detail in two places and shows one of them for the width."""
     out = host.eval(
         "(function () { var d = document.getElementById('frame').contentDocument, w = d.defaultView;"
-        f" var n = d.querySelector({json.dumps(selector)});"
+        f" var n = Array.prototype.find.call(d.querySelectorAll({json.dumps(selector)}),"
+        "  function (e) { return e.getClientRects().length > 0; });"
         " while (n && n !== d.body) { var s = w.getComputedStyle(n);"
         "  if (/(auto|scroll)/.test(s.overflowX + ' ' + s.overflowY)) break; n = n.parentElement; }"
-        " if (!n || n === d.body) return null; var r = n.getBoundingClientRect();"
-        " return JSON.stringify({box: [r.left, r.top, r.right, r.bottom],"
+        " if (!n || n === d.body) return null; var r = n.getBoundingClientRect(),"
+        "  o = n.parentElement.getBoundingClientRect();"
+        " return JSON.stringify({box: [r.left, r.top, r.right, r.bottom], outer: [o.left, o.top, o.right, o.bottom],"
         "  scrolls: n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1}); })()")
     return json.loads(out) if out else None
 
@@ -267,7 +268,8 @@ def test_on_a_wide_screen_the_thumbnails_are_a_rail_beside_the_slide(tmp_path: P
         host.settle(0.3)
         rail = _scroller(host, dom.THUMB)
         assert rail is not None, "the thumbnails do not scroll on their own"
-        strip, stage = rail["box"], host.box(dom.STAGE)
+        # The rail is the column the list of thumbnails scrolls in (its line and gap inside).
+        strip, stage = rail["outer"], host.box(dom.STAGE)
         assert strip[2] <= stage[0], f"the strip {strip} is not left of the stage {stage}"
         assert abs((strip[2] - strip[0]) - 184) <= 2, f"the rail is {strip[2] - strip[0]:.0f} px wide"
         first, second = host.box(dom.thumb(slugs[0])), host.box(dom.thumb(slugs[1]))
@@ -317,8 +319,9 @@ def test_the_strip_follows_the_slide_on_the_stage(tmp_path: Path, width: int) ->
 def test_a_slide_made_while_the_view_is_open_appears_by_itself(tmp_path: Path) -> None:
     """The composers write the slides after the view was opened for the outline's review, so
     the view reads the deck again by itself: the Slides tab's name says how far the deck has
-    got, a slide that was made draws its thumbnail and loses its "not built yet" mark, and the
-    slide already on screen is not fetched a second time. Nothing here is pressed."""
+    got, a slide that was made draws its thumbnail and loses its "not built yet" mark (one the
+    stage has not shown yet is marked as arriving), and the slide already on screen is not
+    fetched a second time. Nothing here is pressed."""
     slugs = ["cover", "points", "third"]
     before, first = _payloads(WIDE_BOX, slugs, made=["cover"])
     after, previews = _payloads(WIDE_BOX, slugs)
@@ -336,7 +339,15 @@ def test_a_slide_made_while_the_view_is_open_appears_by_itself(tmp_path: Path) -
             f"{_drawn(host)} of {len(slugs)} thumbnails drew without a reload"
         assert _slides_tab(host) == "Slides 3"
         assert host.count(json.loads(not_built)) == 0
-        assert host.count(json.loads(arrived)) == 2, "the two that arrived are marked as arriving"
+        # The stage followed to a slide that arrived (design §3 rule 3): that one has been on
+        # the stage since, and the other is the one marked as arriving.
+        on_stage = dom.stage_slug(host)
+        assert on_stage in {"points", "third"}, on_stage
+        marked = json.loads(host.eval(
+            f"JSON.stringify(Array.prototype.map.call(document.getElementById('frame').contentDocument"
+            f".querySelectorAll({arrived}), function (n) {{"
+            f" return n.closest({json.dumps(dom.THUMB)}).getAttribute('data-slide'); }}))"))
+        assert marked == [slug for slug in ("points", "third") if slug != on_stage], marked
         assert sorted(host.calls("slide_preview")) == sorted(slugs), "one preview per slide, no more"
         assert _clicks(host) == []
 
@@ -447,7 +458,10 @@ def test_on_a_wide_screen_the_outline_scrolls_inside_the_tab(tmp_path: Path) -> 
         host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "outline"}})
         assert host.wait(f"window.viewCount({json.dumps(dom.OUTLINE_ROW)}) === {len(slugs)}"), "the outline was not drawn"
         assert host.click(dom.outline_row(slugs[0]))
-        assert host.wait(f"window.viewCount({json.dumps(dom.OUTLINE_DETAIL)}) === 1"), "no slide's detail is shown"
+        shown = (f"Array.prototype.filter.call(document.getElementById('frame').contentDocument"
+                 f".querySelectorAll({json.dumps(dom.OUTLINE_DETAIL)}),"
+                 " function (e) { return e.getClientRects().length > 0; }).length === 1")
+        assert host.wait(shown), "no slide's detail is shown"
         host.settle(0.4)
         tab = host.box(dom.panel("outline"))
         rows, detail = _scroller(host, dom.OUTLINE_ROW), _scroller(host, dom.OUTLINE_DETAIL)

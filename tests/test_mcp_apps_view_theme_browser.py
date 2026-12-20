@@ -16,7 +16,7 @@ from pathlib import Path
 import deck_surface_dom as dom
 import pytest
 
-from deck_viewer_answers import VIEWS, SIXTEEN_NINE_BOX, needs_surface, served
+from deck_viewer_answers import VIEWS, SIXTEEN_NINE_BOX, served
 from deck_viewer_answers import answers as _answers
 from deck_viewer_answers import payloads as _payloads
 from mcp_app_host import DARK, LIGHT, mounted
@@ -115,9 +115,16 @@ def test_a_host_with_no_palette_leaves_the_scheme_to_its_theme(tmp_path: Path, u
 @pytest.mark.parametrize("view", VIEWS)
 def test_a_host_that_says_nothing_leaves_the_scheme_to_the_os(tmp_path: Path, use_browser, view) -> None:
     """No theme and no palette: the document keeps ``light dark``, so the OS decides. The
-    test browser reports no dark preference, so the light half is what renders."""
+    test browser reports no dark preference, so the light half is what renders. The gallery
+    says ``light dark`` on its root (base.css); the deck viewer in its document's
+    ``<meta name="color-scheme">`` (template.html), and its root sets none of its own."""
     with mounted(served(view), tmp_path, theme="", variables={}) as host:
-        assert host.style(":root", "colorScheme") == "light dark"
+        if view == apps.DECK_VIEWER:
+            meta = "frame.contentDocument.querySelector('meta[name=\"color-scheme\"]').content"
+            assert host.eval(meta) == "light dark"
+            assert host.style(":root", "colorScheme") == "normal"
+        else:
+            assert host.style(":root", "colorScheme") == "light dark"
         assert host.token(BG[view]) == OWN_LIGHT
         assert host.style("body", "color") == OWN_LIGHT_TEXT
 
@@ -237,10 +244,9 @@ def test_a_view_takes_the_hosts_fonts_radii_and_border_width(tmp_path: Path, use
     variables["--font-sans"] = "Courier New"
     variables["--font-mono"] = "Courier New"
     variables["--border-width-regular"] = "3px"
-    # The radii are a scale a host sends step by step. A gallery button is the sm step
-    # (base.css). The surface reads the lg step as its --radius (host-theme.css) and draws a
-    # chrome button at radius-md, 2 px less (theme-names.css).
-    variables["--border-radius-lg" if surface else "--border-radius-sm"] = "15px"
+    # The radii are a scale a host sends step by step. A chrome button is the sm step in both
+    # views: the gallery's (base.css) and the deck viewer's ViewChrome.
+    variables["--border-radius-sm"] = "15px"
     # The border width is read where each view draws a border. A button has none — it takes
     # a background on hover instead — so it is read from the settings panel in both views.
     bordered = dom.CHROME["settings-panel"] if surface else "#settings-panel"
@@ -248,14 +254,14 @@ def test_a_view_takes_the_hosts_fonts_radii_and_border_width(tmp_path: Path, use
     with mounted(served(view), tmp_path, theme="dark", variables=variables) as host:
         assert host.style("body", "fontFamily") == '"Courier New"'
         radius = host.style(button, "borderRadius")
-        assert radius == ("13px" if surface else "15px"), radius
+        assert radius == "15px", radius
         if surface:
             dom.open_settings(host)
         assert host.style(bordered, "borderTopWidth") == "3px"
 
     with mounted(served(view), tmp_path, theme="dark") as host:
         assert "system-ui" in host.style("body", "fontFamily")
-        assert host.style(button, "borderRadius") == ("8px" if surface else "5px")
+        assert host.style(button, "borderRadius") == "5px"
         if surface:
             dom.open_settings(host)
         assert host.style(bordered, "borderTopWidth") == "1px"
@@ -278,7 +284,6 @@ def test_a_view_keeps_the_hosts_chrome_clear(tmp_path: Path, use_browser, view) 
 
 
 @real_browser
-@needs_surface
 def test_the_slide_stage_is_outlined_only_when_it_has_no_slide(tmp_path: Path, use_browser) -> None:
     """A slide fills the stage, and an outline around it is a frame the deck did not ask for.
     With no slide the stage's fill is the host's secondary surface, which a host that draws
@@ -301,12 +306,12 @@ def test_the_slide_stage_is_outlined_only_when_it_has_no_slide(tmp_path: Path, u
 
 
 @real_browser
-@needs_surface
 @pytest.mark.parametrize(("ratio", "portrait"), [("16/9", False), ("4/3", False), ("1080/1920", True)])
 def test_the_slide_box_takes_the_decks_own_shape(tmp_path: Path, use_browser, ratio, portrait) -> None:
-    """A deck is not always 16:9. The stage's shape comes from the deck's slide size, so a
-    portrait deck is bound by the height and sits narrower than the panel instead of being
-    stretched to its width."""
+    """A deck is not always 16:9. The stage's shape comes from the deck's slide size. In an
+    inline view the stage's width decides: as wide as the panel, at most 1280 px, and as tall
+    as the deck's shape makes it (design §6.8, ``content``), so a portrait deck is taller than
+    it is wide rather than being stretched to a 16:9 box."""
     shape = [int(part) for part in ratio.split("/")]
     view, previews = _payloads(f"0 0 {shape[0] * 20} {shape[1] * 20}", ["cover"])
     with mounted(served(apps.DECK_VIEWER), tmp_path, theme="dark", answers=_answers(view, previews)) as host:
@@ -320,12 +325,9 @@ def test_the_slide_box_takes_the_decks_own_shape(tmp_path: Path, use_browser, ra
         width, height, room_width, room_height = box
         assert width > 0 and height > 0, box
         assert abs(width / height - shape[0] / shape[1]) < 0.02, box
-        # As large as it can be: inside the box the stage is laid out in, and one of the two
-        # is tight. A 16:9 deck fills the width; a 4:3 or portrait one is the box's height and
-        # centres, rather than being stretched to the width.
+        # As wide as the box the stage is laid out in (at most 1280 px), whatever its shape.
         assert width <= room_width + 1 and height <= room_height + 1, box
-        assert abs(width - room_width) <= 1 or abs(height - room_height) <= 1, box
-        assert (width < room_width - 1) is (shape[0] / shape[1] < room_width / room_height), box
+        assert abs(width - min(room_width, 1280)) <= 1, box
         assert portrait is (height > width), box
 
 

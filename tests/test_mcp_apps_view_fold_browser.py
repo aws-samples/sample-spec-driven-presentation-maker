@@ -23,7 +23,7 @@ from pathlib import Path
 import deck_surface_dom as dom
 import pytest
 from mcp_app_host import FULLSCREEN_HEIGHT, mounted
-from deck_viewer_answers import VIEWS, SIXTEEN_NINE_BOX, needs_surface, served
+from deck_viewer_answers import VIEWS, SIXTEEN_NINE_BOX, served
 from deck_viewer_answers import answers as _answers
 from deck_viewer_answers import payloads as _payloads
 
@@ -388,7 +388,6 @@ class TestTheControlsBesideIt:
             assert host.frame_height() == folded_height, host.log()
 
 
-@needs_surface
 class TestTheDeckViewer:
     def test_a_tab_pressed_while_folded_opens_the_view_on_that_tab(self, tmp_path: Path) -> None:
         name = apps.DECK_VIEWER

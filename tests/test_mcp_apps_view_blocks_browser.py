@@ -23,20 +23,17 @@ import deck_surface_dom as dom
 import pytest
 from mcp_app_host import mounted
 from deck_viewer_answers import BLOCK_SLUGS as SLUGS
-from deck_viewer_answers import BOX, SAYS_EVERY_MS, needs_surface, served
+from deck_viewer_answers import BOX, SAYS_EVERY_MS, served
 from deck_viewer_answers import block as _block
 from deck_viewer_answers import block_answers as _answers
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
 
-pytestmark = [
-    pytest.mark.skipif(
-        os.environ.get("SDPM_TEST_BROWSER") != "1" and find_browser() is None,
-        reason="no Chrome or Edge on this machine (SDPM_TEST_BROWSER=1 makes this a failure)",
-    ),
-    needs_surface,
-]
+pytestmark = pytest.mark.skipif(
+    os.environ.get("SDPM_TEST_BROWSER") != "1" and find_browser() is None,
+    reason="no Chrome or Edge on this machine (SDPM_TEST_BROWSER=1 makes this a failure)",
+)
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 
@@ -49,8 +46,8 @@ BLOCK_DOCUMENT = f"{dom.FRAME} iframe"
 MARKS = dom.MARK
 SLIDES = dom.panel("slides")
 #: What the line under the slide says where a host changed a block on its way, so the slide's
-#: picture is shown (user decision, pr8-prep §6 item 1 (c); the words PR 7's second half adds).
-PREVIEW_LINE = {"en": "Showing the slide's preview image.", "ja": "スライドのプレビュー画像を表示しています"}
+#: picture is shown (user decision, pr8-prep §6 item 1 (c)).
+PREVIEW_LINE = {language: dom.words("deckSurface.slides.blocksChanged", language) for language in ("en", "ja")}
 
 
 @pytest.fixture(autouse=True)
@@ -266,11 +263,13 @@ class TestWhereABlockStops:
         block does not go on running under that."""
         answers = _answers()
         with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+            # The strip reads every thumbnail in view from the start: plain's picture is kept
+            # on its way for as long as this test looks at the stage.
+            host.slow(8000, "slide_preview:plain")
             _open(host, answers)
             _go(host, "gauge")
             _running(host, "gauge")
-            host.slow(1500)
-            host.press("ArrowRight")  # plain, which was not fetched yet
+            host.press("ArrowRight")  # plain, whose picture is not here yet
             host.settle(0.4)
             assert dom.stage_slug(host) == "plain"
             assert host.count(dom.BUSY) == 1, "the next slide is not on its way"
@@ -458,8 +457,12 @@ class TestMarkingAPartOfTheSlide:
             host.drag(start, end)
             host.settle(0.3)
             assert host.count(MARKS) == 1 and host.count(dom.CARD_FIELD) == 1
-            # It stays pressed for the next mark, as in the Web UI.
-            host.drag((left + 300, top + 60), (left + 420, top + 160))
+            # It stays pressed for the next mark, as in the Web UI. The first mark's card opens
+            # beside its frame, so the next drag starts on the slide below both of them.
+            card = host.page_box(dom.CARD)
+            second = (left + 30, bottom - 90), (left + 180, bottom - 20)
+            assert second[0][1] > max(card[3], top + 140), f"the next drag would start in the card {card}"
+            host.drag(*second)
             host.settle(0.3)
             assert host.count(MARKS) == 2 and host.attr(dom.COMMENT_TOOL, "aria-pressed") == "true"
 
@@ -629,9 +632,10 @@ class TestMarkingAPartOfTheSlide:
 
 
 class TestTheKeysWithABlockOnTheSlide:
-    def test_a_block_that_was_clicked_has_the_keys_until_the_pointer_leaves_it(self, tmp_path: Path) -> None:
+    def test_a_block_that_was_clicked_has_the_keys_until_the_reader_clicks_outside_it(self, tmp_path: Path) -> None:
         """An arrow pressed after operating a block moved its slider, and went on doing so:
-        nothing gave the slides their keys back."""
+        nothing gave the slides their keys back. The line under the slide says how to get them
+        back (``deckSurface.slides.keysInBlock``: a click outside the block)."""
         answers = _answers()
         with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
             _open(host, answers)
@@ -654,7 +658,7 @@ class TestTheKeysWithABlockOnTheSlide:
             assert dom.stage_slug(host) == "gauge", "the arrow moved the slides from inside a block"
             assert dom.shows(host, in_block, SLIDES), "the line under the slide says the keys are the view's"
 
-            host.move_pointer(left + 12, top + 12)
+            host.click_at(left + 12, top + 12)
             host.settle(0.3)
             assert not dom.shows(host, in_block, SLIDES)
             host.type_key("ArrowRight", ARROW_RIGHT)

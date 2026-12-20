@@ -48,14 +48,20 @@ def use_browser(monkeypatch):
         pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
 
 
+def _a_px(reported: int, content: int) -> bool:
+    """A report is the whole px that holds the content: a fractional height (the deck viewer
+    reserves its Slides tab's height before the deck, 853.x px) is reported as the px above it."""
+    return 0 <= reported - content <= 1
+
+
 @real_browser
 @pytest.mark.parametrize("view", VIEWS)
 def test_a_view_reports_the_height_of_its_content(tmp_path: Path, use_browser, view) -> None:
     with mounted(DOCUMENTS[view](), tmp_path) as host:
         host.settle()
         assert host.sizes(), "the view reported no size at all"
-        assert host.sizes()[-1] == host.content_height()
-        assert host.frame_height() == host.content_height()
+        assert _a_px(host.sizes()[-1], host.content_height()), (host.sizes()[-1], host.content_height())
+        assert _a_px(host.frame_height(), host.content_height()), (host.frame_height(), host.content_height())
 
 
 @real_browser
@@ -67,8 +73,8 @@ def test_the_frame_fits_the_content_again_when_the_host_ends_full_screen(
     The frame stayed as tall as the full screen, the content at the top and a band below."""
     with mounted(DOCUMENTS[view](), tmp_path) as host:
         host.settle()
-        inline = host.content_height()
-        assert host.frame_height() == inline
+        inline = host.frame_height()
+        assert _a_px(inline, host.content_height())
 
         host.context(displayMode="fullscreen")
         host.settle()
@@ -87,7 +93,8 @@ def test_the_frame_fits_the_content_again_when_the_reader_leaves_full_screen(
     """The same, through the view's own control, which asks the host for the mode itself."""
     with mounted(DOCUMENTS[view](), tmp_path) as host:
         host.settle()
-        inline = host.content_height()
+        inline = host.frame_height()
+        assert _a_px(inline, host.content_height())
 
         assert host.click(FULL_SCREEN.get(view, "#fullscreen")), host.log()
         assert host.wait('window.hostLog.join("|").indexOf("display mode fullscreen") >= 0'), host.log()
@@ -147,4 +154,6 @@ def test_a_view_reports_again_when_its_content_grows(tmp_path: Path, use_browser
                   'var tall=d.createElement("div");tall.style.height="400px";'
                   'd.body.appendChild(tall);})();0')
         assert host.wait(f"window.frameHeight() > {before}", 3.0), host.log()
-        assert host.frame_height() == host.content_height()
+        # To the px above: a slide's height is a fraction of a px at most widths, and the view
+        # reports the whole px that holds it (1016 for 1015.x on CI's Linux Chrome).
+        assert 0 <= host.frame_height() - host.content_height() <= 1, host.log()

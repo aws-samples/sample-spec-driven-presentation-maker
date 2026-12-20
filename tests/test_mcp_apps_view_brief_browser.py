@@ -27,7 +27,7 @@ from pathlib import Path
 import deck_surface_dom as dom
 import pytest
 from mcp_app_host import mounted
-from deck_viewer_answers import SIXTEEN_NINE_BOX, needs_surface, served
+from deck_viewer_answers import SIXTEEN_NINE_BOX, served
 from deck_viewer_answers import answers as _answers
 from deck_viewer_answers import payloads as _payloads
 
@@ -35,12 +35,9 @@ from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
 
 #: Every check here lays the view out, so the whole module belongs to the browser job.
-pytestmark = [
-    pytest.mark.skipif(
-        os.environ.get("SDPM_TEST_BROWSER") != "1",
-        reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed"),
-    needs_surface,
-]
+pytestmark = pytest.mark.skipif(
+    os.environ.get("SDPM_TEST_BROWSER") != "1",
+    reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed")
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 
@@ -278,7 +275,9 @@ class TestTheHeaderOfALocalDeck:
                 host.settle(0.3)
                 dom.open_settings(host)
                 host.settle(0.3)
-                panel, view_box = host.box(dom.CHROME["settings-panel"]), host.box(dom.ROOT)
-                assert panel[0] >= view_box[0] - 1, f"at {width} px the settings start at {panel[0]}"
-                assert panel[2] <= view_box[2] + 1, f"at {width} px the settings end at {panel[2]}"
+                # Inside the view's own page (its frame), whose edge the surface sits 12 px in from.
+                panel = host.box(dom.CHROME["settings-panel"])
+                right = host.eval(f"{DOC}.documentElement.clientWidth")
+                assert panel[0] >= -1, f"at {width} px the settings start at {panel[0]}"
+                assert panel[2] <= right + 1, f"at {width} px the settings end at {panel[2]} of {right}"
                 assert host.click(dom.CHROME["settings"])

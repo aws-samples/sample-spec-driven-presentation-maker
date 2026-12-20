@@ -133,8 +133,9 @@ _HOST_HTML = """<!DOCTYPE html>
   };
   // How long this host takes to answer a tools/call, in ms. Against a host that answers at
   // once, what a view shows while something is on its way lasts no time at all.
-  var delay = 0;
-  window.hostDelay = function (ms) { delay = ms; };
+  // One call ("slide_preview:<slug>") may be given a delay of its own.
+  var delay = 0, delays = {};
+  window.hostDelay = function (ms, key) { if (key) delays[key] = ms; else delay = ms; };
   // The tallest this host makes the frame, in px (0: as tall as the view says). A host panel
   // has one: a view that asks for more is cut off at it, and has to scroll what is under it.
   var ceiling = 0;
@@ -353,7 +354,9 @@ _HOST_HTML = """<!DOCTYPE html>
       var result = answer === undefined
         ? { isError: true, content: [{ type: "text", text: "no data in this host" }] }
         : { structuredContent: answer, content: [{ type: "text", text: "ok" }] };
-      if (delay) setTimeout(function () { reply(m.id, result); }, delay);
+      var wait = delays[args.action + ":" + args.slug];
+      if (wait === undefined) wait = delay;
+      if (wait) setTimeout(function () { reply(m.id, result); }, wait);
       else reply(m.id, result);
       return;
     }
@@ -580,9 +583,10 @@ class Host:
         (0: no ceiling, as at first). A frame already taller is cut down to it."""
         self.eval(f"window.hostCeiling({int(px)});0")
 
-    def slow(self, ms: int) -> None:
-        """Answer every ``tools/call`` ``ms`` later from here on (0: at once, as at first)."""
-        self.eval(f"window.hostDelay({int(ms)});0")
+    def slow(self, ms: int, key: str | None = None) -> None:
+        """Answer every ``tools/call`` ``ms`` later from here on (0: at once, as at first), or
+        only the one ``key`` names, keyed as ``mounted(answers=...)`` is (``"slide_preview:plain"``)."""
+        self.eval(f"window.hostDelay({int(ms)}, {json.dumps(key)});0")
 
     def view_width(self) -> int:
         """How wide the view's own document is laid out: the frame's width, less a scrollbar

@@ -30,7 +30,7 @@ import deck_surface_dom as dom
 import pytest
 from mcp_app_host import mounted
 from test_mcp_apps_deck import Fake
-from deck_viewer_answers import SIXTEEN_NINE_BOX, apps_wide_min, needs_surface, served
+from deck_viewer_answers import SIXTEEN_NINE_BOX, apps_wide_min, served
 from deck_viewer_answers import answers as _answers
 from deck_viewer_answers import payloads as _payloads
 
@@ -39,12 +39,9 @@ from sdpm.tools import apps
 from sdpm.tools.apps import deck, gallery
 
 #: Every check here lays the view out, so the whole module belongs to the browser job.
-pytestmark = [
-    pytest.mark.skipif(
-        os.environ.get("SDPM_TEST_BROWSER") != "1",
-        reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed"),
-    needs_surface,
-]
+pytestmark = pytest.mark.skipif(
+    os.environ.get("SDPM_TEST_BROWSER") != "1",
+    reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed")
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 DOC = "document.getElementById('frame').contentDocument"
@@ -52,8 +49,8 @@ ART = dom.panel("artDirection")
 #: The deck's sample slides (``StyleSlides``: one list item per slide, its number and its frame).
 SAMPLES = f"{ART} li"
 SAMPLE_FRAMES = f"{SAMPLES} iframe"
-#: The tabs' "Show all", which lifts the cap on a tab's height in a chat column (Part 3 item 1).
-SHOW_ALL = dom.words("deckSurface.outline.showAll")
+#: The tab's "Show all", which lifts the cap on its height in a chat column (``FitToggle``).
+SHOW_ALL = dom.words("deckSurface.fit.showAll")
 
 
 @pytest.fixture(autouse=True)
@@ -191,8 +188,10 @@ def test_the_tab_shows_the_decks_style_as_numbered_sample_slides(tmp_path: Path)
         wide, tall = host.rect(SAMPLE_FRAMES)
         assert abs(wide / tall - 16 / 9) < 0.02, f"a sample slide's box is {wide} × {tall}"
         assert host.eval(f"{DOC}.querySelector({json.dumps(SAMPLE_FRAMES)}).offsetWidth") == 1920
-        # It shows the style and offers nothing to do with it.
-        assert host.count(f"{ART} button, {ART} a, {ART} input, {ART} select, {ART} [role=button]") == 0
+        # It shows the style and offers nothing to do with it: the one thing to press is the
+        # tab's own "Show all", which a chat column has on every document tab.
+        assert host.count(f"{ART} button, {ART} a, {ART} input, {ART} select, {ART} [role=button]") == 1
+        assert dom.named_count(host, SHOW_ALL, within=ART) == 1
         assert host.overflow("html") == 0, "the view scrolls sideways"
         # Shown again, what is drawn is still the deck's style, and is not fetched again.
         dom.press_tab(host, "slides")
@@ -230,8 +229,8 @@ def test_the_tab_names_the_template_the_deck_uses(tmp_path: Path) -> None:
         host.set_width(770)
         _started(host, view)
         _open_art(host, 2)
-        # deckSurface.art.templateTitle, templateInUse
-        assert dom.shows(host, dom.words("deckSurface.art.templateTitle"), ART)
+        # deckSurface.art.templateTitle (a heading, drawn in capitals), templateInUse
+        assert dom.named_count(host, dom.words("deckSurface.art.templateTitle"), role="heading", within=ART) == 1
         assert dom.shows(host, "In use: blank-dark", ART)
         assert dom.choose(host, "lang", "ja") == "ja"
         host.settle(0.4)
@@ -365,7 +364,9 @@ def test_another_style_applied_while_the_view_is_open_is_drawn_by_itself(tmp_pat
         assert _asked(host) == 3
 
 
-def test_a_style_that_cannot_be_read_says_why_and_is_read_again_on_a_reload(tmp_path: Path) -> None:
+def test_a_style_that_cannot_be_read_says_why_and_is_read_again_on_retry(tmp_path: Path) -> None:
+    """A failed read stays until the tab is shown again or the reader presses Retry (design
+    §2.4, ``loadArtDirection``): the deck's own readings do not ask again."""
     view, answers = _deck_with(_style(3))
     style = answers.pop("art_direction")
     with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
@@ -381,13 +382,13 @@ def test_a_style_that_cannot_be_read_says_why_and_is_read_again_on_a_reload(tmp_
         assert host.wait(f'window.hostLog.filter(function (l) {{ return l === "tools/call deck"; }}).length > {reads}', 20)
         assert _asked(host) == 1
         host.answers({"art_direction": style})
-        assert host.click(dom.CHROME["reload"])
+        assert dom.click_named(host, dom.words("deckSurface.art.retry"), within=ART), "there is no Retry"
         assert host.wait(f"window.viewCount({json.dumps(SAMPLE_FRAMES)}) === 3"), host.log()
         assert host.count(f"{ART} [role=alert]") == 0 and _asked(host) == 2
 
 
 @pytest.mark.parametrize("language", ["en", "ja"])
-@pytest.mark.parametrize("width", [320, 400, 481, 600, 601, 690, 691, 770])
+@pytest.mark.parametrize("width", [320, 400, 481, 600, 601, 690, 691, 770, 900])
 def test_four_tabs_and_a_local_servers_toolbar_share_a_row(tmp_path: Path, language, width) -> None:
     """The fourth tab is 116 px of words in English and 163 px in Japanese on the system it
     was measured on, and the toolbar dropped under the tabs for it between 480 px and 596
@@ -398,7 +399,9 @@ def test_four_tabs_and_a_local_servers_toolbar_share_a_row(tmp_path: Path, langu
     Where they fit depends on the font that draws them (a CI machine's letters are wider and
     the row that held at 601 px here did not hold there), so this asks what must hold with
     any font: one row; words only given up where the row could not hold them; words at a
-    width with room to spare, none at the narrowest."""
+    width with room to spare, none at the narrowest. The header gives way in an order: the
+    location first, then the tabs' words, then the deck's name; so at 770 px the words are
+    sure in English only, and Japanese, whose words are longer, has them sure at 900 px."""
     view, answers = _deck_with(_style(2))
     view["open"] = {"file": True, "folder": True}
     with mounted(served(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
@@ -416,11 +419,14 @@ def test_four_tabs_and_a_local_servers_toolbar_share_a_row(tmp_path: Path, langu
                 "the controls are not one block"
         assert host.overflow("html") == 0, "the header runs off the side of the panel"
         worded = _worded(host)
-        if width >= 770:
+        if width >= (900 if language == "ja" else 770):
             assert worded, "the tabs lost their words with room for them"
         if width <= 400:
             assert not worded, "the tabs kept their words at the narrowest"
-        if not worded and width > 480:
+        # Japanese between 770 and 900 px may be icon-only tabs although the words would just
+        # fit: the header keeps room for the location and the deck's name (its give-way order).
+        may_drop = language == "ja" and 770 <= width < 900
+        if not worded and width > 480 and not may_drop:
             # With its words back the row does not hold: giving them up was needed.
             holds = host.eval(
                 "(function(){var d=" + DOC + f";var w=d.querySelectorAll({json.dumps(TAB_WORDS)});"
