@@ -102,7 +102,7 @@ describe("outlineDocument round trip", () => {
     expect(withEvidence.subItems.map((s) => s.key)).toEqual(["body", "visual", "evidence"])
     const cleared = setSubItemText(withEvidence, "visual", "")
     expect(cleared.subItems.map((s) => s.key)).toEqual(["body", "evidence"])
-    expect(serializeOutline({ nodes: [cleared], trailingNewline: false })).toBe(
+    expect(serializeOutline({ nodes: [cleared], trailingNewline: false, eol: "\n" })).toBe(
       "- [ai-not-enough]   AIに「作って」と言うだけでは解決しない\n    - body: 本文\n    - evidence: 出典",
     )
   })
@@ -130,6 +130,48 @@ describe("outlineDocument round trip", () => {
     const headless = parseOutlineDocument("## A\n- [x] y\n")
     expect(serializeOutline(setDeckName(headless, "Deck"))).toBe("# Deck\n\n## A\n- [x] y\n")
     expect(setDeckName(doc, "Spec-Driven Presentation Maker")).toBe(doc)
+  })
+})
+
+describe("outlineDocument with CRLF line ends", () => {
+  const CRLF = "# Deck\r\n\r\n## A\r\n- [one] First\r\n  - body: b\r\n- [two] Second\r\nnote\r\n"
+
+  it("round-trips a CRLF file byte for byte", () => {
+    const doc = parseOutlineDocument(CRLF)
+    expect(doc.eol).toBe("\r\n")
+    expect(serializeOutline(doc)).toBe(CRLF)
+    const slide = doc.nodes.find((n): n is SlideNode => n.type === "slide")!
+    expect(slide.message).toBe("First")
+    expect(slide.subItems[0].value).toBe("b")
+    expect(doc.nodes.some((n) => n.type === "prose" && n.text === "note" && n.cr)).toBe(true)
+  })
+
+  it("changes only the edited line and keeps CRLF on every line", () => {
+    const doc = parseOutlineDocument(CRLF)
+    const nodes = doc.nodes.map((n) => (n.type === "slide" && n.slug === "two" ? setSlideMessage(n, "Changed") : n))
+    expect(serializeOutline({ ...doc, nodes })).toBe(CRLF.replace("- [two] Second", "- [two] Changed"))
+    const added = setSubItemText(nodes.find((n): n is SlideNode => n.type === "slide" && n.slug === "one")!, "visual", "v")
+    const out = serializeOutline({ ...doc, nodes: nodes.map((n) => (n.id === added.id ? added : n)) })
+    expect(out).toContain("  - body: b\r\n  - visual: v\r\n")
+    expect(out.replace(/\r\n/g, "")).not.toContain("\n")
+  })
+
+  it("gives new lines the file's line end", () => {
+    const doc = parseOutlineDocument("## A\r\n- [x] y\r\n")
+    expect(serializeOutline(setDeckName(doc, "Deck"))).toBe("# Deck\r\n\r\n## A\r\n- [x] y\r\n")
+    expect(serializeOutline({ ...doc, nodes: [...doc.nodes, newSlide("z")] })).toBe("## A\r\n- [x] y\r\n- [z]\r\n")
+  })
+
+  it("round-trips a mixed LF/CRLF file", () => {
+    const mixed = "# Deck\r\n\n- [a] A\n  - body: x\r\nprose\n\r\n## S\r\n- [b] B"
+    const doc = parseOutlineDocument(mixed)
+    expect(doc.eol).toBe("\r\n")
+    expect(serializeOutline(doc)).toBe(mixed)
+  })
+
+  it("reads a file without a line break as LF", () => {
+    expect(parseOutlineDocument("- [a] A").eol).toBe("\n")
+    expect(parseOutlineDocument("").eol).toBe("\n")
   })
 })
 

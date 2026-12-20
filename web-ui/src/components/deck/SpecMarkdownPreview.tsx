@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * SpecMarkdownPreview — Renders spec markdown content with editorial styling.
- * Outline uses the dedicated OutlineView timeline component.
+ * Outline draws the deck surface's outline panel (its store sits in SlideCarousel).
  * Brief uses react-markdown with HEX color swatches.
  * Art Direction renders a persistent template picker section (header-like,
  * non-sticky) above an inline style gallery (gallery → preview → result
@@ -23,7 +23,7 @@ import type { Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { fetchStyles, type StyleEntry } from "@/services/deckService"
 import { visibleOnly } from "@/lib/hiddenBuiltins"
-import { OutlineView } from "./OutlineView"
+import { OutlinePanel } from "@/deck-surface"
 import { StyleSlidePreview, splitStyleSlides } from "@/components/StyleSlidePreview"
 import { StyleCard } from "./StyleCard"
 import { TemplatePickerSection } from "./TemplatePickerSection"
@@ -64,7 +64,7 @@ const specComponents = {
   },
 }
 
-export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect, onTemplateSelect, currentTemplate, idToken, outlineExists, deckId }: { content: string | null; specName: string; specKey?: string; onStyleSelect?: (name: string) => void; onTemplateSelect?: (name: string) => void; currentTemplate?: string | null; idToken?: string; outlineExists?: boolean; deckId?: string }) {
+export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect, onTemplateSelect, currentTemplate, idToken, outlineExists }: { content: string | null; specName: string; specKey?: string; onStyleSelect?: (name: string) => void; onTemplateSelect?: (name: string) => void; currentTemplate?: string | null; idToken?: string; outlineExists?: boolean; deckId?: string }) {
   const t = useTranslations("stylePicker")
   // Hooks must be called unconditionally — before any early returns.
 
@@ -119,7 +119,7 @@ export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect,
     return () => document.removeEventListener("keydown", handleKeyDown)
   }, [handleKeyDown])
 
-  // Outline tab: show waiting animation when no content, timeline when content exists.
+  // Outline tab: show waiting animation when no content, the outline panel when content exists.
   if (specKey === "outline" && !content) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-20">
@@ -128,7 +128,7 @@ export function SpecMarkdownPreview({ content, specName, specKey, onStyleSelect,
     )
   }
   if (specKey === "outline") {
-    return <div className="content-enter flex-1 min-h-0 flex flex-col"><OutlineView content={content} deckId={deckId} idToken={idToken} /></div>
+    return <div className="content-enter flex-1 min-h-0 flex flex-col"><OutlinePanel /></div>
   }
 
   // Art Direction: template section (persistent) + style section (3-state)

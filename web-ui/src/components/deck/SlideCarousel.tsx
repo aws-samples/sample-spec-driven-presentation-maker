@@ -20,7 +20,7 @@
 
 "use client"
 
-import { useState, useEffect, useRef, useCallback } from "react"
+import { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { SlidePreview, downloadDeckPptx, fetchHtmlUrl } from "@/services/deckService"
 import { openInOs } from "@/services/localService"
@@ -46,6 +46,9 @@ import {
   NoticeProvider, ReviewCommentCard, ReviewKeyboard, ReviewSlideCta, ReviewSlideLayer, ReviewToolButton, ReviewToolHint, useReview,
   type NoticeHandle,
 } from "@/deck-surface"
+import { ChapterBand, OutlineProvider, slideChapters } from "@/deck-surface"
+import type { DeckSurfacePorts } from "@/components/deck/useDeckSurfacePorts"
+import { useLeaveGuard } from "@/components/deck/useLeaveGuard"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
 
@@ -114,12 +117,22 @@ interface SlideCarouselProps {
   speakerNotes?: "pptx" | "markdown"
   /** The deck surface's notice, for a caller above this component (the comment tool's provider). */
   noticeRef?: React.Ref<NoticeHandle>
+  /** What the deck surface may do here (useDeckSurfacePorts); the outline is read-only without them. */
+  ports?: DeckSurfacePorts
+  /** The agent is working: the outline's edits wait to be sent. */
+  agentBusy?: boolean
 }
+
+const NO_PORTS: DeckSurfacePorts = {}
 
 const HEADER_BUTTON = "inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-md hover:bg-accent transition-colors"
 
-export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLoading, onSlideClick, scrollToSlide, onScrollComplete, headerActions, onOpenChat, ownerAlias, specs, workflowPhase, onStyleSelect, onTemplateSelect, currentTemplate, idToken, outputFormat, htmlUrl, slideSize, scriptWarnings, speakerNotes, noticeRef }: SlideCarouselProps) {
+export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLoading, onSlideClick, scrollToSlide, onScrollComplete, headerActions, onOpenChat, ownerAlias, specs, workflowPhase, onStyleSelect, onTemplateSelect, currentTemplate, idToken, outputFormat, htmlUrl, slideSize, scriptWarnings, speakerNotes, noticeRef, ports, agentBusy }: SlideCarouselProps) {
   const t = useTranslations("carousel")
+  const [outlineDirty, setOutlineDirty] = useState(false)
+  useLeaveGuard(outlineDirty)
+  // Grid thumbnails carry their chapter's colour, from the saved outline.
+  const chapters = useMemo(() => slideChapters(specs?.outline ?? null), [specs?.outline])
   const isHtml = outputFormat === "html"
   const slidesWithPreview = slides.filter((s) => s.previewUrl || s.composeUrl)
   const slugs = slides.map(s => s.slug)
@@ -535,6 +548,7 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
                     <span className="absolute bottom-1.5 right-2 text-[11px] font-medium text-white/30 group-hover:text-white/50 transition-colors">
                       {i + 1}
                     </span>
+                    {chapters.get(slide.slug) && <ChapterBand chapter={chapters.get(slide.slug)!} />}
                   </SlideThumbnail>
                 </SlideCard>
               ))}
@@ -599,6 +613,7 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
   return (
     <div className="h-full flex flex-col">
       <NoticeProvider ref={noticeRef}>
+      <OutlineProvider deckId={deckId ?? null} outline={specs?.outline ?? null} ports={ports ?? NO_PORTS} agentBusy={!!agentBusy} onDirtyChange={setOutlineDirty}>
       {defsUrl && viewMode === "full" && specTab === "slides" && (
         <DeckDefs defsUrl={defsUrl} onStatusChange={handleDefsStatus} />
       )}
@@ -758,6 +773,7 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
           outlineExists={specTab === "brief" ? (specs?.outline != null) : undefined}
         />
       )}
+      </OutlineProvider>
       </NoticeProvider>
     </div>
   )

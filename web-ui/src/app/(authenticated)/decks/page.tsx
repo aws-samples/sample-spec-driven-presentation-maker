@@ -92,7 +92,7 @@ export default function DecksPage() {
   const outlineChatBridge = useMemo(() => ({
     isLoading: agentIsLoading,
     sendMessage: (text: string, options?: { displayContent?: string }) =>
-      chatRef.current?.sendMessage(text, options) ?? Promise.resolve(),
+      chatRef.current?.sendMessage(text, options) ?? Promise.resolve(false),
   }), [agentIsLoading])
   // Home screen: a blank chat is the composer at the top (stage); once it has messages the
   // conversation fills the first screenful and the deck list follows below it (center).
@@ -150,6 +150,7 @@ export default function DecksPage() {
     canChat: ws.isWorkspace && ws.canChat,
     isMobile,
     idToken: idToken ?? "",
+    chatRef,
   })
   // The surface's notice lives in the preview (SlideCarousel); the comment tool's state sits
   // above it, with the chat, so it reaches the notice through this handle.
@@ -257,6 +258,8 @@ export default function DecksPage() {
                     currentTemplate={ws.deck?.template}
                     idToken={idToken}
                     noticeRef={surfaceNotice}
+                    ports={surfacePorts}
+                    agentBusy={agentIsLoading}
                     ownerAlias={!ws.isOwner ? ws.deck?.ownerAlias : undefined}
                     onOpenChat={!isMobile && !ws.chatOpen ? () => ws.setChatOpen(true) : undefined}
                     headerActions={

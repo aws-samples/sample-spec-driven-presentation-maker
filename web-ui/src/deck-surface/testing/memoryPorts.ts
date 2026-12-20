@@ -13,7 +13,7 @@
  *   downloads, no speaker; `tellChat`, `chooseStyle` and `chooseTemplate` resolve `handed`.
  *
  * `tellChat` can be held back (`holdTellChat()` returns the function that lets it resolve),
- * made to refuse (`refuseTellChat(message)`), and its turn failed afterwards (`failTurn()`).
+ * made to refuse (`refuseTellChat(message)`; `refuseSaveOutline(message)` does the same for a save), and its turn failed afterwards (`failTurn()`).
  */
 
 import type {
@@ -39,6 +39,8 @@ export interface MemoryPorts {
   slides: Map<string, SlideContent>
   /** The next `submitComments` rejects with this message. */
   refuseSubmit(message: string): void
+  /** The next `saveOutline` rejects with this message. */
+  refuseSaveOutline(message: string): void
   /** The next `tellChat` rejects with this message (the chat refused it before taking it). */
   refuseTellChat(message: string): void
   /** `tellChat` calls wait from now on; the returned function lets them resolve. */
@@ -56,6 +58,7 @@ function build(name: MemoryPorts["name"]): MemoryPorts {
   const storage = webui ? memoryStorage() : undefined
   const delivery: Delivery = webui ? "sent" : "handed"
   let submitRefusal: string | null = null
+  let saveRefusal: string | null = null
   let tellRefusal: string | null = null
   let gate: Promise<void> | null = null
   let lastOptions: TellChatOptions | undefined
@@ -85,7 +88,15 @@ function build(name: MemoryPorts["name"]): MemoryPorts {
       const id = `20260101-000000-${String(++reviews).padStart(4, "0")}`
       return { id, message: `[review:${id}]` }
     },
-    saveOutline: async (text, base) => { record("saveOutline", text, base); return { replaced: false } },
+    saveOutline: async (text, base) => {
+      record("saveOutline", text, base)
+      if (saveRefusal !== null) {
+        const message = saveRefusal
+        saveRefusal = null
+        throw new Error(message)
+      }
+      return { replaced: false }
+    },
     tellChat: async (message, options) => {
       record("tellChat", message)
       if (gate) await gate
@@ -113,6 +124,7 @@ function build(name: MemoryPorts["name"]): MemoryPorts {
     name, ports, storage, calls, submissions, told, slides,
     agent: webui ? { busy: false, phase: null } : undefined,
     refuseSubmit: (message) => { submitRefusal = message },
+    refuseSaveOutline: (message) => { saveRefusal = message },
     refuseTellChat: (message) => { tellRefusal = message },
     holdTellChat: () => {
       let release = () => {}

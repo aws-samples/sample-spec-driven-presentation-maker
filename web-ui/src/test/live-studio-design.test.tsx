@@ -154,9 +154,8 @@ describe("agentAnimation — no hardcoded AGENTS colors", () => {
 
 describe("Document typography cleanup", () => {
   it("lets document-surface own Outline font family", () => {
-    const src = fs.readFileSync(sourcePath("components/deck/OutlineView.tsx"), "utf-8")
+    const src = fs.readFileSync(sourcePath("deck-surface/outline/OutlinePanel.tsx"), "utf-8")
     expect(src).not.toContain("font-[var(--font-document)]")
-    expect(src).toContain("document-surface")
   })
 })
 

@@ -24,6 +24,10 @@ export const SURFACE_COLOURS = [
   "agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator",
   // errors
   "danger", "danger-text",
+  // where the reader is (the outline's selected row): the line, text in its colour, the row's ground
+  "here", "here-text", "here-soft",
+  // the outline's chapters, in turn
+  "chapter-1", "chapter-2", "chapter-3", "chapter-4", "chapter-5", "chapter-6",
 ] as const
 
 /** Font families: `--<name>`. */
