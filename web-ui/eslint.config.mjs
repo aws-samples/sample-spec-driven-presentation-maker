@@ -102,7 +102,9 @@ function deckSurfaceLayer() {
   const files = [`${S}/**/*.ts`, `${S}/**/*.tsx`]
   const ignores = [`${S}/**/*.test.ts`, `${S}/**/*.test.tsx`, `${S}/testing/**`]
   const PACKAGES = ["react", "react/jsx-runtime", "next-intl", "lucide-react", "react-textarea-autosize"]
-  const allowed = (packages) => `^(?!(?:${packages.map((name) => name.replace("/", "\\/")).join("|")})$|@\\/deck-surface(?:\\/|$)|\\.\\/)`
+  // Refused: anything but a listed package, "@/deck-surface/…" or "./…"; and any of those with a ".." segment in it.
+  const allowed = (packages) =>
+    `^(?!(?:${packages.map((name) => name.replace("/", "\\/")).join("|")})$|@\\/deck-surface(?:\\/|$)|\\.\\/)|(?:^|\\/)\\.\\.(?:\\/|$)`
   const imports = (packages) => ({
     "@typescript-eslint/no-restricted-imports": ["error", {
       patterns: [{
@@ -114,7 +116,7 @@ function deckSurfaceLayer() {
     }],
   })
   const port = (what) => `${what} is not the deck surface's to reach: it comes in as a port (src/deck-surface/ports.ts).`
-  const GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "parent", "top", "opener"]
+  const GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "open", "parent", "top", "opener"]
   const PROPERTIES = [
     ...["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "open", "parent", "top", "opener"]
       .flatMap((property) => ["window", "globalThis", "self"].map((object) => ({ object, property }))),
@@ -136,6 +138,22 @@ function deckSurfaceLayer() {
     { selector: "AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]", message: markup },
     { selector: "CallExpression[callee.property.name='insertAdjacentHTML']", message: markup },
   ]
+  // The surface's code is all there when it is drawn: a view has no network to load more from.
+  const LAZY = [{ selector: "ImportExpression", message: "The deck surface loads no code lazily: import it at the top of the file." }]
+  // Words come from the messages (useTranslations), in attributes too. react/jsx-no-literals ignores props
+  // (or every className would be flagged), so the attributes that hold words are named here, and a string
+  // written as a child in braces. A key's name, a separator dot and the @ of a mention are not words.
+  const words = "Words come from useTranslations"
+  const WORD_ATTRIBUTES = "JSXAttribute[name.name=/^(aria-label|title|placeholder|alt)$/]"
+  const WORDS = [
+    { selector: `${WORD_ATTRIBUTES} > Literal[value=/\\S/]`, message: words },
+    { selector: `${WORD_ATTRIBUTES} > JSXExpressionContainer > Literal[value=/\\S/]`, message: words },
+    { selector: `${WORD_ATTRIBUTES} > JSXExpressionContainer > TemplateLiteral[expressions.length=0]`, message: words },
+    ...["JSXElement", "JSXFragment"].map((parent) => ({
+      selector: `${parent} > JSXExpressionContainer > Literal[value=/\\S/]:not([value=/^(C|·|@)$/])`,
+      message: words,
+    })),
+  ]
   const syntax = (selectors) => ({ "no-restricted-syntax": ["error", ...selectors] })
   return [
     {
@@ -145,14 +163,15 @@ function deckSurfaceLayer() {
         ...imports(PACKAGES),
         "no-restricted-globals": ["error", ...GLOBALS.map((name) => ({ name, message: port(name) }))],
         "no-restricted-properties": ["error", ...PROPERTIES.map((entry) => ({ ...entry, message: port(`${entry.object}.${entry.property}`) }))],
-        ...syntax([...MESSAGING, ...FRAME, ...MARKUP]),
+        ...syntax([...MESSAGING, ...FRAME, ...MARKUP, ...LAZY, ...WORDS]),
         // Words come from the messages (useTranslations). A key's name, a separator dot and the @ of a mention are not words.
         "react/jsx-no-literals": ["error", { noStrings: false, allowedStrings: ["C", "·", "@"], ignoreProps: true }],
       },
     },
     // The one file that speaks to a frame, the one that parses markup, the one that calls marked.
-    { files: [`${S}/ui/SandboxFrame.tsx`], rules: syntax(MARKUP) },
-    { files: [`${S}/slides/safeSvg.ts`], rules: syntax([...MESSAGING, ...FRAME]) },
+    // These blocks replace no-restricted-syntax for their file, so they repeat every list but the one they lift.
+    { files: [`${S}/ui/SandboxFrame.tsx`], rules: syntax([...MARKUP, ...LAZY, ...WORDS]) },
+    { files: [`${S}/slides/safeSvg.ts`], rules: syntax([...MESSAGING, ...FRAME, ...LAZY, ...WORDS]) },
     { files: [`${S}/markdown/tokens.ts`], rules: imports([...PACKAGES, "marked"]) },
   ]
 }
