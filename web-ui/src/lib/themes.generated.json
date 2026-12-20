@@ -102,5 +102,23 @@
         }
       }
     }
-  ]
+  ],
+  "wordTints": {
+    "here-text": {
+      "here": 30
+    },
+    "danger-text": {
+      "danger": 25,
+      "danger-text": 10
+    },
+    "warning-text": {
+      "warning": 10
+    },
+    "success-text": {
+      "success": 10
+    },
+    "info-text": {
+      "info": 10
+    }
+  }
 }
