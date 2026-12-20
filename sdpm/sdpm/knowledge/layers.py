@@ -116,8 +116,12 @@ def reserved_names(org_names: Iterable[str], item_kind: str) -> frozenset[str]:
 
 
 def name_refusal(name: str, item_kind: str, org_names: Iterable[str]) -> Optional[str]:
-    """Why a user's ``item_kind`` cannot be named ``name``, or None when it can."""
-    if name in reserved_names(org_names, item_kind):
+    """Why a user's ``item_kind`` cannot be named ``name``, or None when it can.
+
+    Names are compared casefolded: on a case-insensitive filesystem a case variant would
+    be the same file name and shadow the organisation's item.
+    """
+    if name.casefold() in {n.casefold() for n in reserved_names(org_names, item_kind)}:
         return f"{name} is used by your organisation"
     return None
 

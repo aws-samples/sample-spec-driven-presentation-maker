@@ -14,37 +14,70 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Optional
+
+if TYPE_CHECKING:
+    from sdpm.knowledge.layers import Policy
+    from sdpm.knowledge.orgpack.pack import OrgLayer
 
 _log = logging.getLogger("sdpm.api")
 
 
-def get_templates_dirs() -> list[Path]:
-    """Return ordered list of directories to search for bundled/user-local templates.
+def _org_dir(subdir: str) -> list[tuple[str, Path]]:
+    """``[("org", <pack>/<subdir>)]`` when the organisation pack on this machine is read, else ``[]``."""
+    from sdpm.knowledge.orgpack import local
+
+    state = local.local_state()
+    return [("org", state.location / subdir)] if state.layer is not None else []
+
+
+def _resource_layers(env_var: str, subdir: str, bundled: Path) -> list[tuple[str, Path]]:
+    from sdpm.config import _get_resource_dirs
+
+    dirs = _get_resource_dirs(env_var, subdir, bundled)
+    return [*(("user", d) for d in dirs[:-1]), *_org_dir(subdir), ("builtin", dirs[-1])]
+
+
+def get_template_layers() -> list[tuple[str, Path]]:
+    """Ordered ``(kind, directory)`` pairs to search for templates.
 
     Search order (first match wins):
-      1. $SDPM_TEMPLATES_DIR — os.pathsep-separated list (same semantics as PATH)
-      2. get_user_config_dir()/templates/ — user-local templates
-      3. Package-bundled templates/ directory (sdpm/templates/)
+      1. $SDPM_TEMPLATES_DIR — os.pathsep-separated list (same semantics as PATH), ``user``
+      2. get_user_config_dir()/templates/ — user-local templates, ``user``
+      3. The organisation pack's templates/ (``sdpm.knowledge.orgpack.local``), ``org``,
+         when a pack is read
+      4. Package-bundled templates/ directory (sdpm/templates/), ``builtin``
     """
-    from sdpm.config import TEMPLATES_DIR, _get_resource_dirs
+    from sdpm.config import TEMPLATES_DIR
 
-    bundled = TEMPLATES_DIR
-    return _get_resource_dirs("SDPM_TEMPLATES_DIR", "templates", bundled)
+    return _resource_layers("SDPM_TEMPLATES_DIR", "templates", TEMPLATES_DIR)
+
+
+def get_templates_dirs() -> list[Path]:
+    """Return ordered list of directories to search for templates: the directories of
+    :func:`get_template_layers` (env, user-local, the organisation pack's, bundled)."""
+    return [d for _kind, d in get_template_layers()]
+
+
+def get_style_layers() -> list[tuple[str, Path]]:
+    """Ordered ``(kind, directory)`` pairs to search for style HTMLs.
+
+    Search order (first match wins):
+      1. $SDPM_STYLES_DIR — os.pathsep-separated list (same semantics as PATH), ``user``
+      2. get_user_config_dir()/styles/ — user-local styles, ``user``
+      3. The organisation pack's styles/ (``sdpm.knowledge.orgpack.local``), ``org``,
+         when a pack is read
+      4. Package-bundled references/examples/styles/ directory, ``builtin``
+    """
+    from sdpm.knowledge.reference import BUNDLED_STYLES_DIR
+
+    return _resource_layers("SDPM_STYLES_DIR", "styles", BUNDLED_STYLES_DIR)
 
 
 def get_styles_dirs() -> list[Path]:
-    """Return ordered list of directories to search for style HTMLs.
-
-    Search order (first match wins):
-      1. $SDPM_STYLES_DIR — os.pathsep-separated list (same semantics as PATH)
-      2. get_user_config_dir()/styles/ — user-local styles
-      3. Package-bundled references/examples/styles/ directory
-    """
-    from sdpm.config import _get_resource_dirs
-    from sdpm.knowledge.reference import BUNDLED_STYLES_DIR
-
-    return _get_resource_dirs("SDPM_STYLES_DIR", "styles", BUNDLED_STYLES_DIR)
+    """Return ordered list of directories to search for style HTMLs: the directories of
+    :func:`get_style_layers` (env, user-local, the organisation pack's, bundled)."""
+    return [d for _kind, d in get_style_layers()]
 
 
 def get_guides_dirs() -> list[Path]:
@@ -61,45 +94,51 @@ def get_guides_dirs() -> list[Path]:
     return _get_resource_dirs("SDPM_GUIDES_DIR", "guides", BUNDLED_GUIDES_DIR)
 
 
-def _list_styles_tagged(styles_dirs: list[Path]) -> list[dict]:
-    """Merge styles across dirs and tag each with kind ("user" | "builtin")."""
-    from sdpm.config import get_user_config_dir
-    from sdpm.knowledge.reference import list_styles_merged
+def _by_layer(rows: list[dict]) -> list[dict]:
+    """``rows`` composed (one per name, the highest layer) and sorted user, org, builtin, then by name."""
+    from sdpm.knowledge import layers
 
-    user_dir = get_user_config_dir() / "styles"
-    raw = list_styles_merged(styles_dirs)
-    for s in raw:
-        s["kind"] = "user" if (user_dir / f"{s['name']}.html").exists() else "builtin"
-    return raw
+    return sorted(layers.compose(rows), key=lambda r: (-layers.rank(r["kind"]), r["name"]))
 
 
-def list_styles_visible(styles_dirs: list[Path], hidden_names: list[str]) -> list[dict]:
-    """Every style the user has not hidden, each with ``kind`` ("user" | "builtin").
+def _list_styles_tagged(
+    style_layers: list[tuple[str, Path]], org_names: Iterable[str] | None = None
+) -> list[dict]:
+    """One row per style name with ``kind`` from its layer: the highest layer wins (``shadows``
+    names the ones it beat), sorted user, org, builtin, then by name.
 
-    Filesystem-based entry point for MCP Local / CLI. Determines the kind by
-    checking whether each style lives in the user-local directory.
+    ``org_names`` limits the organisation's rows to those names (the pack's checks kept
+    them); None keeps every one.
+    """
+    from sdpm.knowledge.reference import list_styles
+
+    allowed = None if org_names is None else set(org_names)
+    rows = []
+    for kind, directory in style_layers:
+        for style in list_styles(directory):
+            if kind == "org" and allowed is not None and style["name"] not in allowed:
+                continue
+            rows.append({**style, "kind": kind})
+    return _by_layer(rows)
+
+
+def list_styles_visible(style_layers: list[tuple[str, Path]], hidden_names: list[str]) -> list[dict]:
+    """Every style the user has not hidden, each with ``kind`` from its layer.
 
     Args:
-        styles_dirs: Ordered directories from get_styles_dirs().
-        hidden_names: Hidden built-in style names (sdpm.config.get_hidden_builtins).
+        style_layers: Ordered ``(kind, directory)`` pairs from get_style_layers().
+        hidden_names: Hidden style names (sdpm.config.get_hidden_builtins).
     """
-    return list_styles_listing(styles_dirs, hidden_names)["styles"]
+    from sdpm.knowledge.hidden import drop_hidden
 
-
-def list_styles_listing(styles_dirs: list[Path], hidden_names: list[str]) -> dict:
-    """Build the ``list_styles`` tool payload from the filesystem.
-
-    See :func:`sdpm.knowledge.reference.build_styles_listing`.
-    """
-    from sdpm.knowledge.reference import build_styles_listing
-
-    return build_styles_listing(_list_styles_tagged(styles_dirs), hidden_names)
+    return drop_hidden(_list_styles_tagged(style_layers), hidden_names)
 
 
 def list_templates_with_metadata(
-    templates_dirs: list[Path],
+    template_layers: list[tuple[str, Path]],
     metadata: dict[str, dict],
     builtin_notes: dict[str, str] | None = None,
+    org_notes: dict[str, str] | None = None,
 ) -> list[dict]:
     """List templates with kind and metadata.
 
@@ -111,41 +150,83 @@ def list_templates_with_metadata(
     passes them in, so a builtin's description never comes from the cache.
 
     Args:
-        templates_dirs: From get_templates_dirs(). Last entry is bundled.
+        template_layers: Ordered ``(kind, directory)`` pairs from get_template_layers().
         metadata: {name: {description, theme_colors, fonts, layout_count}} from state.json.
-            Builtin analysis caches are looked up under "builtin:<name>" first (the
-            key local Web UI uses for them), falling back to "<name>".
-        builtin_notes: {builtin template name: user note}.
+            Analysis caches are looked up under "builtin:<name>" for a built-in (falling
+            back to "<name>"), "org:<name>" for an organisation template and "<name>" for
+            the user's own.
+        builtin_notes: {built-in or organisation template name: user note}.
+        org_notes: {organisation template name: the pack's note}; limits the organisation's
+            rows to those names. None keeps every one.
 
     Returns:
-        Sorted list of template dicts with name, kind, description, theme_colors, fonts, layout_count.
+        One row per name (the highest layer wins, ``shadows`` names the ones it beat) with
+        name, kind, description, theme_colors, fonts, layout_count; sorted user, org,
+        builtin, then by name.
     """
-    bundled_dir = templates_dirs[-1] if templates_dirs else None
-    seen: dict[str, dict] = {}
-    for d in templates_dirs:
+    from sdpm.knowledge.layers import template_description
+
+    notes = builtin_notes or {}
+    rows = []
+    for kind, d in template_layers:
         if not d.exists():
             continue
         for t in sorted(d.glob("*.pptx")):
             name = t.stem
-            if name in seen:
+            if kind == "org" and org_notes is not None and name not in org_notes:
                 continue
-            kind = "builtin" if d == bundled_dir else "user"
-            meta = metadata.get(name, {})
-            description = meta.get("description", "")
             if kind == "builtin":
                 # builtin: prefix keeps the builtin analysis cache from colliding
                 # with a same-named user template entry.
-                meta = metadata.get(f"builtin:{name}") or meta
-                description = (builtin_notes or {}).get(name, "")
-            seen[name] = {
+                meta = metadata.get(f"builtin:{name}") or metadata.get(name, {})
+                description = notes.get(name, "")
+            elif kind == "org":
+                meta = metadata.get(f"org:{name}", {})
+                description = template_description(notes.get(name), (org_notes or {}).get(name))
+            else:
+                meta = metadata.get(name, {})
+                description = meta.get("description", "")
+            rows.append({
                 "name": name,
                 "kind": kind,
                 "description": description,
                 "theme_colors": meta.get("theme_colors", {}),
                 "fonts": meta.get("fonts", {}),
                 "layout_count": meta.get("layout_count", 0),
-            }
-    return sorted(seen.values(), key=lambda x: (x["kind"] != "user", x["name"]))
+            })
+    return _by_layer(rows)
+
+
+def local_org() -> "tuple[Policy, Optional[OrgLayer]]":
+    """``(policy, layer)`` of the organisation pack on this machine (``layers.EMPTY_POLICY``
+    and None without one)."""
+    from sdpm.knowledge import layers
+    from sdpm.knowledge.orgpack import local
+
+    layer = local.local_layer()
+    return (layer.policy if layer is not None else layers.EMPTY_POLICY), layer
+
+
+def library_styles() -> list[dict]:
+    """Every style of every layer with the organisation's policy applied: what the policy
+    hides left out, its default first with ``default: True``. Rows keep ``shadows``; the
+    user's hidden names are not applied."""
+    from sdpm.knowledge import layers
+
+    policy, layer = local_org()
+    org_names = set(layer.styles) if layer is not None else set()
+    return layers.apply_policy(_list_styles_tagged(get_style_layers(), org_names), policy, "styles")
+
+
+def library_templates(metadata: dict[str, dict], builtin_notes: dict[str, str] | None = None) -> list[dict]:
+    """Every template of every layer (:func:`list_templates_with_metadata`) with the
+    organisation's policy applied, as :func:`library_styles`."""
+    from sdpm.knowledge import layers
+
+    policy, layer = local_org()
+    org_notes = {name: note for name, (_path, note) in layer.templates.items()} if layer is not None else {}
+    rows = list_templates_with_metadata(get_template_layers(), metadata, builtin_notes, org_notes)
+    return layers.apply_policy(rows, policy, "templates")
 
 
 def analyze_and_store_template(template_path: Path, description: str = "") -> dict:
@@ -313,7 +394,8 @@ def apply_style(
     styles_dirs = get_styles_dirs()
     src = _find_style_in_dirs(style, styles_dirs)
     if src is None:
-        available = [p.stem for d in styles_dirs if d.is_dir() for p in d.glob("*.html")]
+        usable = _org_usable("styles")
+        available = [p.stem for d in styles_dirs if d.is_dir() for p in d.glob("*.html") if usable(d, p.stem)]
         return {"error": f"Style not found: {style}. Available: {sorted(set(available))}"}
     deck_path = Path(deck_dir)
     if not deck_path.is_dir():
@@ -457,15 +539,31 @@ def style_toc(html: str, snippet: int = 40) -> list[dict[str, Any]]:
     return entries
 
 
+def _org_usable(subdir: str):
+    """``usable(directory, stem)``: False for a file in the organisation pack's ``subdir``
+    folder that its checks left out of the layer (in ``org_dir``, a refused style or
+    template stays on disk), True for every other file."""
+    from sdpm.knowledge.orgpack import local
+
+    state = local.local_state()
+    if state.layer is None:
+        return lambda _directory, _stem: True
+    folder = state.location / subdir
+    names = frozenset(state.layer.styles if subdir == "styles" else state.layer.templates)
+    return lambda directory, stem: directory != folder or stem in names
+
+
 def _find_style_in_dirs(name: str, styles_dirs: list[Path]) -> Path | None:
     """Search for a style HTML by name across the given directories.
 
-    Returns the first existing path, or None if not found.
+    Returns the first existing path, or None if not found. In the organisation pack's
+    folder only the styles its checks kept are found.
     """
     filename = name if name.endswith(".html") else name + ".html"
+    usable = _org_usable("styles")
     for d in styles_dirs:
         candidate = d / filename
-        if candidate.exists():
+        if candidate.exists() and usable(d, candidate.stem):
             return candidate
     return None
 
@@ -493,12 +591,14 @@ def read_style_htmls(names: Iterable[str], styles_dirs: list[Path] | None = None
 def _find_template_in_dirs(name: str, templates_dirs: list[Path]) -> Path | None:
     """Search for a template by name across the given directories.
 
-    Returns the first existing path, or None if not found.
+    Returns the first existing path, or None if not found. In the organisation pack's
+    folder only the templates its checks kept are found.
     """
     filename = name if name.endswith(".pptx") else name + ".pptx"
+    usable = _org_usable("templates")
     for d in templates_dirs:
         candidate = d / filename
-        if candidate.exists():
+        if candidate.exists() and usable(d, candidate.stem):
             return candidate
     return None
 

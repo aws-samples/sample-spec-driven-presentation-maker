@@ -277,24 +277,36 @@ def _art_direction_toc(deck_path: Path) -> dict[str, Any] | None:
     return {"path": _ART_DIRECTION, "lines": len(html.splitlines()), "toc": toc}
 
 
-def _styles() -> list[dict]:
-    from sdpm.api import get_styles_dirs, list_styles_visible
+def visible_styles() -> list[dict]:
+    """Every style the user can choose from (the local list_styles and start_style): the
+    organisation's policy applied, its default first, the user's hidden ones left out."""
+    from sdpm.api import library_styles
     from sdpm.config import get_hidden_builtins
+    from sdpm.knowledge.hidden import drop_hidden
 
+    return _without_shadows(drop_hidden(library_styles(), get_hidden_builtins("styles")))
+
+
+def _styles() -> list[dict]:
     # Every style the user can see: a style author draws on the whole catalogue they use.
-    return list_styles_visible(get_styles_dirs(), get_hidden_builtins("styles"))
+    return visible_styles()
 
 
 def visible_templates() -> list[dict]:
-    """Every template the user has not hidden (the local list_templates and start_presentation)."""
-    from sdpm.api import get_templates_dirs, list_templates_with_metadata
+    """Every template the user can choose from (the local list_templates and
+    start_presentation): the organisation's policy applied, its default first, the user's
+    hidden ones left out."""
+    from sdpm.api import library_templates
     from sdpm.config import get_builtin_template_notes, get_hidden_builtins, get_state
     from sdpm.knowledge.hidden import drop_hidden
 
-    templates = list_templates_with_metadata(
-        get_templates_dirs(), get_state().get("template_metadata", {}), get_builtin_template_notes()
-    )
-    return drop_hidden(templates, get_hidden_builtins("templates"))
+    templates = library_templates(get_state().get("template_metadata", {}), get_builtin_template_notes())
+    return _without_shadows(drop_hidden(templates, get_hidden_builtins("templates")))
+
+
+def _without_shadows(rows: list[dict]) -> list[dict]:
+    """``rows`` without ``shadows``: an agent chooses by name and never sees what a name replaced."""
+    return [{k: v for k, v in row.items() if k != "shadows"} for row in rows]
 
 
 # ---------------------------------------------------------------------------

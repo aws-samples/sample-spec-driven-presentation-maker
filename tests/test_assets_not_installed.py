@@ -443,5 +443,5 @@ def test_the_install_lock_is_not_a_reserved_source_name(no_assets):
     bundled = no_assets / "bundled"
     (bundled / ".install.lock").mkdir(parents=True)
     (bundled / "aws").mkdir()
-    builtin, _external = local_library._readonly_names([])
+    builtin, _external, _org = local_library._readonly_names([])
     assert "aws" in builtin and ".install.lock" not in builtin

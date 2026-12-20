@@ -174,6 +174,13 @@ from pathlib import Path
 
 user_styles_dir = Path(sys.argv[1]).resolve()
 styles_dirs = json.loads(sys.argv[2])
+org_names = set(json.loads(sys.argv[3])) if len(sys.argv) > 3 else set()
+reserved = {n.casefold() for n in org_names}
+org_dir = sys.argv[4] if len(sys.argv) > 4 else ""
+
+def _usable(d, stem):
+    """False for a style in the organisation's folder that its checks left out."""
+    return not org_dir or d != org_dir or stem in org_names
 
 def _validate_name(name):
     if not name or "/" in name or "\\\\" in name or ".." in name:
@@ -186,19 +193,22 @@ def read_style(name):
     filename = name + ".html" if not name.endswith(".html") else name
     for d in styles_dirs:
         p = Path(d) / filename
-        if p.exists():
+        if p.exists() and _usable(d, p.stem):
             return p.read_text(encoding="utf-8")
     available = []
     for d in styles_dirs:
         dp = Path(d)
         if dp.is_dir():
-            available.extend(f.stem for f in dp.iterdir() if f.suffix == ".html")
+            available.extend(f.stem for f in dp.iterdir() if f.suffix == ".html" and _usable(d, f.stem))
     raise FileNotFoundError(f"Style not found: {name}. Available: {sorted(set(available))}")
 
 def write_style(name, html):
     """Save style HTML to user styles directory. name = file stem (no .html extension)."""
     name = _validate_name(name)
     filename = name + ".html" if not name.endswith(".html") else name
+    stem = filename[:-len(".html")]
+    if stem.casefold() in reserved:
+        raise PermissionError(f"{stem} is used by your organisation; save under another name")
     user_styles_dir.mkdir(parents=True, exist_ok=True)
     dest = user_styles_dir / filename
     dest.write_text(html, encoding="utf-8")
@@ -227,5 +237,11 @@ exec(code, {"__builtins__": _safe_builtins, "__name__": "__main__",
 
 
 def make_style_runner() -> str:
-    """Return the style runner script. Expects sys.argv[1]=user_styles_dir, sys.argv[2]=styles_dirs JSON."""
+    """Return the style runner script.
+
+    Expects sys.argv[1]=user_styles_dir, sys.argv[2]=styles_dirs JSON and, optionally,
+    sys.argv[3]=the organisation's style names JSON (write_style refuses them in any case)
+    and sys.argv[4]=the organisation's styles folder, one of styles_dirs (read_style finds
+    only those names there).
+    """
     return _RUNNER_STYLE

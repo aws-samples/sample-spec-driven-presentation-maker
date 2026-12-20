@@ -24,7 +24,7 @@ from .rules import AssetRejected
 
 def _search(request: dict) -> dict:
     catalog.invalidate_manifest_cache()
-    entries = catalog._load_manifests()
+    entries = catalog.searchable_entries(catalog._load_manifests())
     query = request.get("q", "")
     limit = request.get("limit", 20)
     if not isinstance(query, str) or isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:

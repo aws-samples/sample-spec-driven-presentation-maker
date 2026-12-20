@@ -18,8 +18,13 @@ files of a pack folder), :mod:`.styles` (style HTML) and :mod:`.templates` (pptx
 :mod:`.builder` writes the built pack (:func:`build`) or sanitises a pack folder's SVGs in
 place (:func:`clean`).
 
+:mod:`.local` is the pack on this machine: reading it (``local_state``, ``local_layer``),
+installing it and removing it. :mod:`.view` is what a client is shown of a pack. Neither is
+imported here; import them by name.
+
 Check or build one pack with ``uv run python -m sdpm.knowledge.orgpack check <dir|zip>``
-or ``build <src> <out>``.
+or ``build <src> <out>``; install, remove or show this machine's pack with ``install <zip>``,
+``remove`` or ``status``.
 """
 
 from .archive import ArchiveRefused, extract_safe

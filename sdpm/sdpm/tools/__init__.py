@@ -202,6 +202,7 @@ def search_assets(
         get_disabled_asset_sources,
         invalidate_manifest_cache,
         search_response,
+        searchable_entries,
         source_descriptions,
     )
     from sdpm.knowledge.assets.download import install_status
@@ -218,7 +219,7 @@ def search_assets(
             "error": _catalog_hint(status, assets_install_command()),
         }
     response = search_response(
-        entries,
+        searchable_entries(entries),
         source_descriptions(),
         _one_or_many(queries),
         limit=limit,
@@ -242,10 +243,9 @@ def _catalog_hint(status: dict, install_command: str) -> str:
 
 def list_styles() -> dict[str, Any]:
     """List design styles to choose one for apply_style."""
-    from sdpm.api import get_styles_dirs, list_styles_listing
-    from sdpm.config import get_hidden_builtins
+    from sdpm.entry import visible_styles
 
-    return list_styles_listing(get_styles_dirs(), get_hidden_builtins("styles"))
+    return {"styles": visible_styles()}
 
 
 def apply_style(

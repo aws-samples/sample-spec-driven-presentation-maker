@@ -41,6 +41,13 @@ MCP clients
   unregister [CLIENT..] Remove it again
   mcp-config [CLIENT..] Print the configuration with this machine's paths (--json, --all)
 
+Organisation pack
+  org install ZIP       Check a pack zip and make it this machine's organisation pack
+  org remove [--yes]    Remove the installed organisation pack
+  org status [--json]   Show the organisation pack, where it is read from and its problems
+  org check DIR|ZIP [--clean]
+                        Check a pack without installing it (--clean rewrites a folder's SVGs)
+
 Maintenance
   update [--with-webui] [--channel release|main]
                         Move to the latest release (or main), sync, rebuild what is
@@ -360,6 +367,42 @@ def _ask(question: str) -> bool:
         return False
 
 
+ORG_USAGE = "usage: sdpm org install ZIP | remove [--yes] | status [--json] | check DIR|ZIP [--clean]"
+# Each op: the flags it takes and how many path arguments.
+_ORG_OPS = {"install": (set(), 1), "remove": ({"--yes"}, 0), "status": ({"--json"}, 0), "check": ({"--clean"}, 1)}
+
+
+def org(ctx: Context, args: list[str]) -> int:
+    """``sdpm org …``: ``python -m sdpm.knowledge.orgpack`` in the server's environment.
+
+    ``--directory`` changes the working directory to servers/local, so a path argument is
+    made absolute here first. ``remove`` asks in a terminal; without one it needs ``--yes``.
+    """
+    op = args[0] if args else ""
+    if op not in _ORG_OPS:
+        cu.warn(ORG_USAGE)
+        return 2
+    flags_allowed, path_count = _ORG_OPS[op]
+    flags = [a for a in args[1:] if a.startswith("-")]
+    paths = [a for a in args[1:] if not a.startswith("-")]
+    if len(paths) != path_count or any(f not in flags_allowed for f in flags) or len(set(flags)) != len(flags):
+        cu.warn(ORG_USAGE)
+        return 2
+    rest = [str(Path(p).expanduser().resolve()) for p in paths]
+    if op == "remove":
+        if "--yes" not in flags:
+            if not cu.tty_allowed():
+                cu.warn("Run sdpm org remove in a terminal, or pass --yes.")
+                return 2
+            if not _ask("Remove the organisation pack?"):
+                print("Aborted.")
+                return 0
+    else:
+        rest += flags
+    return _call([ctx.uv, "run", "--frozen", "--directory", str(ctx.server_dir), "python", "-m",
+                  "sdpm.knowledge.orgpack", op, *rest], env=cu.child_env())
+
+
 def uninstall(ctx: Context) -> int:
     if not cu.tty_allowed():
         cu.warn("Run sdpm uninstall in a terminal.")
@@ -411,6 +454,8 @@ def dispatch(ctx: Context, rest: list[str]) -> int:
         return clients_command(ctx, "print", args)
     if command == "doctor":
         return doctor(ctx)
+    if command == "org":
+        return org(ctx, args)
     if command == "uninstall":
         return uninstall(ctx)
     if command in ("version", "--version", "-v"):
