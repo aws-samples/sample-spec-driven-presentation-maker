@@ -457,8 +457,12 @@ class TestMarkingAPartOfTheSlide:
             host.drag(start, end)
             host.settle(0.3)
             assert host.count(MARKS) == 1 and host.count(dom.CARD_FIELD) == 1
-            # It stays pressed for the next mark, as in the Web UI.
-            host.drag((left + 300, top + 60), (left + 420, top + 160))
+            # It stays pressed for the next mark, as in the Web UI. The first mark's card opens
+            # beside its frame, so the next drag starts on the slide below both of them.
+            card = host.page_box(dom.CARD)
+            second = (left + 30, bottom - 90), (left + 180, bottom - 20)
+            assert second[0][1] > max(card[3], top + 140), f"the next drag would start in the card {card}"
+            host.drag(*second)
             host.settle(0.3)
             assert host.count(MARKS) == 2 and host.attr(dom.COMMENT_TOOL, "aria-pressed") == "true"
 
