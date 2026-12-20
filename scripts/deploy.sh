@@ -10,6 +10,7 @@
 #   ./scripts/deploy.sh --layer3           # Layer 3 only (MCP Server)
 #   ./scripts/deploy.sh --layer4           # Layer 4 explicit
 #   ./scripts/deploy.sh --destroy          # Tear down all stacks
+#   ./scripts/deploy.sh --stack "SdpmOrg --exclusively"   # Organisation pack (org.dir) alone
 #
 # Prerequisites:
 #   - AWS CLI configured (CloudShell has this by default)
@@ -103,6 +104,8 @@ Options:
   --destroy                Destroy all stacks
   --stack ARGS             CDK stack selector/flags (e.g. "SdpmRuntime --exclusively")
                            Default: --all
+                           "SdpmOrg --exclusively" deploys the organisation pack at
+                           org.dir (infra/config.yaml); no other deploy touches it
 
   -h, --help               Show this help
 
@@ -148,6 +151,58 @@ if [ "$LAYER" = "3" ]; then
 else
   STACK_AGENT="true"
   STACK_WEB_UI="true"
+fi
+
+# ---- Organisation pack (only when --stack names SdpmOrg) ----
+# A deploy of every stack, or of other stacks, leaves the pack alone: CodeBuild gets an
+# empty SDPM_ORG_PACK and its app has no SdpmOrg. Naming SdpmOrg adds the pack at org.dir
+# (infra/config.yaml) to the source zip, without copying it, and points SDPM_ORG_PACK at it.
+ORG_PACK=""
+ORG_PACK_NAME=""
+if [[ "${STACK}" =~ (^|[[:space:]])SdpmOrg([[:space:]]|$) ]]; then
+  _org_dir=""
+  if [ -f "${CONFIG_FILE}" ]; then
+    # dir: under the top-level org: key (same awk approach as the WAF ranges above)
+    _org_dir=$(awk '/^org:/{f=1;next} f && /^[^[:space:]#]/{f=0} f && /^[[:space:]]+dir:/{sub(/^[[:space:]]+dir:[[:space:]]*/, ""); sub(/[[:space:]]+#.*$/, ""); gsub(/^["'"'"']|["'"'"']$/, ""); print; exit}' "${CONFIG_FILE}")
+  fi
+  if [ -z "${_org_dir}" ]; then
+    echo "ERROR: --stack names SdpmOrg, but org.dir is not set in ${CONFIG_FILE}." >&2
+    echo "Nothing was uploaded." >&2
+    exit 1
+  fi
+  case "${_org_dir}" in
+    "~") _org_dir="${HOME}" ;;
+    "~/"*) _org_dir="${HOME}/${_org_dir#"~/"}" ;;
+  esac
+  case "${_org_dir}" in
+    /*) ;;
+    *) _org_dir="$(pwd)/${_org_dir}" ;;
+  esac
+  if [ -d "${_org_dir}" ]; then
+    ORG_PACK="$(cd "${_org_dir}" && pwd)"
+    ORG_PACK_NAME=".org-pack"
+    # zip follows links, so a link inside the pack would bring in files from outside it.
+    # The checks refuse links too; stop here, before anything is uploaded.
+    _links=$(find -H "${ORG_PACK}" -path '*/.git' -prune -o -type l -print)
+    if [ -n "${_links}" ]; then
+      echo "ERROR: the organisation pack contains symbolic links:" >&2
+      echo "${_links}" | sed 's/^/  /' >&2
+      echo "Nothing was uploaded." >&2
+      exit 1
+    fi
+  elif [ -f "${_org_dir}" ] && [[ "${_org_dir}" == *.zip || "${_org_dir}" == *.ZIP ]]; then
+    ORG_PACK="$(cd "$(dirname "${_org_dir}")" && pwd)/$(basename "${_org_dir}")"
+    ORG_PACK_NAME=".org-pack.zip"
+  elif [ -e "${_org_dir}" ]; then
+    echo "ERROR: org.dir ${_org_dir} is not a folder or a .zip file." >&2
+    echo "Nothing was uploaded." >&2
+    exit 1
+  else
+    echo "ERROR: org.dir ${_org_dir} not found." >&2
+    echo "Nothing was uploaded." >&2
+    exit 1
+  fi
+  echo "Organisation pack: ${ORG_PACK}"
 fi
 
 # Build AWS CLI options
@@ -261,6 +316,27 @@ zip -r "${SOURCE_ZIP}" . \
   -x ".ash/*" \
   > /dev/null
 
+# The organisation pack goes in through a link named .org-pack(.zip) at the zip's root.
+# zip follows links unless -y is given, so the pack is not copied to disk first
+# (CloudShell has 1 GB, too little for a copy and the zip of a large pack).
+if [ -n "${ORG_PACK}" ]; then
+  mkdir "${TMPDIR}/pack-root"
+  ln -s "${ORG_PACK}" "${TMPDIR}/pack-root/${ORG_PACK_NAME}"
+  if [ "${ORG_PACK_NAME}" = ".org-pack" ]; then
+    (cd "${TMPDIR}/pack-root" && zip -r "${SOURCE_ZIP}" .org-pack -x '.org-pack/.git/*' > /dev/null)
+  else
+    # Already compressed: stored as it is.
+    (cd "${TMPDIR}/pack-root" && zip -0 "${SOURCE_ZIP}" .org-pack.zip > /dev/null)
+  fi
+  _zip_mb=$(( $(wc -c < "${SOURCE_ZIP}") / 1024 / 1024 ))
+  if [ "${_zip_mb}" -gt 900 ]; then
+    echo "ERROR: The source zip with the organisation pack is ${_zip_mb} MB; CloudShell has a 1 GB limit — deploy from a machine with more disk space." >&2
+    echo "Nothing was uploaded." >&2
+    rm -rf "${TMPDIR}"
+    exit 1
+  fi
+fi
+
 SOURCE_KEY="source/$(date +%Y%m%d-%H%M%S).zip"
 echo "Uploading to s3://${SOURCE_BUCKET}/${SOURCE_KEY} ..."
 aws s3api put-object \
@@ -322,7 +398,8 @@ ENV_VARS_JSON=$(cat <<EOF
   {"name":"WAF_IPV4",                         "value":"${WAF_IPV4}",                     "type":"PLAINTEXT"},
   {"name":"WAF_IPV6",                         "value":"${WAF_IPV6}",                     "type":"PLAINTEXT"},
   {"name":"CDK_COMMAND",                      "value":"${CDK_COMMAND}",                  "type":"PLAINTEXT"},
-  {"name":"STACK",                            "value":"${STACK}",                        "type":"PLAINTEXT"}
+  {"name":"STACK",                            "value":"${STACK}",                        "type":"PLAINTEXT"},
+  {"name":"SDPM_ORG_PACK",                    "value":"${ORG_PACK_NAME}",                "type":"PLAINTEXT"}
 ]
 EOF
 )

@@ -35,3 +35,11 @@ test("no deployment targets the bare assets/ prefix", () => {
     assert.ok(!prefixes.includes(bare), `a deployment targets ${bare}`);
   }
 });
+
+test("no SdpmData deployment writes to org/ (the organisation pack is SdpmOrg's)", () => {
+  const prefixes = deploymentPrefixes();
+  assert.ok(prefixes.length > 0);
+  for (const prefix of prefixes) {
+    assert.ok(!prefix.startsWith("org"), `a deployment targets ${prefix}`);
+  }
+});

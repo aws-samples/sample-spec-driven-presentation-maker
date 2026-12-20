@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -77,15 +78,34 @@ else:
 """
 
 FAKE_ZIP = """#!{python}
-import sys
-open(sys.argv[2], "wb").write(b"PK")
+import json, os, sys
+links = {{name: os.readlink(name) for name in os.listdir(".") if name.startswith(".org-pack") and os.path.islink(name)}}
+with open(os.environ["FAKE_ZIP_LOG"], "a") as handle:
+    handle.write(json.dumps({{"argv": sys.argv[1:], "cwd": os.getcwd(), "links": links}}) + "\\n")
+with open(sys.argv[2], "ab") as archive:
+    archive.write(b"PK")
+    size = int(os.environ.get("FAKE_ZIP_SIZE") or 0)
+    if size:
+        archive.truncate(size)
 """
 
 
-def run_deploy(tmp_path: Path, *, region: str = "ap-northeast-1", head: str = "404", create: str = "ok"):
+def run_deploy(
+    tmp_path: Path,
+    *,
+    region: str = "ap-northeast-1",
+    head: str = "404",
+    create: str = "ok",
+    args: tuple[str, ...] = (),
+    config: str | None = None,
+    zip_size: int = 0,
+):
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
     shutil.copy(SCRIPT, repo / "scripts" / "deploy.sh")
+    if config is not None:
+        (repo / "infra").mkdir()
+        (repo / "infra" / "config.yaml").write_text(config, encoding="utf-8")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fakes = {
@@ -101,15 +121,20 @@ def run_deploy(tmp_path: Path, *, region: str = "ap-northeast-1", head: str = "4
         path.chmod(0o755)
     log = tmp_path / "aws.log"
     log.touch()
+    zip_log = tmp_path / "zip.log"
+    zip_log.touch()
     env = {k: v for k, v in os.environ.items() if k not in ("AWS_PROFILE", "AWS_DEFAULT_REGION")}
     env.update(
         PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         FAKE_AWS_LOG=str(log),
         FAKE_AWS_HEAD=head,
         FAKE_AWS_CREATE=create,
+        FAKE_ZIP_LOG=str(zip_log),
+        FAKE_ZIP_SIZE=str(zip_size),
+        HOME=str(tmp_path / "home"),
     )
     proc = subprocess.run(
-        ["bash", str(repo / "scripts" / "deploy.sh"), "--region", region],
+        ["bash", str(repo / "scripts" / "deploy.sh"), "--region", region, *args],
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -254,3 +279,131 @@ def test_no_unexpected_aws_calls(tmp_path, head):
         ("cloudformation", "describe-stacks"),
     }
     assert not [c for c in calls if tuple(c[:2]) not in known]
+
+
+# --- the organisation pack (design: deploy.sh adds it only when --stack names SdpmOrg) ---
+
+ROOT = SCRIPT.parents[1]
+UV_PIN = re.compile(r"ghcr\.io/astral-sh/uv:[^\s]+")
+
+
+def org_config(dir_line: str) -> str:
+    return f"stacks:\n  data: true\n  agent: false\n  webUi: false\norg:\n{dir_line}\n"
+
+
+def run_org(tmp_path: Path, *, stack: str | None, config: str | None, zip_size: int = 0):
+    args = ("--stack", stack) if stack is not None else ()
+    proc, calls = run_deploy(tmp_path, head="200", args=args, config=config, zip_size=zip_size)
+    zips = [json.loads(line) for line in (tmp_path / "zip.log").read_text(encoding="utf-8").splitlines()]
+    return proc, calls, zips
+
+
+def build_env(calls) -> dict[str, str]:
+    (start,) = find(calls, "codebuild", "start-build")
+    return {v["name"]: v["value"] for v in json.loads(value(start, "--environment-variables-override"))}
+
+
+def make_pack(tmp_path: Path) -> Path:
+    pack = tmp_path / "acme-pack"
+    (pack / "styles").mkdir(parents=True)
+    (pack / "pack.yaml").write_text("format: 1\nname: Acme\nversion: '1'\n", encoding="utf-8")
+    return pack
+
+
+@pytest.mark.parametrize("stack", [None, "SdpmRuntime --exclusively", "SdpmOrgX --exclusively", "XSdpmOrg"])
+def test_a_deploy_that_does_not_name_sdpmorg_leaves_the_pack_alone(tmp_path, stack):
+    make_pack(tmp_path)
+    proc, calls, zips = run_org(tmp_path, stack=stack, config=org_config("  dir: ../acme-pack"))
+
+    assert proc.returncode == 0, proc.stderr
+    assert len(zips) == 1, "only the repository is zipped"
+    assert not [z for z in zips if any(".org-pack" in a for a in z["argv"])]
+    assert build_env(calls)["SDPM_ORG_PACK"] == ""
+
+
+def test_naming_sdpmorg_zips_the_pack_folder_through_a_link(tmp_path):
+    pack = make_pack(tmp_path)
+    proc, calls, zips = run_org(
+        tmp_path, stack="SdpmOrg --exclusively", config=org_config('  dir: "../acme-pack"   # the pack')
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    assert len(zips) == 2
+    repo_zip, pack_zip = zips
+    assert pack_zip["argv"] == ["-r", repo_zip["argv"][1], ".org-pack", "-x", ".org-pack/.git/*"]
+    assert pack_zip["links"] == {".org-pack": str(pack.resolve())}
+    assert build_env(calls)["SDPM_ORG_PACK"] == ".org-pack"
+    assert find(calls, "s3api", "put-object")
+
+
+def test_naming_sdpmorg_stores_a_zip_pack_as_it_is(tmp_path):
+    pack_zip_path = tmp_path / "acme-pack.zip"
+    pack_zip_path.write_bytes(b"PK")
+    proc, calls, zips = run_org(tmp_path, stack="SdpmOrg", config=org_config(f"  dir: {pack_zip_path}"))
+
+    assert proc.returncode == 0, proc.stderr
+    pack_zip = zips[1]
+    assert pack_zip["argv"] == ["-0", zips[0]["argv"][1], ".org-pack.zip"]
+    assert pack_zip["links"] == {".org-pack.zip": str(pack_zip_path.resolve())}
+    assert build_env(calls)["SDPM_ORG_PACK"] == ".org-pack.zip"
+
+
+@pytest.mark.parametrize(
+    ("config", "message"),
+    [
+        (None, "org.dir is not set"),
+        ("stacks:\n  data: true\n# org:\n#   dir: ../acme-pack\n", "org.dir is not set"),
+        (org_config("  dir: ../no-such-pack"), "not found"),
+    ],
+)
+def test_naming_sdpmorg_without_a_pack_stops_before_upload(tmp_path, config, message):
+    proc, calls, zips = run_org(tmp_path, stack="SdpmOrg --exclusively", config=config)
+
+    assert proc.returncode == 1
+    assert message in proc.stderr
+    assert "Nothing was uploaded" in proc.stderr
+    assert not zips
+    assert not find(calls, "s3api", "put-object")
+
+
+def test_a_link_inside_the_pack_stops_before_upload(tmp_path):
+    pack = make_pack(tmp_path)
+    (pack / "styles" / "outside.html").symlink_to(tmp_path / "elsewhere.html")
+    proc, calls, zips = run_org(tmp_path, stack="SdpmOrg --exclusively", config=org_config("  dir: ../acme-pack"))
+
+    assert proc.returncode == 1
+    assert "symbolic links" in proc.stderr
+    assert "outside.html" in proc.stderr
+    assert not zips
+    assert not find(calls, "s3api", "put-object")
+
+
+def test_a_source_zip_over_900_mb_stops_before_upload(tmp_path):
+    make_pack(tmp_path)
+    proc, calls, _ = run_org(
+        tmp_path, stack="SdpmOrg --exclusively", config=org_config("  dir: ../acme-pack"),
+        zip_size=901 * 1024 * 1024,
+    )
+
+    assert proc.returncode == 1
+    assert "901 MB" in proc.stderr
+    assert "1 GB limit" in proc.stderr
+    assert not find(calls, "s3api", "put-object")
+
+
+def test_deploy_sh_never_copies_the_pack():
+    commands = [line for line in SCRIPT.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#")]
+    assert not [line for line in commands if re.search(r"(^|[\s;&|(])(cp|rsync)\s", line)]
+
+
+def test_buildspec_installs_uv_only_with_a_pack_and_every_uv_pin_is_the_same():
+    buildspec = (ROOT / "buildspec.yml").read_text(encoding="utf-8")
+    assert '[ -n "${SDPM_ORG_PACK:-}" ]' in buildspec
+    pins = {
+        name: UV_PIN.findall((ROOT / name).read_text(encoding="utf-8"))
+        for name in ("buildspec.yml", "servers/remote/Dockerfile", "agent/Dockerfile")
+    }
+    for name, found in pins.items():
+        assert len(found) == 1, (name, found)
+    assert len({found[0] for found in pins.values()}) == 1, pins
+    assert "@sha256:" in pins["buildspec.yml"][0]
