@@ -12,7 +12,7 @@ import { renderWithIntl } from "@/test/renderWithIntl"
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn() }) }))
 vi.mock("@/services/deckService", () => ({ createReview: vi.fn() }))
 
-import { ReviewProvider } from "@/components/review/ReviewProvider"
+import { ReviewProvider } from "@/deck-surface"
 import { splitStyleSlides, StyleSlidePreview, buildCoverDoc } from "./StyleSlidePreview"
 import { STYLE_FRAME_POLICY, styleFrameDoc } from "@/lib/styleFrame"
 
@@ -245,7 +245,7 @@ describe("StyleSlidePreview component", () => {
     afterAll(() => { Element.prototype.getBoundingClientRect = originalGBCR })
 
     const renderInProvider = (commentable: boolean) => renderWithIntl(
-      <ReviewProvider deckId="style:brand-blue" slugs={["1", "2", "3"]} enabled agentBusy={false} openChat={() => {}}>
+      <ReviewProvider deckId="style:brand-blue" slugs={["1", "2", "3"]} enabled agentBusy={false} openChat={() => {}} createRequest={vi.fn()}>
         <StyleSlidePreview html={html} loading={false} commentable={commentable} />
       </ReviewProvider>,
     )

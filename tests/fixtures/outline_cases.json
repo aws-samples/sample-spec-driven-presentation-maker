@@ -1,0 +1,656 @@
+{
+  "reserved_slugs": [
+    "defs",
+    "thumbnail"
+  ],
+  "cases": [
+    {
+      "name": "skeleton",
+      "text": "## Opening\n- [cover] The deck in one line\n- [problem] What is wrong today\n\n## Answer\n- [plan] What we do about it\n",
+      "entries": [
+        {
+          "type": "section",
+          "title": "Opening"
+        },
+        {
+          "type": "slide",
+          "slug": "cover",
+          "message": "The deck in one line",
+          "subItems": []
+        },
+        {
+          "type": "slide",
+          "slug": "problem",
+          "message": "What is wrong today",
+          "subItems": []
+        },
+        {
+          "type": "section",
+          "title": "Answer"
+        },
+        {
+          "type": "slide",
+          "slug": "plan",
+          "message": "What we do about it",
+          "subItems": []
+        }
+      ]
+    },
+    {
+      "name": "enriched",
+      "text": "- [cover] Title\n  - body: Deck title and date.\n  - visual: Cover frame.\n  - evidence: brief.md\n- [data] Numbers\n  - body: Three figures.\n",
+      "entries": [
+        {
+          "type": "slide",
+          "slug": "cover",
+          "message": "Title",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "Deck title and date."
+            },
+            {
+              "key": "visual",
+              "value": "Cover frame."
+            },
+            {
+              "key": "evidence",
+              "value": "brief.md"
+            }
+          ]
+        },
+        {
+          "type": "slide",
+          "slug": "data",
+          "message": "Numbers",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "Three figures."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "repeated sub-item keys",
+      "text": "- [problem] Two bodies\n  - body: first line\n  - body: second line\n  - visual: left\n  - visual: right\n",
+      "entries": [
+        {
+          "type": "slide",
+          "slug": "problem",
+          "message": "Two bodies",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "first line"
+            },
+            {
+              "key": "body",
+              "value": "second line"
+            },
+            {
+              "key": "visual",
+              "value": "left"
+            },
+            {
+              "key": "visual",
+              "value": "right"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sub-item before any slide is prose",
+      "text": "  - body: orphan\n- [a] A\n  - body: kept\n",
+      "entries": [
+        {
+          "type": "prose",
+          "text": "  - body: orphan"
+        },
+        {
+          "type": "slide",
+          "slug": "a",
+          "message": "A",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "kept"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "section and prose end the slide context",
+      "text": "- [a] A\n  - body: one\n## Next\n  - body: after section\n- [b] B\nnote line\n  - body: after prose\n",
+      "entries": [
+        {
+          "type": "slide",
+          "slug": "a",
+          "message": "A",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "one"
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "Next"
+        },
+        {
+          "type": "prose",
+          "text": "  - body: after section"
+        },
+        {
+          "type": "slide",
+          "slug": "b",
+          "message": "B",
+          "subItems": []
+        },
+        {
+          "type": "prose",
+          "text": "note line"
+        },
+        {
+          "type": "prose",
+          "text": "  - body: after prose"
+        }
+      ]
+    },
+    {
+      "name": "blank and whitespace-only lines",
+      "text": "- [a] A\n\n  - body: after blank\n   \n\t\n- [b] B\n  \n",
+      "entries": [
+        {
+          "type": "slide",
+          "slug": "a",
+          "message": "A",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "after blank"
+            }
+          ]
+        },
+        {
+          "type": "slide",
+          "slug": "b",
+          "message": "B",
+          "subItems": []
+        }
+      ]
+    },
+    {
+      "name": "legacy numbered slug",
+      "text": "- [1: Intro] Legacy entry\n  - body: still a slide\n- [2: Close] Second\n",
+      "entries": [
+        {
+          "type": "slide",
+          "slug": "1: Intro",
+          "message": "Legacy entry",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "still a slide"
+            }
+          ]
+        },
+        {
+          "type": "slide",
+          "slug": "2: Close",
+          "message": "Second",
+          "subItems": []
+        }
+      ]
+    },
+    {
+      "name": "crlf",
+      "text": "# Deck\r\n\r\nIntro prose\r\n## A\r\n- [one] First\r\n  - body: b\r\nclosing note\r\n",
+      "entries": [
+        {
+          "type": "prose",
+          "text": "# Deck"
+        },
+        {
+          "type": "prose",
+          "text": "Intro prose"
+        },
+        {
+          "type": "section",
+          "title": "A"
+        },
+        {
+          "type": "slide",
+          "slug": "one",
+          "message": "First",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "b"
+            }
+          ]
+        },
+        {
+          "type": "prose",
+          "text": "closing note"
+        }
+      ]
+    },
+    {
+      "name": "mixed crlf and lf",
+      "text": "# Deck\r\n\n- [a] A\n  - body: x\r\nprose\n\r\n## S\r\n- [b] B\n",
+      "entries": [
+        {
+          "type": "prose",
+          "text": "# Deck"
+        },
+        {
+          "type": "slide",
+          "slug": "a",
+          "message": "A",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "x"
+            }
+          ]
+        },
+        {
+          "type": "prose",
+          "text": "prose"
+        },
+        {
+          "type": "section",
+          "title": "S"
+        },
+        {
+          "type": "slide",
+          "slug": "b",
+          "message": "B",
+          "subItems": []
+        }
+      ]
+    },
+    {
+      "name": "no trailing newline",
+      "text": "## A\n- [a] A\n  - visual: last line",
+      "entries": [
+        {
+          "type": "section",
+          "title": "A"
+        },
+        {
+          "type": "slide",
+          "slug": "a",
+          "message": "A",
+          "subItems": [
+            {
+              "key": "visual",
+              "value": "last line"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "empty file",
+      "text": "",
+      "entries": []
+    },
+    {
+      "name": "deck title and preamble",
+      "text": "# Tracker rollout\n\nAudience: the steering group.\nGoal: approve the budget.\n\n## Opening\n- [cover] Cover\n",
+      "entries": [
+        {
+          "type": "prose",
+          "text": "# Tracker rollout"
+        },
+        {
+          "type": "prose",
+          "text": "Audience: the steering group."
+        },
+        {
+          "type": "prose",
+          "text": "Goal: approve the budget."
+        },
+        {
+          "type": "section",
+          "title": "Opening"
+        },
+        {
+          "type": "slide",
+          "slug": "cover",
+          "message": "Cover",
+          "subItems": []
+        }
+      ]
+    },
+    {
+      "name": "odd spacing",
+      "text": "-[a]x\n- [b]   y  \n-   [c] z\n  -body:tight\n##   Spaced   \n",
+      "entries": [
+        {
+          "type": "slide",
+          "slug": "a",
+          "message": "x",
+          "subItems": []
+        },
+        {
+          "type": "slide",
+          "slug": "b",
+          "message": "y",
+          "subItems": []
+        },
+        {
+          "type": "slide",
+          "slug": "c",
+          "message": "z",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "tight"
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "Spaced"
+        }
+      ]
+    },
+    {
+      "name": "unknown sub-item key is prose",
+      "text": "- [a] A\n  - notes: x\n  - body: after unknown\n  - what_to_say: legacy\n",
+      "entries": [
+        {
+          "type": "slide",
+          "slug": "a",
+          "message": "A",
+          "subItems": []
+        },
+        {
+          "type": "prose",
+          "text": "  - notes: x"
+        },
+        {
+          "type": "prose",
+          "text": "  - body: after unknown"
+        },
+        {
+          "type": "prose",
+          "text": "  - what_to_say: legacy"
+        }
+      ]
+    },
+    {
+      "name": "tab-indented sub-item",
+      "text": "- [a] A\n\t- body: tab\n\t- evidence: tab too\n",
+      "entries": [
+        {
+          "type": "slide",
+          "slug": "a",
+          "message": "A",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "tab"
+            },
+            {
+              "key": "evidence",
+              "value": "tab too"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "japanese",
+      "text": "# 提案資料\n\n## 課題\n- [problem] 資料作成の時間の多くは「見た目の作業」に費やされている\n  - body: 一行目。\n  - evidence: 記事「節」\n",
+      "entries": [
+        {
+          "type": "prose",
+          "text": "# 提案資料"
+        },
+        {
+          "type": "section",
+          "title": "課題"
+        },
+        {
+          "type": "slide",
+          "slug": "problem",
+          "message": "資料作成の時間の多くは「見た目の作業」に費やされている",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "一行目。"
+            },
+            {
+              "key": "evidence",
+              "value": "記事「節」"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bundled style sample deck",
+      "text": "# Tracker rollout — decision deck\n\n## Opening\n- [cover] Tracker rollout: approve 180k to cut request turnaround by two thirds\n  - body: Cover. Deck title, the decision requested, meeting date placeholder, presenter placeholder.\n  - visual: Cover slide per the style's frame.\n  - evidence: brief.md, Message.\n- [summary] The pilot proved a 3x faster turnaround; full rollout pays back in 14 months\n  - body: Executive summary in three points: what the pilot showed, what the rollout costs and returns, what we ask today.\n  - visual: Three-point summary, the style's own arrangement for a summary slide.\n  - evidence: brief.md, Facts.\n\n## The problem\n- [problem-numbers] Requests spread over 14 spreadsheets take 6.2 days and one in eleven is lost\n  - body: Today's state in numbers: 14 spreadsheets, 5 departments, median 6.2 days, 31% over 10 days, 9% lost.\n  - visual: Big-number slide with four or five metrics; the 9% lost is the emphasised one.\n  - evidence: brief.md, Facts (Today).\n- [before-after] The pilot cut turnaround from 6.2 to 2.1 days and lost requests to zero\n  - body: Before vs after the pilot across the same four measures: turnaround, over-10-days share, lost share, satisfaction score.\n  - visual: Before / after comparison, two columns or paired values, deltas visible.\n  - evidence: brief.md, Facts (Today, Pilot).\n\n## The plan\n- [process] Each department switches over in four weeks: configure, migrate, train, switch\n  - body: The repeatable four-step onboarding process every department goes through.\n  - visual: Four-step horizontal process flow with a short description under each step.\n  - evidence: brief.md, Facts (Rollout plan).\n- [phases] Three phases bring all five departments onto Tracker by the end of Q2\n  - body: Phase 1 Support done, Phase 2 Finance and HR in Q1, Phase 3 Operations and Sales in Q2. Show which departments belong to which phase and the timing.\n  - visual: Timeline or roadmap with three phases; departments grouped under each.\n  - evidence: brief.md, Facts (Rollout plan).\n- [cycle] Tracker closes the loop: every request is logged, routed, resolved and reviewed\n  - body: The request lifecycle as a cycle — logged, routed, resolved, reviewed — and why the review step is what stops requests getting lost.\n  - visual: Four-node cycle diagram with one sentence per node.\n  - evidence: brief.md, Facts (Today: lost requests; Pilot: 0 lost).\n\n## The case\n- [cost-table] Year-one cost is 180k, split across licences, migration and training\n  - body: Cost breakdown table: three line items with amounts and a total; a note column on what each covers.\n  - visual: Table, three rows plus total row, four columns.\n  - evidence: brief.md, Facts (Cost).\n- [payback-chart] Benefits overtake cost in month 14 and reach +345k net over three years\n  - body: Cost versus benefit by year: year one 180k cost against 155k benefit, years two and three 210k benefit each. State the 14-month payback and the three-year net.\n  - visual: Bar chart, cost vs benefit for three years, with the payback point called out.\n  - evidence: brief.md, Facts (Cost, Benefit, Payback).\n- [risks-and-ask] Two known risks are mitigated; we ask for approval of 180k and a Q1 start\n  - body: Text-heavy closing: the two risks and their mitigations as short paragraphs, then the decision requested, stated plainly.\n  - visual: Two short paragraphs for risks, then the ask as the closing statement in the style's closing convention.\n  - evidence: brief.md, Facts (Risks, Decision requested).\n",
+      "entries": [
+        {
+          "type": "prose",
+          "text": "# Tracker rollout — decision deck"
+        },
+        {
+          "type": "section",
+          "title": "Opening"
+        },
+        {
+          "type": "slide",
+          "slug": "cover",
+          "message": "Tracker rollout: approve 180k to cut request turnaround by two thirds",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "Cover. Deck title, the decision requested, meeting date placeholder, presenter placeholder."
+            },
+            {
+              "key": "visual",
+              "value": "Cover slide per the style's frame."
+            },
+            {
+              "key": "evidence",
+              "value": "brief.md, Message."
+            }
+          ]
+        },
+        {
+          "type": "slide",
+          "slug": "summary",
+          "message": "The pilot proved a 3x faster turnaround; full rollout pays back in 14 months",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "Executive summary in three points: what the pilot showed, what the rollout costs and returns, what we ask today."
+            },
+            {
+              "key": "visual",
+              "value": "Three-point summary, the style's own arrangement for a summary slide."
+            },
+            {
+              "key": "evidence",
+              "value": "brief.md, Facts."
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "The problem"
+        },
+        {
+          "type": "slide",
+          "slug": "problem-numbers",
+          "message": "Requests spread over 14 spreadsheets take 6.2 days and one in eleven is lost",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "Today's state in numbers: 14 spreadsheets, 5 departments, median 6.2 days, 31% over 10 days, 9% lost."
+            },
+            {
+              "key": "visual",
+              "value": "Big-number slide with four or five metrics; the 9% lost is the emphasised one."
+            },
+            {
+              "key": "evidence",
+              "value": "brief.md, Facts (Today)."
+            }
+          ]
+        },
+        {
+          "type": "slide",
+          "slug": "before-after",
+          "message": "The pilot cut turnaround from 6.2 to 2.1 days and lost requests to zero",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "Before vs after the pilot across the same four measures: turnaround, over-10-days share, lost share, satisfaction score."
+            },
+            {
+              "key": "visual",
+              "value": "Before / after comparison, two columns or paired values, deltas visible."
+            },
+            {
+              "key": "evidence",
+              "value": "brief.md, Facts (Today, Pilot)."
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "The plan"
+        },
+        {
+          "type": "slide",
+          "slug": "process",
+          "message": "Each department switches over in four weeks: configure, migrate, train, switch",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "The repeatable four-step onboarding process every department goes through."
+            },
+            {
+              "key": "visual",
+              "value": "Four-step horizontal process flow with a short description under each step."
+            },
+            {
+              "key": "evidence",
+              "value": "brief.md, Facts (Rollout plan)."
+            }
+          ]
+        },
+        {
+          "type": "slide",
+          "slug": "phases",
+          "message": "Three phases bring all five departments onto Tracker by the end of Q2",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "Phase 1 Support done, Phase 2 Finance and HR in Q1, Phase 3 Operations and Sales in Q2. Show which departments belong to which phase and the timing."
+            },
+            {
+              "key": "visual",
+              "value": "Timeline or roadmap with three phases; departments grouped under each."
+            },
+            {
+              "key": "evidence",
+              "value": "brief.md, Facts (Rollout plan)."
+            }
+          ]
+        },
+        {
+          "type": "slide",
+          "slug": "cycle",
+          "message": "Tracker closes the loop: every request is logged, routed, resolved and reviewed",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "The request lifecycle as a cycle — logged, routed, resolved, reviewed — and why the review step is what stops requests getting lost."
+            },
+            {
+              "key": "visual",
+              "value": "Four-node cycle diagram with one sentence per node."
+            },
+            {
+              "key": "evidence",
+              "value": "brief.md, Facts (Today: lost requests; Pilot: 0 lost)."
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "The case"
+        },
+        {
+          "type": "slide",
+          "slug": "cost-table",
+          "message": "Year-one cost is 180k, split across licences, migration and training",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "Cost breakdown table: three line items with amounts and a total; a note column on what each covers."
+            },
+            {
+              "key": "visual",
+              "value": "Table, three rows plus total row, four columns."
+            },
+            {
+              "key": "evidence",
+              "value": "brief.md, Facts (Cost)."
+            }
+          ]
+        },
+        {
+          "type": "slide",
+          "slug": "payback-chart",
+          "message": "Benefits overtake cost in month 14 and reach +345k net over three years",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "Cost versus benefit by year: year one 180k cost against 155k benefit, years two and three 210k benefit each. State the 14-month payback and the three-year net."
+            },
+            {
+              "key": "visual",
+              "value": "Bar chart, cost vs benefit for three years, with the payback point called out."
+            },
+            {
+              "key": "evidence",
+              "value": "brief.md, Facts (Cost, Benefit, Payback)."
+            }
+          ]
+        },
+        {
+          "type": "slide",
+          "slug": "risks-and-ask",
+          "message": "Two known risks are mitigated; we ask for approval of 180k and a Q1 start",
+          "subItems": [
+            {
+              "key": "body",
+              "value": "Text-heavy closing: the two risks and their mitigations as short paragraphs, then the decision requested, stated plainly."
+            },
+            {
+              "key": "visual",
+              "value": "Two short paragraphs for risks, then the ask as the closing statement in the style's closing convention."
+            },
+            {
+              "key": "evidence",
+              "value": "brief.md, Facts (Risks, Decision requested)."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

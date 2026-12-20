@@ -65,6 +65,8 @@ export interface SendMessageOptions {
   inputText?: string
   /** A steer that was not sent (the request failed): called after it left the queue. */
   onSteerFailed?: () => void
+  /** The message is in the chat (a new turn started, or a steer was accepted): called at most once per send. */
+  onAccepted?: () => void
 }
 
 /** A steer the agent has not read yet (a card above the input). */
@@ -718,10 +720,14 @@ export function useChatStream({ sessionId, mode, deckId, onToolEvent, onSendComp
         setSteerQueue((prev) => prev.some((s) => s.id === id && s.state === "sending")
           ? prev.map((s) => (s.id === id ? { ...s, state: "waiting" } : s))
           : prev)
+        options?.onAccepted?.()
         return true
       } catch (err) {
         // The stream already reported it accepted (its answer was lost): it was sent.
-        if (pending.accepted) return true
+        if (pending.accepted) {
+          options?.onAccepted?.()
+          return true
+        }
         steersRef.current.delete(id)
         steerQueueOps.remove(id)
         notifyError(t("steerFailed"), err)
@@ -751,6 +757,7 @@ export function useChatStream({ sessionId, mode, deckId, onToolEvent, onSendComp
     ])
     setIsLoading(true)
     setTurnActiveState(true)
+    options?.onAccepted?.()
 
     const controller = new AbortController()
     abortControllerRef.current = controller

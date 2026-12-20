@@ -26,12 +26,7 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
-import { useReview } from "@/components/review/ReviewProvider"
-import { ReviewSlideLayer } from "@/components/review/ReviewSlideLayer"
-import { ReviewSlideCta } from "@/components/review/ReviewSlideCta"
-import { ReviewToolHint } from "@/components/review/ReviewToolHint"
-import { ReviewCommentCard } from "@/components/review/ReviewCommentCard"
-import { ReviewKeyboard } from "@/components/review/ReviewKeyboard"
+import { ReviewCommentCard, ReviewKeyboard, ReviewSlideCta, ReviewSlideLayer, ReviewToolHint, useReview } from "@/deck-surface"
 import { styleFrameDoc } from "@/lib/styleFrame"
 
 // Slide native dimensions (CSS px at 100%)

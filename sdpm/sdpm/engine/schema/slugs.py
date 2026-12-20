@@ -49,7 +49,7 @@ def parse_outline_text(text: str) -> list[str]:
     return slugs
 
 
-# The Web UI outline view's line grammar (web-ui/src/components/deck/outlineParser.ts).
+# The Web UI outline view's line grammar (web-ui/src/deck-surface/outline/outlineParser.ts).
 _ENTRY_SLIDE_RE = re.compile(r"^-\s*\[([^\]]+)\]\s*(.*)")
 _ENTRY_SUB_ITEM_RE = re.compile(r"^\s+-\s*(body|visual|evidence):\s*(.*)")
 _ENTRY_SECTION_RE = re.compile(r"^##\s+(.+)")

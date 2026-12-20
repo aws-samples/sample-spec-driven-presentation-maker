@@ -18,7 +18,7 @@ const ELSEWHERE = "http://127.0.0.1:9/elsewhere"
 /** The deck: once loaded, it sends its own frame to ELSEWHERE. A constant, no value put in. */
 const DECK_HTML = '<!doctype html><title>away</title><p>deck</p>'
   + '<script>setTimeout(function(){location.href="http://127.0.0.1:9/elsewhere"},300)</script>'
-// HtmlDeckPlayer's HTML_PLAYER_SANDBOX.
+// HTML_PLAYER_SANDBOX of the player (src/deck-surface/slides/HtmlDeckFrame.tsx).
 const PLAYER_SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox"
 
 test.beforeAll(() => {

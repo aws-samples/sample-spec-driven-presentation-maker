@@ -45,8 +45,10 @@ async function createDeck(page: Page, engine: "v2" | "v3") {
   await expect(slidesTab).toBeVisible({ timeout: 30_000 })
   await slidesTab.click()
 
-  // Slide preview renders from the deck the stub wrote to disk
-  await expect(page.locator(`img[alt^="Slide 1"]`).first()).toBeVisible({ timeout: 30_000 })
+  // Slide preview renders from the deck the stub wrote to disk: the stage shows slide "intro"
+  // (named by its slug, the deck having no outline) and its thumbnail is listed
+  await expect(page.getByRole("img", { name: "intro", exact: true }).locator("img")).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole("button", { name: "Slide 1: intro" })).toBeVisible()
 }
 
 test("create deck via chat and see slide preview (V3)", async ({ page }) => {

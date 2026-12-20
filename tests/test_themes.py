@@ -63,7 +63,7 @@ def test_the_package_carries_the_bundled_themes() -> None:
 def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> None:
     report = themes.check(themes.load(BUILTIN_DIR / f"{theme_id}.json"))
     rows = [row for row in report.rows if row.brightness == brightness]
-    assert len(rows) == 246
+    assert len(rows) == 257
     assert [row.sentence() for row in rows if not row.ok] == []
 
 
@@ -95,6 +95,9 @@ def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> N
     ("strong-tints", "dark: here-text on here 30% over background is 2.80:1, needs 4.5:1"),
     # A raised surface is a ground words are read on.
     ("strong-tints", "dark: foreground on background-raised is 1.00:1, needs 4.5:1"),
+    # A hairline the colour of the surface under it disappears.
+    ("invisible-lines", "dark: border on background is 1.00:1, needs 1.1:1"),
+    ("invisible-lines", "dark: slide-edge on card is 1.01:1, needs 1.1:1"),
 ])
 def test_a_theme_short_of_a_check_is_refused_with_the_pair_and_both_numbers(fixture: str, reason: str) -> None:
     report = themes.check(themes.load(FIXTURES / f"{fixture}.json", kind="user"))
@@ -175,10 +178,11 @@ def test_a_ground_a_word_and_an_icon_may_not_be_translucent(token: str) -> None:
     assert _refusal(data) == (f'light.overrides.{token}: "oklch(0.2 0.02 255 / 90%)" may not be translucent',)
 
 
-def test_every_colour_the_checks_measure_is_opaque() -> None:
-    measured = {token for row in themes.check(themes.load(_minimal(), kind="user")).rows
-                for token in (row.token, row.against)}
-    assert measured and not measured & TRANSLUCENT
+def test_every_surface_the_checks_measure_on_is_opaque() -> None:
+    rows = themes.check(themes.load(_minimal(), kind="user")).rows
+    assert rows and not {row.against for row in rows} & TRANSLUCENT
+    # A translucent token is measured only as a hairline, laid over the surface under it.
+    assert {row.required for row in rows if row.token in TRANSLUCENT} == {themes.HAIRLINE}
     for theme in themes.builtin():
         for brightness in themes.BRIGHTNESSES:
             tokens = themes.derive(theme, brightness)
@@ -262,8 +266,8 @@ def test_a_file_that_is_too_large_or_missing_is_refused(tmp_path: Path) -> None:
 # --- derivation ------------------------------------------------------------------------------
 
 
-def test_there_are_74_tokens_each_once() -> None:
-    assert len(themes.TOKENS) == 74 == len(set(themes.TOKENS))
+def test_there_are_75_tokens_each_once() -> None:
+    assert len(themes.TOKENS) == 75 == len(set(themes.TOKENS))
 
 
 @pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
@@ -507,6 +511,9 @@ def test_the_list_of_themes_is_values_only() -> None:
     assert listed["wordTints"] == {words: {tint: round(share * 100) for tint, share in under.items()}
                                    for words, under in WORD_TINTS.items()}
     assert listed["wordTints"]["here-text"] == {"here": round(HERE_TINT * 100)}
+    assert listed["tokens"] == list(themes.TOKENS)
+    for entry, theme in zip(listed["themes"], themes.builtin(), strict=True):
+        assert entry == themes.manifest_entry(theme)
     assert [entry["id"] for entry in listed["themes"]] == list(themes.BUILTIN)
     for entry in listed["themes"]:
         assert set(entry) == {"id", "name", "kind", "chrome", "swatch"} and entry["kind"] == "builtin"
@@ -517,12 +524,43 @@ def test_the_list_of_themes_is_values_only() -> None:
             assert entry["chrome"][brightness] == entry["swatch"][brightness]["nav"]
 
 
+def _declared(block: str) -> dict[str, dict[str, str]]:
+    table: dict[str, dict[str, str]] = {"dark": {}, "light": {}}
+    for brightness, name, value in re.findall(r"^  --(dark|light)-([\w-]+): (.+);$", block, flags=re.M):
+        table[brightness][name] = value
+    return table
+
+
+def test_the_token_table_is_what_the_stylesheets_declare() -> None:
+    bundled = themes.builtin()
+    tokens_css = (ROOT / "web-ui" / "src" / "app" / "tokens.css").read_text(encoding="utf-8")
+    assert themes.token_table(bundled[0]) == _declared(tokens_css)
+    themes_css = (ROOT / "web-ui" / "src" / "app" / "themes.css").read_text(encoding="utf-8")
+    for theme in bundled[1:]:
+        block = re.search(rf':root\[data-color-theme="{re.escape(theme.id)}"\] \{{(.*?)\n\}}', themes_css, flags=re.S)
+        assert block is not None
+        table = themes.token_table(theme)
+        assert table == _declared(block.group(1))
+        assert all(list(table[brightness]) == list(themes.TOKENS) for brightness in themes.BRIGHTNESSES)
+
+
+HAIRLINES = ("border", "border-hover", "input", "ring", "slide-edge", "nav-border")
+
+
+@pytest.mark.parametrize("theme_id", themes.BUILTIN)
+def test_a_bundled_theme_draws_every_hairline_visibly(theme_id: str) -> None:
+    report = themes.check(themes.load(BUILTIN_DIR / f"{theme_id}.json"))
+    rows = [row for row in report.rows if row.token in HAIRLINES and row.required == themes.HAIRLINE]
+    assert {row.token for row in rows} == set(HAIRLINES)
+    assert [row.sentence() for row in rows if not row.ok] == []
+
+
 # --- the check command -----------------------------------------------------------------------
 
 
 def test_the_command_passes_a_bundled_theme(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["check", str(BUILTIN_DIR / "ink.json")]) == 0
-    assert capsys.readouterr().out == "ink.json: theme ink passes 492 checks\n"
+    assert capsys.readouterr().out == "ink.json: theme ink passes 514 checks\n"
 
 
 def test_the_command_says_which_pair_is_short_and_by_how_much(capsys: pytest.CaptureFixture[str]) -> None:

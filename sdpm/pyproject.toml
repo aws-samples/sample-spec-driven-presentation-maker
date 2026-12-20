@@ -16,13 +16,15 @@ dependencies = [
     "pdfplumber>=0.11.0",
     "python-docx>=1.0.0",
     "openpyxl>=3.1.0",
+    # sdpm.knowledge.orgpack reads pack.yaml / policy.yaml
+    "pyyaml>=6.0.3",
 ]
 
 [tool.setuptools.packages.find]
 include = ["sdpm*"]
 
 [tool.setuptools.package-data]
-"sdpm.tools.apps" = ["views/*.html", "views/*.js", "views/*.css", "views/*.svg"]
+"sdpm.tools.apps" = ["views/*.html", "views/*.js", "views/*.css", "views/*.svg", "views/built/*.html", "views/built/*.txt"]
 "sdpm.engine.html" = ["outer_page_csp.json"]
 "sdpm.knowledge.assets" = ["*.schema.json"]
 "sdpm.knowledge.themes" = ["builtin/*.json"]

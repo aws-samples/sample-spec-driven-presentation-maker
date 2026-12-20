@@ -26,11 +26,11 @@ import { fetchStyles, fetchStyleHtml, saveUserStyle, deleteUserStyle, renameUser
 import { StyleSlidePreview } from "@/components/StyleSlidePreview"
 import { buildCoverDoc, splitStyleSlides } from "@/components/StyleSlidePreview"
 import { StyleChatShell } from "@/components/chat/StyleChatShell"
-import { ReviewProvider, useReview } from "@/components/review/ReviewProvider"
-import { ReviewToolButton } from "@/components/review/ReviewToolButton"
+import { ReviewProvider, ReviewToolButton, useReview, type ReviewSubmission } from "@/deck-surface"
+import { sonnerNotify } from "@/components/review/sonnerNotify"
 import { useIsMobile } from "@/hooks/UseMobile"
 import { createStyleReview, styleSlideKeys } from "@/lib/review/style"
-import type { ReviewSubmission } from "@/lib/review/schema"
+import { surfaceStorage } from "@/lib/surfaceStorage"
 import { canHide } from "@/lib/hiddenBuiltins"
 import { useBuiltinHiding } from "@/hooks/useBuiltinHiding"
 import { HideButton, ShowHiddenToggle } from "@/components/HiddenControls"
@@ -178,6 +178,8 @@ export default function StylesPage() {
       agentBusy={styleAgentBusy}
       openChat={openChat}
       createRequest={createRequest}
+      storage={surfaceStorage}
+      notify={sonnerNotify}
     >
     <AppShell
       deckName={ws.isWorkspace && ws.styleName ? ws.styleName : undefined}

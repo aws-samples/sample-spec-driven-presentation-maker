@@ -46,6 +46,27 @@ For Claude Code, `--scope user` registration allows one server name per scope. F
 clone, use a project-scoped entry or an ad-hoc config such as
 `claude --mcp-config <(make -s mcp-config-dev …)` instead of replacing the user-scope `sdpm`.
 
+### The deck viewer view
+
+The deck viewer that `show_deck` and `check_specs` open is the Web UI's deck surface inside the
+view's own outer part, a React app in `web-ui/views/deck-viewer/`. `make views` builds it into one
+committed document, `sdpm/sdpm/tools/apps/views/built/deck-viewer.html`, with the licences
+of the bundled packages in `deck-viewer.licenses.txt` next to it. Never edit those two files
+by hand.
+
+```bash
+cd web-ui && npm ci && cd ..   # once
+make views                     # writes both files under sdpm/sdpm/tools/apps/views/built/
+```
+
+Run `make views` after you change `web-ui/src/deck-surface/`, `web-ui/views/`, the
+`deckSurface` or `mcpViews` messages, or `web-ui`'s dependencies, and commit both files in
+the same commit. CI runs `npm run build:views -- --check` and fails when they differ from
+what the sources give.
+
+To try the view of your working tree in a host, use the development agent: `make register-dev`,
+then `kiro-cli chat --agent sdpm-dev`.
+
 ### Agent skill without MCP
 
 `sdpm/SKILL.md` drives the CLI (`sdpm/scripts/pptx_builder.py`) directly, for agents that

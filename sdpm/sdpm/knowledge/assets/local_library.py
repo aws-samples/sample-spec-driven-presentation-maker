@@ -10,7 +10,7 @@ source's ``.lock`` directory, re-reads the manifest, writes the file and then th
 ``os.replace``. Heavy work (reading and inspecting the uploads) runs before the lock is taken.
 A managed manifest this version cannot read, or cannot write back, is never written.
 
-Built-in and external sources (``extra_sources``, hand-placed ones) are read-only here.
+Built-in, organisation and external sources (``extra_sources``, hand-placed ones) are read-only here.
 ``state.json`` (``disabled_asset_sources``) is never written: the Local Web UI's route does
 that, using ``source_emptied`` from the delete functions.
 """

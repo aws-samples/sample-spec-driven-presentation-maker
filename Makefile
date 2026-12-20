@@ -1,4 +1,4 @@
-.PHONY: all lint test format check smoke doctor lock register-dev mcp-config-dev tokens
+.PHONY: all lint test format check smoke doctor lock register-dev mcp-config-dev tokens views
 
 all: lint test
 
@@ -38,6 +38,14 @@ mcp-config-dev:
 # while a file differs from what the themes give.
 tokens:
 	uv run python scripts/build_theme_tokens.py
+
+# The MCP Apps views written in React (web-ui/views/), each built into one document under
+# sdpm/sdpm/tools/apps/views/built/ with the licences of the npm packages it bundles.
+# Run after changing the deck surface (web-ui/src/deck-surface/), a view's outer part,
+# their messages or web-ui's dependencies, and commit both files; CI rejects drift
+# (npm run build:views -- --check).
+views:
+	cd web-ui && npm run build:views
 
 # Re-resolve the workspace lock (uv.lock) after editing any member's pyproject.toml.
 # One universal lock covers every surface: servers/local on any OS, both runtime images
