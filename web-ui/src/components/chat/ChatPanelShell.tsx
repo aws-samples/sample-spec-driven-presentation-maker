@@ -60,7 +60,6 @@ interface ChatPanelShellProps {
   chatSessionId?: string
   sessionOrigin?: SessionOrigin
   onDeckCreated?: (deckId: string) => void
-  onPreviewInvalidated?: () => void
   onWorkflowPhase?: (phase: string) => void
   onLoadingChange?: (isLoading: boolean) => void
   chatRef?: React.RefObject<ChatPanelHandle | null>
@@ -86,7 +85,7 @@ interface ChatPanelShellProps {
 
 export function ChatPanelShell({
   open, onClose,
-  deckId, chatSessionId, sessionOrigin, onDeckCreated, onPreviewInvalidated, onWorkflowPhase, onLoadingChange, chatRef: externalChatRef,
+  deckId, chatSessionId, sessionOrigin, onDeckCreated, onWorkflowPhase, onLoadingChange, chatRef: externalChatRef,
   phoneTop, swipeRef, stageAllowed = false, onLayoutChange, onStageExit, unsentComments, onShowComments,
 }: ChatPanelShellProps) {
   const t = useTranslations("chatShell")
@@ -209,14 +208,17 @@ export function ChatPanelShell({
     document.addEventListener("mouseup", onUp)
   }, [panelWidth, applyWidth])
 
-  // Focus textarea when panel opens, unless the user is typing elsewhere (drawing the first
-  // comment frame opens the chat while its card's editor holds the focus).
+  // Focus textarea when panel opens, unless the reader has put the focus somewhere since (a
+  // button pressed while the sheet slides in, a comment card's editor that opened the chat).
   useEffect(() => {
     if (open) {
+      const opened = document.activeElement
       const timer = setTimeout(() => {
         const active = document.activeElement
-        if (isTypingTarget(active) && !panelRef.current?.contains(active)) return
-        const ta = panelRef.current?.querySelector("textarea")
+        const panel = panelRef.current
+        const untouched = active === opened || active === document.body || active === null || !!panel?.contains(active)
+        if (!untouched || (isTypingTarget(active) && !panel?.contains(active))) return
+        const ta = panel?.querySelector("textarea")
         ta?.focus()
       }, 360)
       return () => clearTimeout(timer)
@@ -261,7 +263,6 @@ export function ChatPanelShell({
               chatSessionId={deckChat.fromHome ? undefined : chatSessionId}
               sessionOrigin={deckChat.fromHome ? undefined : sessionOrigin}
               onDeckCreated={handleDeckChatCreated}
-              onPreviewInvalidated={onPreviewInvalidated}
               onWorkflowPhase={onWorkflowPhase}
               onLoadingChange={shownDeckChat ? onLoadingChange : undefined}
               centered={!!shownDeckChat && layout !== "sheet"}
@@ -275,7 +276,6 @@ export function ChatPanelShell({
             ref={homeShown ? chatRef : undefined}
             deckId="new"
             onDeckCreated={handleHomeDeckCreated}
-            onPreviewInvalidated={onPreviewInvalidated}
             onWorkflowPhase={onWorkflowPhase}
             onLoadingChange={homeShown ? onLoadingChange : undefined}
             visible={panelVisible && homeShown}

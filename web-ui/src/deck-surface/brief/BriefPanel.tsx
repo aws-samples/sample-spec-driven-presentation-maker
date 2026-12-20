@@ -74,7 +74,7 @@ export function BriefPanel({ brief, approved, busy, openLink }: BriefPanelProps)
           </span>
         </div>
         <div className="flex flex-col gap-4 @min-[761px]/surface:flex-row @min-[761px]/surface:items-start @min-[761px]/surface:gap-[18px]">
-          <article ref={article} data-brief="" className="min-w-0 max-w-[46rem] flex-1 wrap-break-word">
+          <article ref={article} data-brief="" data-surface="doc" className="min-w-0 max-w-[46rem] flex-1 wrap-break-word">
             <Markdown tokens={tokens} openLink={openLink} />
           </article>
           {listed && (

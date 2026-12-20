@@ -37,12 +37,15 @@
  * - `speaker`: the speaker view's window, for an HTML deck that is built; the page renders
  *   `speakerPortal`.
  *
- * `snapshotOf` turns the deck the page read into the surface's `DeckSnapshot`.
+ * `snapshotOf` turns the deck the page read into the surface's `DeckSnapshot`, `deckReadOf` says
+ * where the reading is (`DeckRead`, design §2.5), and `agentOf` what the agent is doing.
  */
 
 import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react"
 import { useTranslations } from "next-intl"
-import type { ArtDirection, BlockBox, DeckOperations, DeckPorts, DeckSnapshot, SlideContent, StyleParts, SvgPart } from "@/deck-surface"
+import type {
+  AgentState, ArtDirection, BlockBox, DeckOperations, DeckPorts, DeckRead, DeckSnapshot, SlideContent, StyleParts, SurfaceTab, SvgPart,
+} from "@/deck-surface"
 import type { ChatPanelHandle } from "@/components/chat/ChatPanel"
 import { buildCoverDoc, splitStyleSlides } from "@/components/StyleSlidePreview"
 import { useSpeakerWindow } from "@/components/deck/useSpeakerWindow"
@@ -153,6 +156,45 @@ export function snapshotOf(deck: DeckDetail, owner: string | null): DeckSnapshot
     scriptWarnings: deck.scriptWarnings ?? [],
     htmlDeck: deck.htmlUrl ? { playerSrc: deck.htmlUrl, build: previewIdentity(deck.htmlUrl.split("#")[0]) } : null,
   }
+}
+
+/** Readings that fail one after the other before the deck is said to be unreadable (about 13 s: now, then 1, 2, 4 and 6 s later). */
+export const LOAD_FAILURES_SHOWN = 5
+
+const EMPTY: DeckRead = { status: "empty" }
+const LOADING: DeckRead = { status: "loading" }
+
+export interface DeckReadInput {
+  /** The deck as the surface reads it (`snapshotOf`, kept between renders); null before it is read. */
+  snapshot: DeckSnapshot | null
+  isNew: boolean
+  createdDeckId: string | null
+  activeDeckId: string | null
+  loadFailures: number
+  loadError: string
+  reload(): void
+}
+
+/**
+ * Where the page's reading of the deck is (design §2.5): `ready` once it is read; `empty` for a
+ * new deck without an id, and for the deck made on this page while its first reading is awaited;
+ * `loading` for a deck opened from the list or a link; `failed`, with the last reason and Reload,
+ * after `LOAD_FAILURES_SHOWN` readings failed (the polling goes on and `ready` follows a reading
+ * that works).
+ */
+export function deckReadOf({ snapshot, isNew, createdDeckId, activeDeckId, loadFailures, loadError, reload }: DeckReadInput): DeckRead {
+  if (snapshot) return { status: "ready", deck: snapshot }
+  if (isNew) return EMPTY
+  if (loadFailures >= LOAD_FAILURES_SHOWN) return { status: "failed", message: loadError, retry: reload }
+  if (createdDeckId !== null && createdDeckId === activeDeckId) return EMPTY
+  return LOADING
+}
+
+const TABS: readonly string[] = ["brief", "artDirection", "outline", "slides"] satisfies SurfaceTab[]
+
+/** What the agent is doing: the phase the chat saw, when it is one of the surface's tabs. */
+export function agentOf(busy: boolean, phase: string | null): AgentState {
+  return { busy, phase: phase !== null && TABS.includes(phase) ? (phase as SurfaceTab) : null }
 }
 
 export function useDeckSurfacePorts({ deckId, canChat, isMobile, idToken, chatRef, deck = null }: DeckSurfacePortsInput): DeckSurfacePorts {

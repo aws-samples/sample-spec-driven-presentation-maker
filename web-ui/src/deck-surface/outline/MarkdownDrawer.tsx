@@ -55,7 +55,7 @@ export function MarkdownDrawer({ open, operations, onClose }: MarkdownDrawerProp
             <X className="h-4 w-4" aria-hidden />
           </button>
         </header>
-        <pre className="min-h-0 flex-1 overflow-auto px-5 py-4 font-mono text-xs leading-relaxed text-foreground-secondary">
+        <pre data-surface="doc" className="min-h-0 flex-1 overflow-auto px-5 py-4 font-mono text-xs leading-relaxed text-foreground-secondary">
           {operations.map((line, index) => (
             <span
               key={index}

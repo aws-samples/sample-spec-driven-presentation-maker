@@ -63,8 +63,11 @@ export function useWorkspace(
 ) {
   const [deck, setDeck] = useState<DeckDetail | null>(null)
   const [createdDeckId, setCreatedDeckId] = useState<string | null>(null)
-  const [pptxRequested, setPptxRequested] = useState(false)
-  const pptxRequestedRef = useRef(false)
+  // Readings of this deck that failed one after the other before the first one that worked, and
+  // why the last one failed (the deck surface says it could not be read after five).
+  const [loadFailures, setLoadFailures] = useState(0)
+  const [loadError, setLoadError] = useState("")
+  const reloadRef = useRef<() => void>(() => {})
   const [chatOpen, setChatOpen] = useState(false)
   // A slide asked for from outside the deck (a search result): kept until the deck surface has
   // handled it, so it outlives a deck that is not read yet and a preview that is not mounted.
@@ -107,11 +110,6 @@ export function useWorkspace(
   const stablePreviewUrls = useRef<Map<string, StableUrl>>(new Map())
   const prevDeckSnapshotRef = useRef<string>("")
 
-  // Clear URL cache when switching decks
-  useEffect(() => {
-    pptxRequestedRef.current = pptxRequested
-  }, [pptxRequested])
-
   useEffect(() => {
     // Clear stale deck when switching to a different deck or entering "new" mode
     const deckIdToLoad = activeDeckId === "new" ? createdDeckId : activeDeckId
@@ -136,12 +134,19 @@ export function useWorkspace(
     let step = 0
 
     let cancelled = false
+    // Another deck: its readings are counted from nothing.
+    let loaded = false
+    let failures = 0
+    let reading = false
+    setLoadFailures(0)
+    setLoadError("")
 
     async function poll() {
       if (cancelled || !idToken || !deckIdToLoad || deckIdToLoad === "__polling__") {
         if (!cancelled) scheduleNext()
         return
       }
+      reading = true
       try {
         const data = await getDeck(deckIdToLoad, idToken)
         if (cancelled) return
@@ -173,7 +178,7 @@ export function useWorkspace(
         if (data.htmlUrl) data.htmlUrl = stabilise(cache, "__html__", data.htmlUrl)
         // Skip the state update when nothing changed — URLs are stabilised
         // above, so an identical snapshot means an identical render. Polling
-        // runs every 1-6s; without this every poll re-renders the carousel.
+        // runs every 1-6s; without this every poll re-renders the deck surface.
         // Note: string comparison assumes the API returns keys in a stable
         // order (same endpoint, same serializer). A key-order change would
         // only cause an extra render, never a missed update.
@@ -182,10 +187,32 @@ export function useWorkspace(
           prevDeckSnapshotRef.current = snapshot
           setDeck(data)
         }
-      } catch {
-        // Deck may not exist yet
+        if (!loaded) {
+          loaded = true
+          failures = 0
+          setLoadFailures(0)
+          setLoadError("")
+        }
+      } catch (error) {
+        // The deck may not exist yet. Once it was read, a failure waits silently for the next poll.
+        if (cancelled) return
+        if (!loaded) {
+          failures += 1
+          setLoadFailures(failures)
+          setLoadError(error instanceof Error ? error.message : String(error ?? ""))
+        }
+      } finally {
+        reading = false
       }
       if (!cancelled) scheduleNext()
+    }
+
+    reloadRef.current = () => {
+      // A reading under way is the one asked for: its answer comes soon.
+      if (cancelled || reading) return
+      if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current)
+      step = 0
+      void poll()
     }
 
     function scheduleNext() {
@@ -239,24 +266,15 @@ export function useWorkspace(
   const isOwner = deck?.role === "owner" || deck?.role === undefined
   const canChat = isOwner || isNew
   const hasSlides = deck && deck.slides.some((s) => s.previewUrl || s.composeUrl)
-  const waitingForPng = pptxRequested
-
-  // Reset flag once previews change after generate_pptx
-  const prevPngKeyRef = useRef<string>("")
-  useEffect(() => {
-    if (!pptxRequested || !deck?.slides) return
-    const pngKey = deck.slides.map((s) => `${s.slug}:${s.previewUrl ? previewIdentity(s.previewUrl) : ""}`).join("|")
-    if (prevPngKeyRef.current && pngKey !== prevPngKeyRef.current) {
-      setPptxRequested(false)
-    }
-    prevPngKeyRef.current = pngKey
-  }, [pptxRequested, deck?.slides])
+  /** Read the deck again now (the deck surface's Reload). */
+  const reload = useCallback(() => reloadRef.current(), [])
 
   return {
     activeDeckId, deck, setDeck, createdDeckId,
     chatOpen, setChatOpen,
-    isWorkspace, isNew, isOwner, canChat, hasSlides, waitingForPng,
-    navigateToList, openDeck, handleDeckCreated, setPptxRequested,
+    isWorkspace, isNew, isOwner, canChat, hasSlides,
+    navigateToList, openDeck, handleDeckCreated,
     pendingReveal, clearPendingReveal,
+    loadFailures, loadError, reload,
   }
 }

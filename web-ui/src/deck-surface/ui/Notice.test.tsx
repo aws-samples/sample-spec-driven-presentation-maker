@@ -46,20 +46,35 @@ describe("the surface's notice", () => {
     expect(document.activeElement).toBe(inside)
   })
 
-  it("adds nothing to the document while there is nothing to say", () => {
+  it("adds nothing to the document but the live regions while there is nothing to say", () => {
     renderSurface()
     const root = screen.getByTestId("root")
-    expect(root.childElementCount).toBe(1)
-    act(() => { notify({ kind: "info", text: "Saved" }) })
     expect(root.childElementCount).toBe(2)
+    act(() => { notify({ kind: "info", text: "Saved" }) })
+    expect(root.childElementCount).toBe(3)
     act(() => { vi.advanceTimersByTime(4000) })
-    expect(root.childElementCount).toBe(1)
+    expect(root.childElementCount).toBe(2)
   })
 
-  it("info and success are a status, an error is an alert", () => {
+  it("reads info and success out of a status region and an error out of an alert region, both there before any notice", () => {
     renderSurface()
+    const status = screen.getByRole("status")
+    const alert = screen.getByRole("alert")
+    expect([status.textContent, alert.textContent]).toEqual(["", ""])
     act(() => { notify({ kind: "info", text: "i" }); notify({ kind: "success", text: "s" }); notify({ kind: "error", text: "e" }) })
-    expect(shown().map(el => [el.dataset.surfaceNotice, el.getAttribute("role")])).toEqual([["info", "status"], ["success", "status"], ["error", "alert"]])
+    expect([screen.getByRole("status"), screen.getByRole("alert")]).toEqual([status, alert])
+    expect([status.textContent, alert.textContent]).toEqual(["s", "e"])
+    // The rows on screen are not read a second time.
+    expect(shown().map(el => [el.dataset.surfaceNotice, el.getAttribute("role"), el.dataset.surface])).toEqual([["info", null, "notice"], ["success", null, "notice"], ["error", null, "notice"]])
+  })
+
+  it("reads the same words again for a second notice", () => {
+    renderSurface()
+    act(() => { notify({ kind: "info", text: "Saved" }) })
+    const first = screen.getByRole("status").firstElementChild
+    act(() => { notify({ kind: "info", text: "Saved" }) })
+    expect(screen.getByRole("status").textContent).toBe("Saved")
+    expect(screen.getByRole("status").firstElementChild).not.toBe(first)
   })
 
   it("leaves after 4 s without a button, 6 s with one, and at the time it was given", () => {

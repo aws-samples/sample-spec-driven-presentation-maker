@@ -189,7 +189,7 @@ describe("ReviewSlideLayer", () => {
     act(() => { api.select("A") })
     fireEvent.keyDown(window, { key: "Delete" })
     expect(api.drafts).toEqual([])
-    expect(notice()?.textContent).toContain("Deleted A")
+    expect(notice()?.textContent).toContain("Deleted comment A")
     fireEvent.keyDown(window, { key: "z", metaKey: true })
     expect(api.drafts.map(d => d.name)).toEqual(["A"])
     expect(notice()).toBeNull()
@@ -202,7 +202,8 @@ describe("ReviewSlideLayer", () => {
     fireEvent.keyDown(window, { key: "Delete" })
     const shown = notice()!
     expect(screen.getByTestId("surface").contains(shown)).toBe(true)
-    expect(shown.getAttribute("role")).toBe("status")
+    // Read aloud from the surface's status region; the row on screen carries no role.
+    expect(screen.getByRole("status").textContent).toBe(shown.querySelector("span")?.textContent)
     fireEvent.click(screen.getByRole("button", { name: "Undo" }))
     expect(api.drafts.map(d => [d.name, d.text])).toEqual([["A", "bigger"]])
     expect(api.selected).toBe("A")

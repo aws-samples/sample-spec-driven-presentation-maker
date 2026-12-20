@@ -18,7 +18,8 @@ import { useTranslations } from "next-intl"
 import type { SlideBlock } from "@/deck-surface/ports"
 import { SandboxFrame } from "@/deck-surface/ui/SandboxFrame"
 
-export function BlockFrames({ blocks }: { blocks: readonly SlideBlock[] }) {
+/** `slug`: the slide the blocks are on; each block is named `<slug>/<n>` (`data-name`, design §10.3). */
+export function BlockFrames({ slug, blocks }: { slug: string; blocks: readonly SlideBlock[] }) {
   const t = useTranslations("deckSurface.slides")
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -29,6 +30,8 @@ export function BlockFrames({ blocks }: { blocks: readonly SlideBlock[] }) {
           <div
             key={i}
             data-html-block=""
+            data-surface="frame"
+            data-name={`${slug}/${i + 1}`}
             className="pointer-events-auto absolute bg-white"
             style={{ left: `${block.x * 100}%`, top: `${block.y * 100}%`, width: `${block.width * 100}%`, height: `${block.height * 100}%` }}
           >

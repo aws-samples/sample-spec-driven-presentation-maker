@@ -86,6 +86,8 @@
   --color-chapter-4: var(--chapter-4);
   --color-chapter-5: var(--chapter-5);
   --color-chapter-6: var(--chapter-6);
+  /* The ground under the deck surface (the page's in the Web UI, the host's in the deck viewer). */
+  --color-deck-ground: var(--deck-ground);
   --color-storyboard-ink-2: var(--storyboard-ink-2);
   --color-storyboard-ink-3: var(--storyboard-ink-3);
   --color-hearing-option: var(--hearing-option);

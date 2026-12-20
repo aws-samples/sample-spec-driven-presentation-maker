@@ -94,6 +94,8 @@
   --background-raised: var(--dark-background-raised);
   --background-hover: var(--dark-background-hover);
   --background-panel: var(--dark-background-panel);
+  /* The ground under the deck surface (src/deck-surface/tokens.ts). */
+  --deck-ground: var(--dark-deck-ground);
   --foreground: var(--dark-foreground);
   --foreground-secondary: var(--dark-foreground-secondary);
   --foreground-muted: var(--dark-foreground-muted);
@@ -212,6 +214,7 @@
   --background-raised: var(--light-background-raised);
   --background-hover: var(--light-background-hover);
   --background-panel: var(--light-background-panel);
+  --deck-ground: var(--light-deck-ground);
   --foreground: var(--light-foreground);
   --foreground-secondary: var(--light-foreground-secondary);
   --foreground-muted: var(--light-foreground-muted);
@@ -324,58 +327,7 @@ body {
 
 /* ── Spec waiting states ── */
 
-/* Brief and art direction: in the deck surface (deck-surface/surface.css). */
-
-/* Outline: tree growing — trunk extends, nodes branch out */
-@keyframes outline-trunk-grow {
-  from { height: 0; }
-  to   { height: 100%; }
-}
-@keyframes outline-wait-node {
-  0% { opacity: 0; transform: translateX(-12px) scale(0.5); }
-  50% { opacity: 1; transform: translateX(0) scale(1.15); }
-  100% { opacity: 1; transform: translateX(0) scale(1); }
-}
-@keyframes outline-wait-glow {
-  0%, 100% { box-shadow: 0 0 6px var(--node-color); }
-  50%      { box-shadow: 0 0 16px var(--node-color); }
-}
-@keyframes outline-wait-branch {
-  from { width: 0; opacity: 0; }
-  to   { width: 16px; opacity: 0.5; }
-}
-.outline-waiting:hover .outline-wait-node-el { animation-duration: 0.4s; }
-.outline-waiting:hover .outline-wait-glow-el { animation-duration: 1.5s; }
-
-/* Slides: cards fanning out with colorful borders */
-@keyframes compose-fan {
-  0%, 100% { transform: translateX(-50%) rotate(var(--fan-r)) translateY(0); opacity: 0.5; }
-  50% { transform: translateX(-50%) rotate(var(--fan-r)) translateY(-14px); opacity: 1; }
-}
-@keyframes compose-inner-line {
-  0% { width: 0; opacity: 0; }
-  50% { width: 100%; opacity: 0.6; }
-  100% { width: 100%; opacity: 0.2; }
-}
-.compose-waiting:hover .compose-card { animation-duration: 1.6s; }
-
-/* Build: slides developing like photos with strong shimmer */
-@keyframes build-develop {
-  0% { opacity: 0; transform: translateY(10px) scale(0.9); }
-  30% { opacity: 1; transform: translateY(0) scale(1); }
-  70% { opacity: 1; }
-  100% { opacity: 0.2; transform: translateY(-3px) scale(0.97); }
-}
-@keyframes build-shimmer {
-  0%, 20% { transform: translateX(-100%); }
-  60%, 100% { transform: translateX(100%); }
-}
-@keyframes build-glow-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 var(--card-color); }
-  40% { box-shadow: 0 0 12px 2px var(--card-color); }
-}
-.build-waiting:hover .build-card { animation-duration: 2s; }
-.build-waiting:hover .build-shimmer-el { opacity: 0.5; }
+/* Brief, art direction, outline and slides: in the deck surface (deck-surface/surface.css). */
 
 /* ── Waiting → Content transition ── */
 @keyframes wait-fade-out {
@@ -567,14 +519,6 @@ body {
   }
 }
 
-/* ── Phase track: the first open step is half lit; the current tab's segment is in "here" ── */
-.step-track-next {
-  background: linear-gradient(90deg, color-mix(in oklab, var(--step-track, var(--foreground)) 55%, transparent) 50%, color-mix(in oklab, var(--step-track, var(--foreground)) 12%, transparent) 50%);
-}
-.step-track-here {
-  --step-track: var(--here);
-}
-
 /* ── Home conversation → chat sheet (ChatPanelShell, lib/motion) ── */
 /* The centred column has the sheet's border and shadow, only invisible, so they fade in. */
 .chat-surface-center {
@@ -610,13 +554,6 @@ body {
 .search-glow:focus-within {
   border-color: var(--border-hover);
   box-shadow: 0 0 0 1px var(--border-hover), 0 0 24px color-mix(in oklab, var(--foreground) 4%, transparent);
-}
-
-/* Progress sweep */
-@keyframes progress-sweep {
-  0% { width: 0%; margin-left: 0; }
-  50% { width: 60%; margin-left: 20%; }
-  100% { width: 0%; margin-left: 100%; }
 }
 
 /* ── Tool card entrance ── */
@@ -910,15 +847,6 @@ body {
   @keyframes tool-active-shimmer { 0%, 100% { opacity: 0.8; } }
   @keyframes tool-pulse { 0%, 100% { opacity: 0.6; } }
   @keyframes thinking-dots { 0%, 100% { content: "…"; } }
-  .outline-waiting,
-  .compose-waiting,
-  .build-waiting { animation: none; }
-  .outline-waiting *,
-  .compose-waiting *,
-  .build-waiting * { animation: none !important; }
-  @keyframes compose-fan { 0%, 100% { transform: translateX(-50%); opacity: 0.5; } }
-  @keyframes build-develop { 0%, 100% { opacity: 0.4; transform: none; } }
-  @keyframes build-shimmer { 0%, 100% { transform: none; } }
   .slide-skeleton::after { animation: none; }
   .user-menu-enter { opacity: 1; transform: none; transition: none; }
   .menu-item-stagger { opacity: 1; transform: none; animation: none; }

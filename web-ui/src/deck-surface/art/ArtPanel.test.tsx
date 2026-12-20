@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 
 import { describe, expect, it } from "vitest"
-import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { renderWithIntl } from "@/test/renderWithIntl"
 import { PORT_SETS, type MemoryPorts } from "@/deck-surface/testing/memoryPorts"
 import type { ArtDirection, DeckSnapshot, StyleParts, StyleSummary } from "@/deck-surface/ports"
@@ -25,6 +25,9 @@ function snapshot(change: Partial<DeckSnapshot> = {}): DeckSnapshot {
 
 const frames = (root: ParentNode = document) => [...root.querySelectorAll("iframe")]
 const calls = (m: MemoryPorts, port: string) => m.calls.filter((call) => call.port === port).map((call) => call.args)
+/** The panel, without the surface's live regions (which repeat each notice's words). */
+const panel = () => document.querySelector<HTMLElement>("[data-art-panel]")!
+const notices = () => [...document.querySelectorAll<HTMLElement>("[data-surface='notice'] span")].map((span) => span.textContent)
 
 describe.each(PORT_SETS)("ArtPanel ($name ports)", ({ make }) => {
   function mount(props: Partial<ArtPanelProps> = {}, setup?: (m: MemoryPorts) => void) {
@@ -101,7 +104,7 @@ describe.each(PORT_SETS)("ArtPanel ($name ports)", ({ make }) => {
           return { kind: "slides", stamp, parts: PARTS }
         }
       })
-      const alert = await screen.findByRole("alert")
+      const alert = await within(panel()).findByRole("alert")
       expect(alert.textContent).toContain("Couldn't read the art direction")
       expect(alert.textContent).toContain("The bucket said no")
       rerender({ snapshot: snapshot({ artDirection: "s1" }), busy: true })
@@ -156,7 +159,7 @@ describe.each(PORT_SETS)("ArtPanel ($name ports)", ({ make }) => {
           return STYLES
         }
       })
-      expect((await screen.findByRole("alert")).textContent).toContain("offline")
+      expect((await within(panel()).findByRole("alert")).textContent).toContain("offline")
       fail = false
       fireEvent.click(screen.getByRole("button", { name: "Retry" }))
       await waitFor(() => expect(calls(m, "listStyles")).toHaveLength(2))
@@ -184,11 +187,11 @@ describe.each(PORT_SETS)("ArtPanel ($name ports)", ({ make }) => {
       })
       fireEvent.click(await screen.findByRole("button", { name: "Preview the lumina style" }))
       fireEvent.click(screen.getByRole("button", { name: "Select" }))
-      await screen.findByText("Passed to the chat")
+      await waitFor(() => expect(notices()).toContain("Passed to the chat"))
       m.ports.chooseStyle = async () => { throw new Error("The chat is busy.") }
       fireEvent.click(await screen.findByRole("button", { name: "Preview the lumina style" }))
       fireEvent.click(screen.getByRole("button", { name: "Select" }))
-      await screen.findByText("Couldn't pass it to the chat. The chat is busy.")
+      await waitFor(() => expect(notices()).toContain("Couldn't pass it to the chat. The chat is busy."))
     })
 
     it("Esc steps back: from the preview to the gallery, from the gallery to the deck's style", async () => {
@@ -225,7 +228,7 @@ describe.each(PORT_SETS)("ArtPanel ($name ports)", ({ make }) => {
       expect(calls(idle.m, "listStyles")).toEqual([])
       idle.unmount()
       mount({ busy: true }, withoutChoosing)
-      expect(screen.getByRole("status").textContent).toContain("Making the art direction…")
+      expect(within(panel()).getByRole("status").textContent).toContain("Making the art direction…")
     })
 
     it("the template in use is named, and no template can be pressed", async () => {

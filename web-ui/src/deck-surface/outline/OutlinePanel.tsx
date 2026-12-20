@@ -12,9 +12,10 @@
  *   fonts whose Japanese punctuation is not trimmed, as on Linux); below
  *   800 px the same detail opens under the selected row.
  *   Both copies are drawn; the container query shows one.
- * - Keys (design §6.4) are taken by one `keydown` listener on the document, only while focus
+ * - Keys (design §6.4) come through the surface's one listener (`state/keys`), only while focus
  *   is in the panel or on the body, and `preventDefault` only for a key that did something.
- *   ⌘S sends from inside a field too; the other keys are not taken inside a field.
+ *   ⌘S sends from inside a field too; the other keys are not taken inside a field. ⌫ deletes
+ *   only the row that has the focus (the row or one of its buttons).
  * - A drag from a row's grip (`ui/pointerDrag`): the rows' boxes are taken when it starts,
  *   `rowDrag.dropTarget` says where it lands, and the move is one edit on drop (nothing moves
  *   while dragging). The list scrolls near its top and bottom edges. Esc cancels.
@@ -29,6 +30,7 @@ import { Code2, Plus, Redo2, Send, Undo2 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { measure, play, type FlipSnapshot } from "@/deck-surface/ui/flip"
 import type { DragPoint } from "@/deck-surface/ui/pointerDrag"
+import { useSurfaceKeys } from "@/deck-surface/state/keys"
 import { CHAPTER_CLASSES, chapterColour, type ChapterGroup } from "./chapters"
 import { ChapterHeader } from "./ChapterHeader"
 import { PREAMBLE } from "./checks"
@@ -139,80 +141,76 @@ export function OutlinePanel() {
   }, [focusRow])
 
   /* ── Keys (design §6.4) ── */
-  const keys = useRef({ outline, drawerOpen, closeDrawer, withFlip, deleteRow, focusRow })
-  useEffect(() => { keys.current = { outline, drawerOpen, closeDrawer, withFlip, deleteRow, focusRow } })
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const { outline: store, drawerOpen: open, closeDrawer: close, withFlip: flip, deleteRow: remove, focusRow: focus } = keys.current
-      const root = rootRef.current
-      if (event.defaultPrevented || !store || !root) return
-      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      const onBody = !active || active === document.body
-      if (!onBody && !root.contains(active)) return
-      const inField = !onBody && !!active?.closest(FIELD)
-      const mod = event.metaKey || event.ctrlKey
-      const key = event.key
+  // The store as of the last render, for the drag's callbacks.
+  const keys = useRef({ outline })
+  useEffect(() => { keys.current = { outline } })
+  useSurfaceKeys(({ event, active }) => {
+    const store = outline
+    const root = rootRef.current
+    if (!store || !root) return
+    const onBody = active === null
+    if (!onBody && !root.contains(active)) return
+    const inField = !onBody && !!active?.closest(FIELD)
+    const mod = event.metaKey || event.ctrlKey
+    const key = event.key
 
-      if (mod && !event.altKey && key.toLowerCase() === "s") {
-        if (!store.canEdit) return
-        event.preventDefault()
-        if (inField) active?.blur()
-        void store.send()
-        return
-      }
-      if (inField) return
-      if (key === "Escape") {
-        if (!open) return
-        event.preventDefault()
-        close()
-        return
-      }
-      if (open) return
-      if (mod && !event.altKey && key.toLowerCase() === "z") {
-        if (!store.canEdit) return
-        event.preventDefault()
-        if (event.shiftKey) store.redo()
-        else store.undo()
-        return
-      }
-      if (mod) return
-
-      // The row keys act on the row that has focus (a row's own buttons included), else on the selected one.
-      const row = active?.closest("[data-surface='outline-detail']") ? null : active?.closest<HTMLElement>("[data-surface='outline-row']")
-      const onRow = onBody || !!row
-      const id = row?.dataset.slideId ?? store.selectedId
-      const index = store.slides.findIndex((slide) => slide.id === store.selectedId)
-      if ((key === "ArrowUp" || key === "ArrowDown") && !event.shiftKey) {
-        const direction = key === "ArrowUp" ? -1 : 1
-        if (event.altKey) {
-          if (!store.canEdit || !id) return
-          event.preventDefault()
-          focus(id)
-          flip(() => store.nudgeSlide(id, direction))
-          return
-        }
-        const next = store.slides[index + direction]
-        if (!next) return
-        event.preventDefault()
-        store.select(next.id)
-        focus(next.id)
-        return
-      }
-      if (key === "Enter" && !event.altKey && !event.shiftKey) {
-        if (!store.canEdit || !id || !(onBody || active?.hasAttribute("data-row-button"))) return
-        event.preventDefault()
-        setEditingId(id)
-        return
-      }
-      if ((key === "Backspace" || key === "Delete") && !event.altKey) {
-        if (!store.canEdit || !id || !onRow) return
-        event.preventDefault()
-        remove(store, id)
-      }
+    if (mod && !event.altKey && key.toLowerCase() === "s") {
+      if (!store.canEdit) return
+      event.preventDefault()
+      if (inField) active?.blur()
+      void store.send()
+      return
     }
-    document.addEventListener("keydown", onKey)
-    return () => document.removeEventListener("keydown", onKey)
-  }, [])
+    if (inField) return
+    if (key === "Escape") {
+      if (!drawerOpen) return
+      event.preventDefault()
+      closeDrawer()
+      return
+    }
+    if (drawerOpen) return
+    if (mod && !event.altKey && key.toLowerCase() === "z") {
+      if (!store.canEdit) return
+      event.preventDefault()
+      if (event.shiftKey) store.redo()
+      else store.undo()
+      return
+    }
+    if (mod) return
+
+    // The row keys act on the row that has focus (a row's own buttons included), else on the selected one.
+    const row = active?.closest("[data-surface='outline-detail']") ? null : active?.closest<HTMLElement>("[data-surface='outline-row']")
+    const id = row?.dataset.slideId ?? store.selectedId
+    const index = store.slides.findIndex((slide) => slide.id === store.selectedId)
+    if ((key === "ArrowUp" || key === "ArrowDown") && !event.shiftKey) {
+      const direction = key === "ArrowUp" ? -1 : 1
+      if (event.altKey) {
+        if (!store.canEdit || !id) return
+        event.preventDefault()
+        focusRow(id)
+        withFlip(() => store.nudgeSlide(id, direction))
+        return
+      }
+      const next = store.slides[index + direction]
+      if (!next) return
+      event.preventDefault()
+      store.select(next.id)
+      focusRow(next.id)
+      return
+    }
+    if (key === "Enter" && !event.altKey && !event.shiftKey) {
+      if (!store.canEdit || !id || !(onBody || active?.hasAttribute("data-row-button"))) return
+      event.preventDefault()
+      setEditingId(id)
+      return
+    }
+    // ⌫ deletes the row the focus is on (the row or one of its buttons), never from the body.
+    if ((key === "Backspace" || key === "Delete") && !event.altKey) {
+      if (!store.canEdit || !row?.dataset.slideId) return
+      event.preventDefault()
+      deleteRow(store, row.dataset.slideId)
+    }
+  }, { scope: rootRef })
 
   /* ── Drag from a row's grip ── */
   const stopDrag = useCallback(() => {
@@ -220,6 +218,7 @@ export function OutlinePanel() {
     if (state?.frame && typeof cancelAnimationFrame === "function") cancelAnimationFrame(state.frame)
     dragRef.current = null
     setDragView(null)
+    keys.current.outline?.setDragging(false)
   }, [])
   useEffect(() => stopDrag, [stopDrag])
 
@@ -262,6 +261,7 @@ export function OutlinePanel() {
         })
         dragRef.current = { id, boxes, drop: null, clientY: 0, frame: 0 }
         setDragView({ id, drop: null })
+        keys.current.outline?.setDragging(true)
       },
       onMove: (point: DragPoint) => {
         const state = dragRef.current
@@ -337,8 +337,7 @@ export function OutlinePanel() {
   return (
     <div
       ref={rootRef}
-      data-surface="panel"
-      data-tab="outline"
+      data-outline-panel=""
       className="@container/outline relative flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       {/* Toolbar */}

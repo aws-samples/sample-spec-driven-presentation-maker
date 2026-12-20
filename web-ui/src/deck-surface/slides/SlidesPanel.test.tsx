@@ -21,7 +21,7 @@ function snapshot(stamps: Record<string, string | null>, change: Partial<DeckSna
   }
 }
 
-/** The surface's root as SlideCarousel stands in for it: the selected slide lives above the panel. */
+/** The surface's root, in short: the selected slide lives above the panel (DeckSurface holds it). */
 function Root({ snap, ports, first = "cover" }: { snap: DeckSnapshot; ports: DeckPorts; first?: string }) {
   const [selected, setSelected] = useState<string | null>(first)
   return (
@@ -152,6 +152,6 @@ describe("SlidesPanel with an HTML deck", () => {
     const speaker: SpeakerPort = { open: () => { throw new Error("no") }, update: vi.fn(), close: vi.fn() }
     renderWithIntl(<Root snap={html} ports={{ ...m.ports, speaker }} />)
     fireEvent.click(screen.getByRole("button", { name: "Speaker view" }))
-    expect(await screen.findByText(/Couldn't open the speaker view/)).toBeTruthy()
+    await waitFor(() => expect(document.querySelector("[data-surface='notice']")?.textContent).toContain("Couldn't open the speaker view"))
   })
 })

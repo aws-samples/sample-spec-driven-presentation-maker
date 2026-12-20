@@ -19,7 +19,7 @@ import type { ChatPanelHandle } from "@/components/chat/ChatPanel"
 import type { DeckDetail } from "@/services/deckService"
 import en from "../../../messages/en.json"
 import { buildCoverDoc } from "@/components/StyleSlidePreview"
-import { snapshotOf, useDeckSurfacePorts, type DeckSurfacePortsInput } from "./useDeckSurfacePorts"
+import { agentOf, deckReadOf, snapshotOf, useDeckSurfacePorts, type DeckReadInput, type DeckSurfacePortsInput } from "./useDeckSurfacePorts"
 
 const chatSend = vi.fn<ChatPanelHandle["sendMessage"]>()
 const chatRef: RefObject<ChatPanelHandle | null> = { current: { insertAtCursor: vi.fn(), sendMessage: chatSend, focus: vi.fn() } }
@@ -296,5 +296,41 @@ describe("useDeckSurfacePorts", () => {
     expect(snap.artDirection).toMatch(/^6-[0-9a-f]+$/)
     expect(snap.htmlDeck).toEqual({ playerSrc: "https://s3/h.html?sig=9", build: "https://s3/h.html" })
     expect(snapshotOf(deck(), null)).toMatchObject({ format: "pptx", artDirection: null, htmlDeck: null, slideSize: { width: 1920, height: 1080 } })
+  })
+
+  describe("deckReadOf", () => {
+    const reload = () => {}
+    const input = (change: Partial<DeckReadInput> = {}): DeckReadInput => ({
+      snapshot: null, isNew: false, createdDeckId: null, activeDeckId: "d1", loadFailures: 0, loadError: "", reload, ...change,
+    })
+
+    it("ready once the deck is read", () => {
+      const snap = snapshotOf(deck(), null)
+      expect(deckReadOf(input({ snapshot: snap, loadFailures: 9 }))).toEqual({ status: "ready", deck: snap })
+    })
+
+    it("empty for a new deck, and for the deck made here while fewer than 5 readings failed", () => {
+      expect(deckReadOf(input({ isNew: true, activeDeckId: "new", loadFailures: 7 })).status).toBe("empty")
+      expect(deckReadOf(input({ createdDeckId: "d1", loadFailures: 4 })).status).toBe("empty")
+      expect(deckReadOf(input({ createdDeckId: "d1", loadFailures: 5, loadError: "HTTP 404" }))).toEqual({ status: "failed", message: "HTTP 404", retry: reload })
+    })
+
+    it("loading for a deck opened from the list under 5 failures, failed with the reason and Reload at 5", () => {
+      expect(deckReadOf(input({ loadFailures: 4 })).status).toBe("loading")
+      expect(deckReadOf(input({ createdDeckId: "other", loadFailures: 0 })).status).toBe("loading")
+      expect(deckReadOf(input({ loadFailures: 5, loadError: "HTTP 403" }))).toEqual({ status: "failed", message: "HTTP 403", retry: reload })
+    })
+
+    it("gives the same object while nothing is read, so the surface is not drawn again for nothing", () => {
+      expect(deckReadOf(input())).toBe(deckReadOf(input()))
+      expect(deckReadOf(input({ isNew: true }))).toBe(deckReadOf(input({ isNew: true })))
+    })
+  })
+
+  it("agentOf keeps a phase that is one of the surface's tabs", () => {
+    expect(agentOf(true, "outline")).toEqual({ busy: true, phase: "outline" })
+    expect(agentOf(false, "artDirection")).toEqual({ busy: false, phase: "artDirection" })
+    expect(agentOf(false, "translate")).toEqual({ busy: false, phase: null })
+    expect(agentOf(true, null)).toEqual({ busy: true, phase: null })
   })
 })

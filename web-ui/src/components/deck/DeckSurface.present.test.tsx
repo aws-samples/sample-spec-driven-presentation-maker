@@ -1,7 +1,8 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * HTML decks on the AWS stack, through the deck page's own ports (`useDeckSurfacePorts`):
+ * HTML decks on the AWS stack, through the deck page's own ports (`useDeckSurfacePorts`) and the
+ * deck surface (`DeckSurface`):
  * Present opens the signed-in Present page (no presigned URL leaves the app); PDF opens the
  * print view from a 15-minute `print` URL; a failure is the surface's notice with Retry.
  */
@@ -20,7 +21,7 @@ vi.mock("@/services/deckService", async (orig) => ({
   fetchHtmlUrl,
 }))
 
-import { SlideCarousel } from "./SlideCarousel"
+import { DeckSurface, type DeckRead } from "@/deck-surface"
 import { snapshotOf, useDeckSurfacePorts } from "./useDeckSurfacePorts"
 
 const HTML_URL = "https://bucket.s3.amazonaws.com/html/d1/abc.html?X-Amz-Signature=x"
@@ -33,11 +34,11 @@ const DECK: DeckDetail = {
 function Page() {
   const chatRef = useRef<ChatPanelHandle>(null)
   const { ports } = useDeckSurfacePorts({ deckId: "d1", canChat: true, isMobile: false, idToken: "tok", chatRef, deck: DECK })
-  const snapshot = useMemo(() => snapshotOf(DECK, null), [])
-  return <SlideCarousel snapshot={snapshot} ports={ports} deckId="d1" deckName="Deck" workflowPhase="slides" />
+  const read = useMemo<DeckRead>(() => ({ status: "ready", deck: snapshotOf(DECK, null) }), [])
+  return <DeckSurface read={read} ports={ports} placement={{ height: "fill" }} agent={{ busy: false, phase: "slides" }} />
 }
 
-describe("SlideCarousel — Present and PDF on the AWS stack", () => {
+describe("DeckSurface on the deck page — Present and PDF on the AWS stack", () => {
   afterEach(() => { vi.restoreAllMocks(); fetchHtmlUrl.mockReset() })
 
   it("Present opens the Present page, and asks for no URL", () => {
@@ -67,7 +68,7 @@ describe("SlideCarousel — Present and PDF on the AWS stack", () => {
     fetchHtmlUrl.mockRejectedValueOnce(new Error("Failed to get HTML URL: 403")).mockResolvedValue({ url: HTML_URL, expiresIn: 900 })
     renderWithIntl(<Page />)
     fireEvent.click(screen.getByRole("button", { name: /PDF/ }))
-    expect(await screen.findByText("Couldn't open the PDF view")).toBeTruthy()
+    await vi.waitFor(() => expect(document.querySelector("[data-surface='notice']")?.textContent).toContain("Couldn't open the PDF view"))
     expect(tab.close).toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Retry" }))
     await vi.waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith(`${HTML_URL}#print-pdf`))
@@ -75,6 +76,8 @@ describe("SlideCarousel — Present and PDF on the AWS stack", () => {
 
   it("the player and its speaker view's button are on the stage", () => {
     renderWithIntl(<Page />)
+    // No slide has a preview yet: the deck opens on its brief.
+    fireEvent.click(screen.getByRole("tab", { name: /Slides/ }))
     expect(document.querySelector('iframe[title="HTML deck: Deck"]')).not.toBeNull()
     expect(screen.getByRole("button", { name: "Speaker view" })).toBeTruthy()
   })

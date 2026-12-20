@@ -120,3 +120,38 @@ describe("Drawing the first frame with the chat sheet closed", () => {
     expect(document.activeElement).toBe(editor())
   })
 })
+
+describe("The sheet's focus as it opens", () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  function Page() {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Open chat</button>
+        <button>Elsewhere</button>
+        <ChatPanelShell open={open} onClose={() => setOpen(false)} deckId="d1" />
+      </>
+    )
+  }
+
+  it("goes to the chat input when nothing was pressed meanwhile", () => {
+    renderWithIntl(<Page />)
+    const opener = screen.getByRole("button", { name: "Open chat" })
+    act(() => { opener.focus() })
+    fireEvent.click(opener)
+    act(() => { vi.advanceTimersByTime(1000) })
+    // The sheet's own input (the shell draws the deck's chat and the home chat; one is shown).
+    expect(document.activeElement).toBe(document.querySelector("aside textarea"))
+  })
+
+  it("stays on a button the reader focused while the sheet slid in", () => {
+    renderWithIntl(<Page />)
+    fireEvent.click(screen.getByRole("button", { name: "Open chat" }))
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" })
+    act(() => { elsewhere.focus() })
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(document.activeElement).toBe(elsewhere)
+  })
+})
