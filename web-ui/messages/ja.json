@@ -135,9 +135,7 @@
     "noMatches": "一致するスライドがありません",
     "noMatchesHint": "別のキーワードやより広い検索語を試してください。"
   },
-  "carousel": {
-    "errorOpenFolder": "デッキフォルダを開けませんでした",
-    "errorOpenPptx": "PPTX を開けませんでした",
+  "presenting": {
     "speakerTitle": "発表者ビュー",
     "speakerTitleNamed": "発表者ビュー: {name}",
     "speakerTimer": "発表者ビューを開いてからの時間",
@@ -421,7 +419,9 @@
     "previewUnreadable": "スライドのプレビューを読めませんでした（HTTP {status}）。",
     "previewMalformed": "スライドのプレビューを読める形ではありませんでした。",
     "styleUnreadable": "スタイルが見つからないか、読み込めませんでした。",
-    "openChat": "チャットを開く"
+    "openChat": "チャットを開く",
+    "errorOpenFolder": "デッキフォルダを開けませんでした",
+    "errorOpenPptx": "PPTX を開けませんでした"
   },
   "mcp": {
     "connected": "接続済み: {names}",

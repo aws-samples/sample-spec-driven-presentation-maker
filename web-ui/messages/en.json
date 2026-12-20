@@ -135,9 +135,7 @@
     "noMatches": "No matching slides",
     "noMatchesHint": "Try different keywords or a broader search term."
   },
-  "carousel": {
-    "errorOpenFolder": "Failed to open deck folder",
-    "errorOpenPptx": "Failed to open PPTX",
+  "presenting": {
     "speakerTitle": "Speaker view",
     "speakerTitleNamed": "Speaker view: {name}",
     "speakerTimer": "Time since the speaker view opened",
@@ -421,7 +419,9 @@
     "previewUnreadable": "Couldn't read the slide's preview (HTTP {status}).",
     "previewMalformed": "The slide's preview is not in a form this page can read.",
     "styleUnreadable": "The style was not found or could not be read.",
-    "openChat": "Open chat"
+    "openChat": "Open chat",
+    "errorOpenFolder": "Failed to open deck folder",
+    "errorOpenPptx": "Failed to open PPTX"
   },
   "mcp": {
     "connected": "Connected: {names}",

@@ -43,7 +43,7 @@ interface SpeakerWindowOptions {
 }
 
 export function useSpeakerWindow({ htmlUrl, deckName, slideSize }: SpeakerWindowOptions): { port: SpeakerPort; portal: ReactNode } {
-  const t = useTranslations("carousel")
+  const t = useTranslations("presenting")
   const [win, setWin] = useState<Window | null>(null)
   const [live, setLive] = useState<SpeakerLive | null>(null)
   const [speakerUrl, setSpeakerUrl] = useState<string | null>(null)

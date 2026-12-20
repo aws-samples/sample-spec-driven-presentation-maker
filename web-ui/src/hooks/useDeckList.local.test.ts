@@ -55,15 +55,15 @@ describe("useDeckList (local) — open in the OS", () => {
     expect(openInOs).toHaveBeenNthCalledWith(2, "d1")
   })
 
-  it("reports failures with the translated carousel messages", async () => {
+  it("reports failures with the translated deck page messages", async () => {
     vi.mocked(openInOs).mockRejectedValue(new Error("HTTP 500"))
     vi.spyOn(console, "error").mockImplementation(() => {})
     const { result } = await renderList()
     act(() => result.current.handleOpenPptx("d1"))
     act(() => result.current.handleOpenFolder("d1"))
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2))
-    expect(toast.error).toHaveBeenCalledWith(en.carousel.errorOpenPptx, undefined)
-    expect(toast.error).toHaveBeenCalledWith(en.carousel.errorOpenFolder, undefined)
+    expect(toast.error).toHaveBeenCalledWith(en.decksPage.errorOpenPptx, undefined)
+    expect(toast.error).toHaveBeenCalledWith(en.decksPage.errorOpenFolder, undefined)
   })
 })
 

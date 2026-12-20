@@ -34,7 +34,7 @@ interface Deck {
 }
 
 export function PresentView({ idToken }: { idToken: string | undefined }) {
-  const t = useTranslations("carousel")
+  const t = useTranslations("presenting")
   // The fragment is read after mount, so the first render matches the prerendered page.
   const [deckId, setDeckId] = useState<string | null | undefined>(undefined)
   useEffect(() => {
@@ -83,7 +83,7 @@ export function PresentView({ idToken }: { idToken: string | undefined }) {
 const BAR_BUTTON = "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-neutral-300 transition-colors hover:bg-white/10 hover:text-white"
 
 function Player({ deck }: { deck: Deck }) {
-  const t = useTranslations("carousel")
+  const t = useTranslations("presenting")
   const ts = useTranslations("deckSurface.slides")
   const frame = useRef<HtmlDeckFrameHandle>(null)
   const { port, portal } = useSpeakerWindow({ htmlUrl: deck.htmlUrl, deckName: deck.name, slideSize: deck.slideSize })

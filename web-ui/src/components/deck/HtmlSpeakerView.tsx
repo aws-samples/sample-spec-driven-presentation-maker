@@ -89,7 +89,7 @@ function SlideFrame({ win, src, title, state, upcoming, ratio }: {
 }
 
 export function HtmlSpeakerView({ win, deckUrl, slideSize, state, notes, onNext, onPrev }: HtmlSpeakerViewProps) {
-  const t = useTranslations("carousel")
+  const t = useTranslations("presenting")
   const [startedAt, setStartedAt] = useState(() => Date.now())
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
