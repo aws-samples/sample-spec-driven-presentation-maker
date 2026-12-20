@@ -122,7 +122,7 @@ describe("the deck surface's words", () => {
   })
 
   it.each([["en", en], ["ja", ja]] as [string, Messages][])("a word shown inside and outside the surface is the same word (%s)", (_locale, messages) => {
-    // The chat's draft bar and the request card (outside) say some of what the comment tool says.
+    // The style page's draft bar and the request card (outside) say some of what the comment tool says.
     const inside = section(messages, "deckSurface.comments") ?? {}
     const outside = section(messages, "review") ?? {}
     const shared = Object.keys(inside).filter((key) => key in outside)
@@ -134,7 +134,7 @@ describe("the deck surface's words", () => {
     const all = { ...(section(messages, "deckSurface.comments") ?? {}), ...Object.fromEntries(Object.entries(section(messages, "review") ?? {}).map(([k, v]) => [`review.${k}`, v])) }
     const frame = locale === "ja" ? /枠/ : /\bframes?\b/i
     const naming = Object.entries(all).filter(([, value]) => typeof value === "string" && frame.test(value)).map(([key]) => key)
-    // Placing a frame, and showing or hiding the frames: the rectangle itself.
-    expect(naming.sort()).toEqual(["hintClick", "review.hideComments", "review.showComments"])
+    // Placing a frame, and showing or hiding the frames (the tray's list, the chat's draft bar): the rectangle itself.
+    expect(naming.sort()).toEqual(["hideComments", "hintClick", "review.hideComments", "review.showComments", "showComments"])
   })
 })

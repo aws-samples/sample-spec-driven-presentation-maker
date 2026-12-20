@@ -5,7 +5,8 @@
  *
  * The row: "3 / 7", the slide's title, its slug (481 px and wider, and only when the title is
  * not the slug), the speaker view's button (for the HTML deck's player), the comment tool's
- * button, previous and next. The stage draws what the slide is (`SlideContent`): SVG, an image,
+ * button and, while the tray's title row is out of view, the count of comments not sent,
+ * previous and next. The stage draws what the slide is (`SlideContent`): SVG, an image,
  * a frame, or why there is nothing; while the next one is read, the one before stays, dimmed,
  * under a ring. An HTML deck plays in its player unless the comment tool is on. The comment
  * layer and its "Comment" button lie over the slide.
@@ -59,10 +60,13 @@ interface StageProps {
   blocks: ReactNode
   onPrev(): void
   onNext(): void
+  /** The comments not sent, shown beside the comment button; pressing it opens the tray. */
+  countButton?: { count: number; onShow(): void } | null
 }
 
-export function Stage({ snapshot, slug, index, title, show, player, playerRef, reducedMotion, onDrawing, onBlanked, blocks, onPrev, onNext }: StageProps) {
+export function Stage({ snapshot, slug, index, title, show, player, playerRef, reducedMotion, onDrawing, onBlanked, blocks, onPrev, onNext, countButton }: StageProps) {
   const t = useTranslations("deckSurface.slides")
+  const tComments = useTranslations("deckSurface.comments")
   const review = useReview()
   const [hover, setHover] = useState(false)
   const total = snapshot.slides.length
@@ -143,6 +147,18 @@ export function Stage({ snapshot, slug, index, title, show, player, playerRef, r
           </button>
         )}
         {reviewOn && <ReviewToolButton on={toolOn} onClick={() => review?.toggleTool()} />}
+        {reviewOn && countButton && (
+          <button
+            type="button"
+            onClick={countButton.onShow}
+            aria-label={tComments("unsentCount", { count: countButton.count })}
+            title={tComments("unsentCount", { count: countButton.count })}
+            className="mr-1 inline-flex h-8 flex-none items-center gap-1.5 rounded-lg border border-border-hover px-2.5 text-xs tabular-nums text-foreground hover:bg-background-hover"
+          >
+            <span className="h-[7px] w-[7px] flex-none rounded-full bg-human" aria-hidden />
+            {countButton.count}
+          </button>
+        )}
         <button type="button" onClick={onPrev} disabled={index <= 0} aria-label={t("previous")} title={t("previous")} className={ARROW}>
           <ChevronLeft className="h-4 w-4" />
         </button>

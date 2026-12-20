@@ -65,7 +65,8 @@ export function ReviewSlideLayer({ slug, index }: ReviewSlideLayerProps) {
     // Something open or selected at the press: a click only confirms it (R2.1).
     const editingAtDown = !!review.editor || !!review.selected
     review.closeEditor(true)
-    if (!review.toolOn) { review.select(null); return }
+    // With the tool off, or the drafts full (the tray says so), nothing is drawn.
+    if (!review.toolOn || review.full) { review.select(null); return }
     const p0 = toSlide(e)
     drag.current = { kind: "new", p0, p1: p0, moved: false, editingAtDown }
     capture(e)

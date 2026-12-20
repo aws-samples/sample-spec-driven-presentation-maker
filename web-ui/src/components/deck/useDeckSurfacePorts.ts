@@ -28,7 +28,7 @@
  * `snapshotOf` turns the deck the page read into the surface's `DeckSnapshot`.
  */
 
-import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react"
+import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react"
 import { useTranslations } from "next-intl"
 import type { BlockBox, DeckOperations, DeckPorts, DeckSnapshot, SlideContent, SvgPart } from "@/deck-surface"
 import type { ChatPanelHandle } from "@/components/chat/ChatPanel"
@@ -133,7 +133,9 @@ export function useDeckSurfacePorts({ deckId, canChat, isMobile, idToken, chatRe
   const t = useTranslations("decksPage")
   // The loaders read the deck as it is when they are called (a slide asked for may have a newer URL).
   const deckRef = useRef(deck)
-  useEffect(() => { deckRef.current = deck })
+  // A layout effect: the surface's first reads run in its (child) passive effects, which come
+  // after every layout effect but before this hook's passive ones.
+  useLayoutEffect(() => { deckRef.current = deck })
   const defs = useRef(new Map<string, Promise<string>>())
   const boxes = useRef(new Map<string, BlockBox[]>())
 

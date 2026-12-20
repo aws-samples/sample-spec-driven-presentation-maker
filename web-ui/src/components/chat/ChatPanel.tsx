@@ -49,9 +49,6 @@ import { useLocale, useTranslations } from "next-intl"
 import { forkKiroSession, listKiroSessions } from "@/services/kiroSessionsService"
 import type { ForkSessionPhase, KiroSessionSummary, SessionOrigin } from "@/lib/local/kiro-sessions.types"
 import { isLocalSessionNoticeCode, LOCAL_SESSION_NOTICE_KEYS } from "@/lib/local/sessionNotices"
-import { useReview, type SubmittedReview } from "@/deck-surface"
-import { ReviewDraftBar } from "@/components/review/ReviewDraftBar"
-import { stripWhitespace } from "@/lib/review/schema"
 
 interface ChatPanelProps {
   deckId: string
@@ -71,6 +68,10 @@ interface ChatPanelProps {
   centered?: boolean
   /** Reports whether the chat is still blank (no messages, no session being continued). */
   onBlankChange?: (blank: boolean) => void
+  /** Comments drawn on the deck's slides and not sent yet: a button above the input says how many. */
+  unsentComments?: number
+  /** That button: shows the comments (the deck's tray, where they are sent from). */
+  onShowComments?: () => void
 }
 
 /** Handle exposed to parents for input insertion and programmatic user messages. */
@@ -92,11 +93,11 @@ function formatRelativeTime(value: string, locale: string): string {
   return formatter.format(Math.round(hours / 24), "day")
 }
 
-export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel({ deckId, chatSessionId, sessionOrigin, onDeckCreated, onPreviewInvalidated, onWorkflowPhase, onLoadingChange, visible = true, centered = false, onBlankChange }, ref) {
+export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel({ deckId, chatSessionId, sessionOrigin, onDeckCreated, onPreviewInvalidated, onWorkflowPhase, onLoadingChange, visible = true, centered = false, onBlankChange, unsentComments = 0, onShowComments }, ref) {
   const t = useTranslations("chat")
   const tCompose = useTranslations("compose")
   const tSessionPicker = useTranslations("sessionPicker")
-  const tReview = useTranslations("review")
+  const tDecks = useTranslations("decksPage")
   const locale = useLocale()
   const auth = useAuth()
   // --- Session ---
@@ -180,14 +181,6 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
   const slashPickerItems = useSlashPickerItems(auth.user?.id_token)
   // Mirror of the chat input; the HTML pill derives its state from the text alone.
   const [inputText, setInputText] = useState("")
-
-  // --- Review comments (only the ChatPanel of the open deck shows and sends them) ---
-  const review = useReview()
-  const reviewActive = !!review?.enabled && review.deckId === deckId
-  const hasReviewDrafts = reviewActive && (review?.readyDrafts.length ?? 0) > 0
-  // Read in callbacks that outlive a render.
-  const reviewRef = useRef(review)
-  useEffect(() => { reviewRef.current = review })
 
   /** Persist chat messages to disk (Local mode only); `delivered`: the session whose stream ended before this save. */
   const saveLocalChat = useCallback((overrideDeckId?: string, delivered?: string) => {
@@ -496,42 +489,17 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
 
   /**
    * Send from the input, which clears at once. A steer that could not be sent puts its text
-   * back into the input. With comments waiting, the server first writes the review file and
-   * returns the chat message (the typed text as `note`, comments, file path, instructions,
-   * `[review:<id>]`), which is sent as-is and also shown (Local .chat.json keeps the display
-   * text). A failed write keeps the comments and the typed text (`false` keeps the input). A
-   * failed send puts the frames back into the drafts and the text back into an empty input, so the
-   * request can be sent again (the chat shows the error).
+   * back into the input. Comments are not sent from here: the deck's tray sends them.
    */
-  const handleInputSend = useCallback(async (
+  const handleInputSend = useCallback((
     text: string,
     uploadedFiles: UploadedFile[],
     snippets: { label: string; text: string }[],
     attachments: { fileName: string; fileType: string }[],
-  ): Promise<void | false> => {
+  ): void | false => {
     if (!configLoaded) return false
-    const r = reviewRef.current
-    if (!hasReviewDrafts || !r) {
-      void handleSend(text, uploadedFiles, snippets, attachments, { inputText: text, onSteerFailed: () => putBackIntoInput(text) })
-      return
-    }
-    let created: SubmittedReview
-    try {
-      created = await r.submit(text)
-    } catch (err) {
-      notifyError(tReview("sendFailed"), err)
-      return false
-    }
-    void handleSend(created.message, uploadedFiles, snippets, attachments, { inputText: text }).then((ok) => {
-      if (ok) return
-      created.restore()
-      // Later than ChatInput clearing the input after this send.
-      setTimeout(() => {
-        const input = chatInputRef.current
-        if (text.trim() && input && !input.textareaRef.current?.value.trim()) input.replaceText(text)
-      }, 100)
-    })
-  }, [configLoaded, hasReviewDrafts, handleSend, putBackIntoInput, tReview])
+    void handleSend(text, uploadedFiles, snippets, attachments, { inputText: text, onSteerFailed: () => putBackIntoInput(text) })
+  }, [configLoaded, handleSend, putBackIntoInput])
 
   const isLoading = stream.isLoading || forkingSession !== null
   // A send while the agent works is a steer. Local: only into this panel's own invoke or the
@@ -558,11 +526,9 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
   // The working-style and format chips belong to the start of a chat.
   const startChips = isInitial && forkingSession === null
   // Only the initial screen shows the pill, so only it keeps the text: a long chat skips the
-  // per-keystroke re-render (the draft bar's blank flag only re-renders when it flips).
-  const [inputBlank, setInputBlank] = useState(true)
+  // per-keystroke re-render.
   const handleInputChange = useCallback((value: string) => {
     if (isInitial) setInputText(value)
-    setInputBlank(!stripWhitespace(value))
     if (centered && value) setStageEngaged(true)
   }, [isInitial, centered])
 
@@ -766,8 +732,17 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
           placeholder={blankCentered
             ? (isMobile ? t("stagePlaceholderMobile") : t("stagePlaceholder"))
             : (isMobile ? t("placeholderMobile") : t("placeholderDesktop"))}
-          topSlot={reviewActive ? <ReviewDraftBar inputBlank={inputBlank} /> : undefined}
-          sendOverride={hasReviewDrafts && review ? { label: tReview("send"), blocked: isLoading && !canSendWhileLoading, canSend: review.canSubmit } : undefined}
+          topSlot={unsentComments > 0 && onShowComments ? (
+            <button
+              type="button"
+              onClick={onShowComments}
+              data-unsent-comments=""
+              className="mx-1.5 mt-1.5 flex items-center gap-2 rounded-[9px] bg-human/8 py-1.5 pl-2.5 pr-2 text-left text-sm text-human-text ring-1 ring-inset ring-human/28 hover:bg-human/12"
+            >
+              <span className="h-[7px] w-[7px] flex-none rounded-full bg-human" aria-hidden />
+              {tDecks("unsentComments", { count: unsentComments })}
+            </button>
+          ) : undefined}
           idToken={auth.user?.id_token}
           sessionId={sessionId}
           deckId={deckId}

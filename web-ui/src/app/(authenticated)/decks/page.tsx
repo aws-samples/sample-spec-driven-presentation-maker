@@ -42,7 +42,7 @@ import { IS_LOCAL, CloudOnly } from "@/lib/mode"
 import { buildToken } from "@/lib/slashToken"
 import { OutlineChatContext } from "@/components/deck/OutlineChatContext"
 import { snapshotOf, useDeckSurfacePorts } from "@/components/deck/useDeckSurfacePorts"
-import { ReviewProvider, unseenNotify, type NoticeHandle, type Notify } from "@/deck-surface"
+import type { DeckSurfaceHandle, SurfaceState } from "@/deck-surface"
 
 export default function DecksPage() {
   const t = useTranslations("decksPage")
@@ -135,15 +135,8 @@ export default function DecksPage() {
   // The chat tab is the persistent shell over the page, so it takes its own swipe.
   const chatSwipeRef = useSwipe(() => setActiveTab("preview"), () => {})
 
-  /* ── Comment tool: one state for the preview and the chat ── */
+  /* ── The deck surface (the preview): what it may do, and what it shows ── */
   const reviewDeckId = ws.isWorkspace ? (ws.isNew ? (ws.createdDeckId ?? null) : ws.activeDeckId) : null
-  const deckSlides = ws.deck?.slides
-  const reviewSlugs = useMemo(
-    () => (deckSlides ?? []).filter((s) => s.previewUrl || s.composeUrl).map((s) => s.slug),
-    [deckSlides],
-  )
-  const { setChatOpen } = ws
-  const openReviewChat = useCallback(() => setChatOpen(true), [setChatOpen])
   // What the deck surface may do here: a port that is not passed is a function that is not shown.
   const { ports: surfacePorts, speakerPortal } = useDeckSurfacePorts({
     deckId: ws.deck ? reviewDeckId : null,
@@ -158,10 +151,15 @@ export default function DecksPage() {
   // A slide asked for from a search result goes to the surface only while its deck is the one shown.
   const pending = ws.pendingReveal
   const reveal = pending && ws.deck?.deckId === pending.deckId ? { slug: pending.slug, seq: pending.seq } : undefined
-  // The surface's notice lives in the preview (SlideCarousel); the comment tool's state sits
-  // above it, with the chat, so it reaches the notice through this handle.
-  const surfaceNotice = useRef<NoticeHandle>(null)
-  const notifyInSurface = useCallback<Notify>((notice) => (surfaceNotice.current?.notify ?? unseenNotify)(notice), [])
+  // The comments not sent yet are counted above the chat input; pressing the count shows the tray.
+  const surfaceRef = useRef<DeckSurfaceHandle>(null)
+  const [surfaceState, setSurfaceState] = useState<{ deckId: string; state: SurfaceState } | null>(null)
+  const shownDeckId = ws.deck?.deckId ?? null
+  const reportSurface = useCallback((state: SurfaceState) => {
+    if (shownDeckId) setSurfaceState({ deckId: shownDeckId, state })
+  }, [shownDeckId])
+  const unsentComments = surfaceState && surfaceState.deckId === shownDeckId && ws.isWorkspace ? surfaceState.state.unsentComments : 0
+  const showComments = useCallback(() => surfaceRef.current?.showComments(), [])
 
   /** Handle inline style selection — insert a `@style:<name>` token into chat input. */
   const handleStyleSelect = useCallback((name: string) => {
@@ -176,17 +174,6 @@ export default function DecksPage() {
   /* ── Render ── */
   return (
     <OutlineChatContext.Provider value={outlineChatBridge}>
-    <ReviewProvider
-      deckId={reviewDeckId}
-      slugs={reviewSlugs}
-      slideSize={ws.deck?.slideSize}
-      enabled={!!ws.deck && ws.isWorkspace}
-      agentBusy={agentIsLoading}
-      openChat={openReviewChat}
-      createRequest={surfacePorts.submitComments}
-      storage={surfacePorts.storage}
-      notify={notifyInSurface}
-    >
     <AppShell
       deckName={ws.isWorkspace && ws.deck ? ws.deck.name : undefined}
       onBack={ws.isWorkspace ? ws.navigateToList : undefined}
@@ -243,11 +230,14 @@ export default function DecksPage() {
                     <div className="w-full h-full" />
                   ) : (
                   <SlideCarousel
+                    ref={surfaceRef}
                     snapshot={snapshot}
                     ports={ws.deck ? surfacePorts : null}
                     deckId={ws.isNew ? ws.createdDeckId || undefined : ws.activeDeckId!}
                     deckName={ws.deck?.name}
                     isLoading={ws.waitingForPng || false}
+                    agentBusy={agentIsLoading}
+                    onState={reportSurface}
                     reveal={reveal}
                     onRevealed={ws.clearPendingReveal}
                     specs={ws.deck?.specs}
@@ -256,7 +246,6 @@ export default function DecksPage() {
                     onTemplateSelect={handleTemplateSelect}
                     currentTemplate={ws.deck?.template}
                     idToken={idToken}
-                    noticeRef={surfaceNotice}
                     onOpenChat={!isMobile && !ws.chatOpen ? () => ws.setChatOpen(true) : undefined}
                     headerActions={
                       ws.activeDeckId && !ws.isNew ? (
@@ -344,6 +333,8 @@ export default function DecksPage() {
             stageAllowed={!ws.isWorkspace}
             onLayoutChange={setChatLayout}
             onStageExit={openChatSheet}
+            unsentComments={unsentComments}
+            onShowComments={showComments}
           />
           </DeckFormatProvider>
       </div>
@@ -397,7 +388,6 @@ export default function DecksPage() {
 
       {speakerPortal}
     </AppShell>
-    </ReviewProvider>
     </OutlineChatContext.Provider>
   )
 }

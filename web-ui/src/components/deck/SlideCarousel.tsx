@@ -3,20 +3,22 @@
 /**
  * SlideCarousel — the deck page's preview: the deck's title row and tabs (brief, art direction,
  * outline, slides), and the tab's content. It stands in for the deck surface's root until there
- * is one (design PR 5): it holds the surface's notice, the tab, the selected slide, and the
- * slide asked for from outside (`reveal`), and tells the page what it shows (`onState`).
+ * is one (design PR 5): it holds the surface's notice, the comment tool's state, the tab, the
+ * selected slide, and the slide asked for from outside (`reveal`), and tells the page what it
+ * shows (`onState`).
  *
  * The Slides tab is the surface's `SlidesPanel` (one slide and its thumbnails), with the deck's
  * operations in the header (`Operations`, from `ports.operations`). A deck without a slide to
  * show yet has the waiting animation instead.
  *
- * Comment tool (inside a ReviewProvider that is enabled): the stage's button, C, the slide's
- * hover button; frames are drawn on the stage. Without a provider nothing of this renders.
+ * Comment tool (with the `submitComments` and `tellChat` ports): the stage's button, C, the
+ * slide's hover button; frames are drawn on the stage and sent from the tray beside or under
+ * it. Without those ports nothing of this renders.
  */
 
 "use client"
 
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react"
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react"
 import { Layers, MessageSquare } from "lucide-react"
 import { useTranslations } from "next-intl"
 import type { SpecFiles } from "@/services/deckService"
@@ -25,8 +27,8 @@ import type { SpecTab } from "@/components/deck/SpecStepNav"
 import { ScriptWarningBadge } from "@/components/deck/ScriptWarningBadge"
 import { AGENT_WAIT_COLORS } from "@/components/deck/SpecWaiting"
 import {
-  NoticeProvider, Operations, ReviewCommentCard, ReviewKeyboard, SlidesPanel, initialSlide, keptSlide, useReview,
-  type DeckPorts, type DeckSnapshot, type DeckSurfaceHandle, type NoticeHandle, type SlideStamp, type SurfaceState,
+  NoticeProvider, Operations, ReviewCommentCard, ReviewKeyboard, ReviewProvider, SlidesPanel, initialSlide, keptSlide, useNotice, useReview,
+  type DeckPorts, type DeckSnapshot, type DeckSurfaceHandle, type SlideStamp, type SurfaceState,
 } from "@/deck-surface"
 
 interface SlideCarouselProps {
@@ -38,6 +40,8 @@ interface SlideCarouselProps {
   deckName?: string
   /** A PPTX is being made: the waiting animation. */
   isLoading?: boolean
+  /** The agent is working: comments wait to be sent. */
+  agentBusy?: boolean
   /** A slide to show, asked for from outside (a search result); each `seq` takes effect once. */
   reveal?: { slug: string; seq: number }
   /** Called once when that `seq` was handled (shown, or dropped for a slug the deck does not have). */
@@ -61,24 +65,50 @@ interface SlideCarouselProps {
   currentTemplate?: string | null
   /** Cognito ID token for style API calls. */
   idToken?: string
-  /** The deck surface's notice, for a caller above this component (the comment tool's provider). */
-  noticeRef?: React.Ref<NoticeHandle>
 }
 
 const HEADER_BUTTON = "inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-md hover:bg-accent transition-colors"
 const NO_SLIDES: SlideStamp[] = []
 
-export function SlideCarousel({
-  snapshot, ports, deckId, deckName, isLoading, reveal, onRevealed, onState, ref, headerActions, onOpenChat, specs, workflowPhase,
-  onStyleSelect, onTemplateSelect, currentTemplate, idToken, noticeRef,
-}: SlideCarouselProps) {
+export function SlideCarousel({ ref, ...props }: SlideCarouselProps) {
+  // The root stands in for the deck surface's root until there is one: the surface's notices
+  // are drawn inside it, at its bottom edge (NoticeProvider adds nothing until there is one).
+  return (
+    <div data-deck-surface="" className="@container/surface h-full flex flex-col">
+      <NoticeProvider>
+        <Carousel {...props} handle={ref} />
+      </NoticeProvider>
+    </div>
+  )
+}
+
+/** What the comment tool's state means for the carousel, from inside its provider. */
+function ReviewWatch({ onToolOn, onUnsent }: { onToolOn(): void; onUnsent(count: number): void }) {
+  const review = useReview()
+  const toolOn = !!review?.enabled && review.slugs.length > 0 && review.toolOn
+  const unsent = review?.enabled ? review.readyDrafts.length : 0
+  // Turning the comment tool on shows the slides, where frames are drawn (R1.5).
+  const prevToolOn = useRef(false)
+  useEffect(() => {
+    if (toolOn && !prevToolOn.current) onToolOn()
+    prevToolOn.current = toolOn
+  }, [toolOn, onToolOn])
+  useEffect(() => { onUnsent(unsent) }, [unsent, onUnsent])
+  return null
+}
+
+function Carousel({
+  snapshot, ports, deckId, deckName, isLoading, agentBusy = false, reveal, onRevealed, onState, handle, headerActions, onOpenChat, specs, workflowPhase,
+  onStyleSelect, onTemplateSelect, currentTemplate, idToken,
+}: Omit<SlideCarouselProps, "ref"> & { handle?: Ref<DeckSurfaceHandle> }) {
   const t = useTranslations("carousel")
+  const notify = useNotice()
   const slides = snapshot?.slides ?? NO_SLIDES
   const isHtml = snapshot?.format === "html"
   const shownCount = slides.filter((s) => s.stamp !== null).length
-  const review = useReview()
-  const reviewOn = !!review?.enabled && shownCount > 0
-  const toolOn = reviewOn && !!review?.toolOn
+  const reviewSlugKey = slides.filter((s) => s.stamp !== null).map((s) => s.slug).join(" ")
+  const reviewSlugs = useMemo(() => (reviewSlugKey ? reviewSlugKey.split(" ") : []), [reviewSlugKey])
+  const reviewOn = !!snapshot && !!ports?.submitComments && !!ports.tellChat && shownCount > 0
   const panel = !!snapshot && !!ports && (shownCount > 0 || !!snapshot.htmlDeck)
 
   /* ── Spec tab state + auto-focus ── */
@@ -118,12 +148,7 @@ export function SlideCarousel({
     if (prevCount === 0 && shownCount > 0) setSpecTab("slides")
   }, [shownCount])
 
-  // Turning the comment tool on shows the slides, where frames are drawn (R1.5).
-  const prevToolOn = useRef(false)
-  useEffect(() => {
-    if (toolOn && !prevToolOn.current) setSpecTab("slides")
-    prevToolOn.current = toolOn
-  }, [toolOn])
+  const showSlides = useCallback(() => setSpecTab("slides"), [])
 
   /* ── The selected slide: the first one, then kept through new readings ── */
   const [selected, setSelected] = useState<string | null>(null)
@@ -152,8 +177,15 @@ export function SlideCarousel({
     onRevealed?.(revealSeq)
   }, [revealSlug, revealSeq, snapshot, onRevealed])
 
+  /* ── The comment tool: a comment chosen in the tray brings its slide; the tray opens on request ── */
+  const showSlide = useCallback((slug: string) => {
+    setSpecTab("slides")
+    setSelected(slug)
+  }, [])
+  const [trayOpen, setTrayOpen] = useState(0)
+
   /* ── What is shown, for the page ── */
-  const unsentComments = review?.enabled ? review.drafts.length : 0
+  const [unsentComments, setUnsentComments] = useState(0)
   const reported = useRef<string | null>(null)
   useEffect(() => {
     const state: SurfaceState = { tab: specTab, slide: selected, unsentComments, outlineDirty: false, dragging: false }
@@ -163,7 +195,12 @@ export function SlideCarousel({
     onState?.(state)
   }, [specTab, selected, unsentComments, onState])
 
-  useImperativeHandle(ref, () => ({ showComments: () => setSpecTab("slides") }), [])
+  useImperativeHandle(handle, () => ({
+    showComments: () => {
+      setSpecTab("slides")
+      setTrayOpen((n) => n + 1)
+    },
+  }), [])
 
   // Use the shared five agent identity colors for waiting animations.
   const WAIT_COLORS = AGENT_WAIT_COLORS.map((c) => c.css)
@@ -276,11 +313,19 @@ export function SlideCarousel({
     )
   }
 
-  // The root stands in for the deck surface's root until there is one: the surface's notices
-  // are drawn inside it, at its bottom edge (NoticeProvider adds nothing until there is one).
   return (
-    <div data-deck-surface="" className="@container/surface h-full flex flex-col">
-      <NoticeProvider ref={noticeRef}>
+    <ReviewProvider
+      deckId={snapshot?.deckId ?? null}
+      slugs={reviewSlugs}
+      slideSize={snapshot?.slideSize}
+      enabled={!!snapshot && !!ports?.tellChat}
+      agentBusy={agentBusy}
+      onReveal={showSlide}
+      createRequest={ports?.submitComments}
+      storage={ports?.storage}
+      notify={notify}
+    >
+      <ReviewWatch onToolOn={showSlides} onUnsent={setUnsentComments} />
       {/* Workspace bar: the deck, its phases, and the Slides tools — one row, wrapping when narrow */}
       <div className="@container flex-none flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 border-b border-border/40">
         <div className="flex min-w-0 items-center gap-2">
@@ -348,6 +393,7 @@ export function SlideCarousel({
           selected={selected}
           onSelect={setSelected}
           revealed={revealed}
+          trayOpen={trayOpen}
         />
       )}
       {specTab === "slides" ? (
@@ -365,7 +411,6 @@ export function SlideCarousel({
           outlineExists={specTab === "brief" ? (specs?.outline != null) : undefined}
         />
       )}
-      </NoticeProvider>
-    </div>
+    </ReviewProvider>
   )
 }

@@ -2,42 +2,36 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * The deck surface's notice on the deck page: SlideCarousel holds it (its root stands in for
- * the surface's root), and the comment tool's provider, which sits above the carousel with
- * the chat, reaches it through the handle.
+ * the surface's root), and the comment tool's provider inside it shows its notices there.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
-import { act, fireEvent, screen } from "@testing-library/react"
-import { createRef } from "react"
+import { beforeEach, describe, expect, it } from "vitest"
+import { fireEvent, screen } from "@testing-library/react"
 import { renderWithIntl } from "@/test/renderWithIntl"
 import { deckSnapshot } from "@/test/deckSnapshot"
 import { PORT_SETS } from "@/deck-surface/testing/memoryPorts"
-
-import { ReviewProvider, unseenNotify, useReview, type NoticeHandle, type Notify, type ReviewContextValue } from "@/deck-surface"
+import { saveDrafts } from "@/deck-surface/comments/drafts"
 import { SlideCarousel } from "./SlideCarousel"
-
-let api: ReviewContextValue
-const setApi = (value: ReviewContextValue | null) => { api = value as ReviewContextValue }
-function Capture() {
-  setApi(useReview())
-  return null
-}
 
 const snapshot = deckSnapshot({ intro: "1", sales: "1" })
 
+/** The deck page's preview with one comment waiting (A on intro), its tray open. */
 function renderPage() {
-  const handle = createRef<NoticeHandle>()
-  const notify: Notify = (notice) => (handle.current?.notify ?? unseenNotify)(notice)
+  const ports = PORT_SETS[0].make().ports
+  saveDrafts(ports.storage!, "d1", { seq: 1, frames: [{ name: "A", slide: "intro", rect: [10, 10, 200, 100], text: "bigger" }] })
   const view = renderWithIntl(
-    <ReviewProvider deckId="d1" slugs={["intro", "sales"]} enabled agentBusy={false} createRequest={vi.fn()} notify={notify}>
-      <Capture />
-      <div data-testid="preview" className="h-full">
-        <SlideCarousel snapshot={snapshot} ports={PORT_SETS[0].make().ports} deckId="d1" deckName="Deck" workflowPhase="slides" noticeRef={handle} />
-      </div>
-    </ReviewProvider>,
+    <div data-testid="preview" className="h-full">
+      <SlideCarousel snapshot={snapshot} ports={ports} deckId="d1" deckName="Deck" workflowPhase="slides" />
+    </div>,
   )
-  return { ...view, handle }
+  fireEvent.click(screen.getByRole("button", { name: "Show frames" }))
+  return view
 }
+const deleteInTray = () => {
+  const row = document.querySelector<HTMLElement>('[data-review-tray-row="A"]')!
+  fireEvent.click(row.querySelector("button")!)
+}
+const rows = () => [...document.querySelectorAll("[data-review-tray-row]")].map((row) => row.getAttribute("data-review-tray-row"))
 
 describe("SlideCarousel holds the deck surface's notice", () => {
   beforeEach(() => { localStorage.clear() })
@@ -50,26 +44,22 @@ describe("SlideCarousel holds the deck surface's notice", () => {
 
   it("a deleted comment's Undo is a button in the preview, and it puts the comment back", () => {
     renderPage()
-    act(() => { api.addFrame("intro", [10, 10, 200, 100]) })
-    act(() => { api.setEditorText("bigger"); api.closeEditor(true) })
-    act(() => { api.deleteFrame("A") })
+    deleteInTray()
     const notice = document.querySelector<HTMLElement>("[data-surface-notice]")!
     expect(notice.textContent).toContain("Deleted A")
     expect(screen.getByTestId("preview").contains(notice)).toBe(true)
     // The last thing in the carousel's root: it lies on the root's bottom edge.
     expect(screen.getByTestId("preview").firstElementChild!.lastElementChild).toBe(notice.closest(".surface-notice-anchor"))
+    expect(rows()).toEqual([])
     fireEvent.click(screen.getByRole("button", { name: "Undo" }))
-    expect(api.drafts.map((d) => [d.name, d.text])).toEqual([["A", "bigger"]])
+    expect(rows()).toEqual(["A"])
     expect(document.querySelector("[data-surface-notice]")).toBeNull()
   })
 
   it("the notice stays through a change of tab", () => {
     renderPage()
-    act(() => { api.addFrame("intro", [10, 10, 200, 100]) })
-    act(() => { api.closeEditor(true) })
-    act(() => { api.deleteFrame("A") })
+    deleteInTray()
     fireEvent.click(screen.getAllByRole("tab")[0])
     expect(document.querySelector("[data-surface-notice]")).not.toBeNull()
-    expect(api.canUndo).toBe(true)
   })
 })

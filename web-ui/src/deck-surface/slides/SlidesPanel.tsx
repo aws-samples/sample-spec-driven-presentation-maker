@@ -1,7 +1,9 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * SlidesPanel — the Slides tab: one slide on the stage, every slide as a thumbnail, the keys.
+ * SlidesPanel — the Slides tab: one slide on the stage, every slide as a thumbnail, the keys,
+ * and the tray of comments not sent yet (beside the stage when the surface is 1100 px and
+ * wider, under it otherwise; `TRAY_SIDE_MIN`).
  *
  * Which slide is selected belongs to the surface's root (it outlives the tab); the panel tells it
  * what the reader chose (a thumbnail, ← →, previous and next, a move inside the HTML deck's
@@ -22,6 +24,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react"
 import { useTranslations } from "next-intl"
 import type { DeckPorts, DeckSnapshot, RevealState, SlideBlock, SpeakerLive } from "@/deck-surface/ports"
 import { useReview } from "@/deck-surface/comments/ReviewProvider"
+import { Tray } from "@/deck-surface/comments/Tray"
 import { useNotice } from "@/deck-surface/ui/Notice"
 import { BlockFrames } from "./BlockFrames"
 import { afterDrawing, followAllowed, nextStageSlide, seedDrawn, shouldDraw } from "./followChange"
@@ -41,7 +44,12 @@ interface SlidesPanelProps {
   onSelect(slug: string): void
   /** Counts each slide shown from outside (`reveal`): a choice of the reader's, which moves the player too. */
   revealed: number
+  /** Each new value opens the tray (`DeckSurfaceHandle.showComments`). */
+  trayOpen?: number
 }
+
+/** The surface's width from which the tray sits beside the stage. */
+export const TRAY_SIDE_MIN = 1100
 
 /** Whether a key press belongs to a field (the chat box, a comment) rather than the slides. */
 function typing(target: EventTarget | null): boolean {
@@ -51,7 +59,7 @@ function typing(target: EventTarget | null): boolean {
 
 const slidesKey = (slides: DeckSnapshot["slides"]) => slides.map((s) => `${s.slug}:${s.stamp ?? ""}`).join("\n")
 
-export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revealed }: SlidesPanelProps) {
+export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revealed, trayOpen = 0 }: SlidesPanelProps) {
   const t = useTranslations("deckSurface.slides")
   const review = useReview()
   const notify = useNotice()
@@ -263,10 +271,33 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
     return counts
   }, [drafts])
 
+  /* ── The tray: beside the stage on a wide surface, else under it ── */
+  const trayOn = !!review?.enabled && !!ports.tellChat
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [side, setSide] = useState(false)
+  useEffect(() => {
+    const el = panelRef.current
+    if (!el || typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(([entry]) => {
+      // Hidden under another tab the panel has no width: keep the last placement.
+      if (entry && entry.contentRect.width > 0) setSide(entry.contentRect.width >= TRAY_SIDE_MIN)
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const [headerVisible, setHeaderVisible] = useState(true)
+  const [opened, setOpened] = useState(0)
+  const unsent = review?.enabled ? review.readyDrafts.length : 0
+  // The tray's title row out of view (a tray under the stage, below the fold): its count beside "Comment".
+  const countButton = trayOn && !side && !headerVisible && unsent > 0 ? { count: unsent, onShow: () => setOpened((n) => n + 1) } : null
+
   return (
-    <div data-surface-slides="" hidden={!active} className="@container/surface flex min-h-0 flex-1 flex-col">
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 px-5 py-3 @5xl/surface:grid-cols-[184px_minmax(0,1fr)] @5xl/surface:grid-rows-[minmax(0,1fr)]">
-        <div data-slide-scroller="" className="flex min-h-0 min-w-0 flex-col gap-2 @5xl/surface:col-start-2 @5xl/surface:row-start-1">
+    <div ref={panelRef} data-surface-slides="" hidden={!active} className="@container/surface flex min-h-0 flex-1 flex-col">
+      <div className={`grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-2 px-5 py-3 @min-[1024px]/surface:grid-cols-[184px_minmax(0,1fr)] ${trayOn
+        ? "grid-rows-[minmax(0,1fr)_auto_auto] @min-[1024px]/surface:grid-rows-[minmax(0,1fr)_auto] @min-[1100px]/surface:grid-cols-[184px_minmax(0,1fr)_304px] @min-[1100px]/surface:grid-rows-[minmax(0,1fr)]"
+        : "grid-rows-[minmax(0,1fr)_auto] @min-[1024px]/surface:grid-rows-[minmax(0,1fr)]"}`}
+      >
+        <div data-slide-scroller="" className="flex min-h-0 min-w-0 flex-col gap-2 @min-[1024px]/surface:col-start-2 @min-[1024px]/surface:row-start-1">
           <Stage
             snapshot={snapshot}
             slug={slide?.slug ?? null}
@@ -281,6 +312,7 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
             blocks={running}
             onPrev={() => step(-1)}
             onNext={() => step(1)}
+            countButton={countButton}
           />
           <p className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
             {blockHasKeys ? t("keysInBlock") : (
@@ -310,8 +342,13 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
           comments={comments}
           slideSize={snapshot.slideShape ?? snapshot.slideSize}
           onPick={pick}
-          className="@5xl/surface:col-start-1 @5xl/surface:row-start-1 @5xl/surface:min-h-0 @5xl/surface:border-r @5xl/surface:border-border @5xl/surface:pr-2.5"
+          className={`@min-[1024px]/surface:col-start-1 @min-[1024px]/surface:row-start-1 @min-[1024px]/surface:min-h-0 @min-[1024px]/surface:border-r @min-[1024px]/surface:border-border @min-[1024px]/surface:pr-2.5 ${trayOn ? "@min-[1024px]/surface:row-span-2 @min-[1100px]/surface:row-span-1" : ""}`}
         />
+        {trayOn && (
+          <div className="flex min-h-0 min-w-0 flex-col @min-[1024px]/surface:col-start-2 @min-[1024px]/surface:row-start-2 @min-[1100px]/surface:col-start-3 @min-[1100px]/surface:row-start-1">
+            <Tray side={side} tellChat={ports.tellChat} openSignal={trayOpen + opened} onHeaderVisible={setHeaderVisible} />
+          </div>
+        )}
       </div>
     </div>
   )

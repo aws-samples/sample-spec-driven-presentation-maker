@@ -10,9 +10,9 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react"
 import { createRef } from "react"
 import { renderWithIntl } from "@/test/renderWithIntl"
 import { deckSnapshot } from "@/test/deckSnapshot"
-import { surfaceStorage } from "@/lib/surfaceStorage"
 import { PORT_SETS } from "@/deck-surface/testing/memoryPorts"
-import { ReviewProvider, type DeckPorts, type DeckSnapshot, type DeckSurfaceHandle, type SurfaceState } from "@/deck-surface"
+import { saveDrafts } from "@/deck-surface/comments/drafts"
+import type { DeckPorts, DeckSnapshot, DeckSurfaceHandle, SurfaceState } from "@/deck-surface"
 import { SlideCarousel } from "./SlideCarousel"
 
 const HTML = { playerSrc: "https://bucket.s3.amazonaws.com/html/d1/abc.html?X-Amz-Signature=x", build: "https://bucket.s3.amazonaws.com/html/d1/abc.html" }
@@ -145,19 +145,46 @@ describe("SlideCarousel — chat button", () => {
 describe("SlideCarousel — comment tool", () => {
   beforeEach(() => { localStorage.clear() })
 
-  function renderWithReview(enabled = true, snapshot: DeckSnapshot = htmlDeck()) {
+  /** The comment tool is there with the ports to send comments through (submitComments, tellChat). */
+  function renderWithReview(enabled = true, snapshot: DeckSnapshot = htmlDeck(), p: DeckPorts = ports()) {
     return renderWithIntl(
-      <ReviewProvider deckId="d1" slugs={Object.keys(STAMPS)} enabled={enabled} agentBusy={false} openChat={() => {}} createRequest={vi.fn()} storage={surfaceStorage}>
-        <SlideCarousel snapshot={snapshot} ports={ports()} deckId="d1" deckName="Deck" workflowPhase="slides" />
-      </ReviewProvider>,
+      <SlideCarousel snapshot={snapshot} ports={enabled ? p : { ...p, submitComments: undefined }} deckId="d1" deckName="Deck" workflowPhase="slides" />,
     )
   }
   const toolButton = () => screen.getByTitle("Comment on the slides (C)")
   const layers = () => document.querySelectorAll("[data-review-layer]")
 
-  it("renders no comment tool without a ReviewProvider", () => {
-    renderCarousel()
+  it("renders no comment tool and no tray without the ports to send comments", () => {
+    const p = ports()
+    renderCarousel({ ports: { ...p, submitComments: undefined, tellChat: undefined } })
     expect(screen.queryByTitle("Comment on the slides (C)")).toBeNull()
+    expect(document.querySelector("[data-review-tray]")).toBeNull()
+  })
+
+  it("counts the comments not sent for the page, and showComments opens the tray on the Slides tab", () => {
+    const p = ports()
+    saveDrafts(p.storage!, "d1", { seq: 2, frames: [{ name: "A", slide: "s1", rect: [0, 0, 10, 10], text: "bigger" }, { name: "B", slide: "gone", rect: [0, 0, 10, 10], text: "" }] })
+    const states: SurfaceState[] = []
+    const handle = createRef<DeckSurfaceHandle>()
+    renderWithIntl(<SlideCarousel snapshot={htmlDeck()} ports={p} deckId="d1" deckName="Deck" workflowPhase="slides" onState={(s) => states.push(s)} ref={handle} />)
+    // Only comments on a slide the deck has count (what the tray sends).
+    expect(states.at(-1)?.unsentComments).toBe(1)
+    const tray = document.querySelector<HTMLElement>("[data-review-tray]")!
+    expect(tray.dataset.open).toBe("false")
+    fireEvent.click(tab(/Brief/))
+    act(() => handle.current!.showComments())
+    expect(states.at(-1)?.tab).toBe("slides")
+    expect(tray.dataset.open).toBe("true")
+  })
+
+  it("a comment chosen in the tray brings its slide onto the stage", () => {
+    const p = ports()
+    saveDrafts(p.storage!, "d1", { seq: 1, frames: [{ name: "A", slide: "s3", rect: [0, 0, 10, 10], text: "bigger" }] })
+    renderWithReview(true, deckSnapshot(STAMPS), p)
+    expect(screen.getByText("1 / 3")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Show frames" }))
+    fireEvent.click(screen.getByRole("button", { name: "Comment A" }))
+    expect(screen.getByText("3 / 3")).toBeTruthy()
   })
 
   it("C toggles the tool", () => {

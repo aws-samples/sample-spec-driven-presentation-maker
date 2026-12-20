@@ -8,7 +8,8 @@
  *
  * Placement (`placeCard`): right of the frame, else left, else below, else above; beside the
  * frame its top is on the frame's tag. It stays inside the nearest `[data-slide-scroller]` from
- * top to bottom (the window where there is none) and inside the window from side to side. The
+ * top to bottom (the window where there is none) and inside the surface's root
+ * (`[data-deck-surface]`; the window where there is none) from side to side. The
  * peek hides on scroll; the open card follows its frame. A pointerdown outside the card and the
  * comment layers saves and closes the editor (R3.3).
  *
@@ -92,8 +93,10 @@ export function ReviewCommentCard() {
     if (!el) return
     const b = el.getBoundingClientRect()
     const area = el.closest("[data-slide-scroller]")?.getBoundingClientRect()
+    const root = el.closest("[data-deck-surface]")?.getBoundingClientRect()
     const at = placeCard(b, { width: CARD_WIDTH, height: card.offsetHeight }, {
-      left: 0, right: window.innerWidth, top: area ? area.top : 0, bottom: area ? area.bottom : window.innerHeight,
+      left: root ? root.left : 0, right: root ? root.right : window.innerWidth,
+      top: area ? area.top : 0, bottom: area ? area.bottom : window.innerHeight,
     })
     // Where this fixed box's (0, 0) is on screen: the window's corner unless an ancestor contains it.
     const origin = originRef.current?.getBoundingClientRect()
