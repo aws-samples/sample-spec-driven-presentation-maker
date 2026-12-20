@@ -14,8 +14,8 @@ export const SURFACE_COLOURS = [
   "background", "background-raised", "background-hover", "background-panel",
   // what sits on a ground
   "card", "card-foreground", "popover", "popover-foreground", "muted", "primary", "primary-foreground",
-  // text, three strengths (muted-foreground is the comment tool's grey, a shade off foreground-muted in the light scheme)
-  "foreground", "foreground-secondary", "foreground-muted", "muted-foreground",
+  // text, three strengths
+  "foreground", "foreground-secondary", "foreground-muted",
   // lines
   "border", "border-hover", "ring",
   // what a tint or a hairline is a share of: near white in the dark scheme, near black in the light one

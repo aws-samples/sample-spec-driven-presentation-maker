@@ -22,7 +22,6 @@
   --foreground: var(--color-text-primary, var(--light-foreground));
   --foreground-secondary: var(--light-foreground-secondary);
   --foreground-muted: var(--color-text-secondary, var(--light-foreground-muted));
-  --muted-foreground: var(--light-muted-foreground);
   --border: var(--color-border-primary, var(--light-border));
   --border-hover: var(--light-border-hover);
   --ring: var(--color-ring-primary, var(--light-ring));
@@ -68,7 +67,6 @@
     --foreground: var(--color-text-primary, light-dark(var(--light-foreground), var(--dark-foreground)));
     --foreground-secondary: light-dark(var(--light-foreground-secondary), var(--dark-foreground-secondary));
     --foreground-muted: var(--color-text-secondary, light-dark(var(--light-foreground-muted), var(--dark-foreground-muted)));
-    --muted-foreground: light-dark(var(--light-muted-foreground), var(--dark-muted-foreground));
     --border: var(--color-border-primary, light-dark(var(--light-border), var(--dark-border)));
     --border-hover: light-dark(var(--light-border-hover), var(--dark-border-hover));
     --ring: var(--color-ring-primary, light-dark(var(--light-ring), var(--dark-ring)));
