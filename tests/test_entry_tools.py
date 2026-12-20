@@ -474,6 +474,79 @@ def test_hidden_templates_are_left_out_of_list_templates_and_start_presentation(
     assert "blank-light" in {t["name"] for t in tools.list_templates()["templates"]}
 
 
+_ORG_POLICY = ("format: 1\nhide:\n  styles: [racing]\n  templates: [blank-dark]\n"
+               "defaultStyle: acme-standard\ndefaultTemplate: acme-16x9\n")
+
+
+@pytest.fixture
+def org_pack(tmp_path: Path, monkeypatch) -> None:
+    """An organisation pack installed on this machine, checked against the real bundled names.
+
+    Its policy hides the built-in style racing and template blank-dark and names acme-standard
+    and acme-16x9 the defaults; its blank-light template replaces the built-in one.
+    """
+    from sdpm.knowledge.orgpack import local
+    from test_orgpack_build import _zip
+    from test_orgpack_check import _TEMPLATES, _pack
+
+    monkeypatch.setattr(local, "_cache", None)
+    monkeypatch.setattr(local, "_warned", None)
+    src = _pack(tmp_path / "org-src", {
+        "policy.yaml": _ORG_POLICY, "templates/blank-light.pptx": (_TEMPLATES / "blank-light.pptx").read_bytes(),
+    })
+    local.install(_zip(src, tmp_path / "org.zip"))
+
+
+def _names_and_kinds(rows: list[dict]) -> dict[str, str]:
+    return {r["name"]: r["kind"] for r in rows}
+
+
+class TestOrganisationPack:
+    def test_styles_list_the_pack_with_its_default_first(self, org_pack, monkeypatch):
+        monkeypatch.delenv("SDPM_STYLES_DIR", raising=False)
+        _hiding(monkeypatch)
+        for styles in (tools.list_styles()["styles"], tools.start_style()["styles"]):
+            assert styles[0] == {"name": "acme-standard", "description": "Acme standard", "kind": "org",
+                                 "default": True}
+            names = _names_and_kinds(styles)
+            assert "racing" not in names and names["typographic"] == "builtin"
+            assert not any("shadows" in s for s in styles)
+
+    def test_templates_list_the_pack_with_its_default_first(self, org_pack, monkeypatch):
+        monkeypatch.delenv("SDPM_TEMPLATES_DIR", raising=False)
+        _hiding(monkeypatch)
+        for templates in (tools.list_templates()["templates"], tools.start_presentation()["templates"]):
+            first = templates[0]
+            assert (first["name"], first["kind"], first["default"]) == ("acme-16x9", "org", True)
+            assert first["description"] == "The Acme 16:9 deck."
+            names = _names_and_kinds(templates)
+            assert "blank-dark" not in names and names["blank-light"] == "org"
+            assert not any("shadows" in t for t in templates)
+            assert sum(1 for t in templates if t.get("default")) == 1
+
+    def test_a_user_hidden_organisation_item_is_left_out(self, org_pack, monkeypatch):
+        _hiding(monkeypatch, styles=["acme-standard"], templates=["acme-16x9"])
+        assert "acme-standard" not in _names_and_kinds(tools.list_styles()["styles"])
+        assert "acme-16x9" not in _names_and_kinds(tools.list_templates()["templates"])
+
+    def test_a_deck_uses_the_pack_and_one_naming_a_hidden_built_in_still_builds(self, org_pack, deck: Path):
+        assert json.loads((deck / "deck.json").read_text(encoding="utf-8"))["template"] == "blank-dark"
+        for slug in ("intro", "demo-1", "demo-2"):
+            (deck / "slides" / f"{slug}.json").write_text(
+                json.dumps({"id": slug, "layout": "Blank", "elements": []}), encoding="utf-8")
+        tools.generate_pptx(str(deck))
+        assert (deck / "output.pptx").exists()
+
+        new = Path(tools.init_deck_workspace("org-deck")["output_dir"])
+        tools.apply_style(str(new), style="acme-standard", template="acme-16x9")
+        assert json.loads((new / "deck.json").read_text(encoding="utf-8"))["template"] == "acme-16x9"
+        (new / "slides").mkdir(exist_ok=True)
+        (new / "slides" / "intro.json").write_text(
+            json.dumps({"id": "intro", "layout": "Blank", "elements": []}), encoding="utf-8")
+        tools.generate_pptx(str(new))
+        assert (new / "output.pptx").exists()
+
+
 def test_apply_style_returns_a_line_numbered_toc(tmp_path: Path):
     """The orchestrator reads the style right after apply_style; the TOC lets one run_python
     slice the lines it needs. Structural only: .slide blocks, not the Part convention."""

@@ -325,17 +325,17 @@ def cmd_list_templates(args):
     """List available PPTX templates with kind and description.
 
     Includes user-local templates (via $SDPM_TEMPLATES_DIR or ~/.config/sdpm/templates/)
-    in addition to the package-bundled ones. User-local templates shadow bundled
+    and the organisation pack's in addition to the package-bundled ones, with the
+    organisation's policy applied. User-local templates shadow organisation and bundled
     templates with the same stem. Descriptions come from state.json user notes —
     the art-direction workflow instructs agents to consider them when selecting
     a template.
     """
-    from sdpm.api import get_templates_dirs, list_templates_with_metadata
+    from sdpm.api import get_templates_dirs, library_templates
     from sdpm.config import get_builtin_template_notes, get_state
 
     templates_dirs = get_templates_dirs()
-    templates = list_templates_with_metadata(
-        templates_dirs,
+    templates = library_templates(
         get_state().get("template_metadata", {}),
         get_builtin_template_notes(),
     )

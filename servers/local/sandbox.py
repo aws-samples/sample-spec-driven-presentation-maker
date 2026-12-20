@@ -174,6 +174,7 @@ from pathlib import Path
 
 user_styles_dir = Path(sys.argv[1]).resolve()
 styles_dirs = json.loads(sys.argv[2])
+reserved = set(json.loads(sys.argv[3])) if len(sys.argv) > 3 else set()
 
 def _validate_name(name):
     if not name or "/" in name or "\\\\" in name or ".." in name:
@@ -199,6 +200,9 @@ def write_style(name, html):
     """Save style HTML to user styles directory. name = file stem (no .html extension)."""
     name = _validate_name(name)
     filename = name + ".html" if not name.endswith(".html") else name
+    stem = filename[:-len(".html")]
+    if stem in reserved:
+        raise PermissionError(f"{stem} is used by your organisation; save under another name")
     user_styles_dir.mkdir(parents=True, exist_ok=True)
     dest = user_styles_dir / filename
     dest.write_text(html, encoding="utf-8")
@@ -227,5 +231,9 @@ exec(code, {"__builtins__": _safe_builtins, "__name__": "__main__",
 
 
 def make_style_runner() -> str:
-    """Return the style runner script. Expects sys.argv[1]=user_styles_dir, sys.argv[2]=styles_dirs JSON."""
+    """Return the style runner script.
+
+    Expects sys.argv[1]=user_styles_dir, sys.argv[2]=styles_dirs JSON and, optionally,
+    sys.argv[3]=the organisation's style names JSON (write_style refuses them).
+    """
     return _RUNNER_STYLE

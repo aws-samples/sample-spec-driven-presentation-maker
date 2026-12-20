@@ -243,10 +243,9 @@ def _catalog_hint(status: dict, install_command: str) -> str:
 
 def list_styles() -> dict[str, Any]:
     """List design styles to choose one for apply_style."""
-    from sdpm.api import get_styles_dirs, list_styles_listing
-    from sdpm.config import get_hidden_builtins
+    from sdpm.entry import visible_styles
 
-    return list_styles_listing(get_styles_dirs(), get_hidden_builtins("styles"))
+    return {"styles": visible_styles()}
 
 
 def apply_style(

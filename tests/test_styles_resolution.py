@@ -177,11 +177,20 @@ def test_mark_hidden_keeps_every_item_and_flags_hidden_builtins() -> None:
 
 def test_hide_error_refuses_own_unknown_and_the_last_visible() -> None:
     assert hide_error(_THREE_STYLES, [], "a") is None
-    assert hide_error(_THREE_STYLES, [], "b") == "Only a built-in can be hidden"
-    assert hide_error(_THREE_STYLES, [], "zz") == "Only a built-in can be hidden"
+    assert hide_error(_THREE_STYLES, [], "b") == "Only a built-in or organisation item can be hidden"
+    assert hide_error(_THREE_STYLES, [], "zz") == "Only a built-in or organisation item can be hidden"
     only_builtins = [s for s in _THREE_STYLES if s["kind"] == "builtin"]
     assert hide_error(only_builtins, ["c"], "a") == "The last visible one cannot be hidden"
     assert hide_error(only_builtins, ["c"], "c") is None  # already hidden: nothing changes
+
+
+def test_an_organisation_item_can_be_hidden() -> None:
+    items = [*_THREE_STYLES, {"name": "d", "description": "", "kind": "org"}]
+    assert hide_error(items, [], "d") is None
+    assert [s["name"] for s in drop_hidden(items, ["d"])] == ["a", "b", "c"]
+    assert {s["name"]: s["hidden"] for s in mark_hidden(items, ["d"])}["d"] is True
+    only_org = [{"name": "d", "description": "", "kind": "org"}]
+    assert hide_error(only_org, [], "d") == "The last visible one cannot be hidden"
 
 
 def test_updated_hidden_adds_once_and_removes() -> None:
@@ -231,7 +240,7 @@ def test_list_styles_visible_tags_user_kind_and_drops_hidden(
     (bundled / "default.html").write_text("<html><title>Default</title></html>")
     (bundled / "other.html").write_text("<html><title>Other</title></html>")
 
-    result = list_styles_visible([user_dir, bundled], hidden_names=["other"])
+    result = list_styles_visible([("user", user_dir), ("builtin", bundled)], hidden_names=["other"])
     assert {s["name"]: s["kind"] for s in result} == {"my-style": "user", "default": "builtin"}
 
 
