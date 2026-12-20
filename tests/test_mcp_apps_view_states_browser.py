@@ -946,10 +946,11 @@ class TestTheDeckViewersTabs:
             assert host.text("#strip-count") == "1 枚"
 
 
-def _contrast(host, selector: str) -> float:
-    """WCAG contrast of an element's own colour on its own background, as drawn. Each colour
-    is read back off a canvas, which draws any notation (the views' fallbacks are oklch())
-    as sRGB."""
+def _contrast(host, selector: str, on: str | None = None) -> float:
+    """WCAG contrast of an element's own colour on its own background, as drawn, or on the
+    view's token ``on`` for an element with no background of its own. Each colour is read
+    back off a canvas, which draws any notation (the views' fallbacks are oklch()) as sRGB."""
+    back = "s.backgroundColor" if on is None else "window.tokenColour(" + json.dumps(on) + ")"
     return host.eval(
         "(function(){var n=" + DOC + ".querySelector(" + json.dumps(selector) + "),s=getComputedStyle(n);"
         "var x=document.createElement('canvas').getContext('2d');"
@@ -957,23 +958,28 @@ def _contrast(host, selector: str) -> float:
         "return Array.from(x.getImageData(0,0,1,1).data).slice(0,3)}"
         "function lum(c){var v=c.slice(0,3).map(function(x){x/=255;return x<=0.03928?x/12.92:Math.pow((x+0.055)/1.055,2.4)});"
         "return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2]}"
-        "var a=lum(rgb(s.color)),b=lum(rgb(s.backgroundColor));return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)})()")
+        "var a=lum(rgb(s.color)),b=lum(rgb(" + back + "));return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)})()")
 
 
 @pytest.mark.parametrize("theme", ["dark", "light"])
 @pytest.mark.parametrize("palette", ["the host's", "the view's own"])
 def test_a_filled_button_can_be_read(tmp_path: Path, theme, palette) -> None:
-    """White words on the accent were 2.85:1 in the dark, where the accent is a light blue so
-    it shows on the page; WCAG AA asks 4.5:1 of text this size."""
+    """White words on the accent were 2.85:1 in the dark, where the accent is a colour that
+    shows on the page; WCAG AA asks 4.5:1 of text this size. A card's button is outlined, the
+    view's words on the ground a card has (the page's, or a surface in the wide layout); the
+    filled one is over the slides of a style that is open."""
     listing, previews = _styles(1)
     variables = None if palette == "the host's" else {}
     with mounted(apps.view_html(apps.GALLERY), tmp_path, theme=theme, variables=variables,
                  answers={"style_previews": previews}) as host:
         host.tool_result({"structuredContent": listing})
-        assert host.wait('window.viewCount("#grid .card button.primary") === 1')
-        ratio = _contrast(host, "#grid .card button.primary")
+        assert host.wait('window.viewCount("#grid .card button.outline") === 1')
+        assert host.count("#grid .card button.primary") == 0
+        for ground in ("--bg", "--surface"):
+            ratio = _contrast(host, "#grid .card button.outline", on=ground)
+            assert ratio >= 4.5, f"{ratio:.2f}:1 on {ground}"
+        assert host.wait('window.viewCount("#grid .thumb iframe") === 1')
+        assert host.click('#grid button[data-action="all"]')
+        assert host.wait('window.viewCount("#detail .thumb iframe") === 2'), host.log()
+        ratio = _contrast(host, "#use-detail")
         assert ratio >= 4.5, f"{ratio:.2f}:1"
-        # The accent itself stays the light blue it is in the dark, for what is drawn on the
-        # page: a focus ring, the edge of the slide that is selected.
-        if theme == "dark":
-            assert host.token("--accent") != host.token("--fill")

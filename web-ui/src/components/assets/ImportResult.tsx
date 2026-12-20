@@ -53,8 +53,8 @@ export function ImportResult({ result, idToken, onRetry, onDismiss, onDeleted }:
         {failed > 0 && (
           <>
             <span className="text-foreground-muted">·</span>
-            <span className="text-state-error">{t("failed", { count: failed })}</span>
-            <button type="button" aria-expanded={reasons} onClick={() => setReasons((v) => !v)} className={`${link} text-state-error decoration-current`}>
+            <span className="text-danger-text">{t("failed", { count: failed })}</span>
+            <button type="button" aria-expanded={reasons} onClick={() => setReasons((v) => !v)} className={`${link} text-danger-text decoration-current`}>
               {reasons ? t("hideReasons") : t("showReasons")}
             </button>
           </>

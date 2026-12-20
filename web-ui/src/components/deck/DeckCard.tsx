@@ -111,7 +111,7 @@ export function DeckCard({
           onMouseDown={(e) => { if (e.shiftKey) e.preventDefault() }}
           className={`absolute top-2.5 left-2.5 z-10 flex h-6 w-6 items-center justify-center rounded-md border backdrop-blur-md transition-all ${
             selected
-              ? "border-brand-teal bg-brand-teal text-background opacity-100"
+              ? "border-primary bg-primary text-primary-foreground opacity-100"
               : `border-white/60 bg-black/40 text-transparent hover:border-white ${selectionMode ? "opacity-100" : "sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"}`
           }`}
         >

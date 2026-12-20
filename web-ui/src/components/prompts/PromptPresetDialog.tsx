@@ -240,7 +240,7 @@ function PresetForm({ initial, slash, onCancel, onSave, onSaved }: {
         <button
           type="submit"
           disabled={saving}
-          className="px-4 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-brand-teal hover:bg-brand-teal/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="px-4 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-here-text hover:bg-brand-teal/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           {tCommon("save")}
         </button>

@@ -32,11 +32,12 @@ register-dev:
 mcp-config-dev:
 	uv run --directory servers/local python client_config.py --checkout "$(CURDIR)" --agent-name $(AGENT) print --all
 
-# The Web UI's copy of the palette and type the MCP Apps views use (the source is in the sdpm
-# package; the Web UI's build sees web-ui/ alone). tests/test_mcp_apps_view_tokens.py fails
-# while the two differ.
+# The files generated from the bundled colour themes (sdpm/sdpm/knowledge/themes/builtin/):
+# the palette the MCP Apps views use, the Web UI's copy of it (its build sees web-ui/ alone),
+# the other themes and the list the Web UI offers. tests/test_mcp_apps_view_tokens.py fails
+# while a file differs from what the themes give.
 tokens:
-	cp sdpm/sdpm/tools/apps/views/tokens.css web-ui/src/app/tokens.css
+	uv run python scripts/build_theme_tokens.py
 
 # Re-resolve the workspace lock (uv.lock) after editing any member's pyproject.toml.
 # One universal lock covers every surface: servers/local on any OS, both runtime images

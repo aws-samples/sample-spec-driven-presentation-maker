@@ -4,7 +4,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode } from "react"
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode } from "react"
 import {
   DragDropProvider,
   DragOverlay,
@@ -609,7 +609,13 @@ export function OutlineView({ content, deckId, idToken = "" }: OutlineViewProps)
     const groupSlides = group.nodes.filter((node): node is SlideNode => node.type === "slide")
     if (group.section) chapterNumber++
     return (
-      <motion.section layout key={group.id} className="storyboard-chapter-group">
+      <motion.section
+        layout
+        key={group.id}
+        className="storyboard-chapter-group"
+        // A chapter takes one of the theme's six chapter colours, in order.
+        style={group.section ? ({ "--chapter": `var(--chapter-${((chapterNumber - 1) % 6) + 1})` } as CSSProperties) : undefined}
+      >
         {group.section && (
           <motion.div layout className="storyboard-chapter" data-entry-type="section" data-section-id={group.section.id}>
             <span className="storyboard-chapter-number">{String(chapterNumber).padStart(2, "0")}</span>

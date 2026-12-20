@@ -6,6 +6,7 @@ import Script from "next/script"
 import { Toaster } from "@/components/ui/sonner"
 import { AppearanceProvider } from "@/components/AppearanceProvider"
 import { LocaleProvider } from "@/i18n/LocaleProvider"
+import { colorThemeScript } from "@/lib/colorTheme"
 import "./globals.css"
 
 const geist = Geist({
@@ -52,7 +53,8 @@ export const viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover" as const,
-  themeColor: "#1a1a1c",
+  // No themeColor here: colorThemeScript makes <meta name="theme-color"> with the colour of the
+  // stored theme and brightness before the first paint, and AppearanceProvider keeps it.
 }
 
 export default function RootLayout({
@@ -64,6 +66,7 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: textScaleScript }} />
+        <script dangerouslySetInnerHTML={{ __html: colorThemeScript }} />
       </head>
       <body className={`${geist.variable} ${fraunces.variable} ${geistMono.variable} font-sans antialiased`}>
         {/* Noise texture overlay */}

@@ -21,6 +21,7 @@ client shows decks itself).
 import functools
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -47,8 +48,9 @@ _VIEWS = Path(__file__).resolve().parent / "views"
 #:   the deck viewer's settled, and the two views of one server did not look like it: other
 #:   buttons, another header, another type scale. One file is what keeps them from parting
 #:   again.
-#: - ``tokens.css``: the palette and the type, the Web UI's own (``globals.css`` reads a copy
-#:   of it, ``make tokens``), which ``base.css`` draws with.
+#: - ``tokens.css``: the palette and the type, the Web UI's own (the default colour theme;
+#:   ``globals.css`` reads a copy of it, ``make tokens``), which ``base.css`` draws with. A view
+#:   gets the part of it that it reads (:func:`view_tokens`), not the file.
 #: - ``icons.svg``: the icons, as symbols a view draws with ``<use href="#i-…">``.
 _SHARED = (
     ("/*__SDPM_BRIDGE__*/", "bridge.js"),
@@ -56,6 +58,9 @@ _SHARED = (
     ("/*__SDPM_BASE_CSS__*/", "base.css"),
     ("<!--__SDPM_ICONS__-->", "icons.svg"),
 )
+_TOKENS = "tokens.css"
+_DECLARED = re.compile(r"^\s*(--[\w-]+)\s*:\s*(.+?)\s*;\s*$", re.M)
+_READ = re.compile(r"var\(\s*(--(?:dark|light)-[\w-]+)")
 #: Where a view takes its ``<meta>`` Content-Security-Policy (:func:`view_policy`), and the
 #: file that defines it.
 _POLICY_MARK = "<!--__SDPM_CSP__-->"
@@ -128,20 +133,36 @@ def listed(name: Any, tool_meta: Any, declared: bool) -> bool:
     return model_listed(tool_meta) and not (isinstance(name, str) and name in UI_ONLY_TOOLS)
 
 
+def view_tokens(tokens_css: str, document: str) -> str:
+    """The part of ``tokens_css`` that ``document`` draws with, as one ``:root`` rule.
+
+    ``tokens.css`` holds every colour the Web UI uses, twice; a view reads a few of them. The
+    rule keeps ``--font-ja`` and each ``--dark-NAME`` / ``--light-NAME`` declaration that the
+    document reads as ``var(--dark-NAME)`` / ``var(--light-NAME)``, in the file's order.
+    """
+    read = set(_READ.findall(document))
+    declared = _DECLARED.findall(re.sub(r"/\*.*?\*/", "", tokens_css, flags=re.S))
+    return ":root{" + ";".join(f"{name}:{value}" for name, value in declared if name == "--font-ja" or name in read) + "}"
+
+
 @functools.lru_cache(maxsize=None)
 def view_html(name: str) -> str:
     """The view document ``views/<name>.html`` with the shared parts put in.
 
     A view is one document (it cannot load files), so each shared file goes in at its
     placeholder comment (:data:`_SHARED`), and its policy at ``<!--__SDPM_CSP__-->``. A view
-    that leaves a placeholder out simply does not get that part.
+    that leaves a placeholder out simply does not get that part. The palette goes in last,
+    and only the colours the finished document reads (:func:`view_tokens`).
     """
     html = (_VIEWS / f"{name}.html").read_text(encoding="utf-8")
+    tokens_mark = next(placeholder for placeholder, shared in _SHARED if shared == _TOKENS)
     for placeholder, shared in _SHARED:
-        if placeholder in html:
+        if shared != _TOKENS and placeholder in html:
             html = html.replace(placeholder, (_VIEWS / shared).read_text(encoding="utf-8"))
     if _POLICY_MARK in html:
         html = html.replace(_POLICY_MARK, f'<meta http-equiv="Content-Security-Policy" content="{view_policy()}">')
+    if tokens_mark in html:
+        html = html.replace(tokens_mark, view_tokens((_VIEWS / _TOKENS).read_text(encoding="utf-8"), html))
     return html
 
 

@@ -151,7 +151,7 @@ export default function TemplatesPage() {
                     className="rounded-xl border-2 border-dashed border-border hover:border-brand-teal/30 bg-transparent hover:bg-brand-teal/[0.03] flex flex-col items-center justify-center gap-3 transition-all duration-200 cursor-pointer group min-h-[120px]"
                     onClick={() => setUploadOpen(true)}
                   >
-                    <Upload className="h-6 w-6 text-brand-teal/30 group-hover:text-brand-teal/60 transition-colors duration-200" />
+                    <Upload className="h-6 w-6 text-foreground/30 group-hover:text-foreground/60 transition-colors duration-200" />
                     <span className="text-xs text-foreground-muted group-hover:text-foreground-secondary font-medium transition-colors duration-200">{t("uploadTemplate")}</span>
                   </button>
                 </div>
@@ -205,7 +205,7 @@ export default function TemplatesPage() {
       {/* Toast */}
       {toast && (
         <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-sm font-medium shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-200 ${
-          toast.type === "error" ? "bg-danger/20 text-red-300 border border-danger/20" : "bg-brand-teal/20 text-brand-teal border border-brand-teal/20"
+          toast.type === "error" ? "bg-danger/20 text-danger-text border border-danger/20" : "bg-foreground/20 text-foreground border border-foreground/20"
         }`}>
           {toast.message}
         </div>
@@ -314,7 +314,7 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
                 </h3>
               )}
               {template.source === "user" && !renaming && (
-                <span className="text-[11px] text-brand-teal/70 font-medium shrink-0">{t("custom")}</span>
+                <span className="text-[11px] text-foreground-secondary font-medium shrink-0">{t("custom")}</span>
               )}
             </div>
             {/* Description — editable when an update handler is available. */}
@@ -472,7 +472,7 @@ function UploadDialog({ idToken, onClose, onComplete, onError }: {
           >
             {file ? (
               <div className="flex items-center justify-center gap-2">
-                <FileText className="h-5 w-5 text-brand-teal/70" />
+                <FileText className="h-5 w-5 text-foreground/70" />
                 <span className="text-sm font-medium text-foreground/80">{file.name}</span>
                 <button
                   onClick={e => { e.stopPropagation(); setFile(null) }}
@@ -529,11 +529,11 @@ function UploadDialog({ idToken, onClose, onComplete, onError }: {
           <button
             onClick={handleSubmit}
             disabled={!file || uploading}
-            className="px-4 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-brand-teal hover:bg-brand-teal/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            className="px-4 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-here-text hover:bg-brand-teal/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
             {uploading ? (
               <>
-                <span className="h-3 w-3 border-2 border-brand-teal/30 border-t-brand-teal rounded-full animate-spin" />
+                <span className="h-3 w-3 border-2 border-foreground/30 border-t-foreground rounded-full animate-spin" />
                 {t("analyzing")}
               </>
             ) : (

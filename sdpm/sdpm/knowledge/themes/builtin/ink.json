@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "ink",
+  "name": "Navy + Orange",
+  "dark": {
+    "ground": "oklch(0.195 0.028 255)",
+    "text": "oklch(0.96 0.01 255)",
+    "here": "oklch(0.76 0.16 50)",
+    "nav": "oklch(0.155 0.03 255)",
+    "warning": "oklch(0.85 0.16 90)",
+    "agents": { "data": "oklch(0.80 0.12 205)" }
+  },
+  "light": {
+    "ground": "oklch(0.975 0.008 255)",
+    "text": "oklch(0.24 0.04 255)",
+    "here": "oklch(0.52 0.16 48)",
+    "nav": "oklch(0.27 0.05 255)",
+    "navHere": "oklch(0.76 0.16 50)",
+    "error": "oklch(0.53 0.21 18)",
+    "warning": "oklch(0.80 0.16 90)",
+    "agents": { "data": "oklch(0.47 0.10 205)" }
+  }
+}

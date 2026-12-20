@@ -23,7 +23,7 @@ export const SURFACE_COLOURS = [
   // who: the five agents
   "agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator",
   // errors
-  "state-error", "destructive",
+  "danger", "danger-text",
 ] as const
 
 /** Font families: `--<name>`. */

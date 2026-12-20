@@ -202,7 +202,7 @@ export function StyleSlidePreview({ html, loading, commentable = false }: { html
   if (loading || !html) {
     return (
       <div className="flex items-center justify-center py-20">
-        <div className="w-6 h-6 border-2 border-brand-teal/30 border-t-brand-teal rounded-full animate-spin" />
+        <div className="w-6 h-6 border-2 border-foreground/30 border-t-foreground rounded-full animate-spin" />
       </div>
     )
   }
@@ -238,7 +238,7 @@ export function StyleSlidePreview({ html, loading, commentable = false }: { html
         )
       ) : (
         <div className="flex items-center justify-center py-20">
-          <div className="w-6 h-6 border-2 border-brand-teal/30 border-t-brand-teal rounded-full animate-spin" />
+          <div className="w-6 h-6 border-2 border-foreground/30 border-t-foreground rounded-full animate-spin" />
         </div>
       )}
       {reviewOn && (

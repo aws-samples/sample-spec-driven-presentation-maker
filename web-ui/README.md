@@ -206,7 +206,8 @@ web-ui/
 │   ├── app/
 │   │   ├── layout.tsx                  # RootLayout (Geist font, Toaster, PWA)
 │   │   ├── globals.css
-│   │   ├── tokens.css                  # Palette + type shared with the MCP Apps views (generated: `make tokens`)
+│   │   ├── tokens.css                  # The default colour theme + type, shared with the MCP Apps views (generated: `make tokens`)
+│   │   ├── themes.css                  # The other colour themes, under :root[data-color-theme="<id>"] (generated: `make tokens`)
 │   │   ├── theme-names.css             # The names Tailwind gives the palette's colours, and the radii
 │   │   └── (authenticated)/
 │   │       ├── layout.tsx              # AuthProvider wrapper
@@ -221,7 +222,7 @@ web-ui/
 │   ├── deck-surface/                   # What a reader sees and does with a deck (so far: the comment tool, the notice).
 │   │                                   #   Talks to the page only through its ports (ports.ts); import it from "@/deck-surface"
 │   ├── hooks/                          # useAuth, useDeckList, useWorkspace, useSwipe, etc.
-│   ├── lib/                            # auth.ts (Cognito config), utils.ts
+│   ├── lib/                            # auth.ts (Cognito config), utils.ts, colorTheme.ts + themes.generated.json (the colour themes offered; generated: `make tokens`)
 │   ├── services/                       # deckService, uploadService, agentCoreService, parsers
 │   └── types/
 ├── public/

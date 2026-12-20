@@ -616,8 +616,8 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
           </div>
         ) : isInitial ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4">
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-brand-teal-soft mb-5">
-              <Send className="h-5 w-5 text-brand-teal" />
+            <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-neutral-soft mb-5">
+              <Send className="h-5 w-5 text-foreground" />
             </div>
             <h2 className="text-xl font-bold tracking-[-0.03em] text-foreground mb-1">{t("letsPresent")}</h2>
             <p className="text-sm text-foreground-muted leading-relaxed mb-6">
@@ -632,7 +632,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                   <button
                     type="button"
                     onClick={() => setSessionPickerOpen(true)}
-                    className="-mr-2 min-h-11 rounded-lg px-2 text-xs font-medium text-brand-teal motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                    className="-mr-2 min-h-11 rounded-lg px-2 text-xs font-medium text-here-text motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
                   >
                     {tCompose("pickOtherSession")}
                   </button>
@@ -645,7 +645,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                       onClick={() => void forkAndStart(recent)}
                       className="flex min-h-14 w-full items-center gap-2.5 rounded-xl border border-border px-3 py-2 text-left motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
                     >
-                      <GitBranch className="h-4 w-4 flex-none text-brand-teal" aria-hidden="true" />
+                      <GitBranch className="h-4 w-4 flex-none text-foreground" aria-hidden="true" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-foreground">{recent.title}</span>
                         <span className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-foreground-muted">
@@ -659,7 +659,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
               </section>
             )}
             {forkError && (
-              <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">
+              <p role="alert" className="mb-4 text-sm text-danger-text">
                 {tSessionPicker("forkFailed")}
               </p>
             )}
@@ -839,7 +839,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
           <Collapse show={blank}>
           <div className="pt-6 pb-2">
             {forkError && (
-              <p role="alert" className="mb-4 text-center text-sm text-red-600 dark:text-red-400">
+              <p role="alert" className="mb-4 text-center text-sm text-danger-text">
                 {tSessionPicker("forkFailed")}
               </p>
             )}
@@ -852,7 +852,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                   <button
                     type="button"
                     onClick={() => setSessionPickerOpen(true)}
-                    className="-mr-2 min-h-9 rounded-lg px-2 text-xs font-medium text-brand-teal motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                    className="-mr-2 min-h-9 rounded-lg px-2 text-xs font-medium text-here-text motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
                   >
                     {tCompose("pickOtherSession")}
                   </button>
@@ -866,7 +866,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                       className="flex min-w-0 flex-col items-start gap-1.5 rounded-xl border border-border bg-background-raised px-3.5 py-3 text-left shadow-[var(--shadow-card)] motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
                     >
                       <span className="flex w-full min-w-0 items-center gap-1.5 text-xs text-foreground-muted">
-                        <GitBranch className="h-3.5 w-3.5 flex-none text-brand-teal" aria-hidden="true" />
+                        <GitBranch className="h-3.5 w-3.5 flex-none text-foreground" aria-hidden="true" />
                         <span className="truncate">{formatRelativeTime(recent.updatedAt, locale)}</span>
                         <EngineBadge engine={recent.engine} />
                       </span>

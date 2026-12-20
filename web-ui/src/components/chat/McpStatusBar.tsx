@@ -32,9 +32,9 @@ const OK_COLOR = {
 }
 
 const ERR_COLOR = {
-  accent: "var(--state-error)",
-  bg: "color-mix(in oklab, var(--state-error) 6%, transparent)",
-  border: "color-mix(in oklab, var(--state-error) 18%, transparent)",
+  accent: "var(--danger-text)",
+  bg: "color-mix(in oklab, var(--danger-text) 6%, transparent)",
+  border: "color-mix(in oklab, var(--danger-text) 18%, transparent)",
 }
 
 export function McpStatusBar({ servers }: McpStatusBarProps) {

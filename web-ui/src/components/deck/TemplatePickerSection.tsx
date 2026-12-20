@@ -78,7 +78,7 @@ export function TemplatePickerSection({ idToken, currentTemplate, onTemplateSele
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider">{t("sectionTitle")}</h3>
         {current && (
-          <span className="inline-flex items-center gap-1 text-xs text-brand-teal/90">
+          <span className="inline-flex items-center gap-1 text-xs text-brand-teal">
             <Check className="h-3 w-3" aria-hidden="true" />
             {t("currentLabel", { name: current })}
           </span>
@@ -155,9 +155,9 @@ function TemplatePickCard({ template, isCurrent, pulsing, onClick }: {
       {/* Name row */}
       <div className={`px-2.5 pt-2 flex items-center gap-1.5 ${template.description ? "pb-0.5" : "pb-2"}`}>
         {isCurrent && <Check className="h-3 w-3 text-brand-teal shrink-0" aria-hidden="true" />}
-        <span className={`text-xs font-medium truncate ${isCurrent ? "text-brand-teal" : ""}`}>{template.name}</span>
+        <span className={`text-xs font-medium truncate ${isCurrent ? "text-here-text" : ""}`}>{template.name}</span>
         {template.source === "user" && (
-          <span className="text-[11px] text-brand-teal/70 font-medium shrink-0">{t("custom")}</span>
+          <span className="text-[11px] text-foreground-secondary font-medium shrink-0">{t("custom")}</span>
         )}
       </div>
       {/* Description — user notes influence template choice, so keep them visible */}

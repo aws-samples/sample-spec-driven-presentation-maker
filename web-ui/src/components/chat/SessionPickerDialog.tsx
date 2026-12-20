@@ -190,7 +190,7 @@ export function SessionPickerDialog({ open, onOpenChange, onSelect }: SessionPic
               ))}
             </div>
           ) : error ? (
-            <div role="alert" className="flex min-h-64 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-red-600 dark:text-red-400">
+            <div role="alert" className="flex min-h-64 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-danger-text">
               <p>{t("error")}</p>
               <button
                 type="button"

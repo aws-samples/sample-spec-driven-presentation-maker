@@ -125,10 +125,10 @@ export function AgentCard({
           </div>
 
           {agent.previousAttemptError && (
-            <div className="mb-3 flex items-start gap-2 rounded-r-md border-l-2 border-state-error bg-state-error/[6%] px-2.5 py-2">
-              <AlertCircle className="mt-0.5 h-3 w-3 flex-none text-state-error" aria-hidden="true" />
+            <div className="mb-3 flex items-start gap-2 rounded-r-md border-l-2 border-danger-text bg-danger-text/[6%] px-2.5 py-2">
+              <AlertCircle className="mt-0.5 h-3 w-3 flex-none text-danger-text" aria-hidden="true" />
               <div className="min-w-0">
-                <div className="text-[11px] font-semibold text-state-error">{t("previousAttemptFailed")}</div>
+                <div className="text-[11px] font-semibold text-danger-text">{t("previousAttemptFailed")}</div>
                 <div className="mt-0.5 break-words text-[11px] leading-relaxed text-foreground-muted">{agent.previousAttemptError}</div>
               </div>
             </div>
@@ -158,7 +158,7 @@ export function AgentCard({
           )}
 
           {isError && agent.errorMsg && (
-            <div className="mt-2 rounded-md bg-state-error/[8%] p-2.5 text-[11px] leading-relaxed text-state-error">
+            <div className="mt-2 rounded-md bg-danger-text/[8%] p-2.5 text-[11px] leading-relaxed text-danger-text">
               {agent.errorMsg}
             </div>
           )}
@@ -247,7 +247,7 @@ function ActivityTimeline({ activity, showThinking }: { activity: AgentState["ac
           <li key={entry.toolUseId} className="relative flex min-h-7 items-center gap-2 py-0.5">
             <span className="absolute left-0 -ml-3 flex -translate-x-1/2 items-center justify-center bg-background" aria-hidden="true">
               {error ? (
-                <span className="h-1.5 w-1.5 rounded-full bg-state-error" />
+                <span className="h-1.5 w-1.5 rounded-full bg-danger-text" />
               ) : active ? (
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: color, animation: "tool-pulse 1.5s ease-in-out infinite" }} />
               ) : (

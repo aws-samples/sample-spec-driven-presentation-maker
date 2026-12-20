@@ -12,19 +12,28 @@
   --color-foreground: var(--foreground);
   --color-foreground-secondary: var(--foreground-secondary);
   --color-foreground-muted: var(--foreground-muted);
-  /* Compatibility names are achromatic now; color belongs to the agents. */
-  --color-brand-teal: var(--brand);
+  /* "Here" marks where the reader is (the current tab, the selection, focus) as a line, a word
+     or an icon; the same idea as a fill is primary. here-text is the word on a tint of "here"
+     (a soft button, its badge): the themes' check measures it there, up to a 30% tint.
+     neutral-soft is a soft surface with no hue. */
+  --color-here: var(--here);
+  --color-here-text: var(--here-text);
+  --color-here-soft: var(--here-soft);
+  --color-neutral-soft: var(--neutral-soft);
+  /* Compatibility names: the brand-teal classes read "here", the brand-amber ones "attention". */
+  --color-brand-teal: var(--here);
   --color-brand-teal-bright: var(--foreground);
-  --color-brand-teal-soft: var(--brand-soft);
-  --color-brand-amber: var(--agent-data);
-  --color-brand-amber-soft: color-mix(in oklab, var(--agent-data) 15%, transparent);
+  --color-brand-teal-soft: var(--here-soft);
+  --color-brand-amber: var(--attention);
+  --color-brand-amber-soft: color-mix(in oklab, var(--attention) 15%, transparent);
   --color-agent-layout: var(--agent-layout);
   --color-agent-content: var(--agent-content);
   --color-agent-visual: var(--agent-visual);
   --color-agent-data: var(--agent-data);
   --color-agent-decorator: var(--agent-decorator);
   --color-agent-neutral: var(--agent-neutral);
-  --color-state-error: var(--state-error);
+  --color-agent-content-text: var(--agent-content-text);
+  --color-agent-data-text: var(--agent-data-text);
   --color-human: var(--human);
   --color-human-ink: var(--human-ink);
   --color-human-text: var(--human-text);
@@ -32,16 +41,18 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-border-hover: var(--border-hover);
-  --color-destructive: var(--destructive);
+  /* One red. danger fills and outlines, danger-text is words and icons. destructive is the
+     name the ui/ primitives (upstream code, not edited) draw with: the same red. */
   --color-danger: var(--danger);
   --color-danger-text: var(--danger-text);
+  --color-destructive: var(--danger-text);
   --color-warning: var(--warning);
   --color-warning-text: var(--warning-text);
   --color-success: var(--success);
   --color-success-text: var(--success-text);
   --color-info: var(--info);
   --color-info-text: var(--info-text);
-  --color-attachment-file: var(--attachment-file);
+  --color-attention: var(--attention);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -57,6 +68,24 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-overlay: var(--overlay);
+  --color-slide-edge: var(--slide-edge);
+  --color-nav: var(--nav);
+  --color-nav-foreground: var(--nav-foreground);
+  --color-nav-foreground-secondary: var(--nav-foreground-secondary);
+  --color-nav-foreground-muted: var(--nav-foreground-muted);
+  --color-nav-hover: var(--nav-hover);
+  --color-nav-border: var(--nav-border);
+  --color-nav-here: var(--nav-here);
+  --color-nav-here-soft: var(--nav-here-soft);
+  --color-nav-mark-visual: var(--nav-mark-visual);
+  --color-nav-mark-content: var(--nav-mark-content);
+  --color-nav-mark-data: var(--nav-mark-data);
+  --color-chapter-1: var(--chapter-1);
+  --color-chapter-2: var(--chapter-2);
+  --color-chapter-3: var(--chapter-3);
+  --color-chapter-4: var(--chapter-4);
+  --color-chapter-5: var(--chapter-5);
+  --color-chapter-6: var(--chapter-6);
   --color-storyboard-ink-2: var(--storyboard-ink-2);
   --color-storyboard-ink-3: var(--storyboard-ink-3);
   --color-hearing-option: var(--hearing-option);

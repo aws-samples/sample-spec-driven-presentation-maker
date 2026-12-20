@@ -421,8 +421,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
                 disabled={!canSend}
                 className={`flex-none flex items-center justify-center transition-all touch-target ${stage ? "w-9 h-9 rounded-xl" : "w-8 h-8 rounded-lg"}`}
                 style={{
-                  background: !canSend ? "transparent" : "var(--color-brand-teal)",
-                  color: !canSend ? "var(--foreground-muted)" : "var(--background)",
+                  background: !canSend ? "transparent" : "var(--primary)",
+                  color: !canSend ? "var(--foreground-muted)" : "var(--primary-foreground)",
                 }}
                 aria-label={t("sendMessage")}
               >

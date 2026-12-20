@@ -43,18 +43,13 @@ const LIGHT_DECORATION = "Decoration of the light scheme; it did not break on an
 const NO_DOCUMENT = "Fallback when there is no document to read the token from"
 
 // pending
-const TOAST_TEXT = "Error toast text is red-300; text-danger-text (red-400) would darken it"
-const ALERT_TEXT =
-  "Alert text is red-600 in the light scheme and red-400 in the dark one; text-danger-text is red-400 in both, paler on a light ground"
 const DISCARD_HOVER = "Hover tint is red-50 / red-950; hover:bg-danger/10 is a different tint"
-const CHECK_ON_BRAND = "White on bg-brand-teal; text-primary-foreground would make the check mark visible in the dark scheme"
 const SWITCH_THUMB = "The switch thumb is white in both schemes; bg-background would darken it in the dark scheme"
 const KEY_ON_HUMAN = "Key outline on the human fill is black at 20%; human-ink at 20% is a slightly different line"
 const SIGN_IN_TEXT = "gray-500; text-muted-foreground is a different grey"
 const MCP_OK = "The connected green is its own value; success (green-500) or agent-content is a different green"
 const WHITE_IN_BOTH =
   "White at a low alpha in both schemes, invisible on a light ground; overlay at the same share would show it in the light scheme"
-const THEME_COLOUR = "The browser's theme colour is near the ground, not equal to it; the ground token would change it"
 const VEIL_UNDER_THEME_TEXT =
   "Black veil at 60% over a template thumbnail whose label is text-foreground: the ground is fixed and the words " +
   "follow the scheme, so the light scheme puts near-black words on it; a fixed pair or a token pair changes what is seen"
@@ -196,13 +191,7 @@ export const FIXED_COLOURS: FixedColour[] = [
 
   ...fixed(NO_DOCUMENT, "components/deck/agentAnimation.ts", "oklch(0.6 0 0)"),
 
-  ...pending(TOAST_TEXT, "app/(authenticated)/styles/page.tsx", "text-red-300"),
-  ...pending(TOAST_TEXT, "app/(authenticated)/templates/page.tsx", "text-red-300"),
-  ...pending(TOAST_TEXT, "app/(authenticated)/assets/page.tsx", "text-red-300"),
-  ...pending(ALERT_TEXT, "components/chat/SessionPickerDialog.tsx", "text-red-600", "dark:text-red-400"),
-  ...pending(ALERT_TEXT, "components/chat/ChatPanel.tsx", ["text-red-600", 2], ["dark:text-red-400", 2]),
   ...pending(DISCARD_HOVER, "components/chat/SessionPickerDialog.tsx", "hover:bg-red-50", "dark:hover:bg-red-950"),
-  ...pending(CHECK_ON_BRAND, "components/chat/ForkProgressCard.tsx", "text-white"),
   ...pending(SWITCH_THUMB, "components/chat/SessionPickerDialog.tsx", "bg-white"),
   ...pending(SWITCH_THUMB, "components/chat/ChatPanel.tsx", "bg-white"),
   ...pending(KEY_ON_HUMAN, "deck-surface/comments/ReviewToolButton.tsx", "border-black/20"),
@@ -219,6 +208,4 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...pending(WHITE_IN_BOTH, "components/deck/SpecWaiting.tsx", "oklch(1 0 0 / 25%)"),
   ...pending(WHITE_IN_BOTH, "deck-surface/comments/ReviewSlideCta.tsx", "oklch(1_0_0/10%)"),
   ...pending(VEIL_UNDER_THEME_TEXT, "components/deck/TemplatePickerSection.tsx", "bg-black/60"),
-  ...pending(THEME_COLOUR, "components/AppearanceProvider.tsx", "#1a1a1c", "#f8f7f2"),
-  ...pending(THEME_COLOUR, "app/layout.tsx", "#1a1a1c"),
 ]

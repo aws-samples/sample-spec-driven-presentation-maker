@@ -254,7 +254,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
               type="button"
               onClick={saveDetails}
               disabled={saving || !dirty}
-              className="rounded-lg bg-brand-teal/20 px-3 py-1.5 text-sm font-medium text-brand-teal hover:bg-brand-teal/30 disabled:opacity-40"
+              className="rounded-lg bg-brand-teal/20 px-3 py-1.5 text-sm font-medium text-here-text hover:bg-brand-teal/30 disabled:opacity-40"
             >
               {tAll("common.save")}
             </button>

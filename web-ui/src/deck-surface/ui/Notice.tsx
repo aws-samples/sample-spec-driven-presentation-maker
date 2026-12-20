@@ -181,7 +181,7 @@ function NoticeRow({ notice, onClose }: { notice: SurfaceNotice; onClose: () => 
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false) }}
       className="surface-notice flex items-center gap-2.5 rounded-lg border border-border-hover bg-popover py-1.5 pl-3 pr-1.5 text-sm text-popover-foreground shadow-[var(--shadow-float)]"
     >
-      {kind === "error" && <CircleAlert className="h-4 w-4 flex-none text-state-error" aria-hidden />}
+      {kind === "error" && <CircleAlert className="h-4 w-4 flex-none text-danger-text" aria-hidden />}
       {kind === "success" && <Check className="h-4 w-4 flex-none text-foreground-muted" aria-hidden />}
       <span className="min-w-0 py-0.5 leading-snug">{text}</span>
       {action && (
