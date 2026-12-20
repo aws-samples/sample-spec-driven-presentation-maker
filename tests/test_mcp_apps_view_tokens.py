@@ -29,6 +29,7 @@ TOKENS_CSS = VIEWS / "tokens.css"
 BASE_CSS = VIEWS / "base.css"
 WEB_UI_TOKENS_CSS = ROOT / "web-ui" / "src" / "app" / "tokens.css"
 GLOBALS_CSS = ROOT / "web-ui" / "src" / "app" / "globals.css"
+THEME_NAMES_CSS = ROOT / "web-ui" / "src" / "app" / "theme-names.css"
 
 # view token -> the tokens.css colour it falls back to (design §3.4).
 MAPPED = {
@@ -222,8 +223,9 @@ def test_the_web_ui_reads_each_colour_from_tokens_css(name: str) -> None:
 
 
 def test_every_colour_the_web_ui_hands_tailwind_is_in_tokens_css() -> None:
-    # The statements before the first rule (@import, @plugin) are in its prelude.
-    theme = next(body for prelude, body in _blocks(_strip_comments(GLOBALS_CSS.read_text(encoding="utf-8")))
+    # The names are in a file of their own, which globals.css imports.
+    assert '@import "./theme-names.css";' in _strip_comments(GLOBALS_CSS.read_text(encoding="utf-8"))
+    theme = next(body for prelude, body in _blocks(_strip_comments(THEME_NAMES_CSS.read_text(encoding="utf-8")))
                  if prelude.endswith("@theme inline"))
     read = {m.group(1) for m in re.finditer(r"--color-[\w-]+:\s*var\(--([\w-]+)\)", theme)}
     assert read == set(COLOURS)
@@ -264,12 +266,13 @@ def test_a_served_view_declares_exactly_the_tokens_it_reads(view: str) -> None:
     assert read, f"{view} reads no token"
     assert set(declared) == read | {"--font-ja"}
     assert declared == {name: TOKENS[name] for name in declared}
-    # Both halves of each colour the fallbacks pair up (base.css).
-    assert {name[len("--dark-"):] for name in read if name.startswith("--dark-")} == set(MAPPED.values())
-    assert {name[len("--light-"):] for name in read if name.startswith("--light-")} == set(MAPPED.values())
+    # Both halves of each colour the fallbacks pair up (base.css, which the gallery is drawn with).
+    if view == "style-gallery":
+        assert {name[len("--dark-"):] for name in read if name.startswith("--dark-")} == set(MAPPED.values())
+        assert {name[len("--light-"):] for name in read if name.startswith("--light-")} == set(MAPPED.values())
 
 
-@pytest.mark.parametrize("view", ["style-gallery", "deck-viewer"])
+@pytest.mark.parametrize("view", ["style-gallery"])
 def test_the_token_block_of_a_served_view_is_under_2_kb(view: str) -> None:
     rule, _ = _served_tokens(view)
     assert len(rule.encode("utf-8")) < 2048

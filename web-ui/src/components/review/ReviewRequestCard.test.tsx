@@ -17,8 +17,9 @@ import type { ChatMessage as HistoryMessage } from "@/services/deckService"
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn() }) }))
 vi.mock("@/services/deckService", () => ({ createReview: vi.fn(), batchGetSlidePreviewUrls: vi.fn(async () => new Map()) }))
 
-import { ReviewProvider, useReview, type ReviewContextValue } from "./ReviewProvider"
+import { ReviewProvider, useReview, type ReviewContextValue } from "@/deck-surface"
 import { ReviewRequestCard } from "./ReviewRequestCard"
+import { SavedOutlineProvider } from "./SavedOutlineContext"
 import { ChatMessage } from "@/components/chat/ChatMessage"
 import { parseCloudHistory, parseLocalHistory } from "@/components/chat/chatHistory"
 import { parseReviewMessage } from "@/lib/review/marker"
@@ -39,7 +40,7 @@ function Capture() {
 
 function withProvider(ui: ReactNode) {
   return renderWithIntl(
-    <ReviewProvider deckId="d1" slugs={["intro", "sales"]} enabled agentBusy={false} openChat={vi.fn()} idToken="tok">
+    <ReviewProvider deckId="d1" slugs={["intro", "sales"]} enabled agentBusy={false} openChat={vi.fn()} createRequest={vi.fn()}>
       <Capture />
       {ui}
     </ReviewProvider>,
@@ -52,9 +53,9 @@ describe("ReviewRequestCard", () => {
     vi.clearAllMocks()
   })
 
-  it("shows the frame count, the message, the frames with slide numbers, and no status", () => {
+  it("shows the comment count, the message, the comments with slide numbers, and no status", () => {
     const { container } = withProvider(<ReviewRequestCard request={REQUEST} />)
-    expect(screen.getByText("4 frames")).toBeTruthy()
+    expect(screen.getByText("4 comments")).toBeTruthy()
     expect(container.textContent).toContain("全体的に文字を減らして")
     // The message is shown as typed, without a label of its own.
     expect(container.textContent).not.toMatch(/whole deck|\bnote\b/i)
@@ -73,6 +74,28 @@ describe("ReviewRequestCard", () => {
     const mention = container.querySelector("[data-mention='B']")!
     fireEvent.mouseEnter(mention)
     expect(api?.highlight).toBeNull()
+  })
+
+  it("names each slide by its claim in the deck's saved outline, else by its slug, as the Slides tab does", () => {
+    const outline = "# Deck\n\n## Chapter\n- [intro] Why we restore\n"
+    const { container } = renderWithIntl(
+      <SavedOutlineProvider value={{ deckId: "d1", outline }}>
+        <ReviewRequestCard request={REQUEST} deckId="d1" />
+      </SavedOutlineProvider>,
+    )
+    const label = (name: string) => container.querySelector(`[data-review-comment='${name}'] .mt-px`)?.textContent
+    const bySlide = Object.fromEntries(REQUEST.comments.map(c => [c.slide, label(c.name)]))
+    expect(bySlide).toEqual({ intro: "Why we restore", sales: "sales" })
+  })
+
+  it("keeps its own labels for another deck's request", () => {
+    renderWithIntl(
+      <SavedOutlineProvider value={{ deckId: "d2", outline: "- [sales] Sales grew\n" }}>
+        <ReviewRequestCard request={REQUEST} deckId="d1" />
+      </SavedOutlineProvider>,
+    )
+    expect(screen.queryByText("Sales grew")).toBeNull()
+    expect(screen.getAllByText("sales")).toHaveLength(2)
   })
 
   it("renders without a provider, with slugs for slide labels", () => {
@@ -97,7 +120,7 @@ describe("ChatMessage with a change request", () => {
     const [msg] = parseCloudHistory([{ role: "user", content: [{ text: `<!--sdpm:include_images=true-->\n${MESSAGE}` }] } as unknown as HistoryMessage])
     const { container } = withProvider(<ChatMessage role={msg.role} content={msg.content} />)
     expect(container.querySelector("[data-review-request-card]")).toBeTruthy()
-    expect(screen.getByText("4 frames")).toBeTruthy()
+    expect(screen.getByText("4 comments")).toBeTruthy()
     expect(container.textContent).not.toContain("[review:")
   })
 

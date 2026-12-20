@@ -129,10 +129,12 @@ UI and of real decks:
   with **Build as HTML** (prompt: a 5-slide sourdough introduction with an interactive
   temperature chart, `@style:prism-light`), from the deck's browser-check PNGs.
 - `webui-comments.png`, `webui-deck.png`: Playwright captures of the Local Web UI at 1600 px
-  wide, English locale, on a copy of `hero/deck-en` (with `preview/` and `output.pptx` built
-  from it) in a scratch deck folder and config directory. The comment frames were drawn with
-  the **Comment** tool; the change request in `webui-deck.png` was sent to a real agent, which
-  had a composer update the slide.
+  wide, English locale, dark theme, on a copy of a built English deck (`webui-deck.png`:
+  `hero/deck-en` with `preview/` and `output.pptx` built from it) in a scratch deck folder
+  and config directory. The comment frames were drawn with the **Comment** tool;
+  `webui-comments.png` has the chat panel at 380 px so the tray sits beside the slide. The
+  change request in `webui-deck.png` was sent to a real agent, which had a composer update
+  the slide.
 - `webui-styles.png`: the Styles page of the same Web UI, 1280 px wide, cropped to the page
   content.
 

@@ -21,31 +21,32 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from pathlib import Path
 
+import deck_surface_dom as dom
 import pytest
-from compose_fixture import compose_files
 from mcp_app_host import mounted
-from test_mcp_apps_deck import Fake
+from deck_viewer_answers import (
+    DECLARED_RATIO,
+    SIXTEEN_NINE_BOX,
+    WIDE_BOX,
+    WIDE_RATIO,
+    apps_wide_min,
+    served,
+)
+from deck_viewer_answers import answers as _answers
+from deck_viewer_answers import payloads as _payloads
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
-from sdpm.tools.apps import deck
 
 real_browser = pytest.mark.skipif(
     os.environ.get("SDPM_TEST_BROWSER") != "1",
     reason="real-browser check: set SDPM_TEST_BROWSER=1 with Chrome or Edge installed")
+#: A thumbnail that has drawn its slide (the surface draws SVG inline; its icons are aria-hidden).
+THUMB_DRAWN = f"{dom.THUMB} svg:not([aria-hidden])"
 
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
-
-# 51409 × 27861 is a real template's slide box as LibreOffice writes it into a compose payload:
-# 1.845 wide, what an 18,507,075 × 10,029,825 EMU template measures. 33867 × 19050 is the 16:9
-# one the compose fixture ships. 1280 × 720 is the size the fake deck.json declares.
-WIDE_BOX = "0 0 51409 27861"
-SIXTEEN_NINE_BOX = "0 0 33867 19050"
-WIDE_RATIO = 51409 / 27861
-DECLARED_RATIO = 1280 / 720
 
 
 @pytest.fixture(autouse=True)
@@ -60,64 +61,46 @@ def use_browser(monkeypatch):
         pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
 
 
-def _deck_json(declare_size: bool) -> dict:
-    out = {"template": "blank-dark", "fonts": {"fullwidth": "Noto Sans JP", "halfwidth": "Amazon Ember"},
-           "defaultTextColor": "#A1B2C3"}
-    if declare_size:
-        out["slideSize"] = {"width": 1280, "height": 720, "ptPerPx": 0.75}
-    return out
-
-
-def _payloads(view_box: str, slugs: list[str], *, declare_size: bool = False,
-              outline: str | None = None, brief: str = "Brief line\n",
-              made: list[str] | None = None, revision: int = 100) -> tuple[dict, dict]:
-    """``(deck payload, preview payload per slug)`` for a deck of ``slugs`` drawn at ``view_box``.
-
-    ``outline`` and ``brief`` are the deck's own specs where a test needs particular writing
-    in them; by default each slide is one line and the brief is one. ``made`` are the slides
-    composed so far (all of them by default): the others are in the outline and nowhere else.
-    ``revision`` numbers the build the slides came from: another one is the slides made again.
-    """
-    if outline is None:
-        outline = "# Deck\n" + "".join(f"- [{slug}] Slide {slug}\n" for slug in slugs)
-    fake = Fake(files={"deck.json": json.dumps(_deck_json(declare_size)),
-                       "specs/brief.md": brief, "specs/outline.md": outline})
-    made = slugs if made is None else made
-    fake.built = set(made)
-    fake.images = {}
-    source = {name.rsplit("_", 1)[0]: data for name, data in compose_files().items()}
-    for index, slug in enumerate(["defs", *slugs]):
-        if slug != "defs" and slug not in made:
-            continue
-        payload = json.loads(source["defs" if slug == "defs" else "cover"])
-        if "viewBox" in payload:
-            payload["viewBox"] = view_box
-        stamp = f"decks/d1/compose/{slug}_{revision + index}.json"
-        fake.compose[slug] = stamp
-        fake.compose_data[stamp] = json.dumps(payload).encode("utf-8")
-    access = fake.access()
-    return deck.deck_view("d1", access), {slug: deck.slide_preview("d1", slug, access) for slug in made}
-
-
-def _answers(view: dict, previews: dict) -> dict:
-    return {"deck": view, **{f"slide_preview:{slug}": p for slug, p in previews.items()}}
-
-
 def _started(host, view: dict) -> None:
-    """Hand the view its deck the way a host does, and wait for the first slide to be drawn."""
-    host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "slides"}})
-    assert host.wait("window.viewCount('#stage iframe, #stage img') > 0"), "no slide was drawn"
+    dom.started(host, view["deck_id"])
 
 
 def _drawn_box(host) -> str | None:
-    """The viewBox of the SVG on the stage: what shape the slide's box has to match.
+    """The viewBox of the SVG on the stage: what shape the slide's box has to match. The
+    surface draws the slide's SVG inline, so it is read off the drawn slide itself."""
+    return host.attr(f"{dom.DRAWN} svg", "viewBox")
 
-    The view sandboxes the slide's frame, so it has no document to read here; the SVG it was
-    given to draw is read off the frame's srcdoc instead.
-    """
-    doc = host.attr("#stage iframe", "srcdoc") or ""
-    found = re.search(r'viewBox="([^"]+)"', doc)
-    return found.group(1) if found else None
+
+def _drawn(host) -> int:
+    """How many thumbnails have drawn their slide."""
+    return host.count(THUMB_DRAWN)
+
+
+def _scroller(host, selector: str) -> dict | None:
+    """The nearest element at or above the first drawn ``selector`` that scrolls on its own:
+    its box (``left, top, right, bottom``), whether it holds more than it shows, and the box of
+    the element that holds it (``outer``). An element ``display: none`` hides is passed over:
+    the outline draws a slide's detail in two places and shows one of them for the width."""
+    out = host.eval(
+        "(function () { var d = document.getElementById('frame').contentDocument, w = d.defaultView;"
+        f" var n = Array.prototype.find.call(d.querySelectorAll({json.dumps(selector)}),"
+        "  function (e) { return e.getClientRects().length > 0; });"
+        " while (n && n !== d.body) { var s = w.getComputedStyle(n);"
+        "  if (/(auto|scroll)/.test(s.overflowX + ' ' + s.overflowY)) break; n = n.parentElement; }"
+        " if (!n || n === d.body) return null; var r = n.getBoundingClientRect(),"
+        "  o = n.parentElement.getBoundingClientRect();"
+        " return JSON.stringify({box: [r.left, r.top, r.right, r.bottom], outer: [o.left, o.top, o.right, o.bottom],"
+        "  scrolls: n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1}); })()")
+    return json.loads(out) if out else None
+
+
+def _slides_tab(host) -> str | None:
+    """The Slides tab's name, which says how far the deck has got (deckSurface.tabs.progress)."""
+    return host.attr(dom.tab("slides"), "aria-label")
+
+
+def _clicks(host) -> list[str]:
+    return [line for line in host.log() if line.startswith("click")]
 
 
 @real_browser
@@ -137,10 +120,10 @@ def test_the_slide_box_leaves_no_band_around_the_slide(
     deck's error to fix, not the view's to guess around.
     """
     view, previews = _payloads(view_box, ["cover", "points"], declare_size=declare_size)
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _started(host, view)
         assert _drawn_box(host) == view_box
-        width, height = host.rect("#stage")
+        width, height = host.rect(dom.STAGE)
         band = height - width / ratio
         assert abs(band) < 1, f"{band:.1f} px of the view's own background above and below the slide"
 
@@ -152,9 +135,9 @@ def test_a_deck_that_declares_no_size_is_not_drawn_as_16_9(tmp_path: Path) -> No
     taller, so the two cannot be confused."""
     view, previews = _payloads(WIDE_BOX, ["cover"])
     assert view["slide_shape"] == [1920, round(1920 / WIDE_RATIO)]
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _started(host, view)
-        width, height = host.rect("#stage")
+        width, height = host.rect(dom.STAGE)
         assert height < width / (16 / 9) - 1, "the slide was drawn in a 16:9 box"
 
 
@@ -170,11 +153,16 @@ def test_every_control_stays_inside_the_panel(tmp_path: Path, width) -> None:
     """
     view, previews = _payloads(WIDE_BOX, ["cover"])
     view["open"] = {"file": True, "folder": True}
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         host.set_width(width)
         _started(host, view)
         host.settle(0.3)
-        assert host.overflow("header") == 0, "the header runs off the side of the panel"
+        room = host.view_width()
+        header = dom.header_box(host)
+        assert header is not None and header[2] <= room, f"the header {header} runs off a panel {room} px wide"
+        for name in ("reload", "settings", "fold", "fullscreen"):
+            control = host.box(dom.CHROME[name])
+            assert control is not None and control[2] <= room, f"{name} {control} is off a panel {room} px wide"
         assert host.overflow("body") == 0, "the view scrolls sideways"
 
 
@@ -187,18 +175,19 @@ def test_the_host_ending_full_screen_returns_the_slide_to_the_inline_size(tmp_pa
     """
     view, previews = _payloads("0 0 19050 33867", ["cover"])  # a portrait deck
     assert view["slide_shape"][1] > view["slide_shape"][0], "this deck should be taller than wide"
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _started(host, view)
         host.settle(0.3)
         inline = host.frame_height()
-        assert host.click("#fullscreen")
-        assert host.wait('window.viewAttr("#app","data-full") === "true"'), "the view did not go full screen"
+        root = json.dumps(dom.ROOT)
+        assert host.click(dom.CHROME["fullscreen"])
+        assert host.wait(f'window.viewAttr({root},"data-placement") === "fill"'), "the view did not go full screen"
         host.context(displayMode="inline")
-        assert host.wait('window.viewAttr("#app","data-full") === "false"'), \
+        assert host.wait(f'window.viewAttr({root},"data-placement") === "content"'), \
             "the view kept the mode it had asked for"
         assert host.wait(f"window.frameHeight() <= {inline + 40}"), \
             f"frame {host.frame_height()} px against {inline} px inline before"
-        assert host.attr("#fullscreen", "aria-label") == "Full screen"
+        assert host.attr(dom.CHROME["fullscreen"], "aria-label") == dom.words("mcpViews.deckViewer.fullScreen")
 
 
 @real_browser
@@ -206,36 +195,43 @@ def test_the_arrow_keys_only_move_a_slide_on_the_slides_tab(tmp_path: Path) -> N
     """On Brief or Outline the arrows would move a slide nobody can see, and fetch its preview:
     a tool call for a change with nothing on screen to show it."""
     view, previews = _payloads(WIDE_BOX, ["cover", "points"])
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _started(host, view)
-        assert host.wait('window.viewCount(".thumb") === 2')
+        assert host.wait(f"window.viewCount({json.dumps(dom.THUMB)}) === 2")
         asked = len(host.calls("slide_preview"))
-        assert host.click('[role="tab"][data-tab="outline"]')
+        dom.press_tab(host, "outline")
         host.press("ArrowRight")
         host.press("ArrowRight")
         host.settle(0.4)
         assert len(host.calls("slide_preview")) == asked, "an arrow key on Outline fetched a preview"
-        assert host.click('[role="tab"][data-tab="slides"]')
+        # Every thumbnail is read at once into the cache the stage shares, so a stage moved on
+        # Outline may fetch nothing: what is on the stage says whether it moved.
+        assert dom.stage_slug(host) == "cover", "an arrow key on Outline moved the stage"
+        dom.press_tab(host, "slides")
         host.press("ArrowRight")
-        assert host.wait('window.viewText("#stage-n") === "2 / 2"'), host.eval('window.viewText("#stage-n")')
+        for _ in range(25):
+            if dom.stage_slug(host) == "points":
+                break
+            host.settle(0.2)
+        assert dom.stage_slug(host) == "points"
 
 
 @real_browser
 def test_every_thumbnail_the_strip_shows_draws_itself(tmp_path: Path) -> None:
-    """Opening the strip draws every thumbnail in it, with no click on any slide.
+    """The strip is always shown, and every thumbnail in it draws itself, with no click on
+    any slide.
 
     A thumbnail used to stay empty until its slide had been selected once, so the strip only
     filled in as the slides were clicked through.
     """
     slugs = ["cover", "points", "third"]
     view, previews = _payloads(WIDE_BOX, slugs)
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _started(host, view)
-        assert host.click("#strip-toggle")
-        assert host.wait(f"window.viewCount('.thumb .shot iframe') === {len(slugs)}", 15), \
-            f"{host.count('.thumb .shot iframe')} of {len(slugs)} thumbnails drew"
+        assert host.wait(f"window.viewCount({json.dumps(THUMB_DRAWN)}) === {len(slugs)}", 15), \
+            f"{_drawn(host)} of {len(slugs)} thumbnails drew"
         assert sorted(host.calls("slide_preview")) == sorted(slugs), "one preview per slide, no more"
-        assert [line for line in host.log() if line.startswith("click")] == ["click Show"]
+        assert _clicks(host) == []
 
 
 @real_browser
@@ -247,13 +243,12 @@ def test_a_slide_the_strip_never_showed_costs_nothing(tmp_path: Path) -> None:
     """
     slugs = [f"slide{index:02d}" for index in range(20)]
     view, previews = _payloads(WIDE_BOX, slugs)
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _started(host, view)
-        assert host.click("#strip-toggle")
         shown = host.thumbs_in_view()
         assert 0 < len(shown) < len(slugs), f"{len(shown)} of {len(slugs)} thumbnails are on screen"
-        assert host.wait(f"window.viewCount('.thumb .shot iframe') >= {len(shown)}", 20), \
-            f"{host.count('.thumb .shot iframe')} drew of the {len(shown)} on screen"
+        assert host.wait(f"window.viewCount({json.dumps(THUMB_DRAWN)}) >= {len(shown)}", 20), \
+            f"{_drawn(host)} drew of the {len(shown)} on screen"
         asked = host.calls("slide_preview")
         assert set(shown) <= set(asked), "a thumbnail on screen was never fetched"
         assert len(asked) < len(slugs), f"{len(asked)} previews fetched for {len(shown)} on screen"
@@ -261,38 +256,41 @@ def test_a_slide_the_strip_never_showed_costs_nothing(tmp_path: Path) -> None:
 
 @real_browser
 def test_on_a_wide_screen_the_thumbnails_are_a_rail_beside_the_slide(tmp_path: Path) -> None:
-    """At 1400 px the view is a page: the thumbnails are a rail down the left of the slide, as
-    tall as the slide's column and open with no click, and the slide keeps its shape at no
-    more than 1280 px wide. Under a slide that wide, a row of thumbnails was a strip 112 px
-    tall below 650 px of slide, folded to one line until the reader opened it.
+    """From 1024 px the thumbnails are a rail 184 px wide down the left of the slide, as tall
+    as the slide's column; from 1100 px the comments' tray is a column of 304 px on its
+    right; the slide keeps its shape at no more than 1280 px wide.
 
     The rail scrolls on its own, so the thumbnails below its bottom edge are not fetched
     while every one in view draws, as in the row.
     """
     slugs = [f"slide{index:02d}" for index in range(20)]
     view, previews = _payloads(WIDE_BOX, slugs)
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         host.set_width(1400)
         _started(host, view)
-        assert host.wait('window.viewAttr("#app","data-layout") === "wide"')
         host.settle(0.3)
-        strip, stage, column = host.box("#strip"), host.box("#stage"), host.box("#slides")
+        rail = _scroller(host, dom.THUMB)
+        assert rail is not None, "the thumbnails do not scroll on their own"
+        # The rail is the column the list of thumbnails scrolls in (its line and gap inside).
+        strip, stage = rail["outer"], host.box(dom.STAGE)
         assert strip[2] <= stage[0], f"the strip {strip} is not left of the stage {stage}"
-        assert abs((strip[3] - strip[1]) - (column[3] - column[1])) <= 3, \
-            f"strip {strip[3] - strip[1]:.0f} px tall against the stage column's {column[3] - column[1]:.0f}"
-        first, second = host.box(".thumb:nth-child(1)"), host.box(".thumb:nth-child(2)")
+        assert abs((strip[2] - strip[0]) - 184) <= 2, f"the rail is {strip[2] - strip[0]:.0f} px wide"
+        first, second = host.box(dom.thumb(slugs[0])), host.box(dom.thumb(slugs[1]))
         assert abs(first[0] - second[0]) < 1 and second[1] >= first[3], "the thumbnails are not stacked"
-        width, height = host.rect("#stage")
+        tray = host.box(dom.TRAY)
+        assert tray is not None and stage[2] <= tray[0], f"the tray {tray} is not right of the stage {stage}"
+        assert abs((tray[2] - tray[0]) - 304) <= 2, f"the tray is {tray[2] - tray[0]:.0f} px wide"
+        width, height = host.rect(dom.STAGE)
         assert width <= 1280, f"the stage is {width:.0f} px wide"
         assert abs(height - width / WIDE_RATIO) < 1, "the stage does not have the slide's shape"
         shown = host.thumbs_in_view()
         assert 0 < len(shown) < len(slugs), f"{len(shown)} of {len(slugs)} thumbnails are on screen"
-        assert host.wait(f"window.viewCount('.thumb .shot iframe') >= {len(shown)}", 20), \
-            f"{host.count('.thumb .shot iframe')} drew of the {len(shown)} on screen"
+        assert host.wait(f"window.viewCount({json.dumps(THUMB_DRAWN)}) >= {len(shown)}", 20), \
+            f"{_drawn(host)} drew of the {len(shown)} on screen"
         asked = host.calls("slide_preview")
         assert set(shown) <= set(asked), "a thumbnail on screen was never fetched"
         assert len(asked) < len(slugs), f"{len(asked)} previews fetched for {len(shown)} on screen"
-        assert not [line for line in host.log() if line.startswith("click")], "the rail needed a click"
+        assert not _clicks(host), "the rail needed a click"
 
 
 @real_browser
@@ -304,19 +302,18 @@ def test_the_strip_follows_the_slide_on_the_stage(tmp_path: Path, width: int) ->
     sideways the same way."""
     slugs = [f"slide{index:02d}" for index in range(20)]
     view, previews = _payloads(WIDE_BOX, slugs)
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         host.set_width(width)
         _started(host, view)
-        if width < apps_wide_min():
-            assert host.click("#strip-toggle")
         host.settle(0.3)
         shown = host.thumbs_in_view()
         assert 0 < len(shown) < len(slugs), f"{len(shown)} of {len(slugs)} thumbnails are on screen"
         steps = len(shown) + 3
         for _ in range(steps):
             host.press("ArrowRight")
-        assert host.wait(f'window.viewText("#stage-n") === "{steps + 1} / {len(slugs)}"'), \
-            host.eval('window.viewText("#stage-n")')
+        current = json.dumps(f'{dom.THUMB}[aria-current="true"]')
+        assert host.wait(f"window.viewAttr({current}, 'data-slide') === {json.dumps(slugs[steps])}"), \
+            dom.stage_slug(host)
         host.settle(0.2)
         assert slugs[steps] in host.thumbs_in_view(), f"{slugs[steps]} is not in {host.thumbs_in_view()}"
 
@@ -324,43 +321,64 @@ def test_the_strip_follows_the_slide_on_the_stage(tmp_path: Path, width: int) ->
 @real_browser
 def test_a_slide_made_while_the_view_is_open_appears_by_itself(tmp_path: Path) -> None:
     """The composers write the slides after the view was opened for the outline's review, so
-    the view reads the deck again by itself: the count says how far the deck has got, a slide
-    that was made draws its thumbnail and loses "not composed yet" in the outline, and the
-    slide already on screen is not fetched a second time. Nothing here is pressed but the
-    strip's own toggle."""
+    the view reads the deck again by itself: the Slides tab's name says how far the deck has
+    got, a slide that was made draws its thumbnail and loses its "not built yet" mark (one the
+    stage has not shown yet is marked as arriving), and the slide already on screen is not
+    fetched a second time. Nothing here is pressed."""
     slugs = ["cover", "points", "third"]
     before, first = _payloads(WIDE_BOX, slugs, made=["cover"])
     after, previews = _payloads(WIDE_BOX, slugs)
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(before, first)) as host:
+    # deckSurface.slides.notBuilt / rebuilt: the mark on a thumbnail.
+    not_built = json.dumps(f'{dom.THUMB} [role=img][aria-label="{dom.words("deckSurface.slides.notBuilt")}"]')
+    arrived = json.dumps(f'{dom.THUMB} [role=img][aria-label="{dom.words("deckSurface.slides.rebuilt")}"]')
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(before, first)) as host:
         _started(host, before)
-        assert host.click("#strip-toggle")
-        assert host.wait("window.viewCount('.thumb .shot iframe') === 1", 15)
-        assert host.text("#strip-count") == "1 of 3 slides"
-        assert host.count(".ol-slide .state") == 2, "two slides are not composed yet"
+        assert host.wait(f"window.viewCount({json.dumps(THUMB_DRAWN)}) === 1", 15)
+        # deckSurface.tabs.progress: "{name}, {done} of {total} slides"
+        assert _slides_tab(host) == "Slides, 1 of 3 slides"
+        assert host.count(json.loads(not_built)) == 2, "two slides are not built yet"
         host.answers(_answers(after, previews))
-        assert host.wait(f"window.viewCount('.thumb .shot iframe') === {len(slugs)}", 20), \
-            f"{host.count('.thumb .shot iframe')} of {len(slugs)} thumbnails drew without a reload"
-        assert host.text("#strip-count") == "3 slides"
-        assert host.count(".ol-slide .state") == 0
-        assert host.count('.thumb[data-arrived="true"]') == 2, "the two that arrived are marked as arriving"
+        assert host.wait(f"window.viewCount({json.dumps(THUMB_DRAWN)}) === {len(slugs)}", 20), \
+            f"{_drawn(host)} of {len(slugs)} thumbnails drew without a reload"
+        assert _slides_tab(host) == "Slides 3"
+        assert host.count(json.loads(not_built)) == 0
+        # The stage followed to a slide that arrived (design §3 rule 3): that one has been on
+        # the stage since, and the other is the one marked as arriving.
+        on_stage = dom.stage_slug(host)
+        assert on_stage in {"points", "third"}, on_stage
+        marked = json.loads(host.eval(
+            f"JSON.stringify(Array.prototype.map.call(document.getElementById('frame').contentDocument"
+            f".querySelectorAll({arrived}), function (n) {{"
+            f" return n.closest({json.dumps(dom.THUMB)}).getAttribute('data-slide'); }}))"))
+        assert marked == [slug for slug in ("points", "third") if slug != on_stage], marked
         assert sorted(host.calls("slide_preview")) == sorted(slugs), "one preview per slide, no more"
-        assert [line for line in host.log() if line.startswith("click")] == ["click Show"]
+        assert _clicks(host) == []
 
 
 @real_browser
 def test_the_stage_moves_to_the_first_slide_that_has_something_to_show(tmp_path: Path) -> None:
     """Opened before any slide exists, the stage is on the first slide and says it is not
-    composed yet. The first slide to be made is not always that one; the stage goes to it,
-    unless the reader has picked a slide themselves."""
+    built yet. The first slide to be made is not always that one; the stage goes to it. A
+    slide the reader picks holds the stage for 3 s (followChange.FOLLOW_PAUSE_MS), and after
+    that the stage goes on following what is made."""
     slugs = ["cover", "points", "third"]
     before, _ = _payloads(WIDE_BOX, slugs, made=[])
     after, previews = _payloads(WIDE_BOX, slugs, made=["points"])
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(before, {})) as host:
+    later, more = _payloads(WIDE_BOX, slugs, made=["points", "third"])
+    current = json.dumps(f'{dom.THUMB}[aria-current="true"]')
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(before, {})) as host:
         host.tool_result({"structuredContent": {"deck_id": before["deck_id"], "tab": "slides"}})
-        assert host.wait('window.viewText("#stage-n") === "1 / 3"')
+        assert host.wait(f"window.viewAttr({current}, 'data-slide') === 'cover'"), dom.stage_slug(host)
+        assert dom.shows(host, dom.words("deckSurface.slides.notBuilt"), dom.STAGE)
         host.answers(_answers(after, previews))
-        assert host.wait('window.viewText("#stage-n") === "2 / 3"', 20), host.text("#stage-n")
-        assert host.wait("window.viewCount('#stage iframe, #stage img') > 0"), "the slide that was made is not drawn"
+        assert host.wait(f"window.viewAttr({current}, 'data-slide') === 'points'", 20), dom.stage_slug(host)
+        assert host.wait(f"window.viewCount({json.dumps(dom.DRAWN)}) > 0"), "the slide that was made is not drawn"
+        # The reader picks the cover; 3 s later the next slide made still takes the stage.
+        assert host.click(dom.thumb("cover"))
+        assert dom.stage_slug(host) == "cover"
+        host.settle(3.2)
+        host.answers(_answers(later, more))
+        assert host.wait(f"window.viewAttr({current}, 'data-slide') === 'third'", 20), dom.stage_slug(host)
 
 
 @real_browser
@@ -370,7 +388,7 @@ def test_a_slide_made_again_is_drawn_again(tmp_path: Path) -> None:
     slugs = ["cover", "points"]
     view, previews = _payloads(WIDE_BOX, slugs, declare_size=True)
     again, redrawn = _payloads(SIXTEEN_NINE_BOX, slugs, declare_size=True, revision=200)
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _started(host, view)
         assert _drawn_box(host) == WIDE_BOX
         host.answers(_answers(again, redrawn))
@@ -380,7 +398,7 @@ def test_a_slide_made_again_is_drawn_again(tmp_path: Path) -> None:
             host.settle(0.2)
         assert _drawn_box(host) == SIXTEEN_NINE_BOX, "the slide on the stage is still the first build"
         assert host.calls("slide_preview").count("cover") == 2, "the slide on the stage is fetched once per build"
-        assert not [line for line in host.log() if line.startswith("click")]
+        assert not _clicks(host)
 
 
 @real_browser
@@ -392,19 +410,21 @@ def test_the_view_goes_to_the_slides_when_the_first_one_is_made(tmp_path: Path) 
     none, _ = _payloads(WIDE_BOX, slugs, made=[], declare_size=True)
     one, first = _payloads(WIDE_BOX, slugs, made=["cover"], declare_size=True)
     two, second = _payloads(WIDE_BOX, slugs, made=["cover", "points"], declare_size=True)
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(none, {})) as host:
+    slides_tab = json.dumps(dom.tab("slides"))
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(none, {})) as host:
         host.tool_result({"structuredContent": {"deck_id": none["deck_id"]}})
-        assert host.wait("window.viewCount('.ol-slide') === 3"), "the outline was not drawn"
-        assert host.attr("#tab-outline", "aria-selected") == "true"
-        assert host.text("#slides-so-far") == ""
+        assert host.wait(f"window.viewCount({json.dumps(dom.OUTLINE_ROW)}) === 3"), "the outline was not drawn"
+        assert host.attr(dom.tab("outline"), "aria-selected") == "true"
+        # deckSurface.tabs.progress: "{name}, {done} of {total} slides"
+        assert _slides_tab(host) == "Slides, 0 of 3 slides"
         host.answers(_answers(one, first))
-        assert host.wait('window.viewText("#slides-so-far") === "1/3"', 20), host.text("#slides-so-far")
-        assert host.attr("#tab-slides", "aria-selected") == "true", "the first slide did not open the Slides tab"
-        assert host.wait("window.viewCount('#stage iframe, #stage img') > 0"), "the first slide is not on the stage"
-        assert host.click("#tab-outline")
+        assert host.wait(f"window.viewAttr({slides_tab}, 'aria-label') === 'Slides, 1 of 3 slides'", 20), _slides_tab(host)
+        assert host.attr(dom.tab("slides"), "aria-selected") == "true", "the first slide did not open the Slides tab"
+        assert host.wait(f"window.viewCount({json.dumps(dom.DRAWN)}) > 0"), "the first slide is not on the stage"
+        dom.press_tab(host, "outline")
         host.answers(_answers(two, second))
-        assert host.wait('window.viewText("#slides-so-far") === "2/3"', 20), host.text("#slides-so-far")
-        assert host.attr("#tab-outline", "aria-selected") == "true", "the reader was taken off the outline again"
+        assert host.wait(f"window.viewAttr({slides_tab}, 'aria-label') === 'Slides, 2 of 3 slides'", 20), _slides_tab(host)
+        assert host.attr(dom.tab("outline"), "aria-selected") == "true", "the reader was taken off the outline again"
 
 
 @real_browser
@@ -413,7 +433,7 @@ def test_a_view_nobody_can_see_asks_for_nothing(tmp_path: Path) -> None:
     makes none, and reads at once when it is scrolled back to."""
     slugs = ["cover", "points"]
     view, previews = _payloads(WIDE_BOX, slugs)
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _started(host, view)
         assert host.wait('window.hostLog.filter(function (l) { return l === "tools/call deck"; }).length >= 2', 15), \
             "the view never read the deck again"
@@ -428,59 +448,28 @@ def test_a_view_nobody_can_see_asks_for_nothing(tmp_path: Path) -> None:
 
 
 @real_browser
-def test_on_a_wide_screen_the_outline_is_a_storyboard(tmp_path: Path) -> None:
-    """From bridge.WIDE_MIN the outline is drawn as the Web UI draws it: a chapter is a numbered
-    heading, and a slide is a card with its body, visual and evidence written out, so a
-    reviewer reads the whole outline without opening anything, and nothing scrolls inside it.
-    Narrower it is the list it was, with a chip per sub-item."""
-    outline = ("# Deck\n\n## Opening\n- [cover] The claim of the cover\n  - body: What the cover says.\n"
-               "  - visual: One icon.\n  - evidence: The article.\n"
-               "## Middle\n- [points] Three points\n  - body: The three.\n")
-    view, previews = _payloads(WIDE_BOX, ["cover", "points"], outline=outline)
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+def test_on_a_wide_screen_the_outline_scrolls_inside_the_tab(tmp_path: Path) -> None:
+    """From bridge.WIDE_MIN the outline is the Web UI's: the list of slides and the selected
+    slide's detail side by side, each scrolling inside the tab's height, so a long outline
+    does not make the page as tall as itself."""
+    slugs = [f"slide{index:02d}" for index in range(30)]
+    outline = "# Deck\n\n## Opening\n" + "".join(
+        f"- [{slug}] The claim of {slug}\n  - body: What {slug} says.\n" for slug in slugs)
+    view, previews = _payloads(WIDE_BOX, slugs, outline=outline)
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         host.set_width(apps_wide_min() + 376)
-        host.tool_result({"structuredContent": {"deck_id": view["deck_id"]}})
-        assert host.wait("window.viewCount('.ol-slide') === 2"), "the outline was not drawn"
-        assert host.style(".ol-full", "display") == "block"
-        assert host.style(".ol-slide .chips", "display") == "none"
-        assert host.text(".ol-sec .no") == "01"
-        assert host.text(".ol-full .body") == "What the cover says."
-        assert host.text(".ol-foot dd") == "One icon."
-        assert not host.scrolls("#outline"), "the outline scrolls inside the page"
-        host.set_width(770)
-        host.settle(0.6)
-        assert host.style(".ol-full", "display") == "none"
-        assert host.style(".ol-slide .chips", "display") == "flex"
-        assert host.style(".ol-sec .no", "display") == "none"
-
-
-@real_browser
-def test_drawing_a_mark_goes_to_the_field_its_comment_is_written_in(tmp_path: Path) -> None:
-    """A comment is written under the slide, and under a wide screen's slide that is below what
-    the window shows: a mark was drawn and nothing seemed to follow. After the drag the caret
-    is in the mark's field, and the page has scrolled the field into the window, also though
-    the frame only becomes tall enough for it once the host has applied the view's new size."""
-    view, previews = _payloads(SIXTEEN_NINE_BOX, ["cover", "points"], declare_size=True)
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews),
-                 window=(1400, 800)) as host:
-        _started(host, view)
-        left, top, right, bottom = host.page_box("#stage")
-        assert bottom > 700, "the slide does not reach the bottom of the window: this measures nothing"
-        assert host.click("#mark-tool")
-        host.drag((left + (right - left) * 0.3, top + (bottom - top) * 0.3),
-                  (left + (right - left) * 0.6, top + (bottom - top) * 0.6))
-        assert host.wait("window.viewCount('#comments input') === 1"), "no mark was drawn"
-        doc = "document.getElementById('frame').contentDocument"
-        assert host.eval(f"{doc}.activeElement === {doc}.querySelector('#comments input')"), \
-            "the caret is not in the comment's field"
-        host.settle(1.5)
-        _, field_top, _, field_bottom = host.page_box("#comments input")
-        assert 0 <= field_top and field_bottom <= host.eval("innerHeight"), \
-            f"the field is at {field_top:.0f}..{field_bottom:.0f} of a window {host.eval('innerHeight')} tall"
-
-
-def apps_wide_min() -> int:
-    """bridge.WIDE_MIN, read from the file: the width from which the strip is a rail."""
-    found = re.search(r"bridge\.WIDE_MIN = (\d+);", (Path(apps.__file__).parent / "views" / "bridge.js").read_text())
-    assert found
-    return int(found.group(1))
+        host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "outline"}})
+        assert host.wait(f"window.viewCount({json.dumps(dom.OUTLINE_ROW)}) === {len(slugs)}"), "the outline was not drawn"
+        assert host.click(dom.outline_row(slugs[0]))
+        shown = (f"Array.prototype.filter.call(document.getElementById('frame').contentDocument"
+                 f".querySelectorAll({json.dumps(dom.OUTLINE_DETAIL)}),"
+                 " function (e) { return e.getClientRects().length > 0; }).length === 1")
+        assert host.wait(shown), "no slide's detail is shown"
+        host.settle(0.4)
+        tab = host.box(dom.panel("outline"))
+        rows, detail = _scroller(host, dom.OUTLINE_ROW), _scroller(host, dom.OUTLINE_DETAIL)
+        assert rows is not None and rows["scrolls"], "thirty slides do not scroll inside the list"
+        assert detail is not None, "the detail does not scroll on its own"
+        for name, box in (("list", rows["box"]), ("detail", detail["box"])):
+            assert tab[1] - 1 <= box[1] and box[3] <= tab[3] + 1, f"the {name} {box} runs out of the tab {tab}"
+        assert rows["box"][2] <= detail["box"][0] + 1, "the list and the detail are not side by side"

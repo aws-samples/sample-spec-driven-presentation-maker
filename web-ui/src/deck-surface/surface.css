@@ -1,0 +1,305 @@
+/* The deck surface's own rules: what its components cannot say with Tailwind classes alone.
+   Colours come from the variables theme-names.css names (whoever draws the surface defines
+   them); the few colours fixed on purpose are listed in src/test/fixed-colours.ts. No font
+   size or weight is set here: the surface's type scale is Tailwind's classes (typeScale.test.ts). */
+
+/* ── The root (DeckSurface.tsx): the ground, and a stacking context of its own, so what floats
+   inside it (the comment card, the outline's drawer) is ordered among the surface's parts alone. ── */
+.surface-root {
+  background: var(--deck-ground);
+  isolation: isolate;
+}
+
+/* ── Comment tool: frames on the preview and the comment card (mock: region / #pop) ── */
+.review-tooling {
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--human) 35%, transparent);
+}
+.review-temp {
+  position: absolute;
+  border: 1.5px solid var(--human);
+  background: color-mix(in oklab, var(--human) 8%, transparent);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.review-frame {
+  position: absolute;
+  border: 1.5px solid var(--human);
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--human) 8%, transparent);
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.review-frame:hover { background: color-mix(in oklab, var(--human) 14%, transparent); }
+.review-frame[data-selected="true"] {
+  background: color-mix(in oklab, var(--human) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--human) 35%, transparent);
+}
+.review-frame[data-highlight="true"] {
+  background: color-mix(in oklab, var(--human) 14%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--human) 35%, transparent);
+}
+.review-tag {
+  position: absolute;
+  left: -1.5px;
+  top: 0;
+  transform: translateY(-100%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  background: var(--human);
+  color: var(--human-ink);
+  border-radius: 5px 5px 0 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* Resize handles on the selected draft: four corners + four edges. */
+.review-hd { position: absolute; z-index: 2; }
+.review-hd-nw, .review-hd-ne, .review-hd-se, .review-hd-sw {
+  width: 9px; height: 9px; background: var(--background); border: 1.5px solid var(--human); border-radius: 2px; z-index: 3;
+}
+.review-hd-nw { left: -5px; top: -5px; cursor: nwse-resize; }
+.review-hd-ne { right: -5px; top: -5px; cursor: nesw-resize; }
+.review-hd-se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.review-hd-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+.review-hd-n, .review-hd-s { left: 6px; right: 6px; height: 10px; cursor: ns-resize; }
+.review-hd-n { top: -5px; }
+.review-hd-s { bottom: -5px; }
+.review-hd-e, .review-hd-w { top: 6px; bottom: 6px; width: 10px; cursor: ew-resize; }
+.review-hd-e { right: -5px; }
+.review-hd-w { left: -5px; }
+.review-hd-n::after, .review-hd-s::after, .review-hd-e::after, .review-hd-w::after {
+  content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  background: var(--background); border: 1.5px solid var(--human); border-radius: 3px;
+}
+.review-hd-n::after, .review-hd-s::after { width: 16px; height: 5px; }
+.review-hd-e::after, .review-hd-w::after { width: 5px; height: 16px; }
+
+/* One card for hover (peek) and editing; it changes mode in place. */
+.review-card {
+  position: fixed;
+  /* Drawn without a surface around it (the style page's slides), the card is over whatever it
+     is beside (the Web UI's chat panel has a resize handle at 60 and its navigation is at 70).
+     Inside the surface it is kept within the surface's box and over the surface's parts only:
+     the rule below. */
+  z-index: 80;
+  width: 300px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border-hover);
+  border-radius: 12px;
+  box-shadow: var(--shadow-float);
+  transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.surface-root .review-card { z-index: 30; }
+.review-card[data-mode="peek"] { pointer-events: none; }
+/* Editing: the card takes on the frame's colour, so it reads as "this frame is open". */
+.review-card[data-mode="edit"] {
+  border-color: color-mix(in oklab, var(--human) 45%, transparent);
+  box-shadow: var(--shadow-float), 0 0 0 3px color-mix(in oklab, var(--human) 10%, transparent);
+}
+.review-card[data-glide="true"] {
+  transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+    left 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.review-card[data-phase="enter"] { animation: review-card-in 0.14s ease-out; }
+.review-card[data-phase="leave"] { animation: review-card-out 0.11s ease-in forwards; pointer-events: none; }
+@keyframes review-card-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes review-card-out { to { opacity: 0; transform: translateY(3px); } }
+.review-reveal { animation: review-reveal 0.2s ease-out both; }
+.review-reveal-late { animation-delay: 0.05s; }
+@keyframes review-reveal { from { opacity: 0; transform: translateY(-3px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .review-card[data-phase="enter"],
+  .review-card[data-phase="leave"],
+  .review-reveal { animation: none; }
+  .review-card[data-phase="leave"] { opacity: 0; }
+  .review-card, .review-card[data-glide="true"], .review-frame { transition: none; }
+}
+
+/* Where the card's (0, 0) is: a fixed box of no size beside the card (ReviewCommentCard). */
+.review-card-origin { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+
+/* ── Notice: at the bottom of the part of the surface that is on screen (ui/Notice.tsx) ──
+   The anchor has no height and follows the surface's content, so it lies on the root's bottom
+   edge (pushed down to it where a column's content stops short); the notices hang 12 px above
+   it. The root itself is left as it is (not positioned). */
+.surface-notice-anchor { position: relative; z-index: 40; flex: none; height: 0; margin-top: auto; }
+.surface-notices {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  pointer-events: none;
+}
+.surface-notice {
+  pointer-events: auto;
+  max-width: min(420px, 100%);
+  animation: surface-notice-in 0.16s ease-out;
+}
+@keyframes surface-notice-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .surface-notice { animation: none; }
+}
+
+/* ── Outline (outline/OutlinePanel.tsx) ──
+   A claim breaks between phrases (Japanese) and keeps its last line from being one word. */
+.outline-claim { word-break: auto-phrase; text-wrap: pretty; }
+/* The deck's title is a document's title: the document face (the size is the class's). */
+.outline-document-title { font-family: var(--font-document); }
+/* The Markdown drawer: always drawn, off to the right and inert while closed. */
+.outline-drawer-layer { position: absolute; inset: 0; z-index: 30; overflow: hidden; pointer-events: none; }
+.outline-drawer-layer[data-open] { pointer-events: auto; }
+.outline-drawer-scrim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--background) 40%, transparent);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.outline-drawer-layer[data-open] .outline-drawer-scrim { opacity: 1; }
+.outline-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(560px, 92%);
+  box-shadow: var(--shadow-float);
+  transform: translateX(100%);
+  visibility: hidden;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.25s;
+}
+.outline-drawer-layer[data-open] .outline-drawer {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .outline-drawer, .outline-drawer-layer[data-open] .outline-drawer, .outline-drawer-scrim { transition: none; }
+}
+
+/* ── Slides: the stage and the thumbnails ── */
+/* The stage's box sizes the slide (Stage.tsx): as large as both its width and height allow. */
+.surface-stage-box {
+  container-type: size;
+}
+/* A rebuilt thumbnail comes in. */
+@keyframes surface-thumb-enter {
+  0% { opacity: 0; transform: scale(0.96); }
+  100% { opacity: 1; transform: none; }
+}
+.surface-thumb-enter { animation: surface-thumb-enter 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
+/* An agent drags a part's frame open while it draws the part (slides/agentAnimation.ts). */
+@keyframes asp-wf-drag {
+  0%   { clip-path: inset(0 100% 100% 0); }
+  100% { clip-path: inset(0 0 0 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .surface-thumb-enter { animation: none; }
+}
+
+/* ── Documents: the brief, an art direction of the older form (markdown/Markdown.tsx) ── */
+.surface-heading { font-family: var(--font-document); }
+/* MUST NOT stays readable: an outline plus split rule, never text strike-through. */
+.requirement-must-not::before,
+.requirement-must-not::after {
+  content: "";
+  width: 0.3rem;
+  height: 1px;
+  flex: none;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+/* ── While the agent writes a spec or composes (brief/BriefWaiting.tsx, art/ArtWaiting.tsx,
+   outline/OutlineWaiting.tsx, slides/SlidesWaiting.tsx) ── */
+/* Brief: a page being written, lines that expand and a glowing cursor. The outline's waiting
+   tree draws its labels with brief-line too. */
+@keyframes brief-line {
+  0% { width: 0; opacity: 0; }
+  15% { opacity: 1; }
+  75% { opacity: 1; }
+  100% { width: 100%; opacity: 0.5; }
+}
+@keyframes brief-cursor {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+@keyframes brief-page-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.brief-waiting { animation: brief-page-in 0.6s ease-out both; }
+.brief-waiting:hover .brief-cursor-glow {
+  box-shadow: 0 0 20px var(--agent-layout), 0 0 40px color-mix(in oklab, var(--agent-layout) 30%, transparent);
+}
+.brief-waiting:hover .brief-line-el { animation-duration: 2s; }
+/* Art direction: colour dots orbiting with glow trails. */
+@keyframes art-orbit {
+  0% { transform: rotate(0deg) translateX(30px) rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) translateX(30px) rotate(-180deg) scale(1.3); }
+  100% { transform: rotate(360deg) translateX(30px) rotate(-360deg) scale(1); }
+}
+@keyframes art-hue {
+  0% { filter: hue-rotate(0deg); }
+  100% { filter: hue-rotate(360deg); }
+}
+@keyframes art-center-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.4; }
+  50%      { transform: scale(1.5); opacity: 0.8; }
+}
+.art-waiting:hover .art-dot { animation-duration: 2s; }
+
+/* Outline (outline/OutlineWaiting.tsx): a tree growing, its trunk extending and its nodes
+   branching out; the glow is the node's colour (currentColor). */
+@keyframes outline-trunk-grow {
+  from { height: 0; }
+  to   { height: 100%; }
+}
+@keyframes outline-wait-node {
+  0% { opacity: 0; transform: translateX(-12px) scale(0.5); }
+  50% { opacity: 1; transform: translateX(0) scale(1.15); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+@keyframes outline-wait-glow {
+  0%, 100% { box-shadow: 0 0 6px currentColor; }
+  50%      { box-shadow: 0 0 16px currentColor; }
+}
+@keyframes outline-wait-branch {
+  from { width: 0; opacity: 0; }
+  to   { width: 16px; opacity: 0.5; }
+}
+.outline-waiting:hover .outline-wait-node-el { animation-duration: 0.4s; }
+.outline-waiting:hover .outline-wait-glow-el { animation-duration: 1.5s; }
+/* Slides (slides/SlidesWaiting.tsx): cards fanning out, each rising and falling where it is turned. */
+@keyframes compose-fan {
+  0%, 100% { transform: translateY(0); opacity: 0.5; }
+  50% { transform: translateY(-14px); opacity: 1; }
+}
+@keyframes compose-inner-line {
+  0% { width: 0; opacity: 0; }
+  50% { width: 100%; opacity: 0.6; }
+  100% { width: 100%; opacity: 0.2; }
+}
+.compose-waiting:hover .compose-card { animation-duration: 1.6s; }
+
+/* ── Art direction: a style's card comes in (art/StyleCard.tsx) ── */
+@keyframes surface-card-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+.surface-card-in { animation: surface-card-in 0.5s ease both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .brief-waiting, .art-waiting, .outline-waiting, .compose-waiting, .surface-card-in { animation: none; }
+  .brief-waiting *, .art-waiting *, .outline-waiting *, .compose-waiting * { animation: none !important; }
+}

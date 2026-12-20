@@ -39,6 +39,8 @@ DECK_TOOL = "show_deck"
 UI_ONLY_TOOLS = frozenset({APP_TOOL, DECK_TOOL})
 
 _VIEWS = Path(__file__).resolve().parent / "views"
+#: Where ``make views`` writes the documents it builds (``web-ui/scripts/build-views.mjs``).
+_BUILT = _VIEWS / "built"
 #: What every view shares, and the comment in a view's document each goes in at. A view is
 #: one document and cannot load a file, so the shared parts are files here and are put into
 #: the document when it is served.
@@ -145,16 +147,27 @@ def view_tokens(tokens_css: str, document: str) -> str:
     return ":root{" + ";".join(f"{name}:{value}" for name, value in declared if name == "--font-ja" or name in read) + "}"
 
 
+def _view_file(name: str) -> Path:
+    """The document of view ``name``: ``views/<name>.html`` when there is one (the style
+    gallery), else the one ``make views`` wrote, ``views/built/<name>.html`` (the deck viewer)."""
+    own = _VIEWS / f"{name}.html"
+    if not own.is_file():
+        return _BUILT / f"{name}.html"
+    return own
+
+
 @functools.lru_cache(maxsize=None)
 def view_html(name: str) -> str:
-    """The view document ``views/<name>.html`` with the shared parts put in.
+    """The view document (:func:`_view_file`) with the shared parts put in.
 
-    A view is one document (it cannot load files), so each shared file goes in at its
-    placeholder comment (:data:`_SHARED`), and its policy at ``<!--__SDPM_CSP__-->``. A view
+    The deck viewer is the Web UI's deck surface, built by ``make views`` into
+    ``views/built/deck-viewer.html``; the style gallery is written by hand here. A view is one
+    document (it cannot load files), so each shared file goes in at its placeholder comment
+    (:data:`_SHARED`), and its policy at ``<!--__SDPM_CSP__-->``. A view
     that leaves a placeholder out simply does not get that part. The palette goes in last,
     and only the colours the finished document reads (:func:`view_tokens`).
     """
-    html = (_VIEWS / f"{name}.html").read_text(encoding="utf-8")
+    html = _view_file(name).read_text(encoding="utf-8")
     tokens_mark = next(placeholder for placeholder, shared in _SHARED if shared == _TOKENS)
     for placeholder, shared in _SHARED:
         if shared != _TOKENS and placeholder in html:
@@ -184,8 +197,14 @@ def view_uri(name: str) -> str:
     return f"ui://sdpm/{name}-{digest}.html"
 
 
-def register(mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck: Any = None) -> None:
+def register(
+    mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck: Any = None,
+    list_styles: Any = None, list_templates: Any = None,
+) -> None:
     """Install sdpm's MCP Apps wiring on an MCPServer (see ``binding.register``)."""
     from .binding import register as _register
 
-    _register(mcp, read_styles=read_styles, load_icons=load_icons, deck=deck)
+    _register(
+        mcp, read_styles=read_styles, load_icons=load_icons, deck=deck,
+        list_styles=list_styles, list_templates=list_templates,
+    )

@@ -35,7 +35,7 @@ vi.mock("@/hooks/useChatStream", () => ({
 }))
 
 import { StyleChatPanel } from "./StyleChatPanel"
-import { ReviewProvider, useReview, type ReviewContextValue } from "@/components/review/ReviewProvider"
+import { ReviewProvider, useReview, type ReviewContextValue } from "@/deck-surface"
 import { parseReviewMessage } from "@/lib/review/marker"
 import { createStyleReview } from "@/lib/review/style"
 import type { ReviewSubmission } from "@/lib/review/schema"

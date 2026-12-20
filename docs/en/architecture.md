@@ -80,7 +80,7 @@ Key capabilities:
 
 ### Colour themes
 
-The Web UI and the MCP Apps views draw with 74 colour tokens, each with a dark and a light value
+The Web UI and the MCP Apps views draw with 75 colour tokens, each with a dark and a light value
 (`--dark-NAME` / `--light-NAME`). A colour theme is one set of those values. Themes are data:
 `sdpm.knowledge.themes` reads a theme file, derives the tokens from it and checks the result, and
 this is the one implementation. A browser reads generated values and computes no colour.
@@ -627,28 +627,54 @@ register it; the remote reads the user's own styles from S3. A client without MC
 text result as before.
 
 The deck viewer (`ui://sdpm/deck-viewer-<hash>.html`) hangs on `check_specs`, which opens it on the
-Outline tab, and on `show_deck(deck_id)`, which opens it on Slides; one view holds the Brief, Art
-direction, Outline and Slides tabs and a **Refresh** button. It reads the deck through `app_action`
-(`deck`: brief, outline, check result and slide list; `slide_preview`: one slide as compose SVG parts,
-the newest `compose/<slug>_<epoch>.json` with only the defs it references, or a JPEG of the preview
-image when there is none; `art_direction`: `specs/art-direction.html` cut into its sample slides the
-way `style_previews` cuts a style, which the Art direction tab draws with the gallery's own function
-and only shows. `deck` carries a stamp of that file and not the file, since the view reads `deck`
+Outline tab, and on `show_deck(deck_id)`, which opens it on Slides. It is the Web UI's deck surface
+(`web-ui/src/deck-surface/`) inside the view's own outer part (`web-ui/views/deck-viewer/`), built by
+`make views` into `sdpm/tools/apps/views/built/deck-viewer.html`: the Brief, Art direction, Outline and
+Slides tabs, and the view's controls (reload, settings, fold, full screen). The outer part reads the
+deck through `app_action` (`deck`: brief, outline, check result, slide list, `name`, `writable`;
+`slide_preview`: one slide as compose SVG parts with their `detail`, the newest
+`compose/<slug>_<epoch>.json` with only the defs it references, or a JPEG of the preview image when
+there is none; `slide_blocks`; `art_direction`: `specs/art-direction.html` cut into its sample slides
+the way `style_previews` cuts a style; `styles`, `templates` and `style_previews` for choosing a
+style. `deck` carries a stamp of the art direction and not the file, since the view reads `deck`
 again every few seconds: the file's time and size on the Local server, the object's ETag on the
-remote), with each server's
-storage passed in as a `DeckAccess` (`servers/local/deck_access.py` reads the deck directory,
-`servers/remote/tools/deck_access.py` reads S3 after the caller's `read` permission check). Slide
-comments go through `submit_review`, which writes `reviews/<id>.json` with `shared/review.py` (the
-Web UI's review contract, `edit_slide` permission on the remote) and returns the Web UI's review
-message; the view sends it with `ui/message`. Outline edits go through `outline_edit`, which writes
-nothing and returns the edit as a unified diff for the agent to apply, also sent with `ui/message`.
-The Outline tab is edited field by field, and the view puts the file back together itself: it reads
-`outline_text` into a node per line, keeps the line a node came from until that node is edited, and
-sends the lot as the `text` of `outline_edit`, so the diff holds only what the reader changed. The
-grammar it parses is the one `parse_outline_entries` defines (`sdpm/engine/schema/slugs.py`), and the
-read view is drawn from that tool's own `outline` entries.
+remote), with each server's storage passed in as a `DeckAccess` (`servers/local/deck_access.py`
+reads the deck directory, `servers/remote/tools/deck_access.py` reads S3 after the caller's `read`
+permission check). Slide comments go through `submit_review`, which writes `reviews/<id>.json` with
+`shared/review.py` (the Web UI's review contract, `edit_slide` permission on the remote) and returns
+the Web UI's review message; the view passes it to the chat with `ui/message`. An outline edit goes
+through `save_outline`, which writes `specs/outline.md`, and the view then passes the edit as a diff
+to the chat, as the Web UI does. A chosen style or template is passed to the chat as a sentence.
 `show_deck` is listed with `app_action`: only to clients that declare MCP Apps. The `check_specs`
 result is unchanged.
+
+`save_outline` writes `specs/outline.md`:
+the view passes `deck_id`, `text` and `base` (the outline it loaded) and no path, and gets back
+`{bytes, replaced}`, `replaced` saying that the file was no longer `base` when it was overwritten.
+The rules are the Web UI's own outline write: text of at most 256 KiB in UTF-8 without NUL (and not
+empty, since an argument a view leaves out arrives as the empty string), written as the bytes given
+so untouched lines keep their line ends, by a caller who may write to the deck. On the remote that
+is the `edit_slide` permission (the deck's owner), and the object key is fixed to
+`decks/{deck_id}/specs/outline.md`; on the Local server a deck is a folder that holds a
+`deck.json`, the file is that folder's `specs/outline.md`, a `specs` or `outline.md` that is a link
+is refused, and the text goes to a temporary file that then replaces the outline. `styles` and
+`templates` return what `list_styles` and `list_templates` list (the caller's own lists on the
+remote), cut to `{name, description, source}`. `deck` carries the deck's `name` and `writable`
+(whether the caller may comment and save), and an SVG `slide_preview` carries `detail`, each
+component's class, box, changed flag and text length, for a view that draws a slide part by part.
+The full list of actions:
+
+| Action | Returns | Writes | Permission on the remote |
+|---|---|---|---|
+| `style_previews` | Named styles cut into slides | — | Signed-in user |
+| `styles`, `templates` | What can be chosen: `{name, description, source}` | — | Signed-in user (their own lists) |
+| `deck` | Brief, outline, check result, slide list, `name`, `writable` | — | `read` |
+| `art_direction` | The deck's style, cut into slides | — | `read` |
+| `slide_preview` | One slide as SVG parts (with `detail`), else a JPEG | — | `read` |
+| `slide_blocks` | One slide's HTML blocks and their boxes | — | `read` |
+| `submit_review` | The review id and the chat message | `reviews/<id>.json` | `edit_slide` |
+| `save_outline` | `{bytes, replaced}` | `specs/outline.md` | `edit_slide` |
+| `open` (Local only) | The opened file or folder name | — (opens it on the user's machine) | Not offered |
 
 A PPTX slide's HTML blocks run in the deck viewer over the slide, as in the Web UI's slide view.
 `slide_preview` gives each block's box (`blocks`, fractions of the slide, from the compose payload),
@@ -657,24 +683,27 @@ and `slide_blocks` the documents the servers stored beside that payload (`compos
 The view asks for them only for the slide on its stage and keeps only that slide's, runs each in a
 `srcdoc` iframe with `sandbox="allow-scripts"` over its box, and leaves the picture of the block
 where the documents are not that payload's, are larger than 4 MB together, or did not arrive as
-they were sent (a host may redact strings in a view's call results, and the view says so under the
-slide). A block stops when its slide leaves the stage, another tab shows or the view is folded
-away, and starts over on return; full screen leaves it as it was. A block that was clicked has the
-keys until the pointer is over the view again.
+they were sent (a host may redact strings in a view's call results, and the view then says it is
+showing the slide's preview image). A block stops when its slide leaves the stage, another tab
+shows or the view is folded away, and starts over on return; full screen leaves it as it was. A
+block that was clicked has the keys until the reader clicks outside it.
 
 The slide takes a drag to mark a part of it for a comment only while **Comment** is pressed (the
 button over the slide, or C; Escape lets it go), as the Web UI's comment tool does. While it is
 pressed the blocks do not take the pointer, so a part of a block is marked like any other part of
-the slide and the block keeps the state it was left in.
+the slide and the block keeps the state it was left in. A frame opens a card beside it for the
+comment; the comments wait in the tray and go to `submit_review` together with **Request changes**.
 
 Both views are read in Japanese or English, and both offer the reader Default / English / 日本語
-(`bridge.setLanguage`; Default is `hostContext.locale`, else `navigator.language`). Each view holds
-its own words as one pair per key in its `TEXT` object, with the chrome's words set from there
-rather than typed into the markup; `tests/test_mcp_apps_view_text.py` holds the pairs to two filled
-languages and checks that no key is asked for without existing and none sits unused. What the deck
-holds is never translated.
+(`bridge.setLanguage`; Default is `hostContext.locale`, else `navigator.language`). The deck viewer's
+words are the Web UI's: the `deckSurface` and `mcpViews.deckViewer` messages of
+`web-ui/messages/{en,ja}.json`, built into the view. The style gallery holds its own words as one
+pair per key in its `TEXT` object, with the chrome's words set from there rather than typed into the
+markup; `tests/test_mcp_apps_view_text.py` holds the pairs to two filled languages and checks that
+no key is asked for without existing and none sits unused. What the deck holds is never translated.
 
-Both views fold away to their header (`bridge.foldable`). MCP Apps has display modes for more room
+Both views fold away to their header (`bridge.foldable`, which the deck viewer's `host.ts` attaches
+to its fold button). MCP Apps has display modes for more room
 and none for less, and a host need not offer a way to put a view away, so the view hides everything
 under its header and the size it reports (`ui/notifications/size-changed`) becomes the header's: a
 host that sizes the frame from that report draws one row. On a host whose frame is fixed, or only
@@ -684,35 +713,39 @@ there and their answer belongs somewhere visible; an empty one is hidden, so a f
 nothing to report is still one row. The state lasts as long as the view is mounted. In `fullscreen`
 the host owns the frame's height, so the button is not offered and a folded view opens.
 
-Both views are drawn from one stylesheet. A view is one document and cannot load a file, so what the
-views share are files beside them in `sdpm/tools/apps/views/` that `view_html` puts in at a
-placeholder comment when it serves a view: `bridge.js` (the protocol, and the controls every view
-has: `bridge.foldable`, `bridge.fullScreen`, `bridge.menu` for the settings, `bridge.styleSlide`
-for one slide of a style), `base.css` (the
-palette, the header row, the buttons, the settings panel, the scrolling document) and `icons.svg`.
-The colours come from `tokens.css`, the default colour theme ([Colour themes](#colour-themes)):
-`view_html` puts in only the tokens that view reads (14 colours in each brightness, about 1.2 KB),
-not the file. A view draws the default theme whatever the Web UI's setting is, and a host that
-passes its own `--color-*` variables still wins.
-A view's own `<style>` holds only what the other view does not have, and
-`tests/test_mcp_apps_view_look_browser.py` reads the header and its controls off both rendered views
-and holds them equal. The full-screen button is the one thing in a view that asks the host for a
-display mode.
+A view is one document and cannot load a file, so what the views share are files beside them in
+`sdpm/tools/apps/views/` that `view_html` puts in at a placeholder comment when it serves a view:
+`bridge.js` (the protocol, and the controls every view has: `bridge.foldable`, `bridge.fullScreen`,
+`bridge.menu` for the settings, `bridge.styleSlide` for one slide of a style), `icons.svg`, and for
+the style gallery `base.css` (the palette, the header row, the buttons, the settings panel, the
+scrolling document). The deck viewer is drawn with the deck surface's own Tailwind stylesheet and
+takes no `base.css`; `web-ui/views/deck-viewer/host-theme.css` gives the surface's colour names the
+host's `--color-*` variables where the host sends them, else the default theme's. The colours come
+from `tokens.css`, the default colour theme ([Colour themes](#colour-themes)): `view_html` puts in
+only the tokens that view reads (14 colours in each brightness for the gallery, about 1.2 KB; 38 for
+the deck viewer, about 3.2 KB), not the file. A view draws the default theme whatever the Web UI's
+setting is, and a host that passes its own `--color-*` variables still wins.
+`tests/test_mcp_apps_view_look_browser.py` reads the header controls off both rendered views and
+holds each control drawn alike; the deck viewer's header is the surface's row of tabs, so its height
+is that row's. The full-screen button is the one thing in a view that asks the host for a display
+mode.
 
 A view is one height whatever it holds, and is that height from its first frame. The deck viewer's
-four tabs share one cell of a grid (`#panels`): the Slides tab keeps its place in the cell while
-another tab is shown, drawn but not visible, so the cell is as tall as the Slides tab, and Brief and
-Outline are stretched to it with their document scrolling under their bar. Pressing a tab reports no
-size to the host. A document tab that is not showing takes no part in the cell, so the room a reader
-asks for there (the whole document, the outline editor) is given back when they leave it. Nothing
-in the gallery scrolls inside it in a conversation: below 1024 px it shows the first two rows of cards
-(or of one style's slides) and **Show all (n)** under them, which grows the frame to the rest; from
-1024 px it shows every card, and only a full screen scrolls the list inside the room the host gives.
-Until there is content, what stands in its room is a `.blank`:
-a ring and a line while the deck or the styles are on their way, the reason and **Try again** when
-they could not be had, a line when there are none. A reload that fails with a deck on screen leaves
-the deck and says so on the status line, which is drawn in the error colour for what went wrong and
-takes no room while it is empty. A slide on its way keeps the one before it on the stage, dimmed.
+four tabs are panels stacked in one cell of a grid: the Slides panel keeps its place in the cell while
+another tab is shown, drawn but not visible, so the cell is as tall as the Slides tab, and Brief, Art
+direction and Outline are stretched to it with their content scrolling inside. Before the deck
+arrives the Slides panel's placeholder is as tall, and a deck the reader may comment on keeps the
+tray's row under the slide while the tray is empty, so the first comment does not move the view.
+Pressing a tab reports no size to the host. Only the Brief shown whole (**Show all**) and the Art
+direction on a wide screen are as tall as their content, and the room is given back when the reader
+leaves that tab. Nothing in the gallery scrolls inside it in a conversation: below 1024 px it shows
+the first two rows of cards (or of one style's slides) and **Show all (n)** under them, which grows
+the frame to the rest; from 1024 px it shows every card, and only a full screen scrolls the list
+inside the room the host gives. Until there is content, what stands in its room is a ring and a line
+while the deck or the styles are on their way (the deck viewer draws its tabs, not yet pressable),
+the reason and a way to ask again when they could not be had, a line when there are none. A reload
+that fails with a deck on screen leaves the deck and says so. A slide on its way keeps the one
+before it on the stage, dimmed.
 
 Inline, a view's own page does not scroll: the host makes the frame as tall as the size the view
 reports, and where a scrollbar takes room one left behind made the view 15 px narrower and its slide

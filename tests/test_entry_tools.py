@@ -824,8 +824,9 @@ class TestOutlineRationale:
         """A `##` here is a chapter with no slides, and it renumbers every chapter after it.
 
         The Web UI groups outline entries by section and numbers each group that has one
-        (``OutlineView.tsx``), so the rationale under a heading of its own draws an empty
-        chapter 01. Prose above the first chapter renders as a paragraph.
+        (the deck surface's outline, ``web-ui/src/deck-surface/outline/chapters.ts``), so the
+        rationale under a heading of its own draws an empty chapter 01. Prose above the first
+        chapter renders as a paragraph.
         """
         from sdpm.config import REFERENCES_DIR
 

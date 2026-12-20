@@ -179,7 +179,8 @@ def test_the_deck_viewer_reads_back_what_remote_uploaded(tmp_path, monkeypatch):
     refresh = _Refresh({"gauge": _payload(2), "plain": _payload(0)}, {"gauge": _DOCUMENTS})
     remote._finish_compose_and_previews("d1", refresh, tmp_path / "work", 200, [], {}, threading.Event())
 
-    access = remote._deck_access.make(lambda: storage, lambda deck_id, action: None)
+    access = remote._deck_access.make(
+        lambda: storage, lambda deck_id, action: None, can_write=lambda deck_id: True, user_id=lambda: "u1")
     _read_back(viewer.slide_blocks("d1", "gauge", access), "decks/d1/compose/gauge_200.json")
     assert viewer.slide_blocks("d1", "plain", access) == {
         "slug": "plain", "stamp": "decks/d1/compose/plain_200.json", "blocks": []}

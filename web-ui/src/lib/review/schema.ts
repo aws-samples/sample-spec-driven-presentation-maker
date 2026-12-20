@@ -7,40 +7,24 @@
  * chat message with these functions; the texts come from `shared/review_template.json`
  * (loaded by `@/lib/local/reviewTemplate`). Both sides run the cases in
  * `tests/fixtures/review_submissions.json`, and `tests/test_review_contract.py` checks the
- * limits below against the Python constants.
+ * limits against the Python constants.
+ *
+ * The limits and the submission's shape that the comment tool itself needs are defined once,
+ * in the deck surface (`@/deck-surface/comments/limits`, a file without React), and passed on
+ * from here; what only the server side needs is defined below.
  */
 
-export const MAX_COMMENTS = 100
-export const MAX_TEXT_CHARS = 2000
-export const MAX_NOTE_CHARS = 4000
+import {
+  MAX_COMMENTS, MAX_NOTE_CHARS, MAX_TEXT_CHARS, NAME_RE, stripWhitespace,
+  type ReviewComment, type ReviewRect, type ReviewSubmission,
+} from "@/deck-surface/comments/limits"
+
+export { MAX_COMMENTS, MAX_NOTE_CHARS, MAX_TEXT_CHARS, MENTION_RE, NAME_RE, WHITESPACE, stripWhitespace } from "@/deck-surface/comments/limits"
+export type { ReviewComment, ReviewRect, ReviewSubmission } from "@/deck-surface/comments/limits"
+
 export const MAX_BODY_BYTES = 512 * 1024
-/**
- * What a note and a comment text are stripped of, and what counts as empty — `WHITESPACE` in
- * Python (its `str.isspace` set plus U+FEFF). `trim()` alone misses U+001C-U+001F and U+0085.
- */
-export const WHITESPACE = "\u0009\u000a\u000b\u000c\u000d\u001c\u001d\u001e\u001f\u0020\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-
-export const NAME_RE = /^[A-Z]{1,3}$/
 /** Slide slug of a comment: `SLUG_RE` in sdpm.engine.schema (tests/test_slug_parity.py). */
 export const SLUG_RE = /^[a-z0-9][a-z0-9_-]*$/
-/** `@X` mentions. No `\b`, so `@Bと` matches. */
-export const MENTION_RE = /@([A-Z]{1,3})(?![A-Za-z0-9])/g
-
-export type ReviewRect = [number, number, number, number]
-
-export interface ReviewComment {
-  name: string
-  slide: string
-  /** `[x, y, w, h]` in slide px. */
-  rect: ReviewRect
-  text: string
-}
-
-/** What the client sends; the server adds the id and the slide size. */
-export interface ReviewSubmission {
-  note: string | null
-  comments: ReviewComment[]
-}
 
 /** `reviews/<id>.json`: what was sent plus the composers' guide. Nobody rewrites it. */
 export interface ReviewFile {
@@ -68,17 +52,6 @@ export type ValidationResult = { ok: true; value: ReviewSubmission } | { ok: fal
 /** Length in code points, as Python's `len()` counts it. */
 function charCount(s: string): number {
   return [...s].length
-}
-
-const WHITESPACE_SET = new Set(WHITESPACE)
-
-/** `s` without leading and trailing `WHITESPACE` (Python's `s.strip(WHITESPACE)`). */
-export function stripWhitespace(s: string): string {
-  let start = 0
-  let end = s.length
-  while (start < end && WHITESPACE_SET.has(s[start])) start++
-  while (end > start && WHITESPACE_SET.has(s[end - 1])) end--
-  return s.slice(start, end)
 }
 
 /** Review id for a submission at `now`: UTC `YYYYMMDD-HHMMSS-` plus 4 random hex digits. */

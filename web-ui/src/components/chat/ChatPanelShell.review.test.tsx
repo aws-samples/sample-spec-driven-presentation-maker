@@ -20,10 +20,7 @@ vi.mock("@/lib/mode", () => ({ IS_LOCAL: false }))
 vi.mock("@/services/localService", () => ({ stopLocalAgent: vi.fn() }))
 
 import { ChatPanelShell } from "./ChatPanelShell"
-import { ReviewProvider, useReview, type ReviewContextValue } from "@/components/review/ReviewProvider"
-import { ReviewSlideLayer } from "@/components/review/ReviewSlideLayer"
-import { ReviewCommentCard } from "@/components/review/ReviewCommentCard"
-import { ReviewKeyboard } from "@/components/review/ReviewKeyboard"
+import { ReviewCommentCard, ReviewKeyboard, ReviewProvider, ReviewSlideLayer, useReview, type ReviewContextValue } from "@/deck-surface"
 
 let api: ReviewContextValue
 const editor = () => screen.queryByPlaceholderText(/Describe the change/)
@@ -35,15 +32,20 @@ function Capture() {
 
 const BOX = { left: 0, top: 0, right: 960, bottom: 540, width: 960, height: 540, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
 
-/** The deck page in short: the review's `openChat` opens the sheet. */
+/**
+ * A page in short: the review's `openChat` opens the sheet (the Styles page does this; the deck
+ * page sends from the tray and does not open the chat, but its sheet has the same focus timer).
+ */
 function Deck({ onClose, initiallyOpen }: { onClose: () => void; initiallyOpen: boolean }) {
   const [open, setOpen] = useState(initiallyOpen)
   return (
-    <ReviewProvider deckId="d1" slugs={["intro"]} enabled agentBusy={false} openChat={() => setOpen(true)}>
+    <ReviewProvider deckId="d1" slugs={["intro"]} enabled agentBusy={false} openChat={() => setOpen(true)} createRequest={vi.fn()}>
       <Capture />
-      <div data-slide-scroller>
-        <div data-review-slide="intro" className="relative">
-          <ReviewSlideLayer slug="intro" index={0} />
+      <div data-deck-surface="">
+        <div data-slide-scroller="">
+          <div data-review-slide="intro" className="relative">
+            <ReviewSlideLayer slug="intro" index={0} />
+          </div>
         </div>
       </div>
       <ReviewKeyboard />
@@ -116,5 +118,40 @@ describe("Drawing the first frame with the chat sheet closed", () => {
     expect(document.querySelector("aside")?.getAttribute("data-open")).toBe("true")
     act(() => { vi.advanceTimersByTime(1000) })
     expect(document.activeElement).toBe(editor())
+  })
+})
+
+describe("The sheet's focus as it opens", () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  function Page() {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Open chat</button>
+        <button>Elsewhere</button>
+        <ChatPanelShell open={open} onClose={() => setOpen(false)} deckId="d1" />
+      </>
+    )
+  }
+
+  it("goes to the chat input when nothing was pressed meanwhile", () => {
+    renderWithIntl(<Page />)
+    const opener = screen.getByRole("button", { name: "Open chat" })
+    act(() => { opener.focus() })
+    fireEvent.click(opener)
+    act(() => { vi.advanceTimersByTime(1000) })
+    // The sheet's own input (the shell draws the deck's chat and the home chat; one is shown).
+    expect(document.activeElement).toBe(document.querySelector("aside textarea"))
+  })
+
+  it("stays on a button the reader focused while the sheet slid in", () => {
+    renderWithIntl(<Page />)
+    fireEvent.click(screen.getByRole("button", { name: "Open chat" }))
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" })
+    act(() => { elsewhere.focus() })
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(document.activeElement).toBe(elsewhere)
   })
 })

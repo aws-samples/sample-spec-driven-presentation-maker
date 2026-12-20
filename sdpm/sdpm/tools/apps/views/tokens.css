@@ -51,6 +51,8 @@
   --light-background-hover: oklch(0.93 0.02 255);
   --dark-background-panel: oklch(0.23 0.0308 255);
   --light-background-panel: oklch(0.945 0.0152 255);
+  --dark-deck-ground: oklch(0.195 0.028 255);
+  --light-deck-ground: oklch(0.975 0.008 255);
   --dark-foreground: oklch(0.96 0.01 255);
   --light-foreground: oklch(0.24 0.04 255);
   --dark-foreground-secondary: oklch(0.8022 0.0137 255);
