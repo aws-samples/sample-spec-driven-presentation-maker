@@ -166,10 +166,12 @@ export interface ReviewProviderProps {
   storage?: SurfaceStorage
   /** Shows the undo of a delete. Without it the delete is silent; ⌘Z still undoes for `UNDO_MS`. */
   notify?: Notify
+  /** A frame started or stopped being dragged (the surface holds automatic changes back meanwhile). */
+  onDraggingChange?: (dragging: boolean) => void
   children: ReactNode
 }
 
-export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, openChat, onReveal, createRequest, storage, notify, children }: ReviewProviderProps) {
+export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, openChat, onReveal, createRequest, storage, notify, onDraggingChange, children }: ReviewProviderProps) {
   const t = useTranslations("deckSurface.comments")
   const tNotice = useTranslations("deckSurface.notice")
   // One guarded storage per port (state, not a memo: the memory of a surface without a port must not be dropped).
@@ -187,8 +189,8 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
   const stableSlugs = useMemo(() => (slugKey ? slugKey.split(" ") : []), [slugKey])
 
   // Latest props for callbacks that outlive a render (fetches, timers).
-  const live = useRef({ openChat, onReveal, notify, store, slugs: stableSlugs, size, t, tNotice, createRequest })
-  useEffect(() => { live.current = { openChat, onReveal, notify, store, slugs: stableSlugs, size, t, tNotice, createRequest } })
+  const live = useRef({ openChat, onReveal, notify, onDraggingChange, store, slugs: stableSlugs, size, t, tNotice, createRequest })
+  useEffect(() => { live.current = { openChat, onReveal, notify, onDraggingChange, store, slugs: stableSlugs, size, t, tNotice, createRequest } })
   // A restore after the provider is gone writes to the storage (its state is gone with it).
   const mounted = useRef(false)
   useEffect(() => {
@@ -433,7 +435,11 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
     moveListeners.current.add(listener)
     return () => { moveListeners.current.delete(listener) }
   }, [])
-  const setDragging = useCallback((v: boolean) => { dragging.current = v }, [])
+  const setDragging = useCallback((v: boolean) => {
+    if (dragging.current === v) return
+    dragging.current = v
+    live.current.onDraggingChange?.(v)
+  }, [])
   const isDragging = useCallback(() => dragging.current, [])
 
   // No port to send through: the tool is not shown.

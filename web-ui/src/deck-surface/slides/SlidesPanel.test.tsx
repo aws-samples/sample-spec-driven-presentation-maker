@@ -152,6 +152,6 @@ describe("SlidesPanel with an HTML deck", () => {
     const speaker: SpeakerPort = { open: () => { throw new Error("no") }, update: vi.fn(), close: vi.fn() }
     renderWithIntl(<Root snap={html} ports={{ ...m.ports, speaker }} />)
     fireEvent.click(screen.getByRole("button", { name: "Speaker view" }))
-    expect(await screen.findByText(/Couldn't open the speaker view/)).toBeTruthy()
+    await waitFor(() => expect(document.querySelector("[data-surface='notice']")?.textContent).toContain("Couldn't open the speaker view"))
   })
 })

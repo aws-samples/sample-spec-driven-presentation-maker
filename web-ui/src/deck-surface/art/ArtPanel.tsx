@@ -269,7 +269,7 @@ function Result({ art, failed, onRetry, busy, onChange, openLink, placement }: R
         {art.kind === "slides" ? (
           <StyleSlides parts={art.parts} name={t("deckStyle")} placement={placement} />
         ) : (
-          <article data-art-markdown="" className="mx-auto max-w-[46rem] min-w-0 wrap-break-word">
+          <article data-art-markdown="" data-surface="doc" className="mx-auto max-w-[46rem] min-w-0 wrap-break-word">
             <Markdown tokens={tokens} openLink={openLink} />
           </article>
         )}

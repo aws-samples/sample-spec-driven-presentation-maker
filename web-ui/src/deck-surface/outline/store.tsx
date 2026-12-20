@@ -113,6 +113,8 @@ export interface OutlineContextValue {
   moveSlide(id: string, target: SlideDropTarget): boolean
 
   send(): Promise<void>
+  /** The panel says when a row's drag starts and stops. */
+  setDragging(on: boolean): void
 }
 
 const OutlineContext = createContext<OutlineContextValue | null>(null)
@@ -130,6 +132,8 @@ export interface OutlineProviderProps {
   agentBusy: boolean
   /** Called when the outline starts or stops having unsent edits. */
   onDirtyChange?(dirty: boolean): void
+  /** Called when a row starts or stops being dragged. */
+  onDraggingChange?(dragging: boolean): void
   children: ReactNode
 }
 
@@ -180,7 +184,7 @@ async function tell(message: ChatMessage, teller: Teller): Promise<void> {
   }
 }
 
-export function OutlineProvider({ deckId, outline, ports, agentBusy, onDirtyChange, children }: OutlineProviderProps) {
+export function OutlineProvider({ deckId, outline, ports, agentBusy, onDirtyChange, onDraggingChange, children }: OutlineProviderProps) {
   const t = useTranslations("deckSurface.outline")
   const notify = useNotice()
   // One guarded storage per port (state, not a memo: the memory of a surface without a port must not be dropped).
@@ -200,8 +204,14 @@ export function OutlineProvider({ deckId, outline, ports, agentBusy, onDirtyChan
 
   const canEdit = !!ports.saveOutline && !!ports.tellChat
   // Latest props for callbacks that outlive a render (saves, notices, timers).
-  const live = useRef({ ports, notify, t, store, polish, canEdit, agentBusy, onDirtyChange })
-  useEffect(() => { live.current = { ports, notify, t, store, polish, canEdit, agentBusy, onDirtyChange } })
+  const live = useRef({ ports, notify, t, store, polish, canEdit, agentBusy, onDirtyChange, onDraggingChange })
+  useEffect(() => { live.current = { ports, notify, t, store, polish, canEdit, agentBusy, onDirtyChange, onDraggingChange } })
+  const dragging = useRef(false)
+  const setDragging = useCallback((on: boolean) => {
+    if (dragging.current === on) return
+    dragging.current = on
+    live.current.onDraggingChange?.(on)
+  }, [])
 
   /** Apply an action at once (coreRef is always current) and draw it. */
   const apply = useCallback((action: EditorAction) => {
@@ -379,10 +389,12 @@ export function OutlineProvider({ deckId, outline, ports, agentBusy, onDirtyChan
       }
       // A save that worked takes away the notice of one that did not.
       saveError.current?.()
+      // Another deck opened while the save went on: its chat is not told about this one.
+      if (coreRef.current.deckId !== state.deckId) return
       const message = buildOutlineEditMessage({
         base: state.base, text: body, latestSeen: state.latestSeen, polish: polished, replaced, catalog: catalogOf(tr),
       })
-      if (coreRef.current.deckId === state.deckId) apply({ type: "markSaved", text: body })
+      apply({ type: "markSaved", text: body })
       await tell({ text: message.body, display: message.displayContent }, { tellChat: port.tellChat, notify: show, t: tr, announce })
     } finally {
       sendingRef.current = false
@@ -397,12 +409,12 @@ export function OutlineProvider({ deckId, outline, ports, agentBusy, onDirtyChan
     canEdit, busy: agentBusy, sending, sendBlock, polish, setPolish, selectedId, select: setSelected, announcement, announce,
     snapshot, commit, restore, undo, redo, discard,
     setDeckName, setPreamble, setSectionTitle, setSlideMessage, setSlideSlug, setSubItem,
-    addSlide, duplicateSlide, deleteSlide, addSection, deleteSection, nudgeSlide, moveSlide, send,
+    addSlide, duplicateSlide, deleteSlide, addSection, deleteSection, nudgeSlide, moveSlide, send, setDragging,
   }), [
     core, text, dirty, operations, stats, slides, groups, problems, canEdit, agentBusy, sending, sendBlock, polish, setPolish,
     selectedId, announcement, announce, snapshot, commit, restore, undo, redo, discard,
     setDeckName, setPreamble, setSectionTitle, setSlideMessage, setSlideSlug, setSubItem,
-    addSlide, duplicateSlide, deleteSlide, addSection, deleteSection, nudgeSlide, moveSlide, send,
+    addSlide, duplicateSlide, deleteSlide, addSection, deleteSection, nudgeSlide, moveSlide, send, setDragging,
   ])
 
   return <OutlineContext.Provider value={value}>{children}</OutlineContext.Provider>

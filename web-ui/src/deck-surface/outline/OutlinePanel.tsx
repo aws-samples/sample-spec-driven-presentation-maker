@@ -140,6 +140,7 @@ export function OutlinePanel() {
   }, [focusRow])
 
   /* ── Keys (design §6.4) ── */
+  // The store as of the last render, for the drag's callbacks.
   const keys = useRef({ outline })
   useEffect(() => { keys.current = { outline } })
   useSurfaceKeys(({ event, active }) => {
@@ -216,6 +217,7 @@ export function OutlinePanel() {
     if (state?.frame && typeof cancelAnimationFrame === "function") cancelAnimationFrame(state.frame)
     dragRef.current = null
     setDragView(null)
+    keys.current.outline?.setDragging(false)
   }, [])
   useEffect(() => stopDrag, [stopDrag])
 
@@ -258,6 +260,7 @@ export function OutlinePanel() {
         })
         dragRef.current = { id, boxes, drop: null, clientY: 0, frame: 0 }
         setDragView({ id, drop: null })
+        keys.current.outline?.setDragging(true)
       },
       onMove: (point: DragPoint) => {
         const state = dragRef.current
@@ -333,8 +336,7 @@ export function OutlinePanel() {
   return (
     <div
       ref={rootRef}
-      data-surface="panel"
-      data-tab="outline"
+      data-outline-panel=""
       className="@container/outline relative flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       {/* Toolbar */}

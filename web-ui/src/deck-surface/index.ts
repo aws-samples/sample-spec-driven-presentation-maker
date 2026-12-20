@@ -9,6 +9,10 @@
 
 export type * from "./ports"
 
+// The surface itself.
+export { DeckSurface } from "./DeckSurface"
+export type { DeckSurfaceRootProps } from "./DeckSurface"
+
 // The comment tool. The style page uses the same parts on a style's slides.
 export { ReviewProvider, useReview } from "./comments/ReviewProvider"
 export type { ReviewContextValue, ReviewProviderProps, SubmittedReview } from "./comments/ReviewProvider"

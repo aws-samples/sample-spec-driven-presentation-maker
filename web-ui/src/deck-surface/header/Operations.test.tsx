@@ -51,7 +51,7 @@ describe("Operations", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
     mount({ openFolder: { enabled: true, run } }, "pptx", "ja")
     fireEvent.click(screen.getByRole("button", { name: "フォルダを開く" }))
-    expect(await screen.findByText("フォルダを開けませんでした")).toBeTruthy()
+    await waitFor(() => expect(document.querySelector("[data-surface='notice']")?.textContent).toContain("フォルダを開けませんでした"))
     fireEvent.click(screen.getByRole("button", { name: "再試行" }))
     await waitFor(() => expect(run).toHaveBeenCalledTimes(2))
     expect(consoleError).not.toHaveBeenCalled()

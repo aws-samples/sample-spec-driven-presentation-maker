@@ -292,7 +292,7 @@ describe.each(PORT_SETS)("the outline panel ($name ports)", ({ make }) => {
 describe("the outline panel without the ports to edit", () => {
   it("reads and selects, with no field and no edit control", () => {
     renderPanel({})
-    expect(document.querySelectorAll("[data-surface='panel'] textarea, [data-surface='panel'] input")).toHaveLength(0)
+    expect(document.querySelectorAll("[data-outline-panel] textarea, [data-outline-panel] input")).toHaveLength(0)
     expect(screen.queryByRole("button", { name: /Send changes|Delete|Reorder|Add slide|Add chapter|Undo/ })).toBeNull()
     expect(screen.queryByRole("switch")).toBeNull()
     fireEvent.click(rowButton("a1"))

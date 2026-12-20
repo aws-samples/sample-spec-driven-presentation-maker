@@ -3,8 +3,11 @@
 
 import { describe, expect, it } from "vitest"
 import type { AgentState, DeckRead, DeckSnapshot, SurfaceTab } from "@/deck-surface/ports"
-import { deckSnapshot } from "@/deck-surface/testing/deckSnapshot"
+import { deckSnapshot as withStamps } from "@/test/deckSnapshot"
 import { initialCore, pickTab, selectSlide, syncFromProps, type SurfaceCore, type SyncInput } from "./store"
+
+/** A deck with what `change` gives, and the slides of `stamps`. */
+const deckSnapshot = (change: Partial<DeckSnapshot> = {}, stamps: Record<string, string | null> = {}) => withStamps(stamps, change)
 
 const ready = (deck: DeckSnapshot): DeckRead => ({ status: "ready", deck })
 const LOADING: DeckRead = { status: "loading" }

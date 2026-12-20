@@ -121,6 +121,8 @@ function Thumb({ slide, number, title, current, contents, rebuilt, comments, cha
       type="button"
       aria-current={current || undefined}
       aria-label={t("thumbName", { number, title })}
+      data-surface="thumb"
+      data-slide={slug}
       onClick={() => onPick(slug)}
       className="relative block w-28 flex-none overflow-hidden rounded-md border border-border bg-muted text-left transition-colors hover:border-border-hover aria-[current=true]:border-agent-layout aria-[current=true]:ring-1 aria-[current=true]:ring-agent-layout @5xl/surface:w-full"
     >

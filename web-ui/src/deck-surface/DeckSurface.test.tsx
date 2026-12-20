@@ -1,0 +1,306 @@
+// Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+// SPDX-License-Identifier: MIT-0
+/**
+ * The surface's root, with both sets of ports (design §10.1): the four states of the reading,
+ * what each port adds, the tab and its automatic switch held back while editing, the reset,
+ * a slide asked for from outside, a panel that fails, collapsing, and the notices.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { createRef, type ComponentProps } from "react"
+import { renderWithIntl } from "@/test/renderWithIntl"
+import { deckSnapshot } from "@/test/deckSnapshot"
+import { PORT_SETS, type MemoryPorts } from "@/deck-surface/testing/memoryPorts"
+import { saveDrafts } from "@/deck-surface/comments/drafts"
+import type { DeckPorts, DeckRead, DeckSnapshot, DeckSurfaceHandle, SurfaceState } from "@/deck-surface/ports"
+
+const brief = vi.hoisted(() => ({ fail: false }))
+vi.mock("@/deck-surface/brief/BriefPanel", async (orig) => {
+  const real = await orig<typeof import("@/deck-surface/brief/BriefPanel")>()
+  return {
+    ...real,
+    BriefPanel: (props: ComponentProps<typeof real.BriefPanel>) => {
+      if (brief.fail) throw new Error("the brief cannot be drawn")
+      return <real.BriefPanel {...props} />
+    },
+  }
+})
+
+import { DeckSurface } from "./DeckSurface"
+
+const OUTLINE = ["# Deck", "", "## Opening", "", "- [one] First claim", "", "- [two] Second claim", ""].join("\n")
+const STAMPS = { one: "1", two: "1" }
+const deck = (change: Partial<DeckSnapshot> = {}, stamps: Record<string, string | null> = STAMPS) =>
+  deckSnapshot(stamps, { brief: "# Brief\n\nWhat the deck is for.\n", outline: OUTLINE, ...change })
+const ready = (d: DeckSnapshot = deck()): DeckRead => ({ status: "ready", deck: d })
+
+type Props = Partial<ComponentProps<typeof DeckSurface>>
+
+const tabs = () => screen.getAllByRole("tab")
+const tab = (name: string) => tabs().find((element) => element.dataset.tab === name)!
+const selectedTab = () => tabs().find((element) => element.getAttribute("aria-selected") === "true")?.dataset.tab ?? null
+const visiblePanel = () => [...document.querySelectorAll<HTMLElement>("[data-surface='panel']")].filter((p) => !p.hidden).map((p) => p.dataset.tab)
+const firstRow = () => document.querySelector<HTMLElement>("[data-surface='outline-row'][data-slug='one']")!
+const root = () => document.querySelector<HTMLElement>("[data-surface='root']")!
+
+function editFirstClaim(text = "Edited claim") {
+  fireEvent.doubleClick(firstRow().querySelector("[data-row-button]")!)
+  const field = firstRow().querySelector<HTMLTextAreaElement>("textarea[name='outline-claim']")!
+  fireEvent.change(field, { target: { value: text } })
+  fireEvent.keyDown(field, { key: "Enter" })
+}
+
+afterEach(() => { brief.fail = false })
+
+describe.each(PORT_SETS)("DeckSurface ($name ports)", ({ name, make }) => {
+  let m: MemoryPorts
+  beforeEach(() => {
+    localStorage.clear()
+    m = make()
+    for (const slug of Object.keys(STAMPS)) m.slides.set(slug, { kind: "image", stamp: "1", src: `https://x/${slug}.png` })
+  })
+
+  function mount(props: Props = {}) {
+    const base = (): ComponentProps<typeof DeckSurface> => ({ read: ready(), ports: m.ports, placement: { height: "fill" }, agent: m.agent })
+    const view = renderWithIntl(<DeckSurface {...base()} {...props} />)
+    return { ...view, rerender: (next: Props) => view.rerender(<DeckSurface {...base()} {...props} {...next} />) }
+  }
+
+  describe("the reading's four states", () => {
+    it("loading: the tabs are drawn but cannot be pressed, and no panel is shown", () => {
+      mount({ read: { status: "loading" } })
+      expect(root().dataset.state).toBe("loading")
+      expect(tabs()).toHaveLength(4)
+      expect(tabs().every((t) => t.getAttribute("aria-disabled") === "true")).toBe(true)
+      expect(selectedTab()).toBeNull()
+      expect(visiblePanel()).toEqual([])
+      expect(screen.getByText("Loading the deck…")).toBeTruthy()
+      fireEvent.click(tab("outline"))
+      expect(selectedTab()).toBeNull()
+    })
+
+    it("failed: the reason, and Reload reads again", () => {
+      const retry = vi.fn()
+      mount({ read: { status: "failed", message: "HTTP 404", retry } })
+      expect(screen.getByText("Couldn't load the deck")).toBeTruthy()
+      expect(screen.getByText("HTTP 404")).toBeTruthy()
+      fireEvent.click(screen.getByRole("button", { name: "Reload" }))
+      expect(retry).toHaveBeenCalledTimes(1)
+      expect(visiblePanel()).toEqual([])
+    })
+
+    it("empty: four tabs to press, each saying there is nothing yet, no operations", () => {
+      mount({ read: { status: "empty" } })
+      expect(selectedTab()).toBe("brief")
+      expect(screen.getByText("No brief yet")).toBeTruthy()
+      fireEvent.click(tab("outline"))
+      expect(screen.getByText("No outline yet")).toBeTruthy()
+      fireEvent.click(tab("slides"))
+      expect(screen.getByText("No slides yet")).toBeTruthy()
+      expect(screen.queryByRole("button", { name: "Open folder" })).toBeNull()
+      expect(screen.queryByRole("heading", { level: 2 })).toBeNull()
+    })
+
+    it("empty while the agent works: each tab says it is being made", () => {
+      mount({ read: { status: "empty" }, agent: { busy: true, phase: null } })
+      expect(screen.getByText("Drafting the brief…")).toBeTruthy()
+      fireEvent.click(tab("outline"))
+      expect(screen.getByText("Structuring the outline…")).toBeTruthy()
+      fireEvent.click(tab("slides"))
+      expect(screen.getByText("Composing slides…")).toBeTruthy()
+    })
+
+    it("ready: the title, and a deck with slides opens on the Slides tab with its stage", async () => {
+      mount()
+      expect(root().dataset.state).toBe("ready")
+      expect(screen.getByRole("heading", { level: 2, name: "Deck" }).className).toContain("text-sm")
+      expect(selectedTab()).toBe("slides")
+      expect(visiblePanel()).toEqual(["slides"])
+      await waitFor(() => expect(document.querySelector("[data-surface='stage'] img")).toBeTruthy())
+      expect(document.querySelectorAll("[data-surface='thumb']")).toHaveLength(2)
+    })
+
+    it("ready without a slide to show: Brief first, and the deck's operations on every tab", () => {
+      mount({ read: ready(deck({}, { one: null })) })
+      expect(selectedTab()).toBe("brief")
+      expect(screen.getByRole("button", { name: "Open folder" })).toBeTruthy()
+      fireEvent.click(tab("outline"))
+      expect(screen.getByRole("button", { name: "Open folder" })).toBeTruthy()
+    })
+  })
+
+  describe("what the ports add", () => {
+    it("no comment tool without submitComments; a read-only outline without saveOutline", () => {
+      mount({ ports: { ...m.ports, submitComments: undefined, saveOutline: undefined } })
+      expect(screen.queryByTitle("Comment on the slides (C)")).toBeNull()
+      fireEvent.click(tab("outline"))
+      expect(firstRow()).toBeTruthy()
+      expect(screen.queryByRole("button", { name: /Send changes/ })).toBeNull()
+    })
+
+    it("the comment tool and the outline's send with them", () => {
+      mount()
+      expect(screen.getByTitle("Comment on the slides (C)")).toBeTruthy()
+      fireEvent.click(tab("outline"))
+      editFirstClaim()
+      expect(screen.getByRole("button", { name: /Send changes/ })).toBeTruthy()
+    })
+
+    it("swapped for a set without saveOutline, tellChat and submitComments and back, keeps the outline's edit and the comments", () => {
+      if (m.ports.storage) saveDrafts(m.ports.storage, "d1", { seq: 1, frames: [{ name: "A", slide: "one", rect: [0, 0, 10, 10], text: "bigger" }] })
+      const view = mount()
+      fireEvent.click(tab("outline"))
+      editFirstClaim()
+      const bare: DeckPorts = { ...m.ports, saveOutline: undefined, tellChat: undefined, submitComments: undefined, storage: undefined }
+      view.rerender({ ports: bare })
+      expect(screen.queryByRole("button", { name: /Send changes/ })).toBeNull()
+      view.rerender({ ports: m.ports })
+      expect(firstRow().querySelector("[data-row-button]")!.textContent).toContain("Edited claim")
+      expect(screen.getByText("2 unsent changed lines")).toBeTruthy()
+      if (m.ports.storage) {
+        fireEvent.click(tab("slides"))
+        expect(document.querySelector("[data-review-tray]")?.textContent).toContain("1 comment")
+      }
+    })
+  })
+
+  describe("the tab", () => {
+    it("an unsent outline edit outlives a change of tab and of phase; the tab held back gets a dot, and opening it clears it", () => {
+      const states: SurfaceState[] = []
+      const view = mount({ agent: { busy: false, phase: "outline" }, onState: (s) => states.push(s) })
+      fireEvent.click(tab("outline"))
+      editFirstClaim()
+      expect(states.at(-1)?.outlineDirty).toBe(true)
+      fireEvent.click(tab("brief"))
+      fireEvent.click(tab("outline"))
+      expect(firstRow().querySelector("[data-row-button]")!.textContent).toContain("Edited claim")
+      // The agent starts composing: the tab stays, Slides gets a dot.
+      view.rerender({ agent: { busy: true, phase: "slides" } })
+      expect(selectedTab()).toBe("outline")
+      expect(tab("slides").querySelector("[data-mark='held']")).toBeTruthy()
+      expect(tab("slides").getAttribute("aria-label")).toContain("changed while you were editing")
+      expect(screen.getByText("2 unsent changed lines")).toBeTruthy()
+      fireEvent.click(tab("slides"))
+      expect(tab("slides").querySelector("[data-mark='held']")).toBeNull()
+      fireEvent.click(tab("outline"))
+      expect(screen.getByText("2 unsent changed lines")).toBeTruthy()
+    })
+
+    it("switches on its own while the reader is not editing", () => {
+      const view = mount({ read: ready(deck({ outline: null }, { one: null })), agent: { busy: true, phase: "brief" } })
+      expect(selectedTab()).toBe("brief")
+      view.rerender({ read: ready(deck({}, { one: null })), agent: { busy: true, phase: "brief" } })
+      expect(selectedTab()).toBe("outline")
+      view.rerender({ read: ready(deck({}, { one: "1" })), agent: { busy: true, phase: "brief" } })
+      expect(selectedTab()).toBe("slides")
+    })
+
+    it("tells the page what is shown; on ready → loading it is back at its start, the outline not dirty", () => {
+      const states: SurfaceState[] = []
+      const view = mount({ onState: (s) => states.push(s) })
+      expect(states.at(-1)).toEqual({ tab: "slides", slide: "one", unsentComments: 0, outlineDirty: false, dragging: false })
+      fireEvent.click(tab("outline"))
+      editFirstClaim()
+      expect(states.at(-1)?.outlineDirty).toBe(true)
+      const before = states.length
+      view.rerender({ read: { status: "loading" } })
+      expect(states.slice(before)).toEqual([{ tab: null, slide: null, unsentComments: 0, outlineDirty: false, dragging: false }])
+    })
+
+    // The tray opens on a comment there is; drafts are put in through the storage, which the view's set has not.
+    it.runIf(name === "webui")("showComments brings the Slides tab and opens the tray", () => {
+      saveDrafts(m.ports.storage!, "d1", { seq: 1, frames: [{ name: "A", slide: "one", rect: [0, 0, 10, 10], text: "bigger" }] })
+      const handle = createRef<DeckSurfaceHandle>()
+      mount({ ref: handle })
+      expect(document.querySelector<HTMLElement>("[data-review-tray]")?.dataset.open).toBe("false")
+      fireEvent.click(tab("brief"))
+      act(() => handle.current!.showComments())
+      expect(selectedTab()).toBe("slides")
+      expect(document.querySelector<HTMLElement>("[data-review-tray]")?.dataset.open).toBe("true")
+    })
+  })
+
+  describe("a slide asked for from outside", () => {
+    it("waits for the deck; on the first ready it beats initialTab; onRevealed once", async () => {
+      const onRevealed = vi.fn()
+      const view = mount({ read: { status: "loading" }, initialTab: "outline", reveal: { slug: "two", seq: 1 }, onRevealed })
+      expect(selectedTab()).toBe("outline")
+      expect(onRevealed).not.toHaveBeenCalled()
+      view.rerender({ read: ready() })
+      expect(selectedTab()).toBe("slides")
+      expect(screen.getByText("2 / 2")).toBeTruthy()
+      expect(onRevealed).toHaveBeenCalledTimes(1)
+      expect(onRevealed).toHaveBeenCalledWith(1)
+      view.rerender({ read: ready(deck({ title: "Again" })) })
+      expect(onRevealed).toHaveBeenCalledTimes(1)
+    })
+
+    it("a slug the deck does not have is dropped, and onRevealed is still called", () => {
+      const onRevealed = vi.fn()
+      const view = mount({ onRevealed })
+      fireEvent.click(tab("brief"))
+      view.rerender({ reveal: { slug: "gone", seq: 3 } })
+      expect(selectedTab()).toBe("brief")
+      expect(onRevealed).toHaveBeenCalledWith(3)
+    })
+  })
+
+  it("a panel that throws leaves the header and the outer part's controls, and Reload draws it again and reads again", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const retry = vi.fn()
+    brief.fail = true
+    mount({ read: { status: "ready", deck: deck({}, { one: null }), problem: { kind: "stale", message: "", retry } }, headerSlot: <button>Favorite</button> })
+    expect(screen.getByText("Something went wrong while showing this")).toBeTruthy()
+    expect(tabs()).toHaveLength(4)
+    expect(screen.getByRole("button", { name: "Favorite" })).toBeTruthy()
+    brief.fail = false
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }))
+    expect(retry).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText("Something went wrong while showing this")).toBeNull()
+    expect(document.querySelector("[data-surface='doc']")?.textContent).toContain("What the deck is for.")
+  })
+
+  it("collapsed: the header alone; a tab pressed asks to expand and is chosen", () => {
+    const onExpandRequest = vi.fn()
+    mount({ placement: { height: "content", wide: true, collapsed: true }, onExpandRequest, headerSlot: <button>Fold</button> })
+    expect(root().dataset.collapsed).toBe("true")
+    expect(document.querySelectorAll("[data-surface='panel']")).toHaveLength(0)
+    expect(screen.getByRole("button", { name: "Fold" })).toBeTruthy()
+    fireEvent.click(tab("outline"))
+    expect(onExpandRequest).toHaveBeenCalledTimes(1)
+    expect(selectedTab()).toBe("outline")
+  })
+
+  it("the notice's live regions are there before any notice and read its words", async () => {
+    mount({ ports: { ...m.ports, saveOutline: async () => { throw new Error("disk full") } } })
+    const live = document.querySelector<HTMLElement>("[data-surface-live]")!
+    const alert = within(live).getByRole("alert")
+    expect(alert.textContent).toBe("")
+    fireEvent.click(tab("outline"))
+    editFirstClaim()
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Send changes/ })) })
+    expect(alert.textContent).toContain("disk full")
+  })
+})
+
+describe("DeckSurface — a deleted comment", () => {
+  it("its Undo is a button in the surface, and it puts the comment back", () => {
+    localStorage.clear()
+    const m = PORT_SETS[0].make()
+    saveDrafts(m.ports.storage!, "d1", { seq: 1, frames: [{ name: "A", slide: "one", rect: [10, 10, 200, 100], text: "bigger" }] })
+    renderWithIntl(<div data-testid="page" className="h-full"><DeckSurface read={ready()} ports={m.ports} placement={{ height: "fill" }} agent={m.agent} /></div>)
+    fireEvent.click(screen.getByRole("button", { name: "Show frames" }))
+    const rows = () => [...document.querySelectorAll("[data-review-tray-row]")].map((row) => row.getAttribute("data-review-tray-row"))
+    fireEvent.click(document.querySelector<HTMLElement>('[data-review-tray-row="A"]')!.querySelector("button")!)
+    const notice = document.querySelector<HTMLElement>("[data-surface='notice']")!
+    expect(notice.textContent).toContain("Deleted comment A")
+    // The last thing in the surface's root: it lies on the root's bottom edge.
+    expect(root().lastElementChild).toBe(notice.closest(".surface-notice-anchor"))
+    expect(rows()).toEqual([])
+    fireEvent.click(tab("brief"))
+    fireEvent.click(within(notice).getByRole("button", { name: "Undo" }))
+    fireEvent.click(tab("slides"))
+    expect(rows()).toEqual(["A"])
+  })
+})

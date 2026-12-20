@@ -185,7 +185,7 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
     )
     return () => { live = false }
   }, [loadBlocks, svgBlocks, active, slide, stamp, entryKey, blocks?.key])
-  const running = active && !drawing && blocks?.key === entryKey && blocks.blocks.length > 0 ? <BlockFrames blocks={blocks.blocks} /> : null
+  const running = active && !drawing && blocks?.key === entryKey && blocks.blocks.length > 0 ? <BlockFrames slug={slide?.slug ?? ""} blocks={blocks.blocks} /> : null
 
   /* ── The HTML deck's player and the speaker view ── */
   const frame = useRef<HtmlDeckFrameHandle>(null)

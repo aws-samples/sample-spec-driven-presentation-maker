@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: MIT-0
 
 import { describe, expect, it } from "vitest"
-import { deckSnapshot } from "@/deck-surface/testing/deckSnapshot"
+import type { DeckSnapshot } from "@/deck-surface/ports"
+import { deckSnapshot as withStamps } from "@/test/deckSnapshot"
 import { autoTabRule, type AutoTabInput } from "./autoTab"
+
+/** A deck with what `change` gives, and the slides of `stamps`. */
+const deckSnapshot = (change: Partial<DeckSnapshot> = {}, stamps: Record<string, string | null> = {}) => withStamps(stamps, change)
 
 const empty = deckSnapshot()
 const rule = (input: Partial<AutoTabInput>) => autoTabRule({ prev: empty, next: empty, prevPhase: null, phase: null, tabDecided: true, ...input })

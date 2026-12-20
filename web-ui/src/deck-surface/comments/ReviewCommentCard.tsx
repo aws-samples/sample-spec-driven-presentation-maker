@@ -216,6 +216,7 @@ export function ReviewCommentCard() {
       key={`card-${view.seq}`}
       ref={cardRef}
       data-review-card
+      data-surface="card"
       className="review-card"
       data-mode={mode}
       data-phase={view.phase}

@@ -3,6 +3,13 @@
    them); the few colours fixed on purpose are listed in src/test/fixed-colours.ts. No font
    size or weight is set here: the surface's type scale is Tailwind's classes (typeScale.test.ts). */
 
+/* ── The root (DeckSurface.tsx): the ground, and a stacking context of its own, so what floats
+   inside it (the comment card, the outline's drawer) is ordered among the surface's parts alone. ── */
+.surface-root {
+  background: var(--deck-ground);
+  isolation: isolate;
+}
+
 /* ── Comment tool: frames on the preview and the comment card (mock: region / #pop) ── */
 .review-tooling {
   box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--human) 35%, transparent);
@@ -74,9 +81,10 @@
 /* One card for hover (peek) and editing; it changes mode in place. */
 .review-card {
   position: fixed;
-  /* Over whatever the surface is beside: the card is drawn inside the surface, not in the
-     document body, and may reach past the surface's edge (the Web UI's chat panel has a
-     resize handle at 60 and its navigation is at 70). */
+  /* Drawn without a surface around it (the style page's slides), the card is over whatever it
+     is beside (the Web UI's chat panel has a resize handle at 60 and its navigation is at 70).
+     Inside the surface it is kept within the surface's box and over the surface's parts only:
+     the rule below. */
   z-index: 80;
   width: 300px;
   background: var(--popover);
@@ -86,6 +94,7 @@
   box-shadow: 0 16px 48px oklch(0 0 0 / 50%);
   transition: box-shadow 0.22s ease, border-color 0.22s ease, height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+.surface-root .review-card { z-index: 30; }
 .review-card[data-mode="peek"] { pointer-events: none; box-shadow: 0 10px 28px oklch(0 0 0 / 40%); }
 /* Editing: the card takes on the frame's colour, so it reads as "this frame is open". */
 .review-card[data-mode="edit"] {

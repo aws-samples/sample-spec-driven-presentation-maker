@@ -16,7 +16,12 @@
  * At most three at a time, the newest at the bottom. A notice without a button leaves after
  * 4 s, one with a button after 6 s, an error stays until it is closed (× or the function
  * `notify` returned). A notice does not leave while the pointer is on it or focus is in it.
- * Info and success are `role="status"`, an error is `role="alert"`; a notice never takes focus.
+ * A notice never takes focus.
+ *
+ * Reading aloud: two visually hidden live regions are always in the document (a region added
+ * together with its text is not read by every screen reader), `role="status"` for info and
+ * success and `role="alert"` for an error; each notice's text is written into its region when
+ * it is shown. The rows drawn on screen carry no role.
  */
 
 "use client"
@@ -94,6 +99,8 @@ export interface NoticeProviderProps {
 
 export function NoticeProvider({ followVisible = false, ref, children }: NoticeProviderProps) {
   const [shown, setShown] = useState<Shown[]>([])
+  // The last notice of each kind of region, by id: a new node for each, so the same words are read again.
+  const [spoken, setSpoken] = useState<{ status: Shown | null; alert: Shown | null }>({ status: null, alert: null })
   // The list as of now, for calls between renders; a notice's onClose runs once, outside any state updater.
   const list = useRef<Shown[]>([])
   const nextId = useRef(0)
@@ -112,6 +119,7 @@ export function NoticeProvider({ followVisible = false, ref, children }: NoticeP
     const dropped = next.splice(0, Math.max(0, next.length - NOTICE_MAX))
     list.current = next
     setShown(next)
+    setSpoken((was) => (notice.kind === "error" ? { ...was, alert: { id, notice } } : { ...was, status: { id, notice } }))
     for (const item of dropped) item.notice.onClose?.()
     return () => close(id)
   }, [close])
@@ -127,13 +135,17 @@ export function NoticeProvider({ followVisible = false, ref, children }: NoticeP
   return (
     <NoticeContext.Provider value={notify}>
       {children}
+      <div className="sr-only" data-surface-live="">
+        <div role="status">{spoken.status && <span key={spoken.status.id}>{spoken.status.notice.text}</span>}</div>
+        <div role="alert">{spoken.alert && <span key={spoken.alert.id}>{spoken.alert.notice.text}</span>}</div>
+      </div>
       <NoticeStack shown={shown} followVisible={followVisible} onClose={close} />
     </NoticeContext.Provider>
   )
 }
 
 function NoticeStack({ shown, followVisible, onClose }: { shown: Shown[]; followVisible: boolean; onClose: (id: number) => void }) {
-  // The anchor follows the root's content, so it is at the root's bottom edge; the root is its parent.
+  // The anchor follows the root's content (and the live regions, which take no room), so it is at the root's bottom edge; the root is its parent.
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null)
   const band = useVisibleBand(anchor?.parentElement ?? null, followVisible)
   // How far the bottom of the visible part is above the root's bottom edge.
@@ -173,7 +185,7 @@ function NoticeRow({ notice, onClose }: { notice: SurfaceNotice; onClose: () => 
 
   return (
     <div
-      role={kind === "error" ? "alert" : "status"}
+      data-surface="notice"
       data-surface-notice={kind}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
