@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * Following the deck while the agent writes it: the first reading, then reading again by
- * itself, with today's view's rules (deck-viewer.html, "following"). It reads every FIRST ms
+ * itself (design §2.6, "following"). It reads every FIRST ms
  * after a change and less and less often without one, up to SLOWEST; after QUIET with no
  * change it reads every RESTING ms, so a slide made again half an hour later still shows up.
  * It does not read while the view cannot be seen or while it is held (a mark being dragged);

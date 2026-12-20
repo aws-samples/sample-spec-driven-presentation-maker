@@ -6,7 +6,7 @@
  * (`subscribe`, `getSnapshot`) and the calls it makes; nothing else in the view touches the
  * bridge (eslint.config.mjs, `deckViewerLayer`).
  *
- * It starts the way today's view does (design §2.6, "起動の流れ"): a listener each for the
+ * It starts this way (design §2.6, "起動の流れ"): a listener each for the
  * tool's input and its result, registered at once (bridge.js hands either over again to a late
  * listener); the deck from the result, else from the input; the first tab from the result;
  * the first reading once the host has answered `ui/initialize`, the result has arrived without
@@ -116,7 +116,7 @@ function errorText(result: ToolResult | null | undefined): string {
   return (first && first.text) || "error"
 }
 
-/** A tool result's JSON, in today's view's order: `structuredContent.result` (the Remote server), `structuredContent`, the text. */
+/** A tool result's JSON, looked for in this order: `structuredContent.result` (the Remote server), `structuredContent`, the text. */
 export function payload(result: ToolResult | null | undefined): Record<string, unknown> {
   const sc = result?.structuredContent as Record<string, unknown> | null | undefined
   try {
@@ -327,7 +327,7 @@ export function createHost({ clock = REAL_CLOCK }: HostOptions = {}): Host | nul
     reload() {
       if (deckId() === null) return
       pastError = true
-      // With no deck on screen, the read is loading again until the host answers (as the old view does).
+      // With no deck on screen, the read is loading again until the host answers.
       if (!deck) loadError = null
       if (started) follow.reload()
       else maybeStart()

@@ -250,7 +250,7 @@ def test_an_engine_without_light_dark_gets_the_light_half(view: str, token: str)
 
 def _served_tokens(view: str) -> tuple[str, dict[str, str]]:
     """The rule a served view declares its tokens in, and what it declares."""
-    html = apps.view_html(view, built=view == apps.DECK_VIEWER)
+    html = apps.view_html(view)
     assert "__SDPM_TOKENS__" not in html
     rules = re.findall(r":root\{--font-ja:[^}]*\}", html)
     assert len(rules) == 1, f"{view} declares its tokens {len(rules)} times"
@@ -262,7 +262,7 @@ def test_a_served_view_declares_exactly_the_tokens_it_reads(view: str) -> None:
     """tokens.css holds every colour of the Web UI; a view draws with a few. It carries those
     and no other, each with the value tokens.css gives it."""
     _, declared = _served_tokens(view)
-    read = set(re.findall(r"var\(\s*(--(?:dark|light)-[\w-]+)", apps.view_html(view, built=view == apps.DECK_VIEWER)))
+    read = set(re.findall(r"var\(\s*(--(?:dark|light)-[\w-]+)", apps.view_html(view)))
     assert read, f"{view} reads no token"
     assert set(declared) == read | {"--font-ja"}
     assert declared == {name: TOKENS[name] for name in declared}

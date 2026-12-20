@@ -22,7 +22,6 @@ What ``register`` installs on a server whose tools are already registered:
 """
 
 import asyncio
-import os
 from typing import Annotated, Any, Literal
 
 from mcp import types
@@ -104,13 +103,13 @@ def _text(text: str, payload: dict, meta: dict[str, Any] | None = None) -> types
 _RESOURCE_UI: dict[str, Any] = {"ui": {"prefersBorder": False, "availableDisplayModes": ["inline", "fullscreen"]}}
 
 
-def _view(mcp: Any, name: str, doc: str, built: bool = False) -> str:
-    """Register view ``name``'s document (``apps.view_html(name, built)``) as its ``ui://``
-    resource; return the URI."""
-    uri = apps.view_uri(name, built)
+def _view(mcp: Any, name: str, doc: str) -> str:
+    """Register view ``name``'s document (``apps.view_html(name)``) as its ``ui://`` resource;
+    return the URI."""
+    uri = apps.view_uri(name)
 
     def view() -> str:
-        return apps.view_html(name, built)
+        return apps.view_html(name)
 
     view.__doc__ = doc
     mcp.resource(uri, name=name, mime_type=apps.APP_MIME, meta=_RESOURCE_UI)(view)
@@ -125,11 +124,7 @@ def _register_deck_viewer(mcp: Any, access: _deck.DeckAccess) -> None:
     checking = mcp._tool_manager.get_tool("check_specs")
     if checking is None:
         raise RuntimeError("register MCP Apps after check_specs")
-    # SDPM_DECK_VIEWER=surface serves the generated deck viewer (views/built/, make views)
-    # instead of the hand-written one. Read here, at registration only: set it before the
-    # server starts. PR 8 removes it with the hand-written view.
-    built = os.environ.get("SDPM_DECK_VIEWER") == "surface"
-    uri = _view(mcp, apps.DECK_VIEWER, "The deck viewer (a template: the deck comes from app_action).", built)
+    uri = _view(mcp, apps.DECK_VIEWER, "The deck viewer (a template: the deck comes from app_action).")
     checking.meta = {**(checking.meta or {}), **_ui_meta(uri)}
 
     async def show_deck(

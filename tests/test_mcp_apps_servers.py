@@ -1091,21 +1091,14 @@ def test_a_server_without_the_deck_viewer_still_lists_what_can_be_chosen() -> No
         act({"action": "save_outline", "deck_id": "d1", "text": "- [a] b\n"})
 
 
-@pytest.mark.parametrize("value", [None, "other", "surface"])
-def test_the_deck_viewer_is_the_generated_one_only_with_sdpm_deck_viewer_surface(
-    value: str | None, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """``SDPM_DECK_VIEWER=surface`` serves the generated deck viewer; any other value, or none,
-    today's. The server reads it once, when the view is registered."""
+def test_the_deck_viewer_is_the_generated_one() -> None:
+    """The server registers one deck viewer, the document ``make views`` wrote, and names it on
+    ``check_specs`` and ``show_deck``."""
     from mcp.server.mcpserver import MCPServer
 
     from sdpm.tools import tool_errors
     from sdpm.tools.apps import deck
 
-    if value is None:
-        monkeypatch.delenv("SDPM_DECK_VIEWER", raising=False)
-    else:
-        monkeypatch.setenv("SDPM_DECK_VIEWER", value)
     bare = MCPServer("bare")
     tool_errors.install(bare)
     bare.tool()(tools.list_styles)
@@ -1116,10 +1109,7 @@ def test_the_deck_viewer_is_the_generated_one_only_with_sdpm_deck_viewer_surface
         submit_review=lambda deck_id, body: {"id": "r", "message": "m"},
     )
     apps.register(bare, deck=access)
-    built = value == "surface"
-    uri = apps.view_uri(apps.DECK_VIEWER, built)
-    # Set after registration, the variable changes nothing.
-    monkeypatch.setenv("SDPM_DECK_VIEWER", "other" if built else "surface")
+    uri = apps.view_uri(apps.DECK_VIEWER)
 
     async def read():
         return await bare.list_resources(), await bare.read_resource(uri)
@@ -1131,8 +1121,8 @@ def test_the_deck_viewer_is_the_generated_one_only_with_sdpm_deck_viewer_surface
     for name in ("check_specs", apps.DECK_TOOL):
         meta = bare._tool_manager.get_tool(name).meta
         assert meta["ui"]["resourceUri"] == uri and meta["ui/resourceUri"] == uri, name
-    assert [c.content for c in contents] == [apps.view_html(apps.DECK_VIEWER, built)]
-    assert apps.view_uri(apps.DECK_VIEWER, built) != apps.view_uri(apps.DECK_VIEWER, not built)
+    assert [c.content for c in contents] == [apps.view_html(apps.DECK_VIEWER)]
+    assert 'data-app="sdpm-deck-viewer"' in contents[0].content
 
 
 # --- save_outline: the view writes specs/outline.md ---------------------------------------

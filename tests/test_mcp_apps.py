@@ -105,7 +105,7 @@ def test_view_uri_follows_the_document(monkeypatch: pytest.MonkeyPatch) -> None:
     uri = apps.view_uri(apps.GALLERY)
     assert re.fullmatch(r"ui://sdpm/style-gallery-[0-9a-f]{12}\.html", uri)
     assert apps.view_uri(apps.GALLERY) == uri
-    monkeypatch.setattr(apps, "view_html", lambda name, built=False: "<html>changed</html>")
+    monkeypatch.setattr(apps, "view_html", lambda name: "<html>changed</html>")
     assert apps.view_uri(apps.GALLERY) != uri
 
 
@@ -152,7 +152,7 @@ def test_the_deck_viewer_carries_the_shared_policy_first() -> None:
     directives = json.loads(source.read_text(encoding="utf-8"))["mcp-view"]
     policy = "; ".join(" ".join([name, *sources]) for name, sources in directives.items())
     assert apps.view_policy() == policy
-    html = apps.view_html(apps.DECK_VIEWER, built=True)
+    html = apps.view_html(apps.DECK_VIEWER)
     head = html.split("<head>", 1)[1].lstrip()
     assert head.startswith(f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{policy}">\n')
     assert html.count("Content-Security-Policy") == 1
@@ -175,8 +175,8 @@ def test_the_generated_deck_viewer_takes_what_every_view_shares() -> None:
     for mark in ("/*__SDPM_BRIDGE__*/", "/*__SDPM_TOKENS__*/", "<!--__SDPM_ICONS__-->", "<!--__SDPM_CSP__-->"):
         assert written.count(mark) == 1, f"the generated deck viewer asks for {mark} {written.count(mark)} times"
     assert "/*__SDPM_BASE_CSS__*/" not in written
-    assert re.fullmatch(r"ui://sdpm/deck-viewer-[0-9a-f]{12}\.html", apps.view_uri(apps.DECK_VIEWER, built=True))
-    served = apps.view_html(apps.DECK_VIEWER, built=True)
+    assert re.fullmatch(r"ui://sdpm/deck-viewer-[0-9a-f]{12}\.html", apps.view_uri(apps.DECK_VIEWER))
+    served = apps.view_html(apps.DECK_VIEWER)
     assert "__SDPM_" not in served
     assert "window.sdpmBridge" in served and "ui/initialize" in served and "ui/notifications/tool-input" in served
     assert apps.APP_TOOL in served
@@ -195,7 +195,7 @@ def test_the_generated_deck_viewer_names_no_url_but_the_allowed_ones() -> None:
     document (with the shared parts in) holds to the same list."""
     allowlist = json.loads(_URLS.read_text(encoding="utf-8"))
     allowed = {entry["text"] for entry in allowlist["allowed"]}
-    found = re.findall(allowlist["pattern"], apps.view_html(apps.DECK_VIEWER, built=True))
+    found = re.findall(allowlist["pattern"], apps.view_html(apps.DECK_VIEWER))
     assert found
     assert set(found) <= allowed, sorted(set(found) - allowed)
 
@@ -215,20 +215,20 @@ def test_the_url_allowlist_names_only_what_the_generated_deck_viewer_holds() -> 
             assert times > 0, f"{entry['text']} is not in the generated deck viewer: remove it from the list"
 
 
-def test_view_html_reads_the_generated_document_only_when_asked(
+def test_a_view_is_its_own_document_or_else_the_generated_one(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
-    assert 'id="strip"' in apps.view_html(apps.DECK_VIEWER)
-    assert 'id="strip"' not in apps.view_html(apps.DECK_VIEWER, built=True)
-    assert apps.view_uri(apps.DECK_VIEWER) != apps.view_uri(apps.DECK_VIEWER, built=True)
-    assert apps._view_file(apps.DECK_VIEWER) == _VIEWS / f"{apps.DECK_VIEWER}.html"
-    assert apps._view_file(apps.DECK_VIEWER, built=True) == _BUILT / f"{apps.DECK_VIEWER}.html"
-    # A view with no hand-written document is the built one.
+    """The deck viewer is the document ``make views`` wrote; the gallery is its own."""
+    assert apps._view_file(apps.DECK_VIEWER) == _BUILT / f"{apps.DECK_VIEWER}.html"
+    assert apps._view_file(apps.GALLERY) == _VIEWS / f"{apps.GALLERY}.html"
     (tmp_path / "built").mkdir()
-    (tmp_path / "built" / "x.html").write_text("<html>x</html>", encoding="utf-8")
+    (tmp_path / "built" / "x.html").write_text("<html>built</html>", encoding="utf-8")
+    (tmp_path / "built" / "y.html").write_text("<html>built</html>", encoding="utf-8")
+    (tmp_path / "y.html").write_text("<html>own</html>", encoding="utf-8")
     monkeypatch.setattr(apps, "_VIEWS", tmp_path)
     monkeypatch.setattr(apps, "_BUILT", tmp_path / "built")
     assert apps._view_file("x") == tmp_path / "built" / "x.html"
+    assert apps._view_file("y") == tmp_path / "y.html"
 
 
 def test_outer_page_policy_file_holds_the_view_and_web_ui_entries() -> None:
@@ -297,7 +297,7 @@ def test_every_icon_a_view_draws_is_one_it_carries() -> None:
 
 
 def test_the_views_are_written_in_one_scale_of_sizes() -> None:
-    """Six sizes of type, three weights, one radius for each step of the host's scale.
+    """Four sizes of type, three weights, one radius for each step of the host's scale.
 
     The two views had nine sizes between them, with 12, 12.5 and 13 px side by side and one
     thing each at 10 and at 15; five weights, of which 600, 650 and 700 were all "bold"; and
@@ -318,7 +318,7 @@ def test_the_views_are_written_in_one_scale_of_sizes() -> None:
         # circle are shapes, not steps of it.
         own = set(re.findall(r"border-radius:([0-9.]+(?:px|%))", sheet))
         assert own <= {"999px", "50%"}, f"{file.name} rounds a corner by {sorted(own - {'999px', '50%'})}"
-    assert sizes == {11, 12, 13, 14, 16, 20}, sorted(sizes)
+    assert sizes == {11, 12, 14, 20}, sorted(sizes)
     assert weights <= {400, 500, 600}, sorted(weights)
     assert corners == {"sm": {5}, "md": {8}, "lg": {10}}, corners
 

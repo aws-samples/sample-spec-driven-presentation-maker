@@ -72,7 +72,7 @@ def _on_gauge(host, answers: dict) -> None:
 
 def test_the_view_carries_its_policy_where_the_host_gives_none(tmp_path: Path) -> None:
     answers = _answers()
-    with mounted(apps.view_html(apps.DECK_VIEWER, built=True), tmp_path, answers=answers) as host:
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
         meta = host.eval("frame.contentDocument.querySelector('meta[http-equiv=\"Content-Security-Policy\"]').content")
         assert meta == apps.view_policy()
 
@@ -82,7 +82,7 @@ def test_a_complete_document_cannot_send_its_frame_to_another_site(tmp_path: Pat
     for a cross-origin navigation)."""
     away = _document("away", f"result='loaded';setTimeout(function(){{location.href={json.dumps(ELSEWHERE)}}},300);")
     answers = _answers({"gauge": [(BOX, away)]})
-    with mounted(apps.view_html(apps.DECK_VIEWER, built=True), tmp_path, answers=answers) as host:
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
         _on_gauge(host, answers)
         assert host.frame_said("away", "said.result === 'loaded'") is not None, host.log()
         assert host.wait("window.viewRefused.some(function (v) { return v[0] === 'frame-src'"
@@ -94,7 +94,7 @@ def test_a_complete_document_loads_nothing_from_the_network(tmp_path: Path) -> N
                            "fetch('https://example.com/f').catch(function(){});"
                            "new Image().src='https://example.com/i.png';")
     answers = _answers({"gauge": [(BOX, net)]})
-    with mounted(apps.view_html(apps.DECK_VIEWER, built=True), tmp_path, answers=answers) as host:
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
         _on_gauge(host, answers)
         said = host.frame_said("net", "said.refused.indexOf('connect-src') >= 0 && said.refused.indexOf('img-src') >= 0")
         assert said is not None, host.frame_says("net")
@@ -105,7 +105,7 @@ def test_eval_does_not_run_in_a_block(tmp_path: Path) -> None:
     running one, the note in interactive/document.py) gets an EvalError in the viewer."""
     calls = _document("eval", "try{result='ran: '+eval('6*7')}catch(e){result='refused: '+e.name}")
     answers = _answers({"gauge": [(BOX, calls)]})
-    with mounted(apps.view_html(apps.DECK_VIEWER, built=True), tmp_path, answers=answers) as host:
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
         _on_gauge(host, answers)
         said = host.frame_said("eval", "said.result !== null")
         assert said is not None, host.log()
@@ -113,7 +113,7 @@ def test_eval_does_not_run_in_a_block(tmp_path: Path) -> None:
         assert "script-src" in said["refused"], said
 
 
-# --- the generated deck viewer (make views; served with SDPM_DECK_VIEWER=surface) -----------
+# --- the deck viewer as make views generates it ---------------------------------------------
 
 
 def _shows(host, selector: str, count: int = 1) -> bool:
@@ -168,7 +168,7 @@ def _use_the_generated_view(host, answers: dict) -> None:
 
 def test_the_generated_view_loads_and_is_used_with_no_refusal_and_no_error(tmp_path: Path) -> None:
     answers = _answers()
-    with mounted(apps.view_html(apps.DECK_VIEWER, built=True), tmp_path, answers=answers, watch=True) as host:
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers, watch=True) as host:
         meta = host.eval("frame.contentDocument.querySelector('meta[http-equiv=\"Content-Security-Policy\"]').content")
         assert meta == apps.view_policy()
         _use_the_generated_view(host, answers)
@@ -181,7 +181,7 @@ def test_the_host_hears_nothing_from_the_view_but_the_protocol(tmp_path: Path) -
     the settings, folding, full screen, the four tabs, a comment sent and an outline saved
     (design §10.2)."""
     answers = surface_answers()
-    with mounted(apps.view_html(apps.DECK_VIEWER, built=True), tmp_path, answers=answers) as host:
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
         _use_the_generated_view(host, answers)
         visit_the_tabs(host)
         send_a_comment(host)

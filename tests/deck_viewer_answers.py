@@ -23,8 +23,8 @@ from sdpm.tools.apps import deck
 # --- which document the deck viewer's tests are served -----------------------------------------
 
 def served(name: str) -> str:
-    """The document a view's tests mount: the generated one for the deck viewer."""
-    return apps.view_html(name, built=True) if name == apps.DECK_VIEWER else apps.view_html(name)
+    """The document a view's tests mount: what the server serves."""
+    return apps.view_html(name)
 
 
 #: Both views, for a test that runs over each; ids stay ``deck-viewer`` / ``style-gallery``.

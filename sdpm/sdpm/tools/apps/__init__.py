@@ -147,28 +147,27 @@ def view_tokens(tokens_css: str, document: str) -> str:
     return ":root{" + ";".join(f"{name}:{value}" for name, value in declared if name == "--font-ja" or name in read) + "}"
 
 
-def _view_file(name: str, built: bool = False) -> Path:
-    """The document of view ``name``: ``views/built/<name>.html`` when ``built``, else the
-    hand-written ``views/<name>.html``, or the built one when there is no hand-written one."""
+def _view_file(name: str) -> Path:
+    """The document of view ``name``: ``views/<name>.html`` when there is one (the style
+    gallery), else the one ``make views`` wrote, ``views/built/<name>.html`` (the deck viewer)."""
     own = _VIEWS / f"{name}.html"
-    if built or not own.is_file():
+    if not own.is_file():
         return _BUILT / f"{name}.html"
     return own
 
 
 @functools.lru_cache(maxsize=None)
-def view_html(name: str, built: bool = False) -> str:
+def view_html(name: str) -> str:
     """The view document (:func:`_view_file`) with the shared parts put in.
 
-    Until the generated deck viewer replaces the hand-written one, both are here:
-    ``views/deck-viewer.html`` (served by default) and ``views/built/deck-viewer.html``
-    (``make views``, served with ``built``; a server picks it with ``SDPM_DECK_VIEWER=surface``).
-    A view is one document (it cannot load files), so each shared file goes in at its
-    placeholder comment (:data:`_SHARED`), and its policy at ``<!--__SDPM_CSP__-->``. A view
+    The deck viewer is the Web UI's deck surface, built by ``make views`` into
+    ``views/built/deck-viewer.html``; the style gallery is written by hand here. A view is one
+    document (it cannot load files), so each shared file goes in at its placeholder comment
+    (:data:`_SHARED`), and its policy at ``<!--__SDPM_CSP__-->``. A view
     that leaves a placeholder out simply does not get that part. The palette goes in last,
     and only the colours the finished document reads (:func:`view_tokens`).
     """
-    html = _view_file(name, built).read_text(encoding="utf-8")
+    html = _view_file(name).read_text(encoding="utf-8")
     tokens_mark = next(placeholder for placeholder, shared in _SHARED if shared == _TOKENS)
     for placeholder, shared in _SHARED:
         if shared != _TOKENS and placeholder in html:
@@ -192,9 +191,9 @@ def view_policy() -> str:
     return "; ".join(" ".join([name, *sources]) for name, sources in directives.items())
 
 
-def view_uri(name: str, built: bool = False) -> str:
+def view_uri(name: str) -> str:
     """``ui://sdpm/<name>-<hash>.html``: hosts cache a view by URI, so every change is a new one."""
-    digest = hashlib.sha256(view_html(name, built).encode("utf-8")).hexdigest()[:12]
+    digest = hashlib.sha256(view_html(name).encode("utf-8")).hexdigest()[:12]
     return f"ui://sdpm/{name}-{digest}.html"
 
 

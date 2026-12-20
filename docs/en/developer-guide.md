@@ -47,8 +47,8 @@ clone, use a project-scoped entry or an ad-hoc config such as
 
 ### The deck viewer view
 
-The deck viewer that `show_deck` opens is being rebuilt on the Web UI's deck surface. The
-new view is a React app in `web-ui/views/deck-viewer/`, and `make views` builds it into one
+The deck viewer that `show_deck` and `check_specs` open is the Web UI's deck surface inside the
+view's own outer part, a React app in `web-ui/views/deck-viewer/`. `make views` builds it into one
 committed document, `sdpm/sdpm/tools/apps/views/built/deck-viewer.html`, with the licences
 of the bundled packages in `deck-viewer.licenses.txt` next to it. Never edit those two files
 by hand.
@@ -63,18 +63,8 @@ Run `make views` after you change `web-ui/src/deck-surface/`, `web-ui/views/`, t
 the same commit. CI runs `npm run build:views -- --check` and fails when they differ from
 what the sources give.
 
-The server still serves today's view by default. To try the new one, start the server with
-`SDPM_DECK_VIEWER=surface`. The host starts the server, so add the variable to the
-development entry of the host, and leave the installed `sdpm` entry as it is:
-
-| Host | Where to add `"env": {"SDPM_DECK_VIEWER": "surface"}` |
-|---|---|
-| Kiro CLI | `mcpServers.sdpm` in `~/.kiro/agents/sdpm-dev.json`, the agent `make register-dev` writes; then `kiro-cli chat --agent sdpm-dev`. Running `make register-dev` again keeps the `env` |
-| Claude Desktop | A `sdpm-dev` entry under `mcpServers` in `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/`), with the `command` and `args` that `make mcp-config-dev` prints plus the `env`. The installed `.mcpb` `sdpm` stays. If Claude Desktop cannot start that entry's `uv`, add the same `env` to `server.mcp_config` in `scripts/mcpb/manifest.json` (a local change, not committed), run `scripts/build_mcpb.sh --skip-assets`, and install the resulting `dist/sdpm.mcpb` |
-| Kiro Crew | The environment field (`env`) of the server's entry in the configuration that registers SDPM. Where that configuration lives has not been confirmed yet |
-
-Remove the `env` after trying the view. The switch is temporary: a later change makes the
-new view the default and removes `SDPM_DECK_VIEWER`.
+To try the view of your working tree in a host, use the development agent: `make register-dev`,
+then `kiro-cli chat --agent sdpm-dev`.
 
 ### Agent skill without MCP
 

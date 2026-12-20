@@ -84,8 +84,8 @@
   --shadow-float: inset 0 1px 0 oklch(1 0 0 / 8%), 0 0 0 1px oklch(0 0 0 / 45%), 0 2px 6px oklch(0 0 0 / 30%), 0 16px 40px oklch(0 0 0 / 50%);
   --shadow-lift: inset 0 1px 0 oklch(1 0 0 / 6%), 0 2px 4px oklch(0 0 0 / 30%), 0 16px 40px oklch(0 0 0 / 35%);
   --shadow-slide: 0 4px 24px oklch(0 0 0 / 45%), 0 0 0 1px var(--slide-edge);
-  /* Read by no class of the Web UI since the outline moved into the deck surface. They stay while
-     tokens.css has them for the hand-written deck viewer: the Web UI reads every token. */
+  /* Read by no class of the Web UI or the views since the outline moved into the deck surface.
+     They stay while tokens.css has them: the Web UI reads every token. */
   --storyboard-ink-2: var(--dark-storyboard-ink-2);
   --storyboard-ink-3: var(--dark-storyboard-ink-3);
 
