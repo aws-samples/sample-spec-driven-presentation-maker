@@ -42,6 +42,9 @@ function stabilise(cache: Map<string, StableUrl>, key: string, fresh: string): s
   return fresh
 }
 
+/** A slide to show in a deck, asked for from outside it; `seq` counts the requests from 1. */
+export interface PendingReveal { deckId: string; slug: string; seq: number }
+
 /** Extract deckId from hash, stripping any path prefix like "decks/" and query params. */
 function parseDeckIdFromHash(hash: string): string {
   const raw = hash.replace("#", "").split("?")[0]
@@ -63,7 +66,10 @@ export function useWorkspace(
   const [pptxRequested, setPptxRequested] = useState(false)
   const pptxRequestedRef = useRef(false)
   const [chatOpen, setChatOpen] = useState(false)
-  const [scrollToSlide, setScrollToSlide] = useState<string>("")
+  // A slide asked for from outside the deck (a search result): kept until the deck surface has
+  // handled it, so it outlives a deck that is not read yet and a preview that is not mounted.
+  const [pendingReveal, setPendingReveal] = useState<PendingReveal | null>(null)
+  const revealSeq = useRef(0)
 
   /* ── Hash routing ── */
   const [activeDeckId, setActiveDeckId] = useState<string | null>(null)
@@ -89,6 +95,7 @@ export function useWorkspace(
       const deckId = parseDeckIdFromHash(window.location.hash)
       if (!deckId) return
       setActiveDeckId(deckId)
+      setPendingReveal((pending) => (pending && pending.deckId !== deckId ? null : pending))
     }
     window.addEventListener("hashchange", onHashChange)
     return () => window.removeEventListener("hashchange", onHashChange)
@@ -203,6 +210,7 @@ export function useWorkspace(
   /* ── Navigation callbacks ── */
   const navigateToList = useCallback(() => {
     setActiveDeckId(null)
+    setPendingReveal(null)
     window.location.hash = ""
   }, [])
 
@@ -210,8 +218,13 @@ export function useWorkspace(
     const slug = parseSlideFromHash("?" + deckIdOrHash.split("?")[1] || "")
     const deckId = deckIdOrHash.split("?")[0]
     window.location.hash = deckId
-    setScrollToSlide(slug)
+    setPendingReveal(slug ? { deckId, slug, seq: ++revealSeq.current } : null)
     setChatOpen(true)
+  }, [])
+
+  /** The surface handled that request: forget it, unless a newer one has come since. */
+  const clearPendingReveal = useCallback((seq: number) => {
+    setPendingReveal((pending) => (pending?.seq === seq ? null : pending))
   }, [])
 
   const handleDeckCreated = useCallback((signal: string) => {
@@ -244,6 +257,6 @@ export function useWorkspace(
     chatOpen, setChatOpen,
     isWorkspace, isNew, isOwner, canChat, hasSlides, waitingForPng,
     navigateToList, openDeck, handleDeckCreated, setPptxRequested,
-    scrollToSlide, setScrollToSlide,
+    pendingReveal, clearPendingReveal,
   }
 }

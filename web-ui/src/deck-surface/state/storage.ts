@@ -33,7 +33,8 @@ export function guardedStorage(storage: SurfaceStorage | undefined): SurfaceStor
   return {
     get: (key) => {
       if (port) {
-        try { return port.get(key) } catch (error) { failed(error) }
+        // A port that has nothing (it may not keep what it is given) is backed by memory.
+        try { return port.get(key) ?? memory.get(key) } catch (error) { failed(error) }
       }
       return memory.get(key)
     },

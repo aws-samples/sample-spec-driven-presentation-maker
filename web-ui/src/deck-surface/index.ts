@@ -24,7 +24,7 @@ export { MentionText } from "./comments/MentionText"
 export { NoticeProvider, useNotice, unseenNotify } from "./ui/Notice"
 export type { NoticeHandle, Notify, SurfaceNotice } from "./ui/Notice"
 
-// The outline: the read-only parser (PR 2's slide titles).
+// The outline: the read-only parser (the Slides tab's titles read it too).
 export { parseOutline } from "./outline/outlineParser"
 export type { OutlineEntry, OutlineSubItem, ProseEntry, SectionEntry, SlideEntry, SubItemKey } from "./outline/outlineParser"
 // The outline's store sits at the surface's root (inside its NoticeProvider); the panel draws it.
@@ -39,3 +39,30 @@ export { useCompositionSafe } from "./ui/useCompositionSafe"
 
 // For the outer part that reads the deck again: whether a reading differs from the one shown.
 export { deckChanged } from "./state/changes"
+
+// The HTML deck's player, and its reveal.js messages (the Web UI's speaker view reads them too).
+export { HtmlDeckFrame } from "./slides/HtmlDeckFrame"
+export type { HtmlDeckFrameHandle, HtmlDeckFrameProps } from "./slides/HtmlDeckFrame"
+export { notesText, parseRevealData, parseRevealMessage, revealCall } from "./slides/revealMessages"
+export type { RevealMessage } from "./slides/revealMessages"
+
+// The Slides tab, and the deck's operations in the header. Until the surface has its root
+// (design PR 5), the Web UI's SlideCarousel holds the tab, the selected slide and the reveal.
+export { SlidesPanel } from "./slides/SlidesPanel"
+export { Operations } from "./header/Operations"
+export { initialSlide, keptSlide } from "./slides/selection"
+export { slideTitles } from "./slides/titles"
+export type { SlideTitle } from "./slides/titles"
+
+// The Brief tab, and the swatch beside a HEX colour (the Web UI's outline draws it in its prose too).
+export { BriefPanel } from "./brief/BriefPanel"
+export type { BriefPanelProps } from "./brief/BriefPanel"
+export { renderColorSwatches } from "./markdown/Markdown"
+
+// The Art direction tab (its styles and templates are chosen through the ports), and whether the
+// root is wide enough to read as a page (the root's data-layout; the Web UI's SlideCarousel
+// measures itself with it until the surface has its root).
+export { ArtPanel } from "./art/ArtPanel"
+export type { ArtPanelProps } from "./art/ArtPanel"
+export { layoutOf, useSurfaceLayout, WIDE_MIN_PX } from "./state/layout"
+export type { SurfaceLayout } from "./state/layout"

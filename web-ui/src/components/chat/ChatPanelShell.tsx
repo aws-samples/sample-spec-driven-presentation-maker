@@ -77,12 +77,16 @@ interface ChatPanelShellProps {
   onLayoutChange?: (layout: ChatLayout) => void
   /** The home conversation got its first message: the chat counts as open from now on. */
   onStageExit?: () => void
+  /** The open deck's comments not sent yet, counted above the deck conversation's input. */
+  unsentComments?: number
+  /** Pressing that count: shows the deck's comments. */
+  onShowComments?: () => void
 }
 
 export function ChatPanelShell({
   open, onClose,
   deckId, chatSessionId, sessionOrigin, onDeckCreated, onPreviewInvalidated, onWorkflowPhase, onLoadingChange, chatRef: externalChatRef,
-  phoneTop, swipeRef, stageAllowed = false, onLayoutChange, onStageExit,
+  phoneTop, swipeRef, stageAllowed = false, onLayoutChange, onStageExit, unsentComments, onShowComments,
 }: ChatPanelShellProps) {
   const t = useTranslations("chatShell")
   const internalChatRef = useRef<ChatPanelHandle>(null)
@@ -254,6 +258,8 @@ export function ChatPanelShell({
               onWorkflowPhase={onWorkflowPhase}
               onLoadingChange={shownDeckChat ? onLoadingChange : undefined}
               centered={!!shownDeckChat && layout !== "sheet"}
+              unsentComments={shownDeckChat ? unsentComments : undefined}
+              onShowComments={shownDeckChat ? onShowComments : undefined}
             />
           </div>
         )}

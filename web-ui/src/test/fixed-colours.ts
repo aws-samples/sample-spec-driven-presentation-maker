@@ -50,9 +50,6 @@ const SIGN_IN_TEXT = "gray-500; text-muted-foreground is a different grey"
 const MCP_OK = "The connected green is its own value; success (green-500) or agent-content is a different green"
 const WHITE_IN_BOTH =
   "White at a low alpha in both schemes, invisible on a light ground; overlay at the same share would show it in the light scheme"
-const VEIL_UNDER_THEME_TEXT =
-  "Black veil at 60% over a template thumbnail whose label is text-foreground: the ground is fixed and the words " +
-  "follow the scheme, so the light scheme puts near-black words on it; a fixed pair or a token pair changes what is seen"
 
 const entries = (
   kind: FixedColour["kind"],
@@ -88,7 +85,6 @@ export const FIXED_COLOURS: FixedColour[] = [
     "oklch(0.9 0.1 160)",
   ),
   ...fixed(OVER_PICTURE, "components/assets/TrayTile.tsx", "border-white", "bg-black/30", "rgba(0,0,0,.12)"),
-  ...fixed(OVER_PICTURE, "components/deck/SlideCarousel.tsx", "text-white/30", "group-hover:text-white/50"),
   ...fixed(
     OVER_PICTURE,
     SURFACE_CSS,
@@ -96,10 +92,8 @@ export const FIXED_COLOURS: FixedColour[] = [
     ".review-hd-n::after, .review-hd-s::after, .review-hd-e::after, .review-hd-w::after { background }",
   ),
 
-  ...fixed(SLIDE_GROUND, "components/deck/HtmlDeckPlayer.tsx", ["bg-black", 4]),
-  ...fixed(SLIDE_GROUND, "components/deck/AnimatedSlidePreview.tsx", "bg-black", "#000"),
-  ...fixed(SLIDE_GROUND, "components/deck/HtmlBlockFrames.tsx", "bg-white"),
-  ...fixed(SLIDE_GROUND, "components/deck/StyleCard.tsx", "bg-black/20"),
+  ...fixed(SLIDE_GROUND, "components/deck/useDeckSurfacePorts.ts", "#000"),
+  ...fixed(SLIDE_GROUND, "deck-surface/slides/BlockFrames.tsx", "bg-white"),
   ...fixed(SLIDE_GROUND, "app/(authenticated)/styles/page.tsx", "bg-black/20"),
   ...fixed(SLIDE_GROUND, "components/assets/BackgroundToggle.tsx", ["bg-white", 2], "bg-neutral-900", "#d4d4d4", "#ffffff"),
   ...fixed(
@@ -116,13 +110,13 @@ export const FIXED_COLOURS: FixedColour[] = [
 
   ...fixed(
     PRESENTING,
-    "components/deck/HtmlDeckPlayer.tsx",
-    "text-neutral-300",
+    "components/deck/PresentView.tsx",
+    ["bg-black", 4],
+    ["text-neutral-300", 2],
     "hover:bg-white/10",
     "hover:text-white",
     "text-neutral-400",
   ),
-  ...fixed(PRESENTING, "components/deck/PresentView.tsx", "bg-black", "text-neutral-300"),
   ...fixed(
     PRESENTING,
     "components/deck/HtmlSpeakerView.tsx",
@@ -149,7 +143,6 @@ export const FIXED_COLOURS: FixedColour[] = [
   ...fixed(SHADOW, "deck-surface/comments/ReviewToolHint.tsx", "oklch(0_0_0/35%)"),
   ...fixed(SHADOW, "deck-surface/comments/ReviewSlideCta.tsx", "oklch(0_0_0/30%)"),
   ...fixed(SHADOW, "components/deck/SearchResultsGrid.tsx", "oklch(0_0_0/40%)"),
-  ...fixed(SHADOW, "components/deck/SlideCarousel.tsx", "oklch(0_0_0/30%)"),
   ...fixed(SHADOW, "components/chat/StyleChatShell.tsx", "oklch(0 0 0 / 30%)"),
   ...fixed(SHADOW, "components/chat/ChatPanelShell.tsx", "oklch(0 0 0 / 30%)"),
   ...fixed(
@@ -181,7 +174,6 @@ export const FIXED_COLOURS: FixedColour[] = [
   ),
 
   ...fixed(SWATCH_HAIRLINE, "app/(authenticated)/templates/page.tsx", "ring-black/10"),
-  ...fixed(SWATCH_HAIRLINE, "components/deck/TemplatePickerSection.tsx", "ring-black/10"),
   ...fixed(SWATCH_HAIRLINE, "components/chat/SlashTokenReflection.tsx", "border-black/10", "ring-black/10"),
 
   ...fixed(MASK, "components/SdpmMark.tsx", "#fff", ["#000", 2]),
@@ -189,7 +181,7 @@ export const FIXED_COLOURS: FixedColour[] = [
 
   ...fixed(LIGHT_DECORATION, CSS, '[data-theme="light"] { --entry-action-spectrum }', '[data-theme="light"] { --glow }'),
 
-  ...fixed(NO_DOCUMENT, "components/deck/agentAnimation.ts", "oklch(0.6 0 0)"),
+  ...fixed(NO_DOCUMENT, "deck-surface/slides/agentAnimation.ts", "oklch(0.6 0 0)"),
 
   ...pending(DISCARD_HOVER, "components/chat/SessionPickerDialog.tsx", "hover:bg-red-50", "dark:hover:bg-red-950"),
   ...pending(SWITCH_THUMB, "components/chat/SessionPickerDialog.tsx", "bg-white"),
@@ -205,7 +197,6 @@ export const FIXED_COLOURS: FixedColour[] = [
     "oklch(0.72 0.15 155 / 18%)",
   ),
   ...pending(WHITE_IN_BOTH, CSS, ".chat-resize-handle::after { background }"),
-  ...pending(WHITE_IN_BOTH, "components/deck/SpecWaiting.tsx", "oklch(1 0 0 / 25%)"),
+  ...pending(WHITE_IN_BOTH, "deck-surface/art/ArtWaiting.tsx", "oklch(1 0 0 / 25%)"),
   ...pending(WHITE_IN_BOTH, "deck-surface/comments/ReviewSlideCta.tsx", "oklch(1_0_0/10%)"),
-  ...pending(VEIL_UNDER_THEME_TEXT, "components/deck/TemplatePickerSection.tsx", "bg-black/60"),
 ]

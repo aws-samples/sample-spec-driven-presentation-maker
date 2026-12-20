@@ -34,6 +34,15 @@ describe("the surface's storage", () => {
     expect(port.get("k")).toBeNull()
   })
 
+  it("a port that keeps nothing still reads back what was set, from memory", () => {
+    const port: SurfaceStorage = { get: () => null, set: () => {} }
+    const storage = guardedStorage(port)
+    storage.set("k", "v")
+    expect(storage.get("k")).toBe("v")
+    storage.set("k", null)
+    expect(storage.get("k")).toBeNull()
+  })
+
   it("a port that throws is reported once and replaced by memory, with what was written", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     let broken = false

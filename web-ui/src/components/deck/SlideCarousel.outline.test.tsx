@@ -8,9 +8,10 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { act, fireEvent, screen } from "@testing-library/react"
-import type { RefObject } from "react"
+import { useMemo, type RefObject } from "react"
 import { renderWithIntl } from "@/test/renderWithIntl"
 import type { ChatPanelHandle } from "@/components/chat/ChatPanel"
+import type { DeckDetail } from "@/services/deckService"
 
 vi.mock("@/lib/mode", () => ({ IS_LOCAL: false }))
 vi.mock("@/hooks/usePreferences", () => ({
@@ -23,7 +24,7 @@ vi.mock("@/services/deckService", async (orig) => ({
 }))
 
 import { SlideCarousel } from "./SlideCarousel"
-import { useDeckSurfacePorts } from "./useDeckSurfacePorts"
+import { snapshotOf, useDeckSurfacePorts } from "./useDeckSurfacePorts"
 
 const OUTLINE = ["# Deck", "", "## Opening", "", "- [one] First claim", "", "- [two] Second claim", ""].join("\n")
 const specs = { brief: "# Brief\n\nWhat the deck is for.\n", outline: OUTLINE, artDirection: null }
@@ -31,9 +32,14 @@ const specs = { brief: "# Brief\n\nWhat the deck is for.\n", outline: OUTLINE, a
 const chatSend = vi.fn<ChatPanelHandle["sendMessage"]>()
 const chatRef: RefObject<ChatPanelHandle | null> = { current: { insertAtCursor: vi.fn(), sendMessage: chatSend, focus: vi.fn() } }
 
-function Page() {
-  const ports = useDeckSurfacePorts({ deckId: "d1", canChat: true, isMobile: false, idToken: "tok", chatRef })
-  return <SlideCarousel slides={[]} deckId="d1" deckName="Deck" specs={specs} ports={ports} agentBusy={false} />
+const deckOf = (change: Partial<DeckDetail> = {}): DeckDetail => ({
+  deckId: "d1", name: "Deck", slideOrder: [], slides: [], pptxUrl: null, updatedAt: "", specs, ...change,
+})
+
+function Page({ deck = deckOf() }: { deck?: DeckDetail }) {
+  const { ports } = useDeckSurfacePorts({ deckId: "d1", canChat: true, isMobile: false, idToken: "tok", chatRef, deck })
+  const snapshot = useMemo(() => snapshotOf(deck, null), [deck])
+  return <SlideCarousel snapshot={snapshot} ports={ports} deckId="d1" deckName="Deck" specs={deck.specs} agentBusy={false} />
 }
 
 const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(name) })
@@ -80,21 +86,20 @@ describe("SlideCarousel — the outline", () => {
     expect(screen.getByText("Changes sent").closest("[data-surface-notice]")).not.toBeNull()
   })
 
-  it("grid thumbnails carry their chapter's colour from the saved outline; a slide before the first chapter has none", () => {
+  it("slide thumbnails carry their chapter's colour from the saved outline; a slide before the first chapter has none", () => {
     const slugs = ["intro", "c1", "c2", "c3", "c4", "c5", "c6", "c7"]
     const outline = [
       "# Deck", "", "- [intro] Before any chapter", "",
       ...slugs.slice(1).flatMap((slug, i) => [`## Chapter ${i + 1}`, "", `- [${slug}] Claim ${i + 1}`, ""]),
     ].join("\n")
     const slides = slugs.map((slug) => ({ slug, previewUrl: `https://example.test/${slug}.png`, updatedAt: "2026-12-20T00:00:00Z" }))
-    renderWithIntl(<SlideCarousel slides={slides} deckId="d1" deckName="Deck" specs={{ ...specs, outline }} />)
+    renderWithIntl(<Page deck={deckOf({ slides, slideOrder: slugs, specs: { ...specs, outline } })} />)
     fireEvent.click(tab("Slides"))
-    const thumbnail = (slug: string) => document.querySelector(`[data-slide-id='${slug}']`)
-    const band = (slug: string) => thumbnail(slug)?.querySelector("[data-surface='chapter-band']")?.className.match(/bg-chapter-\d/)?.[0] ?? null
-    expect(thumbnail("intro")).not.toBeNull()
-    expect(band("intro")).toBeNull()
-    expect(band("c1")).toBe("bg-chapter-1")
-    expect(band("c2")).toBe("bg-chapter-2")
-    expect(band("c7")).toBe("bg-chapter-1")
+    const band = (name: string) =>
+      screen.getByRole("button", { name }).querySelector("[data-surface='chapter-band']")?.className.match(/bg-chapter-\d/)?.[0] ?? null
+    expect(band("Slide 1: Before any chapter")).toBeNull()
+    expect(band("Slide 2: Claim 1")).toBe("bg-chapter-1")
+    expect(band("Slide 3: Claim 2")).toBe("bg-chapter-2")
+    expect(band("Slide 8: Claim 7")).toBe("bg-chapter-1")
   })
 })

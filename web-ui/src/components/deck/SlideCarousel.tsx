@@ -1,226 +1,117 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * SlideCarousel — Vertical scroll layout for slide PNG previews with spec step navigation.
- * Shows all slides stacked vertically with PPTX download (cloud: a menu with or without
- * speaker notes) and folder open links.
- * Features a polished loading animation during PPTX generation.
- * Integrates SpecStepNav for viewing brief/outline/art-direction content.
+ * SlideCarousel — the deck page's preview: the deck's title row and tabs (brief, art direction,
+ * outline, slides), and the tab's content. It stands in for the deck surface's root until there
+ * is one (design PR 5): it holds the surface's notice, the comment tool's state, the tab, the
+ * selected slide, and the slide asked for from outside (`reveal`), and tells the page what it
+ * shows (`onState`).
  *
- * HTML decks (outputFormat "html"): the full view is the sandboxed in-app player
- * (HtmlDeckPlayer), the grid shows `preview/<slug>.html` thumbnails, and the
- * header carries a read-only "HTML" badge with Present / PDF / Download (cloud)
- * or Open (local) instead of the PPTX button.
+ * The Slides tab is the surface's `SlidesPanel` (one slide and its thumbnails), with the deck's
+ * operations in the header (`Operations`, from `ports.operations`). A deck without a slide to
+ * show yet has the waiting animation instead.
  *
- * Comment tool (inside a ReviewProvider that is enabled): header toggle, C key, slide-hover
- * button; frames are drawn on the full view. While the tool is on, HTML decks show the stacked
- * static previews instead of the player so every slide can carry frames. Without a provider
- * nothing of this renders.
+ * Outline tab: the surface's outline panel; its store (`OutlineProvider`, with the `saveOutline`,
+ * `tellChat` and `storage` ports) sits here, under the notice, so edits outlive a change of tab.
+ * While it has unsent edits, leaving the page asks first.
+ *
+ * Comment tool (with the `submitComments` and `tellChat` ports): the stage's button, C, the
+ * slide's hover button; frames are drawn on the stage and sent from the tray beside or under
+ * it. Without those ports nothing of this renders.
  */
 
 "use client"
 
-import { useState, useEffect, useRef, useCallback, useMemo } from "react"
-import { AnimatePresence, motion } from "motion/react"
-import { SlidePreview, downloadDeckPptx, fetchHtmlUrl } from "@/services/deckService"
-import { openInOs } from "@/services/localService"
-import type { ScriptWarning, SpecFiles } from "@/services/deckService"
-import { Download, ExternalLink, Layers, LayoutGrid, MessageSquare, Presentation, Printer, Rows3, FolderOpen, FileText } from "lucide-react"
-import { usePreferences } from "@/hooks/usePreferences"
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react"
+import { Layers, MessageSquare } from "lucide-react"
+import { useTranslations } from "next-intl"
+import type { SpecFiles } from "@/services/deckService"
 import { SpecStepNav, SpecMarkdownPreview } from "@/components/deck/SpecStepNav"
 import type { SpecTab } from "@/components/deck/SpecStepNav"
-import { deckDisplay } from "@/lib/deckTitle"
-import { SlideThumbnail } from "@/components/deck/SlideThumbnail"
-import { AnimatedSlidePreview } from "@/components/deck/AnimatedSlidePreview"
-import { HtmlDeckPlayer, type HtmlPlayerSlide } from "@/components/deck/HtmlDeckPlayer"
 import { ScriptWarningBadge } from "@/components/deck/ScriptWarningBadge"
-import { DeckDefs, type DeckDefsStatus } from "@/components/deck/DeckDefs"
-import { useFollowScroll } from "@/components/deck/useFollowScroll"
-import { IS_LOCAL } from "@/lib/mode"
-import { previewIdentity } from "@/lib/preview"
-import { notifyError } from "@/lib/errors"
-import { presentPath } from "@/lib/present"
-import { useTranslations } from "next-intl"
 import { AGENT_WAIT_COLORS } from "@/components/deck/SpecWaiting"
-import {
-  NoticeProvider, ReviewCommentCard, ReviewKeyboard, ReviewSlideCta, ReviewSlideLayer, ReviewToolButton, ReviewToolHint, useReview,
-  type NoticeHandle,
-} from "@/deck-surface"
-import { ChapterBand, OutlineProvider, slideChapters } from "@/deck-surface"
-import type { DeckSurfacePorts } from "@/components/deck/useDeckSurfacePorts"
 import { useLeaveGuard } from "@/components/deck/useLeaveGuard"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-
-
-/**
- * One slide card in either view. `layoutId` is shared across grid and full view
- * so toggling the view (or clicking a thumbnail) morphs the card into place;
- * `layout` lets neighbours slide when a slide is inserted or removed.
- */
-const CARD_SPRING = { type: "spring", stiffness: 500, damping: 40, mass: 0.8 } as const
-function SlideCard({ slug, children, className, reviewSlide }: { slug: string; children: React.ReactNode; className?: string; reviewSlide?: boolean }) {
-  return (
-    <motion.div
-      layout
-      layoutId={`slide-${slug}`}
-      data-review-slide={reviewSlide ? slug : undefined}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.18 } }}
-      transition={{ layout: CARD_SPRING, opacity: { duration: 0.24 }, y: CARD_SPRING }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  )
-}
+import {
+  ArtPanel, BriefPanel, NoticeProvider, Operations, OutlineProvider, ReviewCommentCard, ReviewKeyboard, ReviewProvider, SlidesPanel, initialSlide, keptSlide, useNotice, useReview, useSurfaceLayout,
+  type DeckPorts, type DeckSnapshot, type DeckSurfaceHandle, type SlideStamp, type SurfaceState,
+} from "@/deck-surface"
 
 interface SlideCarouselProps {
-  slides: SlidePreview[]
-  defsUrl?: string | null
+  /** The deck as the surface reads it; null while there is none. */
+  snapshot: DeckSnapshot | null
+  /** What the surface may do for this deck and reader (`useDeckSurfacePorts`). */
+  ports: DeckPorts | null
   deckId?: string
   deckName?: string
-  pptxUrl?: string | null
+  /** A PPTX is being made: the waiting animation. */
   isLoading?: boolean
-  onSlideClick?: (pageNumber: number) => void
-  /** Slide ID to scroll to on mount (from search result navigation). */
-  scrollToSlide?: string
-  /** Callback to clear scrollToSlide after scrolling. */
-  onScrollComplete?: () => void
+  /** The agent is working: comments wait to be sent. */
+  agentBusy?: boolean
+  /** A slide to show, asked for from outside (a search result); each `seq` takes effect once. */
+  reveal?: { slug: string; seq: number }
+  /** Called once when that `seq` was handled (shown, or dropped for a slug the deck does not have). */
+  onRevealed?: (seq: number) => void
+  /** What is shown: the tab, the slide, the comments not sent yet. */
+  onState?: (state: SurfaceState) => void
+  ref?: Ref<DeckSurfaceHandle>
   /** Optional header actions (e.g. visibility toggle, share button). */
   headerActions?: React.ReactNode
   /** Reopen the closed chat sheet (desktop); omit while it is open. */
   onOpenChat?: () => void
-  /** Owner alias to display. */
-  ownerAlias?: string
   /** Spec files for the deck (null values = not yet created). */
   specs?: SpecFiles | null
   /** Workflow phase detected from tool calls — drives spec tab auto-switch. */
   workflowPhase?: string | null
-  /** Callback when user selects a style inline. */
-  onStyleSelect?: (name: string) => void
-  /** Callback when user selects a template inline. */
-  onTemplateSelect?: (name: string) => void
-  /** Confirmed template from deck.json (raw value, e.g. "corporate.pptx"). */
-  currentTemplate?: string | null
-  /** Cognito ID token for style API calls. */
-  idToken?: string
-  /** deck.json outputFormat; missing means PPTX. */
-  outputFormat?: "pptx" | "html"
-  /** HTML decks: in-app view URL of output.html (null until built). */
-  htmlUrl?: string | null
-  /** HTML decks: canvas size in CSS px. */
-  slideSize?: { width: number; height: number }
-  /** HTML decks (cloud): slides whose script can send data outside the deck. */
-  scriptWarnings?: ScriptWarning[]
-  /** PPTX decks: how the stored PPTX holds its speaker notes; "markdown" disables the download with notes. */
-  speakerNotes?: "pptx" | "markdown"
-  /** The deck surface's notice, for a caller above this component (the comment tool's provider). */
-  noticeRef?: React.Ref<NoticeHandle>
-  /** What the deck surface may do here (useDeckSurfacePorts); the outline is read-only without them. */
-  ports?: DeckSurfacePorts
-  /** The agent is working: the outline's edits wait to be sent. */
-  agentBusy?: boolean
 }
 
-const NO_PORTS: DeckSurfacePorts = {}
-
 const HEADER_BUTTON = "inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-md hover:bg-accent transition-colors"
+const NO_SLIDES: SlideStamp[] = []
+const NO_PORTS: Pick<DeckPorts, "saveOutline" | "tellChat" | "storage"> = {}
 
-export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLoading, onSlideClick, scrollToSlide, onScrollComplete, headerActions, onOpenChat, ownerAlias, specs, workflowPhase, onStyleSelect, onTemplateSelect, currentTemplate, idToken, outputFormat, htmlUrl, slideSize, scriptWarnings, speakerNotes, noticeRef, ports, agentBusy }: SlideCarouselProps) {
+export function SlideCarousel({ ref, ...props }: SlideCarouselProps) {
+  // The root stands in for the deck surface's root until there is one: the surface's notices
+  // are drawn inside it, at its bottom edge (NoticeProvider adds nothing until there is one),
+  // and it says whether it is wide enough to read as a page (`data-layout`).
+  const root = useRef<HTMLDivElement>(null)
+  const layout = useSurfaceLayout(root)
+  return (
+    <div ref={root} data-deck-surface="" data-layout={layout} className="group/surface @container/surface h-full flex flex-col">
+      <NoticeProvider>
+        <Carousel {...props} handle={ref} />
+      </NoticeProvider>
+    </div>
+  )
+}
+
+/** What the comment tool's state means for the carousel, from inside its provider. */
+function ReviewWatch({ onToolOn, onUnsent }: { onToolOn(): void; onUnsent(count: number): void }) {
+  const review = useReview()
+  const toolOn = !!review?.enabled && review.slugs.length > 0 && review.toolOn
+  const unsent = review?.enabled ? review.readyDrafts.length : 0
+  // Turning the comment tool on shows the slides, where frames are drawn (R1.5).
+  const prevToolOn = useRef(false)
+  useEffect(() => {
+    if (toolOn && !prevToolOn.current) onToolOn()
+    prevToolOn.current = toolOn
+  }, [toolOn, onToolOn])
+  useEffect(() => { onUnsent(unsent) }, [unsent, onUnsent])
+  return null
+}
+
+function Carousel({
+  snapshot, ports, deckId, deckName, isLoading, agentBusy = false, reveal, onRevealed, onState, handle, headerActions, onOpenChat, specs, workflowPhase,
+}: Omit<SlideCarouselProps, "ref"> & { handle?: Ref<DeckSurfaceHandle> }) {
   const t = useTranslations("carousel")
+  const notify = useNotice()
   const [outlineDirty, setOutlineDirty] = useState(false)
   useLeaveGuard(outlineDirty)
-  // Grid thumbnails carry their chapter's colour, from the saved outline.
-  const chapters = useMemo(() => slideChapters(specs?.outline ?? null), [specs?.outline])
-  const isHtml = outputFormat === "html"
-  const slidesWithPreview = slides.filter((s) => s.previewUrl || s.composeUrl)
-  const slugs = slides.map(s => s.slug)
-  if (new Set(slugs).size !== slugs.length) console.warn("[SlideCarousel] duplicate slugs:", slugs)
-  // Check compose URL duplicates across different slugs
-  const urlBySlug: Record<string,string> = {}
-  const dupUrls: string[] = []
-  for (const s of slidesWithPreview) {
-    const u = s.composeUrl?.split("?")[0] || ""
-    if (u && Object.values(urlBySlug).includes(u)) dupUrls.push(`${s.slug}→${u}`)
-    if (u) urlBySlug[s.slug] = u
-  }
-  if (dupUrls.length) console.warn("[SlideCarousel] same composeUrl used for multiple slides:", dupUrls, urlBySlug)
-  const { viewMode, setViewMode } = usePreferences()
-  const review = useReview()
-  const reviewOn = !!review?.enabled && slidesWithPreview.length > 0
-  const [playerHover, setPlayerHover] = useState(false)
-  const toolOn = reviewOn && !!review?.toolOn
-  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
-  const followChangedSlide = useFollowScroll(scrollElement)
-  const [defsState, setDefsState] = useState<{ url: string; status: DeckDefsStatus }>({
-    url: defsUrl || "",
-    status: "loading",
-  })
-  const handleDefsStatus = useCallback((status: DeckDefsStatus) => {
-    setDefsState({ url: defsUrl || "", status })
-  }, [defsUrl])
-  const deckDefsReady = Boolean(defsUrl && defsState.url === defsUrl && defsState.status === "loaded")
-
-  /* ── Aspect ratio reported by the first child (deck is uniform) ── */
-  const [deckAr, setDeckAr] = useState(16 / 9)
-  const arReported = useRef(false)
-  const handleAspectRatio = useCallback((ratio: number) => {
-    if (!arReported.current && ratio > 0) {
-      arReported.current = true
-      setDeckAr(ratio)
-    }
-  }, [])
-
-  /* ── Compose update detection → auto-scroll to changed slide ── */
-  const prevComposeKeys = useRef<Map<string, string>>(new Map())
-  const hadSlidesOnMount = useRef(slides.length > 0)
-  const [firstComposeSeen, setFirstComposeSeen] = useState(false)
-  const [knownComposeUrls, setKnownComposeUrls] = useState<Map<string, string>>(new Map())
-
-  useEffect(() => {
-    let latestChangedSlug: string | null = null
-    for (const slide of slides) {
-      const key = slide.composeUrl || ""
-      const prev = prevComposeKeys.current.get(slide.slug) || ""
-      if (key && prev && key !== prev) latestChangedSlug = slide.slug
-      if (key && !prev && firstComposeSeen) latestChangedSlug = slide.slug
-      if (key) prevComposeKeys.current.set(slide.slug, key)
-    }
-    // Mark first compose seen (skip animation for existing decks)
-    if (!firstComposeSeen && slides.some(s => s.composeUrl)) {
-      if (hadSlidesOnMount.current) {
-        // Existing deck: suppress animation for this first batch
-        latestChangedSlug = null
-      }
-      setFirstComposeSeen(true)
-    }
-    if (latestChangedSlug) followChangedSlide(latestChangedSlug)
-    setKnownComposeUrls(new Map(prevComposeKeys.current))
-  // firstComposeSeen intentionally describes the previous batch while this effect detects transitions.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slides, followChangedSlide])
-
-  /* ── Slide update detection for glow highlight ── */
-  const prevUrlKeys = useRef<Map<string, string>>(new Map())
-  const [updatedIds, setUpdatedIds] = useState<Set<string>>(new Set())
-
-  useEffect(() => {
-    const newUpdated = new Set<string>()
-    for (const slide of slides) {
-      const newKey = slide.previewUrl ? previewIdentity(slide.previewUrl) : ""
-      const prevKey = prevUrlKeys.current.get(slide.slug) || ""
-      if (prevKey && newKey && newKey !== prevKey) {
-        newUpdated.add(slide.slug)
-      }
-      if (newKey) prevUrlKeys.current.set(slide.slug, newKey)
-    }
-    if (newUpdated.size > 0) {
-      setUpdatedIds(newUpdated)
-      const timer = setTimeout(() => setUpdatedIds(new Set()), 1500)
-      return () => clearTimeout(timer)
-    }
-  }, [slides])
+  const slides = snapshot?.slides ?? NO_SLIDES
+  const isHtml = snapshot?.format === "html"
+  const shownCount = slides.filter((s) => s.stamp !== null).length
+  const reviewSlugKey = slides.filter((s) => s.stamp !== null).map((s) => s.slug).join(" ")
+  const reviewSlugs = useMemo(() => (reviewSlugKey ? reviewSlugKey.split(" ") : []), [reviewSlugKey])
+  const reviewOn = !!snapshot && !!ports?.submitComments && !!ports.tellChat && shownCount > 0
+  const panel = !!snapshot && !!ports && (shownCount > 0 || !!snapshot.htmlDeck)
 
   /* ── Spec tab state + auto-focus ── */
   const [specTab, setSpecTab] = useState<SpecTab>("brief")
@@ -252,148 +143,75 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
     }
   }, [workflowPhase])
 
-  const prevSlideCountRef = useRef(slides.length)
+  const prevSlideCountRef = useRef(shownCount)
   useEffect(() => {
     const prevCount = prevSlideCountRef.current
-    prevSlideCountRef.current = slides.length
-    if (prevCount === 0 && slides.length > 0) {
+    prevSlideCountRef.current = shownCount
+    if (prevCount === 0 && shownCount > 0) setSpecTab("slides")
+  }, [shownCount])
+
+  const showSlides = useCallback(() => setSpecTab("slides"), [])
+
+  /* ── The selected slide: the first one, then kept through new readings ── */
+  const [selected, setSelected] = useState<string | null>(null)
+  const [seen, setSeen] = useState<{ deckId: string | null; slides: SlideStamp[] }>({ deckId: null, slides: NO_SLIDES })
+  const openDeck = snapshot?.deckId ?? null
+  if (seen.deckId !== openDeck || seen.slides !== slides) {
+    const sameDeck = seen.deckId === openDeck
+    setSeen({ deckId: openDeck, slides })
+    const next = (sameDeck ? keptSlide(seen.slides, slides, selected) : null) ?? initialSlide(slides)
+    if (next !== selected) setSelected(next)
+  }
+
+  /* ── A slide asked for from outside: once per seq, once the deck is read ── */
+  const handledReveal = useRef<number | null>(null)
+  const [revealed, setRevealed] = useState(0)
+  const revealSlug = reveal?.slug
+  const revealSeq = reveal?.seq
+  useEffect(() => {
+    if (revealSeq === undefined || revealSlug === undefined || !snapshot || handledReveal.current === revealSeq) return
+    handledReveal.current = revealSeq
+    if (snapshot.slides.some((s) => s.slug === revealSlug)) {
       setSpecTab("slides")
+      setSelected(revealSlug)
+      setRevealed((n) => n + 1)
     }
-  }, [slides.length])
+    onRevealed?.(revealSeq)
+  }, [revealSlug, revealSeq, snapshot, onRevealed])
 
-  // Turning the comment tool on shows the slides in the full view, where frames are drawn (R1.5).
-  const prevToolOn = useRef(false)
+  /* ── The comment tool: a comment chosen in the tray brings its slide; the tray opens on request ── */
+  const showSlide = useCallback((slug: string) => {
+    setSpecTab("slides")
+    setSelected(slug)
+  }, [])
+  const [trayOpen, setTrayOpen] = useState(0)
+
+  /* ── What is shown, for the page ── */
+  const [unsentComments, setUnsentComments] = useState(0)
+  const reported = useRef<string | null>(null)
   useEffect(() => {
-    if (toolOn && !prevToolOn.current) {
+    const state: SurfaceState = { tab: specTab, slide: selected, unsentComments, outlineDirty, dragging: false }
+    const key = JSON.stringify(state)
+    if (reported.current === key) return
+    reported.current = key
+    onState?.(state)
+  }, [specTab, selected, unsentComments, outlineDirty, onState])
+
+  useImperativeHandle(handle, () => ({
+    showComments: () => {
       setSpecTab("slides")
-      if (viewMode === "grid") setViewMode("full")
-    }
-    prevToolOn.current = toolOn
-  }, [toolOn, viewMode, setViewMode])
+      setTrayOpen((n) => n + 1)
+    },
+  }), [])
 
-  // Grid thumbnail click: switch to full view and land on that slide once the
-  // shared-layout morph has run.
-  const [focusSlug, setFocusSlug] = useState<string | null>(null)
-  // HTML decks show one player instead of stacked slides: it is told which slide
-  // to open (index as numbered on the thumbnails).
-  const [playerSlide, setPlayerSlide] = useState<HtmlPlayerSlide | null>(null)
-  const previewSlugKey = slidesWithPreview.map((s) => s.slug).join(" ")
-  const showInPlayer = useCallback((slug: string): boolean => {
-    const index = previewSlugKey.split(" ").indexOf(slug)
-    if (index < 0) return false
-    setPlayerSlide((prev) => ({ index, seq: (prev?.seq ?? 0) + 1 }))
-    return true
-  }, [previewSlugKey])
-  const openSlideInFullView = useCallback((slug: string) => {
-    if (isHtml) showInPlayer(slug)
-    else setFocusSlug(slug)
-    setViewMode("full")
-  }, [isHtml, showInPlayer, setViewMode])
-  useEffect(() => {
-    if (!focusSlug || viewMode !== "full" || !scrollElement) return
-    const el = scrollElement.querySelector(`[data-slide-id="${focusSlug}"]`)
-    const timer = setTimeout(() => {
-      el?.scrollIntoView({ behavior: "smooth", block: "center" })
-      setFocusSlug(null)
-    }, 420)
-    return () => clearTimeout(timer)
-  }, [focusSlug, viewMode, scrollElement])
-
-  // Scroll to target slide when navigating from search results
-  useEffect(() => {
-    if (!scrollToSlide || !scrollElement) return
-    if (isHtml && viewMode === "full" && htmlUrl) {
-      const slug = scrollToSlide
-      const timer = setTimeout(() => { if (showInPlayer(slug)) onScrollComplete?.() }, 0)
-      return () => clearTimeout(timer)
-    }
-    const el = scrollElement.querySelector(`[data-slide-id="${scrollToSlide}"]`)
-    if (el) {
-      setTimeout(() => {
-        el.scrollIntoView({ behavior: "smooth", block: "center" })
-        onScrollComplete?.()
-      }, 300)
-    }
-  }, [scrollToSlide, slidesWithPreview.length, onScrollComplete, scrollElement, isHtml, viewMode, htmlUrl, showInPlayer])
-
-  /** Local: open deck directory in Finder/Explorer */
-  async function handleFolderOpen() {
-    if (!deckId || !IS_LOCAL) return
-    openInOs(deckId).catch((err) => notifyError(t("errorOpenFolder"), err, { retry: handleFolderOpen }))
-  }
-
-  /** Local: open output.pptx with default app */
-  async function handlePptxOpen() {
-    if (!deckId || !IS_LOCAL) return
-    openInOs(deckId, "output.pptx").catch((err) => notifyError(t("errorOpenPptx"), err, { retry: handlePptxOpen }))
-  }
-
-  /** Cloud: download the PPTX with or without speaker notes (a fresh signed URL each time). */
-  async function handlePptxDownload(withNotes: boolean) {
-    if (!deckId || IS_LOCAL) return
-    downloadDeckPptx(deckId, idToken ?? "", { withNotes })
-      .catch((err) => notifyError(t("errorDownloadPptx"), err, { retry: () => void handlePptxDownload(withNotes) }))
-  }
-
-  /**
-   * HTML decks, cloud: Present opens the Present page in a new tab. It is a Web UI page
-   * behind the same sign-in, which fetches the deck's URL itself: no link to the deck leaves
-   * the app.
-   */
-  function handleHtmlPresent() {
-    if (!deckId || IS_LOCAL) return
-    window.open(presentPath(deckId), "_blank", "noopener")
-  }
-
-  /**
-   * HTML decks, cloud: open the print view in a new tab, to print it to a PDF. The tab opens
-   * synchronously inside the click (popup blockers), drops its opener, then navigates to the
-   * 15-minute presigned URL once it arrives.
-   */
-  async function handleHtmlPdf() {
-    if (!deckId || IS_LOCAL) return
-    const tab = window.open("about:blank", "_blank")
-    if (tab) tab.opener = null
-    try {
-      const { url } = await fetchHtmlUrl(deckId, "print", idToken ?? "")
-      const target = `${url}#print-pdf`
-      if (tab) tab.location.replace(target)
-      else window.open(target, "_blank", "noopener,noreferrer")
-    } catch (err) {
-      tab?.close()
-      notifyError(t("errorPdf"), err, { retry: () => void handleHtmlPdf() })
-    }
-  }
-
-  /** HTML decks, cloud: download output.html (the presigned URL is an attachment). */
-  async function handleHtmlDownload() {
-    if (!deckId || IS_LOCAL) return
-    try {
-      const { url } = await fetchHtmlUrl(deckId, "download", idToken ?? "")
-      window.location.assign(url)
-    } catch (err) {
-      notifyError(t("errorDownloadHtml"), err, { retry: () => void handleHtmlDownload() })
-    }
-  }
-
-  /** HTML decks, local: open output.html in the default browser. */
-  async function handleHtmlOpen() {
-    if (!deckId || !IS_LOCAL) return
-    try {
-      await openInOs(deckId, "output.html")
-    } catch (err) {
-      notifyError(t("errorOpenHtml"), err, { retry: handleHtmlOpen })
-    }
-  }
+  // Use the shared five agent identity colors for waiting animations.
+  const WAIT_COLORS = AGENT_WAIT_COLORS.map((c) => c.css)
 
   /**
    * Render the empty-slides placeholder (loading animation or static message).
    *
    * @returns JSX element for the empty slides state
    */
-  // Use the shared five agent identity colors for waiting animations.
-  const WAIT_COLORS = AGENT_WAIT_COLORS.map((c) => c.css)
-
   function renderSlidesEmpty(): React.ReactNode {
     if (isLoading) {
       return (
@@ -497,133 +315,27 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
     )
   }
 
-  /**
-   * Render the slides content (grid or full view).
-   *
-   * @returns JSX element for the slides view
-   */
-  function renderSlidesContent(): React.ReactNode {
-    if (isHtml && viewMode === "full" && htmlUrl && !toolOn) {
-      // The deck iframe hides the pointer from the page: the pane around it tracks the hover
-      // that shows the slide's "Comment" button.
-      return (
-        <div
-          ref={setScrollElement}
-          data-slide-scroller
-          className="flex-1 overflow-y-auto px-6 py-6"
-          onMouseEnter={reviewOn ? () => setPlayerHover(true) : undefined}
-          onMouseLeave={reviewOn ? () => setPlayerHover(false) : undefined}
-        >
-          <HtmlDeckPlayer
-            htmlUrl={htmlUrl}
-            slideSize={slideSize}
-            deckName={deckName}
-            slide={playerSlide}
-            overlay={reviewOn ? <ReviewSlideCta onClick={() => review?.setToolOn(true)} /> : undefined}
-            hovered={reviewOn && playerHover}
-          />
-        </div>
-      )
-    }
-    if (slidesWithPreview.length === 0) return renderSlidesEmpty()
-
-    return (
-      <div ref={setScrollElement} data-slide-scroller className={`flex-1 overflow-y-auto px-6 py-6 transition-shadow duration-200 ${toolOn ? "review-tooling" : ""}`}>
-        {toolOn && !review?.hintSeen && <ReviewToolHint />}
-        {viewMode === "grid" ? (
-          <div className="grid grid-cols-2 xl:grid-cols-3 gap-3">
-            <AnimatePresence initial={false}>
-              {slidesWithPreview.map((slide, i) => (
-                <SlideCard key={slide.slug} slug={slide.slug}>
-                  <SlideThumbnail
-                    src={slide.previewUrl}
-                    alt={t("slideAltFull", { number: i + 1, total: slidesWithPreview.length }) + (deckName ? `: ${deckName}` : "")}
-                    index={i}
-                    slug={slide.slug}
-                    onClick={() => { openSlideInFullView(slide.slug); onSlideClick?.(i + 1) }}
-                    updated={updatedIds.has(slide.slug)}
-                    slideSize={isHtml ? slideSize : undefined}
-                    className="slide-cv border border-border/40 hover:border-border-hover hover:-translate-y-[1px] hover:shadow-[0_4px_16px_oklch(0_0_0/30%)] transition-all duration-200 cursor-pointer group"
-                  >
-                    <span className="absolute bottom-1.5 right-2 text-[11px] font-medium text-white/30 group-hover:text-white/50 transition-colors">
-                      {i + 1}
-                    </span>
-                    {chapters.get(slide.slug) && <ChapterBand chapter={chapters.get(slide.slug)!} />}
-                  </SlideThumbnail>
-                </SlideCard>
-              ))}
-            </AnimatePresence>
-          </div>
-        ) : (
-          /* Full view: cap height so one slide always fits the viewport
-             (100vh minus header + paddings). Width follows aspect ratio. */
-          <div className="mx-auto w-full space-y-4"
-               style={{ maxWidth: `calc((100vh - 170px) * ${deckAr})` }}>
-          <AnimatePresence initial={false}>
-          {slidesWithPreview.map((slide, i) => (
-            <SlideCard key={slide.slug} slug={slide.slug} reviewSlide={reviewOn} className={reviewOn ? "relative group/slide" : undefined}>
-            {slide.composeUrl && defsUrl ? (
-              <AnimatedSlidePreview
-                defsUrl={defsUrl}
-                composeUrl={slide.composeUrl}
-                blockUrls={slide.blockUrls}
-                slug={slide.slug}
-                skipAnimation={hadSlidesOnMount.current && !firstComposeSeen}
-                knownUrl={hadSlidesOnMount.current ? (knownComposeUrls.get(slide.slug) || null) : null}
-                onAspectRatio={handleAspectRatio}
-                defsMounted={deckDefsReady}
-                fallback={
-                  <SlideThumbnail
-                    src={slide.previewUrl}
-                    alt={t("slideAlt", { number: i + 1 })}
-                    index={i}
-                    slug={slide.slug}
-                    onClick={() => onSlideClick?.(i + 1)}
-                    onAspectRatio={handleAspectRatio}
-                    className="slide-cv slide-shadow w-full cursor-pointer hover:ring-2 hover:ring-primary/50 transition-shadow"
-                  />
-                }
-              />
-            ) : (
-              <SlideThumbnail
-                src={slide.previewUrl}
-                alt={t("slideAltFull", { number: i + 1, total: slidesWithPreview.length }) + (deckName ? `: ${deckName}` : "")}
-                index={i}
-                slug={slide.slug}
-                onClick={() => onSlideClick?.(i + 1)}
-                updated={updatedIds.has(slide.slug)}
-                onAspectRatio={handleAspectRatio}
-                slideSize={isHtml ? slideSize : undefined}
-                className="slide-cv slide-shadow w-full cursor-pointer hover:ring-2 hover:ring-primary/50 transition-shadow"
-              />
-            )}
-            {reviewOn && <ReviewSlideLayer slug={slide.slug} index={i} />}
-            {reviewOn && !toolOn && <ReviewSlideCta onClick={() => review?.setToolOn(true)} />}
-            </SlideCard>
-          ))}
-          </AnimatePresence>
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  // The root stands in for the deck surface's root until there is one: the surface's notices
-  // are drawn inside it, at its bottom edge (NoticeProvider adds nothing until there is one).
   return (
-    <div className="h-full flex flex-col">
-      <NoticeProvider ref={noticeRef}>
-      <OutlineProvider deckId={deckId ?? null} outline={specs?.outline ?? null} ports={ports ?? NO_PORTS} agentBusy={!!agentBusy} onDirtyChange={setOutlineDirty}>
-      {defsUrl && viewMode === "full" && specTab === "slides" && (
-        <DeckDefs defsUrl={defsUrl} onStatusChange={handleDefsStatus} />
-      )}
+    <OutlineProvider deckId={deckId ?? null} outline={specs?.outline ?? null} ports={ports ?? NO_PORTS} agentBusy={agentBusy} onDirtyChange={setOutlineDirty}>
+    <ReviewProvider
+      deckId={snapshot?.deckId ?? null}
+      slugs={reviewSlugs}
+      slideSize={snapshot?.slideSize}
+      enabled={!!snapshot && !!ports?.tellChat}
+      agentBusy={agentBusy}
+      onReveal={showSlide}
+      createRequest={ports?.submitComments}
+      storage={ports?.storage}
+      notify={notify}
+    >
+      <ReviewWatch onToolOn={showSlides} onUnsent={setUnsentComments} />
       {/* Workspace bar: the deck, its phases, and the Slides tools — one row, wrapping when narrow */}
       <div className="@container flex-none flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 border-b border-border/40">
         <div className="flex min-w-0 items-center gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h2 className="text-[15px] font-semibold tracking-[-0.02em] truncate max-w-[240px]" title={deckName}>
-                {deckName ? deckDisplay(deckName).title : t("preview")}
+                {snapshot?.title ?? t("preview")}
               </h2>
               {isHtml && (
                 <span
@@ -635,8 +347,8 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
               )}
             </div>
             <p className="text-xs text-muted-foreground whitespace-nowrap">
-              {t("slideCount", { count: slidesWithPreview.length })}
-              {ownerAlias && <span> · {t("byOwner", { owner: ownerAlias })}</span>}
+              {t("slideCount", { count: shownCount })}
+              {snapshot?.owner && <span> · {t("byOwner", { owner: snapshot.owner })}</span>}
             </p>
           </div>
           {headerActions}
@@ -645,102 +357,18 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
           specs={specs}
           activeTab={specTab}
           onTabChange={setSpecTab}
-          slideCount={slidesWithPreview.length}
+          slideCount={shownCount}
         />
-        {specTab === "slides" && (
+        {specTab === "slides" && snapshot && (
           <div className="ml-auto flex items-center gap-1">
-            {reviewOn && <ReviewToolButton on={toolOn} onClick={() => review?.toggleTool()} />}
-            {/* View mode toggle */}
-            <div className="flex items-center rounded-lg border border-border/40 p-0.5 mr-1">
-              <button
-                onClick={() => setViewMode("full")}
-                className={`p-1.5 rounded-md transition-colors ${viewMode === "full" ? "bg-background-hover text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                aria-label={t("fullSizeView")}
-              >
-                <Rows3 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                onClick={() => { if (toolOn) review?.setToolOn(false); setViewMode("grid") }}
-                className={`p-1.5 rounded-md transition-colors ${viewMode === "grid" ? "bg-background-hover text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                aria-label={t("gridView")}
-              >
-                <LayoutGrid className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            {IS_LOCAL && deckId && (
-              <button
-                onClick={handleFolderOpen}
-                className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-md hover:bg-accent transition-colors"
-                aria-label={t("openFolder")}
-                title={t("openFolder")}
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-                <span className="@max-5xl:sr-only">{t("folder")}</span>
-              </button>
-            )}
-            {isHtml && htmlUrl && (
-              IS_LOCAL ? (
-                <button onClick={handleHtmlOpen} className={HEADER_BUTTON} aria-label={t("openHtml")} title={t("openHtml")}>
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span className="@max-5xl:sr-only">{t("open")}</span>
-                </button>
-              ) : (
-                <>
-                  {scriptWarnings && scriptWarnings.length > 0 && <ScriptWarningBadge warnings={scriptWarnings} />}
-                  <button onClick={handleHtmlPresent} className={HEADER_BUTTON} aria-label={t("presentAria")} title={t("presentAria")}>
-                    <Presentation className="h-3.5 w-3.5" />
-                    <span className="@max-5xl:sr-only">{t("present")}</span>
-                  </button>
-                  <button onClick={() => void handleHtmlPdf()} className={HEADER_BUTTON} aria-label={t("pdfAria")} title={t("pdfAria")}>
-                    <Printer className="h-3.5 w-3.5" />
-                    <span className="@max-5xl:sr-only">{t("pdf")}</span>
-                  </button>
-                  <button onClick={() => void handleHtmlDownload()} className={HEADER_BUTTON} aria-label={t("downloadHtml")} title={t("downloadHtml")}>
-                    <Download className="h-3.5 w-3.5" />
-                    <span className="@max-5xl:sr-only">{t("formatHtml")}</span>
-                  </button>
-                </>
-              )
-            )}
-            {pptxUrl && !isHtml && (
-              IS_LOCAL ? (
-                <button
-                  onClick={handlePptxOpen}
-                  className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-md hover:bg-accent transition-colors"
-                  aria-label={t("openPptx")}
-                  title={t("openPptx")}
-                >
-                  <FileText className="h-3.5 w-3.5" />
-                  <span className="@max-5xl:sr-only">PPTX</span>
-                </button>
-              ) : (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button className={HEADER_BUTTON} aria-label={t("downloadPptx")} title={t("downloadPptx")}>
-                      <Download className="h-3.5 w-3.5" />
-                      <span className="@max-5xl:sr-only">PPTX</span>
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      disabled={speakerNotes === "markdown"}
-                      onSelect={() => void handlePptxDownload(true)}
-                    >
-                      {t("pptxWithNotes")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => void handlePptxDownload(false)}>
-                      {t("pptxWithoutNotes")}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )
-            )}
+            {snapshot.scriptWarnings.length > 0 && <ScriptWarningBadge warnings={snapshot.scriptWarnings} />}
+            <Operations operations={ports?.operations} format={snapshot.format} />
           </div>
         )}
         {onOpenChat && (
           <button
             onClick={onOpenChat}
-            className={`${HEADER_BUTTON} ${specTab === "slides" ? "" : "ml-auto"}`}
+            className={`${HEADER_BUTTON} ${specTab === "slides" && snapshot ? "" : "ml-auto"}`}
             aria-label={t("openChat")}
             title={t("openChat")}
           >
@@ -757,24 +385,33 @@ export function SlideCarousel({ slides, defsUrl, deckId, deckName, pptxUrl, isLo
         </>
       )}
 
-      {/* Content area */}
-      {specTab === "slides" ? (
-        renderSlidesContent()
-      ) : (
-        <SpecMarkdownPreview
-          content={specs?.[specTab] ?? null}
-          specName={specTab.charAt(0).toUpperCase() + specTab.slice(1)}
-          specKey={specTab}
-          onStyleSelect={specTab === "artDirection" ? onStyleSelect : undefined}
-          onTemplateSelect={specTab === "artDirection" ? onTemplateSelect : undefined}
-          currentTemplate={specTab === "artDirection" ? currentTemplate : undefined}
-          idToken={idToken}
-          deckId={deckId}
-          outlineExists={specTab === "brief" ? (specs?.outline != null) : undefined}
+      {/* Content area: the Slides panel stays mounted (hidden) under the other tabs, so the
+          selected slide, the player and what was drawn outlive a change of tab. */}
+      {panel && (
+        <SlidesPanel
+          key={snapshot!.deckId}
+          snapshot={snapshot!}
+          ports={ports!}
+          active={specTab === "slides"}
+          selected={selected}
+          onSelect={setSelected}
+          revealed={revealed}
+          trayOpen={trayOpen}
         />
       )}
-      </OutlineProvider>
-      </NoticeProvider>
-    </div>
+      {/* The Art direction panel also stays mounted under the other tabs: what it read (the
+          styles, the templates) is kept while the deck is open. */}
+      {(snapshot || specTab === "artDirection") && (
+        <ArtPanel key={`art:${snapshot?.deckId ?? ""}`} snapshot={snapshot} ports={ports} busy={agentBusy} active={specTab === "artDirection"} />
+      )}
+      {specTab === "slides" ? (
+        !panel && renderSlidesEmpty()
+      ) : specTab === "brief" ? (
+        <BriefPanel brief={snapshot?.brief ?? null} approved={snapshot?.outline != null} busy={agentBusy} openLink={ports?.openLink} />
+      ) : specTab === "outline" ? (
+        <SpecMarkdownPreview content={specs?.outline ?? null} />
+      ) : null}
+    </ReviewProvider>
+    </OutlineProvider>
   )
 }

@@ -3,14 +3,14 @@
 /**
  * ReviewProvider — the single owner of the comment tool's state, wherever the slides are shown.
  *
- * The slides (ReviewSlideLayer / ReviewCommentCard) and whatever sends the comments (the chat's
- * draft bar on the Web UI) read and change it through `useReview()`, which returns null without
- * a provider so those components render nothing extra.
+ * The slides (ReviewSlideLayer / ReviewCommentCard) and whatever sends the comments (the
+ * surface's tray; the chat's draft bar on the style page) read and change it through
+ * `useReview()`, which returns null without a provider so those components render nothing extra.
  *
  * State: tool on/off, unsent frames (kept per deck through `storage` with a sequence that only
  * grows), selection, the open card, hover, mention highlight and one undo slot for the last
  * delete. A frame keeps its place whether or not it has a comment; only an explicit delete
- * removes it, and Esc on a frame just drawn cancels it. Sent frames leave the canvas once the
+ * removes it, and Esc on a frame just drawn cancels it. No frame is drawn past `MAX_COMMENTS`. Sent frames leave the canvas once the
  * request is created. Pure rules live beside this file. Changing deck resets everything except
  * whether the hint was seen. Nothing here reads the review files.
  *
@@ -36,7 +36,7 @@ import { unseenNotify, type Notify } from "@/deck-surface/ui/Notice"
 import { DEFAULT_SIZE, roundRect, type Rect, type SlideSize } from "./geometry"
 import { loadDrafts, saveDrafts, type DraftFrame } from "./drafts"
 import { frameName, nextSeq } from "./naming"
-import { MENTION_RE, stripWhitespace, type ReviewSubmission } from "./limits"
+import { MAX_COMMENTS, MENTION_RE, stripWhitespace, type ReviewSubmission } from "./limits"
 
 export interface EditorState {
   key: string
@@ -55,6 +55,8 @@ export interface ReviewContextValue {
   toolOn: boolean
   hintSeen: boolean
   drafts: DraftFrame[]
+  /** There are `MAX_COMMENTS` drafts: no more frames are drawn. */
+  full: boolean
   /** Drafts on a slide that exists: what `submit` sends. */
   readyDrafts: DraftFrame[]
   /** Whether `submit(note)` has something to ask for: a ready draft with a comment, or a note. */
@@ -66,7 +68,8 @@ export interface ReviewContextValue {
   canUndo: boolean
   setToolOn: (on: boolean) => void
   toggleTool: () => void
-  addFrame: (slide: string, rect: Rect) => string
+  /** The new frame's name; null when the drafts are full. */
+  addFrame: (slide: string, rect: Rect) => string | null
   updateRect: (name: string, rect: Rect) => void
   commitText: (name: string, text: string) => void
   deleteFrame: (name: string) => void
@@ -83,7 +86,8 @@ export interface ReviewContextValue {
   /**
    * Create the request from the ready drafts (they leave the drafts and the canvas); resolves
    * to the chat message to send and `restore`, which puts the sent frames back into the drafts
-   * when the chat send fails.
+   * when the chat send fails — into the stored drafts of their deck when this provider is gone
+   * or shows another deck.
    */
   submit: (note: string) => Promise<SubmittedReview>
   /** A frame was moved or resized on screen (the card follows it). */
@@ -149,8 +153,10 @@ export interface ReviewProviderProps {
   slideSize?: SlideSize
   enabled: boolean
   agentBusy: boolean
-  /** Called when the first frame is drawn, where the drafts collect in a chat input. */
+  /** Called when the first frame is drawn, where the drafts collect in a chat input (the style page). */
   openChat?: () => void
+  /** A comment was chosen from a list of them (the tray): bring its slide on screen. */
+  onReveal?: (slide: string) => void
   /**
    * Where a request goes (the `submitComments` port): creates it and resolves to its id and
    * the chat message to send. Without it the tool is off.
@@ -163,7 +169,7 @@ export interface ReviewProviderProps {
   children: ReactNode
 }
 
-export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, openChat, createRequest, storage, notify, children }: ReviewProviderProps) {
+export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, openChat, onReveal, createRequest, storage, notify, children }: ReviewProviderProps) {
   const t = useTranslations("deckSurface.comments")
   const tNotice = useTranslations("deckSurface.notice")
   // One guarded storage per port (state, not a memo: the memory of a surface without a port must not be dropped).
@@ -181,8 +187,14 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
   const stableSlugs = useMemo(() => (slugKey ? slugKey.split(" ") : []), [slugKey])
 
   // Latest props for callbacks that outlive a render (fetches, timers).
-  const live = useRef({ openChat, notify, store, slugs: stableSlugs, size, t, tNotice, createRequest })
-  useEffect(() => { live.current = { openChat, notify, store, slugs: stableSlugs, size, t, tNotice, createRequest } })
+  const live = useRef({ openChat, onReveal, notify, store, slugs: stableSlugs, size, t, tNotice, createRequest })
+  useEffect(() => { live.current = { openChat, onReveal, notify, store, slugs: stableSlugs, size, t, tNotice, createRequest } })
+  // A restore after the provider is gone writes to the storage (its state is gone with it).
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
 
   const editorText = useRef<string | null>(null)
   const undoNotice = useRef<(() => void) | null>(null)
@@ -320,6 +332,7 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
 
   const addFrame = useCallback((slide: string, rect: Rect) => {
     const c = coreRef.current
+    if (c.drafts.length >= MAX_COMMENTS) return null
     if (c.editor) closeEditor(true)
     const name = frameName(coreRef.current.seq)
     const first = coreRef.current.drafts.length === 0
@@ -353,7 +366,9 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
 
   const focusFrame = useCallback((key: string) => {
     closeEditor(true)
-    // HTML decks show the player while the tool is off; the frames appear in the stacked view.
+    const frame = coreRef.current.drafts.find(d => d.name === key)
+    if (frame) live.current.onReveal?.(frame.slide)
+    // HTML decks show the player while the tool is off; the frames appear on the still slide.
     if (!frameElement(key) && !coreRef.current.toolOn) setToolOn(true)
     select(key)
     const attempt = (n: number) => {
@@ -402,7 +417,7 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
       return [...frames.filter(f => !names.has(f.name)), ...current]
     }
     const restore = () => {
-      if (coreRef.current.deckId === forDeck) {
+      if (mounted.current && coreRef.current.deckId === forDeck) {
         update(cur => ({ ...cur, drafts: back(cur.drafts) }))
         return
       }
@@ -425,7 +440,7 @@ export function ReviewProvider({ deckId, slugs, slideSize, enabled, agentBusy, o
   const on = enabled && !!createRequest
   const value = useMemo<ReviewContextValue>(() => ({
     enabled: on, deckId: deckId ?? null, slugs: stableSlugs, slideSize: size, agentBusy,
-    toolOn: core.toolOn, hintSeen, drafts: core.drafts, readyDrafts, canSubmit, selected: core.selected, editor: core.editor,
+    toolOn: core.toolOn, hintSeen, drafts: core.drafts, full: core.drafts.length >= MAX_COMMENTS, readyDrafts, canSubmit, selected: core.selected, editor: core.editor,
     peek: core.peek, highlight: core.highlight, canUndo: core.undo !== null,
     setToolOn, toggleTool, addFrame, updateRect, commitText, deleteFrame, undoDelete, select, openEditor, closeEditor,
     setEditorText, setPeek, setHighlight, focusFrame, lookup, submit,

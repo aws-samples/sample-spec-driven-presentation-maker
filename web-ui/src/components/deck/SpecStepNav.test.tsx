@@ -11,7 +11,7 @@ import path from "path"
 import { renderWithIntl } from "@/test/renderWithIntl"
 import { SpecStepNav, type SpecTab } from "./SpecStepNav"
 
-const TABS: Record<SpecTab, string> = { brief: "Brief", artDirection: "Art Direction", outline: "Outline", slides: "Slides" }
+const TABS: Record<SpecTab, string> = { brief: "Brief", artDirection: "Art direction", outline: "Outline", slides: "Slides" }
 const HERE = /(^|\s)(bg-here(\/\d+)?|step-track-here)(\s|$)/
 
 /** A deck with a brief only: Brief is done, Art Direction is the first open step, the rest come later. */

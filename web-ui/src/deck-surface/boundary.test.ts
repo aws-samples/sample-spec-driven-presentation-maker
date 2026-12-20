@@ -30,6 +30,8 @@ describe("the deck surface's boundary (lint)", () => {
     ["a component of the Web UI", `import { AppShell } from "@/components/AppShell"\nexport const f = AppShell`],
     ["a relative path out of the surface", `import { previewIdentity } from "../../lib/preview"\nexport const f = previewIdentity`],
     ["a relative path up inside the surface", `import type { DeckPorts } from "../ports"\nexport type P = DeckPorts`],
+    ["a path that starts beside the file and climbs out", `import { previewIdentity } from "./../../lib/preview"\nexport const f = previewIdentity`],
+    ["a path that starts in the surface and climbs out", `import { previewIdentity } from "@/deck-surface/../lib/preview"\nexport const f = previewIdentity`],
     ["a toast", `import { toast } from "sonner"\nexport const f = toast`],
     ["a portal", `import { createPortal } from "react-dom"\nexport const f = createPortal`],
     ["a package the surface does not carry", `import { motion } from "motion/react"\nexport const f = motion`],
@@ -70,14 +72,40 @@ describe("the deck surface's boundary (lint)", () => {
     ["postMessage", `export function f(w: Window) { w.postMessage({}, "*") }`, "no-restricted-syntax"],
     ["a message listener", `export function f() { window.addEventListener("message", () => {}) }`, "no-restricted-syntax"],
     ["onmessage", `export function f() { window.onmessage = () => {} }`, "no-restricted-syntax"],
+    ["onMessage on an element", `export const P = () => <div onMessage={() => {}} />`, "no-restricted-syntax"],
     ["dangerouslySetInnerHTML", `export const P = () => <div dangerouslySetInnerHTML={{ __html: "" }} />`, "no-restricted-syntax"],
     ["innerHTML", `export function f(el: HTMLElement) { el.innerHTML = "" }`, "no-restricted-syntax"],
     ["insertAdjacentHTML", `export function f(el: HTMLElement) { el.insertAdjacentHTML("beforeend", "") }`, "no-restricted-syntax"],
     ["an iframe", `export const P = () => <iframe title="x" />`, "no-restricted-syntax"],
     ["words written in the markup", `export const P = () => <p>Send the comments</p>`, "react/jsx-no-literals"],
+    ["a lazy import", `export async function f() { return await import("@/lib/preview") }`, "no-restricted-syntax"],
+    ["a bare open", `export const v = open("https://x")`, "no-restricted-globals"],
+    ["words in an aria-label", `export const P = () => <button aria-label="Close" />`, "no-restricted-syntax"],
+    ["words in an alt", `export const P = () => <img alt="x" />`, "no-restricted-syntax"],
+    ["words in a title written in braces", `export const P = () => <p title={\`Close\`} />`, "no-restricted-syntax"],
+    ["words written in braces", `export const P = () => <p>{"Hello"}</p>`, "no-restricted-syntax"],
   ])("the surface cannot use %s", async (_what, code, rule) => {
     const found = await errors(INSIDE, code)
     expect(found.some((m) => m.startsWith(rule)), found.join("\n")).toBe(true)
+  })
+
+  it("a separator in braces and words from the messages are allowed", async () => {
+    const code = [
+      `import { useTranslations } from "next-intl"`,
+      `export function P() {`,
+      `  const t = useTranslations("deckSurface")`,
+      `  return <button aria-label={t("x")}><span>{"·"}</span></button>`,
+      `}`,
+    ].join("\n")
+    expect(await errors(INSIDE, code)).toEqual([])
+  })
+
+  it("a frame's messages are heard through SandboxFrame's onMessage", async () => {
+    const code = [
+      `import { SandboxFrame } from "@/deck-surface/ui/SandboxFrame"`,
+      `export const P = () => <SandboxFrame sandbox="" src="a.html" title="" onMessage={() => {}} />`,
+    ].join("\n")
+    expect(await errors(INSIDE, code)).toEqual([])
   })
 
   it("a test of the surface and its test ports are not held to the surface's rules", async () => {

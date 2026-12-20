@@ -5,7 +5,7 @@
  * class of one of these names (`bg-popover`, `text-human-text`) or as `var(--name)` in
  * surface.css, and nothing else; whoever draws the surface defines every name (the Web UI in
  * globals.css from tokens.css, with theme-names.css handing the colours to Tailwind).
- * tokens.test.ts holds both sides to this list.
+ * rules.test.ts holds both sides to this list.
  */
 
 /** Colours: `--<name>`, and `--color-<name>` for Tailwind. */

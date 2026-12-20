@@ -177,3 +177,86 @@
 @media (prefers-reduced-motion: reduce) {
   .outline-drawer, .outline-drawer-layer[data-open] .outline-drawer, .outline-drawer-scrim { transition: none; }
 }
+
+/* ── Slides: the stage and the thumbnails ── */
+/* The stage's box sizes the slide (Stage.tsx): as large as both its width and height allow. */
+.surface-stage-box {
+  container-type: size;
+}
+/* A rebuilt thumbnail comes in. */
+@keyframes surface-thumb-enter {
+  0% { opacity: 0; transform: scale(0.96); }
+  100% { opacity: 1; transform: none; }
+}
+.surface-thumb-enter { animation: surface-thumb-enter 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
+/* An agent drags a part's frame open while it draws the part (slides/agentAnimation.ts). */
+@keyframes asp-wf-drag {
+  0%   { clip-path: inset(0 100% 100% 0); }
+  100% { clip-path: inset(0 0 0 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .surface-thumb-enter { animation: none; }
+}
+
+/* ── Documents: the brief, an art direction of the older form (markdown/Markdown.tsx) ── */
+.surface-heading { font-family: var(--font-document); }
+/* MUST NOT stays readable: an outline plus split rule, never text strike-through. */
+.requirement-must-not::before,
+.requirement-must-not::after {
+  content: "";
+  width: 0.3rem;
+  height: 1px;
+  flex: none;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+/* ── While the agent writes the brief or the art direction (brief/BriefWaiting.tsx, art/ArtWaiting.tsx) ── */
+/* Brief: a page being written, lines that expand and a glowing cursor. The outline's waiting
+   tree outside the surface draws its labels with brief-line too. */
+@keyframes brief-line {
+  0% { width: 0; opacity: 0; }
+  15% { opacity: 1; }
+  75% { opacity: 1; }
+  100% { width: 100%; opacity: 0.5; }
+}
+@keyframes brief-cursor {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+@keyframes brief-page-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.brief-waiting { animation: brief-page-in 0.6s ease-out both; }
+.brief-waiting:hover .brief-cursor-glow {
+  box-shadow: 0 0 20px var(--agent-layout), 0 0 40px color-mix(in oklab, var(--agent-layout) 30%, transparent);
+}
+.brief-waiting:hover .brief-line-el { animation-duration: 2s; }
+/* Art direction: colour dots orbiting with glow trails. */
+@keyframes art-orbit {
+  0% { transform: rotate(0deg) translateX(30px) rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) translateX(30px) rotate(-180deg) scale(1.3); }
+  100% { transform: rotate(360deg) translateX(30px) rotate(-360deg) scale(1); }
+}
+@keyframes art-hue {
+  0% { filter: hue-rotate(0deg); }
+  100% { filter: hue-rotate(360deg); }
+}
+@keyframes art-center-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.4; }
+  50%      { transform: scale(1.5); opacity: 0.8; }
+}
+.art-waiting:hover .art-dot { animation-duration: 2s; }
+
+/* ── Art direction: a style's card comes in (art/StyleCard.tsx) ── */
+@keyframes surface-card-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+.surface-card-in { animation: surface-card-in 0.5s ease both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .brief-waiting, .art-waiting, .surface-card-in { animation: none; }
+  .brief-waiting *, .art-waiting * { animation: none !important; }
+}

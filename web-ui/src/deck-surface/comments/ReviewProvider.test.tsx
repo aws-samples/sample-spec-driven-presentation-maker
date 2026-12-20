@@ -7,6 +7,8 @@ import { renderWithIntl } from "@/test/renderWithIntl"
 import { PORT_SETS, type MemoryPorts } from "@/deck-surface/testing/memoryPorts"
 import type { Notify, SurfaceNotice } from "@/deck-surface/ui/Notice"
 import { ReviewProvider, UNDO_MS, useReview, type ReviewContextValue, type SubmittedReview } from "./ReviewProvider"
+import { loadDrafts } from "./drafts"
+import { MAX_COMMENTS } from "./limits"
 
 let api: ReviewContextValue
 const setApi = (value: ReviewContextValue | null) => { api = value as ReviewContextValue }
@@ -47,7 +49,7 @@ describe.each(PORT_SETS)("ReviewProvider ($name ports)", ({ make }) => {
 
   /** Draw a frame and save its text, as the canvas and card do. */
   function addSaved(slide: string, text: string, rect: [number, number, number, number] = [10.4, 20.6, 300.2, 200.7]) {
-    let name = ""
+    let name: string | null = ""
     act(() => { name = api.addFrame(slide, rect) })
     act(() => { api.setEditorText(text) })
     act(() => { api.closeEditor(true) })
@@ -68,7 +70,7 @@ describe.each(PORT_SETS)("ReviewProvider ($name ports)", ({ make }) => {
 
   it("names frames in sequence, opens the editor, and opens the chat on the first frame", () => {
     renderProvider()
-    let a = ""
+    let a: string | null = ""
     act(() => { a = api.addFrame("intro", [0, 0, 100, 100]) })
     expect(a).toBe("A")
     expect(api.editor).toEqual({ key: "A", isNew: true })
@@ -271,6 +273,39 @@ describe.each(PORT_SETS)("ReviewProvider ($name ports)", ({ make }) => {
     expect(api.drafts).toEqual([])
     rerender(provider({ deckId: "d1" }))
     expect(api.drafts.map(d => d.text)).toEqual(["first"])
+  })
+
+  it("restore after the provider is gone writes the frames to their deck's stored drafts", async () => {
+    const { unmount } = renderProvider()
+    addSaved("intro", "first")
+    let created: SubmittedReview | null = null
+    await act(async () => { created = await api.submit("") })
+    unmount()
+    expect(() => created!.restore()).not.toThrow()
+    // Only a surface with a storage port keeps drafts past the provider.
+    if (ports.storage) expect(loadDrafts(ports.storage, "d1").frames.map(d => d.text)).toEqual(["first"])
+  })
+
+  it("draws no frame past MAX_COMMENTS", () => {
+    renderProvider()
+    act(() => { for (let i = 0; i < MAX_COMMENTS; i++) api.addFrame("intro", [i, 0, 10, 10]) })
+    expect(api.drafts).toHaveLength(MAX_COMMENTS)
+    expect(api.full).toBe(true)
+    let refused: string | null = ""
+    act(() => { refused = api.addFrame("sales", [0, 0, 10, 10]) })
+    expect(refused).toBeNull()
+    expect(api.drafts).toHaveLength(MAX_COMMENTS)
+    act(() => { api.deleteFrame(api.drafts[0].name) })
+    expect(api.full).toBe(false)
+  })
+
+  it("a comment chosen from a list brings its slide on screen (onReveal)", () => {
+    const onReveal = vi.fn()
+    renderProvider({ onReveal })
+    addSaved("sales", "here")
+    act(() => { api.focusFrame("A") })
+    expect(onReveal).toHaveBeenCalledWith("sales")
+    expect(api.selected).toBe("A")
   })
 
   it("submit builds the request with the createRequest it is given (a style's slides, built in the browser)", async () => {

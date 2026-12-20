@@ -52,8 +52,11 @@ describe("Agent token mapping (globals.css)", () => {
   })
 
   it("styles MUST NOT without striking through its text", () => {
-    expect(css).toContain(".requirement-must-not::before")
-    expect(css).toContain(".requirement-must-not::after")
+    // The brief is drawn by the deck surface, whose stylesheet globals.css imports.
+    const surface = fs.readFileSync(sourcePath("deck-surface/surface.css"), "utf-8")
+    expect(css).toContain('@import "../deck-surface/surface.css";')
+    expect(surface).toContain(".requirement-must-not::before")
+    expect(surface).toContain(".requirement-must-not::after")
   })
 
   it("disables team-action animation in reduced-motion", () => {
@@ -137,7 +140,7 @@ describe("HearingCard — achromatic + five-color spine", () => {
 describe("agentAnimation — no hardcoded AGENTS colors", () => {
   it("source file does not contain rgba agent colors", () => {
     const src = fs.readFileSync(
-      sourcePath("components/deck/agentAnimation.ts"),
+      sourcePath("deck-surface/slides/agentAnimation.ts"),
       "utf-8"
     )
     // Old hardcoded values should be gone
@@ -169,9 +172,9 @@ describe("Light/Dark theme audit — no hardcoded white chrome", () => {
     "components/chat/ModeSelector.tsx",
     "components/chat/ChatPanelShell.tsx",
     "components/chat/StyleChatShell.tsx",
-    "components/deck/TemplatePickerSection.tsx",
+    "deck-surface/art/TemplatePicker.tsx",
     "components/deck/SpecMarkdownPreview.tsx",
-    "components/deck/StyleCard.tsx",
+    "deck-surface/art/StyleCard.tsx",
   ]
 
   chromeFiles.forEach((file) => {

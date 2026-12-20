@@ -21,7 +21,6 @@ import { useTranslations } from "next-intl"
 
 // Re-exported for existing consumers (SlideCarousel imports from here).
 export { SpecMarkdownPreview } from "./SpecMarkdownPreview"
-export { renderColorSwatches } from "./colorSwatches"
 
 /** Tab key union type for spec viewer navigation. */
 export type SpecTab = "brief" | "outline" | "artDirection" | "slides"
