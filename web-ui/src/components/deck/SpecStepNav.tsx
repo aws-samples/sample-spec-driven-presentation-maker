@@ -75,11 +75,12 @@ export function SpecStepNav({ specs, activeTab, onTabChange, slideCount }: SpecS
                 <span className="text-xs font-normal tabular-nums text-foreground-muted">{slideCount}</span>
               )}
             </span>
-            {/* The track: one segment per step */}
-            <span aria-hidden="true" className={`block h-[3px] w-full rounded-full motion-safe:transition-colors motion-safe:duration-300 ${
+            {/* The track: one segment per step. The current tab's segment is in "here" whatever its
+                state; how much of it is lit still says how far the step is. */}
+            <span aria-hidden="true" data-track className={`block h-[3px] w-full rounded-full motion-safe:transition-colors motion-safe:duration-300 ${
               state === "done" ? (active ? "bg-here" : "bg-foreground/55")
-                : state === "next" ? "step-track-next"
-                  : active ? "bg-foreground/35" : "bg-foreground/10"
+                : state === "next" ? (active ? "step-track-next step-track-here" : "step-track-next")
+                  : active ? "bg-here/35" : "bg-foreground/10"
             }`} />
           </button>
         )

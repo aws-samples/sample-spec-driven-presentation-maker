@@ -961,9 +961,12 @@ body {
   }
 }
 
-/* ── Phase track: the first open step is half lit ── */
+/* ── Phase track: the first open step is half lit; the current tab's segment is in "here" ── */
 .step-track-next {
-  background: linear-gradient(90deg, color-mix(in oklab, var(--foreground) 55%, transparent) 50%, color-mix(in oklab, var(--foreground) 12%, transparent) 50%);
+  background: linear-gradient(90deg, color-mix(in oklab, var(--step-track, var(--foreground)) 55%, transparent) 50%, color-mix(in oklab, var(--step-track, var(--foreground)) 12%, transparent) 50%);
+}
+.step-track-here {
+  --step-track: var(--here);
 }
 
 /* ── Home conversation → chat sheet (ChatPanelShell, lib/motion) ── */
