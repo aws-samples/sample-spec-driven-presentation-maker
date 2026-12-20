@@ -52,7 +52,7 @@ export async function GET() {
       if (!meta.theme_colors) {
         meta = { ...meta, ...analyzeAndCache(path.join(userDir, f), name) }
       }
-      templates.push({ name, source: "user", description: "", ...meta })
+      templates.push({ name, kind: "user", description: "", ...meta })
     }
   }
 
@@ -67,7 +67,7 @@ export async function GET() {
       if (!meta.theme_colors) {
         meta = analyzeAndCache(path.join(bundledDir, f), cacheKey)
       }
-      templates.push({ name, source: "builtin", ...meta, description: builtinNotes[name] ?? "", hidden: hiddenSet.has(name) })
+      templates.push({ name, kind: "builtin", ...meta, description: builtinNotes[name] ?? "", hidden: hiddenSet.has(name) })
     }
   }
 

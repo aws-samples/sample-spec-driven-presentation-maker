@@ -54,7 +54,7 @@ export function TemplatePicker({ template, templates, onChoose, onRetry }: Templ
     timer.current = setTimeout(() => setPulsing(null), PULSE_MS)
   }
   const sorted = templates?.kind === "ready"
-    ? [...templates.value].sort((a, b) => (a.source === "user" ? 0 : 1) - (b.source === "user" ? 0 : 1))
+    ? [...templates.value].sort((a, b) => (a.kind === "user" ? 0 : 1) - (b.kind === "user" ? 0 : 1))
     : []
 
   return (
@@ -95,7 +95,7 @@ export function TemplatePicker({ template, templates, onChoose, onRetry }: Templ
                   <div className={`flex items-center gap-1.5 px-2.5 pt-2 ${item.description ? "pb-0.5" : "pb-2"}`}>
                     {isCurrent && <Check className="h-3 w-3 shrink-0 text-foreground" aria-hidden="true" />}
                     <span className="truncate text-xs font-medium">{item.name}</span>
-                    {item.source === "user" && <span className="shrink-0 text-[11px] font-medium text-foreground-muted">{t("custom")}</span>}
+                    {item.kind === "user" && <span className="shrink-0 text-[11px] font-medium text-foreground-muted">{t("custom")}</span>}
                   </div>
                   {item.description && <p className="line-clamp-2 px-2.5 pb-2 text-xs leading-snug text-foreground-muted">{item.description}</p>}
                   {/* What a press does: the template's name goes into the chat. */}

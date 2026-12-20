@@ -162,10 +162,10 @@ export default function StylesPage() {
   }
 
   const currentStyle = ws.styleName ? styles.find(s => s.name === ws.styleName) : null
-  const isUserStyle = currentStyle?.source === "user" || (!!ws.styleName && ws.styleName === sessionStyle)
+  const isUserStyle = currentStyle?.kind === "user" || (!!ws.styleName && ws.styleName === sessionStyle)
 
-  const userStyles = styles.filter(s => s.source === "user")
-  const builtinStyles = styles.filter(s => s.source === "builtin")
+  const userStyles = styles.filter(s => s.kind === "user")
+  const builtinStyles = styles.filter(s => s.kind === "builtin")
   const hiddenCount = builtinStyles.filter(s => s.hidden).length
   const shownBuiltins = hiding.showHidden ? builtinStyles : builtinStyles.filter(s => !s.hidden)
   const reviewEnabled = ws.view.mode === "preview" && !!ws.styleName && isUserStyle && !!split && !ws.previewLoading && !isMobile
@@ -213,7 +213,7 @@ export default function StylesPage() {
                 ← {t("back")}
               </button>
               <h2 className="text-sm font-semibold">{ws.styleName}</h2>
-              {currentStyle?.source === "builtin" && (
+              {currentStyle?.kind === "builtin" && (
                 <HideButton
                   name={currentStyle.name}
                   hidden={currentStyle.hidden}
@@ -237,7 +237,7 @@ export default function StylesPage() {
                   />
                 </>
               )}
-              {currentStyle?.source === "builtin" && (
+              {currentStyle?.kind === "builtin" && (
                 <button
                   onClick={() => handleCopyToMyStyles(ws.styleName!)}
                   className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs text-foreground-muted hover:text-foreground border border-border hover:border-border-hover transition-colors"
@@ -525,7 +525,7 @@ function StyleListCard({ style, onPreview, onToggleHidden, hideDisabled, onDelet
             )}
           </div>
         </div>
-        {style.source === "user" && !isRenaming && (
+        {style.kind === "user" && !isRenaming && (
           <span className="text-[11px] text-foreground-secondary font-medium mt-0.5 block">{t("custom")}</span>
         )}
       </div>

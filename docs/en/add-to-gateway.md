@@ -167,7 +167,8 @@ COPY sdpm-skill/ ./sdpm-skill/
 COPY sdpm-servers-local/ ./sdpm-servers-local/
 RUN uv pip install --python /tmp/.venv/bin/python ./sdpm-skill
 RUN /tmp/.venv/bin/python sdpm-skill/scripts/download_aws_icons.py \
- && /tmp/.venv/bin/python sdpm-skill/scripts/download_material_icons.py
+ && /tmp/.venv/bin/python sdpm-skill/scripts/download_material_icons.py \
+ && /tmp/.venv/bin/python sdpm-skill/scripts/download_lucide_icons.py
 RUN ln -s /var/task/sdpm-skill /var/task/sdpm
 ```
 

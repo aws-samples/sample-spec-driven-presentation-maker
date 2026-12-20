@@ -16,6 +16,7 @@ cd sample-spec-driven-presentation-maker
 uv sync
 uv run python3 sdpm/scripts/download_aws_icons.py
 uv run python3 sdpm/scripts/download_material_icons.py
+uv run python3 sdpm/scripts/download_lucide_icons.py
 make smoke        # tools/list + start_presentation against the local server
 ```
 

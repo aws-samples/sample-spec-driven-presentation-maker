@@ -22,7 +22,7 @@ Without one, the manifest is generated from the files (reference key = path
 without extension). When any key or file would be dropped by the engine, the
 problems are printed and nothing is uploaded (exit code 1).
 
-The bundled catalog names (aws, material) are refused: SdpmData deploys those
+The bundled catalog names (aws, material, lucide) are refused: SdpmData deploys those
 prefixes and prunes them on every deploy, so an upload there would be deleted.
 
 Usage:

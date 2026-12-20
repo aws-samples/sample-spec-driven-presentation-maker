@@ -154,9 +154,9 @@ from sdpm.knowledge.hidden import drop_hidden, hide_error, mark_hidden, updated_
 
 
 _THREE_STYLES = [
-    {"name": "a", "description": "", "source": "builtin"},
-    {"name": "b", "description": "", "source": "user"},
-    {"name": "c", "description": "", "source": "builtin"},
+    {"name": "a", "description": "", "kind": "builtin"},
+    {"name": "b", "description": "", "kind": "user"},
+    {"name": "c", "description": "", "kind": "builtin"},
 ]
 
 
@@ -165,8 +165,8 @@ def test_drop_hidden_leaves_out_hidden_builtins_only() -> None:
     assert [s["name"] for s in drop_hidden(_THREE_STYLES, ["c", "b"])] == ["a", "b"]
 
 
-def test_drop_hidden_defaults_source_to_builtin() -> None:
-    assert drop_hidden([{"name": "a"}], []) == [{"name": "a", "source": "builtin"}]
+def test_drop_hidden_defaults_kind_to_builtin() -> None:
+    assert drop_hidden([{"name": "a"}], []) == [{"name": "a", "kind": "builtin"}]
     assert drop_hidden([{"name": "a"}], ["a"]) == []
 
 
@@ -179,7 +179,7 @@ def test_hide_error_refuses_own_unknown_and_the_last_visible() -> None:
     assert hide_error(_THREE_STYLES, [], "a") is None
     assert hide_error(_THREE_STYLES, [], "b") == "Only a built-in can be hidden"
     assert hide_error(_THREE_STYLES, [], "zz") == "Only a built-in can be hidden"
-    only_builtins = [s for s in _THREE_STYLES if s["source"] == "builtin"]
+    only_builtins = [s for s in _THREE_STYLES if s["kind"] == "builtin"]
     assert hide_error(only_builtins, ["c"], "a") == "The last visible one cannot be hidden"
     assert hide_error(only_builtins, ["c"], "c") is None  # already hidden: nothing changes
 
@@ -216,7 +216,7 @@ def test_build_styles_listing_lists_everything_when_nothing_hidden() -> None:
 from sdpm.api import list_styles_visible
 
 
-def test_list_styles_visible_tags_user_source_and_drops_hidden(
+def test_list_styles_visible_tags_user_kind_and_drops_hidden(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
@@ -232,7 +232,7 @@ def test_list_styles_visible_tags_user_source_and_drops_hidden(
     (bundled / "other.html").write_text("<html><title>Other</title></html>")
 
     result = list_styles_visible([user_dir, bundled], hidden_names=["other"])
-    assert {s["name"]: s["source"] for s in result} == {"my-style": "user", "default": "builtin"}
+    assert {s["name"]: s["kind"] for s in result} == {"my-style": "user", "default": "builtin"}
 
 
 # ---------------------------------------------------------------------------

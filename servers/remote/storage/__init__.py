@@ -251,7 +251,7 @@ class Storage(ABC):
             user_id: User identifier.
 
         Returns:
-            List of {name, description, source: "user"} dicts.
+            List of {name, description, kind: "user"} dicts.
         """
 
     # --- User Templates ---

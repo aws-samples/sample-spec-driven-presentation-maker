@@ -51,7 +51,7 @@ export type ArtDirectionPayload =
   | { available: false; stamp: null }
   | ({ available: true; stamp: string } & StylePartsPayload)
 
-export interface Choice { name: string; description: string; source: "builtin" | "user" }
+export interface Choice { name: string; description: string; kind: "builtin" | "user" }
 export interface StylesPayload { styles: Choice[] }
 export interface TemplatesPayload { templates: Choice[] }
 export interface StylePreviewsPayload { previews: Record<string, StylePartsPayload>; missing: string[] }
@@ -125,7 +125,7 @@ export function isArtDirection(v: unknown): v is ArtDirectionPayload {
 }
 
 const isChoice = (v: unknown) =>
-  isObject(v) && isString(v.name) && isString(v.description) && (v.source === "builtin" || v.source === "user")
+  isObject(v) && isString(v.name) && isString(v.description) && (v.kind === "builtin" || v.kind === "user")
 
 export function isStyles(v: unknown): v is StylesPayload {
   return isObject(v) && Array.isArray(v.styles) && v.styles.every(isChoice)

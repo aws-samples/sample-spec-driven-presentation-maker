@@ -31,10 +31,10 @@ def test_html_title_strips_and_ignores_case():
 
 
 def test_merge_style_lists_first_occurrence_wins():
-    user = [{"name": "report", "source": "user"}, {"name": "mine", "source": "user"}]
-    bundled = [{"name": "minimal", "source": "builtin"}, {"name": "report", "source": "builtin"}]
+    user = [{"name": "report", "kind": "user"}, {"name": "mine", "kind": "user"}]
+    bundled = [{"name": "minimal", "kind": "builtin"}, {"name": "report", "kind": "builtin"}]
     merged = merge_style_lists(user, bundled)
-    assert [(s["name"], s["source"]) for s in merged] == [
+    assert [(s["name"], s["kind"]) for s in merged] == [
         ("report", "user"), ("mine", "user"), ("minimal", "builtin"),
     ]
 
@@ -89,8 +89,8 @@ def _style_s3() -> FakeS3:
 def test_list_user_styles_reads_titles_of_this_user_only():
     styles = user_library.list_user_styles(_style_s3(), PPTX, "u1")
     assert styles == [
-        {"name": "mine", "description": "Mine", "source": "user"},
-        {"name": "report", "description": "My report", "source": "user"},
+        {"name": "mine", "description": "Mine", "kind": "user"},
+        {"name": "report", "description": "My report", "kind": "user"},
     ]
 
 
@@ -109,14 +109,14 @@ def test_list_user_styles_tolerates_unreadable_body_without_html():
         return real_get(Bucket=Bucket, Key=Key)
 
     s3.get_object = flaky
-    assert user_library.list_user_styles(s3, PPTX, "u1")[0] == {"name": "mine", "description": "", "source": "user"}
+    assert user_library.list_user_styles(s3, PPTX, "u1")[0] == {"name": "mine", "description": "", "kind": "user"}
     with pytest.raises(OSError):
         user_library.list_user_styles(s3, PPTX, "u1", include_html=True)
 
 
 def test_list_builtin_styles():
     styles = user_library.list_builtin_styles(_style_s3(), RESOURCE)
-    assert [(s["name"], s["description"], s["source"]) for s in styles] == [
+    assert [(s["name"], s["description"], s["kind"]) for s in styles] == [
         ("minimal", "Minimal", "builtin"), ("report", "Bundled report", "builtin"),
     ]
     assert all(s["html"] for s in styles)
@@ -127,7 +127,7 @@ def test_merge_styles_user_replaces_builtin_of_same_name():
     merged = user_library.merge_styles(
         user_library.list_user_styles(s3, PPTX, "u1"), user_library.list_builtin_styles(s3, RESOURCE),
     )
-    assert [(s["name"], s["source"]) for s in merged] == [
+    assert [(s["name"], s["kind"]) for s in merged] == [
         ("mine", "user"), ("report", "user"), ("minimal", "builtin"),
     ]
     assert next(s for s in merged if s["name"] == "report")["description"] == "My report"
@@ -374,7 +374,7 @@ def test_mcp_list_styles_lists_a_shadowed_name_once_as_the_user_style(remote):
     styles = json.loads(remote_server.list_styles())["styles"]
     reports = [s for s in styles if s["name"] == "report"]
     assert len(reports) == 1
-    assert reports[0]["source"] == "user"
+    assert reports[0]["kind"] == "user"
     assert reports[0]["description"] == html_title(_USER_REPORT)
     # Every other bundled style is still listed
     bundled = {p.stem for p in BUNDLED_STYLES_DIR.glob("*.html")}
@@ -384,7 +384,7 @@ def test_mcp_list_styles_lists_a_shadowed_name_once_as_the_user_style(remote):
 
 def test_mcp_start_style_catalogue_and_base_use_the_user_style(remote):
     result = json.loads(remote_server.start_style(base="report"))
-    assert [s["source"] for s in result["styles"] if s["name"] == "report"] == ["user"]
+    assert [s["kind"] for s in result["styles"] if s["name"] == "report"] == ["user"]
     assert result["base"]["html"] == _USER_REPORT
 
 

@@ -928,16 +928,25 @@ def _icons_outdated(manifest: Path) -> bool:
     return not isinstance(data, dict) or data.get("format") != ICON_FORMAT
 
 
+#: (label, folder under sdpm/assets, download script); the folders are
+#: sdpm.knowledge.assets.rules.BUILTIN_SOURCES, in its order (a test checks it).
+ICON_SETS = (("AWS Architecture", "aws", "download_aws_icons.py"),
+             ("Material Symbols", "material", "download_material_icons.py"),
+             ("Lucide", "lucide", "download_lucide_icons.py"))
+
+
 def prepare_icons(checkout: Path, uv: str, *, only_outdated: bool = False) -> None:
-    """Download each icon catalog that is missing (unless ``only_outdated``) or outdated."""
-    sets = (("AWS Architecture", "aws", "download_aws_icons.py"),
-            ("Material Symbols", "material", "download_material_icons.py"))
-    for label, folder, script in sets:
-        manifest = checkout / "sdpm" / "assets" / folder / "manifest.json"
+    """Download each icon catalog that is missing or outdated. With ``only_outdated`` (an update)
+    a missing one is downloaded only when another catalog is installed: a new built-in source
+    joins an install that has them, and an install without any is left to first use."""
+    base = checkout / "sdpm" / "assets"
+    have_any = any((base / folder / "manifest.json").exists() for _, folder, _ in ICON_SETS)
+    for label, folder, script in ICON_SETS:
+        manifest = base / folder / "manifest.json"
         if manifest.exists():
             if not _icons_outdated(manifest):
                 continue
-        elif only_outdated:
+        elif only_outdated and not have_any:
             continue
         out(f"> Downloading the {label} icons...")
         argv = [uv, "run", "--frozen", "--directory", str(checkout / "servers" / "local"), "python",

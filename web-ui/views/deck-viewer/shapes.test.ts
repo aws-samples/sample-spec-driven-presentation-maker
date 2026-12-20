@@ -86,9 +86,9 @@ describe("the other answers", () => {
   })
 
   it("styles, templates and style previews", () => {
-    const choice = { name: "ink", description: "Dark", source: "builtin" }
-    expect(isStyles({ styles: [choice, { ...choice, source: "user" }] })).toBe(true)
-    expect(isStyles({ styles: [{ ...choice, source: "shared" }] })).toBe(false)
+    const choice = { name: "ink", description: "Dark", kind: "builtin" }
+    expect(isStyles({ styles: [choice, { ...choice, kind: "user" }] })).toBe(true)
+    expect(isStyles({ styles: [{ ...choice, kind: "shared" }] })).toBe(false)
     expect(isTemplates({ templates: [choice] })).toBe(true)
     expect(isTemplates({ styles: [choice] })).toBe(false)
     expect(isStylePreviews({ previews: { ink: styleParts }, missing: ["gone"] })).toBe(true)

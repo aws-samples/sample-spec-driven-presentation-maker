@@ -285,7 +285,7 @@ def remote_user(remote, monkeypatch: pytest.MonkeyPatch):
             return self.objects[key]
 
         def list_user_styles(self, user_id: str) -> list[dict]:
-            return [{"name": "mine", "description": "mine — a user style", "source": "user"}]
+            return [{"name": "mine", "description": "mine — a user style", "kind": "user"}]
 
         def get_hidden_builtins(self, user_id: str, kind: str) -> list[str]:
             return ["report"]
@@ -1045,15 +1045,15 @@ def _chosen(server, action: str) -> list[dict]:
     call = _act(server, {"action": action})
     got = _ok(call)
     assert call.content[0].text == f"{len(got[action])} {action}"
-    assert all(set(entry) == {"name", "description", "source"} for entry in got[action])
+    assert all(set(entry) == {"name", "description", "kind"} for entry in got[action])
     return got[action]
 
 
 def test_local_styles_and_templates_are_what_the_tools_list(local) -> None:
     styles, listed = _chosen(local, "styles"), tools.list_styles()["styles"]
-    assert [(s["name"], s["description"], s["source"]) for s in styles] == [
-        (s["name"], s["description"], s["source"]) for s in listed]
-    assert styles and {s["source"] for s in styles} == {"builtin"}
+    assert [(s["name"], s["description"], s["kind"]) for s in styles] == [
+        (s["name"], s["description"], s["kind"]) for s in listed]
+    assert styles and {s["kind"] for s in styles} == {"builtin"}
     templates, listed = _chosen(local, "templates"), tools.list_templates()["templates"]
     assert [t["name"] for t in templates] == [t["name"] for t in listed] and templates
 
@@ -1067,7 +1067,7 @@ def test_a_server_without_the_deck_viewer_still_lists_what_can_be_chosen() -> No
     tool_errors.install(bare)
     bare.tool()(tools.list_styles)
     apps.register(
-        bare, list_styles=lambda: {"styles": [{"name": "s", "description": "d", "source": "user", "more": 1}]},
+        bare, list_styles=lambda: {"styles": [{"name": "s", "description": "d", "kind": "user", "more": 1}]},
         list_templates=lambda: {"templates": [{"name": "t"}]},
     )
 
@@ -1075,9 +1075,9 @@ def test_a_server_without_the_deck_viewer_still_lists_what_can_be_chosen() -> No
         return asyncio.run(bare.call_tool(apps.APP_TOOL, arguments))
 
     assert act({"action": "styles"}).structured_content == {
-        "styles": [{"name": "s", "description": "d", "source": "user"}]}
+        "styles": [{"name": "s", "description": "d", "kind": "user"}]}
     assert act({"action": "templates"}).structured_content == {
-        "templates": [{"name": "t", "description": "", "source": "builtin"}]}
+        "templates": [{"name": "t", "description": "", "kind": "builtin"}]}
     with pytest.raises(Exception, match="the deck viewer is not available here"):
         act({"action": "save_outline", "deck_id": "d1", "text": "- [a] b\n"})
 
@@ -1196,7 +1196,7 @@ def remote_account(remote, monkeypatch: pytest.MonkeyPatch):
 
         def list_user_styles(self, user_id: str) -> list[dict]:
             self.asked.append(("styles", user_id))
-            return [{"name": f"style-of-{user_id}", "description": "a user style", "source": "user"}]
+            return [{"name": f"style-of-{user_id}", "description": "a user style", "kind": "user"}]
 
         def get_hidden_builtins(self, user_id: str, kind: str) -> list[str]:
             return ["report"]
@@ -1227,12 +1227,12 @@ def _refused(call: types.CallToolResult) -> str:
 def test_remote_styles_and_templates_are_the_callers_own(remote, remote_account) -> None:
     storage, who = remote_account
     styles = _chosen(remote, "styles")
-    assert {"name": "style-of-u1", "description": "a user style", "source": "user"} in styles
+    assert {"name": "style-of-u1", "description": "a user style", "kind": "user"} in styles
     assert "report" not in {s["name"] for s in styles}  # hidden by this user, as in list_styles
-    assert {s["source"] for s in styles} == {"builtin", "user"}
+    assert {s["kind"] for s in styles} == {"builtin", "user"}
     assert _chosen(remote, "templates") == [
-        {"name": "blank-dark", "description": "Dark", "source": "builtin"},
-        {"name": "template-of-u1", "description": "a user template", "source": "user"},
+        {"name": "blank-dark", "description": "Dark", "kind": "builtin"},
+        {"name": "template-of-u1", "description": "a user template", "kind": "user"},
     ]
     who["id"] = "u2"
     assert "style-of-u2" in {s["name"] for s in _chosen(remote, "styles")}

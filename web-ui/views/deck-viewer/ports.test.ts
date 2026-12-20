@@ -187,10 +187,10 @@ describe("the art direction, the styles and the templates", () => {
   })
 
   it("listStyles and listTemplates pass no cover", async () => {
-    const choice = { name: "ink", description: "Dark", source: "builtin" }
-    const { ports, calls } = make({ styles: { styles: [choice] }, templates: { templates: [{ ...choice, source: "user" }] } })
+    const choice = { name: "ink", description: "Dark", kind: "builtin" }
+    const { ports, calls } = make({ styles: { styles: [choice] }, templates: { templates: [{ ...choice, kind: "user" }] } })
     expect(await ports.listStyles!()).toEqual([choice])
-    expect(await ports.listTemplates!()).toEqual([{ ...choice, source: "user" }])
+    expect(await ports.listTemplates!()).toEqual([{ ...choice, kind: "user" }])
     expect(calls.map((c) => c.action)).toEqual(["styles", "templates"])
   })
 

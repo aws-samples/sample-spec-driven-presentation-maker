@@ -21,9 +21,9 @@ StyleReader = Callable[[list[str]], Mapping[str, str]]
 
 
 def _choices(listing: Any, key: str) -> dict[str, list[dict[str, str]]]:
-    """``listing[key]`` as ``{key: [{"name", "description", "source"}]}``: what a view shows
+    """``listing[key]`` as ``{key: [{"name", "description", "kind"}]}``: what a view shows
     of something to choose. Nothing else of an entry is passed on; a field that is not a
-    string is "", a ``source`` other than "user" is "builtin", and an entry that is not an
+    string is "", a ``kind`` other than "user" is "builtin", and an entry that is not an
     object is left out."""
     entries = listing.get(key) if isinstance(listing, Mapping) else None
 
@@ -33,18 +33,18 @@ def _choices(listing: Any, key: str) -> dict[str, list[dict[str, str]]]:
 
     return {key: [
         {"name": text(e, "name"), "description": text(e, "description"),
-         "source": "user" if e.get("source") == "user" else "builtin"}
+         "kind": "user" if e.get("kind") == "user" else "builtin"}
         for e in (entries if isinstance(entries, list) else []) if isinstance(e, Mapping)
     ]}
 
 
 def styles_listing(listing: Any) -> dict[str, list[dict[str, str]]]:
-    """The ``list_styles`` result as ``{"styles": [{"name", "description", "source"}]}``."""
+    """The ``list_styles`` result as ``{"styles": [{"name", "description", "kind"}]}``."""
     return _choices(listing, "styles")
 
 
 def templates_listing(listing: Any) -> dict[str, list[dict[str, str]]]:
-    """The ``list_templates`` result as ``{"templates": [{"name", "description", "source"}]}``."""
+    """The ``list_templates`` result as ``{"templates": [{"name", "description", "kind"}]}``."""
     return _choices(listing, "templates")
 
 

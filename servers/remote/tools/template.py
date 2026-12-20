@@ -21,7 +21,7 @@ def list_templates(storage: Storage, user_id: str = "") -> dict[str, Any]:
         user_id: User identifier (for user templates).
 
     Returns:
-        Dict with list of templates (name, source, description, fonts, layout_count).
+        Dict with list of templates (name, kind, description, fonts, layout_count).
     """
     templates = []
     builtin_notes = storage.get_builtin_template_notes(user_id) if user_id else {}
@@ -34,7 +34,7 @@ def list_templates(storage: Storage, user_id: str = "") -> dict[str, Any]:
             analysis = json.loads(raw) if isinstance(raw, str) else raw
         templates.append({
             "name": t.get("name", ""),
-            "source": "builtin",
+            "kind": "builtin",
             "description": builtin_notes.get(t.get("name", ""), t.get("description", "")),
             "fonts": t.get("fonts", {}),
             "layout_count": len(analysis.get("layouts", [])),
@@ -49,7 +49,7 @@ def list_templates(storage: Storage, user_id: str = "") -> dict[str, Any]:
                 analysis = json.loads(raw) if isinstance(raw, str) else raw
             templates.append({
                 "name": t.get("name", ""),
-                "source": "user",
+                "kind": "user",
                 "description": t.get("description", ""),
                 "fonts": t.get("fonts", {}),
                 "layout_count": len(analysis.get("layouts", [])),

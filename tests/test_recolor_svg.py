@@ -105,3 +105,30 @@ class TestRecolorSVGNamedColorBoundary:
         # were missing we'd risk mis-detection in single-color paths.
         svg = b'<svg><rect fill="white"/><path fill="whitesmoke"/></svg>'
         assert _recolor_svg(svg, "#000000") is None
+
+
+class TestRecolorSVGCurrentColorOnly:
+    """A line icon (root ``fill="none"``, drawn in ``currentColor``) takes the target colour
+    where it uses ``currentColor`` and stays well-formed XML."""
+
+    LINE = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+            b'stroke-width="2"><path d="M8 2v3"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>')
+
+    def test_stroke_and_fill_in_current_color_take_the_colour(self):
+        from lxml import etree
+
+        out = _recolor_svg(self.LINE, "#1A73E8")
+        root = etree.fromstring(out)
+        assert root.get("stroke") == "#1A73E8" and root.get("fill") == "none"
+        assert root.find("{http://www.w3.org/2000/svg}circle").get("fill") == "#1A73E8"
+        assert b"currentColor" not in out
+
+    def test_lowercase_current_color(self):
+        svg = b'<svg fill="none" stroke="currentcolor"><path d="M0 0"/></svg>'
+        out = _recolor_svg(svg, "#123456")
+        assert out == b'<svg fill="none" stroke="#123456"><path d="M0 0"/></svg>'
+
+    def test_style_current_color(self):
+        svg = b'<svg fill="none"><path style="stroke: currentColor" d="M0 0"/></svg>'
+        out = _recolor_svg(svg, "#123456")
+        assert b"stroke: #123456" in out and b'fill="none"' in out

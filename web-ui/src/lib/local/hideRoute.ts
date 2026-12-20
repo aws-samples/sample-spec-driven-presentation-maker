@@ -13,7 +13,7 @@ function namesIn(dir: string, ext: string): string[] {
   return fs.readdirSync(dir).filter(f => f.endsWith(ext) && !f.startsWith(".")).map(f => f.slice(0, -ext.length))
 }
 
-/** Every item of `kind`, by name and source; an own item shadows the built-in of its name. */
+/** Every item of `kind`, by name and layer (`kind`); an own item shadows the built-in of its name. */
 function hideableItems(kind: HiddenKind): HideableItem[] {
   const [userDir, bundledDir, ext] = kind === "styles"
     ? [getUserStylesDir(), BUNDLED_STYLES_DIR, ".html"]
@@ -21,8 +21,8 @@ function hideableItems(kind: HiddenKind): HideableItem[] {
   const own = namesIn(userDir, ext)
   const mine = new Set(own)
   return [
-    ...own.map(name => ({ name, source: "user" as const })),
-    ...namesIn(bundledDir, ext).filter(n => !mine.has(n)).map(name => ({ name, source: "builtin" as const })),
+    ...own.map(name => ({ name, kind: "user" as const })),
+    ...namesIn(bundledDir, ext).filter(n => !mine.has(n)).map(name => ({ name, kind: "builtin" as const })),
   ]
 }
 

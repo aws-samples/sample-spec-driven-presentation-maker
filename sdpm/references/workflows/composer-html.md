@@ -82,7 +82,7 @@ those are not preferences, and no guide makes an invalid slide valid.
   (`preview_files` locally, `get_preview(deck_id, slugs=[…])` in the cloud). Apply the fix each
   warning names, look at the PNG and fix what looks wrong (each icon stands out from the
   background it sits on: `search_assets` `theme_filter` picks the variant for a light or dark
-  background, and an SVG icon takes the colour you set with CSS `fill`), then go to
+  background, and an SVG icon takes the colour you set with CSS `fill` and `color`), then go to
   the next slug. When a
   warning says the browser check was skipped, stopped or did not finish, report the slides it
   names as not checked.

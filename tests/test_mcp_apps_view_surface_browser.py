@@ -57,7 +57,7 @@ def surface_answers() -> dict:
     fake = Fake(files={deck.ART_DIRECTION: _style(6)})
     answers["deck"] = {**answers["deck"], "art_direction": fake.art_stamp("d1")}
     answers["art_direction"] = deck.art_direction("d1", fake.access())
-    answers["templates"] = {"templates": [{"name": "sample", "description": "The sample template", "source": "builtin"}]}
+    answers["templates"] = {"templates": [{"name": "sample", "description": "The sample template", "kind": "builtin"}]}
     answers["styles"] = {"styles": []}
     answers["submit_review"] = REVIEW
     answers["save_outline"] = {"bytes": 1, "replaced": False}

@@ -86,7 +86,7 @@ def _deck_with(style: str | None, *, writable: bool = False) -> tuple[dict, dict
     answers["art_direction"] = deck.art_direction("d1", fake.access())
     if writable:
         answers["styles"] = gallery.styles_listing(
-            {"styles": [{"name": "aurora", "description": "A style of these tests", "source": "builtin"}]})
+            {"styles": [{"name": "aurora", "description": "A style of these tests", "kind": "builtin"}]})
         answers["style_previews"] = gallery.style_previews(["aurora"], lambda names: {"aurora": _style(3, "Aurora")})
         answers["templates"] = gallery.templates_listing({"templates": []})
     return view, answers
