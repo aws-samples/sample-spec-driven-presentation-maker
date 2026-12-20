@@ -35,6 +35,8 @@ export interface SubItemNode {
   value: string
   /** Original line, kept while the value is unchanged (with any blank lines read before it). */
   raw?: string
+  /** The blank lines read before an item written anew, as read; they stay before it. */
+  lead?: string
 }
 
 export interface SlideNode {
@@ -167,7 +169,10 @@ export function serializeSlide(node: SlideNode, eol: OutlineDocument["eol"] = "\
   const out: string[] = [node.raw ?? `- [${node.slug}] ${node.message}`.trimEnd() + cr]
   for (const item of node.subItems) {
     if (item.raw !== undefined) out.push(item.raw)
-    else if (item.value.trim() !== "") out.push(`${node.indent}- ${item.key}: ${item.value}${cr}`)
+    else if (item.value.trim() !== "") {
+      if (item.lead !== undefined) out.push(item.lead)
+      out.push(`${node.indent}- ${item.key}: ${item.value}${cr}`)
+    }
   }
   return out
 }
@@ -194,14 +199,15 @@ export function getSubItemText(node: SlideNode, key: SubItemKey): string {
 
 /**
  * Write a field back. Each non-empty line becomes one `- key:` sub-item, placed where the
- * first existing item of that key was (or in canonical key order when the key is new).
- * Untouched items of other keys keep their `raw`.
+ * first existing item of that key was (or in canonical key order when the key is new), after
+ * the blank lines that were read before that item. Untouched items of other keys keep their `raw`.
  */
 export function setSubItemText(node: SlideNode, key: SubItemKey, text: string): SlideNode {
   if (getSubItemText(node, key) === text) return node
   const values = text.split("\n").map((v) => v.trim()).filter((v) => v !== "")
-  const fresh: SubItemNode[] = values.map((value) => ({ key, value }))
   const existingIdx = node.subItems.findIndex((s) => s.key === key)
+  const lead = existingIdx >= 0 ? leadOf(node.subItems[existingIdx]) : undefined
+  const fresh: SubItemNode[] = values.map((value, i) => (i === 0 && lead !== undefined ? { key, value, lead } : { key, value }))
   const others = node.subItems.filter((s) => s.key !== key)
   let insertAt: number
   if (existingIdx >= 0) {
@@ -213,6 +219,13 @@ export function setSubItemText(node: SlideNode, key: SubItemKey, text: string): 
   }
   const subItems = [...others.slice(0, insertAt), ...fresh, ...others.slice(insertAt)]
   return { ...node, subItems }
+}
+
+/** The blank lines before an item, as read: all but the last line of its `raw` (or its own `lead`). */
+function leadOf(item: SubItemNode): string | undefined {
+  if (item.raw === undefined) return item.lead
+  const lines = item.raw.split("\n")
+  return lines.length > 1 ? lines.slice(0, -1).join("\n") : undefined
 }
 
 export function setSlideMessage(node: SlideNode, message: string): SlideNode {
