@@ -7,6 +7,16 @@ phases:
     commands:
       - npm install -g aws-cdk
       - cd infra && npm ci && cd ..
+      # The organisation pack (deploy.sh --stack "SdpmOrg --exclusively") is checked and
+      # built by synth through uv. uv comes from the image servers/remote/Dockerfile pins
+      # (tests/test_deploy_source_bucket.py keeps the pins the same).
+      - |
+        if [ -n "${SDPM_ORG_PACK:-}" ]; then
+          uv_container=$(docker create ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 /uv)
+          docker cp "${uv_container}:/uv" /usr/local/bin/uv
+          docker rm "${uv_container}" > /dev/null
+          uv --version
+        fi
   pre_build:
     commands:
       # Use config.yaml from source if present; otherwise generate from env vars.
