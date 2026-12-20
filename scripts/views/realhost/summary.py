@@ -8,7 +8,7 @@ usage: summary.py <out dir> <series> [<series> …]
 
 A series counts when it is complete (7 runs of each variant, every one opened with the
 1-minute load average under 8.0, every one reached READY). Rule (11.6), for the generated
-view (surface) against today's view (current):
+view (surface) against the hand-written view before the switch (current):
   main value  median of all runs of the counted series (surface) - the same (current)
   met         main value <= +100 ms AND at least 4 of 5 counted series have
               median(surface) - median(current) <= +100 ms

@@ -2,15 +2,14 @@
 
 These scripts open the deck viewer through a real host (Kiro CLI) and measure it in a
 headless Chrome: start-up time, CSP violations, console errors, exceptions and memory
-(design.md §10.4, §11.5, §11.6). CI never runs them. Run them by hand before the switch to
-the generated view is accepted and before a release.
+(design.md §10.4, §11.5, §11.6). CI never runs them. Run them by hand before a release.
 
 Two variants are compared in the same series:
 
 | Variant | What it opens | READY (the first slide's drawing is in the document) |
 |---|---|---|
-| `current` | today's hand-written view, `sdpm/sdpm/tools/apps/views/deck-viewer.html` | `#stage > iframe, #stage > img` ≥ 1 and `#stage` not busy |
-| `surface` | the generated view, `sdpm/sdpm/tools/apps/views/built/deck-viewer.html` (`SDPM_DECK_VIEWER=surface`) | `[data-surface="stage"] svg, [data-surface="stage"] img` ≥ 1 (the DOM contract of §10.3) |
+| `current` | the hand-written view the server served before the switch, from a checkout of the commit before it (below) | `#stage > iframe, #stage > img` ≥ 1 and `#stage` not busy |
+| `surface` | the generated view, `sdpm/sdpm/tools/apps/views/built/deck-viewer.html`, from the checkout to measure | `[data-surface="stage"] svg, [data-surface="stage"] img` ≥ 1 (the DOM contract of §10.3) |
 
 The time is `Page.navigate` → READY, polled every 50 ms.
 
@@ -32,20 +31,24 @@ Runs go to `/tmp/sdpm-realhost-runs/<series>/`.
 - `kiro-cli`, `tmux` and Chrome are installed, and Kiro CLI is signed in.
 - The sample deck is at `/tmp/sdpm-shots/decks/route53-restore`.
 - The checkout's views are current (`make views`; `cd web-ui && npm run build:views -- --check` exits 0).
-- The two agents exist in `/tmp/sdpm-probe/.kiro/agents/`. Replace `<checkout>` with the
-  absolute path of the checkout to measure and `<uv>` with the absolute path of `uv`
-  (`command -v uv`).
+- For `current`, a worktree of the commit before the switch: the parent of the commit that
+  deleted the hand-written view
+  (`git log -1 --format=%H --diff-filter=D -- sdpm/sdpm/tools/apps/views/deck-viewer.html`),
+  e.g. `git worktree add /tmp/sdpm-realhost-current <that commit>^`.
+- The two agents exist in `/tmp/sdpm-probe/.kiro/agents/`. Replace `<current-checkout>` with the
+  absolute path of that worktree, `<checkout>` with the absolute path of the checkout to measure
+  and `<uv>` with the absolute path of `uv` (`command -v uv`).
 
 `/tmp/sdpm-probe/.kiro/agents/sdpm-realhost-current.json`:
 
 ```json
 {
   "name": "sdpm-realhost-current",
-  "description": "real-host measurement of the deck viewer: today's view",
+  "description": "real-host measurement of the deck viewer: the view before the switch",
   "mcpServers": {
     "sdpm": {
       "command": "<uv>",
-      "args": ["run", "--directory", "<checkout>/servers/local", "--frozen", "python", "server.py"],
+      "args": ["run", "--directory", "<current-checkout>/servers/local", "--frozen", "python", "server.py"],
       "timeout": 120000,
       "waitForReady": true,
       "env": {"SDPM_DECK_ROOT": "/tmp/sdpm-shots/decks"}
@@ -69,7 +72,7 @@ Runs go to `/tmp/sdpm-realhost-runs/<series>/`.
       "args": ["run", "--directory", "<checkout>/servers/local", "--frozen", "python", "server.py"],
       "timeout": 120000,
       "waitForReady": true,
-      "env": {"SDPM_DECK_ROOT": "/tmp/sdpm-shots/decks", "SDPM_DECK_VIEWER": "surface"}
+      "env": {"SDPM_DECK_ROOT": "/tmp/sdpm-shots/decks"}
     }
   },
   "tools": ["@sdpm"],
@@ -119,7 +122,7 @@ the console, CSP and DevTools issue counts after each flow. The exit code is 1 w
 
 ## Cleaning up
 
-Remove `/tmp/sdpm-realhost-runs/`, `/tmp/sdpm-shots/decks/realhost-flow-check` and the two
-agent files when the measurement is recorded.
+Remove `/tmp/sdpm-realhost-runs/`, `/tmp/sdpm-shots/decks/realhost-flow-check`, the two
+agent files and the `current` worktree (`git worktree remove`) when the measurement is recorded.
 A tmux session left behind by an interrupted run is named `sdpm-realhost-ready-<variant>`
 (`tmux kill-session -t …`).

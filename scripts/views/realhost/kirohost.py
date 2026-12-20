@@ -26,8 +26,8 @@ RUNS = Path("/tmp/sdpm-realhost-runs")  # nosec B108 - fixed local measuring pat
 URL = re.compile(r"http://127\.0\.0\.1:[0-9]+/mcp-app/[^ ]+")
 DECKS = "/tmp/sdpm-shots/decks"  # nosec B108 - fixed local measuring path; CI never runs it
 DECK = f"{DECKS}/route53-restore"
-# current: today's hand-written view (sdpm/sdpm/tools/apps/views/deck-viewer.html).
-# surface: the generated view (views/built/deck-viewer.html), served with SDPM_DECK_VIEWER=surface.
+# current: the hand-written view served before the switch (a checkout of the commit before it).
+# surface: the generated view (views/built/deck-viewer.html).
 VARIANTS = ("current", "surface")
 STAGE = '[data-surface="stage"] svg, [data-surface="stage"] img'
 
