@@ -44,7 +44,7 @@ def test_the_18_bundled_styles_pass():
 def test_a_plain_style_passes():
     html = _page('<div class="a" style="color: red; background: url(#g)"><svg><use href="#material/x"/></svg>'
                  '<img src="data:image/png;base64,AAAA" srcset="data:image/png;base64,AA,BB 1x, #x 2x"></div>',
-                 "<style>.a { background: url('data:image/svg+xml,<svg/>') }</style>")
+                 "<style>.a { background: url('data:image/svg+xml,%3Csvg/%3E') }</style>")
     assert style_problems(html) == []
 
 
@@ -138,6 +138,7 @@ _EXTERNAL_IMG = '<img src="https://example.com/x.png" onerror="x()">'
 _EXTERNAL_IMG_PROBLEMS = ['<img> src="https://example.com/x.png": only #… and data:image/ URLs are accepted',
                           "<img> onerror: event handler attributes are not accepted"]
 _FOREIGN_STYLE = "<style> inside <svg> or <math> is not accepted"
+_STYLE_MARKUP = "<style>: < and & are not accepted in a style sheet"
 
 
 @pytest.mark.parametrize("wrapper", ["svg|style", "svg|title", "svg|textarea", "svg|xmp", "svg|noembed",
@@ -145,18 +146,19 @@ _FOREIGN_STYLE = "<style> inside <svg> or <math> is not accepted"
 def test_markup_inside_text_only_elements_in_svg_or_math_is_checked(wrapper):
     tags = wrapper.split("|")
     body = "".join(f"<{t}>" for t in tags) + _EXTERNAL_IMG + "".join(f"</{t}>" for t in reversed(tags))
-    foreign_style = [_FOREIGN_STYLE] if tags[-1] == "style" else []
-    assert style_problems(_page(body)) == [*foreign_style, *_EXTERNAL_IMG_PROBLEMS]
+    style = tags[-1] == "style"
+    assert style_problems(_page(body)) == [*([_FOREIGN_STYLE] if style else []), *_EXTERNAL_IMG_PROBLEMS,
+                                           *([_STYLE_MARKUP] if style else [])]
 
 
 def test_a_script_inside_an_svg_style_is_refused():
     assert style_problems(_page("<svg><style><script>x()</script></style></svg>")) == [
-        _FOREIGN_STYLE, "<script> is not accepted"]
+        _FOREIGN_STYLE, "<script> is not accepted", _STYLE_MARKUP]
 
 
 def test_css_in_an_svg_style_is_checked_with_its_references_decoded():
     assert style_problems(_page("<svg><style>@&#105;mport 'https://example.com/a.css';</style></svg>")) == [
-        _FOREIGN_STYLE, "<style>: @import is not accepted"]
+        _FOREIGN_STYLE, "<style>: @import is not accepted", _STYLE_MARKUP]
 
 
 def test_what_follows_the_closing_html_tag_is_checked():
@@ -164,13 +166,28 @@ def test_what_follows_the_closing_html_tag_is_checked():
     assert style_problems(html) == [*_EXTERNAL_IMG_PROBLEMS, "<style>: @import is not accepted"]
 
 
-def test_harmless_markup_inside_a_style_is_accepted():
-    assert style_problems(_page(head='<style>b::before { content: "<b>" }</style>')) == []
+@pytest.mark.parametrize("css", ['b::before { content: "<b>" }', ".a { & .b { color: red } }",
+                                 "b::before { content: '&lt;' }"], ids=["markup", "nesting", "reference"])
+def test_a_less_than_sign_or_ampersand_in_a_style_is_refused(css):
+    assert style_problems(_page(head=f"<style>{css}</style>")) == [_STYLE_MARKUP]
+
+
+@pytest.mark.parametrize("html", [
+    '<html><body></body></html><svg></math><style>@im<!---->port "https://e.example/a.css";</style></svg>',
+    "<html><body></body></html><svg></math><style>rect{fill:ur<!---->l(https://e.example/x.png)}</style></svg>",
+    '<!doctype html><html></html>\n<svg></math><style>@im<![CDATA[port]]> "https://e.example/a.css";</style></svg>',
+    '<html><body></body></html><math></svg><style>@im<!---->port "https://e.example/a.css";</style></math>',
+    '<html><body></body></html><svg></math><style>@im&#112;ort "https://e.example/a.css";</style></svg>',
+    '<html><body></body></html><svg></math><STYLE>a{}</style-x>@im&#112;ort "https://e.example/a.css";</style>',
+    '<html><body></body></html><svg></math><svg:style>@im&#x70;ort "https://e.example/a.css";</svg:style>',
+], ids=["comment", "url-split", "cdata", "svg-in-math", "reference", "false-end-tag", "prefixed"])
+def test_a_split_or_encoded_sheet_is_refused_wherever_the_style_sits(html):
+    assert _STYLE_MARKUP in style_problems(html)
 
 
 def test_markup_nested_too_deep_in_element_text_is_refused():
     assert style_problems(_page("<svg><style>" * 20 + "x")) == [
-        _FOREIGN_STYLE, "markup nested more than 8 deep in element text is not accepted"]
+        _FOREIGN_STYLE, "markup nested more than 8 deep in element text is not accepted", _STYLE_MARKUP]
 
 
 @pytest.mark.parametrize("body", [
@@ -184,7 +201,8 @@ def test_markup_nested_too_deep_in_element_text_is_refused():
     "<svg><style>rect { fill: red }</style></svg>",
 ], ids=["comment", "element", "cdata", "pi", "url-split", "math", "title", "plain"])
 def test_a_style_inside_svg_or_math_is_refused(body):
-    assert style_problems(_page(body)) == [_FOREIGN_STYLE]
+    markup = [_STYLE_MARKUP] if "<svg><style>rect { fill: red }" not in body else []
+    assert style_problems(_page(body)) == [_FOREIGN_STYLE, *markup]
 
 
 def test_a_style_after_a_closed_svg_is_accepted():

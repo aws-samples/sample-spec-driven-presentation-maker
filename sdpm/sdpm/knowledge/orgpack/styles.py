@@ -22,6 +22,16 @@ refused as well. A browser builds that sheet from the element's text children on
 comment, an element or a CDATA marker inside it can split ``@import`` or ``url(`` for a
 checker that reads the raw text, while the browser reads the keyword whole.
 
+Whether a ``<style>`` sits inside ``<svg>`` or ``<math>`` depends on how a browser builds its
+tree, which a checker can model only in part: a stray ``</math>`` inside ``<svg>``, or content
+after ``</html>``, puts the browser and both readings below in different states. So the
+source text is also checked without any parsing: from every ``<style`` (any case, with or
+without a namespace prefix) to the next ``</style`` that a browser reads as its end tag, the
+sheet may hold no ``<`` and no ``&``. Comments, elements, CDATA markers, processing
+instructions and character references inside a sheet therefore cannot split or rewrite a
+keyword in any context. CSS nesting with ``&`` is not accepted in a pack style for the same
+reason.
+
 Two readings of the HTML are checked, and an element either one finds counts. The first
 is lxml's tree. The second is a tokenizer pass over every start tag, because lxml's tree can
 differ from a browser's: lxml drops what follows ``</html>``, which a browser still shows,
@@ -46,6 +56,9 @@ _TAGS = frozenset({"script", "iframe", "frame", "object", "embed", "link", "base
                    "set", "animate", "animatemotion", "animatetransform", "animatecolor", "discard"})
 _FOREIGN = frozenset({"svg", "math"})
 _FOREIGN_STYLE = "<style> inside <svg> or <math> is not accepted"
+_STYLE_MARKUP = "<style>: < and & are not accepted in a style sheet"
+_STYLE_START = re.compile(r"<(?:[^\s<>/:]+:)?style", re.IGNORECASE)
+_STYLE_END = re.compile(r"</style[\t\n\f\r />]", re.IGNORECASE)
 _URL_ATTRS = ("href", "src", "xlink:href", "srcset", "action", "formaction", "poster", "background")
 _MARKUP = re.compile(r"<[A-Za-z/!?]")
 _MAX_DEPTH = 8
@@ -237,6 +250,24 @@ def _scan(html: str, depth: int = 0, foreign: bool = False) -> list[str]:
     return scan.problems
 
 
+def _raw_style_problems(html: str) -> list[str]:
+    """``_STYLE_MARKUP`` once when any ``<style`` in the source holds ``<`` or ``&`` before its end tag.
+
+    A sheet starts after the first ``>`` that follows ``<style`` and runs to the next ``</style``
+    followed by whitespace, ``/`` or ``>``, or to the end of the text; a ``</style`` followed by
+    anything else does not end it for a browser, so it stays inside and is refused.
+    """
+    for start in _STYLE_START.finditer(html):
+        open_end = html.find(">", start.end())
+        if open_end < 0:
+            continue
+        end = _STYLE_END.search(html, open_end + 1)
+        sheet = html[open_end + 1:end.start() if end else len(html)]
+        if "<" in sheet or "&" in sheet:
+            return [_STYLE_MARKUP]
+    return []
+
+
 def style_problems(html: str) -> list[str]:
     """Every reason the style HTML ``html`` is refused; empty when it is accepted."""
     try:
@@ -254,4 +285,5 @@ def style_problems(html: str) -> list[str]:
                 problems.append(_FOREIGN_STYLE)
             problems += _style_text_problems(element.text_content())
     problems += _scan(html)
+    problems += _raw_style_problems(html)
     return list(dict.fromkeys(problems))
