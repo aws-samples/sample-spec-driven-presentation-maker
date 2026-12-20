@@ -10,9 +10,10 @@
 "use client"
 
 import { useId, type ReactNode } from "react"
-import { CircleAlert, CircleX, GripVertical, TriangleAlert, Trash2 } from "lucide-react"
+import { CircleAlert, GripVertical, Trash2 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { usePointerDrag, type DragPoint } from "@/deck-surface/ui/pointerDrag"
+import { LEVEL } from "./CheckFindings"
 import { EditableField, type FieldDone } from "./EditableField"
 import type { SlideNode } from "./outlineDocument"
 import { useOutline } from "./store"
@@ -64,6 +65,7 @@ export function OutlineRow({
   })
   const title = slide.message || slide.slug
   const markId = useId()
+  const FindingIcon = LEVEL[findingLevel].Icon
   const described = [changed && `${markId}-changed`, hasProblems && `${markId}-problems`, findings > 0 && `${markId}-findings`].filter(Boolean).join(" ") || undefined
 
   const claim = (
@@ -131,10 +133,10 @@ export function OutlineRow({
             {findings > 0 && (
               <span
                 data-surface-check-mark={findingLevel}
-                className={`flex-none self-center ${findingLevel === "error" ? "text-danger-text" : "text-warning-text"}`}
+                className={`flex-none self-center ${LEVEL[findingLevel].text}`}
                 title={t("checkNames", { count: findings })}
               >
-                {findingLevel === "error" ? <CircleX className="h-3.5 w-3.5" aria-hidden /> : <TriangleAlert className="h-3.5 w-3.5" aria-hidden />}
+                <FindingIcon className="h-3.5 w-3.5" aria-hidden />
                 <span id={`${markId}-findings`} className="sr-only">
                   {t("checkMarkDescription", { level: t(findingLevel === "error" ? "checkError" : "checkWarning"), names: t("checkNames", { count: findings }) })}
                 </span>

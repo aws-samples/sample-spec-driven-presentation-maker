@@ -13,13 +13,14 @@
  *   otherwise it stays focusable (`aria-disabled`) and describes why it does not act, so the
  *   reason reaches the keyboard and screen readers, not only a pointer's tooltip.
  *
- * `LEVEL` is each level's icon and colour, shared with the outline's rows and detail.
+ * `LEVEL` is each level's icon and colour, used by the badge, the list, and the outline's rows
+ * and detail: a cross for errors, a triangle for warnings, both unlike the "Needs a look" circle.
  */
 
 "use client"
 
 import { useId } from "react"
-import { Check, CircleAlert, CircleX } from "lucide-react"
+import { Check, CircleX, TriangleAlert } from "lucide-react"
 import { useTranslations } from "next-intl"
 import type { DeckPorts, SpecCheck } from "@/deck-surface/ports"
 import { useNotice } from "@/deck-surface/ui/Notice"
@@ -29,7 +30,7 @@ export const CHECK_LIST_ID = "outline-check-findings"
 
 export const LEVEL = {
   error: { Icon: CircleX, text: "text-danger-text" },
-  warning: { Icon: CircleAlert, text: "text-warning-text" },
+  warning: { Icon: TriangleAlert, text: "text-warning-text" },
 } as const
 
 export function CheckBadge({ check, open, onToggle }: { check: SpecCheck; open: boolean; onToggle(): void }) {
@@ -37,7 +38,7 @@ export function CheckBadge({ check, open, onToggle }: { check: SpecCheck; open: 
   const errors = check.errors.length
   const warnings = check.warnings.length
   const tone = errors ? LEVEL.error.text : warnings ? LEVEL.warning.text : "text-foreground-muted"
-  const Icon = errors ? CircleX : warnings ? CircleAlert : Check
+  const Icon = errors ? LEVEL.error.Icon : warnings ? LEVEL.warning.Icon : Check
   return (
     <button
       type="button"

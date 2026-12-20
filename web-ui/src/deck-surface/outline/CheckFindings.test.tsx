@@ -129,6 +129,10 @@ describe("the outline with a check", () => {
     const items = within(detail).getByRole("list", { name: "What check_specs says" }).querySelectorAll("li")
     expect([...items].map((li) => [li.textContent, li.className.includes("text-danger-text") ? "danger" : li.className.includes("text-warning-text") ? "warning" : "?"]))
       .toEqual([["has no claim", "danger"], ["missing visual", "warning"]])
+    // One icon per level across the panel: a triangle for warnings, a cross for errors.
+    const icon = (el: Element) => el.querySelector("svg")!.getAttribute("class")!.match(/lucide-(triangle-alert|circle-x|circle-alert)/)![1]
+    expect([icon(mark), icon(row("a2").querySelector("[data-surface-check-mark]")!), ...[...items].map(icon)])
+      .toEqual(["circle-x", "triangle-alert", "circle-x", "triangle-alert"])
   })
 
   it("Outline looks good tells the chat exactly that, and says it was passed", async () => {
