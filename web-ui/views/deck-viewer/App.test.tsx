@@ -91,6 +91,14 @@ describe("the deck viewer", () => {
     expect(document.querySelector('[data-surface="notice"][data-surface-notice="error"]')).toBeNull()
   })
 
+  it("has the reading contract's status line under the surface, a live region with nothing to say yet", () => {
+    const status = document.querySelector<HTMLElement>('[data-chrome="status"]')!
+    expect(status.getAttribute("role")).toBe("status")
+    expect(status.textContent).toBe("")
+    expect(status.parentElement!.id).toBe("root")
+    expect(status.previousElementSibling!.getAttribute("data-surface")).toBe("root")
+  })
+
   it("is placed inline as the host lays it out, and fills the frame in full screen", async () => {
     const root = () => document.querySelector<HTMLElement>('[data-surface="root"]')!
     expect(root().dataset).toMatchObject({ placement: "content", layout: "compact", state: "loading" })

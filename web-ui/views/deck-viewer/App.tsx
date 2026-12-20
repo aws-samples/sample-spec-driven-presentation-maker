@@ -15,7 +15,7 @@ import { DeckSurface, type DeckRead, type Placement, type SurfaceState } from "@
 import type { Failure, Host } from "./host"
 import { MESSAGES } from "./messages"
 import { reasonOf, viewPorts, type Words } from "./ports"
-import { ViewChrome } from "./ViewChrome"
+import { ViewChrome, ViewStatus } from "./ViewChrome"
 
 export function App({ host }: { host: Host }) {
   const state = useSyncExternalStore(host.subscribe, host.getSnapshot)
@@ -78,16 +78,19 @@ export function App({ host }: { host: Host }) {
     : { height: "content", wide: state.wide, collapsed: state.collapsed, active }
 
   return (
-    <DeckSurface
-      read={read}
-      ports={ports}
-      placement={placement}
-      initialTab={state.initialTab}
-      headerSlot={
-        <ViewChrome host={host} canReload={state.canReload} languageChoice={state.languageChoice} themeChoice={state.themeChoice} />
-      }
-      onState={onState}
-      onExpandRequest={host.expand}
-    />
+    <>
+      <DeckSurface
+        read={read}
+        ports={ports}
+        placement={placement}
+        initialTab={state.initialTab}
+        headerSlot={
+          <ViewChrome host={host} canReload={state.canReload} languageChoice={state.languageChoice} themeChoice={state.themeChoice} />
+        }
+        onState={onState}
+        onExpandRequest={host.expand}
+      />
+      <ViewStatus />
+    </>
   )
 }
