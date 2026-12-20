@@ -893,7 +893,7 @@ class TestTheGallery:
 
     def test_the_marks_on_a_card_are_in_the_readers_language(self, tmp_path: Path) -> None:
         listing, previews = _styles(2)
-        listing["styles"][0].update(source="user")
+        listing["styles"][0].update(kind="user")
         with _gallery(tmp_path, None, answers={"style_previews": previews}) as host:
             host.tool_result({"structuredContent": listing})
             assert host.wait('window.viewCount("#grid .thumb iframe") === 2')

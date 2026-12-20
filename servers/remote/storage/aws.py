@@ -397,7 +397,7 @@ class AwsStorage(Storage):
     # --- User Styles ---
 
     def list_user_styles(self, user_id: str) -> list[dict]:
-        """List the user's styles (name, description, source) from the pptx bucket."""
+        """List the user's styles (name, description, kind) from the pptx bucket."""
         return user_library.list_user_styles(self._s3, self._pptx_bucket, user_id)
 
     # --- User Templates ---

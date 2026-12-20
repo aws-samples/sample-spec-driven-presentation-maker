@@ -15,9 +15,9 @@ import { PromptPresetDialog } from "./PromptPresetDialog"
 
 vi.mock("@/services/deckService", () => ({
   fetchTemplates: vi.fn(async () => [
-    { name: "corporate", description: "Business", source: "builtin", theme_colors: {}, fonts: {}, layout_count: 3 },
+    { name: "corporate", description: "Business", kind: "builtin", theme_colors: {}, fonts: {}, layout_count: 3 },
   ]),
-  fetchStyles: vi.fn(async () => [{ name: "lumina", description: "Editorial", source: "builtin" }]),
+  fetchStyles: vi.fn(async () => [{ name: "lumina", description: "Editorial", kind: "builtin" }]),
   listPromptPresets: vi.fn(async () => [{ id: "a".repeat(32), title: "Weekly", description: "", body: "10 slides" }]),
 }))
 

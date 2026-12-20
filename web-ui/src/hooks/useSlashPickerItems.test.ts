@@ -13,8 +13,8 @@ vi.mock("@/services/deckService", () => ({
   listPromptPresets: vi.fn(),
 }))
 
-const template = { name: "corporate", description: "Business", source: "builtin", theme_colors: {}, fonts: {}, layout_count: 3 }
-const style = { name: "lumina", description: "Editorial", source: "builtin", html: "<p></p>" }
+const template = { name: "corporate", description: "Business", kind: "builtin", theme_colors: {}, fonts: {}, layout_count: 3 }
+const style = { name: "lumina", description: "Editorial", kind: "builtin", html: "<p></p>" }
 const preset = (id: string, title: string) => ({ id: id.repeat(32), title, description: "", body: `${title} body` })
 
 afterEach(() => {
@@ -52,6 +52,7 @@ describe("useSlashPickerItems", () => {
     const { items } = await ensure()
 
     expect(items.map((item) => item.kind)).toEqual(["template", "style", "format"])
+    expect(items.slice(0, 2)).toMatchObject([{ source: "builtin" }, { source: "builtin" }])
     expect(items.at(-1)).toBe(FORMAT_HTML_ITEM)
   })
 })

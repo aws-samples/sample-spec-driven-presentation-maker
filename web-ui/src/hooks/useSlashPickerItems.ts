@@ -57,7 +57,7 @@ export function useSlashPickerItems(idToken?: string, { prompts = true }: UseSla
             kind: "template" as const,
             name: template.name,
             description: template.description,
-            source: template.source,
+            source: template.kind,
             themeColors: template.theme_colors,
             fonts: template.fonts,
             layoutCount: template.layout_count,
@@ -66,7 +66,7 @@ export function useSlashPickerItems(idToken?: string, { prompts = true }: UseSla
             kind: "style" as const,
             name: style.name,
             description: style.description,
-            source: style.source,
+            source: style.kind,
             html: style.html,
           }))
           return [...templateItems, ...styleItems]

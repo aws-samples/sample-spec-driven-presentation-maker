@@ -63,10 +63,10 @@ def _slide(text: str) -> str:
 def _gallery(tmp_path: Path, count: int, *, width: int = 770, slides: int = 3, mine: int = 0,
              window: tuple[int, int] = (1000, 900)):
     """The gallery holding ``count`` styles, each with its preview, in a panel ``width`` wide.
-    The first ``mine`` are the reader's own (``source: "user"``), as the listing orders them."""
+    The first ``mine`` are the reader's own (``kind: "user"``), as the listing orders them."""
     names = [f"style-{n:02d}" for n in range(count)]
     listing = {"styles": [{"name": name, "description": "What this style is for.",
-                           "source": "user" if n < mine else "builtin"} for n, name in enumerate(names)]}
+                           "kind": "user" if n < mine else "builtin"} for n, name in enumerate(names)]}
     previews = {"previews": {name: {"whole": True, "slides": [_slide(f"{name} {i}") for i in range(slides)]}
                              for name in names},
                 "missing": []}

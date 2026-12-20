@@ -62,21 +62,21 @@ def get_guides_dirs() -> list[Path]:
 
 
 def _list_styles_tagged(styles_dirs: list[Path]) -> list[dict]:
-    """Merge styles across dirs and tag each with source ("user" | "builtin")."""
+    """Merge styles across dirs and tag each with kind ("user" | "builtin")."""
     from sdpm.config import get_user_config_dir
     from sdpm.knowledge.reference import list_styles_merged
 
     user_dir = get_user_config_dir() / "styles"
     raw = list_styles_merged(styles_dirs)
     for s in raw:
-        s["source"] = "user" if (user_dir / f"{s['name']}.html").exists() else "builtin"
+        s["kind"] = "user" if (user_dir / f"{s['name']}.html").exists() else "builtin"
     return raw
 
 
 def list_styles_visible(styles_dirs: list[Path], hidden_names: list[str]) -> list[dict]:
-    """Every style the user has not hidden, each with ``source`` ("user" | "builtin").
+    """Every style the user has not hidden, each with ``kind`` ("user" | "builtin").
 
-    Filesystem-based entry point for MCP Local / CLI. Determines the source by
+    Filesystem-based entry point for MCP Local / CLI. Determines the kind by
     checking whether each style lives in the user-local directory.
 
     Args:
@@ -101,7 +101,7 @@ def list_templates_with_metadata(
     metadata: dict[str, dict],
     builtin_notes: dict[str, str] | None = None,
 ) -> list[dict]:
-    """List templates with source and metadata.
+    """List templates with kind and metadata.
 
     Pure function — no I/O beyond filesystem glob.
 
@@ -118,7 +118,7 @@ def list_templates_with_metadata(
         builtin_notes: {builtin template name: user note}.
 
     Returns:
-        Sorted list of template dicts with name, source, description, theme_colors, fonts, layout_count.
+        Sorted list of template dicts with name, kind, description, theme_colors, fonts, layout_count.
     """
     bundled_dir = templates_dirs[-1] if templates_dirs else None
     seen: dict[str, dict] = {}
@@ -129,23 +129,23 @@ def list_templates_with_metadata(
             name = t.stem
             if name in seen:
                 continue
-            source = "builtin" if d == bundled_dir else "user"
+            kind = "builtin" if d == bundled_dir else "user"
             meta = metadata.get(name, {})
             description = meta.get("description", "")
-            if source == "builtin":
+            if kind == "builtin":
                 # builtin: prefix keeps the builtin analysis cache from colliding
                 # with a same-named user template entry.
                 meta = metadata.get(f"builtin:{name}") or meta
                 description = (builtin_notes or {}).get(name, "")
             seen[name] = {
                 "name": name,
-                "source": source,
+                "kind": kind,
                 "description": description,
                 "theme_colors": meta.get("theme_colors", {}),
                 "fonts": meta.get("fonts", {}),
                 "layout_count": meta.get("layout_count", 0),
             }
-    return sorted(seen.values(), key=lambda x: (x["source"] != "user", x["name"]))
+    return sorted(seen.values(), key=lambda x: (x["kind"] != "user", x["name"]))
 
 
 def analyze_and_store_template(template_path: Path, description: str = "") -> dict:
