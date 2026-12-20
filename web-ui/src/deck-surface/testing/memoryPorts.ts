@@ -8,8 +8,9 @@
  * (`describe.each(PORT_SETS)`):
  *
  * - `memoryPorts.webui()`: every port, `tellChat` resolves `sent`, a storage, an agent state.
- * - `memoryPorts.view()`: what the deck viewer on Kiro CLI can pass — no storage, no agent
- *   state, no `openLink`, no downloads; `tellChat` resolves `handed`.
+ * - `memoryPorts.view()`: what the deck viewer passes for a deck the caller may write to
+ *   (views/deck-viewer/ports.ts `viewPorts`) — no storage, no agent state, no `openLink`, no
+ *   downloads, no speaker; `tellChat`, `chooseStyle` and `chooseTemplate` resolve `handed`.
  *
  * `tellChat` can be held back (`holdTellChat()` returns the function that lets it resolve),
  * made to refuse (`refuseTellChat(message)`), and its turn failed afterwards (`failTurn()`).
@@ -97,8 +98,8 @@ function build(name: MemoryPorts["name"]): MemoryPorts {
       lastOptions = options
       return delivery
     },
-    chooseStyle: async (styleName) => { record("chooseStyle", styleName); return "inserted" },
-    chooseTemplate: async (templateName) => { record("chooseTemplate", templateName); return "inserted" },
+    chooseStyle: async (styleName) => { record("chooseStyle", styleName); return webui ? "inserted" : "handed" },
+    chooseTemplate: async (templateName) => { record("chooseTemplate", templateName); return webui ? "inserted" : "handed" },
     operations: webui
       ? {
         openFile: operation("openFile"), openFolder: operation("openFolder"), present: operation("present"), printPdf: operation("printPdf"),

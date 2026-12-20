@@ -36,6 +36,8 @@ const eslintConfig = [
   ...localAcpLayers(),
   // The deck surface (src/deck-surface) talks to what is outside it through its ports alone.
   ...deckSurfaceLayer(),
+  // The MCP Apps deck viewer's outer part (views/) reaches its host through bridge.js alone.
+  ...deckViewerLayer(),
 ]
 
 function restrict(files, patterns, ignores = []) {
@@ -154,6 +156,83 @@ function deckSurfaceLayer() {
     { files: [`${S}/ui/SandboxFrame.tsx`], rules: syntax(MARKUP) },
     { files: [`${S}/slides/safeSvg.ts`], rules: syntax([...MESSAGING, ...FRAME]) },
     { files: [`${S}/markdown/tokens.ts`], rules: imports([...PACKAGES, "marked"]) },
+  ]
+}
+
+/**
+ * The MCP Apps deck viewer's outer part (views/deck-viewer) is built into one document that a
+ * host draws in a sandboxed frame. It draws the deck surface around the host's bridge
+ * (bridge.js, put into the document by the server as `window.sdpmBridge`): what it reaches is
+ * the host, through that bridge, and only views/deck-viewer/host.ts reads it. It takes the
+ * surface from its index alone, and React, next-intl and the surface's own packages, nothing
+ * of the Web UI. The lists are this layer's own (not deckSurfaceLayer()'s), so the two change
+ * apart. Tests and their helpers (testing/) are not held to them.
+ */
+function deckViewerLayer() {
+  const V = "views"
+  const files = [`${V}/**/*.ts`, `${V}/**/*.tsx`]
+  const ignores = [`${V}/**/*.test.ts`, `${V}/**/*.test.tsx`, `${V}/**/testing/**`]
+  const PACKAGES = ["react", "react/jsx-runtime", "react-dom/client", "next-intl", "lucide-react", "react-textarea-autosize"]
+  // Refused unless the specifier is one of the packages, exactly "@/deck-surface", or "./…"
+  // with no ".." segment; `extra` are more specifiers allowed as they are written (regexes).
+  const allowed = (extra) =>
+    `^(?!(?:${[...PACKAGES.map((name) => name.replace("/", "\\/")), "@\\/deck-surface", ...extra].join("|")})$|\\.\\/(?!(?:.*\\/)?\\.\\.(?:\\/|$)))`
+  const imports = (extra = []) => ({
+    "@typescript-eslint/no-restricted-imports": ["error", {
+      patterns: [{
+        regex: allowed(extra),
+        message:
+          `The deck viewer imports only ${PACKAGES.join(", ")}, "@/deck-surface" and files beside or below the importing one ("./…"). ` +
+          "The host is reached through host.ts; the deck is drawn by the surface.",
+      }],
+    }],
+  })
+  const host = (what) => `${what} is not the deck viewer's to reach: the host is reached through bridge.js, in host.ts.`
+  const GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "parent", "top", "opener"]
+  const PROPERTIES = [
+    ...["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "open", "parent", "top", "opener"]
+      .flatMap((property) => ["window", "globalThis", "self"].map((object) => ({ object, property }))),
+    { object: "document", property: "cookie" },
+    { object: "navigator", property: "clipboard" },
+  ]
+  const BRIDGE = { object: "window", property: "sdpmBridge" }
+  const properties = (list) => ({
+    "no-restricted-properties": ["error", ...list.map((entry) => ({
+      ...entry,
+      message: entry === BRIDGE
+        ? "Only views/deck-viewer/host.ts reads window.sdpmBridge; everything else asks the host it made."
+        : host(`${entry.object}.${entry.property}`),
+    }))],
+  })
+  const bridgeOnly = "The view talks to its host through bridge.js (host.ts), never by messages of its own."
+  const markup = "The view draws markup from outside through the deck surface, never as HTML of its own document."
+  return [
+    {
+      files,
+      ignores,
+      rules: {
+        ...imports(),
+        "no-restricted-globals": ["error", ...GLOBALS.map((name) => ({ name, message: host(name) }))],
+        ...properties([...PROPERTIES, BRIDGE]),
+        "no-restricted-syntax": ["error",
+          { selector: "CallExpression[callee.property.name='postMessage']", message: bridgeOnly },
+          { selector: "CallExpression[callee.property.name='addEventListener'][arguments.0.value='message']", message: bridgeOnly },
+          { selector: "AssignmentExpression[left.property.name='onmessage']", message: bridgeOnly },
+          { selector: "JSXAttribute[name.name='onMessage']", message: bridgeOnly },
+          { selector: "JSXOpeningElement[name.name='iframe']", message: markup },
+          { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: markup },
+          { selector: "Property[key.name='dangerouslySetInnerHTML']", message: markup },
+          { selector: "AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]", message: markup },
+          { selector: "CallExpression[callee.property.name='insertAdjacentHTML']", message: markup },
+          { selector: "ImportExpression", message: "The view is one document: everything it runs is in its bundle, imported statically." },
+        ],
+        // Words come from the messages (useTranslations).
+        "react/jsx-no-literals": ["error", { noStrings: false, allowedStrings: [], ignoreProps: true }],
+      },
+    },
+    // The one file that reads the bridge, and the one that takes the words from the Web UI's messages.
+    { files: [`${V}/deck-viewer/host.ts`], rules: properties(PROPERTIES) },
+    { files: [`${V}/deck-viewer/messages.ts`], rules: imports(["\\.\\.\\/\\.\\.\\/messages\\/(?:en|ja)\\.json"]) },
   ]
 }
 

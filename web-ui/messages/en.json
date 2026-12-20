@@ -775,6 +775,41 @@
       "dismiss": "Dismiss"
     }
   },
+  "mcpViews": {
+    "deckViewer": {
+      "reload": "Reload the deck",
+      "settings": "Settings",
+      "language": "Language",
+      "languageDefault": "Default",
+      "languageEnglish": "English",
+      "languageJapanese": "日本語",
+      "theme": "Colour theme",
+      "themeDefault": "Default",
+      "themeDark": "Dark",
+      "themeLight": "Light",
+      "fold": "Fold this view away",
+      "unfold": "Open this view",
+      "fullScreen": "Full screen",
+      "exitFullScreen": "Exit full screen",
+      "tryAgain": "Try again",
+      "followingStopped": "Stopped following the deck. Reload it to see what changed.",
+      "followingTrouble": "The deck could not be read again. It will be tried again.",
+      "noToolCalls": "This host does not pass tool calls from views, so the deck cannot be shown here.",
+      "noDeckPassed": "This host did not pass the deck to the view.",
+      "couldNotStart": "The host did not start this view: {reason}",
+      "couldNotLoadDeck": "Could not load the deck: {reason}",
+      "hostRefusedCall": "The host refused the call: {reason}",
+      "hostRefusedMessage": "The host did not accept the message.",
+      "badAnswer": "The server's answer was not in the shape this view reads.",
+      "styleMissing": "The style \"{name}\" could not be read.",
+      "pending": {
+        "title": "Deck",
+        "loading": "Loading the deck…",
+        "slides": "{count, plural, one {# slide} other {# slides}} in the outline",
+        "notice": "This is a preview of the new deck viewer. Its tabs are not here yet."
+      }
+    }
+  },
   "review": {
     "slide": "Slide {n}",
     "deleteLabel": "Delete comment (Delete)",

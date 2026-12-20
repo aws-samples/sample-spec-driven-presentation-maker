@@ -1,0 +1,34 @@
+/* The deck viewer's stylesheet, built into the view's document (web-ui/scripts/build-views.mjs).
+   Tailwind's theme, preflight and utilities, with the utilities of exactly the files in the
+   bundle: the build writes one @source per web-ui/src and web-ui/views file of the bundle
+   into .sources.css, and finds nothing by itself (source(none)). The colour names are the
+   Web UI's (theme-names.css), their values the host's or the default palette's
+   (host-theme.css, put in by the build); the surface's own rules are surface.css. The Web
+   UI's globals.css is not here: what it holds beyond these is the chat's and the pages'. */
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/preflight" layer(base);
+@import "tailwindcss/utilities" layer(utilities) source(none);
+@import "../../src/app/theme-names.css";
+@import "../../src/deck-surface/surface.css";
+@import "./.sources.css";
+
+/* A view loads no font file (the policy allows none from the network): the system's faces,
+   and the Web UI's Japanese ones after them (--font-ja, tokens.css). A host that sends its
+   own --font-sans / --font-mono wins (bridge.js writes them on the root element). */
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", var(--font-ja), sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* The root is 16 px, whatever the host's page is: the surface is written in rem (design §6.7). */
+html { font-size: 16px; }
+html, body { margin: 0; }
+body { background: var(--deck-ground); color: var(--foreground); font-family: var(--font-sans); }
+
+/* The host's safe-area insets (bridge.js sets them) are added to the outer padding. */
+#root {
+  padding: calc(12px + var(--safe-top, 0px)) calc(12px + var(--safe-right, 0px))
+    calc(12px + var(--safe-bottom, 0px)) calc(12px + var(--safe-left, 0px));
+}
+/* In full screen the host owns the frame's height, and the surface fills it. */
+#root[data-full="true"] { height: 100vh; }

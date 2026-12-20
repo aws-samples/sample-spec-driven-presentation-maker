@@ -18,6 +18,9 @@
 @source not "../deck-surface/**/*.test.ts";
 @source not "../deck-surface/**/*.test.tsx";
 @source not "../deck-surface/testing";
+/* The MCP Apps views (web-ui/views) are built into a stylesheet of their own
+   (views/deck-viewer/view.css); their classes are not the Web UI's. */
+@source not "../../views";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
