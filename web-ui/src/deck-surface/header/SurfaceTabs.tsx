@@ -92,7 +92,7 @@ export function SurfaceTabs({ idBase, tab, onPick, disabled, written, slides, he
             data-surface="tab"
             data-tab={key}
             onClick={() => { if (!disabled) onPick(key) }}
-            className={`relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[480px]/surface:px-1.5 ${
+            className={`relative inline-flex min-h-6 min-w-6 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-sm motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[480px]/surface:px-1.5 ${
               selected ? "bg-background font-semibold text-foreground shadow-sm" : "font-medium text-foreground-muted"
             } ${disabled ? "cursor-default" : selected ? "" : "hover:text-foreground"}`}
           >

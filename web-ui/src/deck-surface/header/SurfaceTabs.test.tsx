@@ -93,6 +93,11 @@ describe("the surface's tabs", () => {
     expect(onPick).not.toHaveBeenCalled()
   })
 
+  it("are each a target of 24 px at least, words or not", () => {
+    renderWithIntl(<Tabs />)
+    for (const element of tabs()) expect(element.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-6", "min-w-6"]))
+  })
+
   it("in Japanese", () => {
     renderWithIntl(<Tabs written={{ brief: true, artDirection: false, outline: false }} slides={{ done: 2, total: 5 }} held={["outline"]} />, { locale: "ja" })
     expect(screen.getByRole("tablist", { name: "デッキの工程" })).toBeTruthy()
