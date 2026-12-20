@@ -72,6 +72,7 @@ describe("the deck surface's boundary (lint)", () => {
     ["postMessage", `export function f(w: Window) { w.postMessage({}, "*") }`, "no-restricted-syntax"],
     ["a message listener", `export function f() { window.addEventListener("message", () => {}) }`, "no-restricted-syntax"],
     ["onmessage", `export function f() { window.onmessage = () => {} }`, "no-restricted-syntax"],
+    ["onMessage on an element", `export const P = () => <div onMessage={() => {}} />`, "no-restricted-syntax"],
     ["dangerouslySetInnerHTML", `export const P = () => <div dangerouslySetInnerHTML={{ __html: "" }} />`, "no-restricted-syntax"],
     ["innerHTML", `export function f(el: HTMLElement) { el.innerHTML = "" }`, "no-restricted-syntax"],
     ["insertAdjacentHTML", `export function f(el: HTMLElement) { el.insertAdjacentHTML("beforeend", "") }`, "no-restricted-syntax"],
@@ -95,6 +96,14 @@ describe("the deck surface's boundary (lint)", () => {
       `  const t = useTranslations("deckSurface")`,
       `  return <button aria-label={t("x")}><span>{"·"}</span></button>`,
       `}`,
+    ].join("\n")
+    expect(await errors(INSIDE, code)).toEqual([])
+  })
+
+  it("a frame's messages are heard through SandboxFrame's onMessage", async () => {
+    const code = [
+      `import { SandboxFrame } from "@/deck-surface/ui/SandboxFrame"`,
+      `export const P = () => <SandboxFrame sandbox="" src="a.html" title="" onMessage={() => {}} />`,
     ].join("\n")
     expect(await errors(INSIDE, code)).toEqual([])
   })

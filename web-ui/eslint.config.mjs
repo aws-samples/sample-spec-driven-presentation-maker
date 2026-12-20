@@ -129,7 +129,8 @@ function deckSurfaceLayer() {
     { selector: "CallExpression[callee.property.name='postMessage']", message: framesOnly },
     { selector: "CallExpression[callee.property.name='addEventListener'][arguments.0.value='message']", message: framesOnly },
     { selector: "AssignmentExpression[left.property.name='onmessage']", message: framesOnly },
-    { selector: "JSXAttribute[name.name='onMessage']", message: framesOnly },
+    // A frame's messages reach the surface only through SandboxFrame's own onMessage, which checks the sender.
+    { selector: "JSXOpeningElement[name.name!='SandboxFrame'] > JSXAttribute[name.name='onMessage']", message: framesOnly },
   ]
   const FRAME = [{ selector: "JSXOpeningElement[name.name='iframe']", message: framesOnly }]
   const MARKUP = [
