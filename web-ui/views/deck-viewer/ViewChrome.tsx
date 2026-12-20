@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * The view's own controls, at the right end of the surface's header: reload the deck, the
- * settings (language and colour theme), fold the view away, full screen. They look like the
- * style gallery's (views/base.css `.icon-only`), with the icons the server puts into the
+ * settings (language and colour theme), fold the view away, full screen. They are drawn as the
+ * style gallery's (views/base.css `button.icon-only`, `.quiet`, `#settings-panel`), with the icons the server puts into the
  * document (icons.svg). The fold and full-screen buttons belong to bridge.js's helpers, which
  * write their click, `hidden` and `aria-expanded`; React gives them only a node (host.bindFold,
  * host.bindFullScreen) and draws the icon and the name the helpers say.
@@ -20,10 +20,16 @@ type Icon = (typeof CHROME_ICONS)[number]
 /** How close the settings panel may come to the view's edge, in px (bridge.js PANEL_EDGE). */
 const PANEL_EDGE = 8
 
+/* The gallery's `button.icon-only` (views/base.css): 12 px on a line of 1, no border, the
+   host's small radius, a pointer. Reload, settings and fold are also `quiet` (muted words);
+   full screen is not, so it takes the foreground colour. */
 const BUTTON =
-  "inline-flex flex-none items-center justify-center rounded-md p-1.5 text-foreground-muted transition-colors " +
+  "inline-flex flex-none cursor-pointer items-center justify-center border-none p-1.5 text-xs leading-none " +
+  "rounded-[var(--border-radius-sm,5px)] transition-colors " +
   "hover:bg-background-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring " +
   "disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+const QUIET = `${BUTTON} text-foreground-muted`
+const PLAIN = `${BUTTON} text-foreground`
 
 function Glyph({ name }: { name: Icon }) {
   return (
@@ -101,19 +107,20 @@ export function ViewChrome({ host, canReload, languageChoice, themeChoice }: Vie
 
   const foldLabel = t(folded ? "unfold" : "fold")
   const fullLabel = t(full ? "exitFullScreen" : "fullScreen")
-  const select = "rounded-md border border-border bg-transparent px-1.5 py-1 text-xs text-foreground"
-  const label = "flex flex-col gap-1 text-xs text-foreground-muted"
+  // The gallery's `#settings-panel` select and label (views/base.css), in the host's border width.
+  const select = "cursor-pointer rounded-[var(--border-radius-sm,5px)] border-[length:var(--border-width-regular,1px)] border-border bg-transparent px-1.5 py-1 text-xs text-foreground"
+  const label = "flex flex-col gap-[3px] text-[11px] text-foreground-muted"
 
   return (
     <div className="flex flex-none items-center gap-1">
-      <button type="button" data-chrome="reload" className={BUTTON} disabled={!canReload} onClick={host.reload} aria-label={t("reload")} title={t("reload")}>
+      <button type="button" data-chrome="reload" className={QUIET} disabled={!canReload} onClick={host.reload} aria-label={t("reload")} title={t("reload")}>
         <Glyph name="i-refresh" />
       </button>
       <span ref={menu} className="relative flex-none">
         <button
           type="button"
           data-chrome="settings"
-          className={BUTTON}
+          className={QUIET}
           aria-expanded={open}
           aria-controls={open ? panelId : undefined}
           aria-label={t("settings")}
@@ -127,7 +134,7 @@ export function ViewChrome({ host, canReload, languageChoice, themeChoice }: Vie
             ref={panel}
             id={panelId}
             data-chrome="settings-panel"
-            className="absolute right-0 top-full z-10 mt-1.5 flex min-w-42 flex-col gap-2 rounded-lg border border-border bg-popover p-2.5 text-popover-foreground shadow-[var(--shadow-float)]"
+            className="absolute right-0 top-[calc(100%+6px)] z-10 mt-0 flex min-w-[168px] flex-col gap-2 rounded-[var(--border-radius-md,8px)] border-[length:var(--border-width-regular,1px)] border-border bg-card px-[11px] py-2.5 text-sm leading-normal text-foreground shadow-[var(--shadow-float)]"
           >
             <label className={label}>
               {t("language")}
@@ -148,10 +155,10 @@ export function ViewChrome({ host, canReload, languageChoice, themeChoice }: Vie
           </div>
         )}
       </span>
-      <button ref={bindFold} type="button" data-chrome="fold" className={BUTTON} aria-label={foldLabel} title={foldLabel}>
+      <button ref={bindFold} type="button" data-chrome="fold" className={QUIET} aria-label={foldLabel} title={foldLabel}>
         <Glyph name={folded ? "i-chev-down" : "i-chev-up"} />
       </button>
-      <button ref={bindFullScreen} type="button" data-chrome="fullscreen" className={BUTTON} aria-label={fullLabel} title={fullLabel}>
+      <button ref={bindFullScreen} type="button" data-chrome="fullscreen" className={PLAIN} aria-label={fullLabel} title={fullLabel}>
         <Glyph name={full ? "i-shrink" : "i-expand"} />
       </button>
     </div>
