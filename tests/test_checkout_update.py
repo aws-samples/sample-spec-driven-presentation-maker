@@ -453,9 +453,13 @@ def test_sigint_during_prepare_rolls_back_and_exits_130(world, tmp_path):
     return 0''')})
     world.tag("v0.13.0")
     world.fetch()
+    # A shell's background job (`make test &`, an agent's nohup) starts with SIGINT ignored, and
+    # an ignored signal is inherited: the update would sleep through it. A terminal's Ctrl+C
+    # reaches a process that has the default action, so the child starts with that.
     proc = subprocess.Popen([sys.executable, str(LOCAL / "checkout_update.py"), "--checkout", str(world.checkout),
                              "--uv", str(world.uv), "update", "--launcher", str(world.launcher)],
-                            start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                            start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
     deadline = time.time() + 30
     while not started.exists() and time.time() < deadline:
         time.sleep(0.1)
