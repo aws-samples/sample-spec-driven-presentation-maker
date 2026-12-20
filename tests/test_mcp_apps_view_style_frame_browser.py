@@ -18,7 +18,9 @@ same sandbox on the host page, and waits for every payload that loads without on
 (``loadsWithoutPolicy``): what the test would have seen before.
 
 Surfaces: the style gallery's cards and a style's slides (M1); the deck viewer's Art direction
-tab (M2), a style holding every payload as a slide, and each pass-5 payload as a whole document.
+tab (M2), a style holding every payload as a slide, and each pass-5 payload as a whole document;
+in a deck the reader may write, the tab's gallery of styles to choose from (M3) and the preview of
+the style pressed in it (M4).
 """
 
 from __future__ import annotations
@@ -29,9 +31,10 @@ import re
 import time
 from pathlib import Path
 
+import deck_surface_dom as dom
 import pytest
 from mcp_app_host import mounted
-from test_mcp_apps_view_art_browser import SAMPLE_FRAMES, _deck_with, _open_art, _started
+from test_mcp_apps_view_art_browser import ART, SAMPLE_FRAMES, _deck_with, _open_art, _started
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
@@ -213,3 +216,63 @@ def test_m2_the_deck_viewers_art_direction_of_a_whole_document(tmp_path: Path, p
         _open_art(host, 1)
         _holds(host, requests, _frames(host, SAMPLE_FRAMES), f"M2 {payload['id']}",
                control=payload["loadsWithoutPolicy"])
+
+
+#: The deck viewer's gallery cards (``StyleCard``) and the frame of each card's cover.
+CARDS_SHOWN = f"{ART} [data-style-card]"
+COVER_FRAMES = f"{CARDS_SHOWN} iframe"
+
+
+def _choosing(styles: dict[str, str]) -> tuple[dict, dict]:
+    """A deck the reader may write and that has no art direction yet, whose gallery offers
+    ``styles``: the host lists them and answers ``style_previews`` with every one of them."""
+    view, answers = _deck_with(None, writable=True)
+    names = list(styles)
+    answers["styles"] = gallery.styles_listing(
+        {"styles": [{"name": n, "description": "A payload.", "kind": "user"} for n in names]})
+    answers["style_previews"] = {"previews": dict(zip(names, _parts(list(styles.values())))), "missing": []}
+    return view, answers
+
+
+def _gallery(host, count: int) -> None:
+    """Open the Art direction tab on its gallery and bring every card into view in turn: a card
+    asks for its cover once it is seen (``StyleCard``), so each one draws its frame."""
+    dom.press_tab(host, "artDirection")
+    assert host.wait(f"window.viewCount({json.dumps(CARDS_SHOWN)}) === {count}", 20), \
+        f"{host.count(CARDS_SHOWN)} of {count} cards: {host.log()}"
+    scroll = ("(function(){var c=Array.prototype.find.call(" + DOC + f".querySelectorAll({json.dumps(CARDS_SHOWN)}),"
+              "function(n){return !n.querySelector('iframe')});if(c)c.scrollIntoView({block:'center'});return 0})()")
+    end = time.monotonic() + 60
+    while host.count(COVER_FRAMES) < count and time.monotonic() < end:
+        host.eval(scroll)
+        time.sleep(0.1)
+    assert host.count(COVER_FRAMES) == count, f"{host.count(COVER_FRAMES)} of {count} covers drew: {host.log()}"
+
+
+@pytest.mark.parametrize("index", range(len(_galleries())))
+def test_m3_the_deck_viewers_gallery_of_styles_to_choose(tmp_path: Path, index: int) -> None:
+    """The gallery of a writable deck with no art direction yet, its cards the covers of one
+    batch of payload styles (``_galleries``)."""
+    styles = _galleries()[index]
+    view, answers = _choosing(styles)
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        requests = Requests(host)
+        _started(host, view)
+        requests.forget()
+        _gallery(host, len(styles))
+        _holds(host, requests, _frames(host, COVER_FRAMES), f"M3 cards {index}")
+
+
+def test_m4_the_deck_viewers_preview_of_a_style(tmp_path: Path) -> None:
+    """``sfp-slides`` pressed in the gallery: every payload a slide of the preview."""
+    view, answers = _choosing({"sfp-slides": _all_slides()})
+    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=answers) as host:
+        requests = Requests(host)
+        _started(host, view)
+        requests.forget()
+        _gallery(host, 1)
+        assert host.click(f'{ART} [data-style-card="sfp-slides"]'), "no card sfp-slides"
+        assert host.wait(f"window.viewCount({json.dumps(SAMPLE_FRAMES)}) === {len(PAYLOADS)}", 20), \
+            f"{host.count(SAMPLE_FRAMES)} of {len(PAYLOADS)} preview slides drew: {host.log()}"
+        assert host.count(COVER_FRAMES) == 0, "the gallery is still drawn under the preview"
+        _holds(host, requests, _frames(host, SAMPLE_FRAMES), "M4 preview")
