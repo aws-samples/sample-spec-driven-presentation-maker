@@ -38,7 +38,7 @@ __all__ = [
 
 LUCIDE_REPO_URL = "https://github.com/lucide-icons/lucide.git"
 LUCIDE_TAG = "1.94.0"
-LUCIDE_COMMIT = "4efd7845f98665cbc764c055fa90f3ac526ffc90"
+LUCIDE_COMMIT = "4efd7845f98665cbc764c055fa90f3ac526ffc90"  # pragma: allowlist secret
 #: Checked out in cone mode; the files at the repository root (LICENSE) always come with it.
 SPARSE_DIRS = ("icons", "categories")
 #: The version of these rules, written to ``attrs.sdpm.importer``; a catalog with another one is re-installed.
