@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 import subprocess  # nosec B404 - _launch starts the OS opener from a fixed argv
 import sys
 import time
@@ -185,7 +186,8 @@ def _write_outline(deck_id: str, data: bytes) -> None:
     written: ``ValueError("the outline cannot be written here")``. The bytes go to a new
     temporary file in ``specs`` that then replaces the outline, so a build reading the outline
     sees the old one or the new one, and a link put at ``outline.md`` is replaced, not followed.
-    An ``OSError`` on the way (no permission, no space, the file open elsewhere on Windows)
+    An outline that exists keeps its permission bits (the temporary file gets them before the
+    replace); a new one gets the default. An ``OSError`` on the way (no permission, no space, the file open elsewhere on Windows)
     removes the temporary file and becomes a ``ValueError`` with the system's reason.
     """
     folder, name = OUTLINE.split("/")
@@ -201,9 +203,12 @@ def _write_outline(deck_id: str, data: bytes) -> None:
             raise refused
         if os.path.lexists(target) and not (_is_itself(target) and os.path.isfile(target)):
             raise refused
+        mode = stat.S_IMODE(os.stat(target).st_mode) if os.path.lexists(target) else None
         with open(tmp, "xb") as f:
             made = True
             f.write(data)
+        if mode is not None:
+            os.chmod(tmp, mode)
         os.replace(tmp, target)
     except OSError as e:
         if made:

@@ -233,6 +233,24 @@ def test_local_write_into_a_folder_it_may_not_write_to_gives_the_systems_reason(
     assert (folder / "specs" / "outline.md").read_bytes() == b"- [a] old\n"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="needs POSIX permission bits")
+def test_local_save_keeps_the_outlines_permission_and_a_new_one_gets_the_default(
+    folder: Path, tmp_path: Path,
+) -> None:
+    outline = folder / "specs" / "outline.md"
+    outline.chmod(0o600)
+    deck.save_outline(str(folder), "- [a] old\n", "- [a] new\n", LOCAL)
+    assert outline.read_bytes() == b"- [a] new\n"
+    assert outline.stat().st_mode & 0o777 == 0o600
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    (fresh / "deck.json").write_text("{}", encoding="utf-8")
+    umask = os.umask(0)
+    os.umask(umask)
+    deck.save_outline(str(fresh), "", "- [a] first\n", LOCAL)
+    assert (fresh / "specs" / "outline.md").stat().st_mode & 0o777 == 0o666 & ~umask
+
+
 def test_local_writable_is_having_a_deck_json(folder: Path, tmp_path: Path) -> None:
     assert LOCAL.writable(str(folder)) is True
     assert deck.deck_view(str(folder), LOCAL)["writable"] is True

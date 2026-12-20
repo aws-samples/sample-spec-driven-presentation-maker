@@ -63,6 +63,21 @@ describe("PUT outline", () => {
     expect(fs.readFileSync(path.join(outside, "keep.md"), "utf-8")).toBe("keep")
   })
 
+  it.skipIf(process.platform === "win32")("keeps the outline's permission bits; a new outline gets the default", async () => {
+    const file = path.join(root, "ok", "specs", "outline.md")
+    fs.writeFileSync(file, "# old")
+    fs.chmodSync(file, 0o600)
+    expect((await put("ok")).status).toBe(200)
+    expect(fs.readFileSync(file, "utf-8")).toBe("# new")
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600)
+
+    fs.mkdirSync(path.join(root, "fresh"))
+    const reference = path.join(base, "reference.md")
+    fs.writeFileSync(reference, "")
+    expect((await put("fresh")).status).toBe(200)
+    expect(fs.statSync(path.join(root, "fresh", "specs", "outline.md")).mode & 0o777).toBe(fs.statSync(reference).mode & 0o777)
+  })
+
   it("a reader during the save sees the old outline, never half of the new one", async () => {
     const file = path.join(root, "ok", "specs", "outline.md")
     fs.writeFileSync(file, "- [a] A\n- [b] B\n")
