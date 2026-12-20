@@ -6,7 +6,8 @@
 with their sizes, and their bytes. :class:`FolderPackFiles` reads a folder. It looks at each
 entry without following links, so a symbolic link cannot make it read a file outside the
 pack: a link, and anything else that is not a regular file or a folder, is recorded as a
-problem and left out of the entries. The names :func:`.archive.is_skipped` names
+problem and left out of the entries. On Windows a directory junction looks like a folder to
+``lstat``, so its reparse tag is read as well and a junction counts as a link. The names :func:`.archive.is_skipped` names
 (``__MACOSX``, names starting with ``.``) are not part of the pack.
 """
 
@@ -19,6 +20,9 @@ from pathlib import Path
 from typing import Optional, Protocol
 
 from .archive import is_skipped
+
+#: The reparse tag of a Windows directory junction; ``stat`` defines it on Windows only.
+_JUNCTION_TAG = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
 
 
 @dataclass(frozen=True)
@@ -45,8 +49,9 @@ class PackFiles(Protocol):
 class FolderPackFiles:
     """The files of the pack folder ``root``.
 
-    ``problems`` holds one line per symbolic link (``<path>: is a symbolic link``) and per
-    entry that is neither a regular file nor a folder (``<path>: is not a regular file``).
+    ``problems`` holds one line per symbolic link (``<path>: is a symbolic link``), per
+    Windows junction (``<path>: is a junction``) and per entry that is neither a regular
+    file nor a folder (``<path>: is not a regular file``).
     """
 
     def __init__(self, root: Path):
@@ -67,6 +72,8 @@ class FolderPackFiles:
                 mode = info.st_mode
                 if stat.S_ISLNK(mode):
                     self.problems.append(f"{path}: is a symbolic link")
+                elif getattr(info, "st_reparse_tag", 0) == _JUNCTION_TAG:
+                    self.problems.append(f"{path}: is a junction")
                 elif stat.S_ISDIR(mode):
                     self._walk(Path(item.path), path + "/")
                 elif stat.S_ISREG(mode):

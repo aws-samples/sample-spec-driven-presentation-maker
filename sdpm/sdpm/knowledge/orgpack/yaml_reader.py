@@ -9,13 +9,16 @@ of becoming ``False``. Callers convert the values they need (such as ``format``)
 Anchors, aliases and tags are refused before anything is loaded: aliases can expand a small
 file into a very large value, and tags name the type to build. A key written twice in one
 mapping is refused, so the file means exactly one thing. A file larger than its limit is
-not parsed. Every refusal is one line, ``<label>: line N: <what>``.
+not parsed, and lists and mappings nested deeper than :data:`.limits.MAX_YAML_DEPTH` are
+refused before the loader, which recurses once per level, reaches them. Every refusal is one line, ``<label>: line N: <what>``.
 """
 
 from __future__ import annotations
 
 import yaml
 from yaml.constructor import ConstructorError
+
+from .limits import MAX_YAML_DEPTH
 
 
 class YamlRefused(ValueError):
@@ -45,6 +48,9 @@ class _Loader(yaml.BaseLoader):
 
 
 _REFUSED_TOKENS = (yaml.AnchorToken, yaml.AliasToken, yaml.TagToken)
+_OPEN_TOKENS = (yaml.FlowSequenceStartToken, yaml.FlowMappingStartToken,
+                yaml.BlockSequenceStartToken, yaml.BlockMappingStartToken)
+_CLOSE_TOKENS = (yaml.FlowSequenceEndToken, yaml.FlowMappingEndToken, yaml.BlockEndToken)
 
 
 def _reason(label: str, error: yaml.YAMLError) -> str:
@@ -63,8 +69,8 @@ def load_yaml(data: bytes, label: str, max_bytes: int) -> str | list | dict | No
 
     Raises:
         YamlRefused: ``data`` is larger than ``max_bytes``, is not UTF-8, holds an anchor,
-            alias or tag, writes a key twice in one mapping, holds more than one document,
-            or is not YAML.
+            alias or tag, nests lists and mappings too deeply, writes a key twice in one
+            mapping, holds more than one document, or is not YAML.
     """
     if len(data) > max_bytes:
         raise YamlRefused(f"{label}: larger than {max_bytes // 1024} KiB")
@@ -72,13 +78,23 @@ def load_yaml(data: bytes, label: str, max_bytes: int) -> str | list | dict | No
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         raise YamlRefused(f"{label}: is not UTF-8 text") from None
+    depth = 0
     try:
         for token in yaml.scan(text, Loader=_Loader):
             if isinstance(token, _REFUSED_TOKENS):
                 raise YamlRefused(
                     f"{label}: line {token.start_mark.line + 1}: anchors, aliases and tags are not accepted")
+            if isinstance(token, _OPEN_TOKENS):
+                depth += 1
+                if depth > MAX_YAML_DEPTH:
+                    raise YamlRefused(f"{label}: line {token.start_mark.line + 1}: "
+                                      f"lists and mappings nested more than {MAX_YAML_DEPTH} deep")
+            elif isinstance(token, _CLOSE_TOKENS):
+                depth -= 1
         # _Loader is a BaseLoader: it builds strings, lists and dicts only.
         return yaml.load(  # nosec B506 # nosemgrep: python.lang.security.deserialization.avoid-pyyaml-load.avoid-pyyaml-load
             text, Loader=_Loader)
     except yaml.YAMLError as error:
         raise YamlRefused(_reason(label, error)) from None
+    except RecursionError:
+        raise YamlRefused(f"{label}: lists and mappings nested too deeply") from None

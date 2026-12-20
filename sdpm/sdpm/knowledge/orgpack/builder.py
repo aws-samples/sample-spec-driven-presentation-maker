@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -97,7 +98,7 @@ def clean(root: Path, builtin: Optional[BuiltinNames] = None) -> list[str]:
     """Rewrite each SVG of the pack folder ``root`` that sanitising changes; their paths.
 
     Each file is replaced through a temporary file in the same folder, so a reader never
-    sees half a file.
+    sees half a file, and keeps the permissions it had.
     """
     root = Path(root)
     if not root.is_dir():
@@ -107,5 +108,6 @@ def clean(root: Path, builtin: Optional[BuiltinNames] = None) -> list[str]:
         target = root.joinpath(*path.split("/"))
         with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".clean-", delete=False) as tmp:
             tmp.write(data)
+        os.chmod(tmp.name, stat.S_IMODE(target.stat().st_mode))
         os.replace(tmp.name, target)
     return sorted(layer.cleaned)

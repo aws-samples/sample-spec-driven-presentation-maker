@@ -14,7 +14,9 @@ The mode says how deep the checks go:
   out only the item a problem is in and keeps the rest. An SVG that sanitising would
   change is a problem here, so the bytes this mode serves are always sanitised bytes.
 - ``installed`` (a pack that was built) reads names, sizes, metadata, themes and
-  manifests; file contents were checked when the pack was built.
+  manifests; file contents were checked when the pack was built. The ``version.json``
+  :func:`.builder.build` writes is part of the pack in this mode only; in the other modes
+  it is an unknown entry, since the build writes it.
 
 ``pack.yaml`` or ``policy.yaml`` with any problem gives a layer with no items. A pack item
 with the name of a built-in one is used instead of it: that is a notice, never a problem.
@@ -47,6 +49,7 @@ from .templates import pptx_problems
 CheckMode = Literal["build", "folder", "installed"]
 
 _TOP_FILES = ("pack.yaml", "policy.yaml")
+_VERSION_FILE = "version.json"
 _TOP_FOLDERS = ("assets", "styles", "templates", "themes")
 _IGNORED_PREFIXES = ("LICENSE", "NOTICE")
 _LEGACY_SOURCE = "icons-legacy"
@@ -178,7 +181,8 @@ class _Reader:
             if slash:
                 if top not in _TOP_FOLDERS:
                     unknown.append(top + "/")
-            elif top not in _TOP_FILES and top != "README.md" and not top.startswith(_IGNORED_PREFIXES):
+            elif (top not in _TOP_FILES and top != "README.md" and not top.startswith(_IGNORED_PREFIXES)
+                  and not (top == _VERSION_FILE and self.mode == "installed")):
                 unknown.append(top)
         self.problems += [f"unknown entry '{name}'" for name in dict.fromkeys(unknown)]
         if len(self.entries) > limits.MAX_FILES:

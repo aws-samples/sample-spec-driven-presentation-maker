@@ -3,8 +3,9 @@
 """Building an organisation pack, cleaning a pack folder, and the command."""
 
 import hashlib
-import importlib
 import json
+import os
+import stat
 import subprocess
 import sys
 import zipfile
@@ -13,13 +14,11 @@ from pathlib import Path
 import pytest
 
 from sdpm.knowledge.assets.validation import inspect_asset
-from sdpm.knowledge.orgpack import PackRefused, build, clean
+from sdpm.knowledge.orgpack import CheckResult, PackRefused, build, builder, check, clean
 from sdpm.knowledge.orgpack import __main__ as command
 from test_orgpack_check import _BUILTIN, _changed_svg, _page, _pack
 
 _REPO = Path(__file__).resolve().parents[1]
-#: The module; the package's ``build`` is the function.
-build_module = importlib.import_module("sdpm.knowledge.orgpack.build")
 
 
 def _files(root: Path) -> dict[str, bytes]:
@@ -82,6 +81,18 @@ def test_a_changed_svg_is_written_sanitised(tmp_path):
         "assets/acme/logo.svg: sanitising changes the SVG (removes external_href); the sanitised SVG is used"]
 
 
+def test_a_built_pack_reads_back_in_installed_mode(tmp_path):
+    _pack(tmp_path / "src")
+    build(tmp_path / "src", tmp_path / "out", _BUILTIN)
+    assert check(tmp_path / "out", _BUILTIN, "installed") == CheckResult([], [])
+
+
+@pytest.mark.parametrize("mode", ["build", "folder"])
+def test_a_version_json_written_by_hand_is_an_unknown_entry(tmp_path, mode):
+    root = _pack(tmp_path / "src", {"version.json": "{}"})
+    assert check(root, _BUILTIN, mode).problems == ["unknown entry 'version.json'"]
+
+
 def test_files_the_pack_does_not_use_are_not_written(tmp_path):
     _pack(tmp_path / "src", {"NOTICE": "x", ".git/config": "x"})
     build(tmp_path / "src", tmp_path / "out", _BUILTIN)
@@ -118,13 +129,22 @@ def test_clean_rewrites_only_the_changed_svg(tmp_path):
     assert clean(root, _BUILTIN) == []
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+def test_clean_keeps_the_permissions_of_the_file(tmp_path):
+    root = _pack(tmp_path / "src", {"assets/acme/logo.svg": _changed_svg()})
+    target = root / "assets" / "acme" / "logo.svg"
+    target.chmod(0o644)
+    clean(root, _BUILTIN)
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
+
+
 # --- the command ---------------------------------------------------------------------------
 
 
 @pytest.fixture
 def builtin(monkeypatch):
     monkeypatch.setattr(command, "builtin_names", lambda: _BUILTIN)
-    monkeypatch.setattr(build_module, "builtin_names", lambda: _BUILTIN)
+    monkeypatch.setattr(builder, "builtin_names", lambda: _BUILTIN)
 
 
 def test_check_passes(tmp_path, capsys, builtin):

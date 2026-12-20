@@ -73,3 +73,21 @@ def test_a_syntax_error_names_the_line():
     reason = _refused("a: 1\nb: [unclosed\n")
     assert reason.startswith("pack.yaml: line ")
     assert "\n" not in reason
+
+
+def test_nesting_deeper_than_the_limit_is_refused():
+    reason = _refused("format: 1\nhide: " + "[" * 500 + "]" * 500, max_bytes=2048)
+    assert reason == "pack.yaml: line 2: lists and mappings nested more than 32 deep"
+
+
+def test_block_nesting_deeper_than_the_limit_is_refused():
+    text = "".join("  " * i + "k:\n" for i in range(40)) + "  " * 40 + "v\n"
+    assert _refused(text, max_bytes=4096) == "pack.yaml: line 33: lists and mappings nested more than 32 deep"
+
+
+def test_nesting_up_to_the_limit_is_read():
+    # The top-level mapping is the first level, so 31 lists inside it make 32.
+    value: list = []
+    for _ in range(30):
+        value = [value]
+    assert _load("a: " + "[" * 31 + "]" * 31) == {"a": value}

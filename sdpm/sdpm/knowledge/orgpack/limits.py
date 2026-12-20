@@ -27,6 +27,8 @@ MAX_SOURCES = 50
 #: ``pack.yaml`` and ``policy.yaml``.
 MAX_PACK_YAML_BYTES = 16 * KiB
 MAX_POLICY_YAML_BYTES = 64 * KiB
+#: Lists and mappings nested in one another in ``pack.yaml`` or ``policy.yaml``.
+MAX_YAML_DEPTH = 32
 #: The whole pack: files, bytes once unpacked, and the zip it arrives in.
 MAX_FILES = 5000
 MAX_UNPACKED_BYTES = 500 * MiB

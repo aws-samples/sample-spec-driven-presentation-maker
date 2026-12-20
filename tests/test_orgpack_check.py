@@ -134,6 +134,72 @@ def test_css_url_to_a_data_image_is_accepted():
     assert style_problems(_page(head='<style>a { background: url("data:image/webp;base64,AA") }</style>')) == []
 
 
+_EXTERNAL_IMG = '<img src="https://example.com/x.png" onerror="x()">'
+_EXTERNAL_IMG_PROBLEMS = ['<img> src="https://example.com/x.png": only #… and data:image/ URLs are accepted',
+                          "<img> onerror: event handler attributes are not accepted"]
+
+
+@pytest.mark.parametrize("wrapper", ["svg|style", "svg|title", "svg|textarea", "svg|xmp", "svg|noembed",
+                                     "svg|noframes", "math|mtext|style"])
+def test_markup_inside_text_only_elements_in_svg_or_math_is_checked(wrapper):
+    tags = wrapper.split("|")
+    body = "".join(f"<{t}>" for t in tags) + _EXTERNAL_IMG + "".join(f"</{t}>" for t in reversed(tags))
+    assert style_problems(_page(body)) == _EXTERNAL_IMG_PROBLEMS
+
+
+def test_a_script_inside_an_svg_style_is_refused():
+    assert style_problems(_page("<svg><style><script>x()</script></style></svg>")) == ["<script> is not accepted"]
+
+
+def test_css_in_an_svg_style_is_checked_with_its_references_decoded():
+    assert style_problems(_page("<svg><style>@&#105;mport 'https://example.com/a.css';</style></svg>")) == [
+        "<style>: @import is not accepted"]
+
+
+def test_what_follows_the_closing_html_tag_is_checked():
+    html = _page() + _EXTERNAL_IMG + "<style>@import 'https://example.com/a.css';</style>"
+    assert style_problems(html) == [*_EXTERNAL_IMG_PROBLEMS, "<style>: @import is not accepted"]
+
+
+def test_harmless_markup_inside_a_style_is_accepted():
+    assert style_problems(_page(head='<style>b::before { content: "<b>" }</style>')) == []
+
+
+def test_markup_nested_too_deep_in_element_text_is_refused():
+    assert style_problems(_page("<svg><style>" * 20 + "x")) == [
+        "markup nested more than 8 deep in element text is not accepted"]
+
+
+@pytest.mark.parametrize("css, url", [
+    ('a { background: image-set("https://example.com/a.png" 1x, "data:image/png;base64,AA" 2x) }',
+     "https://example.com/a.png"),
+    ("a { background: -webkit-image-set('https://example.com/a.png' 1x) }", "https://example.com/a.png"),
+])
+def test_quoted_urls_in_image_set_are_checked(css, url):
+    assert style_problems(_page(head=f"<style>{css}</style>")) == [
+        f'<style>: image-set("{url}"): only #… and data:image/ URLs are accepted']
+
+
+def test_image_set_with_inline_images_and_types_is_accepted():
+    css = 'a { background: image-set("data:image/png;base64,AA" type("image/png") 1x, "#g" 2x) }'
+    assert style_problems(_page(head=f"<style>{css}</style>")) == []
+
+
+@pytest.mark.parametrize("tag", ["table", "td", "th"])
+def test_the_background_attribute_is_checked(tag):
+    body = {"table": '<table background="https://example.com/x.png"></table>',
+            "td": '<table><tr><td background="https://example.com/x.png"></td></tr></table>',
+            "th": '<table><tr><th background="https://example.com/x.png"></th></tr></table>'}[tag]
+    assert style_problems(_page(body)) == [
+        f'<{tag}> background="https://example.com/x.png": only #… and data:image/ URLs are accepted']
+
+
+def test_the_background_attribute_of_the_body_is_checked():
+    html = _page().replace("<body>", '<body background="https://example.com/x.png">')
+    assert style_problems(html) == [
+        '<body> background="https://example.com/x.png": only #… and data:image/ URLs are accepted']
+
+
 def test_html_that_cannot_be_read_is_refused():
     problems = style_problems("")
     assert len(problems) == 1 and problems[0].startswith("could not be read as HTML: ")
@@ -549,6 +615,26 @@ def test_a_symbolic_link_in_a_pack_folder_is_refused(tmp_path):
         pytest.skip("symbolic links cannot be made here")
     layer = _read(root, "folder")
     assert layer.result.problems == ["styles/linked.html: is a symbolic link"]
+    assert list(layer.styles) == ["acme-standard"]
+
+
+def test_a_junction_in_a_pack_folder_is_refused(tmp_path, monkeypatch):
+    root = _pack(tmp_path / "pack")
+    junction = root / "styles" / "linked"
+    junction.mkdir()
+    (junction / "outside.html").write_text(_page(), encoding="utf-8")
+    real_lstat = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        info = real_lstat(path, *args, **kwargs)
+        if Path(path) == junction:
+            return type("Info", (), {"st_mode": info.st_mode, "st_size": info.st_size,
+                                     "st_reparse_tag": 0xA0000003})()
+        return info
+
+    monkeypatch.setattr(os, "lstat", lstat)
+    layer = _read(root, "folder")
+    assert layer.result.problems == ["styles/linked: is a junction"]
     assert list(layer.styles) == ["acme-standard"]
 
 
