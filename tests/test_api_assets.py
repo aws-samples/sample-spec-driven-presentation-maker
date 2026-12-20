@@ -22,7 +22,7 @@ from org_pack_fakes import seed_org_pack
 from shared import org_pack, schema, user_library
 from test_api_html_routes import BUCKET, _Event, index  # noqa: F401 — index is a fixture
 from test_orgpack_check import _clean_svg, _manifest
-from user_library_fakes import FakeS3, FakeTable
+from user_library_fakes import FakeS3, FakeTable, _s3_error
 
 RESOURCE = "sdpm-resource-test"
 _SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 100"><rect width="320" height="100"/></svg>'
@@ -752,6 +752,27 @@ def test_a_policy_hidden_source_is_left_out(org):
     assert _call(org, org.list_assets, query={"source": "material", "kind": "builtin"})[1] == 404
     assert [ref for ref, _ in _refs(_call(org, org.search_assets_api, query={"q": "hub"}))
             if ref.startswith("assets:material/")] == []
+
+
+def test_a_policy_hidden_source_cannot_be_enabled_or_disabled(org):
+    org.s3.buckets[RESOURCE]["assets/material/manifest.json"] = json.dumps([{"name": "Hub", "file": "hub.svg"}]).encode()
+    org.s3.buckets[RESOURCE]["assets/material/hub.svg"] = _SVG
+    assert _call(org, org.enable_asset_source, body={"source": "material", "enabled": False}) == (
+        {"error": "not_found", "message": "Source 'material' does not exist"}, 404)
+    assert ("USER#u1", "HIDDEN_BUILTINS") not in org.ddb.items
+
+
+def test_a_source_is_not_registered_while_the_organisations_names_are_unknown(org, monkeypatch):
+    head_object = org.s3.head_object
+
+    def broken(Bucket, Key, **kwargs):
+        if Key == "org/version.json":
+            raise _s3_error("InternalError", 500, "HeadObject")
+        return head_object(Bucket=Bucket, Key=Key, **kwargs)
+
+    monkeypatch.setattr(org.s3, "head_object", broken)
+    upload = _upload(org, _SVG, ".svg")
+    assert _register(org, "acme", [_item(upload, "logo")]) == ({"error": "storage_error"}, 503)
 
 
 def test_a_disabled_org_source_still_opens(org):

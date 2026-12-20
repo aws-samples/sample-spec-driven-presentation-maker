@@ -1555,10 +1555,16 @@ def run_style_python(
                 # print() appends a newline — compare newline-insensitively
                 and style_html.rstrip("\n") != (baseline_style or "").rstrip("\n")
             ):
-                org_layer = _storage.org_layer()
-                org_names = org_layer.styles if org_layer is not None else ()
-                if layers.name_refusal(style_name, "styles", org_names) is not None:
-                    result["warning"] = f"{style_name} is used by your organisation; save under another name"
+                try:
+                    org_layer = _storage.org_layer(strict=True)
+                    refusal = layers.name_refusal(
+                        style_name, "styles", org_layer.styles if org_layer is not None else ())
+                    if refusal is not None:
+                        refusal += "; save under another name"
+                except org_pack.OrgPackUnavailable:
+                    refusal = f"{style_name} was not saved: the organisation pack could not be read; retry"
+                if refusal is not None:
+                    result["warning"] = refusal
                 else:
                     key = user_library.user_style_key(user_id, style_name)
                     _storage.upload_file(key=key, data=style_html.encode("utf-8"), content_type="text/html")

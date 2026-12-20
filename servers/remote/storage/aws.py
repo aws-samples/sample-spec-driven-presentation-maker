@@ -290,13 +290,13 @@ class AwsStorage(Storage):
         return self.download_file(key=org_pack.asset_key(source, file))
 
     def list_org_templates(self) -> list[dict]:
-        """The organisation's templates with their cached analysis (``{}`` when stale)."""
+        """The organisation's templates with their cached analysis and fonts (``{}`` when stale)."""
         return [
             {
                 "name": t["name"],
                 "s3Key": t["s3Key"],
                 "note": t["note"],
-                "fonts": t["cache"].get("fonts", {}),
+                "fonts": t["cache"].get("fonts", {}) if t["fresh"] else {},
                 "analysisJson": t["cache"].get("analysisJson", "{}") if t["fresh"] else "{}",
             }
             for t in org_pack.list_org_templates(self._table, self.org_layer())

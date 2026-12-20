@@ -15,7 +15,7 @@ import pytest
 
 from org_pack_fakes import seed_org_pack
 from test_api_html_routes import BUCKET, _Event, index  # noqa: F401 — index is a fixture
-from user_library_fakes import FakeS3, FakeTable, style_html
+from user_library_fakes import FakeS3, FakeTable, _s3_error, style_html
 
 RESOURCE = "sdpm-resource-test"
 _TEMPLATE = Path(__file__).resolve().parents[1] / "sdpm" / "templates" / "blank-dark.pptx"
@@ -468,3 +468,54 @@ def test_an_org_template_can_be_hidden(org):
     assert _call(org, org.hide_template, body={"name": "acme-16x9", "hidden": True})["hidden"] == ["acme-16x9"]
     [acme] = [t for t in _call(org, org.list_templates)["templates"] if t["name"] == "acme-16x9"]
     assert acme["hidden"] is True
+
+
+def test_uncached_templates_are_analysed_one_file_at_a_time_within_a_budget(api, tmp_path, monkeypatch):
+    pptx = _TEMPLATE.read_bytes()
+    seed_org_pack(api.s3, RESOURCE, tmp_path, {"templates/acme-a.pptx": pptx, "templates/acme-b.pptx": pptx})
+    from sdpm.engine import analyzer
+
+    real, on_disk = analyzer.analyze_template, []
+
+    def analyse(path):
+        on_disk.append(sorted(p.name for p in Path(path).parent.iterdir()))
+        return real(path)
+
+    monkeypatch.setattr(analyzer, "analyze_template", analyse)
+    # Every uncached template is analysed, each file removed before the next is downloaded.
+    names = [t["name"] for t in _call(api, api.list_templates)["templates"] if t["layout_count"] > 0]
+    assert len(names) == len(on_disk) == 5
+    assert all(len(files) == 1 for files in on_disk)
+
+    # With the budget spent after one analysis, each listing analyses one more.
+    for key in [k for k in api.ddb.items if k[0].startswith(("TEMPLATE#", "ORG_TEMPLATE#"))]:
+        del api.ddb.items[key]
+    monkeypatch.setattr(api, "TEMPLATE_ANALYSIS_BUDGET", 0.0)
+    counts = [sum(t["layout_count"] > 0 for t in _call(api, api.list_templates)["templates"]) for _ in range(5)]
+    assert counts == [1, 2, 3, 4, 5]
+
+
+@pytest.fixture()
+def unreadable(api, tmp_path, monkeypatch):
+    """The test pack in the resource bucket, its marker unreadable in this container."""
+    seed_org_pack(api.s3, RESOURCE, tmp_path)
+    head_object = api.s3.head_object
+
+    def broken(Bucket, Key, **kwargs):
+        if Key == "org/version.json":
+            raise _s3_error("InternalError", 500, "HeadObject")
+        return head_object(Bucket=Bucket, Key=Key, **kwargs)
+
+    monkeypatch.setattr(api.s3, "head_object", broken)
+    return api
+
+
+def test_a_user_item_is_not_named_while_the_organisations_names_are_unknown(unreadable):
+    api = unreadable
+    unavailable = ({"error": "The organisation pack could not be read; retry."}, 503)
+    assert _call(api, api.save_user_style, body={"name": "acme-standard", "html": "<title>A</title>"}) == unavailable
+    assert _call(api, api.rename_user_style, "mine", body={"newName": "acme-standard"}) == unavailable
+    assert _call(api, api.presign_template_upload, body={"name": "acme-16x9"}) == unavailable
+    assert "user-styles/u1/acme-standard.html" not in api.s3.buckets[BUCKET]
+    # Listings go on without the organisation's layer.
+    assert "acme-standard" not in [s["name"] for s in _call(api, api.list_styles)["styles"]]

@@ -10,13 +10,10 @@ import json
 from typing import Any
 
 from shared import org_pack
-from shared.user_library import compose_items, parse_analysis
+from shared.user_library import parse_analysis
 from storage import Storage
 
 from sdpm.knowledge import layers
-
-#: The order the listing groups templates by kind.
-_TEMPLATE_ORDER = ("builtin", "org", "user")
 
 
 def _layout_count(raw: Any) -> int:
@@ -80,7 +77,7 @@ def list_templates(storage: Storage, user_id: str = "") -> dict[str, Any]:
     from sdpm.knowledge.hidden import drop_hidden
 
     hidden = storage.get_hidden_builtins(user_id, "templates") if user_id else []
-    composed = layers.apply_policy(compose_items(templates, _TEMPLATE_ORDER), org_pack.policy(layer), "templates")
+    composed = layers.apply_policy(layers.compose(templates, layers.TEMPLATE_ORDER), org_pack.policy(layer), "templates")
     return {"templates": [{k: v for k, v in t.items() if k != "shadows"} for t in drop_hidden(composed, hidden)]}
 
 
@@ -143,9 +140,10 @@ def analyze_template(template_name: str, storage: Storage, user_id: str = "") ->
     org = next((t for t in org_templates if t.get("name") == normalized), None)
     if org is not None:
         analysis = parse_analysis(org.get("analysisJson", ""))
-        if not _is_current(analysis):
+        if _is_current(analysis):
+            analysis["fonts"] = org.get("fonts", {})
+        else:  # no fresh cache row: the analysis of the bytes carries its own fonts
             analysis = _analyze_bytes(storage.org_template_bytes(normalized))
-        analysis["fonts"] = org.get("fonts", {})
         analysis["templateName"] = template_name
         return analysis
 

@@ -121,6 +121,9 @@ if KB_ID.startswith("/"):
 
 PRESIGNED_URL_EXPIRY = 900
 MAX_FILE_SIZE = 100 * 1024 * 1024
+#: Seconds GET /templates spends analysing uncached templates before it answers (the HTTP
+#: API gives up at 30); the templates left over are analysed by the next listing.
+TEMPLATE_ANALYSIS_BUDGET = 15.0
 
 # --- CloudFront preview URL helper ---
 _cf_private_key: Optional[str] = None
@@ -453,27 +456,34 @@ def _with_display_html(styles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [{**style, "html": html} if "html" in style else style for style, html in zip(styles, shown)]
 
 
-#: Listing order of the layers: styles list the user's first, templates the built-ins first.
-_STYLE_ORDER = ("user", "org", "builtin")
-_TEMPLATE_ORDER = ("builtin", "org", "user")
-
-
-def _org() -> Any:
+def _org(strict: bool = False) -> Any:
     """The organisation's layer (:func:`shared.org_pack.current`), or None without one."""
-    return org_pack.current(s3_client, RESOURCE_BUCKET) if RESOURCE_BUCKET else None
+    return org_pack.current(s3_client, RESOURCE_BUCKET, strict=strict) if RESOURCE_BUCKET else None
 
 
-def _org_names(kind: str) -> set:
+def _org_names(kind: str, strict: bool = False) -> set:
     """The organisation's style or template names (``kind``: ``styles`` / ``templates``)."""
-    layer = _org()
+    layer = _org(strict)
     if layer is None:
         return set()
     return set(layer.styles if kind == "styles" else layer.templates)
 
 
+#: The answer when the pack could not be read and none was read before.
+_ORG_PACK_UNAVAILABLE = ({"error": "The organisation pack could not be read; retry."}, 503)
+
+
 def _reserved(name: str, kind: str) -> Optional[tuple]:
-    """None when a user's ``kind`` may be named ``name``; else the 409 ``name_reserved`` answer."""
-    refused = layers.name_refusal(name, kind, _org_names(kind))
+    """None when a user's ``kind`` may be named ``name``; else the 409 ``name_reserved`` answer.
+
+    The 503 of :data:`_ORG_PACK_UNAVAILABLE` when the organisation's names cannot be known.
+    """
+    try:
+        org_names = _org_names(kind, strict=True)
+    except org_pack.OrgPackUnavailable:
+        logger.error("org pack unavailable: a user %s name could not be checked", kind)
+        return _ORG_PACK_UNAVAILABLE
+    refused = layers.name_refusal(name, kind, org_names)
     return ({"error": refused, "code": "name_reserved"}, 409) if refused else None
 
 
@@ -525,7 +535,7 @@ def list_styles() -> Dict[str, Any]:
 
     layer = _org()
     styles = layers.apply_policy(
-        user_library.compose_items([*user_styles, *_org_style_rows(layer), *(_styles_cache or [])], _STYLE_ORDER),
+        layers.compose([*user_styles, *_org_style_rows(layer), *(_styles_cache or [])], layers.STYLE_ORDER),
         org_pack.policy(layer), "styles",
     )
     hidden = user_library.get_hidden_builtins(table, user_id, "styles")
@@ -644,13 +654,13 @@ def _hideable_items(kind: str, user_id: str) -> List[Dict[str, Any]]:
         org = [{"name": name, "kind": "org"} for name in sorted(layer.styles)] if layer is not None else []
         own = [{"name": st["name"], "kind": "user"}
                for st in user_library.list_user_styles(s3_client, BUCKET_NAME, user_id)]
-        items = user_library.compose_items([*own, *org, *builtins], _STYLE_ORDER)
+        items = layers.compose([*own, *org, *builtins], layers.STYLE_ORDER)
     else:
         builtins = [{"name": b["name"], "kind": "builtin"}
                     for b in user_library.list_builtin_templates(s3_client, table, RESOURCE_BUCKET)] if RESOURCE_BUCKET else []
         org = [{"name": name, "kind": "org"} for name in sorted(layer.templates)] if layer is not None else []
         own = [{"name": t.get("name", ""), "kind": "user"} for t in user_library.list_user_templates(table, user_id)]
-        items = user_library.compose_items([*builtins, *org, *own], _TEMPLATE_ORDER)
+        items = layers.compose([*builtins, *org, *own], layers.TEMPLATE_ORDER)
     return layers.apply_policy(items, org_pack.policy(layer), kind)
 
 
@@ -1074,22 +1084,30 @@ def list_templates() -> Dict[str, Any]:
             to_analyze.append((row, org["s3Key"], org["s3ETag"], org_pack.org_template_cache_item))
         templates.append(row)
 
-    # Lazy analyze uncached templates (async would be better but keep simple)
+    # Lazy analyze uncached templates (async would be better but keep simple). Each file is
+    # removed once analysed (/tmp is 512 MB); once the budget is spent the rest stay
+    # placeholders for the next listing, which goes on from the rows cached here.
     if to_analyze:
         from sdpm.engine.analyzer import analyze_template as _analyze
 
+        started = time.monotonic()
         # TemporaryDirectory (not mkdtemp): warm Lambda containers keep /tmp between invocations
         with tempfile.TemporaryDirectory() as tmp:
             for row, s3_key, etag, cache_item in to_analyze:
                 name = row["name"]
                 tpl_path = Path(tmp) / f"{name}.pptx"
-                s3_client.download_file(RESOURCE_BUCKET, s3_key, str(tpl_path))
-                analysis = _analyze(tpl_path)
+                try:
+                    s3_client.download_file(RESOURCE_BUCKET, s3_key, str(tpl_path))
+                    analysis = _analyze(tpl_path)
+                finally:
+                    tpl_path.unlink(missing_ok=True)
                 table.put_item(Item=cache_item(name, s3_key, etag, analysis))
                 # Fill in the placeholder in the templates list
                 row["theme_colors"] = analysis.get("theme_colors", {})
                 row["fonts"] = analysis.get("fonts", {})
                 row["layout_count"] = len(analysis.get("layouts", []))
+                if time.monotonic() - started >= TEMPLATE_ANALYSIS_BUDGET:
+                    break
 
     # --- User templates: DDB source of truth ---
     for t in user_library.list_user_templates(table, user_id):
@@ -1106,7 +1124,7 @@ def list_templates() -> Dict[str, Any]:
     from sdpm.knowledge.hidden import mark_hidden
 
     templates = layers.apply_policy(
-        user_library.compose_items(templates, _TEMPLATE_ORDER), org_pack.policy(layer), "templates")
+        layers.compose(templates, layers.TEMPLATE_ORDER), org_pack.policy(layer), "templates")
     hidden = user_library.get_hidden_builtins(table, user_id, "templates")
     return {"templates": mark_hidden(templates, hidden)}
 
@@ -2551,10 +2569,16 @@ def _builtin_asset_catalog() -> tuple:
     return entries + org_pack.org_entries(layer), {**descriptions, **org_pack.org_descriptions(layer)}
 
 
-def _reserved_asset_sources() -> set:
+def _reserved_asset_sources(strict: bool = False) -> set:
+    """The source names a user cannot register: the built-in and the organisation's.
+
+    Raises:
+        shared.org_pack.OrgPackUnavailable: with ``strict``, when the organisation's
+            names cannot be known.
+    """
     if not RESOURCE_BUCKET:
         return set(RESERVED_SOURCES)
-    return user_assets.reserved_sources(s3_client, RESOURCE_BUCKET) | org_pack.org_source_names(_org())
+    return user_assets.reserved_sources(s3_client, RESOURCE_BUCKET) | org_pack.org_source_names(_org(strict))
 
 
 def _asset_policy() -> layers.Policy:
@@ -2898,7 +2922,7 @@ def register_assets() -> Any:
             return _asset_error(rejected.code, 400, rejected.message)
     source = body.get("source")
     try:
-        reserved = _reserved_asset_sources()
+        reserved = _reserved_asset_sources(strict=True)
     except Exception:
         _asset_storage_error(user_id, "register_reserved")
         return _asset_error("storage_error", 503)
@@ -3086,6 +3110,7 @@ def enable_asset_source() -> Any:
         return _asset_error("invalid_request", 400, "source and enabled are required")
     try:
         entries, _ = _builtin_asset_catalog()
+        entries = layers.drop_hidden_assets(entries, _asset_policy())
         exists = any(e.get("_source") == source for e in entries) or user_assets.count(table, user_id, source) > 0
     except Exception:
         _asset_storage_error(user_id, "enable_lookup", source)
@@ -3123,7 +3148,7 @@ def get_org_pack() -> Any:
         layer = org_pack.current(s3_client, RESOURCE_BUCKET, strict=True)
     except org_pack.OrgPackUnavailable:
         logger.error("org pack unavailable for GET /org-pack")
-        return {"error": "The organisation pack could not be read; retry."}, 503
+        return _ORG_PACK_UNAVAILABLE
     return pack_view(layer)
 
 

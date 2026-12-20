@@ -10,13 +10,10 @@ Only user and organisation styles are infrastructure-dependent (S3 + DynamoDB pi
 import functools
 from typing import Any
 
-from shared import org_pack, user_library
+from shared import org_pack
 from storage import Storage
 
 from sdpm.knowledge import layers
-
-#: The order the listing groups styles by kind.
-_STYLE_ORDER = ("user", "org", "builtin")
 
 
 @functools.lru_cache(maxsize=1)
@@ -65,7 +62,7 @@ def list_styles(storage: Storage, user_id: str = "") -> dict[str, Any]:
     rows = [*user_styles, *org_pack.style_rows(layer, include_html=False), *builtin_styles]
 
     # 4. Compose, apply the policy, drop hidden ones via Engine
-    styles = layers.apply_policy(user_library.compose_items(rows, _STYLE_ORDER), org_pack.policy(layer), "styles")
+    styles = layers.apply_policy(layers.compose(rows, layers.STYLE_ORDER), org_pack.policy(layer), "styles")
     listing = build_styles_listing(styles, hidden)
     listing["styles"] = [{k: v for k, v in s.items() if k != "shadows"} for s in listing["styles"]]
     return listing

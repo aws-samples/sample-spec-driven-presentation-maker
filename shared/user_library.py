@@ -145,17 +145,6 @@ def merge_styles(user_styles: list[dict], builtin_styles: list[dict]) -> list[di
     return merge_style_lists(user_styles, builtin_styles)
 
 
-def compose_items(items: list[dict], order: tuple[str, ...]) -> list[dict]:
-    """One row per name, the highest layer winning (:func:`sdpm.knowledge.layers.compose`).
-
-    The rows are grouped by kind in ``order`` (styles list ``("user", "org", "builtin")``,
-    templates ``("builtin", "org", "user")``), each group by name.
-    """
-    from sdpm.knowledge import layers
-
-    return sorted(layers.compose(items), key=lambda row: order.index(row["kind"]))
-
-
 # ---------------------------------------------------------------------------
 # Guides
 # ---------------------------------------------------------------------------

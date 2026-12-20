@@ -281,12 +281,3 @@ def test_load_catalog_icons_finds_an_organisation_icon_until_the_marker_changes(
     clock.now += 15
     assert user_library.load_catalog_icons(s3, RESOURCE, {"acme/logo"}) == {}
 
-
-def test_compose_items_keeps_the_listing_order():
-    items = [{"name": "b", "kind": "builtin"}, {"name": "a", "kind": "builtin"}, {"name": "a", "kind": "org"},
-             {"name": "c", "kind": "user"}, {"name": "d", "kind": "org"}]
-    styles = user_library.compose_items(items, ("user", "org", "builtin"))
-    assert [(r["name"], r["kind"], r.get("shadows")) for r in styles] == [
-        ("c", "user", None), ("a", "org", ["builtin"]), ("d", "org", None), ("b", "builtin", None)]
-    templates = user_library.compose_items(items, ("builtin", "org", "user"))
-    assert [r["name"] for r in templates] == ["b", "a", "d", "c"]

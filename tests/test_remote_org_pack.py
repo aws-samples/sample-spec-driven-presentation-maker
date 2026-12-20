@@ -22,7 +22,7 @@ from tools import reference
 from tools import template as template_mod
 from user_library_fakes import FakeS3, FakeTable, _s3_error, style_html
 
-from shared import user_assets, user_library
+from shared import schema, user_assets, user_library
 from sdpm.knowledge.reference import BUNDLED_STYLES_DIR
 
 PPTX = "pptx-bucket"
@@ -107,6 +107,18 @@ def test_analyze_template_analyses_the_organisation_pptx(cloud):
     assert analysis["templateName"] == "acme-16x9" and analysis["layouts"] and "slide_size" in analysis
     with pytest.raises(ValueError, match="acme-16x9"):  # the not-found message names it
         template_mod.analyze_template("nope", _storage(cloud), "u1")
+
+
+def test_an_organisation_template_without_a_fresh_cache_row_has_its_own_fonts(cloud):
+    _, table = cloud
+    analysed = template_mod.analyze_template("acme-16x9", _storage(cloud), "u1")["fonts"]
+    assert analysed
+    # A row of the pack before (another ETag) gives neither its analysis nor its fonts.
+    table.put_item(Item={**schema.org_template_key("acme-16x9"), "name": "acme-16x9", "s3ETag": '"old"',
+                         "fonts": {"halfwidth": "Old"}, "analysisJson": "{}"})
+    assert template_mod.analyze_template("acme-16x9", _storage(cloud), "u1")["fonts"] == analysed
+    [row] = [t for t in template_mod.list_templates(_storage(cloud), "u1")["templates"] if t["name"] == "acme-16x9"]
+    assert row["fonts"] == {}
 
 
 # --- materialize_template ---------------------------------------------------------------
@@ -196,6 +208,24 @@ def test_run_style_python_does_not_save_over_an_organisation_style(cloud, monkey
     result = json.loads(remote_server.run_style_python(purpose="edit", code="pass", style_name="mine"))
     assert result["saved"] == {"filename": "mine.html", "name": "mine"}
     assert list(s3.buckets[PPTX]) == [user_library.user_style_key("u1", "mine")]
+
+
+def test_run_style_python_does_not_save_while_the_organisations_names_are_unknown(cloud, monkeypatch):
+    s3, _ = cloud
+    head_object = s3.head_object
+
+    def broken(Bucket, Key, **kwargs):
+        if Key == "org/version.json":
+            raise _s3_error("InternalError", 500, "HeadObject")
+        return head_object(Bucket=Bucket, Key=Key, **kwargs)
+
+    monkeypatch.setattr(s3, "head_object", broken)
+    monkeypatch.setattr(remote_server, "_storage", _storage(cloud))
+    monkeypatch.setattr(remote_server, "_get_user_id", lambda: "u1")
+    monkeypatch.setattr(remote_server.boto3, "client", lambda *a, **k: _CodeInterpreter())
+    result = json.loads(remote_server.run_style_python(purpose="edit", code="pass", style_name="acme-standard"))
+    assert result["warning"] == "acme-standard was not saved: the organisation pack could not be read; retry"
+    assert "saved" not in result and not s3.buckets[PPTX]
 
 
 # --- search_assets ------------------------------------------------------------------------
