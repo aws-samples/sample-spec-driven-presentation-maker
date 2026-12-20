@@ -27,7 +27,8 @@
  * another tab is shown (`visibility: hidden`), and the other tabs fill the cell and scroll
  * inside it, so a change of tab does not change the view's height. A brief shown whole, and
  * the art direction while the view is wide or shown whole, are as tall as they are while
- * their tab is shown. Before there are slides, a box of the slide's shape holds the height.
+ * their tab is shown. Before there are slides, the Slides tab's placeholder (its layout with
+ * nothing in it) holds the height.
  *
  * The root carries the DOM contract of design §10.3 (`data-surface="root"`, `data-placement`,
  * `data-layout`, `data-collapsed`, `data-state`).
@@ -48,7 +49,7 @@ import { TABS, panelId, tabId } from "@/deck-surface/header/SurfaceTabs"
 import { OutlinePanel } from "@/deck-surface/outline/OutlinePanel"
 import { OutlineWaiting } from "@/deck-surface/outline/OutlineWaiting"
 import { OutlineProvider } from "@/deck-surface/outline/store"
-import { SlidesPanel } from "@/deck-surface/slides/SlidesPanel"
+import { SlidesPanel, SlidesPlaceholder } from "@/deck-surface/slides/SlidesPanel"
 import { SlidesWaiting } from "@/deck-surface/slides/SlidesWaiting"
 import { ReadState } from "@/deck-surface/states/ReadState"
 import { SurfaceKeysProvider } from "@/deck-surface/state/keys"
@@ -297,7 +298,7 @@ function Surface({
         <PanelBoundary onRetry={read.status === "ready" ? read.problem?.retry : NO_PROBLEM_RETRY}>
           <Cell content={content} hidden={collapsed}>
             {reading && <ReadState read={read as Extract<DeckRead, { status: "loading" } | { status: "failed" }>} />}
-            {content && !slidesInFlow && <HeightKeeper size={deck ? deck.slideShape ?? deck.slideSize : null} />}
+            {content && !slidesInFlow && <SlidesPlaceholder size={deck ? deck.slideShape ?? deck.slideSize : null} tray={deck ? !!ports.tellChat : true} />}
             {TABS.map((tab) => {
               const shown = !reading && core.tab === tab
               // Inline, where each panel stands in the shared cell (the comment above the component).
@@ -344,14 +345,4 @@ function Surface({
 function Cell({ content, hidden, children }: { content: boolean; hidden?: boolean; children: ReactNode }) {
   const className = content ? "relative grid min-w-0 grid-cols-[minmax(0,1fr)] [&>*]:[grid-area:1/1]" : "flex min-h-0 min-w-0 flex-1 flex-col"
   return <div className={className} hidden={hidden}>{children}</div>
-}
-
-/** Inline, before the Slides panel stands in the cell: the room its slide will take, so the view is that tall already. */
-function HeightKeeper({ size }: { size: { width: number; height: number } | null }) {
-  const shape = size ? `${size.width} / ${size.height}` : "16 / 9"
-  return (
-    <div aria-hidden="true" className="invisible px-5 py-3">
-      <div className="mx-auto w-full max-w-[1280px]" style={{ aspectRatio: shape }} />
-    </div>
-  )
 }

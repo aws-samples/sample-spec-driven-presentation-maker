@@ -133,7 +133,7 @@ export function Stage({ snapshot, slug, index, title, show, player, playerRef, r
 
   return (
     <>
-      <div className="flex min-h-7 min-w-0 flex-none items-center gap-2">
+      <div className={STAGE_ROW}>
         {slug !== null && <span className="flex-none text-xs tabular-nums text-foreground-muted">{t("position", { number: index + 1, total })}</span>}
         {title && <span className="min-w-0 truncate text-sm font-semibold">{title.title}</span>}
         {title && !title.isSlug && <span className="min-w-0 shrink-[4] truncate font-mono text-xs text-foreground-muted @max-[481px]/surface:hidden">{slug}</span>}
@@ -197,7 +197,9 @@ export function Stage({ snapshot, slug, index, title, show, player, playerRef, r
   )
 }
 
-const ARROW = "inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg text-foreground-muted transition-colors hover:bg-background-hover hover:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+/** The row above the slide; the Slides tab's placeholder draws it too. */
+export const STAGE_ROW = "flex min-h-7 min-w-0 flex-none items-center gap-2"
+export const ARROW = "inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg text-foreground-muted transition-colors hover:bg-background-hover hover:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
 
 const REASON = { "not-built": "notBuilt", "no-preview": "noPreview", unavailable: "previewUnavailable" } as const
 

@@ -37,8 +37,8 @@ import { useNotice } from "@/deck-surface/ui/Notice"
 import { BlockFrames } from "./BlockFrames"
 import { afterDrawing, followAllowed, nextStageSlide, seedDrawn, shouldDraw } from "./followChange"
 import type { HtmlDeckFrameHandle } from "./HtmlDeckFrame"
-import { Stage, type StagePlayer, type StageShow } from "./Stage"
-import { Thumbnails } from "./Thumbnails"
+import { ARROW, STAGE_ROW, Stage, type StagePlayer, type StageShow } from "./Stage"
+import { THUMB, THUMBS, THUMBS_COUNT, THUMBS_LIST, THUMB_LABEL, Thumbnails } from "./Thumbnails"
 import { slideTitles } from "./titles"
 import { useSlideContents } from "./useSlideContents"
 
@@ -304,13 +304,9 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
   const countButton = trayOn && !side && !headerVisible && unsent > 0 ? { count: unsent, onShow: () => setOpened((n) => n + 1) } : null
 
   return (
-    <div ref={panelRef} data-surface-slides="" hidden={!content && !active} className="@container/surface flex min-h-0 flex-1 flex-col">
-      <div className={`grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-2 px-5 py-3 @min-[1024px]/surface:grid-cols-[184px_minmax(0,1fr)] ${trayOn
-        ? "@min-[1100px]/surface:grid-cols-[184px_minmax(0,1fr)_304px]" : ""} ${content ? "" : trayOn
-        ? "grid-rows-[minmax(0,1fr)_auto_auto] @min-[1024px]/surface:grid-rows-[minmax(0,1fr)_auto] @min-[1100px]/surface:grid-rows-[minmax(0,1fr)]"
-        : "grid-rows-[minmax(0,1fr)_auto] @min-[1024px]/surface:grid-rows-[minmax(0,1fr)]"}`}
-      >
-        <div data-slide-scroller="" className="flex min-h-0 min-w-0 flex-col gap-2 @min-[1024px]/surface:col-start-2 @min-[1024px]/surface:row-start-1">
+    <div ref={panelRef} data-surface-slides="" hidden={!content && !active} className={PANEL}>
+      <div className={slidesGridClass({ trayOn, content })}>
+        <div data-slide-scroller="" className={STAGE_COLUMN}>
           <Stage
             snapshot={snapshot}
             slug={slide?.slug ?? null}
@@ -328,10 +324,10 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
             countButton={countButton}
             placement={placement}
           />
-          <p className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
+          <p className={KEYS_LINE}>
             {blockHasKeys ? t("keysInBlock") : (
               <>
-                <span className="inline-flex items-center gap-1">
+                <span className={KEYS_ITEM}>
                   <kbd className={KEY}><ArrowLeft className="h-3 w-3" /></kbd>
                   <kbd className={KEY}><ArrowRight className="h-3 w-3" /></kbd>
                   {t("keySlide")}
@@ -358,10 +354,10 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
           chapters={chapters}
           slideSize={snapshot.slideShape ?? snapshot.slideSize}
           onPick={pick}
-          className={`@min-[1024px]/surface:col-start-1 @min-[1024px]/surface:row-start-1 @min-[1024px]/surface:min-h-0 @min-[1024px]/surface:border-r @min-[1024px]/surface:border-border @min-[1024px]/surface:pr-2.5 ${trayOn ? "@min-[1024px]/surface:row-span-2 @min-[1100px]/surface:row-span-1" : ""} ${content ? BESIDE_STAGE : ""}`}
+          className={thumbsPlaceClass({ trayOn, content })}
         />
         {trayOn && (
-          <div className={`flex min-h-0 min-w-0 flex-col @min-[1024px]/surface:col-start-2 @min-[1024px]/surface:row-start-2 @min-[1100px]/surface:col-start-3 @min-[1100px]/surface:row-start-1 ${content ? "@min-[1100px]/surface:[contain:size]" : ""}`}>
+          <div className={trayCellClass(content)}>
             <Tray side={side} tellChat={ports.tellChat} openSignal={trayOpen + opened} onHeaderVisible={setHeaderVisible} />
           </div>
         )}
@@ -372,5 +368,62 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
 
 /** Inline, the column beside the stage adds nothing to the row's height: it takes the row's and scrolls. */
 const BESIDE_STAGE = "@min-[1024px]/surface:[contain:size]"
+
+// The layout's class strings, shared by the panel and its placeholder (`SlidesPlaceholder`).
+const PANEL = "@container/surface flex min-h-0 flex-1 flex-col"
+const STAGE_COLUMN = "flex min-h-0 min-w-0 flex-col gap-2 @min-[1024px]/surface:col-start-2 @min-[1024px]/surface:row-start-1"
+const KEYS_LINE = "flex flex-none flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted"
+const KEYS_ITEM = "inline-flex items-center gap-1"
+
+/** The panel's grid: the stage, the thumbnails beside it from 1024 px, the tray beside them from 1100 px. */
+export function slidesGridClass({ trayOn, content }: { trayOn: boolean; content: boolean }): string {
+  return `grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-2 px-5 py-3 @min-[1024px]/surface:grid-cols-[184px_minmax(0,1fr)] ${trayOn
+    ? "@min-[1100px]/surface:grid-cols-[184px_minmax(0,1fr)_304px]" : ""} ${content ? "" : trayOn
+    ? "grid-rows-[minmax(0,1fr)_auto_auto] @min-[1024px]/surface:grid-rows-[minmax(0,1fr)_auto] @min-[1100px]/surface:grid-rows-[minmax(0,1fr)]"
+    : "grid-rows-[minmax(0,1fr)_auto] @min-[1024px]/surface:grid-rows-[minmax(0,1fr)]"}`
+}
+
+function thumbsPlaceClass({ trayOn, content }: { trayOn: boolean; content: boolean }): string {
+  return `@min-[1024px]/surface:col-start-1 @min-[1024px]/surface:row-start-1 @min-[1024px]/surface:min-h-0 @min-[1024px]/surface:border-r @min-[1024px]/surface:border-border @min-[1024px]/surface:pr-2.5 ${trayOn ? "@min-[1024px]/surface:row-span-2 @min-[1100px]/surface:row-span-1" : ""} ${content ? BESIDE_STAGE : ""}`
+}
+
+function trayCellClass(content: boolean): string {
+  return `flex min-h-0 min-w-0 flex-col @min-[1024px]/surface:col-start-2 @min-[1024px]/surface:row-start-2 @min-[1100px]/surface:col-start-3 @min-[1100px]/surface:row-start-1 ${content ? "@min-[1100px]/surface:[contain:size]" : ""}`
+}
+
+/**
+ * Inline, before the Slides panel stands in the surface's cell (no deck yet, or a deck without
+ * slides): the panel's layout with nothing in it, drawn from the same class strings, so the view
+ * is as tall before the deck as with it (§6.8). The stage row, a slide's box, the keys' line, a
+ * thumbnail and, with `tray`, the idle tray's row (before the deck the tray is assumed: a
+ * writable deck has one).
+ */
+export function SlidesPlaceholder({ size, tray }: { size: { width: number; height: number } | null; tray: boolean }) {
+  const t = useTranslations("deckSurface.slides")
+  const shape = size ? `${size.width} / ${size.height}` : "16 / 9"
+  return (
+    <div aria-hidden="true" className={`invisible ${PANEL}`}>
+      <div className={slidesGridClass({ trayOn: tray, content: true })}>
+        <div className={STAGE_COLUMN}>
+          <div className={STAGE_ROW}><span className={ARROW} /></div>
+          <div className="mx-auto w-full max-w-[1280px]" style={{ aspectRatio: shape }} />
+          <p className={KEYS_LINE}>
+            <span className={KEYS_ITEM}><kbd className={KEY} />{t("keySlide")}</span>
+          </p>
+        </div>
+        <div className={`${THUMBS} ${thumbsPlaceClass({ trayOn: tray, content: true })}`}>
+          <p className={THUMBS_COUNT}>{t("count", { count: 1 })}</p>
+          <div className={THUMBS_LIST}>
+            <span className={THUMB}>
+              <span className="block" style={{ aspectRatio: shape }} />
+              <span className={THUMB_LABEL}>{t("position", { number: 1, total: 1 })}</span>
+            </span>
+          </div>
+        </div>
+        {tray && <div className={trayCellClass(true)}><div className="min-h-10 flex-none" /></div>}
+      </div>
+    </div>
+  )
+}
 
 const KEY = "inline-flex h-4 min-w-4 items-center justify-center rounded border border-border-hover px-1 font-mono text-[11px] leading-none"
