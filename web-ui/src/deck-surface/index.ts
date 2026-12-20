@@ -46,6 +46,9 @@ export {
 export type { OutlineDocument, OutlineNode, ProseNode, SectionNode, SlideNode } from "./outline/outlineDocument"
 export { diffLines, diffStats } from "./outline/unifiedDiff"
 export { buildOutlineEditMessage } from "./outline/outlineEditMessage"
+export { insertAtChapterEnd, moveSlideInDocument, replaceNode } from "./outline/edits"
+export type { SlideDropTarget } from "./outline/edits"
+export { reconcileIds } from "./outline/editor"
 
 // Shared with the chat input: Enter during an IME conversion is not a send.
 export { useCompositionSafe } from "./ui/useCompositionSafe"

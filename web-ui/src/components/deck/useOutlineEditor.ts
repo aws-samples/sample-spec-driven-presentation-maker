@@ -19,10 +19,15 @@ import {
   setSectionTitle,
   setSlideMessage,
   setSubItemText,
+  insertAtChapterEnd,
+  moveSlideInDocument,
+  reconcileIds,
+  replaceNode,
   type OutlineDocument,
   type OutlineNode,
   type ProseNode,
   type SectionNode,
+  type SlideDropTarget,
   type SlideNode,
   type SubItemKey,
 } from "@/deck-surface"
@@ -35,97 +40,14 @@ interface EditorState {
   future: OutlineDocument[]
 }
 
-export type SlideDropTarget =
-  | { kind: "slide"; id: string }
-  | { kind: "chapter-end"; sectionId: string }
+export type { SlideDropTarget }
 
 function sameDocument(a: OutlineDocument, b: OutlineDocument): boolean {
   return serializeOutline(a) === serializeOutline(b)
 }
 
-/** Keep motion/DnD keys stable when polling replaces a clean document. */
-function reconcileIds(previous: OutlineDocument, next: OutlineDocument): OutlineDocument {
-  const slideIds = new Map(
-    previous.nodes.filter((node): node is SlideNode => node.type === "slide").map((node) => [node.slug, node.id]),
-  )
-  const sections = previous.nodes.filter((node): node is SectionNode => node.type === "section")
-  let sectionIndex = 0
-  const proseBuckets = new Map<string, string[]>()
-  for (const node of previous.nodes) {
-    if (node.type !== "prose") continue
-    const bucket = proseBuckets.get(node.text) ?? []
-    bucket.push(node.id)
-    proseBuckets.set(node.text, bucket)
-  }
-
-  return {
-    ...next,
-    nodes: next.nodes.map((node) => {
-      if (node.type === "slide") return { ...node, id: slideIds.get(node.slug) ?? node.id }
-      if (node.type === "section") {
-        const prior = sections[sectionIndex++]
-        return { ...node, id: prior?.id ?? node.id }
-      }
-      const bucket = proseBuckets.get(node.text)
-      return { ...node, id: bucket?.shift() ?? node.id }
-    }),
-  }
-}
-
 function isBlankLine(node: OutlineNode | undefined): node is ProseNode {
   return node?.type === "prose" && node.text === ""
-}
-
-function replaceNode(doc: OutlineDocument, id: string, update: (node: OutlineNode) => OutlineNode): OutlineDocument {
-  const index = doc.nodes.findIndex((node) => node.id === id)
-  if (index < 0) return doc
-  const nextNode = update(doc.nodes[index])
-  if (nextNode === doc.nodes[index]) return doc
-  const nodes = [...doc.nodes]
-  nodes[index] = nextNode
-  return { ...doc, nodes }
-}
-
-function insertAtChapterEnd(doc: OutlineDocument, sectionId: string, node: SlideNode): OutlineDocument {
-  const nodes = [...doc.nodes]
-  let start = 0
-  if (sectionId !== "root") {
-    const sectionIndex = nodes.findIndex((entry) => entry.id === sectionId && entry.type === "section")
-    if (sectionIndex < 0) return doc
-    start = sectionIndex + 1
-  }
-  let end = start
-  while (end < nodes.length && nodes[end].type !== "section") end++
-  while (end > start && isBlankLine(nodes[end - 1])) end--
-  nodes.splice(end, 0, node, blankLine(doc.eol))
-  return { ...doc, nodes }
-}
-
-function moveSlideInDocument(doc: OutlineDocument, sourceId: string, target: SlideDropTarget): OutlineDocument {
-  const sourceIndex = doc.nodes.findIndex((node) => node.id === sourceId && node.type === "slide")
-  if (sourceIndex < 0) return doc
-  const nodes = [...doc.nodes]
-  const [source] = nodes.splice(sourceIndex, 1)
-
-  if (target.kind === "slide") {
-    if (target.id === sourceId) return doc
-    const targetIndex = nodes.findIndex((node) => node.id === target.id && node.type === "slide")
-    if (targetIndex < 0) return doc
-    nodes.splice(targetIndex, 0, source)
-    return { ...doc, nodes }
-  }
-
-  let start = 0
-  if (target.sectionId !== "root") {
-    const sectionIndex = nodes.findIndex((node) => node.id === target.sectionId && node.type === "section")
-    if (sectionIndex < 0) return doc
-    start = sectionIndex + 1
-  }
-  let end = start
-  while (end < nodes.length && nodes[end].type !== "section") end++
-  while (end > start && isBlankLine(nodes[end - 1])) end--
-  nodes.splice(end, 0, source)
-  return { ...doc, nodes }
 }
 
 export function useOutlineEditor(content: string | null) {

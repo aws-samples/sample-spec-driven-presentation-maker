@@ -41,6 +41,12 @@ describe("buildOutlineEditMessage", () => {
     expect(result.body).not.toContain("OVERWRITTEN")
   })
 
+  it("says the file was overwritten when the save replaced a changed file", () => {
+    const base = "- [first] Old\n"
+    const result = buildOutlineEditMessage({ base, text: "- [first] New\n", latestSeen: base, polish: false, replaced: true, catalog })
+    expect(result.body).toContain("OVERWRITTEN")
+  })
+
   it("uses the compact large-edit message when unified diff exceeds 150 lines", () => {
     const base = Array.from({ length: 170 }, (_, index) => `old ${index}`).join("\n")
     const text = Array.from({ length: 170 }, (_, index) => `new ${index}`).join("\n")

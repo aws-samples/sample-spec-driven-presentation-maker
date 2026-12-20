@@ -18,6 +18,8 @@ export interface OutlineEditMessageInput {
   text: string
   latestSeen: string
   polish: boolean
+  /** The save replaced a file that had changed since `base` (adds the overwrite sentence too). */
+  replaced?: boolean
   catalog: OutlineMessageCatalog
 }
 
@@ -29,7 +31,7 @@ export interface OutlineEditMessage {
   placeholderSlugs: string[]
 }
 
-export function buildOutlineEditMessage({ base, text, latestSeen, polish, catalog }: OutlineEditMessageInput): OutlineEditMessage {
+export function buildOutlineEditMessage({ base, text, latestSeen, polish, replaced = false, catalog }: OutlineEditMessageInput): OutlineEditMessage {
   const operations = diffLines(base, text)
   const stats = diffStats(operations)
   const unified = formatUnifiedDiff(operations)
@@ -45,7 +47,7 @@ export function buildOutlineEditMessage({ base, text, latestSeen, polish, catalo
     paragraphs.push(catalog.placeholderSlugs(placeholders.map((slug) => `\`${slug}\``).join(", ")))
   }
   if (polish) paragraphs.push(catalog.polish)
-  if (latestSeen !== base) paragraphs.push(catalog.overwritten)
+  if (replaced || latestSeen !== base) paragraphs.push(catalog.overwritten)
 
   return {
     body: paragraphs.join("\n\n"),

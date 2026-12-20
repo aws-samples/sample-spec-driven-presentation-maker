@@ -11,6 +11,7 @@ import path from "path"
 import { describe, expect, it } from "vitest"
 import { parseOutline, type OutlineEntry } from "./outlineParser"
 import { parseOutlineDocument, serializeOutline } from "./outlineDocument"
+import { RESERVED_SLUGS } from "./checks"
 
 interface Fixture {
   reserved_slugs: string[]
@@ -24,6 +25,10 @@ const fixture = JSON.parse(
 describe("outline_cases.json", () => {
   it("has the cases", () => {
     expect(fixture.cases.length).toBeGreaterThanOrEqual(14)
+  })
+
+  it("reserves the slugs Python reserves", () => {
+    expect([...RESERVED_SLUGS].sort()).toEqual(fixture.reserved_slugs)
   })
 
   describe.each(fixture.cases)("$name", ({ text, entries }) => {
