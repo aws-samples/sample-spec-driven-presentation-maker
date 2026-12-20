@@ -76,7 +76,8 @@ interface ChatPanelProps {
 /** Handle exposed to parents for input insertion and programmatic user messages. */
 export interface ChatPanelHandle {
   insertAtCursor: (text: string) => void
-  sendMessage: (text: string, options?: { displayContent?: string }) => Promise<void>
+  /** Resolves true once the message is in the chat, false when it was refused before; does not wait for the agent's turn to end. */
+  sendMessage: (text: string, options?: { displayContent?: string; onTurnFailed?: () => void }) => Promise<boolean>
   focus: () => void
 }
 
@@ -326,9 +327,16 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
     insertAtCursor(text: string) {
       chatInputRef.current?.insertAtCursor(text)
     },
-    async sendMessage(text: string, options?: { displayContent?: string }) {
-      await stream.sendMessage(text, undefined, undefined, undefined, options)
-    },
+    sendMessage: (text, options) => new Promise<boolean>((resolve) => {
+      let accepted = false
+      void stream.sendMessage(text, undefined, undefined, undefined, {
+        displayContent: options?.displayContent,
+        onAccepted: () => { accepted = true; resolve(true) },
+      }).then((ok) => ok, () => false).then((ok) => {
+        resolve(ok)                                      // refused before the chat: false; after acceptance this second resolve has no effect
+        if (accepted && !ok) options?.onTurnFailed?.()   // in the chat, then the turn ended in failure
+      })
+    }),
     focus() {
       chatInputRef.current?.focus()
     },

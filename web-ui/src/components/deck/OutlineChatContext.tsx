@@ -7,12 +7,13 @@ import { createContext, useContext } from "react"
 
 export interface OutlineChatBridge {
   isLoading: boolean
-  sendMessage: (text: string, options?: { displayContent?: string }) => Promise<void>
+  /** Resolves true once the message is in the chat, false when the chat refused it. */
+  sendMessage: (text: string, options?: { displayContent?: string }) => Promise<boolean>
 }
 
 const defaultBridge: OutlineChatBridge = {
   isLoading: false,
-  sendMessage: async () => {},
+  sendMessage: async () => false,
 }
 
 export const OutlineChatContext = createContext<OutlineChatBridge>(defaultBridge)

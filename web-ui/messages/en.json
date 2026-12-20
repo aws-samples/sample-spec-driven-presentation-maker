@@ -527,6 +527,7 @@
     "pendingAria": "Brief is pending approval — no outline yet"
   },
   "decksPage": {
+    "chatRefused": "The chat is not ready for a message. Try again in a moment.",
     "removeFromFavorites": "Remove from favorites",
     "addToFavorites": "Add to favorites",
     "deleteTitle": "Delete this deck?",
