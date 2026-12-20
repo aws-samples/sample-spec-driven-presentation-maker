@@ -80,13 +80,16 @@ def _js(value) -> str:
     return json.dumps(value)
 
 
-def _named(name: str, role: str) -> str:
-    """A JS expression: the elements of ``role`` in the view whose ``aria-label`` or trimmed
-    text is ``name``."""
+def _named(name: str, role: str, within: str = "") -> str:
+    """A JS expression: the elements of ``role`` in the view (or inside the first element
+    ``within`` names) whose ``aria-label`` or trimmed text is ``name``."""
     selector = f"[role={role}]" + (f",{_IMPLICIT[role]}" if role in _IMPLICIT else "")
+    scope = "document.getElementById('frame').contentDocument"
+    if within:
+        scope = f"({scope}.querySelector({_js(within)}) || document.createElement('div'))"
     return (
         "Array.prototype.filter.call("
-        f"document.getElementById('frame').contentDocument.querySelectorAll({_js(selector)}),"
+        f"{scope}.querySelectorAll({_js(selector)}),"
         f"function (n) {{ return n.getAttribute('aria-label') === {_js(name)}"
         f" || n.textContent.trim() === {_js(name)}; }})"
     )
@@ -163,16 +166,25 @@ def header_box(host) -> tuple[float, float, float, float] | None:
     return tuple(json.loads(out)) if out else None
 
 
-def named_count(host, name: str, role: str = "button") -> int:
-    """How many elements of ``role`` the view names ``name``."""
-    return host.eval(f"{_named(name, role)}.length")
+def named_count(host, name: str, role: str = "button", within: str = "") -> int:
+    """How many elements of ``role`` the view (or the element ``within``) names ``name``."""
+    return host.eval(f"{_named(name, role, within)}.length")
 
 
-def click_named(host, name: str, role: str = "button") -> bool:
-    """Click the first element of ``role`` named ``name``; ``False`` when there is none."""
+def click_named(host, name: str, role: str = "button", within: str = "") -> bool:
+    """Click the first element of ``role`` named ``name`` (inside ``within``, when given);
+    ``False`` when there is none."""
     return host.eval(
-        f"(function () {{ var n = {_named(name, role)}[0]; if (!n) return false;"
+        f"(function () {{ var n = {_named(name, role, within)}[0]; if (!n) return false;"
         f" window.hostLog.push('click ' + {_js(name)}); n.click(); return true; }})()")
+
+
+def named_attr(host, name: str, attribute: str, role: str = "button", within: str = "") -> str | None:
+    """An attribute of the first element of ``role`` named ``name`` (inside ``within``, when
+    given); ``None`` when there is no such element or it has no such attribute."""
+    return host.eval(
+        f"(function () {{ var n = {_named(name, role, within)}[0];"
+        f" return n ? n.getAttribute({_js(attribute)}) : null; }})()")
 
 
 def type_into(host, selector: str, value: str) -> str | None:
