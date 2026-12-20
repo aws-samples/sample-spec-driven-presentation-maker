@@ -7,8 +7,9 @@
  * is about drawing: the drawer, the row being edited, the drag.
  *
  * - The panel is its own container: from 800 px of its width the detail is a column on the
- *   right (`clamp(240px, 100% − 600px, 440px)`: on a narrow panel, beside the chat, the detail
- *   gets only what is left over 600 px, so the claims keep one line where they fit); below
+ *   right (`clamp(240px, 100% − 640px, 440px)`: on a narrow panel, beside the chat, the detail
+ *   gets only what is left over 640 px, so the claims keep one line where they fit, also in
+ *   fonts whose Japanese punctuation is not trimmed, as on Linux); below
  *   800 px the same detail opens under the selected row.
  *   Both copies are drawn; the container query shows one.
  * - Keys (design §6.4) are taken by one `keydown` listener on the document, only while focus
@@ -407,7 +408,7 @@ export function OutlinePanel() {
         )}
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] @min-[800px]/outline:grid-cols-[minmax(0,1fr)_clamp(240px,calc(100%_-_600px),440px)] @min-[800px]/outline:gap-8">
+      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] @min-[800px]/outline:grid-cols-[minmax(0,1fr)_clamp(240px,calc(100%_-_640px),440px)] @min-[800px]/outline:gap-8">
         {/* The list: the deck's title, the preamble, the chapters and their slides */}
         <div ref={listRef} data-surface="outline-list" className="min-h-0 overflow-y-auto px-6 pb-12">
           <div className="max-w-[760px]">
