@@ -85,3 +85,58 @@ describe("an agent colour as small words", () => {
     expect(customProperties('[data-theme="light"]').get("--hearing-card")).toBe("var(--card)")
   })
 })
+
+/**
+ * "Here" drawn as small words on a tint of "here" (a soft button, its badge, a text button
+ * under the pointer) reads `here-text`, which the themes' check measures on the bare grounds,
+ * on `here-soft` and on the strongest tint in use: `HERE_TINT` in
+ * sdpm/sdpm/knowledge/themes/derive.py is 30%. A class that lays a stronger tint under these
+ * words, or draws the bare "here" as words on a tint, is outside what the check measures.
+ */
+describe('"here" as words on a tint of "here"', () => {
+  const HERE_TINT = 30
+  const src = path.resolve(process.cwd(), "src")
+  const files = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) return entry.name === "ui" || entry.name === "test" ? [] : files(full)
+      return /\.tsx$/.test(entry.name) && !/\.test\.tsx$/.test(entry.name) ? [full] : []
+    })
+  const lines = files(src).flatMap((file) =>
+    fs.readFileSync(file, "utf-8").split("\n").map((text, i) => ({ where: `${path.relative(src, file)}:${i + 1}`, text })),
+  )
+  // A tint of "here" as a background, at rest or in a state: its share in percent (the soft token is under 30%).
+  const tints = (text: string) =>
+    [...text.matchAll(/(?:^|[\s"'`:])bg-(?:brand-teal|here)(?:-soft|\/(\d+)|\/\[(0?\.\d+)\])(?=[\s"'`]|$)/g)].map((m) =>
+      m[1] ? Number(m[1]) : m[2] ? Number(m[2]) * 100 : 0,
+    )
+  const WORDS = /(?:^|[\s"'`])text-(?:brand-teal|here)(?:\/\d+)?(?=[\s"'`]|$)/
+
+  it("has uses to guard", () => {
+    expect(lines.filter(({ text }) => text.includes("text-here-text")).length).toBeGreaterThan(0)
+  })
+
+  it(`lays at most ${HERE_TINT}% of "here" under here-text`, () => {
+    const over = lines.filter(({ text }) => text.includes("text-here-text") && tints(text).some((share) => share > HERE_TINT))
+    expect(over.map(({ where }) => where)).toEqual([])
+  })
+
+  it('draws the bare "here" on a tint of "here" only as an icon', () => {
+    // The navigation's icon tiles (the current item, the open Settings and user-menu buttons):
+    // an icon, measured as a shape on its soft tint.
+    const icons = /^components\/AppShell\.tsx:/
+    const found = lines.filter(({ where, text }) => WORDS.test(text) && tints(text).length > 0 && !icons.test(where))
+    expect(found.map(({ where, text }) => `${where} ${text.trim()}`)).toEqual([])
+  })
+
+  it('does not thin "here" drawn as words', () => {
+    const thinned = lines.filter(({ text }) => /(?:^|[\s"'`])text-(?:brand-teal|here|here-text)\/\d+/.test(text))
+    expect(thinned.map(({ where }) => where)).toEqual([])
+  })
+
+  it("globals.css hands here-text to Tailwind in both schemes", () => {
+    expect(css).toContain("--color-here-text: var(--here-text);")
+    expect(customProperties(":root").get("--here-text")).toBe("var(--dark-here-text)")
+    expect(customProperties('[data-theme="light"]').get("--here-text")).toBe("var(--light-here-text)")
+  })
+})

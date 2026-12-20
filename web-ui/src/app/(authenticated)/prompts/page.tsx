@@ -127,7 +127,7 @@ export default function PromptsPage() {
                 onClick={openCreate}
                 disabled={atLimit}
                 title={atLimit ? t("limitReached", { max: PROMPT_COUNT_MAX }) : undefined}
-                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-brand-teal hover:bg-brand-teal/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-here-text hover:bg-brand-teal/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {t("create")}
@@ -158,7 +158,7 @@ export default function PromptsPage() {
               <p className="text-sm text-foreground-muted max-w-md">{t("emptyHint")}</p>
               <button
                 onClick={openCreate}
-                className="mt-2 flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-brand-teal hover:bg-brand-teal/30 transition-colors"
+                className="mt-2 flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-here-text hover:bg-brand-teal/30 transition-colors"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {t("emptyCreate")}

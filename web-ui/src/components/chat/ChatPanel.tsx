@@ -632,7 +632,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                   <button
                     type="button"
                     onClick={() => setSessionPickerOpen(true)}
-                    className="-mr-2 min-h-11 rounded-lg px-2 text-xs font-medium text-brand-teal motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                    className="-mr-2 min-h-11 rounded-lg px-2 text-xs font-medium text-here-text motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
                   >
                     {tCompose("pickOtherSession")}
                   </button>
@@ -852,7 +852,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                   <button
                     type="button"
                     onClick={() => setSessionPickerOpen(true)}
-                    className="-mr-2 min-h-9 rounded-lg px-2 text-xs font-medium text-brand-teal motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                    className="-mr-2 min-h-9 rounded-lg px-2 text-xs font-medium text-here-text motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
                   >
                     {tCompose("pickOtherSession")}
                   </button>

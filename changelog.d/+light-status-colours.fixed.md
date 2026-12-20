@@ -5,7 +5,9 @@
   error red is `#cc272e`. The words of an error toast (Styles, Templates, Assets) follow the
   same red, where they were a pale red that could not be read in the light scheme. Inline code
   in a chat message and the "Recommended" badge of a question card are held to 4.5:1 as well,
-  and the chevron of the model picker and the "Custom" label of a style or a template are no
-  longer thinned. The reds are one colour per scheme: in Monochrome's dark scheme the two
-  lighter and stronger reds become `oklch(0.65 0.2 25)`, the red its errors already had. Local
-  mode and the AWS stack (Web UI).
+  and so are the words of a soft button (Create on Prompts, Save in a preset or an asset,
+  "Edit with AI" on a style, the default badge of the model picker), which take a darker or
+  lighter form of the theme's "here" colour. The chevron of the model picker and the "Custom"
+  label of a style or a template are no longer thinned. The reds are one colour per scheme: in
+  Monochrome's dark scheme the two lighter and stronger reds become `oklch(0.65 0.2 25)`, the
+  red its errors already had. Local mode and the AWS stack (Web UI).
