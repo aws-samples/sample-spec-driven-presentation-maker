@@ -57,6 +57,67 @@ describe("the navigation scope", () => {
 })
 
 /**
+ * Inside the navigation a text colour reads the navigation's value only when its token is one
+ * the scope re-points (or a `nav-*` token). Any other (`here-text`, `muted-foreground`,
+ * `danger-text`, ...) has no navigation value and would draw the page's colour on the
+ * navigation's ground. What floats over the page from the navigation is a `.page-scope` and
+ * reads the page's values, so it is left out.
+ */
+describe("text colours in the navigation", () => {
+  // Tailwind colour name → the custom properties it reads (@theme inline).
+  const colours = new Map(
+    [...css.matchAll(/--color-([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], [...m[2].matchAll(/var\(--([\w-]+)\)/g)].map((v) => v[1])]),
+  )
+  const navValue = (token: string) => nav.has(`--${token}`) || token.startsWith("nav-")
+
+  /** The markup inside `<header className="header-glass …">`, each `.page-scope` element cut out. */
+  function navigationMarkup(source: string): string {
+    let header = source.slice(source.indexOf("<header"), source.indexOf("</header>"))
+    for (let at = header.indexOf("page-scope"); at >= 0; at = header.indexOf("page-scope")) {
+      const start = header.lastIndexOf("<div", at)
+      const tags = /<div\b[^>]*?\/>|<div\b|<\/div>/g
+      tags.lastIndex = start
+      let depth = 0
+      let end = header.length
+      for (let tag = tags.exec(header); tag; tag = tags.exec(header)) {
+        if (tag[0].endsWith("/>")) continue
+        depth += tag[0] === "</div>" ? -1 : 1
+        if (depth === 0) {
+          end = tags.lastIndex
+          break
+        }
+      }
+      header = header.slice(0, start) + header.slice(end)
+    }
+    return header
+  }
+
+  /** The text colour classes in ``markup`` whose token has no navigation value. */
+  function pageOnly(markup: string): string[] {
+    return [...markup.matchAll(/(?:^|[\s"'`:])text-([a-z][\w-]*?)(?:\/\d+)?(?=[\s"'`]|$)/g)]
+      .filter((m) => colours.get(m[1])?.some((token) => !navValue(token)))
+      .map((m) => `text-${m[1]}`)
+  }
+
+  it("finds a page-only colour in the navigation and skips a page scope", () => {
+    expect(pageOnly(navigationMarkup('<header className="header-glass"><span className="text-here-text" /></header>'))).toEqual([
+      "text-here-text",
+    ])
+    const scoped = '<header className="header-glass"><div className="page-scope"><div /><div className="text-danger-text"></div></div><p className="hover:text-muted-foreground"></p></header>'
+    expect(pageOnly(navigationMarkup(scoped))).toEqual(["text-muted-foreground"])
+  })
+
+  it("AppShell's navigation draws text only in colours the scope gives a navigation value", () => {
+    const shell = fs.readFileSync(path.resolve(process.cwd(), "src/components/AppShell.tsx"), "utf-8")
+    const markup = navigationMarkup(shell)
+    expect(markup).toContain("header-glass")
+    expect(markup).not.toContain("page-scope")
+    expect(markup).toMatch(/text-foreground-muted/)
+    expect(pageOnly(markup)).toEqual([])
+  })
+})
+
+/**
  * Two places draw an agent colour as small words, each on a tint. The words have a token of
  * their own (`agent-*-text`), and the themes' check measures it on that tint over the grounds
  * under it: `word_grounds` in sdpm/sdpm/knowledge/themes/derive.py states the same tints, shares
