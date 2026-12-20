@@ -421,6 +421,14 @@ describe("DeckSurface — an HTML deck on the Slides tab, and the comment tool",
     expect(player()).not.toBeNull()
   })
 
+  it("with the tool on, its hint lies over the slide, inside the stage, so the stage keeps its size", () => {
+    mount()
+    fireEvent.keyDown(window, { key: "c" })
+    const hint = screen.getAllByRole("status").find((element) => element.textContent?.includes("Drag to outline"))!
+    expect(hint.closest("[data-surface='stage']")).not.toBeNull()
+    expect(hint.parentElement!.className).toContain("absolute")
+  })
+
   it("the slide's hover button turns the tool on; over the player, the box around it marks the hover", () => {
     mount()
     const cta = screen.getByTitle("Comment on this slide (C)")
