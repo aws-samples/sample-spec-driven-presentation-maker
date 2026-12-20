@@ -69,7 +69,10 @@ describe.each(PORT_SETS)("ArtPanel ($name ports)", ({ make }) => {
       const { container } = mount({ snapshot: snapshot({ artDirection: "s1" }), placement: "content" }, slidesArt)
       await waitFor(() => expect(frames()).toHaveLength(2))
       const list = container.querySelector("ol[data-style-slides='content']")!
-      expect(list.className).toContain("grid-cols-[repeat(auto-fill,minmax(220px,1fr))]")
+      expect(list.className).toContain("grid-cols-1")
+      expect(list.className).toContain("group-data-[layout=compact]/surface:@min-[500px]/surface:grid-cols-2")
+      expect(list.className).toContain("group-data-[layout=compact]/surface:@min-[732px]/surface:grid-cols-3")
+      expect(list.className).toContain("group-data-[layout=compact]/surface:@min-[964px]/surface:grid-cols-4")
       expect(list.className).toContain("group-data-[layout=wide]/surface:grid-cols-[repeat(auto-fill,minmax(480px,1fr))]")
     })
 
