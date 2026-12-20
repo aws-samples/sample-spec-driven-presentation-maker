@@ -219,7 +219,8 @@ function Surface({
           : core.tab === "slides" && <SlidesWaiting busy={busy} />
       case "artDirection":
         // Kept drawn under the other tabs: what it read (the styles, the templates) stays while the deck is open.
-        return <ArtPanel key={`art:${deck?.deckId ?? ""}`} snapshot={deck} ports={ports} busy={busy} active={active("artDirection")} placement={placement.height} />
+        // Without a deck yet it says there is none (no gallery to choose from: design §6.11).
+        return <ArtPanel key={`art:${deck?.deckId ?? ""}`} snapshot={deck} ports={deck ? ports : null} busy={busy} active={active("artDirection")} placement={placement.height} />
       case "brief":
         return core.tab === "brief" && <BriefPanel brief={deck?.brief ?? null} approved={deck?.outline != null} busy={busy} openLink={ports.openLink} />
       case "outline":

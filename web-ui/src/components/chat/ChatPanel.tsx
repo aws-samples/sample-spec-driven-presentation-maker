@@ -55,7 +55,6 @@ interface ChatPanelProps {
   chatSessionId?: string
   sessionOrigin?: SessionOrigin
   onDeckCreated?: (deckId: string) => void
-  onPreviewInvalidated?: () => void
   onWorkflowPhase?: (phase: string) => void
   onLoadingChange?: (isLoading: boolean) => void
   /** The panel is on screen. A new deck's `prepare` waits until it is (Cloud). */
@@ -93,7 +92,7 @@ function formatRelativeTime(value: string, locale: string): string {
   return formatter.format(Math.round(hours / 24), "day")
 }
 
-export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel({ deckId, chatSessionId, sessionOrigin, onDeckCreated, onPreviewInvalidated, onWorkflowPhase, onLoadingChange, visible = true, centered = false, onBlankChange, unsentComments = 0, onShowComments }, ref) {
+export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel({ deckId, chatSessionId, sessionOrigin, onDeckCreated, onWorkflowPhase, onLoadingChange, visible = true, centered = false, onBlankChange, unsentComments = 0, onShowComments }, ref) {
   const t = useTranslations("chat")
   const tCompose = useTranslations("compose")
   const tSessionPicker = useTranslations("sessionPicker")
@@ -203,11 +202,6 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
       saveLocalChat(resultDeckId)
     }
 
-    // Preview invalidated
-    if (toolUseData?.completed && (toolName === "generate_pptx" || toolName.endsWith("_generate_pptx")) && onPreviewInvalidated) {
-      onPreviewInvalidated()
-    }
-
     if (onWorkflowPhase && (toolName === "compose_slides" || toolName.endsWith("_compose_slides"))) {
       onWorkflowPhase("slides")
       saveLocalChat()
@@ -227,7 +221,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
     // Save after tool started (ensures compose_slides is persisted; also a task's start, `taskStarted`)
     if (!toolUseData?.completed && !toolUseData?.stream) setTimeout(() => saveLocalChat(), 100)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, auth.user?.id_token, onDeckCreated, onPreviewInvalidated, onWorkflowPhase])
+  }, [sessionId, auth.user?.id_token, onDeckCreated, onWorkflowPhase])
 
   // --- useChatStream ---
   // A send's or a replay's end, and a turn's end, save the chat once the render that holds their

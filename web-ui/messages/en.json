@@ -451,7 +451,8 @@
     "errorLoadDecks": "Failed to load decks.",
     "previewUnreadable": "Couldn't read the slide's preview (HTTP {status}).",
     "previewMalformed": "The slide's preview is not in a form this page can read.",
-    "styleUnreadable": "The style was not found or could not be read."
+    "styleUnreadable": "The style was not found or could not be read.",
+    "openChat": "Open chat"
   },
   "mcp": {
     "connected": "Connected: {names}",

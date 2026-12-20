@@ -13,17 +13,16 @@
  * Rendering is delegated to:
  * - AppShell: header chrome
  * - DeckListView: deck list with search, tabs, card grid
- * - SlideCarousel + DeckActions: workspace slide preview
+ * - DeckSurface (the deck surface, @/deck-surface) + DeckActions: the open deck
  * - ChatPanelShell: persistent right-side chat panel
  */
 
 "use client"
 
-import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from "react"
+import { useState, useRef, useCallback, useLayoutEffect, useMemo } from "react"
 import { useAuth } from "@/hooks/useAuth"
 import { AppShell } from "@/components/AppShell"
 import { DeckListView, visibleDecks } from "@/components/deck/DeckListView"
-import { SlideCarousel } from "@/components/deck/SlideCarousel"
 import { DeckActions } from "@/components/deck/DeckActions"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { ChatPanelShell, type ChatLayout } from "@/components/chat/ChatPanelShell"
@@ -39,9 +38,12 @@ import { useWorkspace } from "@/hooks/useWorkspace"
 import { Plus, MessageSquare, Image as ImageIcon, Star } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { IS_LOCAL, CloudOnly } from "@/lib/mode"
-import { OutlineChatContext } from "@/components/deck/OutlineChatContext"
-import { snapshotOf, useDeckSurfacePorts } from "@/components/deck/useDeckSurfacePorts"
-import type { DeckSurfaceHandle, SurfaceState } from "@/deck-surface"
+import { agentOf, deckReadOf, snapshotOf, useDeckSurfacePorts } from "@/components/deck/useDeckSurfacePorts"
+import { useLeaveGuard } from "@/components/deck/useLeaveGuard"
+import { SavedOutlineProvider } from "@/components/review/SavedOutlineContext"
+import { DeckSurface, type DeckSurfaceHandle, type Placement, type SurfaceState } from "@/deck-surface"
+
+const HEADER_BUTTON = "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-foreground-muted transition-colors hover:bg-background-hover hover:text-foreground"
 
 export default function DecksPage() {
   const t = useTranslations("decksPage")
@@ -81,18 +83,11 @@ export default function DecksPage() {
   }, [list.confirmBulkDelete, selection.enter, selection.exit, t])
 
   /* ── Local UI state ── */
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => { setMounted(true) }, [])
   const [fabOpen, setFabOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<"chat" | "preview">("chat")
   const [workflowPhase, setWorkflowPhase] = useState<string | null>(null)
   const chatRef = useRef<ChatPanelHandle>(null)
   const [agentIsLoading, setAgentIsLoading] = useState(false)
-  const outlineChatBridge = useMemo(() => ({
-    isLoading: agentIsLoading,
-    sendMessage: (text: string, options?: { displayContent?: string }) =>
-      chatRef.current?.sendMessage(text, options) ?? Promise.resolve(false),
-  }), [agentIsLoading])
   // Home screen: a blank chat is the composer at the top (stage); once it has messages the
   // conversation fills the first screenful and the deck list follows below it (center).
   // Starts as the stage, the shell's own first layout on the home screen, so the prerendered
@@ -147,6 +142,19 @@ export default function DecksPage() {
   })
   const deckOwner = ws.deck && !ws.isOwner ? ws.deck.ownerAlias ?? null : null
   const snapshot = useMemo(() => (ws.deck ? snapshotOf(ws.deck, deckOwner) : null), [ws.deck, deckOwner])
+  const { isNew, createdDeckId, activeDeckId, loadFailures, loadError, reload } = ws
+  const read = useMemo(
+    () => deckReadOf({ snapshot, isNew, createdDeckId, activeDeckId, loadFailures, loadError, reload }),
+    [snapshot, isNew, createdDeckId, activeDeckId, loadFailures, loadError, reload],
+  )
+  const agent = useMemo(() => agentOf(agentIsLoading, workflowPhase), [agentIsLoading, workflowPhase])
+  // On a phone's chat tab the surface stays drawn, hidden, so what it holds (an outline's unsent edits) stays.
+  const surfaceHidden = mobileTabs && activeTab === "chat"
+  const placement = useMemo<Placement>(() => ({ height: "fill", active: !surfaceHidden }), [surfaceHidden])
+  const savedOutline = useMemo(
+    () => (ws.deck ? { deckId: ws.deck.deckId, outline: ws.deck.specs?.outline ?? null } : null),
+    [ws.deck],
+  )
   // A slide asked for from a search result goes to the surface only while its deck is the one shown.
   const pending = ws.pendingReveal
   const reveal = pending && ws.deck?.deckId === pending.deckId ? { slug: pending.slug, seq: pending.seq } : undefined
@@ -157,12 +165,50 @@ export default function DecksPage() {
   const reportSurface = useCallback((state: SurfaceState) => {
     if (shownDeckId) setSurfaceState({ deckId: shownDeckId, state })
   }, [shownDeckId])
-  const unsentComments = surfaceState && surfaceState.deckId === shownDeckId && ws.isWorkspace ? surfaceState.state.unsentComments : 0
+  const shownState = surfaceState && surfaceState.deckId === shownDeckId && ws.isWorkspace ? surfaceState.state : null
+  const unsentComments = shownState?.unsentComments ?? 0
   const showComments = useCallback(() => surfaceRef.current?.showComments(), [])
+  // While the outline has unsent edits, leaving or reloading the page asks first.
+  useLeaveGuard(shownState?.outlineDirty ?? false)
+
+  const favorite = ws.activeDeckId ? list.favoriteIds.has(ws.activeDeckId) : false
+  const headerSlot = (
+    <>
+      {ws.activeDeckId && !ws.isNew && (
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => list.handleToggleFavorite(ws.activeDeckId!, favorite ? "remove" : "add")}
+            className={`p-1.5 rounded-md transition-colors ${favorite ? "text-brand-amber" : "text-foreground-muted hover:text-brand-amber"}`}
+            aria-label={favorite ? t("removeFromFavorites") : t("addToFavorites")}
+          >
+            <Star className={`h-4 w-4 ${favorite ? "fill-current" : ""}`} />
+          </button>
+          {/* Visibility (private / internal) is a Cloud feature: Local decks are never shared */}
+          <CloudOnly>
+            {ws.isOwner && (
+              <DeckActions
+                visibility={ws.deck?.visibility}
+                onVisibilityChange={async (v) => {
+                  if (!idToken || !ws.activeDeckId || !ws.deck) return
+                  await updateVisibility(ws.activeDeckId, v, idToken)
+                  ws.setDeck({ ...ws.deck, visibility: v })
+                }}
+              />
+            )}
+          </CloudOnly>
+        </div>
+      )}
+      {!isMobile && !ws.chatOpen && (
+        <button onClick={() => ws.setChatOpen(true)} className={HEADER_BUTTON} aria-label={t("openChat")} title={t("openChat")}>
+          <MessageSquare className="h-3.5 w-3.5" />
+          <span className="@max-5xl:sr-only">{t("chat")}</span>
+        </button>
+      )}
+    </>
+  )
 
   /* ── Render ── */
   return (
-    <OutlineChatContext.Provider value={outlineChatBridge}>
     <AppShell
       deckName={ws.isWorkspace && ws.deck ? ws.deck.name : undefined}
       onBack={ws.isWorkspace ? ws.navigateToList : undefined}
@@ -207,64 +253,20 @@ export default function DecksPage() {
                 </div>
               )}
 
-              {/* Workspace: slide preview */}
-              <div ref={isMobile ? swipeRef : undefined} className="h-full">
-                {mobileTabs && activeTab === "chat" ? (
-                  /* Phone chat tab: the persistent ChatPanelShell below fills the screen under the tab bar */
-                  <div className="h-full" />
-                ) : (
-                  // Local: an empty box until the deck is read (the Local preview has never
-                  // shown its tabs before that).
-                  IS_LOCAL && mounted && ws.isWorkspace && !ws.isNew && !ws.deck ? (
-                    <div className="w-full h-full" />
-                  ) : (
-                  <SlideCarousel
-                    ref={surfaceRef}
-                    snapshot={snapshot}
-                    ports={ws.deck ? surfacePorts : null}
-                    deckId={ws.isNew ? ws.createdDeckId || undefined : ws.activeDeckId!}
-                    deckName={ws.deck?.name}
-                    isLoading={ws.waitingForPng || false}
-                    agentBusy={agentIsLoading}
-                    onState={reportSurface}
-                    reveal={reveal}
-                    onRevealed={ws.clearPendingReveal}
-                    specs={ws.deck?.specs}
-                    workflowPhase={workflowPhase}
-                    onOpenChat={!isMobile && !ws.chatOpen ? () => ws.setChatOpen(true) : undefined}
-                    headerActions={
-                      ws.activeDeckId && !ws.isNew ? (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() => list.handleToggleFavorite(ws.activeDeckId!, list.favoriteIds.has(ws.activeDeckId!) ? "remove" : "add")}
-                            className={`p-1.5 rounded-md transition-colors ${
-                              list.favoriteIds.has(ws.activeDeckId!)
-                                ? "text-brand-amber"
-                                : "text-foreground-muted hover:text-brand-amber"
-                            }`}
-                            aria-label={list.favoriteIds.has(ws.activeDeckId!) ? t("removeFromFavorites") : t("addToFavorites")}
-                          >
-                            <Star className={`h-4 w-4 ${list.favoriteIds.has(ws.activeDeckId!) ? "fill-current" : ""}`} />
-                          </button>
-                          {/* Visibility (private / internal) is a Cloud feature: Local decks are never shared */}
-                          <CloudOnly>
-                          {ws.isOwner && (
-                            <DeckActions
-                              visibility={ws.deck?.visibility}
-                              onVisibilityChange={async (v) => {
-                                if (!idToken || !ws.activeDeckId || !ws.deck) return
-                                await updateVisibility(ws.activeDeckId, v, idToken)
-                                ws.setDeck({ ...ws.deck, visibility: v })
-                              }}
-                            />
-                          )}
-                          </CloudOnly>
-                        </div>
-                      ) : undefined
-                    }
-                  />
-                  )
-                )}
+              {/* Workspace: the deck surface. Under the phone's chat tab it stays drawn, hidden;
+                  the persistent ChatPanelShell below fills the screen under the tab bar. */}
+              <div ref={isMobile ? swipeRef : undefined} className="h-full" hidden={surfaceHidden}>
+                <DeckSurface
+                  ref={surfaceRef}
+                  read={read}
+                  ports={surfacePorts}
+                  placement={placement}
+                  agent={agent}
+                  reveal={reveal}
+                  onRevealed={ws.clearPendingReveal}
+                  headerSlot={headerSlot}
+                  onState={reportSurface}
+                />
               </div>
             </>
           ) : (
@@ -301,7 +303,9 @@ export default function DecksPage() {
           )}
         </main>
 
-        {/* Chat Panel — one instance on every screen (on a phone's deck screen it is the chat tab) */}
+        {/* Chat Panel — one instance on every screen (on a phone's deck screen it is the chat tab).
+            The saved outline names the slides in the chat's request cards. */}
+        <SavedOutlineProvider value={savedOutline}>
         <DeckFormatProvider value={ws.deck?.outputFormat}>
           <ChatPanelShell
             open={mobileTabs ? activeTab === "chat" : ws.chatOpen}
@@ -312,7 +316,7 @@ export default function DecksPage() {
             deckId={ws.isWorkspace ? (ws.isNew ? (ws.createdDeckId ?? null) : ws.activeDeckId) : null}
             chatSessionId={ws.deck?.chatSessionId}
             sessionOrigin={ws.deck?.sessionOrigin}
-            onDeckCreated={ws.handleDeckCreated} onPreviewInvalidated={() => ws.setPptxRequested(true)}
+            onDeckCreated={ws.handleDeckCreated}
             onWorkflowPhase={setWorkflowPhase}
             onLoadingChange={setAgentIsLoading}
             stageAllowed={!ws.isWorkspace}
@@ -322,6 +326,7 @@ export default function DecksPage() {
             onShowComments={showComments}
           />
           </DeckFormatProvider>
+        </SavedOutlineProvider>
       </div>
 
       <ConfirmDialog
@@ -373,6 +378,5 @@ export default function DecksPage() {
 
       {speakerPortal}
     </AppShell>
-    </OutlineChatContext.Provider>
   )
 }

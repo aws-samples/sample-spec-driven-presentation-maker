@@ -451,7 +451,8 @@
     "errorLoadDecks": "デッキを読み込めませんでした",
     "previewUnreadable": "スライドのプレビューを読めませんでした（HTTP {status}）。",
     "previewMalformed": "スライドのプレビューを読める形ではありませんでした。",
-    "styleUnreadable": "スタイルが見つからないか、読み込めませんでした。"
+    "styleUnreadable": "スタイルが見つからないか、読み込めませんでした。",
+    "openChat": "チャットを開く"
   },
   "mcp": {
     "connected": "接続済み: {names}",
