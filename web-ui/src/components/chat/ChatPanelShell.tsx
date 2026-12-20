@@ -32,6 +32,7 @@ import { stopLocalAgent } from "@/services/localService"
 import { notifyError } from "@/lib/errors"
 import { ErrorBoundary } from "@/components/ErrorBoundary"
 import { useTranslations } from "next-intl"
+import { isTypingTarget } from "@/lib/review/interaction"
 import type { SessionOrigin } from "@/lib/local/kiro-sessions.types"
 
 export type ChatLayout = "stage" | "center" | "sheet"
@@ -158,10 +159,13 @@ export function ChatPanelShell({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, onLayoutChange])
 
-  /** Close the panel on Escape (matches dialog conventions on mobile overlay). */
+  /**
+   * Close the panel on Escape (matches dialog conventions on mobile overlay), unless something
+   * on the page already took this Esc (the comment card closes itself and prevents the default).
+   */
   useEffect(() => {
     if (!open || phoneTab || layout !== "sheet") return
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) onClose() }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
   }, [open, phoneTab, layout, onClose])
@@ -201,10 +205,13 @@ export function ChatPanelShell({
     document.addEventListener("mouseup", onUp)
   }, [panelWidth, applyWidth])
 
-  // Focus textarea when panel opens
+  // Focus textarea when panel opens, unless the user is typing elsewhere (drawing the first
+  // comment frame opens the chat while its card's editor holds the focus).
   useEffect(() => {
     if (open) {
       const timer = setTimeout(() => {
+        const active = document.activeElement
+        if (isTypingTarget(active) && !panelRef.current?.contains(active)) return
         const ta = panelRef.current?.querySelector("textarea")
         ta?.focus()
       }, 360)
