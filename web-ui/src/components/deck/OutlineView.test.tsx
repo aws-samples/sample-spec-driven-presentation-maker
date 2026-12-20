@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT-0
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import fs from "fs"
+import path from "path"
 import { act, fireEvent, screen, waitFor } from "@testing-library/react"
 import { renderWithIntl } from "@/test/renderWithIntl"
 import { OutlineChatContext, type OutlineChatBridge } from "./OutlineChatContext"
@@ -166,5 +168,36 @@ describe("OutlineView editing", () => {
     expect(screen.getByRole("heading", { name: "No outline yet" })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Create the first chapter" }))
     expect(screen.getByRole("textbox", { name: "Chapter 1 title" })).toBeTruthy()
+  })
+})
+
+describe("OutlineView chapter colours", () => {
+  const EIGHT = ["# Deck", "", ...Array.from({ length: 8 }, (_, i) => [`## Chapter ${i + 1}`, "", `- [slide-${i + 1}] Message ${i + 1}`, ""]).flat()].join("\n")
+
+  it("gives each chapter one of the six chapter colours, in order and round again", () => {
+    const { container } = renderOutline(EIGHT)
+    const groups = [...container.querySelectorAll<HTMLElement>(".storyboard-chapter-group")]
+    expect(groups.map((group) => group.style.getPropertyValue("--chapter"))).toEqual(
+      [1, 2, 3, 4, 5, 6, 1, 2].map((n) => `var(--chapter-${n})`),
+    )
+    // The number that takes the colour is inside the group that carries it.
+    expect(groups.map((group) => group.querySelector(".storyboard-chapter-number")?.textContent)).toEqual(
+      ["01", "02", "03", "04", "05", "06", "07", "08"],
+    )
+  })
+
+  it("leaves slides that are in no chapter without a chapter colour", () => {
+    const { container } = renderOutline(["# Deck", "", "- [loose] A slide before any chapter", "", "## Opening", "", "- [welcome] Welcome", ""].join("\n"))
+    const groups = [...container.querySelectorAll<HTMLElement>(".storyboard-chapter-group")]
+    expect(groups.map((group) => group.style.getPropertyValue("--chapter"))).toEqual(["", "var(--chapter-1)"])
+  })
+
+  it("the chapter number reads the group's colour, and the six colours are the theme's in both schemes", () => {
+    const css = fs.readFileSync(path.resolve(process.cwd(), "src/app/globals.css"), "utf-8")
+    expect(css).toMatch(/\.storyboard-chapter-number \{[^}]*color: var\(--chapter, var\(--foreground-muted\)\);/)
+    for (const n of [1, 2, 3, 4, 5, 6]) {
+      expect(css).toContain(`  --chapter-${n}: var(--dark-chapter-${n});`)
+      expect(css).toContain(`  --chapter-${n}: var(--light-chapter-${n});`)
+    }
   })
 })

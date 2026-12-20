@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "strong-tints",
+  "name": "Tints stated at full strength",
+  "dark": {
+    "ground": "oklch(0.2 0.02 255)",
+    "text": "oklch(0.95 0.01 255)",
+    "here": "oklch(0.93 0.02 255)",
+    "overrides": {
+      "neutral-soft": "oklch(0.95 0.01 255)",
+      "here-soft": "oklch(0.93 0.02 255)",
+      "nav-hover": "oklch(0.95 0.01 255)",
+      "nav-here-soft": "oklch(0.93 0.02 255)",
+      "background-raised": "oklch(0.95 0.01 255)"
+    }
+  },
+  "light": {
+    "ground": "oklch(0.97 0.006 255)",
+    "text": "oklch(0.25 0.03 255)",
+    "here": "oklch(0.3 0.05 255)"
+  }
+}

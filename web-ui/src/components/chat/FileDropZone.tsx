@@ -116,8 +116,8 @@ export function FileDropZone({ onFiles, onLongTextPaste, pasteDisabled, disabled
       {children}
 
       {isDragging && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm border-2 border-dashed border-primary/50 rounded-lg">
-          <div className="flex flex-col items-center gap-2 text-primary">
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm border-2 border-dashed border-here/50 rounded-lg">
+          <div className="flex flex-col items-center gap-2 text-here">
             <Upload className="h-8 w-8" />
             <span className="text-sm font-medium">Drop files to attach</span>
           </div>

@@ -8,4 +8,5 @@ knowledge answers "what should I know to build good slides":
 
 - reference: guides, workflows, examples (markdown knowledge base)
 - assets:    icon/image search across bundled and user-local sources
+- themes:    colour themes as data: format, derivation, checks, generated stylesheets
 """

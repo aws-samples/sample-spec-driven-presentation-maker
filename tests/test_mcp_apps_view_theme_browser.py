@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -26,13 +27,22 @@ real_browser = pytest.mark.skipif(
 _ENV_BROWSER = os.environ.get("SDPM_BROWSER")
 
 # rgb() of the two hosts' background, and each view's own dark and light fallback, which
-# are the Web UI's tokens and come back in the notation they are written in.
+# are the Web UI's tokens (tokens.css, the default colour theme) and come back in the
+# notation they are written in.
 HOST_DARK = "rgb(13, 17, 23)"
 HOST_LIGHT = "rgb(255, 255, 255)"
-OWN_DARK = "oklch(0.165 0.004 70)"
-OWN_LIGHT = "oklch(0.975 0.004 85)"
-OWN_DARK_TEXT = "oklch(0.95 0 0)"
-OWN_LIGHT_TEXT = "oklch(0.22 0.01 260)"
+_TOKENS_CSS = Path(apps.__file__).resolve().parent / "views" / "tokens.css"
+
+
+def _own(name: str) -> str:
+    """The value tokens.css gives ``name`` (``--dark-background``)."""
+    return re.search(rf"^\s*{re.escape(name)}:\s*(.+);$", _TOKENS_CSS.read_text(encoding="utf-8"), re.M).group(1)
+
+
+OWN_DARK = _own("--dark-background")
+OWN_LIGHT = _own("--light-background")
+OWN_DARK_TEXT = _own("--dark-foreground")
+OWN_LIGHT_TEXT = _own("--light-foreground")
 
 
 @pytest.fixture

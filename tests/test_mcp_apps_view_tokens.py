@@ -2,16 +2,20 @@
 # SPDX-License-Identifier: MIT-0
 """The Web UI and the MCP Apps views read one palette, ``tokens.css``.
 
-The source is ``sdpm/sdpm/tools/apps/views/tokens.css``; ``web-ui/src/app/tokens.css`` is the
-copy ``make tokens`` writes for the Web UI's build, which sees ``web-ui/`` alone. Each colour is
-there as ``--dark-NAME`` and ``--light-NAME``. ``globals.css`` takes one of the two by its
-data-theme, and ``base.css`` takes both as a ``light-dark()`` pair. These tests hold the
-wiring: no value is written anywhere but ``tokens.css``.
+``tokens.css`` is generated from the default colour theme (``sdpm.knowledge.themes``) by
+``make tokens``, once as ``sdpm/sdpm/tools/apps/views/tokens.css`` for the views and once as
+``web-ui/src/app/tokens.css`` for the Web UI's build, which sees ``web-ui/`` alone; the other
+themes go to ``web-ui/src/app/themes.css`` and the list of themes to
+``web-ui/src/lib/themes.generated.json``. Each colour is there as ``--dark-NAME`` and
+``--light-NAME``. ``globals.css`` takes one of the two by its data-theme, and ``base.css``
+takes both as a ``light-dark()`` pair. These tests hold the wiring: the generated files are
+what the themes give, and no value is written anywhere else. Whether the values can be read
+is ``tests/test_themes.py``.
 """
 
 from __future__ import annotations
 
-import math
+import importlib.util
 import re
 from pathlib import Path
 
@@ -36,8 +40,8 @@ MAPPED = {
     "--line": "border",
     "--fill": "primary",
     "--on-fill": "primary-foreground",
-    "--accent": "agent-layout",
-    "--bad": "destructive",
+    "--accent": "here",
+    "--bad": "danger-text",
     "--good": "agent-content",
     "--human": "human",
     "--human-ink": "human-ink",
@@ -144,6 +148,53 @@ def _base() -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
 BASE_PLAIN, BASE_PAIRS = _base()
 
 
+def _build_theme_tokens():
+    """``scripts/build_theme_tokens.py`` (``make tokens``), as a module."""
+    spec = importlib.util.spec_from_file_location("build_theme_tokens", ROOT / "scripts" / "build_theme_tokens.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _generated() -> dict[Path, str]:
+    """What ``make tokens`` writes, by path."""
+    return _build_theme_tokens().outputs()
+
+
+def test_the_generated_files_are_what_the_themes_give() -> None:
+    generated = _generated()
+    assert {path.relative_to(ROOT).as_posix() for path in generated} == {
+        "sdpm/sdpm/tools/apps/views/tokens.css",
+        "web-ui/src/app/tokens.css",
+        "web-ui/src/app/themes.css",
+        "web-ui/src/lib/themes.generated.json",
+    }
+    for path, text in generated.items():
+        assert path.read_text(encoding="utf-8") == text, (
+            f"{path.relative_to(ROOT).as_posix()} is not what the colour themes give: run `make tokens`")
+
+
+def test_a_bundled_theme_that_fails_its_checks_stops_the_build(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """``make tokens`` writes nothing while a bundled theme cannot be used, and says why."""
+    build = _build_theme_tokens()
+    themes = build.themes
+    failing = themes.load(ROOT / "tests" / "fixtures" / "themes" / "pale-supporting-text.json")
+    bundled = themes.builtin()
+    monkeypatch.setattr(themes, "builtin", lambda: [*bundled, failing])
+    monkeypatch.setattr(build, "ROOT", tmp_path)
+
+    with pytest.raises(themes.ThemeRefused) as refused:
+        build.outputs()
+    assert "pale-supporting-text: dark: foreground-muted on background is 3.73:1, needs 4.5:1" in refused.value.reasons
+
+    assert build.main() == 1
+    err = capsys.readouterr().err
+    assert "nothing was written" in err
+    assert "  pale-supporting-text: dark: foreground-muted on background is 3.73:1, needs 4.5:1" in err
+    assert list(tmp_path.rglob("*")) == []
+
+
 def test_the_web_uis_copy_is_the_source() -> None:
     assert WEB_UI_TOKENS_CSS.read_bytes() == TOKENS_CSS.read_bytes(), (
         "web-ui/src/app/tokens.css differs from sdpm/sdpm/tools/apps/views/tokens.css: run `make tokens`"
@@ -160,6 +211,8 @@ def test_every_colour_has_both_halves() -> None:
 def test_globals_css_imports_the_copy() -> None:
     text = _strip_comments(GLOBALS_CSS.read_text(encoding="utf-8"))
     assert '@import "./tokens.css";' in text
+    # The other themes, after the default one they override.
+    assert text.index('@import "./tokens.css";') < text.index('@import "./themes.css";')
 
 
 @pytest.mark.parametrize("name", COLOURS)
@@ -193,46 +246,36 @@ def test_an_engine_without_light_dark_gets_the_light_half(view: str, token: str)
     assert BASE_PLAIN.get(view) == f"var(--light-{token})"
 
 
-@pytest.mark.parametrize("view", ["style-gallery", "deck-viewer"])
-def test_a_served_view_carries_tokens_css(view: str) -> None:
+def _served_tokens(view: str) -> tuple[str, dict[str, str]]:
+    """The rule a served view declares its tokens in, and what it declares."""
     html = apps.view_html(view)
     assert "__SDPM_TOKENS__" not in html
-    assert TOKENS_CSS.read_text(encoding="utf-8") in html
+    rules = re.findall(r":root\{--font-ja:[^}]*\}", html)
+    assert len(rules) == 1, f"{view} declares its tokens {len(rules)} times"
+    return rules[0], _declarations(rules[0][len(":root{"):-1])
 
 
-# --- text colours are readable on both grounds ---------------------------------------------
+@pytest.mark.parametrize("view", ["style-gallery", "deck-viewer"])
+def test_a_served_view_declares_exactly_the_tokens_it_reads(view: str) -> None:
+    """tokens.css holds every colour of the Web UI; a view draws with a few. It carries those
+    and no other, each with the value tokens.css gives it."""
+    _, declared = _served_tokens(view)
+    read = set(re.findall(r"var\(\s*(--(?:dark|light)-[\w-]+)", apps.view_html(view)))
+    assert read, f"{view} reads no token"
+    assert set(declared) == read | {"--font-ja"}
+    assert declared == {name: TOKENS[name] for name in declared}
+    # Both halves of each colour the fallbacks pair up (base.css).
+    assert {name[len("--dark-"):] for name in read if name.startswith("--dark-")} == set(MAPPED.values())
+    assert {name[len("--light-"):] for name in read if name.startswith("--light-")} == set(MAPPED.values())
 
 
-def _luminance(value: str) -> float:
-    """WCAG relative luminance of an opaque ``oklch(L C H)``."""
-    match = re.fullmatch(r"oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)", value)
-    assert match, value
-    lightness, chroma, hue = (float(g) for g in match.groups())
-    a, b = chroma * math.cos(math.radians(hue)), chroma * math.sin(math.radians(hue))
-    l_ = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
-    m_ = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
-    s_ = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3
-    rgb = (
-        4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
-        -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
-        -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_,
-    )
-    r, g, b_ = (min(1.0, max(0.0, c)) for c in rgb)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b_
+@pytest.mark.parametrize("view", ["style-gallery", "deck-viewer"])
+def test_the_token_block_of_a_served_view_is_under_2_kb(view: str) -> None:
+    rule, _ = _served_tokens(view)
+    assert len(rule.encode("utf-8")) < 2048
+    assert len(rule.encode("utf-8")) < len(TOKENS_CSS.read_bytes()) / 4
 
 
-def _contrast(fore: str, back: str) -> float:
-    hi, lo = sorted((_luminance(fore), _luminance(back)), reverse=True)
-    return (hi + 0.05) / (lo + 0.05)
-
-
-# The view's 12-14 px words in an error's colour and in the human's (a callout's marker, a
-# check's warning, a comment's author): WCAG AA asks 4.5:1 of text that size. --human is a
-# fill and not among them: it is 1.38:1 on the light ground.
-@pytest.mark.parametrize("scheme", ["dark", "light"])
-@pytest.mark.parametrize("view", ["--bad", "--human-text"])
-@pytest.mark.parametrize("ground", ["--bg", "--surface"])
-def test_text_in_a_state_colour_is_readable_on_the_fallback_ground(scheme: str, view: str, ground: str) -> None:
-    fore = TOKENS[f"--{scheme}-{MAPPED[view]}"]
-    back = TOKENS[f"--{scheme}-{MAPPED[ground]}"]
-    assert _contrast(fore, back) >= 4.5
+def test_a_view_that_reads_no_token_gets_the_type_alone() -> None:
+    assert apps.view_tokens(TOKENS_CSS.read_text(encoding="utf-8"), "<p>no colour</p>") == (
+        ":root{--font-ja:" + TOKENS["--font-ja"] + "}")

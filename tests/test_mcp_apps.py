@@ -239,13 +239,16 @@ def test_the_package_carries_the_view_policy() -> None:
 @pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])
 def test_a_view_is_served_with_what_every_view_shares(name: str) -> None:
     """A view is one document and cannot load a file, so the bridge, the stylesheet and the
-    icons are files beside it that go in when it is served. Each view asks for each once."""
+    icons are files beside it that go in when it is served. Each view asks for each once.
+    Of the palette it gets the colours it reads (tests/test_mcp_apps_view_tokens.py), not the
+    file."""
     written = (_VIEWS / f"{name}.html").read_text(encoding="utf-8")
     served = apps.view_html(name)
     for placeholder, shared in apps._SHARED:
         assert written.count(placeholder) == 1, f"{name} asks for {shared} {written.count(placeholder)} times"
         assert placeholder not in served
-        assert (_VIEWS / shared).read_text(encoding="utf-8") in served, f"{name} is served without {shared}"
+        if shared != "tokens.css":
+            assert (_VIEWS / shared).read_text(encoding="utf-8") in served, f"{name} is served without {shared}"
     assert "__SDPM_" not in served
 
 

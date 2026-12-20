@@ -145,7 +145,7 @@ export function ModelPicker({
         </span>
         <ChevronsUpDown
           className={cn(
-            "h-3.5 w-3.5 shrink-0 text-muted-foreground/60 motion-safe:transition-transform motion-safe:duration-150",
+            "h-3.5 w-3.5 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150",
             open && "rotate-180",
           )}
         />
@@ -207,7 +207,7 @@ function DefaultBadge({ label }: { label: string }) {
   return (
     <span
       aria-label={label}
-      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-brand-teal/15 px-1.5 py-px text-[11px] font-semibold text-brand-teal"
+      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-brand-teal/15 px-1.5 py-px text-[11px] font-semibold text-here-text"
     >
       <Sparkles className="h-2.5 w-2.5" />
       {label}

@@ -51,7 +51,7 @@ interface ToolMeta {
 }
 
 
-const ERR = { accent: "var(--state-error)", bg: "color-mix(in oklab, var(--state-error) 6%, transparent)", border: "color-mix(in oklab, var(--state-error) 18%, transparent)" }
+const ERR = { accent: "var(--danger-text)", bg: "color-mix(in oklab, var(--danger-text) 6%, transparent)", border: "color-mix(in oklab, var(--danger-text) 18%, transparent)" }
 
 /** Agent display names keyed by category (for active cursor name tag). */
 const AGENT_NAMES: Record<ToolCategory, string> = {

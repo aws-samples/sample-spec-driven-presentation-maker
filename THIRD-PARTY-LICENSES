@@ -47,6 +47,20 @@ ECharts / D3 / the world land map (topojson-client and world-atlas) only when a 
 declares them, each preceded by its license notice. An htmlBlock on a PPTX slide embeds
 the ones its stage declares the same way.
 
+This project also uses colour values from the following palette (values, not code):
+
+Gruvbox
+  https://github.com/morhetz/gruvbox
+  License: MIT/X11 (as stated in the License section of its README; the repository has no
+  license file)
+  Author: morhetz (https://github.com/morhetz)
+  Location: sdpm/sdpm/knowledge/themes/builtin/gruvbox.json (the "Gruvbox-inspired" colour
+  theme of the Web UI; it follows Gruvbox and is not Gruvbox). In that file the values
+  written as #rrggbb are Gruvbox's; the ones written as oklch(...) are this project's (the
+  error red, the light warning colour, one agent colour, three chapter colours). The colours
+  generated from the file are in web-ui/src/app/themes.css and
+  web-ui/src/lib/themes.generated.json.
+
 Beyond that, the project relies only on the dependencies listed in
 pyproject.toml / package.json.
 

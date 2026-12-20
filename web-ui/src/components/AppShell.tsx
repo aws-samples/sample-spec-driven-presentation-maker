@@ -153,7 +153,7 @@ export function AppShell({ children, deckName, onBack, onNavDecks }: AppShellPro
                     }`}
                   >
                     <span className={`hidden sm:flex w-10 h-8 items-center justify-center rounded-lg transition-colors ${
-                      active ? "bg-foreground/[0.09]" : "group-hover/nav:bg-background-hover"
+                      active ? "bg-here-soft text-here" : "group-hover/nav:bg-background-hover"
                     }`}>
                       <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2 : 1.75} />
                     </span>
@@ -171,7 +171,7 @@ export function AppShell({ children, deckName, onBack, onNavDecks }: AppShellPro
             onClick={() => setSettingsOpen(true)}
             className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center transition-all duration-200 ${
               settingsOpen
-                ? "bg-foreground/[0.09] text-foreground"
+                ? "bg-here-soft text-here"
                 : "text-foreground-secondary hover:bg-background-hover hover:text-foreground"
             }`}
             aria-label={t("settings")}
@@ -202,7 +202,7 @@ export function AppShell({ children, deckName, onBack, onNavDecks }: AppShellPro
                 <div
                   role="menu"
                   aria-label={t("userMenu")}
-                  className={`absolute right-0 top-full mt-1.5 sm:right-auto sm:top-auto sm:mt-0 sm:left-full sm:bottom-0 sm:ml-2 w-56 rounded-xl py-1.5 z-[60] border border-border-hover bg-popover shadow-[var(--shadow-float)] user-menu-enter ${menuVisible ? "user-menu-visible" : ""}`}
+                  className={`page-scope absolute right-0 top-full mt-1.5 sm:right-auto sm:top-auto sm:mt-0 sm:left-full sm:bottom-0 sm:ml-2 w-56 rounded-xl py-1.5 z-[60] border border-border-hover bg-popover shadow-[var(--shadow-float)] user-menu-enter ${menuVisible ? "user-menu-visible" : ""}`}
                 >
                   {/* User info */}
                   <div className="px-3.5 py-2">
