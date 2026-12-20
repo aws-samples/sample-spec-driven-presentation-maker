@@ -20,7 +20,7 @@ const TOKENS = read(path.join(REPO, "sdpm/sdpm/tools/apps/views/tokens.css"))
 const THEME_NAMES = read(path.join(REPO, "web-ui/src/app/theme-names.css"))
 
 const NAMES: readonly string[] = [...SURFACE_COLOURS, ...SURFACE_FONTS, ...SURFACE_SHAPES, "deck-ground"]
-const declared = (css: string, name: string) => new RegExp(`(?<![\\w-])--${name}\\s*:`).test(css)
+const declared = (css: string, name: string) => new RegExp(`(?<![\\w-])--${name}\\s*:`).test(css) // nosemgrep: detect-non-literal-regexp — test pattern from the fixed token names of tokens.ts
 
 const SUPPORTS = HOST_THEME.indexOf("@supports")
 const LIGHT_BLOCK = HOST_THEME.slice(0, SUPPORTS)
@@ -42,11 +42,11 @@ describe("the deck viewer's colours and faces", () => {
   it("gives every colour its light value first, then the light and dark pair where light-dark() works", () => {
     expect(SUPPORTS).toBeGreaterThan(0)
     const light = SURFACE_COLOURS.filter((name) => {
-      const value = LIGHT_BLOCK.match(new RegExp(`(?<![\\w-])--${name}\\s*:([^;]+);`))?.[1] ?? ""
+      const value = LIGHT_BLOCK.match(new RegExp(`(?<![\\w-])--${name}\\s*:([^;]+);`))?.[1] ?? "" // nosemgrep: detect-non-literal-regexp — test pattern from the fixed token names of tokens.ts
       return !value.includes(`var(--light-${name})`) || value.includes("light-dark(")
     })
     const paired = SURFACE_COLOURS.filter((name) => {
-      const value = PAIR_BLOCK.match(new RegExp(`(?<![\\w-])--${name}\\s*:([^;]+);`))?.[1] ?? ""
+      const value = PAIR_BLOCK.match(new RegExp(`(?<![\\w-])--${name}\\s*:([^;]+);`))?.[1] ?? "" // nosemgrep: detect-non-literal-regexp — test pattern from the fixed token names of tokens.ts
       return !value.includes(`light-dark(var(--light-${name}), var(--dark-${name}))`)
     })
     expect({ light, paired }).toEqual({ light: [], paired: [] })

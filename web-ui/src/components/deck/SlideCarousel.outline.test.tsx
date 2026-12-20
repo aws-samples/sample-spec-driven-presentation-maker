@@ -42,7 +42,7 @@ function Page({ deck = deckOf() }: { deck?: DeckDetail }) {
   return <SlideCarousel snapshot={snapshot} ports={ports} deckId="d1" deckName="Deck" specs={deck.specs} agentBusy={false} />
 }
 
-const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(name) })
+const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(name) }) // nosemgrep: detect-non-literal-regexp — test pattern from the fixed tab labels of this file
 const firstRow = () => document.querySelector<HTMLElement>("[data-surface='outline-row'][data-slug='one']")!
 const flush = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve() })
 
