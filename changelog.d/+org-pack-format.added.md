@@ -10,5 +10,5 @@
   not use `<` or `&`, so CSS nesting with `&` is refused. A theme must pass the same checks
   as the bundled themes.
   `python -m sdpm.knowledge.themes check` now also refuses a theme whose hairlines
-  disappear (under 1.10:1 against the surfaces under them). Nothing reads a pack yet:
-  installing and deploying one come in later releases.
+  disappear (under 1.10:1 against the surfaces under them). Deploying one comes in a
+  later release.
