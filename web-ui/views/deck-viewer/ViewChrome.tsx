@@ -107,8 +107,8 @@ export function ViewChrome({ host, canReload, languageChoice, themeChoice }: Vie
 
   const foldLabel = t(folded ? "unfold" : "fold")
   const fullLabel = t(full ? "exitFullScreen" : "fullScreen")
-  // The gallery's `#settings-panel` select and label (views/base.css).
-  const select = "cursor-pointer rounded-[var(--border-radius-sm,5px)] border border-border bg-transparent px-1.5 py-1 text-xs text-foreground"
+  // The gallery's `#settings-panel` select and label (views/base.css), in the host's border width.
+  const select = "cursor-pointer rounded-[var(--border-radius-sm,5px)] border-[length:var(--border-width-regular,1px)] border-border bg-transparent px-1.5 py-1 text-xs text-foreground"
   const label = "flex flex-col gap-[3px] text-[11px] text-foreground-muted"
 
   return (
@@ -134,7 +134,7 @@ export function ViewChrome({ host, canReload, languageChoice, themeChoice }: Vie
             ref={panel}
             id={panelId}
             data-chrome="settings-panel"
-            className="absolute right-0 top-[calc(100%+6px)] z-10 mt-0 flex min-w-[168px] flex-col gap-2 rounded-[var(--border-radius-md,8px)] border border-border bg-card px-[11px] py-2.5 text-sm leading-normal text-foreground shadow-[var(--shadow-float)]"
+            className="absolute right-0 top-[calc(100%+6px)] z-10 mt-0 flex min-w-[168px] flex-col gap-2 rounded-[var(--border-radius-md,8px)] border-[length:var(--border-width-regular,1px)] border-border bg-card px-[11px] py-2.5 text-sm leading-normal text-foreground shadow-[var(--shadow-float)]"
           >
             <label className={label}>
               {t("language")}
