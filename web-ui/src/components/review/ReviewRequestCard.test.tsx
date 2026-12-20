@@ -19,6 +19,7 @@ vi.mock("@/services/deckService", () => ({ createReview: vi.fn(), batchGetSlideP
 
 import { ReviewProvider, useReview, type ReviewContextValue } from "@/deck-surface"
 import { ReviewRequestCard } from "./ReviewRequestCard"
+import { SavedOutlineProvider } from "./SavedOutlineContext"
 import { ChatMessage } from "@/components/chat/ChatMessage"
 import { parseCloudHistory, parseLocalHistory } from "@/components/chat/chatHistory"
 import { parseReviewMessage } from "@/lib/review/marker"
@@ -73,6 +74,28 @@ describe("ReviewRequestCard", () => {
     const mention = container.querySelector("[data-mention='B']")!
     fireEvent.mouseEnter(mention)
     expect(api?.highlight).toBeNull()
+  })
+
+  it("names each slide by its claim in the deck's saved outline, else by its slug, as the Slides tab does", () => {
+    const outline = "# Deck\n\n## Chapter\n- [intro] Why we restore\n"
+    const { container } = renderWithIntl(
+      <SavedOutlineProvider value={{ deckId: "d1", outline }}>
+        <ReviewRequestCard request={REQUEST} deckId="d1" />
+      </SavedOutlineProvider>,
+    )
+    const label = (name: string) => container.querySelector(`[data-review-comment='${name}'] .mt-px`)?.textContent
+    const bySlide = Object.fromEntries(REQUEST.comments.map(c => [c.slide, label(c.name)]))
+    expect(bySlide).toEqual({ intro: "Why we restore", sales: "sales" })
+  })
+
+  it("keeps its own labels for another deck's request", () => {
+    renderWithIntl(
+      <SavedOutlineProvider value={{ deckId: "d2", outline: "- [sales] Sales grew\n" }}>
+        <ReviewRequestCard request={REQUEST} deckId="d1" />
+      </SavedOutlineProvider>,
+    )
+    expect(screen.queryByText("Sales grew")).toBeNull()
+    expect(screen.getAllByText("sales")).toHaveLength(2)
   })
 
   it("renders without a provider, with slugs for slide labels", () => {
