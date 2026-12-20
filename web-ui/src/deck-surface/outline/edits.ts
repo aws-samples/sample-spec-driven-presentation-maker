@@ -61,23 +61,35 @@ export function insertAtChapterEnd(doc: OutlineDocument, sectionId: string, node
   return { ...doc, nodes }
 }
 
+/**
+ * Move a slide to `target`, together with the blank lines that set it off: those after it (not
+ * the document's last line), or those before it when it ends the document. Before a slide it goes
+ * with them after it, at a chapter's end with them before it. So a move and the move back give
+ * the same text, and the slides keep one blank line between them.
+ */
 export function moveSlideInDocument(doc: OutlineDocument, sourceId: string, target: SlideDropTarget): OutlineDocument {
   const sourceIndex = doc.nodes.findIndex((node) => node.id === sourceId && node.type === "slide")
   if (sourceIndex < 0) return doc
+  if (target.kind === "slide" && target.id === sourceId) return doc
   const nodes = [...doc.nodes]
-  const [source] = nodes.splice(sourceIndex, 1)
+  let after = 0
+  while (sourceIndex + 1 + after < nodes.length - 1 && isBlankLine(nodes[sourceIndex + 1 + after])) after++
+  let before = 0
+  if (after === 0 && sourceIndex === nodes.length - 1) while (sourceIndex - before > 0 && isBlankLine(nodes[sourceIndex - before - 1])) before++
+  const run = nodes.splice(sourceIndex - before, 1 + before + after)
+  const source = run[before]
+  const blankLines = [...run.slice(0, before), ...run.slice(before + 1)]
 
   if (target.kind === "slide") {
-    if (target.id === sourceId) return doc
     const targetIndex = nodes.findIndex((node) => node.id === target.id && node.type === "slide")
     if (targetIndex < 0) return doc
-    nodes.splice(targetIndex, 0, source)
+    nodes.splice(targetIndex, 0, source, ...blankLines)
     return { ...doc, nodes }
   }
 
   const end = chapterEndIndex(nodes, target.sectionId)
   if (end < 0) return doc
-  nodes.splice(end, 0, source)
+  nodes.splice(end, 0, ...blankLines, source)
   return { ...doc, nodes }
 }
 

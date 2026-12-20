@@ -51,6 +51,17 @@ describe("nudging a slide", () => {
     expect(layout(down)).toEqual([["Opening", ["one"]], ["Decision", ["two", "three"]], ["Empty", []]])
     const back = nudgeSlide(down, two, -1)
     expect(layout(back)).toEqual([["Opening", ["one", "two"]], ["Decision", ["three"]], ["Empty", []]])
+    // The blank line after it goes with it: one blank line between slides, and back gives the same text.
+    expect(serializeOutline(down)).toBe(BASE.replace("- [two] Second claim\n  - visual: Chart\n\n", "").replace("## Decision\n\n", "## Decision\n\n- [two] Second claim\n  - visual: Chart\n\n"))
+    expect(serializeOutline(back)).toBe(BASE)
+  })
+
+  it("into an empty chapter and back gives the same text", () => {
+    const doc = parseOutlineDocument(BASE)
+    const three = bySlug(doc, "three").id
+    const down = nudgeSlide(doc, three, 1)
+    expect(serializeOutline(down)).toBe(BASE.replace("- [three] Third claim\n\n", "") + "\n- [three] Third claim\n")
+    expect(serializeOutline(nudgeSlide(down, three, -1))).toBe(BASE)
   })
 
   it("goes into an empty chapter, and stops at the first and the last place", () => {
