@@ -67,9 +67,9 @@ describe("the navigation scope", () => {
  * reads the page's values, so it is left out.
  */
 describe("text colours in the navigation", () => {
-  // Tailwind colour name → the custom properties it reads (@theme inline, in theme-names.css).
+  // Tailwind colour name → the custom properties it reads (@theme inline in theme-names.css).
   const colours = new Map(
-    [...`${css}\n${themeNames}`.matchAll(/--color-([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], [...m[2].matchAll(/var\(--([\w-]+)\)/g)].map((v) => v[1])]),
+    [...themeNames.matchAll(/--color-([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], [...m[2].matchAll(/var\(--([\w-]+)\)/g)].map((v) => v[1])]),
   )
   const navValue = (token: string) => nav.has(`--${token}`) || token.startsWith("nav-")
 

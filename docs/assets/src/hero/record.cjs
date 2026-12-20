@@ -118,7 +118,7 @@ async function waitFor(check, timeoutMs, label) {
   const t0 = now()
   await sleep(plan.hold_start_ms)
 
-  const thumbnail = (name) => page.getByRole("button", { name: new RegExp(name) })
+  const thumbnail = (name) => page.getByRole("button", { name: new RegExp(name) }) // nosemgrep: detect-non-literal-regexp — anchored, re.escape()d patterns replay.py builds from its fixed story table
   const choose = (name) => thumbnail(name).dispatchEvent("click")
   let lastPin = 0
   const drawings = async (pin) => {
