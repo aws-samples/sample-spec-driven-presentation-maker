@@ -741,7 +741,24 @@
       "messagePlaceholderSlugs": "新しいスライドの slug（{slugs}）は仮です。内容に合う名前に変えてください。",
       "messagePolish": "意図はそのままに、表現が粗いところは整えてください。",
       "messageOverwritten": "（送信前にあなたも outline.md を更新していましたが、私の版で上書きしました）",
-      "messageDisplay": "📝 outline を編集して送信しました（+{added} 行 / −{deleted} 行）"
+      "messageDisplay": "📝 outline を編集して送信しました（+{added} 行 / −{deleted} 行）",
+      "checkErrors": "直すところ {count} 件",
+      "checkWarnings": "気になる点 {count} 件",
+      "checkPassed": "検査は通った",
+      "checkError": "エラー",
+      "checkWarning": "注意",
+      "checkNothing": "specs/outline.md に引っかかるところはありません。",
+      "checkBlocks": "エラーが残っている間は「{proceed}」を押せません。",
+      "checkAdvises": "気になる点は作成を止めません。足りない子項目はスライドの詳細から足せます。",
+      "checkAtLine": "specs/outline.md {line} 行目",
+      "checkNames": "{count, plural, other {check_specs がこのスライドについて # 件ふれています}}",
+      "checkFindings": "check_specs の指摘",
+      "proceed": "このアウトラインで進める",
+      "proceedMessage": "specs/outline.md のアウトラインはこのままで問題ありません。次の工程に進んでください。",
+      "proceedHanded": "チャットに渡しました",
+      "proceedFailed": "チャットに渡せませんでした",
+      "proceedNeedsCheck": "先に check_specs のエラーを直してください",
+      "proceedNeedsSend": "先に変更を送信するか破棄してください"
     },
     "slides": {
       "playerTitle": "HTML デッキ",
@@ -767,7 +784,8 @@
       "speakerKey": "S",
       "keySpeaker": "発表者ビュー",
       "keysInBlock": "操作できる部分がキーを受けています。外をクリックすると、キーでスライドを移れます。",
-      "htmlBlockTitle": "HTML ブロック {number}"
+      "htmlBlockTitle": "HTML ブロック {number}",
+      "blocksChanged": "スライドのプレビュー画像を表示しています"
     },
     "operations": {
       "folder": "フォルダ",
@@ -874,6 +892,10 @@
       "done": "{name}: 作成済み",
       "progress": "{name}（スライド {total} 枚中 {done} 枚）",
       "held": "{name}: 編集中に更新あり"
+    },
+    "fit": {
+      "showAll": "全部表示",
+      "fitHeight": "高さに収める"
     }
   },
   "mcpViews": {
@@ -892,7 +914,6 @@
       "unfold": "このビューを開く",
       "fullScreen": "全画面にする",
       "exitFullScreen": "全画面をやめる",
-      "tryAgain": "もう一度読み込む",
       "followingStopped": "デッキの自動更新が止まりました。変更を見るには読み直してください。",
       "followingTrouble": "デッキを読み直せませんでした。もう一度試します。",
       "noToolCalls": "このホストはビューからのツール呼び出しを通さないので、ここにデッキを表示できません。",
@@ -902,13 +923,7 @@
       "hostRefusedCall": "ホストが呼び出しを断りました: {reason}",
       "hostRefusedMessage": "ホストがメッセージを受け取りませんでした。",
       "badAnswer": "サーバーの答えの形が、この view の読める形ではありません。",
-      "styleMissing": "スタイル「{name}」を読み込めませんでした。",
-      "pending": {
-        "title": "デッキ",
-        "loading": "デッキを読み込んでいます…",
-        "slides": "アウトラインのスライド {count} 枚",
-        "notice": "新しいデッキビューアの試作です。タブはまだありません。"
-      }
+      "styleMissing": "スタイル「{name}」を読み込めませんでした。"
     }
   },
   "review": {

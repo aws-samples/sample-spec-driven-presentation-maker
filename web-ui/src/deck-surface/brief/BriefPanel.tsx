@@ -7,7 +7,8 @@
  * the agent writes the outline once the brief is agreed). Under it the document (Markdown.tsx),
  * at most 46rem wide and centred, and, when it has two headings or more, the list of them:
  * beside the text when the surface is 761 px wide or wider, above it when narrower. Pressing a
- * heading scrolls the panel to it.
+ * heading scrolls the panel to it. In an inline view (`content`) the band also holds the
+ * choice between keeping to the Slides tab's height and showing the whole brief (`fit`).
  *
  * No brief yet: "No brief yet", or, while the agent works, the page being written.
  */
@@ -19,6 +20,7 @@ import { FileCheck2, FileClock } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { Markdown, markdownHeadings } from "@/deck-surface/markdown/Markdown"
 import { lexMarkdown } from "@/deck-surface/markdown/tokens"
+import { FitToggle, type Fit } from "@/deck-surface/ui/FitToggle"
 import { BriefWaiting } from "./BriefWaiting"
 
 export interface BriefPanelProps {
@@ -29,12 +31,14 @@ export interface BriefPanelProps {
   /** The agent is working: a brief that is not there yet is being written. */
   busy: boolean
   openLink?(url: string): void
+  /** In an inline view: the brief keeps to the Slides tab's height, or is shown whole. */
+  fit?: Fit
 }
 
 /** Room between the top of the panel and a heading it scrolls to. */
 const JUMP_GAP_PX = 8
 
-export function BriefPanel({ brief, approved, busy, openLink }: BriefPanelProps) {
+export function BriefPanel({ brief, approved, busy, openLink, fit }: BriefPanelProps) {
   const t = useTranslations("deckSurface.brief")
   const states = useTranslations("deckSurface.states")
   const scroller = useRef<HTMLDivElement>(null)
@@ -68,9 +72,12 @@ export function BriefPanel({ brief, approved, busy, openLink }: BriefPanelProps)
             <span className="mx-1.5" aria-hidden="true">{"·"}</span>
             <span>{t("lines", { count: brief.split("\n").length })}</span>
           </span>
-          <span className="inline-flex flex-none items-center gap-1.5" title={t(approved ? "approvedHint" : "pendingHint")}>
-            <Approval className="h-3.5 w-3.5" aria-hidden="true" />
-            {t(approved ? "approved" : "pending")}
+          <span className="flex flex-none items-center gap-2">
+            <span className="inline-flex items-center gap-1.5" title={t(approved ? "approvedHint" : "pendingHint")}>
+              <Approval className="h-3.5 w-3.5" aria-hidden="true" />
+              {t(approved ? "approved" : "pending")}
+            </span>
+            {fit && <FitToggle fit={fit} />}
           </span>
         </div>
         <div className="flex flex-col gap-4 @min-[761px]/surface:flex-row @min-[761px]/surface:items-start @min-[761px]/surface:gap-[18px]">

@@ -10,7 +10,7 @@
 "use client"
 
 import { useId, type ReactNode } from "react"
-import { CircleAlert, GripVertical, Trash2 } from "lucide-react"
+import { CircleAlert, GripVertical, TriangleAlert, Trash2 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { usePointerDrag, type DragPoint } from "@/deck-surface/ui/pointerDrag"
 import { EditableField, type FieldDone } from "./EditableField"
@@ -32,6 +32,8 @@ export interface OutlineRowProps {
   selected: boolean
   changed: boolean
   hasProblems: boolean
+  /** How many things check_specs says about this slide. */
+  findings?: number
   editing: boolean
   /** This row is the one being dragged. */
   dragged: boolean
@@ -47,7 +49,7 @@ export interface OutlineRowProps {
 }
 
 export function OutlineRow({
-  slide, sectionId, number, selected, changed, hasProblems, editing, dragged, dropLine, detail, drag, onSelect, onEdit, onEditDone, onDelete,
+  slide, sectionId, number, selected, changed, hasProblems, findings = 0, editing, dragged, dropLine, detail, drag, onSelect, onEdit, onEditDone, onDelete,
 }: OutlineRowProps) {
   const t = useTranslations("deckSurface.outline")
   const outline = useOutline()
@@ -60,7 +62,7 @@ export function OutlineRow({
   })
   const title = slide.message || slide.slug
   const markId = useId()
-  const described = [changed && `${markId}-changed`, hasProblems && `${markId}-problems`].filter(Boolean).join(" ") || undefined
+  const described = [changed && `${markId}-changed`, hasProblems && `${markId}-problems`, findings > 0 && `${markId}-findings`].filter(Boolean).join(" ") || undefined
 
   const claim = (
     <span className={`outline-claim min-w-0 flex-1 text-[15px] leading-normal ${slide.message ? "text-foreground" : "text-foreground-muted"}`}>
@@ -122,6 +124,12 @@ export function OutlineRow({
               <span className="flex-none self-center text-danger-text" title={t("hasProblems")}>
                 <CircleAlert className="h-3.5 w-3.5" aria-hidden />
                 <span id={`${markId}-problems`} className="sr-only">{t("hasProblems")}</span>
+              </span>
+            )}
+            {findings > 0 && (
+              <span data-surface-check-mark="" className="flex-none self-center text-warning-text" title={t("checkNames", { count: findings })}>
+                <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
+                <span id={`${markId}-findings`} className="sr-only">{t("checkNames", { count: findings })}</span>
               </span>
             )}
           </button>

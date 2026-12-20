@@ -43,7 +43,7 @@ const show = (found: Finding[]) => found.map(({ file, line, token }) => `views/d
 
 describe("the deck viewer's type scale", () => {
   it("reads the view's sources", () => {
-    expect(viewSources(".tsx").map(({ file }) => file)).toEqual(expect.arrayContaining(["ViewChrome.tsx", "PendingSurface.tsx"]))
+    expect(viewSources(".tsx").map(({ file }) => file)).toEqual(expect.arrayContaining(["ViewChrome.tsx", "App.tsx"]))
     expect(viewSources(".css").map(({ file }) => file).sort()).toEqual(["host-theme.css", "view.css"])
   })
 

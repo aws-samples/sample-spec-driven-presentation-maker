@@ -103,6 +103,21 @@ describe.each(PORT_SETS)("SlidesPanel ($name ports)", ({ make }) => {
     await waitFor(() => expect(stageLabel()?.getAttribute("aria-label")).toBe("Domains come back"))
   })
 
+  it("blocks changed on their way: the picture stays and the line under the slide says so", async () => {
+    const svg = {
+      kind: "svg" as const, stamp: "1", viewBox: "0 0 1920 1080", bgFill: "#ffffff", bgSvg: null, defs: "",
+      parts: [{ svg: "<rect/>", cls: null, bbox: null, changed: false, chars: 0 }],
+      blocks: [{ x: 0, y: 0, width: 0.5, height: 0.5 }],
+    }
+    const loadSlide = async () => svg
+    const view = mount(snapshot({ cover: "1" }), { loadSlide, loadBlocks: async () => ({ changed: true as const }) })
+    expect(await screen.findByText("Showing the slide's preview image.")).toBeTruthy()
+    view.unmount()
+    mount(snapshot({ cover: "1" }), { loadSlide, loadBlocks: async () => [{ x: 0, y: 0, width: 0.5, height: 0.5, srcDoc: "<p>hi</p>" }] })
+    await waitFor(() => expect(document.querySelector("[data-html-block]")).not.toBeNull())
+    expect(screen.queryByText("Showing the slide's preview image.")).toBeNull()
+  })
+
   it("a slide without a preview says so", async () => {
     mount(snapshot({ cover: null, why: "1" }))
     expect(await screen.findByText("No preview yet")).toBeTruthy()

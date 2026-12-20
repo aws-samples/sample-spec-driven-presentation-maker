@@ -5,14 +5,15 @@
  * words of a failure are made here on every render, from its kind and reason, so they follow
  * the language the reader chooses (design §2.6 step 7). The ports are made again only when the
  * deck, `writable` or `open` change; they read the language and the latest reading when used.
+ * What the ports learn of the deck's slides (how many blocks each picture has) is kept per deck
+ * here, so ports made again keep it.
  */
 
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import { createTranslator, useTranslations } from "next-intl"
-import type { DeckRead, Placement, SurfaceState } from "@/deck-surface"
+import { DeckSurface, type DeckRead, type Placement, type SurfaceState } from "@/deck-surface"
 import type { Failure, Host } from "./host"
 import { MESSAGES } from "./messages"
-import { PendingSurface } from "./PendingSurface"
 import { reasonOf, viewPorts, type Words } from "./ports"
 import { ViewChrome } from "./ViewChrome"
 
@@ -28,6 +29,9 @@ export function App({ host }: { host: Host }) {
   const deck = state.read.status === "ready" ? state.read.deck : null
 
   const deckId = state.deckId ?? ""
+  // A new map for another deck: the counts belong to the slides of the deck they were read from.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const boxes = useMemo(() => new Map<string, number>(), [deckId])
   const writable = deck?.writable ?? false
   const openFile = deck?.open?.file
   const openFolder = deck?.open?.folder
@@ -39,7 +43,7 @@ export function App({ host }: { host: Host }) {
       const now = host.getSnapshot().read
       return now.status === "ready" ? now.deck.snapshot.slides.find((s) => s.slug === slug)?.built ?? null : null
     },
-  }, { sendMessage: host.sendMessage, words: text }), [host, deckId, writable, openFile, openFolder, text])
+  }, { sendMessage: host.sendMessage, words: text, boxes }), [host, deckId, writable, openFile, openFolder, text, boxes])
 
   const onState = useCallback((surface: SurfaceState) => host.setHeld(surface.dragging), [host])
 
@@ -74,7 +78,7 @@ export function App({ host }: { host: Host }) {
     : { height: "content", wide: state.wide, collapsed: state.collapsed, active }
 
   return (
-    <PendingSurface
+    <DeckSurface
       read={read}
       ports={ports}
       placement={placement}

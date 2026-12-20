@@ -15,6 +15,12 @@
  * while the focus is in the surface or on the page's body and not in a field; they do nothing
  * while the panel is not shown. The line under the stage says so, and says when an HTML block
  * has the keys instead.
+ *
+ * In `content` (an inline view) the panel's height is its content's: the stage is as wide as
+ * the panel allows, and what sits beside it (the column of thumbnails, the tray beside it)
+ * takes the stage's height and scrolls inside it, so the panel's height H does not grow with
+ * the number of slides or comments (§6.8). The panel then keeps its place while another tab
+ * is shown; the surface's root hides it.
  */
 
 "use client"
@@ -48,6 +54,7 @@ interface SlidesPanelProps {
   revealed: number
   /** Each new value opens the tray (`DeckSurfaceHandle.showComments`). */
   trayOpen?: number
+  placement?: "fill" | "content"
 }
 
 /** The surface's width from which the tray sits beside the stage. */
@@ -61,10 +68,11 @@ function typing(target: EventTarget | null): boolean {
 
 const slidesKey = (slides: DeckSnapshot["slides"]) => slides.map((s) => `${s.slug}:${s.stamp ?? ""}`).join("\n")
 
-export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revealed, trayOpen = 0 }: SlidesPanelProps) {
+export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revealed, trayOpen = 0, placement = "fill" }: SlidesPanelProps) {
   const t = useTranslations("deckSurface.slides")
   const review = useReview()
   const notify = useNotice()
+  const content = placement === "content"
   const slides = snapshot.slides
   const contents = useSlideContents(ports.loadSlide, active)
   const titles = useMemo(() => slideTitles(snapshot.outline, slides.map((s) => s.slug)), [snapshot.outline, slides])
@@ -172,7 +180,8 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
   else show = { kind: "loading", previous: previous && previous.key !== entryKey ? previous : null }
 
   /* ── HTML blocks: while the stage is shown and not drawing ── */
-  const [blocks, setBlocks] = useState<{ key: string; blocks: SlideBlock[] } | null>(null)
+  // `changed`: the outer part says the documents were changed on their way here, so the picture stays.
+  const [blocks, setBlocks] = useState<{ key: string; blocks: SlideBlock[]; changed?: boolean } | null>(null)
   const svgBlocks = show.kind === "content" && show.content.kind === "svg" ? show.content.blocks.length : 0
   const loadBlocks = ports.loadBlocks
   useEffect(() => {
@@ -180,7 +189,11 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
     let live = true
     const forKey = entryKey!
     loadBlocks(slide.slug, stamp).then(
-      (found) => { if (live) setBlocks({ key: forKey, blocks: found.length === svgBlocks ? found : [] }) },
+      (found) => {
+        if (!live) return
+        if (!Array.isArray(found)) setBlocks({ key: forKey, blocks: [], changed: true })
+        else setBlocks({ key: forKey, blocks: found.length === svgBlocks ? found : [] })
+      },
       () => { if (live) setBlocks({ key: forKey, blocks: [] }) },
     )
     return () => { live = false }
@@ -291,9 +304,10 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
   const countButton = trayOn && !side && !headerVisible && unsent > 0 ? { count: unsent, onShow: () => setOpened((n) => n + 1) } : null
 
   return (
-    <div ref={panelRef} data-surface-slides="" hidden={!active} className="@container/surface flex min-h-0 flex-1 flex-col">
+    <div ref={panelRef} data-surface-slides="" hidden={!content && !active} className="@container/surface flex min-h-0 flex-1 flex-col">
       <div className={`grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-2 px-5 py-3 @min-[1024px]/surface:grid-cols-[184px_minmax(0,1fr)] ${trayOn
-        ? "grid-rows-[minmax(0,1fr)_auto_auto] @min-[1024px]/surface:grid-rows-[minmax(0,1fr)_auto] @min-[1100px]/surface:grid-cols-[184px_minmax(0,1fr)_304px] @min-[1100px]/surface:grid-rows-[minmax(0,1fr)]"
+        ? "@min-[1100px]/surface:grid-cols-[184px_minmax(0,1fr)_304px]" : ""} ${content ? "" : trayOn
+        ? "grid-rows-[minmax(0,1fr)_auto_auto] @min-[1024px]/surface:grid-rows-[minmax(0,1fr)_auto] @min-[1100px]/surface:grid-rows-[minmax(0,1fr)]"
         : "grid-rows-[minmax(0,1fr)_auto] @min-[1024px]/surface:grid-rows-[minmax(0,1fr)]"}`}
       >
         <div data-slide-scroller="" className="flex min-h-0 min-w-0 flex-col gap-2 @min-[1024px]/surface:col-start-2 @min-[1024px]/surface:row-start-1">
@@ -312,6 +326,7 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
             onPrev={() => step(-1)}
             onNext={() => step(1)}
             countButton={countButton}
+            placement={placement}
           />
           <p className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
             {blockHasKeys ? t("keysInBlock") : (
@@ -330,6 +345,7 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
               </>
             )}
             {!playing && show.kind === "content" && blanked > 0 && <span>{t("imagesBlanked", { count: blanked })}</span>}
+            {!playing && show.kind === "content" && blocks?.key === entryKey && blocks.changed && <span>{t("blocksChanged")}</span>}
           </p>
         </div>
         <Thumbnails
@@ -342,10 +358,10 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
           chapters={chapters}
           slideSize={snapshot.slideShape ?? snapshot.slideSize}
           onPick={pick}
-          className={`@min-[1024px]/surface:col-start-1 @min-[1024px]/surface:row-start-1 @min-[1024px]/surface:min-h-0 @min-[1024px]/surface:border-r @min-[1024px]/surface:border-border @min-[1024px]/surface:pr-2.5 ${trayOn ? "@min-[1024px]/surface:row-span-2 @min-[1100px]/surface:row-span-1" : ""}`}
+          className={`@min-[1024px]/surface:col-start-1 @min-[1024px]/surface:row-start-1 @min-[1024px]/surface:min-h-0 @min-[1024px]/surface:border-r @min-[1024px]/surface:border-border @min-[1024px]/surface:pr-2.5 ${trayOn ? "@min-[1024px]/surface:row-span-2 @min-[1100px]/surface:row-span-1" : ""} ${content ? BESIDE_STAGE : ""}`}
         />
         {trayOn && (
-          <div className="flex min-h-0 min-w-0 flex-col @min-[1024px]/surface:col-start-2 @min-[1024px]/surface:row-start-2 @min-[1100px]/surface:col-start-3 @min-[1100px]/surface:row-start-1">
+          <div className={`flex min-h-0 min-w-0 flex-col @min-[1024px]/surface:col-start-2 @min-[1024px]/surface:row-start-2 @min-[1100px]/surface:col-start-3 @min-[1100px]/surface:row-start-1 ${content ? "@min-[1100px]/surface:[contain:size]" : ""}`}>
             <Tray side={side} tellChat={ports.tellChat} openSignal={trayOpen + opened} onHeaderVisible={setHeaderVisible} />
           </div>
         )}
@@ -353,5 +369,8 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
     </div>
   )
 }
+
+/** Inline, the column beside the stage adds nothing to the row's height: it takes the row's and scrolls. */
+const BESIDE_STAGE = "@min-[1024px]/surface:[contain:size]"
 
 const KEY = "inline-flex h-4 min-w-4 items-center justify-center rounded border border-border-hover px-1 font-mono text-[11px] leading-none"

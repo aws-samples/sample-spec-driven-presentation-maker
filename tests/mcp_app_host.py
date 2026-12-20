@@ -97,6 +97,8 @@ _HOST_HTML = """<!DOCTYPE html>
   // The arguments of every app_action, so a test can read what the view would send and not
   // only that it asked.
   window.hostArgs = [];
+  // The params of every ui/message, so a test can read what the view put into the chat.
+  window.hostMessages = [];
   // Every message from the view's window that is not the MCP Apps protocol bridge.js speaks
   // (its six messages, and answers to the host's requests), cut to 300 characters. A host
   // that drops what it does not read would never show a view that posts something else.
@@ -337,7 +339,7 @@ _HOST_HTML = """<!DOCTYPE html>
       }
       return;
     }
-    if (m.method === "ui/message") { log("message"); reply(m.id, {}); return; }
+    if (m.method === "ui/message") { log("message"); window.hostMessages.push(m.params); reply(m.id, {}); return; }
     if (m.method === "tools/call") {
       // A host with no canned answers errors, so a view draws its chrome and says it has no
       // data. Given answers, it serves them: keyed by the action, and a slide_preview by
@@ -502,6 +504,14 @@ class Host:
             self._cdp.send("Input.dispatchKeyEvent", {
                 "type": kind, "key": key, "code": key, "windowsVirtualKeyCode": code, "nativeVirtualKeyCode": code,
             }, session=self._session)
+
+    def insert_text(self, text: str) -> None:
+        """Text typed into whatever has the focus, as an input method commits it."""
+        self._cdp.send("Input.insertText", {"text": text}, session=self._session)
+
+    def messages(self) -> list[dict]:
+        """The params of every ``ui/message`` the view sent, in order."""
+        return json.loads(self.eval("JSON.stringify(window.hostMessages)"))
 
     def frame_says(self, name: str) -> dict | None:
         """What the frame that calls itself ``name`` last said of itself (``window.frameSays``)."""

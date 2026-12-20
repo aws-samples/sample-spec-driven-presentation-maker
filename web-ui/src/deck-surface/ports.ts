@@ -132,6 +132,7 @@ export interface SvgPart {
 /** Fractions of the slide, 0 to 1. */
 export interface BlockBox { x: number; y: number; width: number; height: number }
 export type SlideBlock = BlockBox & ({ src: string } | { srcDoc: string })
+export interface BlocksChanged { changed: true }
 
 export type ArtDirection =
   | { kind: "slides"; stamp: string; parts: StyleParts }
@@ -167,7 +168,8 @@ export type Delivery = "sent" | "handed" | "inserted"
 export interface DeckPorts {
   // read
   loadSlide(slug: string, stamp: string): Promise<SlideContent>
-  loadBlocks?(slug: string, stamp: string): Promise<SlideBlock[]>
+  /** `changed`: the documents did not arrive as the server sent them (a host rewrote them on the way); the picture stays. */
+  loadBlocks?(slug: string, stamp: string): Promise<SlideBlock[] | BlocksChanged>
   loadArtDirection?(stamp: string): Promise<ArtDirection>
   listStyles?(): Promise<StyleSummary[]>
   loadStyle?(name: string): Promise<StyleParts>
