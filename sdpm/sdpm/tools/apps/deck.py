@@ -434,8 +434,11 @@ def _component_detail(components: list[dict]) -> list[dict[str, Any]] | None:
             if not isinstance(bbox, dict):
                 return None
             bbox = {key: bbox.get(key) for key in ("x", "y", "w", "h")}
-            if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-                       for v in bbox.values()):
+            try:
+                if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+                           for v in bbox.values()):
+                    return None
+            except OverflowError:  # an integer too large for a float (JSON has no limit on digits)
                 return None
         detail.append({"class": cls, "bbox": bbox, "changed": changed, "chars": len(text)})
     return detail

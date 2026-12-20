@@ -397,6 +397,7 @@ def test_the_svg_preview_says_what_each_component_is() -> None:
     {"class": 3}, {"changed": "yes"}, {"changed": None}, {"text": None}, {"bbox": [0, 0, 1, 1]},
     {"bbox": {"x": 0, "y": 0, "w": 1}}, {"bbox": {"x": 0, "y": 0, "w": 1, "h": "1"}},
     {"bbox": {"x": 0, "y": 0, "w": 1, "h": True}}, {"bbox": {"x": 0, "y": 0, "w": 1, "h": float("nan")}},
+    {"bbox": {"x": 10**400, "y": 0, "w": 1, "h": 1}},  # an integer no float holds
 ])
 def test_a_component_of_another_shape_leaves_the_slide_without_detail(spoil) -> None:
     fake = Fake()
