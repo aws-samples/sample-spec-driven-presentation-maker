@@ -19,7 +19,7 @@ function track(activeTab: SpecTab, tab: SpecTab, slideCount = 0) {
   const { unmount } = renderWithIntl(
     <SpecStepNav specs={{ brief: "# Brief", artDirection: null, outline: null }} activeTab={activeTab} onTabChange={() => {}} slideCount={slideCount} />,
   )
-  const button = screen.getByRole("tab", { name: new RegExp(`^${TABS[tab]}`) })
+  const button = screen.getByRole("tab", { name: new RegExp(`^${TABS[tab]}`) }) // nosemgrep: detect-non-literal-regexp — test pattern from a fixed table of tab labels
   const found = { state: button.getAttribute("data-state"), track: button.querySelector("[data-track]")!.className }
   unmount()
   return found

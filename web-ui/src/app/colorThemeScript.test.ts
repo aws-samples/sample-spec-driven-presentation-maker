@@ -15,7 +15,7 @@ import {
 
 const html = document.documentElement
 const run = () => new Function(colorThemeScript)()
-const source = (file: string) => fs.readFileSync(path.resolve(process.cwd(), "src", file), "utf-8")
+const source = (file: string) => fs.readFileSync(path.resolve(process.cwd(), "src", file), "utf-8") // nosemgrep: path-join-resolve-traversal — test reads fixed source files named in this file
 const others = COLOR_THEMES.map(({ id }) => id).filter((id) => id !== DEFAULT_COLOR_THEME)
 const chromeMetas = () => [...document.querySelectorAll('meta[name="theme-color"]')].map((meta) => meta.getAttribute("content"))
 const systemIs = (dark: boolean) => {
