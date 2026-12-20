@@ -188,10 +188,10 @@ def test_the_decks_own_words_are_left_alone(tmp_path: Path) -> None:
         assert _soon(lambda: dom.drawn_count(host, slug) == 1), "the detail has no slug field"
         assert dom.value(host, slug) == "cover"
         # The check's list (warnings only: it opens when asked).
-        if host.count("[data-surface-check-list]") == 0:
-            assert host.click("[data-surface-check]")
-        assert host.wait("window.viewCount('[data-surface-check-list]') === 1"), "the check's list did not open"
-        found = host.text("[data-surface-check-list]") or ""
+        if host.count(dom.CHECK_LIST) == 0:
+            assert host.click(dom.CHECK)
+        assert host.wait(f"window.viewCount({json.dumps(dom.CHECK_LIST)}) === 1"), "the check's list did not open"
+        found = host.text(dom.CHECK_LIST) or ""
         # The finding is the tool's own sentence; the line around it is the view's.
         assert "missing body, visual, evidence" in found
         assert dom.words("deckSurface.outline.checkAdvises", "ja") in found
