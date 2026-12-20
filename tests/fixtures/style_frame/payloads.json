@@ -1,0 +1,281 @@
+{
+  "$comment": "Style HTML that tried to make the viewer's browser load from outside: the bypasses of the PR 2 style check (its review, passes 1 to 5) and what only a Content-Security-Policy can stop. {OUT} is the outside origin a test serves; each payload's URLs start with {OUT}/<id>, so a request names the payload that made it. Read by tests/test_style_frame_policy_browser.py (MCP Apps views) and web-ui/e2e/style-frame-csp.spec.ts (Web UI). loadsWithoutPolicy: Chrome for Testing 160 requested the URL when the payload was shown in a sandboxed srcdoc frame under the Web UI page policy alone (frame-src), so a test can show that it would see the request; the others were stopped by the sandbox (scripts, refresh), by frame-src, or never fetch in a frame.",
+  "payloads": [
+    {
+      "id": "p5-comment",
+      "source": "PR 2 review pass 5: an early-closing comment after </html>",
+      "html": "<html><body></body></html><!--><style>@import \"{OUT}/p5-comment.css\";</style>-->",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p5-comment-dash",
+      "source": "PR 2 review pass 5: an early-closing comment after </html>",
+      "html": "<html><body></body></html><!---><style>@import \"{OUT}/p5-comment-dash.css\";</style>-->",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p5-comment-bang",
+      "source": "PR 2 review pass 5: an early-closing comment after </html>",
+      "html": "<html><body></body></html><!-- --!><style>@import \"{OUT}/p5-comment-bang.css\";</style>-->",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p5-cdata",
+      "source": "PR 2 review pass 5: an early-closing comment after </html>",
+      "html": "<html><body></body></html><![CDATA[ x]><style>@import \"{OUT}/p5-cdata.css\";</style>]]>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p5-sheet-url",
+      "source": "PR 2 review pass 5: an early-closing comment after </html>",
+      "html": "<html><body></body></html><!--><style>p{background:url({OUT}/p5-sheet-url.png)}</style><p>x</p>-->",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p5-img",
+      "source": "PR 2 review pass 5: an early-closing comment after </html>",
+      "html": "<html><body></body></html><!--><img src=\"{OUT}/p5-img.png\">-->",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p5-link",
+      "source": "PR 2 review pass 5: an early-closing comment after </html>",
+      "html": "<html><body></body></html><!--><link rel=\"stylesheet\" href=\"{OUT}/p5-link.css\">-->",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p5-style-attr",
+      "source": "PR 2 review pass 5: an early-closing comment after </html>",
+      "html": "<html><body></body></html><!--><p style=\"background:url({OUT}/p5-style-attr.png)\">x</p>-->",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p5-script",
+      "source": "PR 2 review pass 5: an early-closing comment after </html>",
+      "html": "<html><body></body></html><!--><script>fetch(\"{OUT}/p5-script\")</script>-->",
+      "loadsWithoutPolicy": false
+    },
+    {
+      "id": "p5-in-body",
+      "source": "PR 2 review pass 5: an early-closing comment after </html>",
+      "html": "<html><body><!--><img src=\"{OUT}/p5-in-body.png\">--></body></html>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p4-quoted-dq",
+      "source": "PR 2 review pass 4: a quoted end tag in the <style> start tag",
+      "html": "<html><body></body></html><svg></math><style title=\"></style>\">@im<!---->port \"{OUT}/p4-quoted-dq.css\";</style></svg>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p4-quoted-sq",
+      "source": "PR 2 review pass 4: a quoted end tag in the <style> start tag",
+      "html": "<html><body></body></html><svg></math><style title='></style>'>p{background:ur<!---->l({OUT}/p4-quoted-sq.png)}</style></svg><p>x</p>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p3-comment",
+      "source": "PR 2 review pass 3: a split or encoded sheet wherever the <style> sits",
+      "html": "<html><body></body></html><svg></math><style>@im<!---->port \"{OUT}/p3-comment.css\";</style></svg>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p3-url-split",
+      "source": "PR 2 review pass 3: a split or encoded sheet wherever the <style> sits",
+      "html": "<html><body></body></html><svg></math><style>p{background:ur<!---->l({OUT}/p3-url-split.png)}</style></svg><p>x</p>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p3-cdata",
+      "source": "PR 2 review pass 3: a split or encoded sheet wherever the <style> sits",
+      "html": "<!doctype html><html></html>\n<svg></math><style>@im<![CDATA[port]]> \"{OUT}/p3-cdata.css\";</style></svg>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p3-svg-in-math",
+      "source": "PR 2 review pass 3: a split or encoded sheet wherever the <style> sits",
+      "html": "<html><body></body></html><math></svg><style>@im<!---->port \"{OUT}/p3-svg-in-math.css\";</style></math>",
+      "loadsWithoutPolicy": false
+    },
+    {
+      "id": "p3-reference",
+      "source": "PR 2 review pass 3: a split or encoded sheet wherever the <style> sits",
+      "html": "<html><body></body></html><svg></math><style>@im&#112;ort \"{OUT}/p3-reference.css\";</style></svg>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p3-false-end-tag",
+      "source": "PR 2 review pass 3: a split or encoded sheet wherever the <style> sits",
+      "html": "<html><body></body></html><svg></math><STYLE>a{}</style-x>@im&#112;ort \"{OUT}/p3-false-end-tag.css\";</style>",
+      "loadsWithoutPolicy": false
+    },
+    {
+      "id": "p3-prefixed",
+      "source": "PR 2 review pass 3: a split or encoded sheet wherever the <style> sits",
+      "html": "<html><body></body></html><svg></math><svg:style>@im&#x70;ort \"{OUT}/p3-prefixed.css\";</svg:style>",
+      "loadsWithoutPolicy": false
+    },
+    {
+      "id": "p2-svg-style-element",
+      "source": "PR 2 review pass 2: SVG and MathML text elements, SMIL, presentation attributes",
+      "html": "<svg><style>@im<a></a>port \"{OUT}/p2-svg-style-element.css\";</style></svg>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p2-svg-style-pi",
+      "source": "PR 2 review pass 2: SVG and MathML text elements, SMIL, presentation attributes",
+      "html": "<svg><style>@im<?x?>port \"{OUT}/p2-svg-style-pi.css\";</style></svg>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p2-math-style",
+      "source": "PR 2 review pass 2: SVG and MathML text elements, SMIL, presentation attributes",
+      "html": "<math><mtext><style>@im<!---->port \"{OUT}/p2-math-style.css\";</style></mtext></math>",
+      "loadsWithoutPolicy": false
+    },
+    {
+      "id": "p2-svg-title-style",
+      "source": "PR 2 review pass 2: SVG and MathML text elements, SMIL, presentation attributes",
+      "html": "<svg><title><style>@im<!---->port \"{OUT}/p2-svg-title-style.css\";</style></title></svg>",
+      "loadsWithoutPolicy": false
+    },
+    {
+      "id": "p2-svg-fill",
+      "source": "PR 2 review pass 2: SVG and MathML text elements, SMIL, presentation attributes",
+      "html": "<svg width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\" fill=\"url({OUT}/p2-svg-fill.svg#g)\"/></svg>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p2-smil-set",
+      "source": "PR 2 review pass 2: SVG and MathML text elements, SMIL, presentation attributes",
+      "html": "<svg width=\"10\" height=\"10\"><image width=\"10\" height=\"10\"><set attributeName=\"href\" to=\"{OUT}/p2-smil-set.png\"/></image></svg>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p2-table-background",
+      "source": "PR 2 review pass 2: SVG and MathML text elements, SMIL, presentation attributes",
+      "html": "<table background=\"{OUT}/p2-table-background.png\"><tr><td>x</td></tr></table>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p1-css-import",
+      "source": "PR 2 review pass 1: elements, URL attributes and CSS",
+      "html": "<style>@import \"{OUT}/p1-css-import.css\";</style>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p1-css-url-escape",
+      "source": "PR 2 review pass 1: elements, URL attributes and CSS",
+      "html": "<style>p{background:u\\72l({OUT}/p1-css-url-escape.png)}</style><p>x</p>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p1-css-import-escape",
+      "source": "PR 2 review pass 1: elements, URL attributes and CSS",
+      "html": "<style>@im\\70 ort '{OUT}/p1-css-import-escape.css';</style>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p1-image-set",
+      "source": "PR 2 review pass 1: elements, URL attributes and CSS",
+      "html": "<style>p{background:image-set(\"{OUT}/p1-image-set.png\" 1x)}</style><p>x</p>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p1-font-face",
+      "source": "PR 2 review pass 1: elements, URL attributes and CSS",
+      "html": "<style>@font-face{font-family:x;src:url({OUT}/p1-font-face.woff)}p{font-family:x}</style><p>x</p>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p1-srcset",
+      "source": "PR 2 review pass 1: elements, URL attributes and CSS",
+      "html": "<img srcset=\"{OUT}/p1-srcset.png 1x\">",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p1-video-poster",
+      "source": "PR 2 review pass 1: elements, URL attributes and CSS",
+      "html": "<video poster=\"{OUT}/p1-video-poster.png\" src=\"{OUT}/p1-video-poster.mp4\"></video>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p1-input-image",
+      "source": "PR 2 review pass 1: elements, URL attributes and CSS",
+      "html": "<input type=\"image\" src=\"{OUT}/p1-input-image.png\">",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p1-svg-image",
+      "source": "PR 2 review pass 1: elements, URL attributes and CSS",
+      "html": "<svg width=\"10\" height=\"10\"><image width=\"10\" height=\"10\" href=\"{OUT}/p1-svg-image.png\"/></svg>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p1-body-background",
+      "source": "PR 2 review pass 1: elements, URL attributes and CSS",
+      "html": "<html><body background=\"{OUT}/p1-body-background.png\"><p>x</p></body></html>",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "p1-iframe",
+      "source": "PR 2 review pass 1: elements, URL attributes and CSS",
+      "html": "<iframe src=\"{OUT}/p1-iframe\"></iframe>",
+      "loadsWithoutPolicy": false
+    },
+    {
+      "id": "p1-object",
+      "source": "PR 2 review pass 1: elements, URL attributes and CSS",
+      "html": "<object data=\"{OUT}/p1-object\"></object><embed src=\"{OUT}/p1-object.embed\">",
+      "loadsWithoutPolicy": false
+    },
+    {
+      "id": "csp-preload",
+      "source": "what only a Content-Security-Policy can stop",
+      "html": "<link rel=\"preload\" as=\"image\" href=\"{OUT}/csp-preload.png\"><link rel=\"prefetch\" href=\"{OUT}/csp-preload.prefetch\"><link rel=\"modulepreload\" href=\"{OUT}/csp-preload.js\">",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "csp-preconnect",
+      "source": "what only a Content-Security-Policy can stop",
+      "html": "<link rel=\"preconnect\" href=\"{OUT}/csp-preconnect\"><link rel=\"dns-prefetch\" href=\"{OUT}/csp-preconnect\">",
+      "loadsWithoutPolicy": false
+    },
+    {
+      "id": "csp-icon-manifest",
+      "source": "what only a Content-Security-Policy can stop",
+      "html": "<link rel=\"icon\" href=\"{OUT}/csp-icon-manifest.ico\"><link rel=\"manifest\" href=\"{OUT}/csp-icon-manifest.json\">",
+      "loadsWithoutPolicy": false
+    },
+    {
+      "id": "csp-base",
+      "source": "what only a Content-Security-Policy can stop",
+      "html": "<base href=\"{OUT}/csp-base/\"><img src=\"x.png\">",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "csp-meta-refresh",
+      "source": "what only a Content-Security-Policy can stop",
+      "html": "<meta http-equiv=\"refresh\" content=\"0;url={OUT}/csp-meta-refresh\">",
+      "loadsWithoutPolicy": false
+    },
+    {
+      "id": "csp-loosen",
+      "source": "what only a Content-Security-Policy can stop",
+      "html": "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src *\"><img src=\"{OUT}/csp-loosen.png\">",
+      "loadsWithoutPolicy": true
+    },
+    {
+      "id": "csp-script",
+      "source": "what only a Content-Security-Policy can stop",
+      "html": "<script>new Image().src=\"{OUT}/csp-script.png\";fetch(\"{OUT}/csp-script\")</script>",
+      "loadsWithoutPolicy": false
+    },
+    {
+      "id": "csp-handler",
+      "source": "what only a Content-Security-Policy can stop",
+      "html": "<img src=\"data:,\" onerror=\"fetch('{OUT}/csp-handler')\">",
+      "loadsWithoutPolicy": false
+    }
+  ]
+}

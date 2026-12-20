@@ -201,18 +201,22 @@ def test_both_views_draw_a_styles_slide_the_same_way() -> None:
     assert "apply_style" not in viewer and "style_previews" not in viewer
 
 
-def test_the_deck_viewer_carries_the_shared_policy_first() -> None:
+@pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])
+def test_a_view_carries_the_shared_policy_first(name: str) -> None:
     """The view's own policy is the ``mcp-view`` entry of engine/html/outer_page_csp.json, as a
     ``<meta>`` right after ``<meta charset>`` (a policy covers only what comes after it). That
-    it holds in a browser is in test_mcp_apps_view_policy_browser.py."""
+    it holds in a browser is in test_mcp_apps_view_policy_browser.py (deck viewer) and
+    test_mcp_apps_view_style_frame_browser.py (both views' style frames)."""
     source = Path(apps.__file__).resolve().parents[2] / "engine" / "html" / "outer_page_csp.json"
     directives = json.loads(source.read_text(encoding="utf-8"))["mcp-view"]
     policy = "; ".join(" ".join([name, *sources]) for name, sources in directives.items())
     assert apps.view_policy() == policy
-    html = apps.view_html(apps.DECK_VIEWER)
+    html = apps.view_html(name)
     head = html.split("<head>", 1)[1].lstrip()
     assert head.startswith(f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{policy}">\n')
-    assert html.count("Content-Security-Policy") == 1
+    # The view's one <meta> policy; the other is the style frames', a string in bridge.js.
+    assert html.count('<meta http-equiv="Content-Security-Policy"') == 2
+    assert html.count("var STYLE_FRAME_META = '<meta http-equiv=\"Content-Security-Policy\"") == 1
     assert directives["default-src"] == ["'none'"]
     assert directives["frame-src"] == ["'none'"] and directives["connect-src"] == ["'none'"]
     assert "'unsafe-eval'" not in policy and '"' not in policy
@@ -222,12 +226,39 @@ def test_the_deck_viewer_carries_the_shared_policy_first() -> None:
 
 def test_outer_page_policy_file_holds_the_view_and_web_ui_entries() -> None:
     """One file for every outer-page policy: the MCP Apps view (``mcp-view``) and the Web UI
-    pages (``web-ui``, read by infra/lib/web-ui-stack.ts and web-ui/next.config.ts)."""
+    pages (``web-ui``, read by infra/lib/web-ui-stack.ts and web-ui/next.config.ts), and the
+    policy of the frames that show a style (``style-frame``)."""
     source = Path(apps.__file__).resolve().parents[2] / "engine" / "html" / "outer_page_csp.json"
     data = json.loads(source.read_text(encoding="utf-8"))
-    assert set(data) - {"$comment"} == {"mcp-view", "web-ui"}
+    assert set(data) - {"$comment"} == {"mcp-view", "web-ui", "style-frame"}
     assert data["web-ui"] == {"frame-src": ["{decks}"]}
     assert not (Path(__file__).resolve().parents[1] / "shared" / "outer_page_csp.json").exists()
+
+
+def test_the_style_frame_policy_allows_no_script_and_no_request() -> None:
+    """``style-frame``: what a frame showing a style may load is inline styles and ``data:``
+    images and fonts. Everything else falls to ``default-src 'none'``; ``base-uri`` and
+    ``form-action`` do not fall back to it, so they are named."""
+    source = Path(apps.__file__).resolve().parents[2] / "engine" / "html" / "outer_page_csp.json"
+    directives = json.loads(source.read_text(encoding="utf-8"))["style-frame"]
+    assert directives == {
+        "default-src": ["'none'"], "script-src": ["'none'"], "style-src": ["'unsafe-inline'"],
+        "img-src": ["data:"], "font-src": ["data:"], "base-uri": ["'none'"], "form-action": ["'none'"]}
+    assert apps.style_frame_policy() == "; ".join(" ".join([n, *s]) for n, s in directives.items())
+    assert '"' not in apps.style_frame_policy()
+
+
+@pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])
+def test_a_view_puts_the_style_frame_policy_first_in_a_style_frame(name: str) -> None:
+    """``bridge.styleSlide`` gets the policy where the view is served, and puts it before the
+    style's first character, after a doctype the document opens with. That it holds in a
+    browser is in test_mcp_apps_view_style_frame_browser.py."""
+    served = apps.view_html(name)
+    policy = json.dumps(apps.style_frame_policy())
+    assert (f"""var STYLE_FRAME_META = '<meta http-equiv="Content-Security-Policy" content="' + {policy} + '">';"""
+            in served)
+    assert r"var LEADING_DOCTYPE = /^[\t\n\f\r ]*<!doctype[^>]*>/i;" in served
+    assert "frame.srcdoc = styleFrameDoc(parts.whole ? parts.slides[0]" in served
 
 
 def test_the_package_carries_the_view_policy() -> None:
@@ -248,7 +279,10 @@ def test_a_view_is_served_with_what_every_view_shares(name: str) -> None:
         assert written.count(placeholder) == 1, f"{name} asks for {shared} {written.count(placeholder)} times"
         assert placeholder not in served
         if shared != "tokens.css":
-            assert (_VIEWS / shared).read_text(encoding="utf-8") in served, f"{name} is served without {shared}"
+            # bridge.js with the style frames' policy filled in.
+            text = (_VIEWS / shared).read_text(encoding="utf-8").replace(
+                apps._STYLE_FRAME_MARK, json.dumps(apps.style_frame_policy()))
+            assert text in served, f"{name} is served without {shared}"
     assert "__SDPM_" not in served
 
 
