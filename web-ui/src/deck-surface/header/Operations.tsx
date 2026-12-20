@@ -18,7 +18,7 @@ import type { DeckOperations, DeckSnapshot, Operation } from "@/deck-surface/por
 import { Menu } from "@/deck-surface/ui/Menu"
 import { useNotice } from "@/deck-surface/ui/Notice"
 
-const BUTTON = "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-foreground-muted transition-colors hover:bg-background-hover hover:text-foreground disabled:cursor-default disabled:opacity-40"
+const BUTTON = "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 @max-[800px]/surface:px-1.5 text-xs text-foreground-muted transition-colors hover:bg-background-hover hover:text-foreground disabled:cursor-default disabled:opacity-40"
 const WORD = "@max-5xl/surface:sr-only"
 
 interface OperationsProps {
