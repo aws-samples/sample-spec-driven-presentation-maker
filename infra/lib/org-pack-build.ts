@@ -20,9 +20,10 @@ export const REPO_ROOT = path.resolve(__dirname, "../..");
 export type BuildOrgPack = (src: string, out: string) => void;
 
 /**
- * Runs `python -m sdpm.knowledge.orgpack build <src> <out>` with uv. Throws with every
- * problem when the pack does not pass, so synth stops before anything is uploaded.
- * Notices go to stderr and do not stop it.
+ * Runs `python -m sdpm.knowledge.orgpack build <src> <out>` with uv. The build's stderr
+ * (every problem and notice) goes straight to the deployer's terminal, and its one-line
+ * summary on stdout is written there too. Throws when the pack does not pass, so synth
+ * stops before anything is uploaded; notices do not stop it.
  */
 export const buildOrgPack: BuildOrgPack = (src, out) => {
   const args = [
@@ -31,16 +32,16 @@ export const buildOrgPack: BuildOrgPack = (src, out) => {
   ];
   let output: string;
   try {
-    output = execFileSync("uv", args, { cwd: REPO_ROOT, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
+    output = execFileSync("uv", args, { cwd: REPO_ROOT, encoding: "utf-8", stdio: ["ignore", "pipe", "inherit"] });
   } catch (error) {
-    const failure = error as NodeJS.ErrnoException & { status?: number | null; stdout?: string; stderr?: string };
+    const failure = error as NodeJS.ErrnoException & { status?: number | null; stdout?: string };
     if (failure.code === "ENOENT") {
       throw new Error("uv is required to build the organisation pack (https://docs.astral.sh/uv/)");
     }
-    const details = [failure.stdout, failure.stderr].filter((text) => text && text.trim()).join("\n").trim();
+    const details = failure.stdout?.trim();
     throw new Error(
-      `The organisation pack ${src} did not pass its checks (exit ${failure.status ?? "unknown"}):\n` +
-      (details || String(error)),
+      `The organisation pack ${src} did not pass its checks (exit ${failure.status ?? "unknown"}); ` +
+      "the problems are printed above." + (details ? `\n${details}` : ""),
     );
   }
   if (output.trim()) {

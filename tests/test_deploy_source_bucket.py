@@ -30,6 +30,11 @@ pytestmark = POSIX_ONLY
 
 HEAD_404 = "An error occurred (404) when calling the HeadBucket operation: Not Found"
 HEAD_403 = "An error occurred (403) when calling the HeadBucket operation: Forbidden"
+ORG_ERRORS = {
+    "missing": "An error occurred (ValidationError) when calling the DescribeStacks operation: "
+    "Stack with id SdpmOrg does not exist",
+    "denied": "An error occurred (AccessDenied) when calling the DescribeStacks operation: not authorized",
+}
 
 FAKE_AWS = """#!{python}
 import json, os, sys
@@ -71,8 +76,19 @@ elif cmd == ["codebuild", "start-build"]:
     print("build-1")
 elif cmd == ["codebuild", "batch-get-builds"]:
     print({{"builds[0].buildStatus": "SUCCEEDED", "builds[0].currentPhase": "COMPLETED"}}.get(query(), "None"))
+elif cmd == ["cloudformation", "describe-stacks"] and "SdpmOrg" in args:
+    org = os.environ["FAKE_AWS_ORG"]
+    if org == "exists":
+        print("SdpmOrg")
+    else:
+        sys.stderr.write({org_errors}[org] + "\\n")
+        sys.exit(254)
 elif cmd == ["cloudformation", "describe-stacks"]:
     pass
+elif cmd == ["cloudformation", "delete-stack"]:
+    pass
+elif cmd == ["cloudformation", "wait"]:
+    sys.exit(255 if os.environ["FAKE_AWS_ORG_DELETE"] == "fail" else 0)
 else:
     sys.exit(99)
 """
@@ -99,6 +115,8 @@ def run_deploy(
     args: tuple[str, ...] = (),
     config: str | None = None,
     zip_size: int = 0,
+    org_stack: str = "missing",
+    org_delete: str = "ok",
 ):
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
@@ -110,7 +128,8 @@ def run_deploy(
     bin_dir.mkdir()
     fakes = {
         "aws": FAKE_AWS.format(
-            python=sys.executable, account=ACCOUNT, head_errors=repr({"404": HEAD_404, "403": HEAD_403})
+            python=sys.executable, account=ACCOUNT, head_errors=repr({"404": HEAD_404, "403": HEAD_403}),
+            org_errors=repr(ORG_ERRORS),
         ),
         "zip": FAKE_ZIP.format(python=sys.executable),
         "sleep": "#!/bin/sh\nexit 0\n",
@@ -131,6 +150,8 @@ def run_deploy(
         FAKE_AWS_CREATE=create,
         FAKE_ZIP_LOG=str(zip_log),
         FAKE_ZIP_SIZE=str(zip_size),
+        FAKE_AWS_ORG=org_stack,
+        FAKE_AWS_ORG_DELETE=org_delete,
         HOME=str(tmp_path / "home"),
     )
     proc = subprocess.run(
@@ -407,3 +428,49 @@ def test_buildspec_installs_uv_only_with_a_pack_and_every_uv_pin_is_the_same():
         assert len(found) == 1, (name, found)
     assert len({found[0] for found in pins.values()}) == 1, pins
     assert "@sha256:" in pins["buildspec.yml"][0]
+
+
+# --- teardown: SdpmOrg imports SdpmData's exports, so --destroy deletes it first ---
+
+
+def test_destroy_deletes_sdpmorg_before_the_other_stacks(tmp_path):
+    proc, calls = run_deploy(tmp_path, head="200", args=("--destroy",), org_stack="exists")
+
+    assert proc.returncode == 0, proc.stderr
+    names = [tuple(c[:2]) for c in calls]
+    delete = names.index(("cloudformation", "delete-stack"))
+    wait = names.index(("cloudformation", "wait"))
+    start = names.index(("codebuild", "start-build"))
+    assert delete < wait < start
+    assert value(calls[delete], "--stack-name") == "SdpmOrg"
+    assert calls[wait][2] == "stack-delete-complete"
+    assert build_env(calls)["CDK_COMMAND"] == "destroy"
+
+
+def test_destroy_without_sdpmorg_goes_straight_to_the_build(tmp_path):
+    proc, calls = run_deploy(tmp_path, head="200", args=("--destroy",))
+
+    assert proc.returncode == 0, proc.stderr
+    assert not find(calls, "cloudformation", "delete-stack")
+    assert find(calls, "codebuild", "start-build")
+
+
+@pytest.mark.parametrize(
+    ("org_stack", "org_delete", "message"),
+    [("denied", "ok", "Could not check whether SdpmOrg exists"), ("exists", "fail", "SdpmOrg could not be deleted")],
+)
+def test_destroy_stops_when_sdpmorg_cannot_be_checked_or_deleted(tmp_path, org_stack, org_delete, message):
+    proc, calls = run_deploy(tmp_path, head="200", args=("--destroy",), org_stack=org_stack, org_delete=org_delete)
+
+    assert proc.returncode == 1
+    assert message in proc.stderr
+    assert not find(calls, "codebuild", "start-build")
+
+
+@pytest.mark.parametrize("args", [(), ("--stack", "SdpmRuntime"), ("--destroy", "--stack", "SdpmRuntime")])
+def test_only_a_full_teardown_touches_sdpmorg(tmp_path, args):
+    proc, calls = run_deploy(tmp_path, head="200", args=args, org_stack="exists")
+
+    assert proc.returncode == 0, proc.stderr
+    assert not find(calls, "cloudformation", "delete-stack")
+    assert not [c for c in calls if c[:2] == ["cloudformation", "describe-stacks"] and "SdpmOrg" in c]

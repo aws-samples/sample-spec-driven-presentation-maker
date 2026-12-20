@@ -6,11 +6,13 @@
  * runs only when the stack is bundled, and SdpmData's template does not change with
  * SdpmOrg. Where the pack is comes from org.dir or SDPM_ORG_PACK (resolveOrgPackPath).
  *
- * The build is a fake that records its calls; uv never runs here.
+ * The stack tests use a fake build that records its calls; the buildOrgPack tests run it
+ * in a child node against a fake uv. The real uv never runs here.
  */
 
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
+import { spawnSync } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -228,4 +230,53 @@ test("a pack path that is not a folder or a .zip stops synth", () => {
   assert.throws(() => resolveOrgPackPath("pack.tar", {}, scratch), /is not a folder or a \.zip file/);
   assert.throws(() => resolveOrgPackPath(undefined, { SDPM_ORG_PACK: "missing" }, scratch), /Config error: SDPM_ORG_PACK/);
   assert.throws(() => resolveOrgPackPath(42, {}, scratch), /org\.dir must be the path/);
+});
+
+// --- the uv build: where its output goes ---------------------------------------------------
+
+const POSIX = process.platform !== "win32";
+const BUILD_MODULE = path.resolve(__dirname, "../lib/org-pack-build");
+
+/**
+ * Calls buildOrgPack in a child node, with a fake `uv` first on PATH (or no uv at all),
+ * and returns the child's exit status and its own stderr.
+ */
+function runBuild(fakeUv: string | undefined) {
+  const bin = fs.mkdtempSync(path.join(scratch, "bin-"));
+  if (fakeUv !== undefined) {
+    fs.writeFileSync(path.join(bin, "uv"), `#!/bin/sh\nPATH=/usr/bin:/bin\n${fakeUv}\n`, { mode: 0o755 });
+  }
+  const code = `require(${JSON.stringify(BUILD_MODULE)}).buildOrgPack("acme-pack", "out")`;
+  return spawnSync(process.execPath, ["--require", "ts-node/register", "-e", code], {
+    cwd: path.resolve(__dirname, ".."),
+    env: { ...process.env, PATH: bin, TS_NODE_TRANSPILE_ONLY: "1" },
+    encoding: "utf-8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+test("a build that passes shows its notices and its summary to the deployer", { skip: !POSIX }, () => {
+  const result = runBuild('echo "notice: styles/acme.html: same name as a built-in" >&2\necho "Acme v1: 1 styles"');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /notice: styles\/acme\.html: same name as a built-in/);
+  assert.match(result.stderr, /Acme v1: 1 styles/);
+});
+
+test("a build with more than 1 MB of notices still passes", { skip: !POSIX }, () => {
+  const result = runBuild('yes "notice: styles/acme.html: same name as a built-in" | head -c 2000000 >&2\necho done');
+  assert.equal(result.status, 0, result.stderr.slice(-2000));
+  assert.ok(result.stderr.length > 2000000);
+});
+
+test("a build that fails shows its problems and stops with the exit code", { skip: !POSIX }, () => {
+  const result = runBuild('echo "problem: pack.yaml: name is missing" >&2\nexit 1');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /problem: pack\.yaml: name is missing/);
+  assert.match(result.stderr, /The organisation pack acme-pack did not pass its checks \(exit 1\)/);
+});
+
+test("without uv the build stops and says uv is required", { skip: !POSIX }, () => {
+  const result = runBuild(undefined);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /uv is required to build the organisation pack/);
 });

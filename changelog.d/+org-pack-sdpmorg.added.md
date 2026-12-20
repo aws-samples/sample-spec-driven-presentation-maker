@@ -6,5 +6,7 @@
   other stacks, leaves the pack alone. Local CDK commands that bundle every stack also build
   the pack when `org.dir` is set; `SDPM_ORG_PACK= cdk deploy --all` leaves it out, and
   `SDPM_ORG_PACK=<path>` takes the place of `org.dir`. Building the pack needs uv. SdpmOrg
-  uses SdpmData's existing exports, so SdpmData does not change. Nothing reads `org/` yet:
+  uses SdpmData's existing exports, so SdpmData does not change; `deploy.sh --destroy`
+  deletes SdpmOrg first, then the other stacks. The check's notices (an organisation item
+  with the same name as a built-in, cleaned SVGs) are shown during synth. Nothing reads `org/` yet:
   the API and the MCP server read the pack in a later release.

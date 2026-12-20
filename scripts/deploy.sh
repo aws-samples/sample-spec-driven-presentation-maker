@@ -9,7 +9,7 @@
 #   ./scripts/deploy.sh                    # Layer 4 full stack (default)
 #   ./scripts/deploy.sh --layer3           # Layer 3 only (MCP Server)
 #   ./scripts/deploy.sh --layer4           # Layer 4 explicit
-#   ./scripts/deploy.sh --destroy          # Tear down all stacks
+#   ./scripts/deploy.sh --destroy          # Tear down all stacks (SdpmOrg first, when it exists)
 #   ./scripts/deploy.sh --stack "SdpmOrg --exclusively"   # Organisation pack (org.dir) alone
 #
 # Prerequisites:
@@ -101,7 +101,7 @@ Options:
   --waf-ipv4 CIDRS         Comma-separated IPv4 CIDR ranges for WAF (e.g. "1.2.3.4/32,10.0.0.0/8")
   --waf-ipv6 CIDRS         Comma-separated IPv6 CIDR ranges for WAF
 
-  --destroy                Destroy all stacks
+  --destroy                Destroy all stacks (SdpmOrg first, when it exists)
   --stack ARGS             CDK stack selector/flags (e.g. "SdpmRuntime --exclusively")
                            Default: --all
                            "SdpmOrg --exclusively" deploys the organisation pack at
@@ -438,6 +438,28 @@ else
     --service-role "arn:aws:iam::${ACCOUNT_ID}:role/${ROLE_NAME}" \
     --timeout-in-minutes 60 \
     ${AWS_OPTS} > /dev/null
+fi
+
+# ---- SdpmOrg goes first on a full teardown ----
+# SdpmOrg imports SdpmData's resource bucket exports, and the CodeBuild app of a teardown
+# has no SdpmOrg (SDPM_ORG_PACK is empty), so cdk destroy --all would stop at SdpmData.
+if [ "${CDK_COMMAND}" = "destroy" ] && [ -z "${STACK}" ]; then
+  if ORG_STACK_ERR=$(aws cloudformation describe-stacks --stack-name SdpmOrg ${AWS_OPTS} \
+      --query 'Stacks[0].StackName' --output text 2>&1 >/dev/null); then
+    echo ""
+    echo "Deleting SdpmOrg first: it uses SdpmData's resource bucket..."
+    aws cloudformation delete-stack --stack-name SdpmOrg ${AWS_OPTS}
+    if ! aws cloudformation wait stack-delete-complete --stack-name SdpmOrg ${AWS_OPTS}; then
+      echo "ERROR: SdpmOrg could not be deleted, so the other stacks were left as they are." >&2
+      echo "Check the SdpmOrg events in the CloudFormation console, then run --destroy again." >&2
+      exit 1
+    fi
+    echo "SdpmOrg deleted."
+  elif [[ "${ORG_STACK_ERR}" != *"does not exist"* ]]; then
+    echo "ERROR: Could not check whether SdpmOrg exists, so nothing was destroyed:" >&2
+    echo "${ORG_STACK_ERR}" >&2
+    exit 1
+  fi
 fi
 
 # ---- Start build ----
