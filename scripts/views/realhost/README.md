@@ -23,6 +23,7 @@ The time is `Page.navigate` → READY, polled every 50 ms.
 | `ready_session.py` | One Kiro CLI chat of one variant: `n` turns, each one `show_deck` of the sample deck, each launch URL probed at once by `ready_probe.py` |
 | `series.py` | One series: `current` 1–4, `surface` 1–4, `surface` 5–7, `current` 5–7 (7 runs of each, two session-first turns each) |
 | `summary.py` | Collects the series and judges them by the §11.6 rule. Writes `summary.json`, `summary.txt` and each run's record |
+| `flow_probe.py` | The comment and outline flows of the generated view on Kiro's real page (below) |
 
 Runs go to `/tmp/sdpm-realhost-runs/<series>/`.
 
@@ -101,8 +102,24 @@ every one reached READY. `summary.py` also gives the difference without the sess
 turns, the view's own clock (the frame's navigation start → READY) and the host's part
 (`Page.navigate` → the frame exists).
 
+## The comment and outline flows
+
+```bash
+uv run --frozen python scripts/views/realhost/flow_probe.py   # -> /tmp/sdpm-realhost-runs/flow/result.json
+```
+
+With the agent `sdpm-realhost-surface`, against a fresh copy of the sample deck
+(`/tmp/sdpm-shots/decks/realhost-flow-check`), at 1400 px: the comment tool on, a frame dragged on
+the slide, its words, Enter, a note and "Request changes" — the new `reviews/<id>.json` and the
+line in Kiro's input that names it; then one claim edited on its outline row and "Send changes" —
+`specs/outline.md` changes and Kiro's input shows the line. Each message waiting in Kiro's input
+is dropped with Backspace, so no agent turn starts. Selectors are §10.3's; keys sent are only
+the ones the surface takes (Enter), text goes through `Input.insertText`. `result.json` also has
+the console, CSP and DevTools issue counts after each flow. The exit code is 1 when a step failed.
+
 ## Cleaning up
 
-Remove `/tmp/sdpm-realhost-runs/` and the two agent files when the measurement is recorded.
+Remove `/tmp/sdpm-realhost-runs/`, `/tmp/sdpm-shots/decks/realhost-flow-check` and the two
+agent files when the measurement is recorded.
 A tmux session left behind by an interrupted run is named `sdpm-realhost-ready-<variant>`
 (`tmux kill-session -t …`).
