@@ -838,7 +838,15 @@
       "noBrief": "No brief yet",
       "makingBrief": "Drafting the brief…",
       "noArtDirection": "No art direction yet",
-      "makingArtDirection": "Making the art direction…"
+      "makingArtDirection": "Making the art direction…",
+      "loading": "Loading the deck…",
+      "loadFailed": "Couldn't load the deck",
+      "reload": "Reload",
+      "panelFailed": "Something went wrong while showing this",
+      "noOutline": "No outline yet",
+      "makingOutline": "Structuring the outline…",
+      "noSlides": "No slides yet",
+      "makingSlides": "Composing slides…"
     },
     "art": {
       "slideTitle": "{name}: slide {number}",
@@ -871,6 +879,29 @@
       "sampleCount": "{count, plural, one {# sample slide} other {# sample slides}}",
       "changeStyle": "Change style",
       "deckStyle": "This deck's style"
+    },
+    "header": {
+      "html": "HTML",
+      "htmlTitle": "Format: HTML (presented in a browser)",
+      "byOwner": "by {owner}",
+      "scriptWarning": "External access",
+      "scriptWarningDetail": "Slide scripts on {slugs} can send data outside the deck ({kinds}). They run in the Present tab and in the downloaded file.",
+      "scriptKind": {
+        "navigation": "page navigation",
+        "popup": "new tabs",
+        "externalUrl": "external URLs",
+        "webrtc": "WebRTC"
+      }
+    },
+    "tabs": {
+      "label": "Deck steps",
+      "brief": "Brief",
+      "artDirection": "Art direction",
+      "outline": "Outline",
+      "slides": "Slides",
+      "done": "{name}: written",
+      "progress": "{name}, {done} of {total} slides",
+      "held": "{name}: changed while you were editing"
     }
   },
   "mcpViews": {

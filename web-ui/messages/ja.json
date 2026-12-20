@@ -838,7 +838,15 @@
       "noBrief": "ブリーフはまだありません",
       "makingBrief": "ブリーフを作成中…",
       "noArtDirection": "アートディレクションはまだありません",
-      "makingArtDirection": "アートディレクションを作成中…"
+      "makingArtDirection": "アートディレクションを作成中…",
+      "loading": "デッキを読み込み中",
+      "loadFailed": "デッキを読み込めませんでした",
+      "reload": "再読み込み",
+      "panelFailed": "表示中に問題が起きました",
+      "noOutline": "アウトラインはまだありません",
+      "makingOutline": "アウトラインを構成中…",
+      "noSlides": "スライドはまだありません",
+      "makingSlides": "スライドを作成中…"
     },
     "art": {
       "slideTitle": "{name}: スライド {number}",
@@ -871,6 +879,29 @@
       "sampleCount": "{count, plural, other {サンプル # 枚}}",
       "changeStyle": "スタイルを変更",
       "deckStyle": "このデッキのスタイル"
+    },
+    "header": {
+      "html": "HTML",
+      "htmlTitle": "形式: HTML（ブラウザで発表）",
+      "byOwner": "作成者: {owner}",
+      "scriptWarning": "外部アクセスあり",
+      "scriptWarningDetail": "{slugs} のスライドスクリプトはデッキの外にデータを送れます（{kinds}）。発表タブとダウンロードしたファイルで実行されます。",
+      "scriptKind": {
+        "navigation": "ページ移動",
+        "popup": "新しいタブ",
+        "externalUrl": "外部 URL",
+        "webrtc": "WebRTC"
+      }
+    },
+    "tabs": {
+      "label": "デッキの工程",
+      "brief": "ブリーフ",
+      "artDirection": "アートディレクション",
+      "outline": "アウトライン",
+      "slides": "スライド",
+      "done": "{name}: 作成済み",
+      "progress": "{name}（スライド {total} 枚中 {done} 枚）",
+      "held": "{name}: 編集中に更新あり"
     }
   },
   "mcpViews": {

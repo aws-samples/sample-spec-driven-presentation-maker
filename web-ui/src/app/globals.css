@@ -334,40 +334,7 @@ body {
 
 /* ── Spec waiting states ── */
 
-/* Brief and art direction: in the deck surface (deck-surface/surface.css). */
-
-/* Outline: tree growing — trunk extends, nodes branch out */
-@keyframes outline-trunk-grow {
-  from { height: 0; }
-  to   { height: 100%; }
-}
-@keyframes outline-wait-node {
-  0% { opacity: 0; transform: translateX(-12px) scale(0.5); }
-  50% { opacity: 1; transform: translateX(0) scale(1.15); }
-  100% { opacity: 1; transform: translateX(0) scale(1); }
-}
-@keyframes outline-wait-glow {
-  0%, 100% { box-shadow: 0 0 6px var(--node-color); }
-  50%      { box-shadow: 0 0 16px var(--node-color); }
-}
-@keyframes outline-wait-branch {
-  from { width: 0; opacity: 0; }
-  to   { width: 16px; opacity: 0.5; }
-}
-.outline-waiting:hover .outline-wait-node-el { animation-duration: 0.4s; }
-.outline-waiting:hover .outline-wait-glow-el { animation-duration: 1.5s; }
-
-/* Slides: cards fanning out with colorful borders */
-@keyframes compose-fan {
-  0%, 100% { transform: translateX(-50%) rotate(var(--fan-r)) translateY(0); opacity: 0.5; }
-  50% { transform: translateX(-50%) rotate(var(--fan-r)) translateY(-14px); opacity: 1; }
-}
-@keyframes compose-inner-line {
-  0% { width: 0; opacity: 0; }
-  50% { width: 100%; opacity: 0.6; }
-  100% { width: 100%; opacity: 0.2; }
-}
-.compose-waiting:hover .compose-card { animation-duration: 1.6s; }
+/* Brief, art direction, outline and slides: in the deck surface (deck-surface/surface.css). */
 
 /* Build: slides developing like photos with strong shimmer */
 @keyframes build-develop {
@@ -980,13 +947,8 @@ body {
   @keyframes tool-active-shimmer { 0%, 100% { opacity: 0.8; } }
   @keyframes tool-pulse { 0%, 100% { opacity: 0.6; } }
   @keyframes thinking-dots { 0%, 100% { content: "…"; } }
-  .outline-waiting,
-  .compose-waiting,
   .build-waiting { animation: none; }
-  .outline-waiting *,
-  .compose-waiting *,
   .build-waiting * { animation: none !important; }
-  @keyframes compose-fan { 0%, 100% { transform: translateX(-50%); opacity: 0.5; } }
   @keyframes build-develop { 0%, 100% { opacity: 0.4; transform: none; } }
   @keyframes build-shimmer { 0%, 100% { transform: none; } }
   .slide-skeleton::after { animation: none; }

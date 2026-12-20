@@ -211,9 +211,10 @@
   opacity: 0.55;
 }
 
-/* ── While the agent writes the brief or the art direction (brief/BriefWaiting.tsx, art/ArtWaiting.tsx) ── */
+/* ── While the agent writes a spec or composes (brief/BriefWaiting.tsx, art/ArtWaiting.tsx,
+   outline/OutlineWaiting.tsx, slides/SlidesWaiting.tsx) ── */
 /* Brief: a page being written, lines that expand and a glowing cursor. The outline's waiting
-   tree outside the surface draws its labels with brief-line too. */
+   tree draws its labels with brief-line too. */
 @keyframes brief-line {
   0% { width: 0; opacity: 0; }
   15% { opacity: 1; }
@@ -249,6 +250,39 @@
 }
 .art-waiting:hover .art-dot { animation-duration: 2s; }
 
+/* Outline (outline/OutlineWaiting.tsx): a tree growing, its trunk extending and its nodes
+   branching out; the glow is the node's colour (currentColor). */
+@keyframes outline-trunk-grow {
+  from { height: 0; }
+  to   { height: 100%; }
+}
+@keyframes outline-wait-node {
+  0% { opacity: 0; transform: translateX(-12px) scale(0.5); }
+  50% { opacity: 1; transform: translateX(0) scale(1.15); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+@keyframes outline-wait-glow {
+  0%, 100% { box-shadow: 0 0 6px currentColor; }
+  50%      { box-shadow: 0 0 16px currentColor; }
+}
+@keyframes outline-wait-branch {
+  from { width: 0; opacity: 0; }
+  to   { width: 16px; opacity: 0.5; }
+}
+.outline-waiting:hover .outline-wait-node-el { animation-duration: 0.4s; }
+.outline-waiting:hover .outline-wait-glow-el { animation-duration: 1.5s; }
+/* Slides (slides/SlidesWaiting.tsx): cards fanning out, each rising and falling where it is turned. */
+@keyframes compose-fan {
+  0%, 100% { transform: translateY(0); opacity: 0.5; }
+  50% { transform: translateY(-14px); opacity: 1; }
+}
+@keyframes compose-inner-line {
+  0% { width: 0; opacity: 0; }
+  50% { width: 100%; opacity: 0.6; }
+  100% { width: 100%; opacity: 0.2; }
+}
+.compose-waiting:hover .compose-card { animation-duration: 1.6s; }
+
 /* ── Art direction: a style's card comes in (art/StyleCard.tsx) ── */
 @keyframes surface-card-in {
   from { opacity: 0; transform: translateY(6px); }
@@ -257,6 +291,6 @@
 .surface-card-in { animation: surface-card-in 0.5s ease both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .brief-waiting, .art-waiting, .surface-card-in { animation: none; }
-  .brief-waiting *, .art-waiting * { animation: none !important; }
+  .brief-waiting, .art-waiting, .outline-waiting, .compose-waiting, .surface-card-in { animation: none; }
+  .brief-waiting *, .art-waiting *, .outline-waiting *, .compose-waiting * { animation: none !important; }
 }
