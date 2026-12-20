@@ -56,11 +56,20 @@ def _recolor_svg(svg_bytes: bytes, color: str) -> bytes | None:
         text,
     )
     unique = set()
+    uses_current = False
     for c in raw_colors:
         c_norm = c.lower().strip()
         if c_norm.startswith("#") or c_norm.startswith("rgb") or c_norm in _CSS_NAMED_COLORS:
             unique.add(c_norm)
+        elif c_norm == "currentcolor":
+            uses_current = True
 
+    if len(unique) == 0 and uses_current:
+        # Drawn in currentColor only (e.g. line icons: root fill="none" stroke="currentColor"):
+        # paint with the target colour where currentColor is used; fill="none" stays.
+        text = re.sub(r'((?:fill|stroke)\s*[=:]\s*["\']?\s*)currentColor\b',
+                      lambda m: m.group(1) + color, text, flags=re.IGNORECASE)
+        return text.encode("utf-8")
     if len(unique) == 0:
         # No explicit fill/stroke — add fill to <svg> root element (e.g. Material Symbols)
         text = re.sub(r'<svg\b', f'<svg fill="{color}"', text, count=1)

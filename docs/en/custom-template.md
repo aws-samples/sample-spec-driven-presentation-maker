@@ -435,7 +435,7 @@ already have. Read it with `read_guides(["writing-a-guide"])`.
 
 ### Built-in Asset Sources
 
-spec-driven-presentation-maker includes download scripts for two icon sets:
+spec-driven-presentation-maker includes download scripts for three icon sets:
 
 ```bash
 # AWS Architecture Icons
@@ -443,6 +443,9 @@ uv run python3 scripts/download_aws_icons.py
 
 # Material Symbols (Google)
 uv run python3 scripts/download_material_icons.py
+
+# Lucide
+uv run python3 scripts/download_lucide_icons.py
 ```
 
 Icons are stored in `sdpm/assets/` with a `manifest.json` per source:
@@ -454,10 +457,20 @@ sdpm/assets/
 ├── aws/
 │   ├── manifest.json    # sdpm-assets/2, see below
 │   └── *.svg
-└── material/
+├── material/
+│   ├── manifest.json
+│   └── *.svg
+└── lucide/
     ├── manifest.json
+    ├── LICENSE.txt      # Lucide's licence (ISC; the icons derived from Feather: MIT)
     └── *.svg
 ```
+
+| Source | Icons | Licence |
+|---|---|---|
+| `aws` | AWS Architecture Icons | AWS's terms (aws.amazon.com/architecture/icons) |
+| `material` | Material Symbols (outlined, weight 400) | Apache-2.0 |
+| `lucide` | Lucide line icons | ISC; the icons derived from Feather MIT (`lucide/LICENSE.txt`) |
 
 The download scripts write each catalog with the importer for that vendor
 (`sdpm.knowledge.assets.importers`). The AWS importer sets `background` from AWS's own
@@ -470,6 +483,20 @@ without the current version is re-installed on the next start.
 When the Google Fonts metadata cannot be fetched, the Material icons are installed without
 categories and the failure is recorded in the manifest's `attrs.material.categories.error`.
 Run the Material download script again to fetch them.
+
+The Lucide importer takes the icons of a fixed Lucide release (the tag and its commit in
+`importers/lucide.py`; the import stops when the tag points elsewhere) and copies the SVGs
+unchanged. Each icon is tagged with its Lucide categories; its aliases are the earlier names
+Lucide records for it, after the key, so the label stays the key. Lucide's own keywords are
+not used. The catalog carries Lucide's licence as `LICENSE.txt`: the set is ISC (the
+manifest's `license`), and the icons Lucide lists as derived from Feather carry `license:
+"MIT"` and the MIT copyright line.
+
+A built-in source that is missing while another one is installed is installed on the next
+start or `sdpm update`, so a new built-in source reaches existing installs; the source switch
+on the Assets page hides one you do not want. When a name is in more than one built-in
+source, a reference by name only and equal search results take the source that was built in
+first (`aws`, `material`, then `lucide`).
 
 #### The manifest format (`sdpm-assets/2`)
 
@@ -660,7 +687,7 @@ Save as `<user-config>/config.json` (see **User config** below).
 When an asset name appears in multiple sources, the earlier source wins:
 
 1. `extra_sources` from `config.json` — explicit override
-2. `sdpm/assets/` — built-in sources (aws, material)
+2. `sdpm/assets/` — built-in sources (aws, material, lucide)
 3. Legacy `icons/` directory (only if present)
 4. `<user-config>/assets/` — user-local sources
 
@@ -718,7 +745,7 @@ or a file would be skipped by the engine, the script prints each problem, upload
 and exits with code 1; rename the file or fix the manifest and run it again.
 
 `--source` names a folder under `assets/` in the resource bucket. The bundled
-catalog names (`aws`, `material`) are refused: SdpmData deploys those folders and replaces
+catalog names (`aws`, `material`, `lucide`) are refused: SdpmData deploys those folders and replaces
 their contents on every deploy.
 
 ---

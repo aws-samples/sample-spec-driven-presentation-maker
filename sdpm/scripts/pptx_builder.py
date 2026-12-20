@@ -115,6 +115,7 @@ def cmd_generate(args):
             print("Run the following command to download assets:", file=sys.stderr)
             print("  python3 scripts/download_aws_icons.py", file=sys.stderr)
             print("  python3 scripts/download_material_icons.py", file=sys.stderr)
+            print("  python3 scripts/download_lucide_icons.py", file=sys.stderr)
         sys.exit(1)
 
     print(f"Generated: {Path(result['output_path']).resolve()}")
@@ -321,7 +322,7 @@ def cmd_list_asset_sources(args):
 
 
 def cmd_list_templates(args):
-    """List available PPTX templates with source and description.
+    """List available PPTX templates with kind and description.
 
     Includes user-local templates (via $SDPM_TEMPLATES_DIR or ~/.config/sdpm/templates/)
     in addition to the package-bundled ones. User-local templates shadow bundled
@@ -351,7 +352,7 @@ def cmd_list_templates(args):
             paths.setdefault(t.stem, t)
     for t in templates:
         desc = f"  — {t['description']}" if t["description"] else ""
-        print(f"  {t['name']:<24} [{t['source']}]  {paths[t['name']]}{desc}")
+        print(f"  {t['name']:<24} [{t['kind']}]  {paths[t['name']]}{desc}")
 
 
 def cmd_list_styles(args):
@@ -366,7 +367,7 @@ def cmd_list_styles(args):
     styles_dirs = get_styles_dirs()
     for st in tools.list_styles()["styles"]:
         path = _find_style_in_dirs(st["name"], styles_dirs)
-        print(f"  {st['name']:<24} [{st['source']}]  {path}  — {st['description']}")
+        print(f"  {st['name']:<24} [{st['kind']}]  {path}  — {st['description']}")
 
 
 def cmd_start(args):

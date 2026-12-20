@@ -19,16 +19,16 @@ from typing import Literal, Optional
 from sdpm.config import assets_install_dir
 
 from .manifest import FORMAT_V2
+from .rules import BUILTIN_SOURCES
 
-SUPPORTED_SOURCES = ("aws", "material")
+SUPPORTED_SOURCES = BUILTIN_SOURCES
 
 
 def install_assets(sources: list[str], dest: Path | None = None) -> dict:
     """Install official asset catalogs and return per-source results.
 
     Args:
-        sources: Source names to install. Supported values are ``aws`` and
-            ``material``.
+        sources: Source names to install, from :data:`SUPPORTED_SOURCES`.
         dest: Base assets directory. Defaults to :func:`assets_install_dir`.
     """
     normalized = list(dict.fromkeys(source.strip().lower() for source in sources if source.strip()))
@@ -39,10 +39,10 @@ def install_assets(sources: list[str], dest: Path | None = None) -> dict:
     if not normalized:
         raise ValueError("At least one asset source is required")
 
-    from .importers import aws, material
+    from .importers import aws, lucide, material
 
     base = Path(dest).expanduser() if dest is not None else assets_install_dir()
-    installers = {"aws": aws.install, "material": material.install}
+    installers = {"aws": aws.install, "material": material.install, "lucide": lucide.install}
     results = [installers[source](base / source) for source in normalized]
     return {"destination": str(base), "sources": results}
 
@@ -86,9 +86,10 @@ def _outdated_sources(sources=SUPPORTED_SOURCES) -> list[str]:
     Outdated: unreadable, not ``sdpm-assets/2``, or ``attrs.sdpm.importer`` other than the
     importer's ``IMPORTER_VERSION``. A source without a manifest is skipped.
     """
-    from .importers import aws, material
+    from .importers import aws, lucide, material
 
-    versions = {"aws": aws.IMPORTER_VERSION, "material": material.IMPORTER_VERSION}
+    versions = {"aws": aws.IMPORTER_VERSION, "material": material.IMPORTER_VERSION,
+                "lucide": lucide.IMPORTER_VERSION}
     base = assets_install_dir()
     outdated = []
     for source in sources:
@@ -109,6 +110,17 @@ def _outdated_sources(sources=SUPPORTED_SOURCES) -> list[str]:
         if importer != versions.get(source):
             outdated.append(source)
     return outdated
+
+
+def _missing_sources(sources=SUPPORTED_SOURCES) -> list[str]:
+    """Built-in sources among ``sources`` without a manifest, when at least one of them has one (else []).
+
+    A new built-in source joins an install that has the others; an install without any is left
+    to the first-install rule (``_try_start``).
+    """
+    base = assets_install_dir()
+    missing = [source for source in sources if not (base / source / "manifest.json").exists()]
+    return missing if len(missing) < len(sources) else []
 
 
 def _take_lock() -> Optional[Path]:
@@ -147,14 +159,19 @@ def _heartbeat(lock: Path, stop: threading.Event) -> None:
 def _try_start(sources=SUPPORTED_SOURCES) -> Literal["started", "locked", "not_needed"]:
     """Start the background install of what ``sources`` need, if anything and if the lock is free.
 
-    A missing catalog installs every source; otherwise the outdated ones are re-installed.
+    A missing catalog installs every source; otherwise the outdated ones are re-installed, and
+    the missing ones when another built-in source is installed (``_missing_sources``).
     """
     from sdpm.knowledge.assets import catalog_installed, invalidate_manifest_cache
 
     with _background_lock:
         if _background["state"] == "running":
             return "locked"
-        todo = list(sources) if not catalog_installed() else _outdated_sources(sources)
+        if not catalog_installed():
+            todo = list(sources)
+        else:
+            pending = set(_outdated_sources(sources)) | set(_missing_sources(sources))
+            todo = [source for source in sources if source in pending]
         if not todo:
             return "not_needed"
         lock = _take_lock()
@@ -212,12 +229,15 @@ def _start_waiter() -> None:
 
 
 def ensure_assets_installed_async() -> bool:
-    """Install the official catalogs in a background thread if none is present or one is outdated.
+    """Install the official catalogs in a background thread if none is present, one is outdated,
+    or a built-in one is missing while another is installed.
 
     Assets the Web UI manages (kind ``user``) do not count as a catalog; extra_sources and
     hand-placed sources do (see ``catalog_installed``). An installed catalog that is not the
     current importer's output (unreadable, not ``sdpm-assets/2``, or another
-    ``attrs.sdpm.importer`` version) is re-installed.
+    ``attrs.sdpm.importer`` version) is re-installed. A built-in source without a manifest is
+    installed when another built-in source has one, so a new built-in source reaches existing
+    installs; with none of them installed (extra_sources only) nothing starts.
 
     Called by long-lived hosts at startup so that a clone-free setup needs no
     separate install step. Returns True when an installation was started. Local servers start
@@ -243,7 +263,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--sources",
         default=",".join(SUPPORTED_SOURCES),
-        help="Comma-separated sources to install (default: aws,material)",
+        help=f"Comma-separated sources to install (default: {','.join(SUPPORTED_SOURCES)})",
     )
     args = parser.parse_args(argv)
     try:

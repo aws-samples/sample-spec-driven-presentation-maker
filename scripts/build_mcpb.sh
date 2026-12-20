@@ -13,7 +13,7 @@ usage() {
   cat <<'EOF'
 Usage: scripts/build_mcpb.sh [--skip-assets]
 
-Build dist/sdpm.mcpb. By default, official AWS and Material icon catalogs are
+Build dist/sdpm.mcpb. By default, official AWS, Material and Lucide icon catalogs are
 fetched into the bundle. Use --skip-assets for a fast local validation build.
 EOF
 }
@@ -64,6 +64,7 @@ if [[ "$SKIP_ASSETS" == false ]]; then
     cd "$STAGE"
     uv run python sdpm/scripts/download_aws_icons.py
     uv run python sdpm/scripts/download_material_icons.py
+    uv run python sdpm/scripts/download_lucide_icons.py
   )
 fi
 

@@ -45,6 +45,43 @@ class TestSourceName:
         assert _code(rules.check_source_name, "brand", reserved=set(), taken={"brand"}) == "source_taken"
 
 
+class TestBuiltinSources:
+    def test_the_built_in_sources_are_reserved(self):
+        assert rules.BUILTIN_SOURCES == ("aws", "material", "lucide")
+        assert set(rules.BUILTIN_SOURCES) <= rules.RESERVED_SOURCES
+
+    def test_late_rank(self):
+        assert [rules.late_rank(n) for n in ("aws", "material", "lucide", "acme", "zeta", "")] == [0, 0, 2, 0, 0, 0]
+
+    @staticmethod
+    def _ordered(names):
+        return sorted(names, key=lambda n: (rules.late_rank(n), n))
+
+    def test_a_built_in_source_added_later_comes_after_the_others(self):
+        before = ["acme", "aws", "corp", "material", "zeta"]
+        assert self._ordered(before + ["lucide"]) == [*before, "lucide"]
+
+    def test_every_built_in_source_appended_comes_after_the_ones_before(self, monkeypatch):
+        names = ["acme", "aws", "corp", "lucide", "material", "zeta"]
+        monkeypatch.setattr(rules, "BUILTIN_SOURCES", ("aws", "material", "lucide", "zeta"))
+        assert self._ordered(names) == ["acme", "aws", "corp", "material", "lucide", "zeta"]
+        monkeypatch.setattr(rules, "BUILTIN_SOURCES", ("aws", "material", "lucide", "zeta", "beta"))
+        assert self._ordered(names + ["beta"]) == ["acme", "aws", "corp", "material", "lucide", "zeta", "beta"]
+
+    def test_without_a_later_built_in_the_order_is_by_name(self, monkeypatch):
+        monkeypatch.setattr(rules, "BUILTIN_SOURCES", ("aws", "material"))
+        names = ["material", "lucide", "aws", "acme"]
+        assert self._ordered(names) == sorted(names)
+
+    def test_the_data_stack_deploys_the_built_in_sources(self):
+        from pathlib import Path
+
+        stack = (Path(__file__).resolve().parent.parent / "infra" / "lib" / "data-stack.ts").read_text()
+        match = re.search(r"const BUILTIN_ASSET_SOURCES = \[([^\]]*)\]", stack)
+        assert match is not None
+        assert tuple(re.findall(r'"([^"]+)"', match.group(1))) == rules.BUILTIN_SOURCES
+
+
 class TestAssetName:
     @pytest.mark.parametrize("name", ["a", "logo", "logo-dark", "logo_dark", "a" * 64, "0"])
     def test_valid(self, name):

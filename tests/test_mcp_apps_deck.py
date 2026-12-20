@@ -841,22 +841,22 @@ def test_slide_size_matches_the_review_contract(deck_json) -> None:
 
 def test_the_listings_carry_three_fields_of_each_entry() -> None:
     listing = {"styles": [
-        {"name": "report", "description": "A report", "source": "builtin", "cover": "<html>big</html>"},
-        {"name": "mine", "description": "Mine", "source": "user", "path": "/home/me/styles/mine.html"},
-        {"name": "odd", "description": None, "source": "elsewhere"},
+        {"name": "report", "description": "A report", "kind": "builtin", "cover": "<html>big</html>"},
+        {"name": "mine", "description": "Mine", "kind": "user", "path": "/home/me/styles/mine.html"},
+        {"name": "odd", "description": None, "kind": "elsewhere"},
         {"name": 3},
         "not an entry",
     ], "other": 1}
     assert gallery.styles_listing(listing) == {"styles": [
-        {"name": "report", "description": "A report", "source": "builtin"},
-        {"name": "mine", "description": "Mine", "source": "user"},
-        {"name": "odd", "description": "", "source": "builtin"},
-        {"name": "", "description": "", "source": "builtin"},
+        {"name": "report", "description": "A report", "kind": "builtin"},
+        {"name": "mine", "description": "Mine", "kind": "user"},
+        {"name": "odd", "description": "", "kind": "builtin"},
+        {"name": "", "description": "", "kind": "builtin"},
     ]}
-    templates = {"templates": [{"name": "blank-dark", "source": "builtin", "description": "Dark",
+    templates = {"templates": [{"name": "blank-dark", "kind": "builtin", "description": "Dark",
                                "fonts": {"halfwidth": "Amazon Ember"}, "layout_count": 12}]}
     assert gallery.templates_listing(templates) == {"templates": [
-        {"name": "blank-dark", "description": "Dark", "source": "builtin"}]}
+        {"name": "blank-dark", "description": "Dark", "kind": "builtin"}]}
 
 
 @pytest.mark.parametrize("listing", [None, [], "styles", {}, {"styles": None}, {"styles": {"name": "x"}}])

@@ -11,7 +11,8 @@ New format: `assets:{source}/{key}` searches a specific source.
 
 Load order (the first match wins):
   1. extra_sources from config.json (kind ``external``): explicit override
-  2. Built-in ASSETS_DIR/{source}/manifest.json (kind ``builtin``)
+  2. Built-in ASSETS_DIR/{source}/manifest.json (kind ``builtin``), by name, with the
+     built-in sources added later after the others (``rules.late_rank``)
   3. Legacy ASSETS_DIR.parent/icons/manifest.json (kind ``builtin``)
   4. User-local get_user_config_dir()/assets/{source}/manifest.json: kind ``user`` when
      the Web UI manages the source (``managedBy: "sdpm"``), else ``external``
@@ -43,6 +44,7 @@ from .manifest import (
     strip_ext,
     unreadable_reason,
 )
+from .rules import late_rank
 
 #: Entry kinds (``_kind``).
 KIND_BUILTIN, KIND_USER, KIND_EXTERNAL = "builtin", "user", "external"
@@ -190,7 +192,8 @@ def _load_manifests() -> list[dict]:
     Load order (earlier entries win on name collision via first-match semantics
     in `_find_entry` / `_find_entry_any`):
       1. extra_sources from config.json — explicit user override (``external``)
-      2. Built-in: ASSETS_DIR/{source}/manifest.json (``builtin``)
+      2. Built-in: ASSETS_DIR/{source}/manifest.json (``builtin``), in :func:`_builtin_dirs` order
+         (by name; a built-in source added later comes after the others, ``rules.late_rank``)
       3. Legacy: ASSETS_DIR.parent/icons/manifest.json, auto-detected (``builtin``)
       4. User-local: get_user_config_dir()/assets/*/manifest.json, auto-discovered
          (``user`` when ``managedBy == "sdpm"``, else ``external``)
@@ -226,7 +229,10 @@ def _load_manifests() -> list[dict]:
     # 2. Built-in: assets/{source}/manifest.json
     #    Inside a scope the source is the directory name (the S3 prefix the build copied it from).
     if assets_dir.exists():
-        for manifest_path in sorted(assets_dir.glob("*/manifest.json")):
+        for source_dir in _builtin_dirs(assets_dir):
+            manifest_path = source_dir / "manifest.json"
+            if not manifest_path.exists():
+                continue
             _load_manifest_file(
                 manifest_path, source_override=manifest_path.parent.name if scope is not None else None,
                 all_assets=all_assets, kind=KIND_BUILTIN,
@@ -255,6 +261,15 @@ def _load_manifests() -> list[dict]:
     return all_assets
 
 
+def _builtin_dirs(assets_dir: Path) -> list[Path]:
+    """The source directories under ``assets_dir`` by ``(late_rank(name), path)``.
+
+    Every source but a built-in one added later ranks 0, so they keep their order by name; a
+    later built-in source comes after them (``rules.late_rank``).
+    """
+    return sorted((d for d in assets_dir.iterdir() if d.is_dir()), key=lambda d: (late_rank(d.name), d))
+
+
 def _user_assets_dir() -> Optional[Path]:
     """The directory of the user's sources: the scope's ``user_dir``, or the user config's assets/."""
     scope = _scope.get()
@@ -280,7 +295,8 @@ class AssetsNotInstalledError(RuntimeError):
 
 def assets_install_command() -> str:
     """The command that installs the official icon catalogs into this checkout."""
-    return "uv run python3 scripts/download_aws_icons.py && uv run python3 scripts/download_material_icons.py"
+    return ("uv run python3 scripts/download_aws_icons.py && uv run python3 scripts/download_material_icons.py"
+            " && uv run python3 scripts/download_lucide_icons.py")
 
 
 def assets_installed() -> bool:
@@ -476,9 +492,8 @@ def _search_dirs() -> list[tuple[Path, Optional[str]]]:
     # 2. Built-in
     assets_dir = _assets_dir()
     if assets_dir.exists():
-        for source_dir in sorted(assets_dir.iterdir()):
-            if source_dir.is_dir():
-                search_dirs.append((source_dir, KIND_BUILTIN))
+        for source_dir in _builtin_dirs(assets_dir):
+            search_dirs.append((source_dir, KIND_BUILTIN))
 
     # 3. Legacy icons/ directory
     legacy_icons = assets_dir.parent / "icons"
@@ -518,6 +533,7 @@ def _find_in_all_sources_kind(name: str, *, quiet: bool = False) -> tuple[Path, 
         print("", file=sys.stderr)
         print("Assets may be incomplete. Try:", file=sys.stderr)
         print("  uv run python3 scripts/download_aws_icons.py", file=sys.stderr)
+        print("  uv run python3 scripts/download_lucide_icons.py", file=sys.stderr)
     raise FileNotFoundError(f"Asset not found: {name}")
 
 
@@ -792,8 +808,9 @@ def _order(item: _Folded, rank: int, folded_words: list[str]) -> tuple:
     """The sort key of a match within the results.
 
     ``(rank, 0 when the key or an alias is the whole query, the shortest key or alias a word
-    matched in (the label when only the description matched), the label, ref)``; the last two
-    only make ties deterministic. Bundled and the user's own assets are ordered alike.
+    matched in (the label when only the description matched), the label, the source's
+    ``rules.late_rank``, ref)``; the last three only make ties deterministic, a built-in source
+    added later coming after the others. Bundled and the user's own assets are ordered alike.
     """
     entry = item.entry
     joined = "".join(folded_words)
@@ -801,7 +818,7 @@ def _order(item: _Folded, rank: int, folded_words: list[str]) -> tuple:
     label = _fold(_label(entry))
     lengths = [len(field.text) for field in item.fields if any(field.level(w) for w in folded_words)]
     matched = min(lengths) if lengths else len(label)
-    return (rank, exact, matched, label, _ref(entry))
+    return (rank, exact, matched, label, late_rank(str(entry.get("_source", ""))), _ref(entry))
 
 
 #: The last sentence of a zero-hit hint when no filter explains it.
@@ -847,12 +864,13 @@ def _search_one(
 
 
 def _listing(passing: list[dict], limit: int) -> dict:
-    """``{total, items, hint?}``: the entries the filters select, by label, then ref.
+    """``{total, items, hint?}``: the entries the filters select, by label, then ref (a built-in
+    source added later after the others, ``rules.late_rank``).
 
     Each item is ``{ref, label}`` plus ``kind`` / ``background`` when the asset has them;
     ``label`` is there even when it is the key.
     """
-    ordered = sorted(passing, key=lambda e: (_fold(_label(e)), _ref(e)))
+    ordered = sorted(passing, key=lambda e: (_fold(_label(e)), late_rank(str(e.get("_source", ""))), _ref(e)))
     items = []
     for entry in ordered[:limit]:
         item = {"ref": _ref(entry), "label": _label(entry)}

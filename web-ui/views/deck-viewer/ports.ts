@@ -179,12 +179,12 @@ export function viewPorts(call: Call, deck: PortsDeck, { sendMessage, words, box
 
   async function listStyles(): Promise<StyleSummary[]> {
     const p = await ask("styles", {}, isStyles)
-    return p.styles.map(({ name, description, source }) => ({ name, description, source }))
+    return p.styles.map(({ name, description, kind }) => ({ name, description, kind }))
   }
 
   async function listTemplates(): Promise<TemplateSummary[]> {
     const p = await ask("templates", {}, isTemplates)
-    return p.templates.map(({ name, description, source }) => ({ name, description, source }))
+    return p.templates.map(({ name, description, kind }) => ({ name, description, kind }))
   }
 
   // Names asked in the same microtask go out together, STYLE_BATCH to a call, as the gallery asks.

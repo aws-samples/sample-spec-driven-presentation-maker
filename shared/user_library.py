@@ -91,7 +91,7 @@ def _list_keys(s3: Any, bucket: str, prefix: str) -> list[str]:
     return sorted(keys)
 
 
-def _list_styles(s3: Any, bucket: str, prefix: str, source: str, include_html: bool) -> list[dict]:
+def _list_styles(s3: Any, bucket: str, prefix: str, kind: str, include_html: bool) -> list[dict]:
     from sdpm.knowledge.reference import html_title
 
     styles: list[dict] = []
@@ -105,7 +105,7 @@ def _list_styles(s3: Any, bucket: str, prefix: str, source: str, include_html: b
             if include_html:
                 raise
             body = ""
-        entry = {"name": name, "description": html_title(body), "source": source}
+        entry = {"name": name, "description": html_title(body), "kind": kind}
         if include_html:
             entry["html"] = body
         styles.append(entry)
@@ -116,7 +116,7 @@ def list_builtin_styles(s3: Any, resource_bucket: str, *, include_html: bool = T
     """List the bundled styles uploaded to the resource bucket, sorted by name.
 
     Returns:
-        ``[{name, description, source: "builtin"[, html]}]``. With *include_html*
+        ``[{name, description, kind: "builtin"[, html]}]``. With *include_html*
         a style whose body cannot be read raises; without it the description is
         left empty.
     """
@@ -127,7 +127,7 @@ def list_user_styles(s3: Any, pptx_bucket: str, user_id: str, *, include_html: b
     """List the user's styles in the pptx bucket, sorted by name.
 
     Returns:
-        ``[{name, description, source: "user"[, html]}]``. With *include_html*
+        ``[{name, description, kind: "user"[, html]}]``. With *include_html*
         a style whose body cannot be read raises; without it the description is
         left empty.
     """

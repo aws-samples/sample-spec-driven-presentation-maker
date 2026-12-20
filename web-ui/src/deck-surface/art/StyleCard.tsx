@@ -86,7 +86,7 @@ export function StyleCard({ style, cover, index, onPick, onVisible }: StyleCardP
       <div className="border-t border-border px-3 py-2.5">
         <div className="flex items-center gap-1.5">
           <p className="truncate text-sm font-medium text-foreground">{style.name}</p>
-          {style.source === "user" && (
+          {style.kind === "user" && (
             <span className="flex-none rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground-secondary">{t("custom")}</span>
           )}
         </div>

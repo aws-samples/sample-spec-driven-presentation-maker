@@ -704,7 +704,7 @@ def build_styles_listing(styles: list[dict], hidden_names: list[str]) -> dict[st
     entirely, name included (see :mod:`sdpm.knowledge.hidden`).
 
     Returns:
-        ``{"styles": [...]}``, each with ``source: "builtin"|"user"``.
+        ``{"styles": [...]}``, each with ``kind: "builtin"|"user"``.
     """
     from sdpm.knowledge.hidden import drop_hidden
 

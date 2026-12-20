@@ -234,13 +234,13 @@ describe("useDeckSurfacePorts", () => {
 
     it("listStyles: the visible styles, each with its cover from the list", async () => {
       fetchStyles.mockResolvedValue([
-        { name: "lumina", description: "Bright", html: STYLE, hidden: false, source: "builtin" },
-        { name: "gone", description: "", html: STYLE, hidden: true, source: "builtin" },
-        { name: "bare", description: "", html: "", hidden: false, source: "user" },
+        { name: "lumina", description: "Bright", html: STYLE, hidden: false, kind: "builtin" },
+        { name: "gone", description: "", html: STYLE, hidden: true, kind: "builtin" },
+        { name: "bare", description: "", html: "", hidden: false, kind: "user" },
       ])
       await expect(ports().listStyles!()).resolves.toEqual([
-        { name: "lumina", description: "Bright", source: "builtin", cover: buildCoverDoc(STYLE) },
-        { name: "bare", description: "", source: "user" },
+        { name: "lumina", description: "Bright", kind: "builtin", cover: buildCoverDoc(STYLE) },
+        { name: "bare", description: "", kind: "user" },
       ])
       expect(fetchStyles).toHaveBeenCalledWith("tok")
     })
@@ -255,15 +255,15 @@ describe("useDeckSurfacePorts", () => {
       await expect(ports().loadStyle!("lumina")).rejects.toThrow(en.decksPage.styleUnreadable)
     })
 
-    it("listTemplates: the visible templates and the deck's own, by name, description and source", async () => {
+    it("listTemplates: the visible templates and the deck's own, by name, description and kind", async () => {
       fetchTemplates.mockResolvedValue([
-        { name: "corporate", description: "Blue", source: "builtin", theme_colors: {}, fonts: {}, layout_count: 3 },
-        { name: "old", description: "", source: "builtin", theme_colors: {}, fonts: {}, layout_count: 3, hidden: true },
-        { name: "other", description: "", source: "builtin", theme_colors: {}, fonts: {}, layout_count: 3, hidden: true },
+        { name: "corporate", description: "Blue", kind: "builtin", theme_colors: {}, fonts: {}, layout_count: 3 },
+        { name: "old", description: "", kind: "builtin", theme_colors: {}, fonts: {}, layout_count: 3, hidden: true },
+        { name: "other", description: "", kind: "builtin", theme_colors: {}, fonts: {}, layout_count: 3, hidden: true },
       ])
       await expect(ports({ deck: deck({ template: "templates/old.pptx" }) }).listTemplates!()).resolves.toEqual([
-        { name: "corporate", description: "Blue", source: "builtin" },
-        { name: "old", description: "", source: "builtin" },
+        { name: "corporate", description: "Blue", kind: "builtin" },
+        { name: "old", description: "", kind: "builtin" },
       ])
     })
 

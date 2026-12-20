@@ -11,8 +11,8 @@ import { ArtPanel, type ArtPanelProps } from "./ArtPanel"
 
 const PARTS: StyleParts = { head: "<style>.slide{color:red}</style>", prelude: "", slides: ["<div class=\"slide\">one</div>", "<div class=\"slide\">two</div>"] }
 const STYLES: StyleSummary[] = [
-  { name: "lumina", description: "Bright", source: "builtin", cover: "<p>cover of lumina</p>" },
-  { name: "mine", description: "", source: "user" },
+  { name: "lumina", description: "Bright", kind: "builtin", cover: "<p>cover of lumina</p>" },
+  { name: "mine", description: "", kind: "user" },
 ]
 
 function snapshot(change: Partial<DeckSnapshot> = {}): DeckSnapshot {
@@ -248,8 +248,8 @@ describe.each(PORT_SETS)("ArtPanel ($name ports)", ({ make }) => {
       const { m, container } = mount({ snapshot: snapshot({ template: "templates/builtin-a.pptx", artDirection: "s1" }) }, (m) => {
         slidesArt(m)
         m.ports.listTemplates = async () => [
-          { name: "builtin-a", description: "Builtin A", source: "builtin" },
-          { name: "my-brand", description: "Company brand", source: "user" },
+          { name: "builtin-a", description: "Builtin A", kind: "builtin" },
+          { name: "my-brand", description: "Company brand", kind: "user" },
         ]
       })
       await screen.findByRole("button", { name: "Use the my-brand template" })

@@ -189,6 +189,20 @@ def test_the_users_own_and_bundled_ones_are_ordered_alike():
         "assets:aws/Arch_Amazon-Simple-Storage-Service_48", "assets:acme/s3-logo", "assets:acme/s3x"]
 
 
+def test_a_built_in_source_added_later_comes_last_among_equal_matches():
+    entries = [
+        _e("camera", source="lucide", tags=["Photography"]),
+        _e("camera", source="material", tags=["Photography"]),
+        _e("camera", source="media-library", owner="user", tags=["Photography"]),
+        _e("camera", source="acme", owner="user", tags=["Photography"]),
+    ]
+    # The user's own and the earlier built-ins keep the ref order; lucide, built in later, comes after them.
+    expected = ["assets:acme/camera", "assets:material/camera", "assets:media-library/camera", "assets:lucide/camera"]
+    assert _refs(entries, "camera") == expected
+    listing = _search(entries, [], tag_filter="Photography")["listing"]
+    assert [item["ref"] for item in listing["items"]] == expected
+
+
 def test_ties_then_go_by_the_shortest_key_or_alias_a_word_matched():
     entries = [
         _e("Res_Long-Resource-Name_48", name="Amazon Thing Resource With A Long Name", aliases=["thing"]),

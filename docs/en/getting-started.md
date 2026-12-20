@@ -40,7 +40,7 @@ What happens:
    Without it, nothing needs Node.js.
 3. The checkout is cloned to `~/.sdpm/checkout` and set to the latest release (the newest
    `vX.Y.Z` tag; `--channel main` takes the tip of `main` instead). The server environment
-   is synced and the AWS and Material icon catalogs are downloaded.
+   is synced and the AWS, Material and Lucide icon catalogs are downloaded.
 4. **Connect SDPM to your MCP clients** is a checklist of the clients found on the machine,
    all ticked. Untick what you do not want (space) and confirm (enter). A result table
    follows: ✓ registered, – skipped (with the `sdpm register <client>` command to do it

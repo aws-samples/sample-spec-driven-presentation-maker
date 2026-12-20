@@ -76,7 +76,7 @@ Key capabilities:
 - Build slides from JSON with automatic layout optimization
 - Generate PPTX files from `presentation.json`
 - Convert existing PPTX back to JSON (via upload-time conversion)
-- Multi-source asset search (AWS icons, Material Symbols, custom)
+- Multi-source asset search (AWS icons, Material Symbols, Lucide, custom)
 
 ### Colour themes
 

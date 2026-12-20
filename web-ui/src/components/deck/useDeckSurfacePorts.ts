@@ -359,7 +359,7 @@ export function useDeckSurfacePorts({ deckId, canChat, isMobile, idToken, chatRe
         listStyles: async () => visibleOnly(await fetchStyles(idToken)).map((style) => ({
           name: style.name,
           description: style.description ?? "",
-          source: style.source,
+          kind: style.kind,
           ...(style.html ? { cover: buildCoverDoc(style.html) } : {}),
         })),
         loadStyle: async (name: string) => {
@@ -372,7 +372,7 @@ export function useDeckSurfacePorts({ deckId, canChat, isMobile, idToken, chatRe
           const current = templateName(deckRef.current?.template)
           return (await fetchTemplates(idToken))
             .filter((template) => !template.hidden || template.name === current)
-            .map(({ name, description, source }) => ({ name, description: description ?? "", source }))
+            .map(({ name, description, kind }) => ({ name, description: description ?? "", kind }))
         },
       } : {}),
       ...(canChat ? {

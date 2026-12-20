@@ -714,3 +714,46 @@ def test_deck_without_scripts_has_only_the_engine_scripts(built) -> None:
     assert "__sdpmSlide" not in result.html and "echarts" not in result.html.lower()
     assert result.libraries == [] and result.slide_scripts == 0
     assert [owner for _, _, owner in result.line_map] == list(SLIDES)
+
+
+_LINE_ICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">'
+              '<path d="M8 2v3"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'
+              '<g><rect x="3" y="3" width="18" height="18"/></g>'
+              '<g fill="currentColor"><path d="M1 1"/></g><line style="fill: red" x1="0" y1="0" x2="1" y2="1"/></svg>')
+
+
+def _inline(tmp_path: Path, svg: str) -> str:
+    from sdpm.engine.html.assemble import _inline_svg_text
+
+    path = tmp_path / "icon.svg"
+    path.write_text(svg, encoding="utf-8")
+    img = lxml_html.fragment_fromstring('<img src="assets:x/icon" class="icon" style="fill: blue">')
+    return _inline_svg_text(path, img, "s1i1-")
+
+
+def test_a_line_icon_s_shapes_keep_the_root_fill_when_inlined(tmp_path: Path) -> None:
+    from lxml import etree
+
+    root = etree.fromstring(_inline(tmp_path, _LINE_ICON).encode())
+    ns = {"s": "http://www.w3.org/2000/svg"}
+    assert root.get("fill") == "none" and root.get("stroke") == "currentColor"
+    assert root.xpath("s:path", namespaces=ns)[0].get("fill") == "none"
+    assert root.xpath("s:circle", namespaces=ns)[0].get("fill") == "currentColor"
+    assert root.xpath("s:g/s:rect", namespaces=ns)[0].get("fill") == "none"
+    assert root.xpath("s:g/s:path", namespaces=ns)[0].get("fill") is None  # inherits its <g>'s fill
+    assert root.xpath("s:line", namespaces=ns)[0].get("fill") is None  # its style sets one
+    assert root.get("class") == "icon"
+
+
+@pytest.mark.parametrize("svg", [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#232F3E"><path d="M0 0h24v24H0z"/></svg>',
+])
+def test_other_svgs_are_inlined_unchanged(tmp_path: Path, svg: str) -> None:
+    from lxml import etree
+
+    out = _inline(tmp_path, svg)
+    plain = etree.fromstring(svg.encode())
+    for name, value in lxml_html.fragment_fromstring('<img class="icon" style="fill: blue">').attrib.items():
+        plain.set(name, value)
+    assert out == etree.tostring(plain, encoding="unicode")

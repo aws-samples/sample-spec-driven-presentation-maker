@@ -18,8 +18,8 @@ concept next to a short label (1–4 words): a list of concepts becomes icon + l
 gets an icon at its head, a node carries one; a single large icon may also be a slide's hero.
 How it sits is the style's `icon`: a bare glyph, or on a shape behind it (the icon's colour
 contrasting with that fill), in the text colour or colour-coded by category. Setting that colour
-is the format's — `iconColor` on the image element in slide JSON, CSS `fill` on the `<svg>` in
-an HTML deck or a style's samples. One icon family per deck: a general pack for concepts, and
+is the format's — `iconColor` on the image element in slide JSON, CSS `fill` and `color` on the
+`<svg>` in an HTML deck or a style's samples. One icon family per deck: a general pack for concepts, and
 `aws` for AWS services, which are multi-colour and so take no colour of yours and nothing drawn
 behind them. Size is relative: beside a line of text, 1.5–2 × its
 line height; at the head of a card or node, 25–35 % of its shorter side; as a hero, large enough

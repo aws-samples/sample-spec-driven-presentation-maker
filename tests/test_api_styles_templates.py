@@ -67,19 +67,19 @@ def _call(api, fn, *args, user="u1", body=None):
 
 def test_list_styles_one_entry_per_name_user_first(api):
     styles = _call(api, api.list_styles)["styles"]
-    assert [(s["name"], s["source"]) for s in styles] == [
+    assert [(s["name"], s["kind"]) for s in styles] == [
         ("mine", "user"), ("report", "user"), ("hub", "builtin"), ("minimal", "builtin"),
     ]
     report = styles[1]
     assert report == {
         "name": "report", "description": "My report", "html": style_html("My report").decode(),
-        "source": "user", "hidden": False,
+        "kind": "user", "hidden": False,
     }
 
 
 def test_list_styles_without_user_styles_lists_bundled(api):
     styles = _call(api, api.list_styles, user="u3")["styles"]
-    assert [(s["name"], s["description"], s["source"]) for s in styles] == [
+    assert [(s["name"], s["description"], s["kind"]) for s in styles] == [
         ("hub", "Hub", "builtin"), ("minimal", "Minimal", "builtin"), ("report", "Bundled report", "builtin"),
     ]
 
@@ -90,7 +90,7 @@ def test_list_styles_user_listing_failure_still_lists_bundled(api, monkeypatch):
 
     monkeypatch.setattr(api.user_library, "list_user_styles", broken)
     styles = _call(api, api.list_styles)["styles"]
-    assert {s["source"] for s in styles} == {"builtin"}
+    assert {s["kind"] for s in styles} == {"builtin"}
 
 
 def test_list_styles_caches_bundled_styles_only(api):
@@ -158,10 +158,10 @@ def test_hide_and_show_a_builtin_template(api):
 
 
 def test_get_style_user_first_then_builtin(api):
-    assert _call(api, api.get_style, "report")["source"] == "user"
+    assert _call(api, api.get_style, "report")["kind"] == "user"
     assert _call(api, api.get_style, "minimal") == {
         "name": "minimal", "fullHtml": style_html("Minimal").decode(), "html": style_html("Minimal").decode(),
-        "source": "builtin",
+        "kind": "builtin",
     }
     assert _call(api, api.get_style, "nope")[1] == 404
     assert _call(api, api.get_style, "../x") == ({"error": "Invalid style name"}, 400)
@@ -235,7 +235,7 @@ def test_list_templates_analyzes_uncached_builtin_once_and_cleans_up(api, monkey
     first = _call(api, api.list_templates)["templates"]
     assert len(first) == 1
     builtin = first[0]
-    assert builtin["name"] == "blank-dark" and builtin["source"] == "builtin"
+    assert builtin["name"] == "blank-dark" and builtin["kind"] == "builtin"
     assert builtin["layout_count"] > 0 and builtin["theme_colors"] and builtin["fonts"]
 
     row = api.ddb.items[("TEMPLATE#blank-dark", "META")]
@@ -271,9 +271,9 @@ def test_list_templates_cached_row_note_and_user_templates(api):
     api.ddb.put_item(Item={"PK": "USER#u2", "SK": "TEMPLATE#Theirs", "name": "Theirs"})
 
     assert _call(api, api.list_templates) == {"templates": [
-        {"name": "blank-dark", "source": "builtin", "description": "My note",
+        {"name": "blank-dark", "kind": "builtin", "description": "My note",
          "theme_colors": {"accent1": "#fff"}, "fonts": {"halfwidth": "Arial"}, "layout_count": 3, "hidden": False},
-        {"name": "Mine", "source": "user", "description": "d",
+        {"name": "Mine", "kind": "user", "description": "d",
          "theme_colors": {"dk1": "#000"}, "fonts": {"halfwidth": "Meiryo"}, "layout_count": 1, "hidden": False},
     ]}
     assert api.s3.downloads == []
@@ -301,7 +301,7 @@ def test_upload_user_template_analyzes_in_a_temporary_directory(api):
     (_, _, filename), = api.s3.downloads
     assert not os.path.exists(os.path.dirname(filename))
 
-    listed = [t for t in _call(api, api.list_templates)["templates"] if t["source"] == "user"]
+    listed = [t for t in _call(api, api.list_templates)["templates"] if t["kind"] == "user"]
     assert [t["name"] for t in listed] == ["Brand deck"] and listed[0]["layout_count"] > 0
 
 
