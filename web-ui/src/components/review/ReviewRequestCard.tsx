@@ -8,13 +8,19 @@
  * header with the frame count, the message typed with the frames (unlabelled), one row per frame
  * (a frame without a comment shows a muted 「コメントなし」). It shows no progress: the agent's
  * reply in the chat tells the result.
+ *
+ * Each comment's slide is named as the Slides tab names it when the page provides the deck's
+ * saved outline (`SavedOutlineProvider`): its claim, else its slug. Otherwise the open deck's
+ * slide number (`useReview()`, the style page), else the slug.
  */
 
 "use client"
 
+import { useMemo } from "react"
 import { useTranslations } from "next-intl"
-import { MentionText, useReview } from "@/deck-surface"
+import { MentionText, slideTitles, useReview } from "@/deck-surface"
 import type { SentComment, SentReview } from "@/lib/review/marker"
+import { useSavedOutline } from "./SavedOutlineContext"
 
 interface ReviewRequestCardProps {
   request: SentReview
@@ -25,14 +31,22 @@ interface ReviewRequestCardProps {
 export function ReviewRequestCard({ request, deckId }: ReviewRequestCardProps) {
   const t = useTranslations("review")
   const review = useReview()
-  const forDeck = deckId ?? review?.deckId ?? null
+  const saved = useSavedOutline()
+  const forDeck = deckId ?? saved?.deckId ?? review?.deckId ?? null
   // The open deck's slide numbers.
   const live = review && forDeck && forDeck === review.deckId ? review : null
   const { note, comments } = request
+  // The open deck's slide titles, as the Slides tab shows them.
+  const outline = saved && forDeck === saved.deckId ? saved.outline : undefined
+  const titles = useMemo(
+    () => outline === undefined ? null : slideTitles(outline, comments.map(c => c.slide)),
+    [outline, comments],
+  )
 
   const names = new Set(comments.map(c => c.name))
   const exists = (n: string) => names.has(n)
   const slideLabel = (slug: string) => {
+    if (titles) return titles.get(slug)?.title ?? slug
     const i = live ? live.slugs.indexOf(slug) : -1
     return i >= 0 ? t("slide", { n: i + 1 }) : slug
   }

@@ -1082,7 +1082,6 @@ def test_a_server_without_the_deck_viewer_still_lists_what_can_be_chosen() -> No
         act({"action": "save_outline", "deck_id": "d1", "text": "- [a] b\n"})
 
 
-
 @pytest.mark.parametrize("value", [None, "other", "surface"])
 def test_the_deck_viewer_is_the_generated_one_only_with_sdpm_deck_viewer_surface(
     value: str | None, monkeypatch: pytest.MonkeyPatch,
