@@ -73,6 +73,7 @@ USER_TEMPLATE_SK_PREFIX = "TEMPLATE#"
 USER_ASSET_SK_PREFIX = "ASSET#"
 BUILTIN_NOTE_SK_PREFIX = "BUILTIN_NOTE#"
 BUILTIN_TEMPLATE_SK = "META"
+ORG_TEMPLATE_PK_PREFIX = "ORG_TEMPLATE#"
 
 
 def hidden_builtins_key(user_id: str) -> dict[str, str]:
@@ -111,6 +112,11 @@ def builtin_note_key(user_id: str, name: str) -> dict[str, str]:
 def builtin_template_key(name: str) -> dict[str, str]:
     """Primary key of the shared analysis-cache row of a builtin template."""
     return {"PK": f"TEMPLATE#{name}", "SK": BUILTIN_TEMPLATE_SK}
+
+
+def org_template_key(name: str) -> dict[str, str]:
+    """Analysis-cache row of an organisation template: ORG_TEMPLATE#{name} / META."""
+    return {"PK": f"{ORG_TEMPLATE_PK_PREFIX}{name}", "SK": BUILTIN_TEMPLATE_SK}
 
 
 # ---------------------------------------------------------------------------

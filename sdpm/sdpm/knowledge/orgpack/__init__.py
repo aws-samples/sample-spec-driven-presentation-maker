@@ -26,8 +26,9 @@ from .archive import ArchiveRefused, extract_safe
 from .builder import PackRefused, build, clean
 from .files import FolderPackFiles, PackEntry, PackFiles
 from .pack import BuiltinNames, CheckMode, CheckResult, OrgLayer, builtin_names, check, read_pack
+from .view import pack_view
 
 __all__ = [
     "ArchiveRefused", "BuiltinNames", "CheckMode", "CheckResult", "FolderPackFiles", "OrgLayer", "PackEntry",
-    "PackFiles", "PackRefused", "build", "builtin_names", "check", "clean", "extract_safe", "read_pack",
+    "PackFiles", "PackRefused", "build", "builtin_names", "check", "clean", "extract_safe", "pack_view", "read_pack",
 ]

@@ -121,7 +121,7 @@ def test_hide_refuses_an_own_style_and_an_unknown_name(api):
     # "report" is the user's own here: it shadows the bundled one.
     for name in ("report", "mine", "nope"):
         assert _call(api, api.hide_style, body={"name": name, "hidden": True}) == (
-            {"error": "Only a built-in can be hidden"}, 400,
+            {"error": "Only a built-in or organisation item can be hidden"}, 400,
         )
     assert api.ddb.items == {}
 

@@ -150,7 +150,7 @@ def test_list_styles_single_dir_still_works(temp_styles_dir: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-from sdpm.knowledge.hidden import drop_hidden, hide_error, mark_hidden, updated_hidden
+from sdpm.knowledge.hidden import drop_hidden, hide_error, is_hidden, mark_hidden, updated_hidden
 
 
 _THREE_STYLES = [
@@ -177,11 +177,22 @@ def test_mark_hidden_keeps_every_item_and_flags_hidden_builtins() -> None:
 
 def test_hide_error_refuses_own_unknown_and_the_last_visible() -> None:
     assert hide_error(_THREE_STYLES, [], "a") is None
-    assert hide_error(_THREE_STYLES, [], "b") == "Only a built-in can be hidden"
-    assert hide_error(_THREE_STYLES, [], "zz") == "Only a built-in can be hidden"
+    assert hide_error(_THREE_STYLES, [], "b") == "Only a built-in or organisation item can be hidden"
+    assert hide_error(_THREE_STYLES, [], "zz") == "Only a built-in or organisation item can be hidden"
     only_builtins = [s for s in _THREE_STYLES if s["kind"] == "builtin"]
     assert hide_error(only_builtins, ["c"], "a") == "The last visible one cannot be hidden"
     assert hide_error(only_builtins, ["c"], "c") is None  # already hidden: nothing changes
+
+
+def test_an_organisation_item_can_be_hidden() -> None:
+    items = [{"name": "acme", "kind": "org"}, {"name": "b", "kind": "user"}, {"name": "c", "kind": "builtin"}]
+    assert hide_error(items, [], "acme") is None
+    assert is_hidden(items[0], ["acme"]) is True
+    assert [i["name"] for i in drop_hidden(items, ["acme"])] == ["b", "c"]
+    # The last-visible rule counts the organisation item.
+    org_and_builtin = [items[0], items[2]]
+    assert hide_error(org_and_builtin, ["c"], "acme") == "The last visible one cannot be hidden"
+    assert hide_error(org_and_builtin, ["acme"], "c") == "The last visible one cannot be hidden"
 
 
 def test_updated_hidden_adds_once_and_removes() -> None:

@@ -749,7 +749,7 @@ class TestDisabledAndSearch:
         rows = assets.source_overview(entries, {"aws": "AWS"}, disabled_sources=["brand"])
         assert rows == [
             {"source": "aws", "kind": "builtin", "count": 1, "description": "AWS", "enabled": True,
-             "editable": False, "conflict": False},
+             "editable": False, "conflict": False, "shadowedBy": "user"},
             {"source": "aws", "kind": "user", "count": 2, "description": "AWS", "enabled": True,
              "editable": True, "conflict": True},
             {"source": "brand", "kind": "user", "count": 1, "description": "", "enabled": False,
@@ -757,6 +757,24 @@ class TestDisabledAndSearch:
             {"source": "corp", "kind": "external", "count": 1, "description": "", "enabled": True,
              "editable": False, "conflict": False},
         ]
+
+    @pytest.mark.parametrize("present, expected", [
+        # builtin + org: the built-in row loses to the organisation's.
+        (("builtin", "org"), {"builtin": ("org", False), "org": (None, False)}),
+        # user + builtin: the built-in row loses, the user row is a conflict.
+        (("builtin", "user"), {"builtin": ("user", False), "user": (None, True)}),
+        # user + org: the organisation row loses, the user row is a conflict.
+        (("org", "user"), {"org": ("user", False), "user": (None, True)}),
+        # user + external rank the same: nothing loses.
+        (("external", "user"), {"external": (None, False), "user": (None, False)}),
+        # every layer: the user wins over all.
+        (("builtin", "external", "org", "user"), {"builtin": ("user", False), "external": (None, False),
+                                                 "org": ("user", False), "user": (None, True)}),
+    ])
+    def test_source_overview_marks_the_shadowed_layer(self, present, expected):
+        entries = [{"_source": "acme", "_kind": kind, "file": "a.svg"} for kind in present]
+        rows = assets.source_overview(entries, {})
+        assert {r["kind"]: (r.get("shadowedBy"), r["conflict"]) for r in rows} == expected
 
     def test_entry_for_ref(self, catalog):
         entries = assets._load_manifests()

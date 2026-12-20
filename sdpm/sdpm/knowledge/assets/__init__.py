@@ -1122,25 +1122,38 @@ def source_overview(
 
     One row per (kind, source): ``{source, kind, count, description, enabled, editable,
     conflict}``, sorted by name. ``editable`` is True for the user's own sources;
-    ``conflict`` is True on a user source that shares its name with a built-in one.
+    ``conflict`` is True on a user source that shares its name with a built-in or
+    organisation one. When one source name is present in layers of different rank, each
+    row of a lower layer also carries ``shadowedBy``: the kind of the highest layer present
+    (``user`` when a user and an external source tie).
     """
     disabled = set(disabled_sources)
     counts: dict[tuple[str, str], int] = {}
     for item in entries:
         key = (str(item.get("_kind") or KIND_EXTERNAL), str(item.get("_source", "unknown")))
         counts[key] = counts.get(key, 0) + 1
-    builtin_names = {source for kind, source in counts if kind == KIND_BUILTIN}
+    kinds: dict[str, set[str]] = {}
+    for kind, source in counts:
+        kinds.setdefault(source, set()).add(kind)
+    winners = {
+        source: max(present, key=lambda k: (layers.rank(k), k == KIND_USER))
+        for source, present in kinds.items()
+    }
     rows = []
     for (kind, source), count in sorted(counts.items(), key=lambda kv: (kv[0][1], kv[0][0])):
-        rows.append({
+        row = {
             "source": source,
             "kind": kind,
             "count": count,
             "description": descriptions.get(source, ""),
             "enabled": source not in disabled,
             "editable": kind == KIND_USER,
-            "conflict": kind == KIND_USER and source in builtin_names,
-        })
+            "conflict": kind == KIND_USER and bool(kinds[source] & {KIND_BUILTIN, KIND_ORG}),
+        }
+        winner = winners[source]
+        if layers.rank(kind) < layers.rank(winner):
+            row["shadowedBy"] = winner
+        rows.append(row)
     return rows
 
 
