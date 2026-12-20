@@ -172,11 +172,13 @@ export class DataStack extends cdk.Stack {
     const skillDir = path.join(__dirname, "../../sdpm");
     const assetsDir = path.join(skillDir, "assets");
     const scriptsDir = path.join(skillDir, "scripts");
-    for (const source of ["aws", "material"]) {
+    // The same list, in the same order, as sdpm.knowledge.assets.rules.BUILTIN_SOURCES (a test checks it).
+    const BUILTIN_ASSET_SOURCES = ["aws", "material", "lucide"];
+    for (const source of BUILTIN_ASSET_SOURCES) {
       new s3deploy.BucketDeployment(this, `DeployIcons-${source}`, {
         sources: [
           s3deploy.Source.asset(skillDir, {
-            exclude: ["assets/aws", "assets/material", "**/__pycache__", "**/.venv", "build", "dist"],
+            exclude: [...BUILTIN_ASSET_SOURCES.map((s) => `assets/${s}`), "**/__pycache__", "**/.venv", "build", "dist"],
             bundling: {
               image: cdk.DockerImage.fromRegistry("python:3.13-slim"),
               command: [

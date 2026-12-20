@@ -807,10 +807,14 @@ def test_install_downloads_missing_and_outdated_icon_catalogs(world):
     world.install()
     _icons(world.checkout, "aws", ICONS_V1)
     assert world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "no") == 0
-    assert _icon_scripts(world) == ["download_aws_icons.py", "download_material_icons.py"]
+    assert _icon_scripts(world) == ["download_aws_icons.py", "download_material_icons.py", "download_lucide_icons.py"]
     world.log.unlink()
     _icons(world.checkout, "aws", ICONS_V2)
     _icons(world.checkout, "material", ICONS_V2)
+    assert world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "no") == 0
+    assert _icon_scripts(world) == ["download_lucide_icons.py"]
+    world.log.unlink()
+    _icons(world.checkout, "lucide", ICONS_V2)
     assert world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "no") == 0
     assert _icon_scripts(world) == []
 
@@ -826,9 +830,25 @@ def test_install_downloads_missing_and_outdated_icon_catalogs(world):
 def test_update_downloads_only_outdated_icon_catalogs(world, text, downloaded):
     world.tag("v0.13.0", world.base)
     world.install()
-    _icons(world.checkout, "aws", text)  # material is missing: update leaves it to first use
+    # aws is installed (readable or not), so the missing built-in catalogs join it.
+    _icons(world.checkout, "aws", text)
     assert world.update() == 0
-    assert _icon_scripts(world) == downloaded
+    assert _icon_scripts(world) == [*downloaded, "download_material_icons.py", "download_lucide_icons.py"]
+
+
+@POSIX_ONLY
+def test_an_update_without_any_icon_catalog_downloads_none(world):
+    world.tag("v0.13.0", world.base)
+    world.install()
+    assert world.update() == 0
+    assert _icon_scripts(world) == []
+
+
+def test_the_icon_sets_are_the_built_in_sources():
+    from sdpm.knowledge.assets.rules import BUILTIN_SOURCES
+
+    assert tuple(folder for _, folder, _ in cu.ICON_SETS) == BUILTIN_SOURCES
+    assert [script for _, _, script in cu.ICON_SETS] == [f"download_{s}_icons.py" for s in BUILTIN_SOURCES]
 
 
 @POSIX_ONLY
@@ -838,8 +858,10 @@ def test_a_failed_icon_download_keeps_the_update_exit_code(world, monkeypatch, c
     _icons(world.checkout, "aws", ICONS_V1)
     monkeypatch.setenv("FAKE_UV_ICONS_RC", "1")
     assert world.update() == 0
-    assert _icon_scripts(world) == ["download_aws_icons.py"]
-    assert "The AWS Architecture icons were not downloaded; they install on first use." in capfd.readouterr().err
+    assert _icon_scripts(world) == ["download_aws_icons.py", "download_material_icons.py", "download_lucide_icons.py"]
+    err = capfd.readouterr().err
+    assert "The AWS Architecture icons were not downloaded; they install on first use." in err
+    assert "The Lucide icons were not downloaded; they install on first use." in err
 
 
 @POSIX_ONLY
@@ -871,7 +893,8 @@ def test_icons_download_after_the_clients_and_the_state(world, monkeypatch):
     refresh = max(i for i, c in enumerate(calls) if any(str(a).endswith("client_config.py") for a in c))
     icons = [i for i, c in enumerate(calls) if c and str(c[-1]).endswith("download_aws_icons.py")]
     assert icons and icons[0] > refresh
-    at_download = json.loads((world.tmp / "uv.log.state").read_text(encoding="utf-8"))
+    # One copy of the state per download (aws, then the missing material and lucide): read the first.
+    at_download, _ = json.JSONDecoder().raw_decode((world.tmp / "uv.log.state").read_text(encoding="utf-8"))
     assert at_download["version"]["commit"] == released
 
 

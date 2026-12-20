@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT-0
 """Per-vendor importers that turn an official icon package into an ``sdpm-assets/2`` catalog.
 
-Each vendor module (``aws``, ``material``) holds that vendor's rules: which files to take, their
-reference keys, aliases, tags and attributes. Tags are the vendor's categories only, copied in the
-vendor's spelling; nothing is inferred from names. Each importer writes its import record to the
+Each vendor module (``aws``, ``material``, ``lucide``) holds that vendor's rules: which files to
+take, their reference keys, aliases, tags and attributes. Tags are the vendor's categories only,
+copied in the vendor's spelling; nothing is inferred from names. Each importer writes its import record to the
 manifest's top-level ``attrs``: ``attrs.sdpm.importer`` (the module's ``IMPORTER_VERSION``; a
 catalog with another version is re-installed) and ``attrs.<source>`` (what was imported).
 ``plan`` is a pure function of the package's file names (and, for material, the fetched

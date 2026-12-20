@@ -26,7 +26,7 @@ function deploymentPrefixes(): string[] {
 test("each bundled asset catalog deploys into its own assets/<source>/ prefix", () => {
   const prefixes = deploymentPrefixes();
   const assetPrefixes = prefixes.filter((p) => p.startsWith("assets"));
-  assert.deepEqual(assetPrefixes.sort(), ["assets/aws/", "assets/material/"]);
+  assert.deepEqual(assetPrefixes.sort(), ["assets/aws/", "assets/lucide/", "assets/material/"]);
 });
 
 test("no deployment targets the bare assets/ prefix", () => {

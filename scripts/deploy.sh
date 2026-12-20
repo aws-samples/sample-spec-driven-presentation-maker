@@ -252,6 +252,7 @@ zip -r "${SOURCE_ZIP}" . \
   -x "web-ui/build/*" \
   -x "sdpm/assets/aws/*" \
   -x "sdpm/assets/material/*" \
+  -x "sdpm/assets/lucide/*" \
   -x ".ruff_cache/*" \
   -x ".pytest_cache/*" \
   -x ".DS_Store" \

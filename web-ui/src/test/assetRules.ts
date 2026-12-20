@@ -1,13 +1,13 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
-/** `rules_payload({"aws", "material"})` as the engine answers it, for the asset import tests. */
+/** `rules_payload({"aws", "material", "lucide"})` as the engine answers it, for the asset import tests. */
 import type { RulesPayload } from "@/services/assetService"
 
 export function testRules(change: Partial<RulesPayload> = {}): RulesPayload {
   return {
     sourceNamePattern: "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$",
     assetNamePattern: "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$",
-    reservedSources: ["aws", "enable", "file", "icons-legacy", "items", "material", "names", "search", "sources", "tags", "upload-url"],
+    reservedSources: ["aws", "enable", "file", "icons-legacy", "items", "lucide", "material", "names", "search", "sources", "tags", "upload-url"],
     maxAssetBytes: 5242880,
     maxFilesPerImport: 500,
     maxTags: 20,

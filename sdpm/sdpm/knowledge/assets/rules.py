@@ -20,7 +20,22 @@ ASSET_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$")
 
 #: Fixed path segments of the REST and Local routes; a source of that name would collide.
 ROUTE_WORDS = frozenset({"items", "sources", "names", "tags", "search", "upload-url", "file", "enable"})
-RESERVED_SOURCES = frozenset({"aws", "material", "icons-legacy"}) | ROUTE_WORDS
+#: The official catalogs. A new one is appended, never inserted.
+BUILTIN_SOURCES = ("aws", "material", "lucide")
+RESERVED_SOURCES = frozenset(BUILTIN_SOURCES) | frozenset({"icons-legacy"}) | ROUTE_WORDS
+
+
+def late_rank(source: str) -> int:
+    """Where sources are ordered by name (the resolution of a name without a source, search ties):
+    0 for every source up to the first built-in whose name sorts before one listed ahead of it in
+    BUILTIN_SOURCES; that one and every built-in after it rank by their place there. Appending a
+    built-in source therefore puts it after every source there before."""
+    late = False
+    for i, name in enumerate(BUILTIN_SOURCES):
+        late = late or any(earlier > name for earlier in BUILTIN_SOURCES[:i])
+        if name == source:
+            return i if late else 0
+    return 0
 
 MAX_ASSET_BYTES = 5 * 1024 * 1024
 #: Same value as sdpm.tools.attachment.limits.MAX_RASTER_PIXELS (knowledge does not import tools).

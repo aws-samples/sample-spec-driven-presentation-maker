@@ -36,7 +36,7 @@ irm https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentatio
    （既定でオン。space で外す）。Web UI を含めると、Node.js 20+ と Kiro CLI（Web UI のエージェント
    基盤）も入れて UI をビルドします。外せば Node.js は不要です。
 3. `~/.sdpm/checkout` に clone し、最新のリリース（いちばん新しい `vX.Y.Z` のタグ。`--channel main`
-   なら `main` の先端）にそろえます。サーバーの環境を同期し、AWS と Material のアイコンカタログを取得します。
+   なら `main` の先端）にそろえます。サーバーの環境を同期し、AWS・Material・Lucide のアイコンカタログを取得します。
 4. **Connect SDPM to your MCP clients** は、マシン上で見つかったクライアントのチェックリストです
    （すべてオン）。不要なものを space で外し、enter で確定します。続けて結果が表で出ます:
    ✓ registered、– skipped（後で接続するための `sdpm register <client>` 付き）、✗ failed。
