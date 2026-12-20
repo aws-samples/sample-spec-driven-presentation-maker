@@ -440,3 +440,43 @@ def test_the_status_command_shows_problems_and_notices(tmp_path, capsys):
     out = capsys.readouterr().out.splitlines()
     assert out[:3] == ["Acme v2026.12.1", f"  location {tmp_path / 'kept'}", "  mode folder"]
     assert len(out) == 4 and out[3].startswith("problem: assets/acme/logo.svg: ")
+
+
+# --- sdpm doctor -----------------------------------------------------------------------------
+
+_DOCTOR = Path(__file__).resolve().parents[1] / "scripts" / "doctor.py"
+
+
+def _doctor() -> tuple[int, list[str]]:
+    """``scripts/doctor.py`` run under this test's config dir: its exit code and its pack section."""
+    import subprocess
+    import sys
+
+    env = {**os.environ, "NO_COLOR": "1"}
+    done = subprocess.run([sys.executable, str(_DOCTOR)], capture_output=True, text=True, env=env, check=False)
+    lines = done.stdout.splitlines()
+    start = lines.index("Organisation pack:")
+    section = []
+    for line in lines[start + 1:]:
+        if not line.startswith("  "):
+            break
+        section.append(line.strip())
+    return done.returncode, section
+
+
+def test_doctor_shows_no_pack():
+    assert _doctor()[1] == ["✓ none installed"]
+
+
+def test_doctor_fails_on_an_org_dir_that_is_not_a_folder(tmp_path):
+    _set_org_dir(tmp_path / "missing")
+    code, section = _doctor()
+    assert code == 1
+    assert section == [f"✗ org_dir {tmp_path / 'missing'} is not a folder"]
+
+
+def test_doctor_warns_about_a_folder_without_the_marker():
+    (_org() / "styles").mkdir(parents=True)
+    section = _doctor()[1]
+    assert len(section) == 1 and section[0].startswith(f"! {_org()} was not installed with sdpm org install")
+    assert section[0].endswith("sdpm org install <zip>")

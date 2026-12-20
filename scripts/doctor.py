@@ -6,6 +6,8 @@ Checks:
 - required commands: uv (server runtime), LibreOffice + poppler (previews)
 - checkout integrity: the path anchors in sdpm.config resolve to real
   directories (catches a moved/renamed checkout, the most common breakage)
+- organisation pack: this machine's pack (sdpm.knowledge.orgpack.local); each of its
+  problems is a failure, each notice a warning
 
 Run: make doctor
 """
@@ -78,6 +80,21 @@ def main() -> int:
             "  still point at the old path — re-register the server (e.g.\n"
             "  `make install-kiro`) or set SDPM_SKILL_ROOT to the new sdpm/ path."
         )
+
+    # --- organisation pack ---
+    print("Organisation pack:")
+    from sdpm.knowledge.orgpack import local
+
+    state = local.local_state()
+    if state.layer is not None:
+        print(f"  {OK} {state.layer.name} v{state.layer.version} — {state.location}")
+    elif state.mode == "none":
+        print(f"  {OK} none installed")
+    for problem in state.problems:
+        failures += 1
+        print(f"  {NG} {problem}")
+    for notice in state.notices:
+        print(f"  {WARN} {notice}")
 
     print()
     if failures:
