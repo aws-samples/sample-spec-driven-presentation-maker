@@ -4,7 +4,7 @@
  * outlineParser — Pure-function parser for outline markdown.
  *
  * Converts outline markdown (produced by spec-driven-presentation-maker agent) into structured
- * data that the OutlineView component can render.
+ * data that the deck surface reads (the Slides tab's titles, the chapters, the edit checks).
  *
  * Returns a discriminated union array preserving document order:
  *   SlideEntry: `- [slug] Message` with optional indented sub-items
