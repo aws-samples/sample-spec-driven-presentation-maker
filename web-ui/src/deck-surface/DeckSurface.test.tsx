@@ -483,6 +483,28 @@ describe("DeckSurface — an HTML deck on the Slides tab, and the comment tool",
     expect(player()).not.toBeNull()
   })
 
+  it("C follows the surface's keys: not with the focus outside the surface, yes on the body, nothing while collapsed", () => {
+    const outside = document.createElement("button")
+    document.body.appendChild(outside)
+    try {
+      const view = mount()
+      outside.focus()
+      fireEvent.keyDown(outside, { key: "c" })
+      expect(toolButton().getAttribute("aria-pressed")).toBe("false")
+      outside.blur()
+      fireEvent.keyDown(document.body, { key: "c" })
+      expect(toolButton().getAttribute("aria-pressed")).toBe("true")
+      fireEvent.keyDown(document.body, { key: "c" })
+      expect(toolButton().getAttribute("aria-pressed")).toBe("false")
+      view.unmount()
+      mount(htmlDeck(), htmlPorts(), { placement: { height: "content", wide: true, collapsed: true } })
+      fireEvent.keyDown(document.body, { key: "c" })
+      expect(toolButton().getAttribute("aria-pressed")).toBe("false")
+    } finally {
+      outside.remove()
+    }
+  })
+
   it("with the tool on, its hint lies over the slide, inside the stage, so the stage keeps its size", () => {
     mount()
     fireEvent.keyDown(window, { key: "c" })
