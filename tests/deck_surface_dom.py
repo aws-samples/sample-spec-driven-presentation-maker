@@ -8,8 +8,6 @@ import json
 from functools import cache
 from pathlib import Path
 
-from deck_viewer_answers import BLOCK_SLUGS
-
 ROOT = '[data-surface="root"]'
 TAB = '[data-surface="tab"]'
 PANEL = '[data-surface="panel"]'
@@ -80,13 +78,16 @@ def _js(value) -> str:
     return json.dumps(value)
 
 
-def _named(name: str, role: str) -> str:
-    """A JS expression: the elements of ``role`` in the view whose ``aria-label`` or trimmed
-    text is ``name``."""
+def _named(name: str, role: str, within: str = "") -> str:
+    """A JS expression: the elements of ``role`` in the view (or inside the first element
+    ``within`` names) whose ``aria-label`` or trimmed text is ``name``."""
     selector = f"[role={role}]" + (f",{_IMPLICIT[role]}" if role in _IMPLICIT else "")
+    scope = "document.getElementById('frame').contentDocument"
+    if within:
+        scope = f"({scope}.querySelector({_js(within)}) || document.createElement('div'))"
     return (
         "Array.prototype.filter.call("
-        f"document.getElementById('frame').contentDocument.querySelectorAll({_js(selector)}),"
+        f"{scope}.querySelectorAll({_js(selector)}),"
         f"function (n) {{ return n.getAttribute('aria-label') === {_js(name)}"
         f" || n.textContent.trim() === {_js(name)}; }})"
     )
@@ -163,16 +164,25 @@ def header_box(host) -> tuple[float, float, float, float] | None:
     return tuple(json.loads(out)) if out else None
 
 
-def named_count(host, name: str, role: str = "button") -> int:
-    """How many elements of ``role`` the view names ``name``."""
-    return host.eval(f"{_named(name, role)}.length")
+def named_count(host, name: str, role: str = "button", within: str = "") -> int:
+    """How many elements of ``role`` the view (or the element ``within``) names ``name``."""
+    return host.eval(f"{_named(name, role, within)}.length")
 
 
-def click_named(host, name: str, role: str = "button") -> bool:
-    """Click the first element of ``role`` named ``name``; ``False`` when there is none."""
+def click_named(host, name: str, role: str = "button", within: str = "") -> bool:
+    """Click the first element of ``role`` named ``name`` (inside ``within``, when given);
+    ``False`` when there is none."""
     return host.eval(
-        f"(function () {{ var n = {_named(name, role)}[0]; if (!n) return false;"
+        f"(function () {{ var n = {_named(name, role, within)}[0]; if (!n) return false;"
         f" window.hostLog.push('click ' + {_js(name)}); n.click(); return true; }})()")
+
+
+def named_attr(host, name: str, attribute: str, role: str = "button", within: str = "") -> str | None:
+    """An attribute of the first element of ``role`` named ``name`` (inside ``within``, when
+    given); ``None`` when there is no such element or it has no such attribute."""
+    return host.eval(
+        f"(function () {{ var n = {_named(name, role, within)}[0];"
+        f" return n ? n.getAttribute({_js(attribute)}) : null; }})()")
 
 
 def type_into(host, selector: str, value: str) -> str | None:
@@ -243,34 +253,3 @@ def cursor_over(host, selector: str) -> str | None:
         f"(function () {{ var hit = {_centre_of(selector)};"
         " return hit ? getComputedStyle(hit).cursor : null; })()")
 
-
-# --- hand-written view, removed at the end of phase 1 ------------------------------------------
-# The readers of the hand-written deck-viewer.html several test files share, moved here unchanged
-# while those files are pointed at the generated view one at a time.
-
-
-def _started(host, view: dict) -> None:
-    """Hand the view its deck the way a host does, and wait for the first slide to be drawn."""
-    host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "slides"}})
-    assert host.wait("window.viewCount('#stage iframe, #stage img') > 0"), "no slide was drawn"
-
-
-def _open(host, answers: dict, *, width: int = 770) -> None:
-    """Hand the view its deck on the Slides tab and wait for the first slide (``cover``)."""
-    host.set_width(width)
-    host.settle(0.3)
-    host.tool_result({"structuredContent": {"deck_id": answers["deck"]["deck_id"], "tab": "slides"}})
-    assert host.wait("window.viewCount('#stage > iframe, #stage > img') > 0"), f"no slide was drawn: {host.log()}"
-    host.settle(0.3)
-
-
-def _go(host, slug: str) -> None:
-    """Step to ``slug`` with the view's own keys and wait until it is the slide on the stage."""
-    for _ in range(len(BLOCK_SLUGS)):
-        if host.text("#stage-slug") == slug:
-            break
-        at = BLOCK_SLUGS.index(host.text("#stage-slug"))
-        host.press("ArrowRight" if BLOCK_SLUGS.index(slug) > at else "ArrowLeft")
-        host.settle(0.15)
-    assert host.text("#stage-slug") == slug, host.log()
-    host.settle(0.3)

@@ -7,10 +7,10 @@ Run by the browser job (``SDPM_TEST_BROWSER=1``). The host answers ``app_action`
 
 None of this can be seen without laying the view out:
 
-- the brief is the document it is written as, not the file's own characters;
 - a tab is as tall as this deck's slide and scrolls inside that, where the brief of a real
   deck used to make the view 2300 px tall;
-- the writing that opens an outline folds away, so a slide is on screen when the tab opens;
+- the writing that opens an outline folds when it is long, so a slide is on screen when the
+  tab opens;
 - a line nobody edited goes back to the agent exactly as it was;
 - one finding about eight slides is one line, and each of those slides is marked.
 """
@@ -19,11 +19,13 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from pathlib import Path
 
+import deck_surface_dom as dom
 import pytest
 from mcp_app_host import FULLSCREEN_HEIGHT, mounted
-from deck_viewer_answers import SIXTEEN_NINE_BOX, WIDE_BOX
+from deck_viewer_answers import SIXTEEN_NINE_BOX, WIDE_BOX, needs_surface, served
 from deck_viewer_answers import SPEC_OUTLINE as OUTLINE
 from deck_viewer_answers import SPEC_SLUGS as SLUGS
 from deck_viewer_answers import answers as _answers
@@ -51,13 +53,92 @@ def use_browser(monkeypatch):
         pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
 
 
+DOC = "document.getElementById('frame').contentDocument"
+BRIEF_TEXT = f'{dom.panel("brief")} {dom.DOC}'
+#: What check_specs says, in the outline's top row (``CheckFindings``): its badge and its list.
+CHECK = "[data-surface-check]"
+CHECK_LIST = "[data-surface-check-list]"
+
+
 def _on(host, view: dict, tab: str) -> None:
     """Hand the view its deck as a host does, opened on ``tab``."""
-    host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": tab}})
-    assert host.wait(f'window.viewAttr("#panel-{tab}","hidden") === null'), f"{tab} did not open"
+    dom.started(host, view["deck_id"], tab=tab)
+    assert host.wait(f"window.viewAttr({json.dumps(dom.tab(tab))}, 'aria-selected') === 'true'"), \
+        f"{tab} did not open"
+    if tab == "outline" and view.get("outline_text") is not None:
+        assert host.wait(f"window.viewCount({json.dumps(dom.OUTLINE_ROW)}) === {len(SLUGS)}"), host.log()
+
+
+def _scroll_box(host, selector: str) -> dict:
+    """The box ``selector`` scrolls in (its nearest scrolling ancestor): its four edges, how
+    tall it is, and whether it holds more than it shows."""
+    out = host.eval(
+        "(function(){var d=" + DOC + ",w=d.defaultView;"
+        f"var n=d.querySelector({json.dumps(selector)});if(!n)return null;n=n.parentElement;"
+        "while(n&&n!==d.body){var s=w.getComputedStyle(n).overflowY;"
+        "if(s==='auto'||s==='scroll')break;n=n.parentElement}"
+        "var r=n.getBoundingClientRect();"
+        "return JSON.stringify({box:[r.left,r.top,r.right,r.bottom],height:r.height,"
+        "scrolls:n.scrollHeight>n.clientHeight+1})})()")
+    assert out, f"nothing drawn for {selector}"
+    return json.loads(out)
+
+
+#: What each document tab scrolls: the brief's text, the outline's rows.
+SCROLLED = {"brief": BRIEF_TEXT, "outline": dom.OUTLINE_ROW}
+
+
+def _past_the_panel(host, panel: str) -> list[str]:
+    """The controls of ``panel`` (its buttons and switches) that reach outside its box."""
+    return json.loads(host.eval(
+        "(function(){var d=" + DOC + f";var p=d.querySelector({json.dumps(panel)});"
+        "var b=p.getBoundingClientRect(),out=[];"
+        "p.querySelectorAll('button,[role=switch]').forEach(function(n){var r=n.getBoundingClientRect();"
+        "if(!r.width)return;if(r.left<b.left-1||r.right>b.right+1)"
+        "out.push((n.getAttribute('aria-label')||n.textContent).trim())});"
+        "return JSON.stringify(out)})()"))
+
+
+def _row_name(number: int, title: str) -> str:
+    # deckSurface.outline.slideRow: "Slide {number}: {title}"
+    return dom.words("deckSurface.outline.slideRow").replace("{number}", str(number)).replace("{title}", title)
+
+
+def _detail_field(key: str, number: int | None = None) -> str:
+    """A field of the outline's detail by its name (``deckSurface.outline.claimField``: "Slide
+    {number} claim"; ``deckSurface.outline.body``: "Body")."""
+    name = dom.words(key)
+    if number is not None:
+        name = name.replace("{number}", str(number))
+    return f"{dom.OUTLINE_DETAIL} [aria-label={json.dumps(name)}]"
+
+
+def _select(host, number: int, title: str) -> None:
+    """Select a row of the outline, which shows its detail."""
+    assert dom.click_named(host, _row_name(number, title)), f"no row for slide {number}"
+    claim = _detail_field("deckSurface.outline.claimField", number)
+    assert host.wait(f"window.viewCount({json.dumps(claim)}) === 1"), "the detail did not show the slide"
+
+
+def _soon(check, seconds: float = 5.0) -> bool:
+    """Whether ``check()`` holds within ``seconds``."""
+    end = time.monotonic() + seconds
+    while not check():
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.05)
+    return True
+
+
+def _full_screen(host, on: bool) -> None:
+    assert host.click(dom.CHROME["fullscreen"])
+    placement = "fill" if on else "content"
+    assert host.wait(f"window.viewAttr({json.dumps(dom.ROOT)}, 'data-placement') === {json.dumps(placement)}"), \
+        f"the view did not go {placement}"
 
 
 @real_browser
+@needs_surface
 @pytest.mark.parametrize("tab", ["brief", "outline"])
 @pytest.mark.parametrize("width", [380, 560, 820])
 def test_a_document_tab_is_as_tall_as_the_slides_tab_and_scrolls_inside_it(
@@ -73,49 +154,52 @@ def test_a_document_tab_is_as_tall_as_the_slides_tab_and_scrolls_inside_it(
     holds the rest of that.
     """
     view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         host.set_width(width)
         _on(host, view, "slides")
-        assert host.wait("window.viewCount('#stage iframe, #stage img') > 0"), "no slide was drawn"
         host.settle(0.4)
         slides_tall = host.frame_height()
-        assert host.click(f'[role="tab"][data-tab="{tab}"]')
+        dom.press_tab(host, tab)
         host.settle(0.4)
-        panel = "#brief-scroll" if tab == "brief" else "#outline"
         # What the reader sees: this tab is the height the Slides tab was.
         assert host.frame_height() == slides_tall, \
             f"the view is {host.frame_height()} px on {tab} against {slides_tall} px on Slides"
-        assert host.scrolls(panel), f"the {tab} is not scrolling what it cannot show"
-        assert host.box(panel)[3] <= host.frame_height(), f"the {tab} runs under the bottom of the view"
+        scroller = _scroll_box(host, SCROLLED[tab])
+        assert scroller["scrolls"], f"the {tab} is not scrolling what it cannot show"
+        assert scroller["box"][3] <= host.frame_height(), f"the {tab} runs under the bottom of the view"
         assert host.overflow("body") == 0, "the view scrolls sideways"
 
 
 @real_browser
+@needs_surface
 @pytest.mark.parametrize("width", [300, 360, 480])
 def test_each_tabs_own_bar_stays_inside_a_narrow_panel(tmp_path: Path, width) -> None:
-    """Each tab now carries its own row of controls — the file's name, what is in it, the
-    check, and the buttons — and the editor carries another. A row that runs off the side of
-    the panel puts its last control where nothing can reach it, as the header once did."""
+    """Each tab carries its own row of controls — the file's name, what is in it, the check,
+    and the buttons — and an edit puts up more. A row that runs off the side of the panel puts
+    its last control where nothing can reach it, as the header once did."""
     view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         host.set_width(width)
         _on(host, view, "brief")
         host.settle(0.3)
-        assert host.overflow("#panel-brief .doc-bar") == 0, "the brief's own row runs off the side"
+        assert _past_the_panel(host, dom.panel("brief")) == [], "the brief's own row runs off the side"
         assert host.overflow("body") == 0
-        assert host.click('[role="tab"][data-tab="outline"]')
-        assert host.wait('window.viewCount(".ol-slide") > 0')
+        dom.press_tab(host, "outline")
+        assert host.wait(f"window.viewCount({json.dumps(dom.OUTLINE_ROW)}) > 0")
         host.settle(0.3)
-        assert host.overflow("#outline-view .doc-bar") == 0, "the outline's own row runs off the side"
-        assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
-        assert host.click("#outline-edit")
-        assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}')
+        assert _past_the_panel(host, dom.panel("outline")) == [], "the outline's own row runs off the side"
+        # An edit adds what is unsent, Discard and Send to the row.
+        _select(host, 1, "What this is and why now")
+        claim = _detail_field("deckSurface.outline.claimField", 1)
+        assert dom.type_into(host, claim, "What this is, and why now") == "What this is, and why now"
+        assert _soon(lambda: dom.named_count(host, dom.words("deckSurface.outline.discard")) == 1), "no edit to send"
         host.settle(0.3)
-        assert host.overflow("#outline-editor .doc-bar") == 0, "the editor's own row runs off the side"
+        assert _past_the_panel(host, dom.panel("outline")) == [], "the edit's row runs off the side"
         assert host.overflow("body") == 0, "the view scrolls sideways"
 
 
 @real_browser
+@needs_surface
 @pytest.mark.parametrize("tab", ["brief", "outline"])
 def test_a_document_tab_leaves_no_blank_band_after_full_screen(tmp_path: Path, tab) -> None:
     """Coming back from full screen, the view is as tall as its content again.
@@ -127,16 +211,14 @@ def test_a_document_tab_leaves_no_blank_band_after_full_screen(tmp_path: Path, t
     the host kept the tall frame, with a band of nothing under the outline.
     """
     view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, tab)
         host.settle(0.4)
         inline = host.frame_height()
-        assert host.click("#fullscreen")
-        assert host.wait('window.viewAttr("#app","data-full") === "true"'), "the view did not go full screen"
+        _full_screen(host, True)
         host.settle(0.4)
         assert host.frame_height() == FULLSCREEN_HEIGHT, "the host did not size the frame itself"
-        assert host.click("#fullscreen")
-        assert host.wait('window.viewAttr("#app","data-full") === "false"')
+        _full_screen(host, False)
         assert host.wait(f"window.frameHeight() <= {inline + 8}"), \
             f"frame {host.frame_height()} px against {inline} px before full screen"
         # What the band was: a frame taller than everything in it.
@@ -146,21 +228,21 @@ def test_a_document_tab_leaves_no_blank_band_after_full_screen(tmp_path: Path, t
 
 
 @real_browser
+@needs_surface
 def test_a_document_tab_fits_the_screen_in_full_screen(tmp_path: Path) -> None:
     """In full screen the host owns the frame's height, so a document tab is bound by it, as
     the slide is. Capped against the panel's width alone, the tab was taller than a wide
     screen and its last lines sat below the bottom of it.
 
-    Read on the brief, which is long enough to reach the cap; the outline is the same `.doc`
-    and takes the same rule, but this deck's outline is shorter than either cap.
+    Read on the brief, which is long enough to reach the cap; the outline takes the same rule,
+    but this deck's outline is shorter than either cap.
     """
     tab = "brief"
     view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, tab)
         host.set_width(1500)   # a screen is wide: twice as wide as the 700 px the host gives it is tall
-        assert host.click("#fullscreen")
-        assert host.wait('window.viewAttr("#app","data-full") === "true"'), "the view did not go full screen"
+        _full_screen(host, True)
         host.settle(0.4)
         assert host.frame_height() == FULLSCREEN_HEIGHT, "the host did not size the frame itself"
         over = host.content_height() - FULLSCREEN_HEIGHT
@@ -168,171 +250,189 @@ def test_a_document_tab_fits_the_screen_in_full_screen(tmp_path: Path) -> None:
 
 
 @real_browser
+@needs_surface
 def test_language_and_theme_are_one_settings_button(tmp_path: Path) -> None:
     """Both are settings, not things to reach for while reading a deck: two drop-downs in the
     header competed with the tabs and ran off the side of a narrow panel. One button opens
-    them, and anywhere else closes it."""
+    them, and Escape or anywhere else closes it."""
     view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    panel, lang = dom.CHROME["settings-panel"], dom.CHROME["lang"]
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "outline")
         host.settle(0.3)
-        assert host.attr("#settings-panel", "hidden") is not None, "the settings are open to begin with"
-        assert host.rect("#lang") is None or host.rect("#lang")[1] == 0, \
+        assert host.count(panel) == 0, "the settings are open to begin with"
+        assert host.rect(lang) is None or host.rect(lang)[1] == 0, \
             "the language control is on screen before the settings are opened"
-        assert host.click("#settings")
-        assert host.wait('window.viewAttr("#settings-panel","hidden") === null')
-        assert host.rect("#lang")[1] > 0 and host.rect("#theme")[1] > 0
+        assert host.click(dom.CHROME["settings"])
+        assert host.wait(f"window.viewCount({json.dumps(panel)}) === 1")
+        assert host.rect(lang)[1] > 0 and host.rect(dom.CHROME["theme"])[1] > 0
         # The choice still works from in there.
-        assert host.choose("#lang", "ja") == "ja"
+        assert host.choose(lang, "ja") == "ja"
         assert host.wait('window.viewAttr("html","lang") === "ja"')
-        assert host.eval('JSON.stringify(window.viewText("#lang-label"))') == '"言語"'
+        assert dom.shows(host, dom.words("mcpViews.deckViewer.language", "ja"), panel)
         host.press("Escape")
-        assert host.wait('window.viewAttr("#settings-panel","hidden") !== null'), "Escape did not close it"
+        assert host.wait(f"window.viewCount({json.dumps(panel)}) === 0"), "Escape did not close it"
+        assert host.click(dom.CHROME["settings"])
+        assert host.wait(f"window.viewCount({json.dumps(panel)}) === 1")
+        assert host.click(dom.panel("outline"))
+        assert host.wait(f"window.viewCount({json.dumps(panel)}) === 0"), "a click elsewhere did not close it"
 
 
 @real_browser
+@needs_surface
 @pytest.mark.parametrize("width", [300, 360, 480, 640])
 def test_the_header_holds_four_icons_at_any_width(tmp_path: Path, width) -> None:
-    """With the two drop-downs behind one button the row is icons only, so it fits without
-    the controls wrapping among themselves."""
+    """With the two drop-downs behind one button the view's own controls are four icons
+    (reload, settings, fold, full screen), one block that fits at any width. From 481 px of
+    the surface they share the tabs' row; narrower they go under it (design §6.8)."""
     view, previews = _specs()
     view["open"] = {"file": True, "folder": True}
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         host.set_width(width)
         _on(host, view, "outline")
         host.settle(0.4)
-        assert host.overflow("header") == 0, "the header runs off the side of the panel"
+        assert host.overflow("html") == 0, "the header runs off the side of the panel"
         assert host.overflow("body") == 0, "the view scrolls sideways"
-        assert host.rect("#settings")[0] > 0, "the settings button has no width"
+        boxes = {name: host.box(dom.CHROME[name]) for name in ("reload", "settings", "fold", "fullscreen")}
+        assert all(box and box[2] - box[0] > 0 for box in boxes.values()), boxes
+        assert max(box[1] for box in boxes.values()) - min(box[1] for box in boxes.values()) < 2, \
+            f"the controls wrap among themselves: {boxes}"
+        assert all(box[2] <= host.view_width() + 1 for box in boxes.values()), f"a control is off the side: {boxes}"
+        if width > 480:
+            tabs = host.box('[role="tablist"]')
+            assert abs(tabs[1] - boxes["fullscreen"][1]) < 12, f"the controls are on a row of their own: {boxes}"
 
 
 @real_browser
+@needs_surface
 def test_the_whole_document_opens_on_request(tmp_path: Path) -> None:
     """Bounded is the default, not the only state: the reader can have the whole brief, and
     then the frame grows to it, because that is a choice rather than what a tab does on its
     own."""
     view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    show_all, fit = dom.words("deckSurface.fit.showAll"), dom.words("deckSurface.fit.fitHeight")
+    brief = dom.panel("brief")
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "brief")
         host.settle(0.3)
-        bounded = host.rect("#brief-scroll")[1]
-        assert host.click("#brief-open")
-        assert host.wait('window.viewAttr("#app","data-doc-open") === "true"')
+        bounded = _scroll_box(host, BRIEF_TEXT)["height"]
+        assert dom.click_named(host, show_all, within=brief), "the brief offers no Show all"
+        assert _soon(lambda: dom.named_attr(host, fit, "aria-expanded", within=brief) == "true")
         host.settle(0.4)
-        assert host.rect("#brief-scroll")[1] > bounded + 50, "opening it showed no more"
-        assert host.attr("#brief-open", "aria-expanded") == "true"
-        assert host.click("#brief-open")
+        assert _scroll_box(host, BRIEF_TEXT)["height"] > bounded + 50, "opening it showed no more"
+        assert dom.click_named(host, fit, within=brief)
         host.settle(0.4)
-        assert abs(host.rect("#brief-scroll")[1] - bounded) < 1.5, "it did not fold back"
+        assert abs(_scroll_box(host, BRIEF_TEXT)["height"] - bounded) < 1.5, "it did not fold back"
 
 
 @real_browser
+@needs_surface
 def test_a_slide_is_on_screen_when_the_outline_opens(tmp_path: Path) -> None:
     """The writing that opens an outline says how the deck was planned, and spelled out in
     full it filled the whole panel: on a real deck not one slide was on screen until the
-    reader scrolled. The first line is the deck's title and the rest folds away."""
+    reader scrolled. The deck's title is shown, the writing after it folds when it is long,
+    and the first slide's row is in view."""
     view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    outline = dom.panel("outline")
+    title = f'{outline} [aria-label={json.dumps(dom.words("deckSurface.outline.deckTitleField"))}]'
+    show_all = dom.words("deckSurface.outline.showAll")
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "outline")
-        assert host.wait(f'window.viewCount(".ol-slide") === {len(SLUGS)}')
         host.settle(0.3)
-        assert host.text(".ol-lead .ttl") == "AWS Context now that it is out"
-        assert host.attr(".ol-lead-body", "hidden") is not None, "the opening paragraphs are spelled out"
-        panel = host.rect("#outline")[1]
-        first = host.eval(
-            'JSON.parse(window.viewRect(".ol-slide")) && (function () {'
-            ' var doc = document.getElementById("frame").contentDocument;'
-            ' var box = doc.querySelector(".ol-slide").getBoundingClientRect();'
-            ' var band = doc.getElementById("outline").getBoundingClientRect();'
-            ' return box.bottom - band.top; })()')
-        assert first < panel, f"the first slide sits {first:.0f} px into a {panel:.0f} px panel"
-        assert host.click(".ol-more")
-        assert host.wait('window.viewAttr(".ol-lead-body","hidden") === null'), "they would not open"
+        assert host.value(title) == "AWS Context now that it is out"
+        assert dom.named_attr(host, show_all, "aria-expanded", within=outline) == "false", \
+            "the opening paragraphs are spelled out"
+        scroller = _scroll_box(host, dom.OUTLINE_ROW)
+        first = host.box(dom.OUTLINE_ROW)
+        assert first[3] <= scroller["box"][3], \
+            f"the first slide ends at {first[3]:.0f} px, under a panel ending at {scroller['box'][3]:.0f} px"
+        assert dom.click_named(host, show_all, within=outline)
+        assert _soon(lambda: dom.named_attr(host, dom.words("deckSurface.outline.showLess"), "aria-expanded",
+                                            within=outline) == "true"), "they would not open"
 
 
 @real_browser
+@needs_surface
 def test_one_finding_about_many_slides_is_one_line(tmp_path: Path) -> None:
     """check_specs says the same sentence once per slide. Eight of them, one line each, was a
     box taller than the outline it was about; the kind is said once and the slides it names
-    are chips. The banner is closed while the outline passes, because then there is nothing
+    are chips. The list is closed while the outline passes, because then there is nothing
     to act on."""
     view, previews = _payloads(SIXTEEN_NINE_BOX, SLUGS, declare_size=True,
                                outline=OUTLINE.replace("  - body:", "  - BODY:"))
     warnings = [w for w in view["check"]["warnings"] if "missing" in w]
     assert view["check"]["ok"] and len(warnings) >= 3, warnings
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "outline")
-        assert host.wait('window.viewAttr("#check-pill","hidden") === null'), "the check is not reported"
-        assert host.attr("#check", "hidden") is not None, "a passing check opens its own detail"
-        assert "warning" in (host.text("#check-pill") or "")
-        assert host.click("#check-pill")
-        assert host.wait('window.viewAttr("#check","hidden") === null')
+        assert host.wait(f"window.viewCount({json.dumps(CHECK)}) === 1"), "the check is not reported"
+        assert host.attr(CHECK, "data-surface-check") == "warning"
+        assert host.count(CHECK_LIST) == 0, "a passing check opens its own list"
+        assert "warning" in (host.text(CHECK) or "")
+        assert host.click(CHECK)
+        assert host.wait(f"window.viewCount({json.dumps(CHECK_LIST)}) === 1")
         # One row per kind, not one per slide, and every slide named is a chip on its row.
-        assert host.count(".ck-group") < len(view["check"]["warnings"])
+        assert host.count(f"{CHECK_LIST} li") < len(view["check"]["warnings"])
         named = host.eval(
-            'JSON.stringify(Array.prototype.map.call('
-            'document.getElementById("frame").contentDocument'
-            '.querySelectorAll(".ck-group .ck-slugs button"), function (b) { return b.textContent; }))')
+            "JSON.stringify(Array.prototype.map.call(" + DOC
+            + f".querySelectorAll({json.dumps(CHECK_LIST + ' li button')}), function (b) {{ return b.textContent; }}))")
         assert "cover" in named and "next" in named
 
 
 @real_browser
+@needs_surface
 def test_a_slide_the_check_names_is_marked_where_it_is_read_and_written(tmp_path: Path) -> None:
-    """A finding that names a slide is marked on that slide's own row, and in the editor on
-    the sub-item it says is missing — so it is answered where the writing happens and not
-    only in the banner. Clicking the chip goes to the row."""
+    """A finding that names a slide is marked on that slide's own row, and its detail lists
+    it beside the sub-items it says are missing — so it is answered where the writing happens
+    and not only in the list. Clicking the chip selects the row."""
     view, previews = _specs()
     missing = [w for w in view["check"]["warnings"] if "slide cover missing" in w]
     assert missing, view["check"]["warnings"]
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    mark = "[data-surface-check-mark]"
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "outline")
-        assert host.wait(f'window.viewCount(".ol-slide") === {len(SLUGS)}')
-        assert host.count('.ol-slide[data-slug="cover"] .warn-dot') == 1, "the row is not marked"
-        assert host.count('.ol-slide[data-slug="points"] .warn-dot') == 0, \
+        assert host.count(f'{dom.outline_row("cover")} {mark}') == 1, "the row is not marked"
+        assert host.count(f'{dom.outline_row("points")} {mark}') == 0, \
             "a slide with every sub-item is marked too"
-        assert host.click("#check-pill")
-        assert host.click('.ck-slugs button')
-        assert host.wait('window.viewCount(\'.ol-slide[data-found="true"]\') === 1')
-        assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
-        assert host.click("#outline-edit")
-        assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}')
-        asked = host.eval(
-            'JSON.stringify(Array.prototype.map.call('
-            'document.getElementById("frame").contentDocument'
-            '.querySelectorAll(\'.card .addsub button[data-asked="true"]\'),'
-            'function (b) { return b.textContent; }))')
-        assert "+ body" in asked and "+ visual" in asked, asked
+        if host.count(CHECK_LIST) == 0:
+            assert host.click(CHECK)
+        assert host.wait(f"window.viewCount({json.dumps(CHECK_LIST)}) === 1")
+        assert dom.click_named(host, "cover", within=CHECK_LIST), "the finding names no cover"
+        assert host.wait(f"window.viewCount({json.dumps(dom.outline_row('cover') + ' [aria-current=true]')}) === 1"), \
+            "the chip did not select the row"
+        assert host.wait(f"window.viewCount({json.dumps(dom.OUTLINE_DETAIL + ' [data-surface-check-detail]')}) === 1"), \
+            "the detail does not list the finding"
+        for key in ("deckSurface.outline.addBody", "deckSurface.outline.addVisual"):
+            assert dom.named_count(host, dom.words(key), within=dom.OUTLINE_DETAIL) == 1, f"no {dom.words(key)}"
 
 
 @real_browser
+@needs_surface
 def test_an_untouched_outline_goes_back_byte_for_byte(tmp_path: Path) -> None:
-    """The editor is fields now, not the file in a box, so it has to put the file back
-    together. A line nobody edited keeps the line it came from: blank lines, the indent each
-    sub-item is written with and the spacing of every slide line come back as they were, and
-    the agent is never handed a diff of the whole file reformatted.
+    """The outline is edited in fields, not as the file in a box, so it has to put the file
+    back together. A line nobody edited keeps the line it came from: blank lines, the indent
+    each sub-item is written with and the spacing of every slide line come back as they were,
+    and the agent is never handed a diff of the whole file reformatted.
     """
     view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    send = dom.words("deckSurface.outline.sendChanges")
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "outline")
-        assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
-        assert host.click("#outline-edit")
-        assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}'), "the slides are not fields"
-        assert host.attr("#ed-dirty", "hidden") is not None, "opening the editor reads as an edit"
-        # Sending it unchanged is refused before any call: there is no diff to send.
-        assert host.click("#outline-send")
+        _select(host, 1, "What this is and why now")
         host.settle(0.3)
-        assert host.call_args("outline_edit") == [], "an unchanged outline was sent as an edit"
-        assert "unchanged" in (host.text("#status") or "")
+        # Looking is not editing: nothing is unsent, so there is nothing to send.
+        assert dom.named_count(host, send) == 0, "selecting a slide reads as an edit"
+        assert host.call_args("save_outline") == [], "an unchanged outline was sent"
         # One field edited sends one changed line, and nothing else moves.
-        host.type(".card .f.msg", "What this is, and why it is now")
-        assert host.wait('window.viewAttr("#ed-dirty","hidden") === null'), "the edit is not counted"
-        assert host.text("#ed-dirty") == "unsent +1 \u22121"
-        assert host.click("#outline-send")
+        claim = _detail_field("deckSurface.outline.claimField", 1)
+        assert dom.type_into(host, claim, "What this is, and why it is now") == "What this is, and why it is now"
+        assert _soon(lambda: dom.named_count(host, send) == 1), "the edit is not counted"
+        assert dom.click_named(host, send)
         assert host.wait('window.hostArgs.filter(function (a) '
-                         '{ return a.action === "outline_edit"; }).length === 1')
-        sent = host.call_args("outline_edit")[0]
+                         '{ return a.action === "save_outline"; }).length === 1'), host.log()
+        sent = host.call_args("save_outline")[0]
         base = sent["base"].split("\n")
         text = sent["text"].split("\n")
+        assert sent["base"] == OUTLINE, "the base is not the outline the view was handed"
         assert len(text) == len(base), f"{len(text)} lines sent against {len(base)}"
         at = OUTLINE.split("\n").index("- [cover] What this is and why now")
         differ = [i for i, (a, b) in enumerate(zip(base, text)) if a != b]
@@ -341,43 +441,53 @@ def test_an_untouched_outline_goes_back_byte_for_byte(tmp_path: Path) -> None:
 
 
 @real_browser
+@needs_surface
 def test_every_field_in_the_editor_shows_what_is_in_it(tmp_path: Path) -> None:
     """A field is as tall as the line it holds, and a sub-item runs to a few hundred
     characters. A field cannot be measured in a panel that is not on screen: measured there,
     every one came out 2 px tall and showed none of its text, while its value and the count
-    of fields were right — so this measures the fields rather than reading them.
+    of fields were right — so this measures the fields, after the tab was left and shown
+    again, rather than reading them.
     """
     view, previews = _specs()
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    outline = dom.panel("outline")
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "outline")
-        assert host.wait('window.viewAttr("#outline-edit","disabled") === null')
-        assert host.click("#outline-edit")
-        assert host.wait(f'window.viewCount(".card") === {len(SLUGS)}')
+        _select(host, 2, "The three things that are new")
+        dom.press_tab(host, "slides")
+        host.settle(0.3)
+        dom.press_tab(host, "outline")
         host.settle(0.4)
         short = json.loads(host.eval(
-            'JSON.stringify(Array.prototype.filter.call('
-            'document.getElementById("frame").contentDocument.querySelectorAll("#ed-list textarea"),'
+            "JSON.stringify(Array.prototype.filter.call("
+            + DOC + f".querySelectorAll({json.dumps(outline + ' textarea')}),"
             'function (f) { return f.value.trim() !== "" &&'
             ' f.getBoundingClientRect().height < f.scrollHeight - 1; })'
             '.map(function (f) { return [f.getAttribute("aria-label"),'
             ' Math.round(f.getBoundingClientRect().height), f.scrollHeight]; }))'))
         assert short == [], f"fields shorter than their text: {short}"
-        # And the fields are what the file says, each on its own line.
-        assert host.value(".lead-card .f.ttl") == OUTLINE.split("\n")[0]
-        assert host.value(".card .f.msg") == "What this is and why now"
-        assert host.value('.card .f.sub-f') .startswith("One graph")
+        # And the fields are what the file says, each in its own field.
+        title = f'{outline} [aria-label={json.dumps(dom.words("deckSurface.outline.deckTitleField"))}]'
+        assert host.value(title) == OUTLINE.split("\n")[0]
+        assert host.value(_detail_field("deckSurface.outline.claimField", 2)) == "The three things that are new"
+        assert host.value(_detail_field("deckSurface.outline.body")).startswith("One graph")
 
 
 @real_browser
+@needs_surface
 def test_a_deck_with_no_specs_yet_says_so(tmp_path: Path) -> None:
     """A deck whose specs are not written yet is the first thing the viewer is opened on."""
     view, previews = _payloads(WIDE_BOX, ["cover"])
     view["brief"] = None
     view["outline_text"] = None
     view["outline"] = []
-    with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+    proceed = dom.words("deckSurface.outline.proceed")
+    with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
         _on(host, view, "brief")
-        assert host.wait('window.viewText("#brief").indexOf("No brief yet") >= 0')
-        assert host.click('[role="tab"][data-tab="outline"]')
-        assert host.wait('window.viewText("#outline").indexOf("No outline yet") >= 0')
-        assert host.attr("#outline-ok", "disabled") is not None, "it offers to accept an outline that is not there"
+        assert _soon(lambda: dom.shows(host, dom.words("deckSurface.states.noBrief"), dom.panel("brief")))
+        dom.press_tab(host, "outline")
+        assert _soon(lambda: dom.shows(host, dom.words("deckSurface.states.noOutline"), dom.panel("outline")))
+        enabled = host.eval(
+            "Array.prototype.filter.call(" + DOC + ".querySelectorAll('button'),"
+            f"function (b) {{ return b.textContent.trim() === {json.dumps(proceed)} && !b.disabled; }}).length")
+        assert enabled == 0, "it offers to accept an outline that is not there"
