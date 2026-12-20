@@ -775,6 +775,41 @@
       "dismiss": "閉じる"
     }
   },
+  "mcpViews": {
+    "deckViewer": {
+      "reload": "デッキを読み直す",
+      "settings": "設定",
+      "language": "言語",
+      "languageDefault": "自動",
+      "languageEnglish": "English",
+      "languageJapanese": "日本語",
+      "theme": "配色",
+      "themeDefault": "自動",
+      "themeDark": "ダーク",
+      "themeLight": "ライト",
+      "fold": "このビューを畳む",
+      "unfold": "このビューを開く",
+      "fullScreen": "全画面にする",
+      "exitFullScreen": "全画面をやめる",
+      "tryAgain": "もう一度読み込む",
+      "followingStopped": "デッキの自動更新が止まりました。変更を見るには読み直してください。",
+      "followingTrouble": "デッキを読み直せませんでした。もう一度試します。",
+      "noToolCalls": "このホストはビューからのツール呼び出しを通さないので、ここにデッキを表示できません。",
+      "noDeckPassed": "このホストはビューにデッキを渡しませんでした。",
+      "couldNotStart": "ホストがこのビューを開始できませんでした: {reason}",
+      "couldNotLoadDeck": "デッキを読み込めませんでした: {reason}",
+      "hostRefusedCall": "ホストが呼び出しを断りました: {reason}",
+      "hostRefusedMessage": "ホストがメッセージを受け取りませんでした。",
+      "badAnswer": "サーバーの答えの形が、この view の読める形ではありません。",
+      "styleMissing": "スタイル「{name}」を読み込めませんでした。",
+      "pending": {
+        "title": "デッキ",
+        "loading": "デッキを読み込んでいます…",
+        "slides": "アウトラインのスライド {count} 枚",
+        "notice": "新しいデッキビューアの試作です。タブはまだありません。"
+      }
+    }
+  },
   "review": {
     "slide": "スライド {n}",
     "deleteLabel": "コメントを削除 (Delete)",
