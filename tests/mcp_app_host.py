@@ -270,15 +270,25 @@ _HOST_HTML = """<!DOCTYPE html>
   // Which thumbnails the strip is actually showing, by slug: a test may only expect the view
   // to have drawn these. Read on both axes, since the strip is a row under the slide in a
   // narrow view and a rail beside it in a wide one.
+  // The strip is the thumbnails' nearest scrolling ancestor (design §10.3: data-surface="thumb",
+  // named by data-slide).
   window.thumbsInView = function () {
-    var strip = frame.contentDocument.querySelector("#thumbs");
+    var doc = frame.contentDocument, view = frame.contentWindow;
+    var thumbs = doc.querySelectorAll('[data-surface="thumb"]');
+    if (!thumbs.length) return "[]";
+    var strip = thumbs[0].parentElement;
+    while (strip && strip !== doc.body) {
+      var style = view.getComputedStyle(strip);
+      if (/(auto|scroll)/.test(style.overflowX + " " + style.overflowY)) break;
+      strip = strip.parentElement;
+    }
     if (!strip || !strip.offsetParent) return "[]";
     var band = strip.getBoundingClientRect();
     var seen = [];
-    frame.contentDocument.querySelectorAll(".thumb").forEach(function (b) {
+    thumbs.forEach(function (b) {
       var box = b.getBoundingClientRect();
       if (box.right > band.left && box.left < band.right
-          && box.bottom > band.top && box.top < band.bottom) seen.push(b.dataset.slug);
+          && box.bottom > band.top && box.top < band.bottom) seen.push(b.dataset.slide);
     });
     return JSON.stringify(seen);
   };
