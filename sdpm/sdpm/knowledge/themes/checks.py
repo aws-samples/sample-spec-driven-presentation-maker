@@ -7,10 +7,10 @@ values a stylesheet gets, for both brightnesses. A bundled theme and a loaded on
 the same function. One pair short is a failure of the whole theme, and every pair that is
 short is reported with what was measured and what is needed.
 
-- Contrast is WCAG 2: 4.5:1 for words, 3:1 for shapes and large words. Every colour that is
-  measured is opaque: a theme may state only tints and hairlines as translucent
-  (:data:`sdpm.knowledge.themes.derive.TRANSLUCENT`), and a tint is measured as the ground it
-  makes, laid over each surface it can be on. Words and icons drawn on a tint are measured on
+- Contrast is WCAG 2: 4.5:1 for words, 3:1 for shapes and large words. Every surface that is
+  measured on is opaque: a theme may state only tints and hairlines as translucent
+  (:data:`sdpm.knowledge.themes.derive.TRANSLUCENT`), a tint is measured as the ground it
+  makes, laid over each surface it can be on, and a hairline is laid over the surface under it. Words and icons drawn on a tint are measured on
   it (:func:`sdpm.knowledge.themes.derive.word_grounds`,
   :func:`sdpm.knowledge.themes.derive.shape_grounds`): the main text on the two soft surfaces
   and on the navigation's hover, an icon in "here" on its soft tint. Where the Web UI draws a
@@ -22,11 +22,13 @@ short is reported with what was measured and what is needed.
 - Two colours are apart when their distance in OKLab is 0.10 or more. The "here" colours
   (``here-text`` among them) are held apart from every colour that carries a meaning, and the
   chapter colours from "here", the error red and the comment yellow.
+- The hairlines (``border``, ``border-hover``, ``input``, ``ring``, ``slide-edge``,
+  ``nav-border``) are measured laid over the surfaces under them, at 1.10:1: a floor that only
+  catches a line that disappears.
 
 Not checked: ``human`` (a frame drawn over a slide; its words are ``human-text``), the fills
-``danger`` / ``warning`` / ``success`` / ``info`` (their words are ``-text``), hairlines
-(``border``, ``border-hover``, ``input``, ``ring``, ``slide-edge``, ``nav-border``: a theme can
-make them as faint as it likes), the mark, and the distance between two meaning colours.
+``danger`` / ``warning`` / ``success`` / ``info`` (their words are ``-text``), ``overlay``, the
+mark, and the distance between two meaning colours.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from .format import Theme
 TEXT = 4.5
 GRAPHIC = 3.0
 APART = 0.10
+HAIRLINE = 1.10
 
 _WORDS = ("background", "card", "background-panel")
 _READING = (*_WORDS, "background-raised", "muted", "popover")
@@ -65,6 +68,13 @@ _CONTRAST: tuple[tuple[tuple[str, ...], tuple[str, ...], float], ...] = (
     (("storyboard-ink-2", "storyboard-ink-3"), ("card",), TEXT),
     (("agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator", "agent-neutral"),
      _WORDS, GRAPHIC),
+)
+# (the hairlines, the surfaces they are laid over), each at HAIRLINE
+_HAIRLINES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (("border",), ("background", "card", "background-panel")),
+    (("border-hover", "input", "slide-edge"), ("background", "card")),
+    (("ring",), ("background",)),
+    (("nav-border",), ("nav",)),
 )
 # (these, each apart from each of those)
 _APART: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
@@ -127,6 +137,11 @@ def check(theme: Theme) -> Report:
             for fore, grounds in laid.items():
                 for label, ground in grounds.items():
                     rows.append(Row(brightness, "contrast", fore, label, contrast(tokens[fore], ground), least))
+        for lines, surfaces in _HAIRLINES:
+            for line in lines:
+                for surface in surfaces:
+                    rows.append(Row(brightness, "contrast", line, surface,
+                                    contrast(tokens[line], tokens[surface]), HAIRLINE))
         for these, those in _APART:
             for this in these:
                 for that in those:

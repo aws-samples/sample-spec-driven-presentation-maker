@@ -337,7 +337,7 @@ def test_materialize_v1_manifest_with_an_operator_key_resolves_and_is_protected(
         assert check_asset_exists("assets:operators/My Logo") is False
 
 
-def test_builtin_name_wins_over_a_user_source_of_the_same_name(cloud, tmp_path):
+def test_a_user_source_wins_over_a_built_in_one_of_the_same_name(cloud, tmp_path):
     s3, table = cloud
     _add(s3, table, "u1", "acme", "logo")
     _add(s3, table, "u1", "acme", "other")
@@ -345,7 +345,7 @@ def test_builtin_name_wins_over_a_user_source_of_the_same_name(cloud, tmp_path):
     s3.buckets[RESOURCE]["assets/acme/logo.svg"] = _BUILTIN_SVG
     generate_mod.materialize_assets({"acme/logo", "acme/other"}, _storage(cloud), tmp_path, "u1")
     resolved = _resolved(tmp_path, ["assets:acme/logo", "assets:acme/other"])
-    assert resolved["assets:acme/logo"] == ("builtin", _BUILTIN_SVG)
+    assert resolved["assets:acme/logo"] == ("user", _body(cloud, "u1", "acme", "logo"))
     assert resolved["assets:acme/other"] == ("user", _body(cloud, "u1", "acme", "other"))
 
 

@@ -53,7 +53,7 @@ def asset_view(entry: dict, *, url: str) -> dict:
     ``sanitized`` / ``createdAt`` / ``updatedAt`` when the entry's ``attrs.sdpm`` has them
     (user assets do; built-in ones usually do not). ``key`` is the reference key, ``label``
     the first alias (else the key), ``aliases`` every name people search for and
-    ``sourceKind`` the kind of source (builtin / user / external).
+    ``sourceKind`` the kind of source (builtin / org / user / external).
     """
     source = entry["_source"]
     source_kind = entry.get("_kind")

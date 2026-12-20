@@ -99,23 +99,37 @@ def themes_css(themes: Iterable[Theme]) -> str:
     return _THEMES_HEADER + "\n\n".join(blocks) + "\n"
 
 
+def token_table(theme: Theme) -> dict[str, dict[str, str]]:
+    """Every token of ``theme`` per brightness, ``{"dark": {name: value}, "light": {...}}``, the
+    values written as the stylesheets write them."""
+    dark, light = {}, {}
+    for name, dark_value, light_value in _pairs(theme):
+        dark[name], light[name] = dark_value, light_value
+    return {"dark": dark, "light": light}
+
+
+def manifest_entry(theme: Theme) -> dict[str, Any]:
+    """One theme as :func:`manifest` lists it: id, name, kind, the browser chrome colour (the
+    navigation's ground) and five swatches, per brightness, each ``#rrggbb``."""
+    chrome, swatch = {}, {}
+    for brightness in BRIGHTNESSES:
+        tokens = derive(theme, brightness)
+        ground = tokens["background"]
+        chrome[brightness] = tokens["nav"].over(ground).hex()
+        swatch[brightness] = {
+            part: tokens[token].over(ground).hex()
+            for part, token in (("ground", "background"), ("nav", "nav"), ("surface", "card"),
+                                ("text", "foreground"), ("here", "here"))
+        }
+    return {"id": theme.id, "name": theme.name, "kind": theme.kind, "chrome": chrome, "swatch": swatch}
+
+
 def manifest(themes: Iterable[Theme], default: str) -> dict[str, Any]:
-    """The list of themes a client offers (``themes.generated.json``): id, name, kind, the
-    browser chrome colour (the navigation's ground) and five swatches, per brightness, each
-    ``#rrggbb``. Besides, ``wordTints``: the strongest tint the checks measure under words with
-    a hue of their own (:data:`.derive.WORD_TINTS`, in percent), for the Web UI's tests."""
-    listed = []
-    for theme in themes:
-        chrome, swatch = {}, {}
-        for brightness in BRIGHTNESSES:
-            tokens = derive(theme, brightness)
-            ground = tokens["background"]
-            chrome[brightness] = tokens["nav"].over(ground).hex()
-            swatch[brightness] = {
-                part: tokens[token].over(ground).hex()
-                for part, token in (("ground", "background"), ("nav", "nav"), ("surface", "card"),
-                                    ("text", "foreground"), ("here", "here"))
-            }
-        listed.append({"id": theme.id, "name": theme.name, "kind": theme.kind, "chrome": chrome, "swatch": swatch})
+    """The list of themes a client offers (``themes.generated.json``): each theme as
+    :func:`manifest_entry` gives it. Besides, ``tokens``: every token name, the names a browser
+    checks a received token table against; and ``wordTints``: the strongest tint the checks
+    measure under words with a hue of their own (:data:`.derive.WORD_TINTS`, in percent), for the
+    Web UI's tests."""
+    listed = [manifest_entry(theme) for theme in themes]
     tints = {words: {tint: round(share * 100) for tint, share in under.items()} for words, under in WORD_TINTS.items()}
-    return {"format": FORMAT, "default": default, "themes": listed, "wordTints": tints}
+    return {"format": FORMAT, "default": default, "themes": listed, "tokens": list(TOKENS), "wordTints": tints}
