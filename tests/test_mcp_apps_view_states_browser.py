@@ -779,8 +779,11 @@ class TestTheViewsOwnScrollbar:
         with mounted(served(name), tmp_path) as host:
             host.set_width(770)
             host.settle(0.6)
-            # A frame already as tall as this host's full screen: the change of mode moves nothing.
-            host.eval(FRAME + ".style.height='" + str(FULLSCREEN_HEIGHT) + "px';0")
+            # A frame already as tall as this host's full screen, and as the view (the deck viewer
+            # keeps its Slides tab's height before the deck, 724 px at 770): the change of mode
+            # moves nothing.
+            fixed = max(FULLSCREEN_HEIGHT, host.frame_height())
+            host.eval(FRAME + ".style.height='" + str(fixed) + "px';0")
             host.settle(0.8)
             scroll = "getComputedStyle(" + DOC + ".documentElement).overflowY"
             assert host.eval(scroll) == "hidden"
