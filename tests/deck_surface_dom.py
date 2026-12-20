@@ -185,12 +185,36 @@ def named_attr(host, name: str, attribute: str, role: str = "button", within: st
         f" return n ? n.getAttribute({_js(attribute)}) : null; }})()")
 
 
+def _drawn(selector: str) -> str:
+    """A JS expression: the first element ``selector`` names that is drawn (not inside
+    ``display: none``), else the first one, else null. The outline draws a slide's detail in two
+    places and shows one of them for the width."""
+    return (
+        "(function () { var all = document.getElementById('frame').contentDocument"
+        f".querySelectorAll({_js(selector)});"
+        " return Array.prototype.find.call(all, function (e) { return e.getClientRects().length > 0; })"
+        " || all[0] || null; })()")
+
+
+def drawn_count(host, selector: str) -> int:
+    """How many of the elements ``selector`` names are drawn."""
+    return host.eval(
+        "Array.prototype.filter.call(document.getElementById('frame').contentDocument"
+        f".querySelectorAll({_js(selector)}), function (e) {{ return e.getClientRects().length > 0; }}).length")
+
+
+def value(host, selector: str) -> str | None:
+    """The ``value`` of the field ``selector`` names that is drawn."""
+    return host.eval(f"(function () {{ var n = {_drawn(selector)}; return n ? String(n.value) : null; }})()")
+
+
 def type_into(host, selector: str, value: str) -> str | None:
-    """Type ``value`` into a field the surface draws with React: the element prototype's own
-    ``value`` setter, then ``input`` (``Host.type`` sets ``.value``, which React does not hear)."""
+    """Type ``value`` into a field the surface draws with React (the drawn one where
+    ``selector`` names more): the element prototype's own ``value`` setter, then ``input``
+    (``Host.type`` sets ``.value``, which React does not hear)."""
     return host.eval(
         "(function () {"
-        f" var n = document.getElementById('frame').contentDocument.querySelector({_js(selector)});"
+        f" var n = {_drawn(selector)};"
         " if (!n) return null;"
         " var proto = Object.getPrototypeOf(n);"
         " Object.getOwnPropertyDescriptor(proto, 'value').set.call(n, " + _js(value) + ");"
