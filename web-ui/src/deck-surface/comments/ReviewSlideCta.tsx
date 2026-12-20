@@ -22,7 +22,7 @@ export function ReviewSlideCta({ onClick }: { onClick: () => void }) {
     >
       <MessageSquarePlus className="h-3.5 w-3.5" />
       {t("tool")}
-      <kbd className="rounded border border-border-hover px-1 py-px font-mono text-[11px] leading-none text-foreground-muted group-hover/cta:border-overlay/20 group-hover/cta:text-human-ink">C</kbd>
+      <kbd className="rounded border border-border-hover px-1 py-px font-mono text-[11px] leading-none text-foreground-muted group-hover/cta:border-human-ink/20 group-hover/cta:text-human-ink">C</kbd>
     </button>
   )
 }
