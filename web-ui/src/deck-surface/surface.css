@@ -141,3 +141,39 @@
 @media (prefers-reduced-motion: reduce) {
   .surface-notice { animation: none; }
 }
+
+/* ── Outline (outline/OutlinePanel.tsx) ──
+   A claim breaks between phrases (Japanese) and keeps its last line from being one word. */
+.outline-claim { word-break: auto-phrase; text-wrap: pretty; }
+/* The deck's title is a document's title: the document face (the size is the class's). */
+.outline-document-title { font-family: var(--font-document); }
+/* The Markdown drawer: always drawn, off to the right and inert while closed. */
+.outline-drawer-layer { position: absolute; inset: 0; z-index: 30; overflow: hidden; pointer-events: none; }
+.outline-drawer-layer[data-open] { pointer-events: auto; }
+.outline-drawer-scrim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--background) 40%, transparent);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.outline-drawer-layer[data-open] .outline-drawer-scrim { opacity: 1; }
+.outline-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(560px, 92%);
+  box-shadow: var(--shadow-float);
+  transform: translateX(100%);
+  visibility: hidden;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.25s;
+}
+.outline-drawer-layer[data-open] .outline-drawer {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .outline-drawer, .outline-drawer-layer[data-open] .outline-drawer, .outline-drawer-scrim { transition: none; }
+}

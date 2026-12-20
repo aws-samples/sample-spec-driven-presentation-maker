@@ -258,6 +258,8 @@ export default function DecksPage() {
                     currentTemplate={ws.deck?.template}
                     idToken={idToken}
                     noticeRef={surfaceNotice}
+                    ports={surfacePorts}
+                    agentBusy={agentIsLoading}
                     ownerAlias={!ws.isOwner ? ws.deck?.ownerAlias : undefined}
                     onOpenChat={!isMobile && !ws.chatOpen ? () => ws.setChatOpen(true) : undefined}
                     headerActions={

@@ -15,6 +15,9 @@
  * - `tellChat`: sends the message through the chat panel and resolves once it is in the chat
  *   (the agent's turn is not waited for); throws when the chat refused it. Left out when the
  *   reader cannot chat.
+ * - `saveOutline`: writes `specs/outline.md` through the API (the server keeps no base to
+ *   compare with, so it never reports `replaced`). Left out when the reader cannot chat with
+ *   the open deck: the outline is then read-only.
  * - `storage`: localStorage, wrapped so it never throws.
  */
 
@@ -23,7 +26,7 @@ import { useTranslations } from "next-intl"
 import type { DeckPorts } from "@/deck-surface"
 import type { ChatPanelHandle } from "@/components/chat/ChatPanel"
 import { surfaceStorage } from "@/lib/surfaceStorage"
-import { createReview } from "@/services/deckService"
+import { createReview, putOutline } from "@/services/deckService"
 
 export interface DeckSurfacePortsInput {
   /** The open deck; null while there is none to send to. */
@@ -37,7 +40,7 @@ export interface DeckSurfacePortsInput {
   chatRef: RefObject<ChatPanelHandle | null>
 }
 
-export type DeckSurfacePorts = Pick<DeckPorts, "submitComments" | "storage" | "tellChat">
+export type DeckSurfacePorts = Pick<DeckPorts, "submitComments" | "storage" | "tellChat" | "saveOutline">
 
 export function useDeckSurfacePorts({ deckId, canChat, isMobile, idToken, chatRef }: DeckSurfacePortsInput): DeckSurfacePorts {
   const t = useTranslations("decksPage")
@@ -52,6 +55,9 @@ export function useDeckSurfacePorts({ deckId, canChat, isMobile, idToken, chatRe
         if (!ok) throw new Error(t("chatRefused"))
         return "sent"
       }
+      : undefined,
+    saveOutline: deckId && canChat
+      ? (text) => putOutline(deckId, text, idToken).then(() => ({ replaced: false }))
       : undefined,
     storage: surfaceStorage,
   }), [deckId, canChat, isMobile, idToken, chatRef, t])
