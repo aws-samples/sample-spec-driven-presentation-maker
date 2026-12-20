@@ -164,7 +164,10 @@ describe.each(PORT_SETS)("ArtPanel ($name ports)", ({ make }) => {
     })
 
     it("a card opens its preview; Select hands the name to the chat, and inserted shows nothing", async () => {
-      const { m, container } = mount()
+      // Inserted is the Web UI's answer; the view's ports answer handed (the next case).
+      const { m, container } = mount({}, (m) => {
+        m.ports.chooseStyle = async (name) => { m.calls.push({ port: "chooseStyle", args: [name] }); return "inserted" }
+      })
       fireEvent.click(await screen.findByRole("button", { name: "Preview the lumina style" }))
       await waitFor(() => expect(container.querySelector("ol[data-style-slides]")?.children).toHaveLength(2))
       expect(calls(m, "loadStyle")).toContainEqual(["lumina"])
