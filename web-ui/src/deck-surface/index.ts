@@ -19,6 +19,8 @@ export { ReviewToolButton } from "./comments/ReviewToolButton"
 export { ReviewToolHint } from "./comments/ReviewToolHint"
 export { ReviewSlideCta } from "./comments/ReviewSlideCta"
 export { MentionText } from "./comments/MentionText"
+// Whether the focus is in a text field (the chat shells leave such a focus where it is).
+export { isTypingTarget } from "./comments/interaction"
 
 // The surface's notice.
 export { NoticeProvider, useNotice, unseenNotify } from "./ui/Notice"

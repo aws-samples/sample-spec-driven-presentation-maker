@@ -13,6 +13,7 @@ import { useRef, useEffect, useState, useCallback } from "react"
 import { StyleChatPanel } from "./StyleChatPanel"
 import { MessageSquare, PanelRightClose } from "lucide-react"
 import { useTranslations } from "next-intl"
+import { isTypingTarget } from "@/deck-surface"
 
 const CHAT_WIDTH_KEY = "sdpm-chat-width"
 const DEFAULT_WIDTH = 440
@@ -74,10 +75,13 @@ export function StyleChatShell({ open, onClose, styleId, styleName, onStyleWritt
     document.addEventListener("mouseup", onUp)
   }, [panelWidth, applyWidth])
 
-  // Focus textarea when panel opens
+  // Focus textarea when panel opens, unless the user is typing elsewhere (drawing the first
+  // comment frame opens the chat while its card's editor holds the focus).
   useEffect(() => {
     if (open) {
       const timer = setTimeout(() => {
+        const active = document.activeElement
+        if (isTypingTarget(active) && !panelRef.current?.contains(active)) return
         const ta = panelRef.current?.querySelector("textarea")
         ta?.focus()
       }, 360)

@@ -222,6 +222,12 @@ export function ReviewCommentCard() {
       data-glide={view.glide}
       role={mode === "peek" ? "tooltip" : "dialog"}
       aria-label={t("frameLabel", { name })}
+      // Esc anywhere in the open card (its buttons too) closes the card only; the editor handles its own.
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || mode !== "edit" || e.defaultPrevented) return
+        e.preventDefault()
+        review.closeEditor(false)
+      }}
     >
       <div className="flex h-9 items-center gap-2 pl-3 pr-1.5">
         <span className="inline-flex h-5 flex-none items-center rounded-[5px] bg-human px-[7px] text-xs font-bold text-human-ink">{name}</span>

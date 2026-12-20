@@ -149,7 +149,7 @@ function SlideCard({ head, prelude, slideBody, index, faceWidth, reviewOn = fals
   return (
     <div
       className="grid gap-x-3.5"
-      style={{ gridTemplateColumns: "36px 1fr" }}
+      style={{ gridTemplateColumns: "36px minmax(0, 1fr)" }}
     >
       {/* Number rail */}
       <span className="font-mono text-xs text-foreground-muted text-right pt-2 select-none" style={{ fontVariantNumeric: "tabular-nums" }}>
