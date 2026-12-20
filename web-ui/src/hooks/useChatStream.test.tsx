@@ -209,6 +209,32 @@ describe("useChatStream steer (local)", () => {
   })
 })
 
+describe("useChatStream onAccepted (local)", () => {
+  it("calls onAccepted once when a new turn starts, before the turn ends", async () => {
+    const run = captureInvoke()
+    const { result } = renderHook(() => useChatStream({ sessionId: "K1", mode: "vibe", deckId: "d1" }), { wrapper })
+    const onAccepted = vi.fn()
+    let sent: Promise<boolean> | undefined
+    act(() => { sent = result.current.sendMessage("count", undefined, undefined, undefined, { onAccepted }) })
+    expect(onAccepted).toHaveBeenCalledTimes(1)
+    expect(result.current.isLoading).toBe(true)
+    await act(async () => { run.finish!(); await sent })
+    expect(onAccepted).toHaveBeenCalledTimes(1)
+  })
+
+  it("calls onAccepted once when a steer is accepted", async () => {
+    const run = captureInvoke()
+    const { result } = renderHook(() => useChatStream({ sessionId: "K1", mode: "vibe", deckId: "d1" }), { wrapper })
+    act(() => { void result.current.sendMessage("count") })
+    steerLocalAgent.mockResolvedValueOnce(undefined)
+    const onAccepted = vi.fn()
+    await act(async () => { await result.current.sendMessage("more", undefined, undefined, undefined, { onAccepted }) })
+    expect(onAccepted).toHaveBeenCalledTimes(1)
+    await act(async () => { run.finish!() })
+    expect(onAccepted).toHaveBeenCalledTimes(1)
+  })
+})
+
 type ResumeHandlers = Handlers & {
   onResumeAck: (ack: { working: boolean }) => void
   onToolUse: (name: string, data: Record<string, unknown>) => void

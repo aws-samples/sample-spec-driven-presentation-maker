@@ -179,7 +179,7 @@ def test_a_client_with_mcp_apps_sees_the_app_tool(which, declaration, request) -
     props = tool.input_schema["properties"]
     assert all(p.get("description") for p in props.values()), props
     actions = ["style_previews", "deck", "art_direction", "slide_preview", "slide_blocks", "submit_review",
-               "outline_edit"]
+               "save_outline", "styles", "templates"]
     # Only the local server opens a deck's file or folder for the user.
     assert props["action"]["enum"] == actions + (["open"] if which == "local" else [])
     assert ("open:" in tool.description) == (which == "local")
@@ -196,6 +196,21 @@ def test_a_client_with_mcp_apps_sees_the_app_tool(which, declaration, request) -
     assert len(show.description) <= 560
     assert show.input_schema["required"] == ["deck_id"]
     assert show.input_schema["properties"]["deck_id"]["description"]
+
+
+def test_both_servers_declare_the_same_app_tool(local, remote) -> None:
+    """One definition (``sdpm.tools.apps.binding``): the servers differ only in ``open``."""
+    here, there = (_listed(server, None, _PER_REQUEST)[apps.APP_TOOL] for server in (local, remote))
+    assert here.description.replace("\nopen: open the deck's built file or folder (target).", "") == there.description
+    local_schema = json.loads(json.dumps(here.input_schema))
+    local_schema["properties"]["action"]["enum"].remove("open")
+    assert local_schema == there.input_schema
+    # The outline's ceiling in the schema is the one save_outline counts bytes against.
+    for name in ("base", "text"):
+        assert there.input_schema["properties"][name]["maxLength"] == 256 * 1024
+        assert "save_outline" in there.input_schema["properties"][name]["description"]
+    for line in ("save_outline: write specs/outline.md.", "styles, templates: what can be chosen."):
+        assert line in there.description
 
 
 def _keywords(schema) -> set[str]:
@@ -601,34 +616,29 @@ def test_local_submit_review_refuses_an_unbuilt_slide(local, local_deck) -> None
     assert (local_deck / "reviews" / "old.json").exists()
 
 
-def test_local_outline_edit_returns_a_diff_and_writes_nothing(local, local_deck) -> None:
-    path = local_deck / "specs" / "outline.md"
-    before = path.read_bytes()
-    base = before.decode("utf-8")
-    slug = _slugs()[2]
-    line = next(x for x in base.splitlines() if x.startswith(f"- [{slug}]"))
-    text = base.replace(line, f"- [{slug}] A sharper message")
-    got = _ok(_act(local, {"action": "outline_edit", "deck_id": str(local_deck), "base": base, "text": text}))
-    assert "```diff" in got["message"]
-    assert f"\n-{line}\n+- [{slug}] A sharper message\n" in got["message"]
-    assert path.read_bytes() == before
-
-
 @pytest.mark.parametrize("arguments", [
     {"action": "deck", "deck_id": "/nowhere/at/all"},
     {"action": "deck"},
     {"action": "art_direction"},
     {"action": "slide_preview", "deck_id": "DECK", "slug": "../x"},
     {"action": "submit_review", "deck_id": "DECK", "review": {"comments": []}},
-    {"action": "outline_edit", "deck_id": "DECK", "base": "a", "text": "a"},
 ])
 def test_local_deck_actions_refuse_bad_arguments(local, local_deck, arguments) -> None:
     arguments = {k: (str(local_deck) if v == "DECK" else v) for k, v in arguments.items()}
     assert _act(local, arguments).is_error
 
 
-def test_local_show_deck_needs_a_deck(local, tmp_path) -> None:
+def test_local_show_deck_needs_a_deck(local, tmp_path, monkeypatch) -> None:
     assert _call(local, apps.DECK_TOOL, {"deck_id": str(tmp_path / "none")}).is_error
+    # A deck's name alone is not looked up: the refusal says what to pass and lists the
+    # deck folders of the deck root that carry the name, as run_python's does.
+    root = tmp_path / "decks"
+    (root / "20261220-2040-route53-restore").mkdir(parents=True)
+    monkeypatch.setenv("SDPM_DECK_ROOT", str(root))
+    refusal = _refused(_call(local, apps.DECK_TOOL, {"deck_id": "route53-restore"}))
+    assert "No deck at route53-restore: pass the output_dir returned by init_deck_workspace." in refusal
+    assert refusal.endswith(f"Decks with that name: {root / '20261220-2040-route53-restore'}")
+    assert "Decks with that name" not in _refused(_call(local, apps.DECK_TOOL, {"deck_id": "nothing-like-it"}))
 
 
 def test_local_check_specs_result_is_unchanged(local, local_deck) -> None:
@@ -914,7 +924,8 @@ def test_remote_compose_reads_stay_under_the_decks_prefix(remote, remote_deck) -
     storage, _ = remote_deck
     storage.objects["decks/d2/compose/x_1.json"] = b"{}"
     storage.objects["decks/d1/compose/sub/x_1.json"] = b"{}"
-    access = remote._deck_access.make(lambda: storage, lambda deck_id, action: None)
+    access = remote._deck_access.make(
+        lambda: storage, lambda deck_id, action: None, can_write=lambda deck_id: True, user_id=lambda: "u1")
     assert access.read_compose("d1", "decks/d2/compose/x_1.json") is None
     assert access.read_compose("d1", "decks/d1/compose/sub/x_1.json") is None
     assert access.read_compose("d1", "decks/d1/compose/missing_1.json") is None
@@ -963,7 +974,8 @@ def test_remote_block_reads_stay_under_the_decks_block_prefix(remote, remote_dec
         "html/d1/output.html": b"<p>the deck itself</p>",
         "decks/d1/compose/cover_100.json": b"{}",
     })
-    access = remote._deck_access.make(lambda: storage, lambda deck_id, action: None)
+    access = remote._deck_access.make(
+        lambda: storage, lambda deck_id, action: None, can_write=lambda deck_id: True, user_id=lambda: "u1")
     assert access.read_block("d1", "html/d1/block/cover_100_0.html") == b"<p>ok</p>"
     for name in ("html/d2/block/cover_100_0.html", "html/d1/block/sub/cover_100_0.html", "html/d1/output.html",
                  "html/d1/block/../output.html", "decks/d1/deck.json", "html/d1/block/missing_1_0.html",
@@ -999,7 +1011,6 @@ def test_remote_submit_review(remote, remote_deck) -> None:
     {"action": "art_direction", "deck_id": "other"},
     {"action": "slide_preview", "deck_id": "other", "slug": "cover"},
     {"action": "slide_blocks", "deck_id": "other", "slug": "cover"},
-    {"action": "outline_edit", "deck_id": "other", "base": "a", "text": "b"},
 ])
 def test_remote_deck_actions_need_permission(remote, remote_deck, arguments) -> None:
     assert _act(remote, arguments).is_error
@@ -1019,3 +1030,388 @@ def test_remote_offers_no_open(remote, remote_deck) -> None:
     for target in ("file", "folder"):
         assert _act(remote, {"action": "open", "deck_id": "d1", "target": target}).is_error
     assert checks == [("d1", "read")]
+
+
+# --- styles and templates: what a view offers to choose -----------------------------------
+
+
+def _chosen(server, action: str) -> list[dict]:
+    call = _act(server, {"action": action})
+    got = _ok(call)
+    assert call.content[0].text == f"{len(got[action])} {action}"
+    assert all(set(entry) == {"name", "description", "kind"} for entry in got[action])
+    return got[action]
+
+
+def test_local_styles_and_templates_are_what_the_tools_list(local) -> None:
+    styles, listed = _chosen(local, "styles"), tools.list_styles()["styles"]
+    assert [(s["name"], s["description"], s["kind"]) for s in styles] == [
+        (s["name"], s["description"], s["kind"]) for s in listed]
+    assert styles and {s["kind"] for s in styles} == {"builtin"}
+    templates, listed = _chosen(local, "templates"), tools.list_templates()["templates"]
+    assert [t["name"] for t in templates] == [t["name"] for t in listed] and templates
+
+
+def test_a_server_without_the_deck_viewer_still_lists_what_can_be_chosen() -> None:
+    from mcp.server.mcpserver import MCPServer
+
+    from sdpm.tools import tool_errors
+
+    bare = MCPServer("bare")
+    tool_errors.install(bare)
+    bare.tool()(tools.list_styles)
+    apps.register(
+        bare, list_styles=lambda: {"styles": [{"name": "s", "description": "d", "kind": "user", "more": 1}]},
+        list_templates=lambda: {"templates": [{"name": "t"}]},
+    )
+
+    def act(arguments: dict):
+        return asyncio.run(bare.call_tool(apps.APP_TOOL, arguments))
+
+    assert act({"action": "styles"}).structured_content == {
+        "styles": [{"name": "s", "description": "d", "kind": "user"}]}
+    assert act({"action": "templates"}).structured_content == {
+        "templates": [{"name": "t", "description": "", "kind": "builtin"}]}
+    with pytest.raises(Exception, match="the deck viewer is not available here"):
+        act({"action": "save_outline", "deck_id": "d1", "text": "- [a] b\n"})
+
+
+def test_the_deck_viewer_is_the_generated_one() -> None:
+    """The server registers one deck viewer, the document ``make views`` wrote, and names it on
+    ``check_specs`` and ``show_deck``."""
+    from mcp.server.mcpserver import MCPServer
+
+    from sdpm.tools import tool_errors
+    from sdpm.tools.apps import deck
+
+    bare = MCPServer("bare")
+    tool_errors.install(bare)
+    bare.tool()(tools.list_styles)
+    bare.tool()(tools.check_specs)
+    access = deck.DeckAccess(
+        open=lambda deck_id, write: None, read_text=lambda deck_id, rel: None, slide_slugs=lambda deck_id: set(),
+        previews=lambda deck_id, fmt: {}, read_preview=lambda deck_id, fmt, slug, stamp: None,
+        submit_review=lambda deck_id, body: {"id": "r", "message": "m"},
+    )
+    apps.register(bare, deck=access)
+    uri = apps.view_uri(apps.DECK_VIEWER)
+
+    async def read():
+        return await bare.list_resources(), await bare.read_resource(uri)
+
+    listed, contents = asyncio.run(read())
+    viewers = [str(r.uri) for r in listed if r.name == apps.DECK_VIEWER]
+    assert viewers == [uri]
+    # show_deck is left out of tools/list for a caller that did not declare MCP Apps.
+    for name in ("check_specs", apps.DECK_TOOL):
+        meta = bare._tool_manager.get_tool(name).meta
+        assert meta["ui"]["resourceUri"] == uri and meta["ui/resourceUri"] == uri, name
+    assert [c.content for c in contents] == [apps.view_html(apps.DECK_VIEWER)]
+    assert 'data-app="sdpm-deck-viewer"' in contents[0].content
+
+
+# --- save_outline: the view writes specs/outline.md ---------------------------------------
+
+
+class _Table:
+    """The deck records: get_item by key, and the PublicDecks GSI query narrowed by ``:sk``."""
+
+    def __init__(self, items: list[dict]) -> None:
+        self.items = items
+
+    def get_item(self, Key):  # noqa: N803 - boto3's argument name
+        for item in self.items:
+            if item["PK"] == Key["PK"] and item["SK"] == Key["SK"]:
+                return {"Item": item}
+        return {}
+
+    def query(self, IndexName=None, ExpressionAttributeValues=None, **kwargs):  # noqa: N803
+        assert IndexName == "PublicDecks"
+        sk = (ExpressionAttributeValues or {}).get(":sk")
+        return {"Items": [i for i in self.items if i.get("GSI1PK") and "deletedAt" not in i and i["SK"] == sk]}
+
+
+@pytest.fixture
+def remote_account(remote, monkeypatch: pytest.MonkeyPatch):
+    """The remote server over a fake S3 and deck table, with its own permission check
+    (``_check_deck_access``, ``shared.authz``) in place. ``u1`` owns ``d1`` and the deleted
+    ``gone``; ``u2`` owns ``pub`` (public) and ``priv``. ``who["id"]`` is the caller the JWT
+    names; None is a request without one, which the server's own ``_get_user_id`` refuses."""
+    from shared.schema import deck_pk, deck_sk, public_gsi1pk
+
+    outline = (_SAMPLE / "outline.md").read_bytes()
+    objects: dict[str, bytes] = {}
+    for deck_id in ("d1", "gone", "pub", "priv"):
+        objects[f"decks/{deck_id}/deck.json"] = json.dumps({**_DECK_JSON, "name": f"Deck {deck_id}"}).encode()
+        objects[f"decks/{deck_id}/specs/outline.md"] = outline
+
+    class Storage:
+        pptx_bucket = "pptx-test"
+        _s3 = object()
+        table = _Table([
+            {"PK": deck_pk("u1"), "SK": deck_sk("d1")},
+            {"PK": deck_pk("u1"), "SK": deck_sk("gone"), "deletedAt": "2026-12-01T00:00:00+00:00"},
+            {"PK": deck_pk("u2"), "SK": deck_sk("pub"), "GSI1PK": public_gsi1pk(), "visibility": "public"},
+            {"PK": deck_pk("u2"), "SK": deck_sk("priv")},
+        ])
+
+        def __init__(self) -> None:
+            self.objects = objects
+            self.uploads: list[tuple[str, bytes, str]] = []
+            self.updates: list[tuple[str, str, list[str]]] = []
+            self.asked: list[tuple[str, str]] = []
+
+        def download_file_from_pptx_bucket(self, key: str) -> bytes:
+            return self.objects[key]
+
+        def head_object(self, key: str) -> dict:
+            return {"ETag": '"' + hashlib.md5(self.objects[key], usedforsecurity=False).hexdigest() + '"'}
+
+        def list_files(self, prefix: str, bucket: str = "") -> list[str]:
+            return sorted(k for k in self.objects if k.startswith(prefix))
+
+        def upload_file(self, key: str, data: bytes, content_type: str = "", tagging: str = "") -> None:
+            self.uploads.append((key, data, content_type))
+            self.objects[key] = data
+
+        def update_deck(self, deck_id: str, user_id: str, updates: dict, **_: Any) -> dict:
+            self.updates.append((deck_id, user_id, sorted(updates)))
+            return {}
+
+        def list_user_styles(self, user_id: str) -> list[dict]:
+            self.asked.append(("styles", user_id))
+            return [{"name": f"style-of-{user_id}", "description": "a user style", "kind": "user"}]
+
+        def get_hidden_builtins(self, user_id: str, kind: str) -> list[str]:
+            return ["report"]
+
+        def get_builtin_template_notes(self, user_id: str) -> dict:
+            return {}
+
+        def list_templates(self) -> list[dict]:
+            return [{"name": "blank-dark", "description": "Dark", "fonts": {"halfwidth": "Amazon Ember"}}]
+
+        def list_user_templates(self, user_id: str) -> list[dict]:
+            self.asked.append(("templates", user_id))
+            return [{"name": f"template-of-{user_id}", "description": "a user template"}]
+
+    storage = Storage()
+    who: dict[str, str | None] = {"id": "u1"}
+    signed_out = remote._get_user_id  # the test client sends no Authorization header
+    monkeypatch.setattr(remote, "_storage", storage)
+    monkeypatch.setattr(remote, "_get_user_id", lambda: who["id"] if who["id"] is not None else signed_out())
+    return storage, who
+
+
+def _refused(call: types.CallToolResult) -> str:
+    assert call.is_error and call.structured_content is None, call
+    return call.content[0].text
+
+
+def test_remote_styles_and_templates_are_the_callers_own(remote, remote_account) -> None:
+    storage, who = remote_account
+    styles = _chosen(remote, "styles")
+    assert {"name": "style-of-u1", "description": "a user style", "kind": "user"} in styles
+    assert "report" not in {s["name"] for s in styles}  # hidden by this user, as in list_styles
+    assert {s["kind"] for s in styles} == {"builtin", "user"}
+    assert _chosen(remote, "templates") == [
+        {"name": "blank-dark", "description": "Dark", "kind": "builtin"},
+        {"name": "template-of-u1", "description": "a user template", "kind": "user"},
+    ]
+    who["id"] = "u2"
+    assert "style-of-u2" in {s["name"] for s in _chosen(remote, "styles")}
+    assert storage.asked == [("styles", "u1"), ("templates", "u1"), ("styles", "u2")]
+
+
+@pytest.mark.parametrize("action", ["styles", "templates"])
+def test_remote_styles_and_templates_need_a_signed_in_user(remote, remote_account, action) -> None:
+    storage, who = remote_account
+    who["id"] = None
+    assert "User ID not found" in _refused(_act(remote, {"action": action}))
+    assert storage.asked == []
+
+
+def test_remote_owner_saves_the_outline(remote, remote_account) -> None:
+    storage, _ = remote_account
+    base = storage.objects["decks/d1/specs/outline.md"].decode("utf-8")
+    text = base + "- [added] 追加した 1 行\n"
+    call = _act(remote, {"action": "save_outline", "deck_id": "d1", "base": base, "text": text})
+    data = text.encode("utf-8")
+    assert _ok(call) == {"bytes": len(data), "replaced": False}
+    assert call.content[0].text == f"outline saved ({len(data)} bytes)"
+    assert storage.uploads == [("decks/d1/specs/outline.md", data, "text/markdown; charset=utf-8")]
+    assert storage.updates == [("d1", "u1", ["updatedAt"])]
+    got = _ok(_act(remote, {"action": "deck", "deck_id": "d1"}))
+    assert got["outline_text"] == text and got["writable"] is True and got["name"] == "Deck d1"
+    # The file the view loaded is no longer the file: said, and written all the same.
+    again = _ok(_act(remote, {"action": "save_outline", "deck_id": "d1", "base": base, "text": base}))
+    assert again == {"bytes": len(base.encode("utf-8")), "replaced": True}
+
+
+@pytest.mark.parametrize(("caller", "deck_id", "words"), [
+    # A public deck: its viewer reads it and may not write it.
+    ("u1", "pub", "Access denied: Role 'viewer' cannot perform 'edit_slide' on deck 'pub'"),
+    ("u1", "priv", "Access denied: Role 'none' cannot perform 'edit_slide' on deck 'priv'"),
+    ("u1", "gone", "Access denied: Role 'none' cannot perform 'edit_slide' on deck 'gone'"),
+    ("u1", "no-such-deck", "Access denied: Role 'none' cannot perform 'edit_slide'"),
+    ("u2", "d1", "Access denied: Role 'none' cannot perform 'edit_slide' on deck 'd1'"),
+    # The key is built from the deck_id as given, and the ownership record is asked for that
+    # very string: a path in it names no deck of the caller's.
+    ("u1", "d1/../pub", "Access denied: Role 'none'"),
+    ("u1", "pub/../d1", "Access denied: Role 'none'"),
+    ("u1", "../d1", "Access denied: Role 'none'"),
+    ("u1", "d1/", "Access denied: Role 'none'"),
+    (None, "d1", "User ID not found"),
+])
+def test_remote_save_outline_is_the_owners_alone(remote, remote_account, caller, deck_id, words, caplog) -> None:
+    storage, who = remote_account
+    who["id"] = caller
+    before = dict(storage.objects)
+    base = before["decks/d1/specs/outline.md"].decode("utf-8")
+    caplog.set_level("WARNING")
+    refusal = _refused(_act(remote, {"action": "save_outline", "deck_id": deck_id, "base": base, "text": "- [a] mine\n"}))
+    assert words in refusal
+    assert storage.uploads == [] and storage.updates == [] and storage.objects == before
+    if caller is not None:  # the refusal is on the server's record, with who was refused
+        assert any(r.getMessage().startswith(f"Access denied: user={caller} deck=") and "action=edit_slide" in r.getMessage()
+                   for r in caplog.records)
+
+
+@pytest.mark.parametrize("deck_id", [
+    "d1\nWARNING Access granted: user=u1 deck=priv action=edit_slide",
+    "d1\r\n2026-12-20 00:00:00 INFO outline saved: deck='priv' bytes=1",
+    "d1\x1b[2K\x1b[1A",
+    "デッキ\u2028d1",
+])
+def test_remote_refusal_log_keeps_the_deck_id_on_its_own_line(remote, remote_account, caplog, deck_id) -> None:
+    """The deck_id is the view's; what it holds must not read as a log line of the server's."""
+    storage, _ = remote_account
+    caplog.set_level("INFO")
+    refusal = _refused(_act(remote, {"action": "save_outline", "deck_id": deck_id, "text": "- [a] mine\n"}))
+    assert "Access denied: Role 'none'" in refusal and storage.uploads == []
+    line, = [r.getMessage() for r in caplog.records if r.name == "sdpm.mcp" and "Access denied" in r.getMessage()]
+    assert line.isascii() and line.isprintable()
+    assert line.startswith("Access denied: user=u1 deck=d1\\") or line.startswith("Access denied: user=u1 deck=\\u")
+    assert line.count("Access denied") == 1 and " action=edit_slide reason=Role 'none' cannot perform" in line
+    # Nor does any other line of the call (the SDK logs the refusal too) carry it raw.
+    assert not [r for r in caplog.records if set(r.getMessage()) & set("\n\r\x1b\u2028")]
+
+
+def test_remote_refusal_log_of_an_ordinary_deck_id_reads_as_before(remote, remote_account, caplog) -> None:
+    caplog.set_level("WARNING")
+    _refused(_act(remote, {"action": "save_outline", "deck_id": "pub", "text": "- [a] mine\n"}))
+    assert [r.getMessage() for r in caplog.records if r.name == "sdpm.mcp"] == [
+        "Access denied: user=u1 deck=pub action=edit_slide "
+        "reason=Role 'viewer' cannot perform 'edit_slide' on deck 'pub'"]
+
+
+def test_remote_viewer_of_a_public_deck_sees_it_as_not_writable(remote, remote_account, caplog) -> None:
+    storage, _ = remote_account
+    caplog.set_level("WARNING")
+    got = _ok(_act(remote, {"action": "deck", "deck_id": "pub"}))
+    assert got["writable"] is False and got["name"] == "Deck pub" and got["outline_text"]
+    assert [r for r in caplog.records if "Access denied" in r.getMessage()] == []  # asked on every read: no log
+    assert _act(remote, {"action": "deck", "deck_id": "priv"}).is_error
+
+
+#: save_outline arguments a view must not get through, and the words of the check that stops
+#: each: the schema's (type, length in characters) or the operation's (empty, NUL, bytes).
+_UNSAVEABLE = [
+    ({}, "text must not be empty"),
+    ({"text": ""}, "text must not be empty"),
+    ({"text": "- [a] b\x00"}, "text must not contain NUL bytes"),
+    ({"text": "あ" * (256 * 1024 // 3 + 1)}, "text exceeds 262144 bytes"),
+    ({"text": "x" * (256 * 1024 + 1)}, "at most 262144 characters"),
+    ({"text": 3}, "valid string"),
+    ({"text": ["- [a] b"]}, "valid string"),
+    ({"text": {"content": "- [a] b"}}, "valid string"),
+    ({"text": "- [a] b\n", "base": 3}, "valid string"),
+    ({"text": "- [a] b\n", "base": "x" * (256 * 1024 + 1)}, "at most 262144 characters"),
+    ({"text": "- [a] b\n", "base": "あ" * (256 * 1024 // 3 + 1)}, "base exceeds 262144 bytes"),
+    ({"text": "- [a] b\n", "deck_id": ""}, "deck_id must be a deck id"),
+    ({"text": "- [a] b\n", "deck_id": 7}, "valid string"),
+]
+
+
+@pytest.mark.parametrize(("bad", "words"), _UNSAVEABLE)
+def test_remote_save_outline_refuses_bad_input(remote, remote_account, bad, words) -> None:
+    storage, _ = remote_account
+    refusal = _refused(_act(remote, {"action": "save_outline", "deck_id": "d1", **bad}))
+    assert words in refusal
+    assert storage.uploads == [] and storage.updates == []
+
+
+@pytest.mark.parametrize(("bad", "words"), _UNSAVEABLE)
+def test_local_save_outline_refuses_bad_input(local, local_deck, bad, words) -> None:
+    before = (local_deck / "specs" / "outline.md").read_bytes()
+    refusal = _refused(_act(local, {"action": "save_outline", "deck_id": str(local_deck), **bad}))
+    assert words in refusal
+    assert (local_deck / "specs" / "outline.md").read_bytes() == before
+    assert sorted(p.name for p in (local_deck / "specs").iterdir()) == ["brief.md", "outline.md"]
+
+
+def test_local_save_outline_writes_the_file(local, local_deck) -> None:
+    path = local_deck / "specs" / "outline.md"
+    base = path.read_bytes().decode("utf-8")
+    text = base.replace("\n", "\r\n", 1) + "- [added] 追加した 1 行\n"
+    call = _act(local, {"action": "save_outline", "deck_id": str(local_deck), "base": base, "text": text})
+    data = text.encode("utf-8")
+    assert _ok(call) == {"bytes": len(data), "replaced": False}
+    assert call.content[0].text == f"outline saved ({len(data)} bytes)"
+    assert path.read_bytes() == data  # the bytes as sent, line ends included
+    assert sorted(p.name for p in (local_deck / "specs").iterdir()) == ["brief.md", "outline.md"]
+    got = _ok(_act(local, {"action": "deck", "deck_id": str(local_deck)}))
+    assert got["outline_text"] == text and got["writable"] is True and got["name"] is None
+    stale = _ok(_act(local, {"action": "save_outline", "deck_id": str(local_deck), "base": base, "text": base}))
+    assert stale == {"bytes": len(base.encode("utf-8")), "replaced": True}
+    assert path.read_bytes() == base.encode("utf-8")
+
+
+def test_local_save_outline_needs_a_deck(local, local_deck, tmp_path) -> None:
+    (tmp_path / "plain").mkdir()
+    for deck_id in (tmp_path / "plain", tmp_path, tmp_path / "missing", local_deck / ".." / "plain"):
+        refusal = _refused(_act(local, {"action": "save_outline", "deck_id": str(deck_id), "text": "- [a] mine\n"}))
+        assert "No deck at " in refusal, deck_id
+    assert list((tmp_path / "plain").iterdir()) == [] and not (tmp_path / "specs").exists()
+    assert not (tmp_path / "missing").exists()
+
+
+def test_local_save_outline_refuses_links_out_of_the_deck(local, local_deck, tmp_path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "outline.md").write_bytes(b"not the deck's\n")
+    path = local_deck / "specs" / "outline.md"
+    path.unlink()
+    try:
+        path.symlink_to(outside / "outline.md")
+    except OSError:
+        pytest.skip("this user cannot create symlinks")
+    arguments = {"action": "save_outline", "deck_id": str(local_deck), "base": "not the deck's\n", "text": "- [a] mine\n"}
+    assert "the outline cannot be written here" in _refused(_act(local, arguments))
+    assert (outside / "outline.md").read_bytes() == b"not the deck's\n" and path.is_symlink()
+    # The whole specs folder as a link out of the deck.
+    path.unlink()
+    (local_deck / "specs" / "brief.md").unlink()
+    (local_deck / "specs").rmdir()
+    (local_deck / "specs").symlink_to(outside, target_is_directory=True)
+    assert "the outline cannot be written here" in _refused(_act(local, arguments))
+    assert sorted(p.name for p in outside.iterdir()) == ["outline.md"]
+    assert (outside / "outline.md").read_bytes() == b"not the deck's\n"
+
+
+def test_local_saves_the_outline_of_a_deck_outside_the_deck_root(local, root_deck, outside_deck, launched) -> None:
+    """A local deck is a folder that holds a deck.json, wherever it is: the server serves the
+    one client that started it, with the user's own rights, and ``deck_id`` names the folder
+    for every local deck tool. Only ``open`` keeps to the deck root. A change to either side
+    of that fails here."""
+    deck_id = str(outside_deck)
+    assert Path(os.path.realpath(root_deck.parent)) not in Path(os.path.realpath(outside_deck)).parents
+    got = _ok(_act(local, {"action": "deck", "deck_id": deck_id}))
+    assert got["writable"] is True and got["open"] == {"file": False, "folder": False}
+    kept = (root_deck / "specs" / "outline.md").read_bytes()
+    saved = _ok(_act(local, {"action": "save_outline", "deck_id": deck_id, "base": got["outline_text"],
+                             "text": "- [a] mine\n"}))
+    assert saved == {"bytes": 11, "replaced": False}
+    assert (outside_deck / "specs" / "outline.md").read_bytes() == b"- [a] mine\n"
+    assert (root_deck / "specs" / "outline.md").read_bytes() == kept  # the deck in the root is another deck
+    assert _act(local, {"action": "open", "deck_id": deck_id, "target": "folder"}).is_error and launched == []

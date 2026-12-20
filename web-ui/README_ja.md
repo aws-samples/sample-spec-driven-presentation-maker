@@ -183,6 +183,7 @@ web-ui/
 │   │   ├── layout.tsx              # RootLayout（認証なし）
 │   │   ├── globals.css
 │   │   ├── tokens.css              # MCP Apps の view と共通の配色・文字（生成物: `make tokens`）
+│   │   ├── theme-names.css         # 配色の色と角の丸みに Tailwind が付ける名前
 │   │   └── (authenticated)/
 │   │       ├── layout.tsx          # AuthProvider ラッパー
 │   │       ├── page.tsx            # / → /decks リダイレクト
@@ -191,8 +192,10 @@ web-ui/
 │   │   ├── ui/                     # shadcn/ui コンポーネント
 │   │   ├── auth/                   # AuthProvider, AutoSignin
 │   │   ├── chat/                   # ChatPanel, ChatMessage, ToolCard 等
-│   │   ├── deck/                   # DeckCard, SlideCarousel, OutlineView 等
+│   │   ├── deck/                   # DeckCard, DeckListView, useDeckSurfacePorts（面の口）等
 │   │   └── AppShell.tsx            # ヘッダー付きレイアウトシェル
+│   ├── deck-surface/               # デッキの面（DeckSurface: スライド、アウトライン、ブリーフ、アートディレクション、コメント）。ページとは口（ports.ts）だけで話す。
+│   │                               #   外からは "@/deck-surface" を import する
 │   ├── hooks/                      # useAuth, useDeckList, useWorkspace 等
 │   ├── lib/                        # auth.ts（Cognito設定）, utils.ts
 │   ├── services/                   # deckService, uploadService, agentCoreService
@@ -223,11 +226,11 @@ web-ui/
 
 ### deck
 
-プレゼンテーションの管理・プレビュー。デッキ一覧、スライドカルーセル、アウトライン表示を提供。
+デッキ一覧と、開いたデッキを面（`src/deck-surface/`）に渡す部分。
 
 - `DeckCard` / `DeckListView` — デッキ一覧と検索
-- `SlideCarousel` — スライドのプレビュー表示
-- `OutlineView` / `SpecStepNav` — アウトラインとスペック進行状況
+- `useDeckSurfacePorts` — 面の口（デッキの読み、保存、チャットへの送信、操作）を組み立てる
+- `DeckSurface`（`src/deck-surface/`）— デッキの面: タブ（ブリーフ、アートディレクション、アウトライン、スライド）とその中身
 
 ### auth
 

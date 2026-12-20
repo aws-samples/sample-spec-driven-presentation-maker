@@ -1,0 +1,105 @@
+/* The names the deck surface reads (src/deck-surface/tokens.ts), as the deck viewer defines
+   them: the host's own variable where the MCP Apps host context has one for it (bridge.js
+   writes the host's --color-* on the root element, unless the reader chose a theme), else the
+   default palette's pair (tokens.css, put into the document by the server), resolved against
+   the colour scheme bridge.js sets: the host's theme, the reader's choice, or the OS. These
+   are the host variables views/base.css reads for the same roles, so a host that sends its
+   colours sees the view as it sees the style gallery. The block below is the light half alone, for an
+   engine without light-dark(); the @supports block is the pair. --font-sans and --font-mono
+   are in view.css (@theme). */
+:root {
+  --background: var(--color-background-primary, var(--light-background));
+  --background-raised: var(--light-background-raised);
+  --background-hover: var(--light-background-hover);
+  --background-panel: var(--light-background-panel);
+  --card: var(--color-background-secondary, var(--light-card));
+  --card-foreground: var(--light-card-foreground);
+  --popover: var(--light-popover);
+  --popover-foreground: var(--light-popover-foreground);
+  --muted: var(--color-background-tertiary, var(--light-muted));
+  --primary: var(--color-background-inverse, var(--light-primary));
+  --primary-foreground: var(--color-text-inverse, var(--light-primary-foreground));
+  --foreground: var(--color-text-primary, var(--light-foreground));
+  --foreground-secondary: var(--light-foreground-secondary);
+  --foreground-muted: var(--color-text-secondary, var(--light-foreground-muted));
+  --border: var(--color-border-primary, var(--light-border));
+  --border-hover: var(--light-border-hover);
+  --ring: var(--color-ring-primary, var(--light-ring));
+  --overlay: var(--light-overlay);
+  --human: var(--light-human);
+  --human-ink: var(--light-human-ink);
+  --human-text: var(--light-human-text);
+  --agent-layout: var(--light-agent-layout);
+  --agent-content: var(--light-agent-content);
+  --agent-visual: var(--light-agent-visual);
+  --agent-data: var(--light-agent-data);
+  --agent-decorator: var(--light-agent-decorator);
+  --danger: var(--light-danger);
+  --danger-text: var(--color-text-danger, var(--light-danger-text));
+  --warning-text: var(--light-warning-text);
+  --here: var(--light-here);
+  --here-text: var(--light-here-text);
+  --here-soft: var(--light-here-soft);
+  --chapter-1: var(--light-chapter-1);
+  --chapter-2: var(--light-chapter-2);
+  --chapter-3: var(--light-chapter-3);
+  --chapter-4: var(--light-chapter-4);
+  --chapter-5: var(--light-chapter-5);
+  --chapter-6: var(--light-chapter-6);
+  --font-document: var(--font-sans);
+  --radius: var(--border-radius-lg, 0.625rem);
+  --shadow-float: 0 0 0 1px oklch(0.2 0.02 260 / 6%), 0 2px 6px oklch(0.2 0.02 260 / 8%), 0 16px 40px oklch(0.2 0.02 260 / 16%);
+  /* The ground: the host's page shows through when it sends no colour (as in the style gallery). */
+  --deck-ground: var(--color-background-primary, transparent);
+}
+@supports (color: light-dark(#000, #fff)) {
+  :root {
+    --background: var(--color-background-primary, light-dark(var(--light-background), var(--dark-background)));
+    --background-raised: light-dark(var(--light-background-raised), var(--dark-background-raised));
+    --background-hover: light-dark(var(--light-background-hover), var(--dark-background-hover));
+    --background-panel: light-dark(var(--light-background-panel), var(--dark-background-panel));
+    --card: var(--color-background-secondary, light-dark(var(--light-card), var(--dark-card)));
+    --card-foreground: light-dark(var(--light-card-foreground), var(--dark-card-foreground));
+    --popover: light-dark(var(--light-popover), var(--dark-popover));
+    --popover-foreground: light-dark(var(--light-popover-foreground), var(--dark-popover-foreground));
+    --muted: var(--color-background-tertiary, light-dark(var(--light-muted), var(--dark-muted)));
+    --primary: var(--color-background-inverse, light-dark(var(--light-primary), var(--dark-primary)));
+    --primary-foreground: var(--color-text-inverse, light-dark(var(--light-primary-foreground), var(--dark-primary-foreground)));
+    --foreground: var(--color-text-primary, light-dark(var(--light-foreground), var(--dark-foreground)));
+    --foreground-secondary: light-dark(var(--light-foreground-secondary), var(--dark-foreground-secondary));
+    --foreground-muted: var(--color-text-secondary, light-dark(var(--light-foreground-muted), var(--dark-foreground-muted)));
+    --border: var(--color-border-primary, light-dark(var(--light-border), var(--dark-border)));
+    --border-hover: light-dark(var(--light-border-hover), var(--dark-border-hover));
+    --ring: var(--color-ring-primary, light-dark(var(--light-ring), var(--dark-ring)));
+    --overlay: light-dark(var(--light-overlay), var(--dark-overlay));
+    --human: light-dark(var(--light-human), var(--dark-human));
+    --human-ink: light-dark(var(--light-human-ink), var(--dark-human-ink));
+    --human-text: light-dark(var(--light-human-text), var(--dark-human-text));
+    --agent-layout: light-dark(var(--light-agent-layout), var(--dark-agent-layout));
+    --agent-content: light-dark(var(--light-agent-content), var(--dark-agent-content));
+    --agent-visual: light-dark(var(--light-agent-visual), var(--dark-agent-visual));
+    --agent-data: light-dark(var(--light-agent-data), var(--dark-agent-data));
+    --agent-decorator: light-dark(var(--light-agent-decorator), var(--dark-agent-decorator));
+    --danger: light-dark(var(--light-danger), var(--dark-danger));
+    --danger-text: var(--color-text-danger, light-dark(var(--light-danger-text), var(--dark-danger-text)));
+    --warning-text: light-dark(var(--light-warning-text), var(--dark-warning-text));
+    --here: light-dark(var(--light-here), var(--dark-here));
+    --here-text: light-dark(var(--light-here-text), var(--dark-here-text));
+    --here-soft: light-dark(var(--light-here-soft), var(--dark-here-soft));
+    --chapter-1: light-dark(var(--light-chapter-1), var(--dark-chapter-1));
+    --chapter-2: light-dark(var(--light-chapter-2), var(--dark-chapter-2));
+    --chapter-3: light-dark(var(--light-chapter-3), var(--dark-chapter-3));
+    --chapter-4: light-dark(var(--light-chapter-4), var(--dark-chapter-4));
+    --chapter-5: light-dark(var(--light-chapter-5), var(--dark-chapter-5));
+    --chapter-6: light-dark(var(--light-chapter-6), var(--dark-chapter-6));
+    /* The Web UI's two shadows (globals.css), one colour pair at a time. */
+    --shadow-float:
+      inset 0 1px 0 light-dark(transparent, oklch(1 0 0 / 8%)),
+      0 0 0 1px light-dark(oklch(0.2 0.02 260 / 6%), oklch(0 0 0 / 45%)),
+      0 2px 6px light-dark(oklch(0.2 0.02 260 / 8%), oklch(0 0 0 / 30%)),
+      0 16px 40px light-dark(oklch(0.2 0.02 260 / 16%), oklch(0 0 0 / 50%));
+  }
+}
+/* A theme the reader chose is the view's own and the host's page does not follow it: the view
+   paints its own ground then (bridge.js marks the root with data-theme-choice). */
+:root[data-theme-choice] { --deck-ground: var(--background); }

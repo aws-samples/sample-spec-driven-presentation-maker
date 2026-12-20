@@ -54,6 +54,31 @@ _VIEW_MARK = "__VIEW_HTML__"
 _FULLSCREEN_MARK = "__FULLSCREEN_HEIGHT__"
 _ANSWERS_MARK = "__TOOL_ANSWERS__"
 
+# What ``mounted(..., watch=True)`` runs first in every document of the page, the view's
+# included: what the browser refused it (its policy), an uncaught error or rejection, and a
+# console.error, each as "kind: text" in ``window.__viewProblems``. DevTools puts it in before
+# the document's own scripts, and no policy of the document applies to it.
+_PROBLEMS = """(function () {
+  var problems = [];
+  Object.defineProperty(window, "__viewProblems", { value: problems });
+  function add(kind, text) { problems.push(kind + ": " + String(text).slice(0, 300)); }
+  document.addEventListener("securitypolicyviolation", function (e) {
+    add("refused", e.effectiveDirective + " " + e.blockedURI);
+  }, true);
+  window.addEventListener("error", function (e) {
+    add("error", e.message || (e.target && e.target.tagName) || "error");
+  }, true);
+  window.addEventListener("unhandledrejection", function (e) {
+    var why = e.reason;
+    add("rejection", why && (why.stack || why.message) || why);
+  });
+  var said = console.error;
+  console.error = function () {
+    add("console.error", Array.prototype.map.call(arguments, String).join(" "));
+    return said.apply(this, arguments);
+  };
+})();"""
+
 _HOST_HTML = """<!DOCTYPE html>
 <html lang="en" style="color-scheme:__HOST_SCHEME__">
 <head><meta charset="utf-8"><title>host</title>
@@ -72,6 +97,24 @@ _HOST_HTML = """<!DOCTYPE html>
   // The arguments of every app_action, so a test can read what the view would send and not
   // only that it asked.
   window.hostArgs = [];
+  // The params of every ui/message, so a test can read what the view put into the chat.
+  window.hostMessages = [];
+  // Every message from the view's window that is not the MCP Apps protocol bridge.js speaks
+  // (its six messages, and answers to the host's requests), cut to 300 characters. A host
+  // that drops what it does not read would never show a view that posts something else.
+  window.hostForeign = [];
+  var PROTOCOL = ["ui/initialize", "ui/notifications/initialized", "tools/call", "ui/message",
+                  "ui/request-display-mode", "ui/notifications/size-changed"];
+  function spoken(m) {
+    if (!m || m.jsonrpc !== "2.0") return false;
+    if (typeof m.method === "string") return PROTOCOL.indexOf(m.method) >= 0;
+    return m.id != null && m.method === undefined;
+  }
+  function foreign(m) {
+    var text;
+    try { text = JSON.stringify(m); } catch (e) { text = String(m); }
+    window.hostForeign.push(String(text).slice(0, 300));
+  }
 
   function log(text) { window.hostLog.push(text); }
   function post(msg) { frame.contentWindow.postMessage(msg, "*"); }
@@ -90,8 +133,9 @@ _HOST_HTML = """<!DOCTYPE html>
   };
   // How long this host takes to answer a tools/call, in ms. Against a host that answers at
   // once, what a view shows while something is on its way lasts no time at all.
-  var delay = 0;
-  window.hostDelay = function (ms) { delay = ms; };
+  // One call ("slide_preview:<slug>") may be given a delay of its own.
+  var delay = 0, delays = {};
+  window.hostDelay = function (ms, key) { if (key) delays[key] = ms; else delay = ms; };
   // The tallest this host makes the frame, in px (0: as tall as the view says). A host panel
   // has one: a view that asks for more is cut off at it, and has to scroll what is under it.
   var ceiling = 0;
@@ -229,15 +273,25 @@ _HOST_HTML = """<!DOCTYPE html>
   // Which thumbnails the strip is actually showing, by slug: a test may only expect the view
   // to have drawn these. Read on both axes, since the strip is a row under the slide in a
   // narrow view and a rail beside it in a wide one.
+  // The strip is the thumbnails' nearest scrolling ancestor (design §10.3: data-surface="thumb",
+  // named by data-slide).
   window.thumbsInView = function () {
-    var strip = frame.contentDocument.querySelector("#thumbs");
+    var doc = frame.contentDocument, view = frame.contentWindow;
+    var thumbs = doc.querySelectorAll('[data-surface="thumb"]');
+    if (!thumbs.length) return "[]";
+    var strip = thumbs[0].parentElement;
+    while (strip && strip !== doc.body) {
+      var style = view.getComputedStyle(strip);
+      if (/(auto|scroll)/.test(style.overflowX + " " + style.overflowY)) break;
+      strip = strip.parentElement;
+    }
     if (!strip || !strip.offsetParent) return "[]";
     var band = strip.getBoundingClientRect();
     var seen = [];
-    frame.contentDocument.querySelectorAll(".thumb").forEach(function (b) {
+    thumbs.forEach(function (b) {
       var box = b.getBoundingClientRect();
       if (box.right > band.left && box.left < band.right
-          && box.bottom > band.top && box.top < band.bottom) seen.push(b.dataset.slug);
+          && box.bottom > band.top && box.top < band.bottom) seen.push(b.dataset.slide);
     });
     return JSON.stringify(seen);
   };
@@ -258,6 +312,7 @@ _HOST_HTML = """<!DOCTYPE html>
   window.addEventListener("message", function (ev) {
     if (ev.source !== frame.contentWindow) return;
     var m = ev.data;
+    if (!spoken(m)) foreign(m);
     if (!m || m.jsonrpc !== "2.0") return;
     if (m.method === "ui/initialize") {
       log("ui/initialize answered");
@@ -285,7 +340,7 @@ _HOST_HTML = """<!DOCTYPE html>
       }
       return;
     }
-    if (m.method === "ui/message") { log("message"); reply(m.id, {}); return; }
+    if (m.method === "ui/message") { log("message"); window.hostMessages.push(m.params); reply(m.id, {}); return; }
     if (m.method === "tools/call") {
       // A host with no canned answers errors, so a view draws its chrome and says it has no
       // data. Given answers, it serves them: keyed by the action, and a slide_preview by
@@ -299,7 +354,9 @@ _HOST_HTML = """<!DOCTYPE html>
       var result = answer === undefined
         ? { isError: true, content: [{ type: "text", text: "no data in this host" }] }
         : { structuredContent: answer, content: [{ type: "text", text: "ok" }] };
-      if (delay) setTimeout(function () { reply(m.id, result); }, delay);
+      var wait = delays[args.action + ":" + args.slug];
+      if (wait === undefined) wait = delay;
+      if (wait) setTimeout(function () { reply(m.id, result); }, wait);
       else reply(m.id, result);
       return;
     }
@@ -342,6 +399,18 @@ class Host:
 
     def sizes(self) -> list[int]:
         return json.loads(self.eval("JSON.stringify(window.hostSizes)"))
+
+    def foreign(self) -> list[str]:
+        """What the view's window posted that is not the MCP Apps protocol (``window.hostForeign``)."""
+        return json.loads(self.eval("JSON.stringify(window.hostForeign)"))
+
+    def view_problems(self) -> list[str]:
+        """What went wrong in the view's document so far: refusals, errors, rejections and
+        console errors (``mounted(..., watch=True)``)."""
+        out = self.eval("JSON.stringify(frame.contentWindow.__viewProblems || null)")
+        problems = json.loads(out) if out else None
+        assert problems is not None, "nothing records the view's problems: mount it with watch=True"
+        return problems
 
     def style(self, selector: str, prop: str) -> str:
         return self.eval(f"window.viewStyle({json.dumps(selector)},{json.dumps(prop)})")
@@ -439,6 +508,14 @@ class Host:
                 "type": kind, "key": key, "code": key, "windowsVirtualKeyCode": code, "nativeVirtualKeyCode": code,
             }, session=self._session)
 
+    def insert_text(self, text: str) -> None:
+        """Text typed into whatever has the focus, as an input method commits it."""
+        self._cdp.send("Input.insertText", {"text": text}, session=self._session)
+
+    def messages(self) -> list[dict]:
+        """The params of every ``ui/message`` the view sent, in order."""
+        return json.loads(self.eval("JSON.stringify(window.hostMessages)"))
+
     def frame_says(self, name: str) -> dict | None:
         """What the frame that calls itself ``name`` last said of itself (``window.frameSays``)."""
         out = self.eval(f"JSON.stringify(window.frameSays[{json.dumps(name)}] || null)")
@@ -506,9 +583,10 @@ class Host:
         (0: no ceiling, as at first). A frame already taller is cut down to it."""
         self.eval(f"window.hostCeiling({int(px)});0")
 
-    def slow(self, ms: int) -> None:
-        """Answer every ``tools/call`` ``ms`` later from here on (0: at once, as at first)."""
-        self.eval(f"window.hostDelay({int(ms)});0")
+    def slow(self, ms: int, key: str | None = None) -> None:
+        """Answer every ``tools/call`` ``ms`` later from here on (0: at once, as at first), or
+        only the one ``key`` names, keyed as ``mounted(answers=...)`` is (``"slide_preview:plain"``)."""
+        self.eval(f"window.hostDelay({int(ms)}, {json.dumps(key)});0")
 
     def view_width(self) -> int:
         """How wide the view's own document is laid out: the frame's width, less a scrollbar
@@ -568,14 +646,15 @@ def _script_literal(html: str) -> str:
 @contextlib.contextmanager
 def mounted(view_html: str, root: Path, *, theme: str = "dark",
             variables: dict | None = None, answers: dict | None = None,
-            window: tuple[int, int] = (1000, 900)) -> Iterator[Host]:
+            window: tuple[int, int] = (1000, 900), watch: bool = False) -> Iterator[Host]:
     """Write this host page around ``view_html`` and hand back the host, once the view is up.
 
     ``answers`` is what this host returns for ``tools/call``, keyed by the ``action`` argument
     (``"deck"``, ``"slide_preview"``), or by ``"slide_preview:<slug>"`` to answer one slide
     differently. Each value is the call's ``structuredContent``. Without it every call is an
     error, which is what the tests about the frame itself want. ``window`` is the browser's
-    ``(width, height)``: a panel wider than it runs off the screen.
+    ``(width, height)``: a panel wider than it runs off the screen. ``watch`` records what goes
+    wrong in the view from its first script on (``Host.view_problems``).
     """
     # A host declares its own colour scheme, as Kiro Crew's dashboard and Claude both do.
     # Without that, a frame whose scheme does not match its embedder's is given an opaque
@@ -595,6 +674,8 @@ def mounted(view_html: str, root: Path, *, theme: str = "dark",
             "Target.attachToTarget", {"targetId": target["targetId"], "flatten": True})["sessionId"]
         cdp.send("Page.enable", session=session)
         cdp.send("Runtime.enable", session=session)
+        if watch:
+            cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": _PROBLEMS}, session=session)
         cdp.send("Page.navigate", {"url": path.resolve().as_uri()}, session=session)
         host = Host(cdp, session)
         assert host.wait("window.hostReady === true"), "the view never finished the handshake"

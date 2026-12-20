@@ -35,9 +35,12 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const outlinePath = mkdirWithin(dp, ["specs"]) && resolveWithin(dp, "specs", "outline.md")
   if (!outlinePath) return Response.json({ error: "Invalid outline path" }, { status: 400 })
   // Temp file + rename: a run_python build reading the outline sees the old or the new one, never half.
+  // An outline that exists keeps its permission bits; a new one gets the default.
   const tmp = `${outlinePath}.${process.pid}.${Date.now()}.tmp`
   try {
+    const mode = fs.existsSync(outlinePath) ? fs.statSync(outlinePath).mode & 0o7777 : undefined
     fs.writeFileSync(tmp, content, "utf-8")
+    if (mode !== undefined) fs.chmodSync(tmp, mode)
     fs.renameSync(tmp, outlinePath)
   } catch (e) {
     fs.rmSync(tmp, { force: true })

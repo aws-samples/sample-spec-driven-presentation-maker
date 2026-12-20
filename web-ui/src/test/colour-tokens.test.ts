@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * Colours come from tokens: the palette is src/app/tokens.css, and globals.css hands it to
- * Tailwind. A component names a role (`text-danger-text`, `var(--here)`), so a theme
- * changes the palette alone. The sites that keep a colour of their own are listed, each with
- * its reason, in fixed-colours.ts; this test reads the sources and fails on any other.
+ * Tailwind (through theme-names.css). A component names a role (`text-danger-text`,
+ * `var(--here)`), so a theme changes the palette alone. The sites that keep a colour of their
+ * own are listed, each with its reason, in fixed-colours.ts; this test reads the sources and
+ * fails on any other. The stylesheets it reads are globals.css and every file globals.css
+ * imports by a relative path (the deck surface's surface.css is one), the palettes excepted.
  *
  * A color-mix() interpolates in oklab. In a space with a hue angle a colour that has no hue
  * (a grey, `transparent`) takes hue 0, so a mix of greys came out pink.
@@ -267,16 +269,29 @@ function declarations(css: string): Declaration[] {
 const GLOBALS_SOURCE = fs.readFileSync(path.join(SRC, GLOBALS_CSS), "utf-8")
 const GLOBALS = declarations(GLOBALS_SOURCE)
 
-const FINDINGS = new Map<string, Finding[]>(sourceFiles().map((file) => [file, sourceFindings(file)]))
-// In the stylesheet the unit is the declaration that holds a literal; in an `@apply` it is the
-// class, as in a component.
-FINDINGS.set(
-  GLOBALS_CSS,
-  [
-    ...GLOBALS.filter((declaration) => declaration.literal).map(({ line, key }) => ({ line, token: key })),
-    ...applied(GLOBALS_SOURCE),
-  ].sort((a, b) => a.line - b.line),
+// The stylesheets of the build: globals.css and what it imports by a relative path. The
+// palettes (tokens.css, themes.css) are where the colours are written, so they are not read for
+// literals.
+const IMPORTED_CSS = [...withoutComments(GLOBALS_SOURCE).matchAll(/@import\s+"(\.{1,2}\/[^"]+\.css)"/g)]
+  .map((match) => path.relative(SRC, path.resolve(SRC, path.dirname(GLOBALS_CSS), match[1])).split(path.sep).join("/"))
+  .filter((file) => !PALETTES.includes(file))
+const STYLESHEETS = [GLOBALS_CSS, ...IMPORTED_CSS]
+const SHEETS = new Map<string, Declaration[]>(
+  STYLESHEETS.map((file) => [file, file === GLOBALS_CSS ? GLOBALS : declarations(fs.readFileSync(path.join(SRC, file), "utf-8"))]),
 )
+
+const FINDINGS = new Map<string, Finding[]>(sourceFiles().map((file) => [file, sourceFindings(file)]))
+// In a stylesheet the unit is the declaration that holds a literal; in an `@apply` it is the
+// class, as in a component.
+for (const [file, sheet] of SHEETS) {
+  FINDINGS.set(
+    file,
+    [
+      ...sheet.filter((declaration) => declaration.literal).map(({ line, key }) => ({ line, token: key })),
+      ...applied(fs.readFileSync(path.join(SRC, file), "utf-8")),
+    ].sort((a, b) => a.line - b.line),
+  )
+}
 
 const listed = (file: string, token: string) =>
   FIXED_COLOURS.some((entry) => entry.file === file && entry.match === token)
@@ -296,13 +311,18 @@ const HOW_TO_FIX =
 
 describe("colours come from tokens", () => {
   it("no component names a Tailwind palette colour, writes a colour literal or names a CSS colour", () => {
-    const found = unlisted([...FINDINGS.keys()].filter((file) => file !== GLOBALS_CSS))
+    const found = unlisted([...FINDINGS.keys()].filter((file) => !STYLESHEETS.includes(file)))
     expect(found, `${HOW_TO_FIX}\n${found.join("\n")}`).toEqual([])
   })
 
-  it("globals.css writes a colour only in the listed declarations, and applies no colour class of Tailwind's palette", () => {
-    const found = unlisted([GLOBALS_CSS])
+  it("a stylesheet writes a colour only in the listed declarations, and applies no colour class of Tailwind's palette", () => {
+    const found = unlisted(STYLESHEETS)
     expect(found, `${HOW_TO_FIX}\n${found.join("\n")}`).toEqual([])
+  })
+
+  it("the stylesheets read are globals.css and the ones it imports, the surface's among them", () => {
+    // A stylesheet nobody reads could hold any colour.
+    expect(STYLESHEETS).toEqual(["app/globals.css", "app/theme-names.css", "deck-surface/surface.css"])
   })
 
   it("every file is a script, a stylesheet this test reads, the palette, or data", () => {
@@ -310,8 +330,8 @@ describe("colours come from tokens", () => {
     // would hold colours that nothing here looks at. The palette files are the one place a
     // colour value belongs.
     const files = filesUnder()
-    const unread = files.filter((file) => STYLESHEET.test(file) && file !== GLOBALS_CSS && !PALETTES.includes(file))
-    expect(unread, "A stylesheet this test does not read: move its rules to app/globals.css, or read it here.").toEqual([])
+    const unread = files.filter((file) => STYLESHEET.test(file) && !STYLESHEETS.includes(file) && !PALETTES.includes(file))
+    expect(unread, `A stylesheet this test does not read: import it from app/globals.css, so this test reads it.\n${unread.join("\n")}`).toEqual([])
     expect(PALETTES.filter((file) => !files.includes(file))).toEqual([])
     const unknown = files.filter((file) => !SCRIPT.test(file) && !STYLESHEET.test(file) && !DATA.test(file))
     expect(unknown, "A kind of file this test does not know: read it here, or name it as data.").toEqual([])
@@ -354,15 +374,17 @@ describe("colours come from tokens", () => {
     // Lightning CSS (the build) ends a rule's lab() form at its first color-mix(): a custom
     // property's literal declared from there on is served as 8-bit hex only. Every rule is
     // read, whatever its selector: a theme block is one of them.
-    const custom = new Map<number, Declaration[]>()
-    for (const declaration of GLOBALS) {
-      if (!declaration.key.includes("{ --")) continue
-      custom.set(declaration.rule, [...(custom.get(declaration.rule) ?? []), declaration])
-    }
-    const late = [...custom.values()].flatMap((block) => {
-      const firstMix = block.findIndex(({ value }) => value.includes("color-mix("))
-      const fromMix = firstMix < 0 ? [] : block.slice(firstMix)
-      return fromMix.filter(({ literal }) => literal).map(({ line, key }) => `src/${GLOBALS_CSS}:${line}  ${key}`)
+    const late = [...SHEETS].flatMap(([file, sheet]) => {
+      const custom = new Map<number, Declaration[]>()
+      for (const declaration of sheet) {
+        if (!declaration.key.includes("{ --")) continue
+        custom.set(declaration.rule, [...(custom.get(declaration.rule) ?? []), declaration])
+      }
+      return [...custom.values()].flatMap((block) => {
+        const firstMix = block.findIndex(({ value }) => value.includes("color-mix("))
+        const fromMix = firstMix < 0 ? [] : block.slice(firstMix)
+        return fromMix.filter(({ literal }) => literal).map(({ line, key }) => `src/${file}:${line}  ${key}`)
+      })
     })
     const why =
       "A custom property's colour literal declared after a color-mix() in the same rule loses its lab() form in the build, " +

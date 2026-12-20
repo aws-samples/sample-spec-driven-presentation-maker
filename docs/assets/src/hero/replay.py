@@ -10,18 +10,19 @@ step at a time and records the browser with Playwright (record.cjs). Nothing in 
 is changed or mocked; the only difference from a live run is that the builds happen before
 the recording instead of while a composer works.
 
-The GIF has two parts (ACTIONS below), the same for every language:
+The deck opens on the Slides tab (1000x728 viewport, the chat panel closed): one slide on the
+stage and the thumbnails of all seven under it. The deck's slides are listed from the start
+(slides/<slug>.json is there), none of them built yet. The GIF has two parts (the actions in
+build_plan), the same for every language:
 
-1. The cover, large (1000x728 viewport, Slides view): the layout pass draws the frame of
-   every slide (only the cover is in view), then the composer's final cover is placed and
-   the agents fill it. Played FIRST_SPEED times faster.
-2. Real time: the viewport grows to LIST_VIEWPORT, which shows two slides of the list at
-   once, centred in the GIF. The list scrolls to slides 2-3 and their final payloads land
-   together (the Web UI animates at most two slides at a time), then to slides 4-5, whose
-   payloads land with those of slides 6-7 (out of view, drawn finished). Each pair is shown
-   for SHOW_MS, the rest of its animation is cut; a 1 px wheel tick keeps the list from
-   following the updates to slide 7. The grid view then shows all seven slides (it shows the
-   preview PNGs) and holds.
+1. The cover, played FIRST_SPEED times faster: the layout pass lands for every slide and the
+   stage draws the cover's frame (the other thumbnails fill in), then every slide's final
+   build lands and the agents fill the cover. The cover is pinned (chosen again while the
+   files land) so the stage does not move to the last slide that changed.
+2. Real time: the thumbnails of slides 2-5 (STEPS) are chosen in turn, and the stage draws
+   each one's final build over its layout pass, as it does for a slide it has not shown since
+   it changed. Each is shown for SHOW_MS, the rest of its drawing is cut; the last one then
+   holds for END_HOLD_MS.
 
 Payloads: each deck has two states of every slide, layout/<slug>.json (the layout pass:
 the regions plus the top bar, label and title) and slides/<slug>.json (the final slide).
@@ -29,20 +30,21 @@ compose_states() writes them into a scratch copy of the deck through the Local s
 run_python, the layout pass first and then the final slides, the way a layout-pass composer
 and the content composers do. The server builds each time and writes the compose payloads
 with sdpm.engine.preview.compose, including the `changed` flags of the final payloads
-against the layout pass, and preview/<slug>.png (what the grid view shows). Those files are
-what the recording places. The deck's art direction is the bundled style named in
+against the layout pass, and preview/<slug>.png. Those files are what the recording places. The deck's art direction is the bundled style named in
 style.txt (render.copy_deck). deck-ja holds no slides of its own: translate_deck makes both
 states from deck-en's with its translation.json and patch.json, in a temporary directory.
 
-record.cjs cuts the idle time between placing a file and the animation starting; the GIF
-opens OPEN_AT_S into the first animation. ffmpeg turns the frames (padded to one size)
+record.cjs cuts the idle time between placing a file (or choosing a thumbnail) and the drawing
+starting; the GIF opens OPEN_AT_S into the first drawing. The stage marks a drawing with
+data-agent-drawing (web-ui/src/deck-surface/slides/agentAnimation.ts), which record.cjs waits on. ffmpeg turns the frames
 into a GIF (palettegen / paletteuse), gifsicle optimises it.
 
 The stills are the deck itself: generate_pptx, LibreOffice to PDF, pdftoppm at 1920 px, then
 the cover large on top and the other slides in rows of three below it.
 
 Usage (from the repository root; needs web-ui/node_modules, Google Chrome, ffmpeg, gifsicle,
-LibreOffice and poppler):
+LibreOffice and poppler). SHOW_MS, END_HOLD_MS and the 12-15 s target were set for this
+form before it was recorded once; check the printed length after the first recording:
     uv run python docs/assets/src/hero/replay.py               # en and ja, GIFs and stills
     uv run python docs/assets/src/hero/replay.py ja --no-stills
     uv run python docs/assets/src/hero/replay.py --keep /tmp/hero-replay   # keep frames
@@ -53,6 +55,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess  # nosec B404
@@ -73,40 +76,34 @@ sys.path.insert(0, str(REPO / "sdpm"))
 
 from render import BUILDER, WIDTH, copy_deck, isolated_config, run  # noqa: E402
 
-# Part 1 viewport: the full-view slide is width-bound (952 x 536 px) and ends 12 px above
-# the bottom edge, so the whole cover is in view and the next slide is not.
+# With the chat panel closed the stage (742 x 418 px) and the strip of seven thumbnails
+# under it are both in view.
 VIEWPORT = (1000, 728)
-# Part 2 viewport: two full-view slides one above the other, and the grid view of all seven
-# slides (two columns, four rows). Recorded into the same frame
-# size, so it is shown at 53 % and centred.
-LIST_VIEWPORT = (1000, 1380)
-ZOOM_STEPS = 12
 # Captured at 2x and scaled to GIF_WIDTH (README width is ~880 px), so it stays sharp on
 # high-density screens.
 SCALE = 2
 GIF_WIDTH = 1200
 FPS = 20
 FIRST_SPEED = 2.2
-# Each pair of slides is shown for this long, from the moment its animation starts.
+# Each slide of part 2 is shown for this long, from the moment its drawing starts.
 SHOW_MS = 2200
-# Cut from the end of each cover animation: the overlays fade out, nothing else moves.
+# Cut from the end of each cover drawing: the overlays fade out, nothing else moves.
 TAIL_CUT_MS = 600
-GRID_HOLD_MS = 2400
+END_HOLD_MS = 2400
 HOLD_START_MS = 1000
 # Of each idle stretch (file placed -> animation on screen) keep this much on each side.
 KEEP_BEFORE_S, KEEP_AFTER_S = 0.25, 0.15
 # Recording time into the first animation at which the GIF opens: the cover's first layout
 # region is drawn; the frames before it are a near-empty slide.
 OPEN_AT_S = 0.9
-# Around the narrower part-2 frames.
-PAD_COLOUR, PAD_EDGE = "#050507", "#24262D"
 
 STORIES = {
     "en": {
         "deck": "deck-en",
         "locale": "en-US",
         "ui_locale": "en",
-        "grid_button": "Grid view",
+        "thumbnail": "Slide {n}:",
+        "close_chat": "Close chat panel",
         "name": "Spec-Driven Presentation Maker",
         "gif": "hero-en.gif",
         "still": "hero-slides-en.png",
@@ -115,16 +112,17 @@ STORIES = {
         "deck": "deck-ja",
         "locale": "ja-JP",
         "ui_locale": "ja",
-        "grid_button": "グリッド表示",
+        "thumbnail": "スライド {n}:",
+        "close_chat": "チャットパネルを閉じる",
         "name": "Spec-Driven Presentation Maker",
         "gif": "hero-ja.gif",
         "still": "hero-slides-ja.png",
     },
 }
 
-# Pairs of slides animated in view in part 2, and the slides finished out of view.
-PAIRS = [["blank-slide", "spec-first"], ["parallel-build", "two-outputs"]]
-OUT_OF_VIEW = ["fix-by-drawing", "get-started"]
+# The slides whose thumbnails part 2 chooses, in turn. The cover is part 1's; slides 6-7 are
+# rebuilt too (their thumbnails show it) but not chosen, to keep the GIF short.
+STEPS = ["blank-slide", "spec-first", "parallel-build", "two-outputs"]
 
 # A translated deck (deck-ja) holds no slides: they are made from this deck's.
 TRANSLATED_FROM = HERE / "deck-en"
@@ -203,7 +201,8 @@ def compose_states(src: Path, work: Path) -> Path:
     Returns a directory with layout/<slug>.json and slides/<slug>.json (the compose payloads
     of each build), defs.json and preview/<slug>.png (from the final build).
     """
-    sys.path.insert(0, str(REPO / "servers" / "local"))
+    # The server's modules, and the repository root for the `shared` package they import.
+    sys.path[:0] = [str(REPO / "servers" / "local"), str(REPO)]
     from sandbox_tools import run_python
 
     deck = work / "build"
@@ -250,7 +249,9 @@ def build_plan(lang: str, story: dict, work: Path, port: int) -> dict:
     root = work / "decks"
     deck = root / deck_id
     shutil.rmtree(root, ignore_errors=True)
-    copy_deck(src, deck, "slides")
+    # With slides/<slug>.json the Web UI lists every slide (not built: no preview or compose
+    # file yet), so the thumbnails are there to choose from the first frame.
+    copy_deck(src, deck)
     meta = json.loads((src / "deck.json").read_text(encoding="utf-8"))
     meta["name"] = story["name"]
     (deck / "deck.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -266,33 +267,30 @@ def build_plan(lang: str, story: dict, work: Path, port: int) -> dict:
         print(f"  {lang} {n}: {slug} <- {state} ({changed}/{len(components)} changed)")
         return [str(path), str(deck / "compose" / f"{slug}_{epoch + n}.json")]
 
-    # Slides appear together with their layout pass and their previews.
-    first = [[str(p), str(deck / "slides" / p.name)] for p in sorted((src / "slides").glob("*.json"))]
-    first.append([str(states / "defs.json"), str(deck / "compose" / f"defs_{epoch}.json")])
+    def thumbnail(slug: str) -> str:
+        """The name regex of the slug's thumbnail button ("Slide n: title")."""
+        return "^" + re.escape(story["thumbnail"].format(n=slugs.index(slug) + 1))
+
+    # The layout pass lands with the previews and the defs; the cover is on the stage.
+    first = [[str(states / "defs.json"), str(deck / "compose" / f"defs_{epoch}.json")]]
     first += [[str(states / "preview" / f"{s}.png"), str(deck / "preview" / f"{s}.png")] for s in slugs]
     first += [payload(s, "layout", 0) for s in slugs]
-    zoom = [
-        [VIEWPORT[0], round(VIEWPORT[1] + (LIST_VIEWPORT[1] - VIEWPORT[1]) * (i + 1) / ZOOM_STEPS)]
-        for i in range(ZOOM_STEPS)
-    ]
+    cover = thumbnail(slugs[0])
     actions = [
         {"speed": FIRST_SPEED},
-        {"place": first, "tail_cut_ms": TAIL_CUT_MS},
-        {"place": [payload("cover", "slides", 1)], "tail_cut_ms": TAIL_CUT_MS},
+        {"place": first, "pin": cover, "tail_cut_ms": TAIL_CUT_MS},
+        {"place": [payload(s, "slides", 1) for s in slugs], "pin": cover, "tail_cut_ms": TAIL_CUT_MS},
         {"speed": 1},
-        {"resize": zoom, "step_ms": 40},
-        {"sleep": 150},
-        {"scroll": PAIRS[0][0], "ms": 650},
-        {"place": [payload(s, "slides", 2) for s in PAIRS[0]], "show_ms": SHOW_MS, "pin": True},
-        {"scroll": PAIRS[1][0], "ms": 650},
-        {"place": [payload(s, "slides", 3) for s in PAIRS[1] + OUT_OF_VIEW], "show_ms": SHOW_MS, "pin": True},
-        {"click": story["grid_button"], "ms": GRID_HOLD_MS, "cut_until_images": True},
+        *({"pick": thumbnail(s), "show_ms": SHOW_MS} for s in STEPS),
+        {"sleep": END_HOLD_MS},
     ]
     return {
         "webui": str(WEBUI),
         "url": f"http://127.0.0.1:{port}/decks/#{deck_id}",
         "locale": story["locale"],
         "ui_locale": story["ui_locale"],
+        "close_chat": story["close_chat"],
+        "first_thumbnail": cover,
         "viewport": list(VIEWPORT),
         "scale": SCALE,
         "hold_start_ms": HOLD_START_MS,
@@ -370,27 +368,10 @@ def gif_clock(rec: dict):
     return clock
 
 
-def padded(file: str, size: tuple[int, int], cache: Path) -> str:
-    """The frame, centred on a `size` canvas when it is smaller (part 2 is narrower)."""
-    img = Image.open(file)
-    if img.size == size:
-        return file
-    canvas = Image.new("RGB", size, PAD_COLOUR)
-    x, y = (size[0] - img.width) // 2, (size[1] - img.height) // 2
-    canvas.paste(img.convert("RGB"), (x, y))
-    ImageDraw.Draw(canvas).rectangle((x - 2, y - 1, x + img.width + 1, y + img.height), outline=PAD_EDGE, width=2)
-    out = cache / Path(file).name
-    canvas.save(out, compress_level=1)
-    return str(out)
-
-
 def assemble_gif(frames_dir: Path, out: Path) -> tuple[float, int]:
-    """Cut, retime and pad the frames, write the GIF; return (duration s, bytes)."""
+    """Cut and retime the frames, write the GIF; return (duration s, bytes)."""
     rec = json.loads((frames_dir / "frames.json").read_text())
     clock = gif_clock(rec)
-    size = (VIEWPORT[0] * SCALE, VIEWPORT[1] * SCALE)
-    cache = frames_dir / "padded"
-    cache.mkdir(exist_ok=True)
 
     timeline: list[tuple[float, str]] = []
     for f in rec["frames"]:
@@ -403,7 +384,7 @@ def assemble_gif(frames_dir: Path, out: Path) -> tuple[float, int]:
     lines = []
     for i, (t, file) in enumerate(timeline):
         nxt = timeline[i + 1][0] if i + 1 < len(timeline) else end
-        lines += [f"file '{padded(file, size, cache)}'", f"duration {max(nxt - t, 0.001):.4f}"]
+        lines += [f"file '{file}'", f"duration {max(nxt - t, 0.001):.4f}"]
     lines.append(lines[-2])
     listing = frames_dir / "concat.txt"
     listing.write_text("\n".join(lines) + "\n")

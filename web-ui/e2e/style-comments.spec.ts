@@ -122,7 +122,7 @@ test("the comment layer covers the slide, and a frame is sent with the slide's c
   expect(Math.abs(frame!.x - (face.x + face.width * 0.25))).toBeLessThanOrEqual(3)
   expect(Math.abs(frame!.width - face.width * 0.5)).toBeLessThanOrEqual(3)
 
-  const card = page.getByRole("dialog", { name: "Frame A" })
+  const card = page.getByRole("dialog", { name: "Comment A" })
   await card.getByRole("textbox").fill("Make this bigger")
   await card.getByRole("textbox").press("Enter")
 
@@ -140,7 +140,7 @@ test("the comment layer covers the slide, and a frame is sent with the slide's c
 test("drawing the first frame opens the chat and keeps the focus in the comment card", async ({ page }) => {
   await openStyle(page)
   await drawMiddleFrame(page)
-  const editor = page.getByRole("dialog", { name: "Frame A" }).getByRole("textbox")
+  const editor = page.getByRole("dialog", { name: "Comment A" }).getByRole("textbox")
   await expect(editor).toBeFocused()
   // The chat opens (the frames collect in its input) without taking the focus; the shell
   // focuses its input 360 ms after it opens.

@@ -109,6 +109,9 @@ jobs:
       - name: Install
         run: npm ci
         working-directory: web-ui
+      - name: Generated views match their sources
+        run: npm run build:views -- --check
+        working-directory: web-ui
       - name: Lint
         run: npm run lint
         working-directory: web-ui

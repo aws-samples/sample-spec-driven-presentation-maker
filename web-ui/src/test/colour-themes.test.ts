@@ -14,6 +14,8 @@ import manifest from "../lib/themes.generated.json"
 const css = fs
   .readFileSync(path.resolve(process.cwd(), "src/app/globals.css"), "utf-8")
   .replace(/\/\*[\s\S]*?\*\//g, "")
+// The names Tailwind gives the colours: globals.css imports them from theme-names.css.
+const themeNames = fs.readFileSync(path.resolve(process.cwd(), "src/app/theme-names.css"), "utf-8")
 
 /** The custom properties a rule declares, name → value. */
 function customProperties(selector: string): Map<string, string> {
@@ -65,9 +67,9 @@ describe("the navigation scope", () => {
  * reads the page's values, so it is left out.
  */
 describe("text colours in the navigation", () => {
-  // Tailwind colour name → the custom properties it reads (@theme inline).
+  // Tailwind colour name → the custom properties it reads (@theme inline in theme-names.css).
   const colours = new Map(
-    [...css.matchAll(/--color-([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], [...m[2].matchAll(/var\(--([\w-]+)\)/g)].map((v) => v[1])]),
+    [...themeNames.matchAll(/--color-([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], [...m[2].matchAll(/var\(--([\w-]+)\)/g)].map((v) => v[1])]),
   )
   const navValue = (token: string) => nav.has(`--${token}`) || token.startsWith("nav-")
 
@@ -200,7 +202,7 @@ describe('"here" as words on a tint of "here"', () => {
   })
 
   it("globals.css hands here-text to Tailwind in both schemes", () => {
-    expect(css).toContain("--color-here-text: var(--here-text);")
+    expect(themeNames).toContain("--color-here-text: var(--here-text);")
     expect(customProperties(":root").get("--here-text")).toBe("var(--dark-here-text)")
     expect(customProperties('[data-theme="light"]').get("--here-text")).toBe("var(--light-here-text)")
   })
