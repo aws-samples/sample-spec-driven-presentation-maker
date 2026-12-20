@@ -115,6 +115,14 @@ describe("the colour theme", () => {
     expect(getColorTheme("violet").chrome.light).not.toBe(getColorTheme("violet").chrome.dark)
   })
 
+  it("makes the meta when the page has none", () => {
+    document.querySelector('meta[name="theme-color"]')?.remove()
+    localStorage.setItem(COLOR_THEME_KEY, "mono")
+    mount()
+    expect(document.querySelectorAll('meta[name="theme-color"]')).toHaveLength(1)
+    expect(metaColour()).toBe(getColorTheme("mono").chrome.dark)
+  })
+
   it("lists every theme of the manifest", () => {
     mount()
     expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(COLOR_THEMES.map(({ id }) => id))

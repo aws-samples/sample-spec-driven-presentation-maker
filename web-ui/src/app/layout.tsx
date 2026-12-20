@@ -6,7 +6,7 @@ import Script from "next/script"
 import { Toaster } from "@/components/ui/sonner"
 import { AppearanceProvider } from "@/components/AppearanceProvider"
 import { LocaleProvider } from "@/i18n/LocaleProvider"
-import { DEFAULT_COLOR_THEME, colorThemeScript, getColorTheme } from "@/lib/colorTheme"
+import { colorThemeScript } from "@/lib/colorTheme"
 import "./globals.css"
 
 const geist = Geist({
@@ -53,8 +53,8 @@ export const viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover" as const,
-  // The default colour theme in the dark scheme; AppearanceProvider follows the choice.
-  themeColor: getColorTheme(DEFAULT_COLOR_THEME).chrome.dark,
+  // No themeColor here: colorThemeScript makes <meta name="theme-color"> with the colour of the
+  // stored theme and brightness before the first paint, and AppearanceProvider keeps it.
 }
 
 export default function RootLayout({

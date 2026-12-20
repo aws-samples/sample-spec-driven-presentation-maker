@@ -24,6 +24,9 @@ export interface ColorTheme {
 
 /** One key, one value (the id), like next-themes' `theme`. */
 export const COLOR_THEME_KEY = "sdpm-color-theme"
+/** Where next-themes keeps the brightness ("dark", "light" or "system"), and what it is when nothing is kept. */
+export const BRIGHTNESS_KEY = "theme"
+export const DEFAULT_BRIGHTNESS: Brightness = "dark"
 export const COLOR_THEME_ATTRIBUTE = "data-color-theme"
 export const DEFAULT_COLOR_THEME: string = manifest.default
 export const COLOR_THEMES: readonly ColorTheme[] = manifest.themes
@@ -43,10 +46,37 @@ export function applyColorTheme(id: string): void {
   else document.documentElement.removeAttribute(COLOR_THEME_ATTRIBUTE)
 }
 
-// The ids are written into a script: only the form a theme id can have gets there.
-const SCRIPT_IDS = COLOR_THEMES.map((theme) => theme.id).filter(
-  (id) => id !== DEFAULT_COLOR_THEME && /^[a-z][a-z0-9-]{0,31}$/.test(id),
+/** `<meta name="theme-color">`: the colour the browser draws its own chrome with. */
+const CHROME_META = 'meta[name="theme-color"]'
+
+/**
+ * The browser's own chrome takes the navigation's ground of `id` in `brightness`. The page owns
+ * this meta (colorThemeScript makes it); it is not in the exported HTML, where React would put
+ * a second one beside a first whose colour had been changed before hydration.
+ */
+export function applyChromeColor(id: string, brightness: Brightness): void {
+  if (typeof document === "undefined") return
+  let meta = document.querySelector(CHROME_META)
+  if (!meta) {
+    meta = document.createElement("meta")
+    meta.setAttribute("name", "theme-color")
+    document.head.appendChild(meta)
+  }
+  meta.setAttribute("content", getColorTheme(id).chrome[brightness])
+}
+
+// The ids and the chrome colours are written into a script: only the form a theme id and a
+// colour of the list can have gets there. Per id: [dark, light].
+const SCRIPT_CHROME: Record<string, [string, string]> = Object.fromEntries(
+  COLOR_THEMES.filter(
+    ({ id, chrome }) => /^[a-z][a-z0-9-]{0,31}$/.test(id) && [chrome.dark, chrome.light].every((c) => /^#[0-9a-f]{6}$/.test(c)),
+  ).map(({ id, chrome }) => [id, [chrome.dark, chrome.light]]),
 )
 
-/** Runs in <head>, before the first paint: a stored theme is on <html> when the body is drawn. */
-export const colorThemeScript = `try{var c=localStorage.getItem(${JSON.stringify(COLOR_THEME_KEY)});if(${JSON.stringify(SCRIPT_IDS)}.indexOf(c)>=0)document.documentElement.setAttribute(${JSON.stringify(COLOR_THEME_ATTRIBUTE)},c)}catch(e){}`
+/**
+ * Runs in <head>, before the first paint: a stored theme is on <html> when the body is drawn,
+ * and the browser's own chrome has the colour of the stored theme and brightness (the default
+ * theme in the dark scheme when nothing is stored or the storage cannot be read). The brightness
+ * is read the way next-themes resolves it; ThemeChromeSync follows later changes.
+ */
+export const colorThemeScript = `(function(){var k=${JSON.stringify(SCRIPT_CHROME)},d=${JSON.stringify(DEFAULT_COLOR_THEME)},c=d,b=${JSON.stringify(DEFAULT_BRIGHTNESS)};try{var s=localStorage.getItem(${JSON.stringify(COLOR_THEME_KEY)});if(Object.prototype.hasOwnProperty.call(k,s))c=s;b=localStorage.getItem(${JSON.stringify(BRIGHTNESS_KEY)})||b}catch(e){}try{if(c!==d)document.documentElement.setAttribute(${JSON.stringify(COLOR_THEME_ATTRIBUTE)},c);if(b==="system")b=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";var m=document.querySelector(${JSON.stringify(CHROME_META)});if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");document.head.appendChild(m)}m.setAttribute("content",k[c][b==="light"?1:0])}catch(e){}})()`

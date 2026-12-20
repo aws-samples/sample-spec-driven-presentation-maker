@@ -5,8 +5,8 @@
 import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes"
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import {
-  COLOR_THEMES, COLOR_THEME_KEY, DEFAULT_COLOR_THEME,
-  applyColorTheme, getColorTheme, isColorTheme, type ColorTheme,
+  BRIGHTNESS_KEY, COLOR_THEMES, COLOR_THEME_KEY, DEFAULT_BRIGHTNESS, DEFAULT_COLOR_THEME,
+  applyChromeColor, applyColorTheme, isColorTheme, type ColorTheme,
 } from "@/lib/colorTheme"
 
 interface ColorThemeContextValue {
@@ -77,8 +77,10 @@ function ThemeChromeSync() {
   const { colorTheme } = useColorTheme()
 
   useEffect(() => {
+    // Before next-themes has resolved the brightness, the head script's colour stays.
+    if (!resolvedTheme) return
     const brightness = resolvedTheme === "light" ? "light" : "dark"
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getColorTheme(colorTheme).chrome[brightness])
+    applyChromeColor(colorTheme, brightness)
   }, [resolvedTheme, colorTheme])
 
   return null
@@ -88,7 +90,8 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   return (
     <NextThemesProvider
       attribute="data-theme"
-      defaultTheme="dark"
+      storageKey={BRIGHTNESS_KEY}
+      defaultTheme={DEFAULT_BRIGHTNESS}
       enableSystem
       disableTransitionOnChange
     >

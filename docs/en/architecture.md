@@ -175,7 +175,11 @@ colours, the browser's theme colour). A bundled theme that fails its checks stop
 **In the Web UI** the theme is `<html data-color-theme="<id>">` (no attribute for the default),
 next to next-themes' `data-theme` for brightness. The id is kept in `localStorage`
 (`sdpm-color-theme`), and a script in `<head>` puts the attribute on before the first paint; every
-theme's values are in the stylesheet from the start. The navigation is a scope (`.header-glass`)
+theme's values are in the stylesheet from the start. The same script makes
+`<meta name="theme-color">` with the navigation's ground of the stored theme and brightness, so
+the browser's own chrome has the right colour from the start as well; the exported HTML carries
+no such meta (React would add a second one beside a meta whose colour had been changed before
+hydration). The navigation is a scope (`.header-glass`)
 in which the ordinary names (`--background`, `--foreground`, `--here`, …) point at the `nav-*`
 tokens, so components inside it keep their classes.
 
