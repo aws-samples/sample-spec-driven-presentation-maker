@@ -290,6 +290,9 @@ def remote_user(remote, monkeypatch: pytest.MonkeyPatch):
         def get_hidden_builtins(self, user_id: str, kind: str) -> list[str]:
             return ["report"]
 
+        def org_layer(self, strict: bool = False):
+            return None
+
     storage = Storage()
     monkeypatch.setattr(remote, "_storage", storage)
     monkeypatch.setattr(remote, "_get_user_id", lambda: "u1")
@@ -1194,6 +1197,12 @@ def remote_account(remote, monkeypatch: pytest.MonkeyPatch):
         def list_user_templates(self, user_id: str) -> list[dict]:
             self.asked.append(("templates", user_id))
             return [{"name": f"template-of-{user_id}", "description": "a user template"}]
+
+        def org_layer(self, strict: bool = False):
+            return None  # no organisation pack in this account
+
+        def list_org_templates(self) -> list[dict]:
+            return []
 
     storage = Storage()
     who: dict[str, str | None] = {"id": "u1"}

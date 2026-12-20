@@ -67,6 +67,14 @@ def test_compose_of_nothing_is_nothing():
     assert layers.compose([]) == []
 
 
+def test_compose_groups_the_rows_by_kind_in_the_listing_order():
+    items = [_item("b", "builtin"), _item("a", "builtin"), _item("a", "org"), _item("c", "user"), _item("d", "org")]
+    styles = layers.compose(items, layers.STYLE_ORDER)
+    assert [(r["name"], r["kind"], r.get("shadows")) for r in styles] == [
+        ("c", "user", None), ("a", "org", ["builtin"]), ("d", "org", None), ("b", "builtin", None)]
+    assert [r["name"] for r in layers.compose(items, layers.TEMPLATE_ORDER)] == ["b", "a", "d", "c"]
+
+
 # --- apply_policy ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("item_kind", layers.ITEM_KINDS)

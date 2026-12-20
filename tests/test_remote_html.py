@@ -137,6 +137,13 @@ class FakeStorage:
     def list_user_templates(self, user_id):
         return []
 
+    # organisation pack: none
+    def org_layer(self, strict=False):
+        return None
+
+    def list_org_templates(self):
+        return []
+
     def html_keys(self):
         return [k for k in self.objects if _HTML_KEY.match(k)]
 

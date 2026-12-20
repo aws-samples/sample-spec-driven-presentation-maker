@@ -40,6 +40,12 @@ class TemplateStorage:
     def list_user_templates(self, user_id: str) -> list[dict]:
         return []
 
+    def org_layer(self, strict: bool = False):
+        return None
+
+    def list_org_templates(self) -> list[dict]:
+        return []
+
 
 def test_list_templates_overlays_builtin_description_with_user_note() -> None:
     storage = TemplateStorage({"blank-dark": "Use for internal reviews"})
@@ -127,6 +133,12 @@ class AnalyzeTemplateStorage:
         ]
 
     def list_user_templates(self, user_id: str) -> list[dict]:
+        return []
+
+    def org_layer(self, strict: bool = False):
+        return None
+
+    def list_org_templates(self) -> list[dict]:
         return []
 
     def download_file(self, key: str) -> bytes:

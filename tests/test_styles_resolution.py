@@ -150,7 +150,7 @@ def test_list_styles_single_dir_still_works(temp_styles_dir: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-from sdpm.knowledge.hidden import drop_hidden, hide_error, mark_hidden, updated_hidden
+from sdpm.knowledge.hidden import drop_hidden, hide_error, is_hidden, mark_hidden, updated_hidden
 
 
 _THREE_STYLES = [
@@ -191,6 +191,17 @@ def test_an_organisation_item_can_be_hidden() -> None:
     assert {s["name"]: s["hidden"] for s in mark_hidden(items, ["d"])}["d"] is True
     only_org = [{"name": "d", "description": "", "kind": "org"}]
     assert hide_error(only_org, [], "d") == "The last visible one cannot be hidden"
+
+
+def test_an_organisation_item_counts_toward_the_last_visible_rule() -> None:
+    items = [{"name": "acme", "kind": "org"}, {"name": "b", "kind": "user"}, {"name": "c", "kind": "builtin"}]
+    assert hide_error(items, [], "acme") is None
+    assert is_hidden(items[0], ["acme"]) is True
+    assert [i["name"] for i in drop_hidden(items, ["acme"])] == ["b", "c"]
+    # The last-visible rule counts the organisation item.
+    org_and_builtin = [items[0], items[2]]
+    assert hide_error(org_and_builtin, ["c"], "acme") == "The last visible one cannot be hidden"
+    assert hide_error(org_and_builtin, ["acme"], "c") == "The last visible one cannot be hidden"
 
 
 def test_updated_hidden_adds_once_and_removes() -> None:

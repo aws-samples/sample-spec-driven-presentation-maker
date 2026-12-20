@@ -126,6 +126,16 @@ def _isolated_template_html_cache(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(sdpm.config, "CACHE_DIR", tmp_path_factory.getbasetemp() / "sdpm-cache")
 
 
+@pytest.fixture(autouse=True)
+def _fresh_org_pack(monkeypatch):
+    """Each test starts with no organisation pack read: shared.org_pack's per-bucket state and
+    its entries memo are emptied (only when a test has imported the module)."""
+    org_pack = sys.modules.get("shared.org_pack")
+    if org_pack is not None:
+        monkeypatch.setattr(org_pack, "_state", {})
+        monkeypatch.setattr(org_pack, "_entries_memo", [])
+
+
 @pytest.fixture()
 def template_16x9() -> Path:
     """Path to the bundled 16:9 blank-dark template (no copy needed)."""

@@ -9,56 +9,76 @@ Public access is blocked at the bucket level. See infra/ CDK stacks for bucket p
 import json
 from typing import Any
 
+from shared import org_pack
 from shared.user_library import parse_analysis
 from storage import Storage
 
+from sdpm.knowledge import layers
+
+
+def _layout_count(raw: Any) -> int:
+    analysis = {}
+    if raw and raw != "{}":
+        analysis = json.loads(raw) if isinstance(raw, str) else raw
+    return len(analysis.get("layouts", []))
+
 
 def list_templates(storage: Storage, user_id: str = "") -> dict[str, Any]:
-    """List the templates the user has not hidden (builtin + user).
+    """List the templates the user has not hidden (builtin, organisation, user).
+
+    One entry per name, user over org over builtin. The organisation's policy hides
+    built-in or organisation templates and puts its default first. Agents never see
+    ``shadows``.
 
     Args:
         storage: Storage backend instance.
         user_id: User identifier (for user templates).
 
     Returns:
-        Dict with list of templates (name, kind, description, fonts, layout_count).
+        Dict with list of templates (name, kind, description, fonts, layout_count, default
+        when it is the policy's).
     """
     templates = []
     builtin_notes = storage.get_builtin_template_notes(user_id) if user_id else {}
 
     # Builtin templates
     for t in storage.list_templates():
-        analysis = {}
-        raw = t.get("analysisJson", "")
-        if raw and raw != "{}":
-            analysis = json.loads(raw) if isinstance(raw, str) else raw
         templates.append({
             "name": t.get("name", ""),
             "kind": "builtin",
             "description": builtin_notes.get(t.get("name", ""), t.get("description", "")),
             "fonts": t.get("fonts", {}),
-            "layout_count": len(analysis.get("layouts", [])),
+            "layout_count": _layout_count(t.get("analysisJson", "")),
+        })
+
+    # Organisation templates (resource bucket org/); the user's note wins over the pack's
+    layer = storage.org_layer()
+    for t in storage.list_org_templates():
+        name = t.get("name", "")
+        templates.append({
+            "name": name,
+            "kind": "org",
+            "description": layers.template_description(builtin_notes.get(name), t.get("note")),
+            "fonts": t.get("fonts", {}),
+            "layout_count": _layout_count(t.get("analysisJson", "")),
         })
 
     # User templates
     if user_id:
         for t in storage.list_user_templates(user_id):
-            analysis = {}
-            raw = t.get("analysisJson", "")
-            if raw and raw != "{}":
-                analysis = json.loads(raw) if isinstance(raw, str) else raw
             templates.append({
                 "name": t.get("name", ""),
                 "kind": "user",
                 "description": t.get("description", ""),
                 "fonts": t.get("fonts", {}),
-                "layout_count": len(analysis.get("layouts", [])),
+                "layout_count": _layout_count(t.get("analysisJson", "")),
             })
 
     from sdpm.knowledge.hidden import drop_hidden
 
     hidden = storage.get_hidden_builtins(user_id, "templates") if user_id else []
-    return {"templates": drop_hidden(templates, hidden)}
+    composed = layers.apply_policy(layers.compose(templates, layers.TEMPLATE_ORDER), org_pack.policy(layer), "templates")
+    return {"templates": [{k: v for k, v in t.items() if k != "shadows"} for t in drop_hidden(composed, hidden)]}
 
 
 def _is_current(analysis: dict) -> bool:
@@ -89,7 +109,7 @@ def _analyze_bytes(data: bytes) -> dict[str, Any]:
 def analyze_template(template_name: str, storage: Storage, user_id: str = "") -> dict[str, Any]:
     """Return the template analysis, from the DDB cache when it is current.
 
-    Searches user templates first, then builtin.
+    Searches user templates first, then the organisation's, then builtin.
 
     Args:
         template_name: Template name from list_templates.
@@ -115,6 +135,18 @@ def analyze_template(template_name: str, storage: Storage, user_id: str = "") ->
             analysis["templateName"] = template_name
             return analysis
 
+    # Organisation templates
+    org_templates = storage.list_org_templates()
+    org = next((t for t in org_templates if t.get("name") == normalized), None)
+    if org is not None:
+        analysis = parse_analysis(org.get("analysisJson", ""))
+        if _is_current(analysis):
+            analysis["fonts"] = org.get("fonts", {})
+        else:  # no fresh cache row: the analysis of the bytes carries its own fonts
+            analysis = _analyze_bytes(storage.org_template_bytes(normalized))
+        analysis["templateName"] = template_name
+        return analysis
+
     # Builtin templates
     templates = storage.list_templates()
     tmpl = None
@@ -124,6 +156,7 @@ def analyze_template(template_name: str, storage: Storage, user_id: str = "") ->
             break
     if not tmpl:
         available = [t.get("name", "") for t in templates]
+        available.extend(t.get("name", "") for t in org_templates)
         if user_id:
             user_names = [t.get("name", "") for t in storage.list_user_templates(user_id)]
             available.extend(user_names)
@@ -141,4 +174,3 @@ def analyze_template(template_name: str, storage: Storage, user_id: str = "") ->
     analysis["fonts"] = tmpl.get("fonts", {})
     analysis["templateName"] = template_name
     return analysis
-

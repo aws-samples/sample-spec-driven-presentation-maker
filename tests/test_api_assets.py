@@ -18,9 +18,11 @@ from aws_lambda_powertools.shared.json_encoder import Encoder
 from PIL import Image
 
 import test_api_html_routes
-from shared import schema, user_library
+from org_pack_fakes import seed_org_pack
+from shared import org_pack, schema, user_library
 from test_api_html_routes import BUCKET, _Event, index  # noqa: F401 — index is a fixture
-from user_library_fakes import FakeS3, FakeTable
+from test_orgpack_check import _clean_svg, _manifest
+from user_library_fakes import FakeS3, FakeTable, _s3_error
 
 RESOURCE = "sdpm-resource-test"
 _SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 100"><rect width="320" height="100"/></svg>'
@@ -700,3 +702,104 @@ def test_hidden_builtins_other_kinds_are_kept(api):
     _call(api, api.enable_asset_source, body={"source": "aws", "enabled": False})
     item = api.ddb.items[("USER#u1", "HIDDEN_BUILTINS")]
     assert item["styles"] == ["minimal"] and item["disabledAssetSources"] == ["aws"]
+
+
+# --- the organisation's assets ----------------------------------------------------------------
+
+
+@pytest.fixture()
+def org(api, tmp_path, monkeypatch):
+    """The api fixture with the test organisation pack: source ``acme`` (logo, photo); the
+    policy hides the source ``material``. ``org.now`` is the clock shared.org_pack reads."""
+    now = [1000.0]
+    monkeypatch.setattr(org_pack, "_clock", lambda: now[0])
+    seed_org_pack(api.s3, RESOURCE, tmp_path)
+    api.now = now
+    return api
+
+
+def _refs(body):
+    return [(m["ref"], m["sourceKind"]) for g in body["results"] for m in g["matches"]]
+
+
+def test_org_sources_are_listed_read_only(org):
+    rows = [r for r in _call(org, org.list_asset_sources)["sources"] if r["source"] == "acme"]
+    assert [(r["kind"], r["count"], r["editable"], r["conflict"]) for r in rows] == [("org", 2, False, False)]
+    assert "acme" in _call(org, org.list_asset_sources)["rules"]["reservedSources"]
+
+
+def test_the_org_source_wins_over_a_builtin_of_the_same_name(org):
+    org.s3.buckets[RESOURCE]["assets/acme/manifest.json"] = json.dumps([{"name": "logo", "file": "logo.svg"}]).encode()
+    org.s3.buckets[RESOURCE]["assets/acme/logo.svg"] = _SVG
+    rows = {r["kind"]: r for r in _call(org, org.list_asset_sources)["sources"] if r["source"] == "acme"}
+    assert rows["builtin"]["shadowedBy"] == "org" and "shadowedBy" not in rows["org"]
+    body = _call(org, org.search_assets_api, query={"q": "logo"})
+    assert _refs(body) == [("assets:acme/logo", "org")]
+    assert "/org/assets/acme/logo.svg" in body["results"][0]["matches"][0]["url"]
+
+    # Each layer's source still opens on its own.
+    mine = _call(org, org.list_assets, query={"source": "acme", "kind": "org"})
+    assert mine["total"] == 2 and [a["key"] for a in mine["assets"]] == ["logo", "photo"]
+    assert {p["Key"] for _, p, _ in org.s3.presigned} == {"org/assets/acme/logo.svg", "org/assets/acme/photo.png"}
+    builtin = _call(org, org.list_assets, query={"source": "acme", "kind": "builtin"})
+    assert builtin["total"] == 1 and org.s3.presigned[-1][1]["Key"] == "assets/acme/logo.svg"
+
+
+def test_a_policy_hidden_source_is_left_out(org):
+    org.s3.buckets[RESOURCE]["assets/material/manifest.json"] = json.dumps([{"name": "Hub", "file": "hub.svg"}]).encode()
+    org.s3.buckets[RESOURCE]["assets/material/hub.svg"] = _SVG
+    assert "material" not in [r["source"] for r in _call(org, org.list_asset_sources)["sources"]]
+    assert _call(org, org.list_assets, query={"source": "material", "kind": "builtin"})[1] == 404
+    assert [ref for ref, _ in _refs(_call(org, org.search_assets_api, query={"q": "hub"}))
+            if ref.startswith("assets:material/")] == []
+
+
+def test_a_policy_hidden_source_cannot_be_enabled_or_disabled(org):
+    org.s3.buckets[RESOURCE]["assets/material/manifest.json"] = json.dumps([{"name": "Hub", "file": "hub.svg"}]).encode()
+    org.s3.buckets[RESOURCE]["assets/material/hub.svg"] = _SVG
+    assert _call(org, org.enable_asset_source, body={"source": "material", "enabled": False}) == (
+        {"error": "not_found", "message": "Source 'material' does not exist"}, 404)
+    assert ("USER#u1", "HIDDEN_BUILTINS") not in org.ddb.items
+
+
+def test_a_source_is_not_registered_while_the_organisations_names_are_unknown(org, monkeypatch):
+    head_object = org.s3.head_object
+
+    def broken(Bucket, Key, **kwargs):
+        if Key == "org/version.json":
+            raise _s3_error("InternalError", 500, "HeadObject")
+        return head_object(Bucket=Bucket, Key=Key, **kwargs)
+
+    monkeypatch.setattr(org.s3, "head_object", broken)
+    upload = _upload(org, _SVG, ".svg")
+    assert _register(org, "acme", [_item(upload, "logo")]) == ({"error": "storage_error"}, 503)
+
+
+def test_a_disabled_org_source_still_opens(org):
+    assert _call(org, org.enable_asset_source, body={"source": "acme", "enabled": False}) == {"disabled": ["acme"]}
+    assert _call(org, org.list_assets, query={"source": "acme", "kind": "org"})["total"] == 2
+    assert _refs(_call(org, org.search_assets_api, query={"q": "logo"})) == []
+
+
+def test_org_sources_cannot_be_written(org):
+    upload = _upload(org, _SVG, ".svg")
+    assert _register(org, "acme", [_item(upload, "logo")])[0]["error"] == "source_reserved"
+    assert _call(org, org.patch_asset, "acme", "logo", body={"tags": []}) == (
+        {"error": "read_only", "message": "Source 'acme' cannot be changed"}, 403)
+    assert _call(org, org.delete_asset_source, "acme")[1] == 403
+
+
+def test_a_new_pack_shows_within_15_seconds_while_the_builtin_cache_is_warm(org, tmp_path):
+    assert "beta" not in [r["source"] for r in _call(org, org.list_asset_sources)["sources"]]
+    warm = org.user_assets._catalog_cache[RESOURCE]
+    seed_org_pack(org.s3, RESOURCE, tmp_path, {
+        "assets/beta/manifest.json": _manifest(mark={"file": "mark.svg"}),
+        "assets/beta/mark.svg": _clean_svg(),
+    })
+    org.now[0] += 5
+    assert "beta" not in [r["source"] for r in _call(org, org.list_asset_sources)["sources"]]
+    org.now[0] += 10
+    assert ("beta", "org") in [(r["source"], r["kind"]) for r in _call(org, org.list_asset_sources)["sources"]]
+    assert ("assets:beta/mark", "org") in _refs(_call(org, org.search_assets_api, query={"q": "mark"}))
+    # The built-in part came from the one-hour cache all along.
+    assert org.user_assets._catalog_cache[RESOURCE] is warm

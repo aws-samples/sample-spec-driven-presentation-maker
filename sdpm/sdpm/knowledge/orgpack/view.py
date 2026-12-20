@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT-0
 """What a client is shown of the organisation pack: the pack, its defaults and its themes.
 
-:func:`org_view` is the same on every surface (the Local Web UI and the Cloud API).
+:func:`org_view` is the same on every surface: it is the answer of ``GET /org-pack``
+(Cloud) and of the Local Web UI's ``org_view``.
 :func:`local_view` adds where this machine's pack is read from. Both are pure.
 """
 
@@ -21,10 +22,10 @@ if TYPE_CHECKING:
 def org_view(layer: Optional[OrgLayer]) -> dict[str, Any]:
     """``{"pack", "defaults", "themes"}`` of ``layer``; ``pack`` None, no defaults and no themes without one.
 
-    Each theme is its :func:`themes.manifest_entry` with ``tokens``, its
-    :func:`themes.token_table`.
+    A layer without a name (its ``pack.yaml`` could not be read) counts as none. Each
+    theme is its :func:`themes.manifest_entry` with ``tokens``, its :func:`themes.token_table`.
     """
-    if layer is None:
+    if layer is None or not layer.name:
         return {"pack": None, "defaults": {"style": None, "template": None, "theme": None},
                 "themes": {"hidden": [], "items": []}}
     policy = layer.policy

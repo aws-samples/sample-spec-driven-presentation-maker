@@ -18,7 +18,7 @@ Pure functions: callers load the items (and the policy) and pass them in.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable, Mapping, Optional
+from typing import Iterable, Mapping, Optional, Sequence
 
 #: The layers, from low to high.
 LAYERS = ("builtin", "org", "user")
@@ -26,6 +26,10 @@ LAYERS = ("builtin", "org", "user")
 RANK = {"builtin": 0, "org": 1, "user": 2}
 #: Kinds of library item the policy hides and names a default for.
 ITEM_KINDS = ("styles", "templates", "themes")
+#: The order a style listing groups its rows by kind: the user's first.
+STYLE_ORDER = ("user", "org", "builtin")
+#: The order a template listing groups its rows by kind: the built-ins first.
+TEMPLATE_ORDER = ("builtin", "org", "user")
 
 #: The policy field that names each item kind's default.
 _DEFAULT_FIELD = {"styles": "default_style", "templates": "default_template", "themes": "default_theme"}
@@ -69,12 +73,13 @@ class Policy:
 EMPTY_POLICY = Policy()
 
 
-def compose(items: Iterable[dict]) -> list[dict]:
+def compose(items: Iterable[dict], order: Optional[Sequence[str]] = None) -> list[dict]:
     """One row per ``item["name"]``: the item of the highest-ranked ``kind``, sorted by name.
 
-    The winner is a copy; it carries ``shadows`` (the kinds of the items it beat, from high
-    to low) only when something lost. Items of the same rank keep the first. The input
-    items are not changed.
+    With ``order`` (:data:`STYLE_ORDER`, :data:`TEMPLATE_ORDER`) the rows are grouped by
+    kind in that order, each group by name. The winner is a copy; it carries ``shadows``
+    (the kinds of the items it beat, from high to low) only when something lost. Items of
+    the same rank keep the first. The input items are not changed.
     """
     groups: dict[str, list[dict]] = {}
     for item in items:
@@ -86,6 +91,8 @@ def compose(items: Iterable[dict]) -> list[dict]:
         if len(ranked) > 1:
             winner["shadows"] = [i["kind"] for i in ranked[1:]]
         rows.append(winner)
+    if order is not None:
+        rows.sort(key=lambda row: order.index(row["kind"]))
     return rows
 
 

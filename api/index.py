@@ -63,7 +63,8 @@ from shared.review import (
     slide_size_of,
     validate_review_submission,
 )
-from shared import user_assets, user_library
+from shared import org_pack, user_assets, user_library
+from sdpm.knowledge import layers
 from sdpm.knowledge.assets import entry_for_ref, ref_parts, search_response, source_overview, tag_summary
 from sdpm.knowledge.assets.manifest import check_background, check_kind
 from sdpm.knowledge.assets.rules import (
@@ -107,6 +108,8 @@ CF_PRIVATE_KEY_PARAM = os.environ.get("CF_PRIVATE_KEY_PARAM", "")
 
 # Module-level cache for styles (references are static, deployed once).
 _styles_cache: Optional[List[Dict[str, str]]] = None
+# The organisation's style rows with display HTML: (marker ETag, rows), replaced on a new pack.
+_org_styles_cache: Optional[tuple] = None
 
 # Resolve KB ID from SSM if KB_ID looks like an SSM param path
 if KB_ID.startswith("/"):
@@ -118,6 +121,9 @@ if KB_ID.startswith("/"):
 
 PRESIGNED_URL_EXPIRY = 900
 MAX_FILE_SIZE = 100 * 1024 * 1024
+#: Seconds GET /templates spends analysing uncached templates before it answers (the HTTP
+#: API gives up at 30); the templates left over are analysed by the next listing.
+TEMPLATE_ANALYSIS_BUDGET = 15.0
 
 # --- CloudFront preview URL helper ---
 _cf_private_key: Optional[str] = None
@@ -450,16 +456,65 @@ def _with_display_html(styles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [{**style, "html": html} if "html" in style else style for style, html in zip(styles, shown)]
 
 
+def _org(strict: bool = False) -> Any:
+    """The organisation's layer (:func:`shared.org_pack.current`), or None without one."""
+    return org_pack.current(s3_client, RESOURCE_BUCKET, strict=strict) if RESOURCE_BUCKET else None
+
+
+def _org_names(kind: str, strict: bool = False) -> set:
+    """The organisation's style or template names (``kind``: ``styles`` / ``templates``)."""
+    layer = _org(strict)
+    if layer is None:
+        return set()
+    return set(layer.styles if kind == "styles" else layer.templates)
+
+
+#: The answer when the pack could not be read and none was read before.
+_ORG_PACK_UNAVAILABLE = ({"error": "The organisation pack could not be read; retry."}, 503)
+
+
+def _reserved(name: str, kind: str) -> Optional[tuple]:
+    """None when a user's ``kind`` may be named ``name``; else the 409 ``name_reserved`` answer.
+
+    The 503 of :data:`_ORG_PACK_UNAVAILABLE` when the organisation's names cannot be known.
+    """
+    try:
+        org_names = _org_names(kind, strict=True)
+    except org_pack.OrgPackUnavailable:
+        logger.error("org pack unavailable: a user %s name could not be checked", kind)
+        return _ORG_PACK_UNAVAILABLE
+    refused = layers.name_refusal(name, kind, org_names)
+    return ({"error": refused, "code": "name_reserved"}, 409) if refused else None
+
+
+def _org_style_rows(layer: Any) -> List[Dict[str, Any]]:
+    """The organisation's styles with display HTML, kept until the marker changes."""
+    global _org_styles_cache  # noqa: PLW0603
+    if layer is None:
+        return []
+    etag = org_pack.marker_etag(RESOURCE_BUCKET)
+    if _org_styles_cache is not None and _org_styles_cache[0] == etag:
+        return _org_styles_cache[1]
+    try:
+        rows = _with_display_html(org_pack.style_rows(layer, include_html=True))
+    except Exception as e:
+        logger.warning(f"Organisation styles not read: {e}")
+        return []
+    _org_styles_cache = (etag, rows)
+    return rows
+
+
 @app.get("/styles")
 def list_styles() -> Dict[str, Any]:
     """List available styles with full HTML for client-side rendering.
 
-    Includes builtin styles and user styles with source/hidden metadata, one entry
-    per name: a user style replaces the builtin style of the same name. Hidden
-    builtins are included (``hidden: true``) for the Styles page to show on request.
+    Includes the user's, the organisation's and the builtin styles, one entry per name:
+    user over org over builtin (``shadows`` on the winner). The organisation's policy
+    leaves its hidden styles out and puts its default first (``default: true``). Styles
+    the user hid are included (``hidden: true``) for the Styles page to show on request.
 
     Returns:
-        Dict with styles list (name, description, html, hidden, source).
+        Dict with styles list (name, description, html, kind, hidden[, shadows, default]).
     """
     user_id = get_user_id(app.current_event)
 
@@ -475,17 +530,21 @@ def list_styles() -> Dict[str, Any]:
         pass
     user_styles = _with_display_html(user_styles)
 
-    # One entry per name — a user style replaces the bundled one (same rule as Local and MCP)
+    # One entry per name — user over org over builtin (same rule as Local and MCP)
     from sdpm.knowledge.hidden import mark_hidden
 
-    styles = user_library.merge_styles(user_styles, _styles_cache or [])
+    layer = _org()
+    styles = layers.apply_policy(
+        layers.compose([*user_styles, *_org_style_rows(layer), *(_styles_cache or [])], layers.STYLE_ORDER),
+        org_pack.policy(layer), "styles",
+    )
     hidden = user_library.get_hidden_builtins(table, user_id, "styles")
     return {"styles": mark_hidden(styles, hidden)}
 
 
 @app.get("/styles/<name>")
 def get_style(name: str) -> Dict[str, Any]:
-    """Get full HTML for a single style (user or builtin).
+    """Get full HTML for a single style (user, then organisation, then builtin).
 
     Returns:
         Dict with name, kind, fullHtml (the stored file: Export / Copy) and html
@@ -503,6 +562,14 @@ def get_style(name: str) -> Dict[str, Any]:
         return {"name": name, "fullHtml": body, "html": _display_html([body])[0], "kind": "user"}
     except Exception:
         pass
+
+    try:
+        body = org_pack.style_html(_org(), name)
+    except Exception as e:
+        logger.warning(f"Organisation style {name} not read: {e}")
+        body = None
+    if body is not None:
+        return {"name": name, "fullHtml": body, "html": _display_html([body])[0], "kind": "org"}
 
     # Fall back to builtin
     if RESOURCE_BUCKET:
@@ -574,26 +641,35 @@ class _HideRefused(Exception):
 
 
 def _hideable_items(kind: str, user_id: str) -> List[Dict[str, Any]]:
-    """Every item of ``kind`` the user has, by name and layer (``kind``: built-in or own)."""
+    """Every item of ``kind`` the user sees, one per name with its layer, the policy applied.
+
+    The organisation's policy-hidden items are left out, so they cannot be hidden.
+    """
+    layer = _org()
     if kind == "styles":
         builtins = [{"name": st["name"], "kind": "builtin"} for st in _styles_cache or []]
         if not builtins and RESOURCE_BUCKET:
             builtins = [{"name": st["name"], "kind": "builtin"}
                         for st in user_library.list_builtin_styles(s3_client, RESOURCE_BUCKET, include_html=False)]
+        org = [{"name": name, "kind": "org"} for name in sorted(layer.styles)] if layer is not None else []
         own = [{"name": st["name"], "kind": "user"}
                for st in user_library.list_user_styles(s3_client, BUCKET_NAME, user_id)]
-        return user_library.merge_styles(own, builtins)
-    builtins = [{"name": b["name"], "kind": "builtin"}
-                for b in user_library.list_builtin_templates(s3_client, table, RESOURCE_BUCKET)] if RESOURCE_BUCKET else []
-    own = [{"name": t.get("name", ""), "kind": "user"} for t in user_library.list_user_templates(table, user_id)]
-    return [*builtins, *own]
+        items = layers.compose([*own, *org, *builtins], layers.STYLE_ORDER)
+    else:
+        builtins = [{"name": b["name"], "kind": "builtin"}
+                    for b in user_library.list_builtin_templates(s3_client, table, RESOURCE_BUCKET)] if RESOURCE_BUCKET else []
+        org = [{"name": name, "kind": "org"} for name in sorted(layer.templates)] if layer is not None else []
+        own = [{"name": t.get("name", ""), "kind": "user"} for t in user_library.list_user_templates(table, user_id)]
+        items = layers.compose([*builtins, *org, *own], layers.TEMPLATE_ORDER)
+    return layers.apply_policy(items, org_pack.policy(layer), kind)
 
 
 def _set_hidden(kind: str) -> Any:
-    """Hide or show one built-in of ``kind`` for the calling user.
+    """Hide or show one built-in or organisation item of ``kind`` for the calling user.
 
-    Body: {"name": str, "hidden": bool}. Hiding refuses a name that is not a built-in
-    and the last item the user can still see (400); showing accepts any name.
+    Body: {"name": str, "hidden": bool}. Hiding refuses a name that is not a built-in or
+    organisation item the user sees and the last item the user can still see (400);
+    showing accepts any name.
     """
     from sdpm.knowledge.hidden import hide_error, updated_hidden
 
@@ -624,13 +700,13 @@ def _set_hidden(kind: str) -> Any:
 
 @app.post("/styles/hide")
 def hide_style() -> Any:
-    """Hide or show a built-in style. Body: {"name": str, "hidden": bool}."""
+    """Hide or show a built-in or organisation style. Body: {"name": str, "hidden": bool}."""
     return _set_hidden("styles")
 
 
 @app.post("/templates/hide")
 def hide_template() -> Any:
-    """Hide or show a built-in template. Body: {"name": str, "hidden": bool}."""
+    """Hide or show a built-in or organisation template. Body: {"name": str, "hidden": bool}."""
     return _set_hidden("templates")
 
 
@@ -648,6 +724,9 @@ def save_user_style() -> Dict[str, Any]:
         return {"error": "Invalid style name"}, 400
     if not html:
         return {"error": "html is required"}, 400
+    reserved = _reserved(name, "styles")
+    if reserved:
+        return reserved
 
     user_id = get_user_id(app.current_event)
     key = user_library.user_style_key(user_id, name)
@@ -685,6 +764,9 @@ def rename_user_style(style_name: str) -> Dict[str, Any]:
         return {"error": "Invalid style name"}, 400
     if not new_name or not user_library.is_valid_style_name(new_name):
         return {"error": "Invalid new name"}, 400
+    reserved = _reserved(new_name, "styles")
+    if reserved:
+        return reserved
 
     user_id = get_user_id(app.current_event)
     old_key = user_library.user_style_key(user_id, style_name)
@@ -931,10 +1013,14 @@ def delete_prompt_preset(prompt_id: str) -> Dict[str, Any]:
 
 @app.get("/templates")
 def list_templates() -> Dict[str, Any]:
-    """List all templates (builtin + user) with metadata.
+    """List all templates (builtin + organisation + user) with metadata, one per name.
 
     Builtin: S3 is source of truth for existence. DDB is metadata cache.
+    Organisation: the pack (shared.org_pack) is the source of truth; DDB
+    ``ORG_TEMPLATE#<name>`` caches the analysis.
     User: DDB is source of truth.
+    User over org over builtin for a shared name; the organisation's policy leaves its
+    hidden templates out and puts its default first.
     """
     import tempfile
     from pathlib import Path
@@ -944,12 +1030,16 @@ def list_templates() -> Dict[str, Any]:
 
     # --- Builtin: S3 source of truth, DDB analysis cache ---
     builtins = user_library.list_builtin_templates(s3_client, table, RESOURCE_BUCKET) if RESOURCE_BUCKET else []
+    # --- Organisation: the pack, DDB analysis cache ---
+    layer = _org()
+    orgs = org_pack.list_org_templates(table, layer)
 
-    # Per-user notes overlay builtin metadata without modifying shared cache rows.
-    builtin_notes = user_library.list_builtin_template_notes(table, user_id) if builtins else {}
+    # Per-user notes overlay builtin and organisation metadata without modifying shared cache rows.
+    builtin_notes = user_library.list_builtin_template_notes(table, user_id) if builtins or orgs else {}
 
-    # Build builtin list with lazy analysis
-    to_analyze: List[Dict[str, Any]] = []
+    # Build the builtin and organisation lists with lazy analysis:
+    # (listing row, S3 key, ETag, cache row maker) of each template not analysed yet.
+    to_analyze: List[tuple] = []
     for builtin in builtins:
         name = builtin["name"]
         if builtin["fresh"]:
@@ -964,37 +1054,60 @@ def list_templates() -> Dict[str, Any]:
                 "layout_count": len(analysis.get("layouts", [])),
             })
         else:
-            to_analyze.append(builtin)
-            templates.append({
+            row = {
                 "name": name,
                 "kind": "builtin",
                 "description": builtin_notes.get(name, ""),
                 "theme_colors": {},
                 "fonts": {},
                 "layout_count": 0,
-            })
+            }
+            to_analyze.append((row, builtin["s3Key"], builtin["s3ETag"], user_library.builtin_template_cache_item))
+            templates.append(row)
 
-    # Lazy analyze uncached builtins (async would be better but keep simple)
+    for org in orgs:
+        name = org["name"]
+        row = {
+            "name": name,
+            "kind": "org",
+            "description": layers.template_description(builtin_notes.get(name), org["note"]),
+            "theme_colors": {},
+            "fonts": {},
+            "layout_count": 0,
+        }
+        if org["fresh"]:
+            cached = org["cache"]
+            analysis = user_library.parse_analysis(cached.get("analysisJson", ""))
+            row.update(theme_colors=analysis.get("theme_colors", {}), fonts=cached.get("fonts", {}),
+                       layout_count=len(analysis.get("layouts", [])))
+        else:
+            to_analyze.append((row, org["s3Key"], org["s3ETag"], org_pack.org_template_cache_item))
+        templates.append(row)
+
+    # Lazy analyze uncached templates (async would be better but keep simple). Each file is
+    # removed once analysed (/tmp is 512 MB); once the budget is spent the rest stay
+    # placeholders for the next listing, which goes on from the rows cached here.
     if to_analyze:
         from sdpm.engine.analyzer import analyze_template as _analyze
 
+        started = time.monotonic()
         # TemporaryDirectory (not mkdtemp): warm Lambda containers keep /tmp between invocations
         with tempfile.TemporaryDirectory() as tmp:
-            for builtin in to_analyze:
-                name = builtin["name"]
+            for row, s3_key, etag, cache_item in to_analyze:
+                name = row["name"]
                 tpl_path = Path(tmp) / f"{name}.pptx"
-                s3_client.download_file(RESOURCE_BUCKET, builtin["s3Key"], str(tpl_path))
-                analysis = _analyze(tpl_path)
-                table.put_item(Item=user_library.builtin_template_cache_item(
-                    name, builtin["s3Key"], builtin["s3ETag"], analysis,
-                ))
-                # Update the placeholder in templates list
-                for t in templates:
-                    if t["name"] == name and t["kind"] == "builtin":
-                        t["theme_colors"] = analysis.get("theme_colors", {})
-                        t["fonts"] = analysis.get("fonts", {})
-                        t["layout_count"] = len(analysis.get("layouts", []))
-                        break
+                try:
+                    s3_client.download_file(RESOURCE_BUCKET, s3_key, str(tpl_path))
+                    analysis = _analyze(tpl_path)
+                finally:
+                    tpl_path.unlink(missing_ok=True)
+                table.put_item(Item=cache_item(name, s3_key, etag, analysis))
+                # Fill in the placeholder in the templates list
+                row["theme_colors"] = analysis.get("theme_colors", {})
+                row["fonts"] = analysis.get("fonts", {})
+                row["layout_count"] = len(analysis.get("layouts", []))
+                if time.monotonic() - started >= TEMPLATE_ANALYSIS_BUDGET:
+                    break
 
     # --- User templates: DDB source of truth ---
     for t in user_library.list_user_templates(table, user_id):
@@ -1010,13 +1123,15 @@ def list_templates() -> Dict[str, Any]:
 
     from sdpm.knowledge.hidden import mark_hidden
 
+    templates = layers.apply_policy(
+        layers.compose(templates, layers.TEMPLATE_ORDER), org_pack.policy(layer), "templates")
     hidden = user_library.get_hidden_builtins(table, user_id, "templates")
     return {"templates": mark_hidden(templates, hidden)}
 
 
 @app.get("/templates/<name>")
 def download_template(name: str) -> Any:
-    """Download a template .pptx file. Searches user templates first, then builtin."""
+    """Download a template .pptx file. Searches user templates first, then organisation, then builtin."""
     user_id = get_user_id(app.current_event)
 
     disposition = f'attachment; filename="{name}.pptx"'
@@ -1038,6 +1153,20 @@ def download_template(name: str) -> Any:
     except Exception:
         pass
 
+    # Try the organisation's (the pack is the source of truth)
+    layer = _org()
+    if layer is not None and name in layer.templates:
+        url = s3_client.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": RESOURCE_BUCKET,
+                "Key": org_pack.template_key(name),
+                "ResponseContentDisposition": disposition,
+            },
+            ExpiresIn=300,
+        )
+        return {"downloadUrl": url}
+
     # Try builtin (S3 source of truth)
     builtin_key = user_library.builtin_template_s3_key(name)
     try:
@@ -1058,7 +1187,7 @@ def download_template(name: str) -> Any:
 
 @app.patch("/templates/builtin/<name>")
 def patch_builtin_template_note(name: str) -> Dict[str, Any]:
-    """Create, update, or clear the current user's note for a builtin template.
+    """Create, update, or clear the current user's note for a builtin or organisation template.
 
     Body: {"description": str}. Blank descriptions clear the user overlay.
     """
@@ -1070,11 +1199,12 @@ def patch_builtin_template_note(name: str) -> Dict[str, Any]:
     if not name or not re.fullmatch(r"[a-zA-Z0-9_\-\s.()]+", name):
         return {"error": "Invalid template name"}, 400
 
-    # Notes can only target builtin templates that currently exist in S3.
-    try:
-        s3_client.head_object(Bucket=RESOURCE_BUCKET, Key=user_library.builtin_template_s3_key(name))
-    except Exception:
-        return {"error": "Template not found"}, 404
+    # Notes can only target organisation templates and builtin templates that currently exist in S3.
+    if name not in _org_names("templates"):
+        try:
+            s3_client.head_object(Bucket=RESOURCE_BUCKET, Key=user_library.builtin_template_s3_key(name))
+        except Exception:
+            return {"error": "Template not found"}, 404
 
     key = builtin_note_key(user_id, name)
     description = description_raw.strip()
@@ -1099,6 +1229,9 @@ def presign_template_upload() -> Dict[str, Any]:
     name: str = body.get("name", "").strip()
     if not name or not re.fullmatch(r"[a-zA-Z0-9_\-\s.()]+", name):
         return {"error": "Invalid template name"}, 400
+    reserved = _reserved(name, "templates")
+    if reserved:
+        return reserved
 
     # Duplicate check
     existing = table.get_item(Key=user_template_key(user_id, name))
@@ -1136,6 +1269,9 @@ def upload_user_template() -> Dict[str, Any]:
 
     if not name or not re.fullmatch(r"[a-zA-Z0-9_\-\s.()]+", name):
         return {"error": "Invalid template name"}, 400
+    reserved = _reserved(name, "templates")
+    if reserved:
+        return reserved
 
     s3_key = user_library.user_template_s3_key(user_id, name)
 
@@ -1211,6 +1347,9 @@ def patch_user_template(name: str) -> Dict[str, Any]:
     if new_name:
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", new_name):
             return {"error": "Letters, numbers, hyphens, underscores only"}, 400
+        reserved = _reserved(new_name, "templates")
+        if reserved:
+            return reserved
         # Check duplicate
         dup = table.get_item(Key=user_template_key(user_id, new_name))
         if dup.get("Item"):
@@ -2331,7 +2470,7 @@ ASSET_PRESIGN_MAX_FILES = 50
 ASSET_REGISTER_MAX_ITEMS = 20
 ASSET_QUERY_MAX_LENGTH = 200
 _ASSET_UPLOAD_ID_RE = re.compile(r"^[0-9a-f]{32}$")
-_ASSET_KINDS = ("builtin", "user")
+_ASSET_KINDS = ("builtin", "org", "user")
 _ASSET_REGISTER_WORKERS = 4
 # Sanitizing parses an SVG twice; two at a time keeps large lxml trees inside the Lambda's memory.
 # Raster checks read only headers, so they are not limited.
@@ -2401,9 +2540,11 @@ def _asset_get_url(bucket: str, key: str, file: str) -> str:
 
 
 def _asset_entry_url(entry: Dict[str, Any]) -> str:
-    """The presigned GET of a catalog entry: a user asset body or a built-in catalog file."""
+    """The presigned GET of a catalog entry: a user asset body, an organisation or a built-in catalog file."""
     if entry.get("_kind") == "user":
         return _asset_get_url(BUCKET_NAME, entry["s3Key"], entry["file"])
+    if entry.get("_kind") == "org":
+        return _asset_get_url(RESOURCE_BUCKET, org_pack.asset_key(entry["_source"], entry["file"]), entry["file"])
     key = f"{user_assets.ASSETS_PREFIX}{entry['_source']}/{entry['file']}"
     return _asset_get_url(RESOURCE_BUCKET, key, entry["file"])
 
@@ -2415,15 +2556,34 @@ def _user_asset_view(record: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _builtin_asset_catalog() -> tuple:
+    """``(entries, {source: description})`` of the built-in and the organisation's catalogs.
+
+    The built-in part comes from the one-hour cache of :func:`shared.user_assets.builtin_catalog`;
+    the organisation's is taken from :func:`shared.org_pack.current` on every call, so a new
+    pack shows within seconds.
+    """
     if not RESOURCE_BUCKET:
         return [], {}
-    return user_assets.builtin_catalog(s3_client, RESOURCE_BUCKET)
+    entries, descriptions = user_assets.builtin_catalog(s3_client, RESOURCE_BUCKET)
+    layer = _org()
+    return entries + org_pack.org_entries(layer), {**descriptions, **org_pack.org_descriptions(layer)}
 
 
-def _reserved_asset_sources() -> set:
+def _reserved_asset_sources(strict: bool = False) -> set:
+    """The source names a user cannot register: the built-in and the organisation's.
+
+    Raises:
+        shared.org_pack.OrgPackUnavailable: with ``strict``, when the organisation's
+            names cannot be known.
+    """
     if not RESOURCE_BUCKET:
         return set(RESERVED_SOURCES)
-    return user_assets.reserved_sources(s3_client, RESOURCE_BUCKET)
+    return user_assets.reserved_sources(s3_client, RESOURCE_BUCKET) | org_pack.org_source_names(_org(strict))
+
+
+def _asset_policy() -> layers.Policy:
+    """The organisation's policy (what it hides of the built-in and organisation assets)."""
+    return org_pack.policy(_org())
 
 
 def _asset_target_error(user_id: str, source: str, name: Optional[str] = None) -> Optional[tuple]:
@@ -2445,25 +2605,32 @@ def _asset_target_error(user_id: str, source: str, name: Optional[str] = None) -
 
 @app.get("/assets/sources")
 def list_asset_sources() -> Any:
-    """Every source the caller sees (built-in and own, disabled ones included) and the naming rules."""
+    """Every source the caller sees (built-in, organisation and own, disabled ones included) and the naming rules.
+
+    Sources the organisation's policy hides make no row; a source shadowed by a higher
+    layer of the same name carries ``shadowedBy``.
+    """
     user_id = get_user_id(app.current_event)
     try:
         entries, descriptions = _builtin_asset_catalog()
         records = user_assets.list_records(table, user_id)
         disabled = user_assets.disabled_sources(table, user_id)
         reserved = _reserved_asset_sources()
+        policy = _asset_policy()
     except Exception:
         _asset_storage_error(user_id, "list_sources")
         return _asset_error("storage_error", 500)
-    rows = source_overview(entries + user_assets.user_entries(records), descriptions, disabled_sources=disabled)
+    rows = source_overview(layers.drop_hidden_assets(entries + user_assets.user_entries(records), policy),
+                           descriptions, disabled_sources=disabled)
     return {"sources": rows, "rules": rules_payload(reserved)}
 
 
 @app.get("/assets")
 def list_assets() -> Any:
-    """One source's assets, sorted by reference key (user) or name (built-in).
+    """One source's assets, sorted by reference key (user) or name (built-in, organisation).
 
-    Query: source, kind (builtin | user), offset, limit.
+    Query: source, kind (builtin | org | user), offset, limit. A shadowed or disabled
+    source still opens; one the organisation's policy hides does not exist here.
     """
     user_id = get_user_id(app.current_event)
     source = _asset_query_source()
@@ -2474,13 +2641,14 @@ def list_assets() -> Any:
     except ValueError:
         return _asset_error("invalid_request", 400, "offset must be >= 0 and limit 1-200")
     if source is None or kind not in _ASSET_KINDS:
-        return _asset_error("invalid_request", 400, "source (1-200 characters) and kind (builtin | user) are required")
+        return _asset_error("invalid_request", 400, "source (1-200 characters) and kind (builtin | org | user) are required")
     try:
         if kind == "user":
             matching = user_assets.list_records(table, user_id, source)
         else:
             entries, _ = _builtin_asset_catalog()
-            matching = [e for e in entries if e.get("_source") == source]
+            matching = layers.drop_hidden_assets(
+                [e for e in entries if e.get("_kind") == kind and e.get("_source") == source], _asset_policy())
     except Exception:
         _asset_storage_error(user_id, "list", source)
         return _asset_error("storage_error", 500)
@@ -2530,8 +2698,10 @@ def list_asset_tags() -> Any:
 
 @app.get("/assets/search")
 def search_assets_api() -> Any:
-    """``search_assets`` over the built-in catalog and the caller's assets, each match with ``sourceKind`` and ``url``.
+    """``search_assets`` over the built-in and organisation catalogs and the caller's assets.
 
+    Each match carries ``sourceKind`` and ``url``. Of a source name present in several
+    layers only the highest is searched; what the organisation's policy hides is left out.
     The disabled list and the catalog must be read (503 otherwise: a result without the
     disabled list would show sources the user turned off); the user's own assets may
     fail, which adds ``warning``.
@@ -2547,6 +2717,7 @@ def search_assets_api() -> Any:
     try:
         entries, descriptions = _builtin_asset_catalog()
         disabled = user_assets.disabled_sources(table, user_id)
+        policy = _asset_policy()
     except Exception:
         _asset_storage_error(user_id, "search")
         return _asset_error("storage_error", 503)
@@ -2556,6 +2727,7 @@ def search_assets_api() -> Any:
     except Exception:
         _asset_storage_error(user_id, "search_user_assets")
         warning = _USER_ASSETS_UNAVAILABLE
+    entries = layers.drop_hidden_assets(layers.winning_sources(entries), policy)
     result = search_response(
         entries, descriptions, [query] if query.strip() else [], limit=limit, disabled_sources=disabled,
     )
@@ -2750,7 +2922,7 @@ def register_assets() -> Any:
             return _asset_error(rejected.code, 400, rejected.message)
     source = body.get("source")
     try:
-        reserved = _reserved_asset_sources()
+        reserved = _reserved_asset_sources(strict=True)
     except Exception:
         _asset_storage_error(user_id, "register_reserved")
         return _asset_error("storage_error", 503)
@@ -2938,6 +3110,7 @@ def enable_asset_source() -> Any:
         return _asset_error("invalid_request", 400, "source and enabled are required")
     try:
         entries, _ = _builtin_asset_catalog()
+        entries = layers.drop_hidden_assets(entries, _asset_policy())
         exists = any(e.get("_source") == source for e in entries) or user_assets.count(table, user_id, source) > 0
     except Exception:
         _asset_storage_error(user_id, "enable_lookup", source)
@@ -2952,6 +3125,31 @@ def enable_asset_source() -> Any:
         _asset_storage_error(user_id, "enable", source)
         return _asset_error("storage_error", 500)
     return {"disabled": disabled}
+
+
+# ---------------------------------------------------------------------------
+# Organisation pack
+# ---------------------------------------------------------------------------
+
+
+@app.get("/org-pack")
+def get_org_pack() -> Any:
+    """The organisation pack: ``{pack, defaults, themes}`` (the same for every signed-in user).
+
+    ``pack`` is None when no pack is deployed; 503 when the pack could not be read and
+    none was read before.
+    """
+    from sdpm.knowledge.orgpack.view import org_view
+
+    get_user_id(app.current_event)
+    if not RESOURCE_BUCKET:
+        return org_view(None)
+    try:
+        layer = org_pack.current(s3_client, RESOURCE_BUCKET, strict=True)
+    except org_pack.OrgPackUnavailable:
+        logger.error("org pack unavailable for GET /org-pack")
+        return _ORG_PACK_UNAVAILABLE
+    return org_view(layer)
 
 
 # ---------------------------------------------------------------------------

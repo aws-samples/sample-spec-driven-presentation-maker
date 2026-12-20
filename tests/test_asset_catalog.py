@@ -772,6 +772,24 @@ class TestDisabledAndSearch:
              "editable": False, "conflict": False},
         ]
 
+    @pytest.mark.parametrize("present, expected", [
+        # builtin + org: the built-in row loses to the organisation's.
+        (("builtin", "org"), {"builtin": ("org", False), "org": (None, False)}),
+        # user + builtin: the built-in row loses, the user row is a conflict.
+        (("builtin", "user"), {"builtin": ("user", False), "user": (None, True)}),
+        # user + org: the organisation row loses, the user row is a conflict.
+        (("org", "user"), {"org": ("user", False), "user": (None, True)}),
+        # user + external rank the same: nothing loses.
+        (("external", "user"), {"external": (None, False), "user": (None, False)}),
+        # every layer: the user wins over all.
+        (("builtin", "external", "org", "user"), {"builtin": ("user", False), "external": (None, False),
+                                                 "org": ("user", False), "user": (None, True)}),
+    ])
+    def test_source_overview_marks_the_shadowed_layer(self, present, expected):
+        entries = [{"_source": "acme", "_kind": kind, "file": "a.svg"} for kind in present]
+        rows = assets.source_overview(entries, {})
+        assert {r["kind"]: (r.get("shadowedBy"), r["conflict"]) for r in rows} == expected
+
     def test_source_overview_names_the_layer_that_shadows_a_row(self):
         def row(source, kind):
             return {"_source": source, "_kind": kind, "file": "x.svg"}
