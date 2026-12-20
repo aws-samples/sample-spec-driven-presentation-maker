@@ -20,6 +20,10 @@
  * Every node carries a UI-stable `id` (never serialized) for React keys, drag & drop and
  * layout animations. Unchanged nodes keep their `raw` line(s); edited nodes drop `raw` and
  * are re-emitted in canonical form.
+ *
+ * CRLF files keep their line ends: lines are matched without their trailing `\r`, `raw`
+ * keeps the line as read, and edited or new lines are written with the file's own line end
+ * (`eol`, from the first line break).
  */
 
 import type { SubItemKey } from "./outlineParser"
@@ -29,7 +33,7 @@ export const SUB_ITEM_KEYS: readonly SubItemKey[] = ["body", "visual", "evidence
 export interface SubItemNode {
   key: SubItemKey
   value: string
-  /** Original line, kept while the value is unchanged. */
+  /** Original line, kept while the value is unchanged (with any blank lines read before it). */
   raw?: string
 }
 
@@ -55,8 +59,10 @@ export interface SectionNode {
 export interface ProseNode {
   id: string
   type: "prose"
-  /** Verbatim line (may be empty for a blank line). */
+  /** Verbatim line without its line end (may be empty for a blank line). */
   text: string
+  /** The line ended in `\r` (a CRLF line). */
+  cr: boolean
 }
 
 export type OutlineNode = SlideNode | SectionNode | ProseNode
@@ -65,6 +71,8 @@ export interface OutlineDocument {
   nodes: OutlineNode[]
   /** True when the source ended with a newline (preserved on serialize). */
   trailingNewline: boolean
+  /** The file's line end, from its first line break (`"\n"` when there is none). */
+  eol: "\n" | "\r\n"
 }
 
 const SLIDE_RE = /^-\s*\[([^\]]+)\]\s*(.*)$/
@@ -87,19 +95,39 @@ export function parseOutlineDocument(markdown: string): OutlineDocument {
   const trailingNewline = markdown.endsWith("\n")
   const body = trailingNewline ? markdown.slice(0, -1) : markdown
   const lines = body === "" ? [] : body.split("\n")
+  const firstBreak = markdown.indexOf("\n")
+  const eol: OutlineDocument["eol"] = firstBreak > 0 && markdown[firstBreak - 1] === "\r" ? "\r\n" : "\n"
   const nodes: OutlineNode[] = []
   let current: SlideNode | null = null
+  // Blank lines inside a slide's context: a sub-item after them still belongs to the slide
+  // (as parseOutline and Python's parse_outline_entries read it) and carries them in its
+  // `raw`; anything else writes them out as prose first.
+  let blanks: string[] = []
+  const prose = (raw: string): ProseNode => {
+    const cr = raw.endsWith("\r")
+    return { id: newNodeId(), type: "prose", text: cr ? raw.slice(0, -1) : raw, cr }
+  }
+  const flushBlanks = () => {
+    for (const raw of blanks) nodes.push(prose(raw))
+    blanks = []
+  }
 
-  for (const line of lines) {
+  for (const raw of lines) {
+    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw
+    if (current && line.trim() === "") {
+      blanks.push(raw)
+      continue
+    }
     const slide = line.match(SLIDE_RE)
     if (slide) {
+      flushBlanks()
       current = {
         id: newNodeId(),
         type: "slide",
         slug: slide[1],
         message: slide[2].trim(),
         subItems: [],
-        raw: line,
+        raw,
         indent: "  ",
       }
       nodes.push(current)
@@ -108,43 +136,49 @@ export function parseOutlineDocument(markdown: string): OutlineDocument {
     const sub = current ? line.match(SUB_ITEM_RE) : null
     if (sub && current) {
       if (current.subItems.length === 0) current.indent = sub[1]
-      current.subItems.push({ key: sub[2] as SubItemKey, value: sub[3].trim(), raw: line })
+      current.subItems.push({ key: sub[2] as SubItemKey, value: sub[3].trim(), raw: [...blanks, raw].join("\n") })
+      blanks = []
       continue
     }
     const section = line.match(SECTION_RE)
     if (section) {
+      flushBlanks()
       current = null
-      nodes.push({ id: newNodeId(), type: "section", title: section[1], raw: line })
+      nodes.push({ id: newNodeId(), type: "section", title: section[1], raw })
       continue
     }
-    // Anything else (including a blank line) ends the sub-item context, so that line order
-    // is preserved exactly on serialize.
+    // Anything else ends the sub-item context, so that line order is preserved exactly on serialize.
+    flushBlanks()
     current = null
-    nodes.push({ id: newNodeId(), type: "prose", text: line })
+    nodes.push(prose(raw))
   }
+  flushBlanks()
 
-  return { nodes, trailingNewline }
+  return { nodes, trailingNewline, eol }
 }
 
 // ---------------------------------------------------------------------------
 // Serialize
 // ---------------------------------------------------------------------------
 
-export function serializeSlide(node: SlideNode): string[] {
-  const out: string[] = [node.raw ?? `- [${node.slug}] ${node.message}`.trimEnd()]
+/** A slide's lines; `raw` lines as read, canonical lines end in `\r` when `eol` is CRLF. */
+export function serializeSlide(node: SlideNode, eol: OutlineDocument["eol"] = "\n"): string[] {
+  const cr = eol === "\r\n" ? "\r" : ""
+  const out: string[] = [node.raw ?? `- [${node.slug}] ${node.message}`.trimEnd() + cr]
   for (const item of node.subItems) {
     if (item.raw !== undefined) out.push(item.raw)
-    else if (item.value.trim() !== "") out.push(`${node.indent}- ${item.key}: ${item.value}`)
+    else if (item.value.trim() !== "") out.push(`${node.indent}- ${item.key}: ${item.value}${cr}`)
   }
   return out
 }
 
 export function serializeOutline(doc: OutlineDocument): string {
+  const cr = doc.eol === "\r\n" ? "\r" : ""
   const lines: string[] = []
   for (const node of doc.nodes) {
-    if (node.type === "slide") lines.push(...serializeSlide(node))
-    else if (node.type === "section") lines.push(node.raw ?? `## ${node.title}`)
-    else lines.push(node.text)
+    if (node.type === "slide") lines.push(...serializeSlide(node, doc.eol))
+    else if (node.type === "section") lines.push(node.raw ?? `## ${node.title}${cr}`)
+    else lines.push(node.text + (node.cr ? "\r" : ""))
   }
   return lines.join("\n") + (doc.trailingNewline ? "\n" : "")
 }
@@ -219,8 +253,9 @@ export function newSection(title = ""): SectionNode {
   return { id: newNodeId(), type: "section", title }
 }
 
-export function blankLine(): ProseNode {
-  return { id: newNodeId(), type: "prose", text: "" }
+/** A blank line with the line end of the document it goes into. */
+export function blankLine(eol: OutlineDocument["eol"] = "\n"): ProseNode {
+  return { id: newNodeId(), type: "prose", text: "", cr: eol === "\r\n" }
 }
 
 export function isPlaceholderSlug(slug: string): boolean {
@@ -255,11 +290,12 @@ export function setDeckName(doc: OutlineDocument, name: string): OutlineDocument
     if (n.type !== "prose") break
     if (/^#\s+/.test(n.text)) {
       if (n.text.replace(/^#\s+/, "").trim() === next) return doc
-      nodes[i] = { ...n, text: `# ${next}` }
+      nodes[i] = { ...n, text: `# ${next}`, cr: doc.eol === "\r\n" }
       return { ...doc, nodes }
     }
     if (n.text.trim() !== "") break
   }
   if (next === "") return doc
-  return { ...doc, nodes: [{ id: newNodeId(), type: "prose", text: `# ${next}` }, blankLine(), ...nodes] }
+  const title: ProseNode = { id: newNodeId(), type: "prose", text: `# ${next}`, cr: doc.eol === "\r\n" }
+  return { ...doc, nodes: [title, blankLine(doc.eol), ...nodes] }
 }

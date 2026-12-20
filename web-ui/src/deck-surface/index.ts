@@ -24,5 +24,28 @@ export { MentionText } from "./comments/MentionText"
 export { NoticeProvider, useNotice, unseenNotify } from "./ui/Notice"
 export type { NoticeHandle, Notify, SurfaceNotice } from "./ui/Notice"
 
+// The outline: the read-only parser (PR 2's slide titles) and the editing model.
+export { parseOutline } from "./outline/outlineParser"
+export type { OutlineEntry, OutlineSubItem, ProseEntry, SectionEntry, SlideEntry, SubItemKey } from "./outline/outlineParser"
+// Used by components/deck/OutlineView.tsx and useOutlineEditor.ts until the outline panel replaces them.
+export {
+  blankLine,
+  duplicateSlug,
+  getDeckName,
+  getSubItemText,
+  newSection,
+  newSlide,
+  nextPlaceholderSlug,
+  parseOutlineDocument,
+  serializeOutline,
+  setDeckName,
+  setSectionTitle,
+  setSlideMessage,
+  setSubItemText,
+} from "./outline/outlineDocument"
+export type { OutlineDocument, OutlineNode, ProseNode, SectionNode, SlideNode } from "./outline/outlineDocument"
+export { diffLines, diffStats } from "./outline/unifiedDiff"
+export { buildOutlineEditMessage } from "./outline/outlineEditMessage"
+
 // Shared with the chat input: Enter during an IME conversion is not a send.
 export { useCompositionSafe } from "./ui/useCompositionSafe"

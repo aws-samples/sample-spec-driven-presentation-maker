@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { arrayMove } from "@dnd-kit/helpers"
 import {
   blankLine,
+  diffLines,
+  diffStats,
   duplicateSlug,
   newSection,
   newSlide,
@@ -22,9 +24,8 @@ import {
   type ProseNode,
   type SectionNode,
   type SlideNode,
-} from "./outlineDocument"
-import type { SubItemKey } from "./outlineParser"
-import { diffLines, diffStats } from "./unifiedDiff"
+  type SubItemKey,
+} from "@/deck-surface"
 
 interface EditorState {
   doc: OutlineDocument
@@ -96,7 +97,7 @@ function insertAtChapterEnd(doc: OutlineDocument, sectionId: string, node: Slide
   let end = start
   while (end < nodes.length && nodes[end].type !== "section") end++
   while (end > start && isBlankLine(nodes[end - 1])) end--
-  nodes.splice(end, 0, node, blankLine())
+  nodes.splice(end, 0, node, blankLine(doc.eol))
   return { ...doc, nodes }
 }
 
@@ -261,8 +262,8 @@ export function useOutlineEditor(content: string | null) {
     const section = newSection()
     mutate((doc) => {
       const nodes = [...doc.nodes]
-      if (nodes.length > 0 && !isBlankLine(nodes.at(-1))) nodes.push(blankLine())
-      nodes.push(section, blankLine())
+      if (nodes.length > 0 && !isBlankLine(nodes.at(-1))) nodes.push(blankLine(doc.eol))
+      nodes.push(section, blankLine(doc.eol))
       return { ...doc, nodes }
     })
     return section.id

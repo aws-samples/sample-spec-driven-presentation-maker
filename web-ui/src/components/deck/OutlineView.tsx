@@ -36,6 +36,7 @@ import { useLocale } from "@/i18n/LocaleProvider"
 import { putOutline } from "@/services/deckService"
 import { renderColorSwatches } from "./colorSwatches"
 import {
+  buildOutlineEditMessage,
   getDeckName,
   getSubItemText,
   type OutlineDocument,
@@ -43,9 +44,8 @@ import {
   type ProseNode,
   type SectionNode,
   type SlideNode,
-} from "./outlineDocument"
-import type { SubItemKey } from "./outlineParser"
-import { buildOutlineEditMessage } from "./outlineEditMessage"
+  type SubItemKey,
+} from "@/deck-surface"
 import { useOutlineChat } from "./OutlineChatContext"
 import { useOutlineEditor, type OutlineEditor, type SlideDropTarget } from "./useOutlineEditor"
 

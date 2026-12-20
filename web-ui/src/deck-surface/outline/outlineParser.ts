@@ -137,9 +137,10 @@ export function parseOutline(markdown: string): OutlineEntry[] {
       continue
     }
 
-    // Everything else is prose — preserve exactly
+    // Everything else is prose — preserved as written, less a CRLF line's `\r`
+    // (as Python's parse_outline_entries reads it)
     currentSlide = null // prose breaks slide sub-item context
-    entries.push({ type: "prose", text: line })
+    entries.push({ type: "prose", text: line.endsWith("\r") ? line.slice(0, -1) : line })
   }
 
   return entries

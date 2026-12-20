@@ -3,7 +3,7 @@
 
 import { act, renderHook } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
-import { getSubItemText, type SlideNode } from "./outlineDocument"
+import { getSubItemText, type SlideNode } from "@/deck-surface"
 import { useOutlineEditor } from "./useOutlineEditor"
 
 const BASE = [
