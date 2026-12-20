@@ -105,7 +105,6 @@ export const FIXED_COLOURS: FixedColour[] = [
     "oklch(0.14 0.01 ${h1})",
     "oklch(0.11 0.005 260)",
   ),
-  ...fixed(SLIDE_GROUND, "components/deck/SlideCarousel.tsx", "oklch(0.14 0.01 260 / ${0.8 - i * 0.1})"),
   ...fixed(SLIDE_GROUND, CSS, ".slide-skeleton { background }", ".slide-skeleton::after { background }"),
 
   ...fixed(

@@ -138,24 +138,6 @@
   "carousel": {
     "errorOpenFolder": "Failed to open deck folder",
     "errorOpenPptx": "Failed to open PPTX",
-    "buildingSlides": "Building your slides",
-    "buildingHint": "This usually takes a few seconds…",
-    "composing": "Composing slides…",
-    "previewsPlaceholder": "Slide previews will appear here after generating a PPTX.",
-    "preview": "Preview",
-    "slideCount": "{count, plural, one {# slide} other {# slides}}",
-    "byOwner": "by {owner}",
-    "errorDownloadPptx": "Couldn't download the PPTX",
-    "formatHtml": "HTML",
-    "formatBadgeTitle": "Format: HTML (presented in a browser)",
-    "scriptWarning": "External access",
-    "scriptWarningDetail": "Slide scripts on {slugs} can send data outside the deck ({kinds}). They run in the Present tab and in the downloaded file.",
-    "scriptKind": {
-      "navigation": "page navigation",
-      "popup": "new tabs",
-      "externalUrl": "external URLs",
-      "webrtc": "WebRTC"
-    },
     "speakerTitle": "Speaker view",
     "speakerTitleNamed": "Speaker view: {name}",
     "speakerTimer": "Time since the speaker view opened",
@@ -172,10 +154,7 @@
     "presentLoading": "Loading the deck…",
     "presentNoDeck": "No deck to present. Open Present from a deck's page.",
     "presentNotHtml": "This deck is not an HTML deck, or it is not built yet.",
-    "presentLoadFailed": "Couldn't load the deck. You may not have access to it.",
-    "htmlPreviewsPlaceholder": "Slide previews will appear here once the HTML deck is built.",
-    "openChat": "Open chat",
-    "chat": "Chat"
+    "presentLoadFailed": "Couldn't load the deck. You may not have access to it."
   },
   "slashPicker": {
     "sectionPrompt": "Prompt",
@@ -418,16 +397,6 @@
     "problem": "{label} ran into a problem.",
     "thisSection": "This section",
     "tryAgain": "Try again"
-  },
-  "specNav": {
-    "specPhases": "Spec phases",
-    "brief": "Brief",
-    "outline": "Outline",
-    "artDirection": "Art direction",
-    "slides": "Slides"
-  },
-  "specWaiting": {
-    "structuringOutline": "Structuring the outline…"
   },
   "decksPage": {
     "chatRefused": "The chat is not ready for a message. Try again in a moment.",

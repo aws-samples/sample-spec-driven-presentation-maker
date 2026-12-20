@@ -307,3 +307,108 @@ describe("DeckSurface — a deleted comment", () => {
     expect(rows()).toEqual(["A"])
   })
 })
+
+describe("DeckSurface — an HTML deck on the Slides tab, and the comment tool", () => {
+  const HTML = { playerSrc: "https://bucket.s3.amazonaws.com/html/d1/abc.html?X-Amz-Signature=x", build: "https://bucket.s3.amazonaws.com/html/d1/abc.html" }
+  const HTML_STAMPS = { s1: "1", s2: "1", s3: "1" }
+  const htmlDeck = (change: Partial<DeckSnapshot> = {}) => deckSnapshot(HTML_STAMPS, { format: "html", htmlDeck: HTML, ...change })
+  const player = () => document.querySelector<HTMLIFrameElement>('iframe[title="HTML deck: Deck"]')
+  const toolButton = () => screen.getByTitle("Comment on the slides (C)")
+  const layers = () => document.querySelectorAll("[data-review-layer]")
+
+  function htmlPorts(): DeckPorts {
+    const m = PORT_SETS[0].make()
+    for (const slug of Object.keys(HTML_STAMPS)) m.slides.set(slug, { kind: "frame", stamp: "1", src: `https://bucket.s3.amazonaws.com/d1/${slug}.html` })
+    return m.ports
+  }
+  function mount(d: DeckSnapshot = htmlDeck(), p: DeckPorts = htmlPorts(), props: Props = {}) {
+    const view = renderWithIntl(<DeckSurface read={ready(d)} ports={p} placement={{ height: "fill" }} agent={{ busy: false, phase: "slides" }} {...props} />)
+    return { ...view, rerender: (next: DeckSnapshot) => view.rerender(<DeckSurface read={ready(next)} ports={p} placement={{ height: "fill" }} agent={{ busy: false, phase: "slides" }} {...props} />) }
+  }
+  beforeEach(() => { localStorage.clear() })
+
+  it("one slide and a thumbnail per slide; a thumbnail moves the player to that slide (reveal.js index n-1)", () => {
+    mount()
+    expect(screen.getByText("1 / 3")).toBeTruthy()
+    expect(screen.getAllByRole("button", { name: /^Slide \d: / })).toHaveLength(3)
+    expect(player()!.getAttribute("src")).toBe(HTML.playerSrc)
+    fireEvent.click(screen.getByRole("button", { name: "Slide 3: s3" }))
+    expect(player()!.getAttribute("src")).toBe(`${HTML.playerSrc}#/2`)
+  })
+
+  it("← → move between slides", () => {
+    mount()
+    fireEvent.keyDown(document.body, { key: "ArrowRight" })
+    expect(screen.getByText("2 / 3")).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" })
+    expect(screen.getByText("1 / 3")).toBeTruthy()
+  })
+
+  it("marks slide scripts that reach outside the deck in the header, beside the HTML badge; nothing without warnings", () => {
+    const view = mount(htmlDeck({ scriptWarnings: [{ slug: "s2", kinds: ["external-url"] }] }))
+    const mark = screen.getByRole("img", { name: /Slide scripts on s2 can send data outside the deck \(external URLs\)/ })
+    expect(mark.className).toContain("text-warning-text")
+    expect(screen.getByText("HTML")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Present in a new tab" })).toBeTruthy()
+    view.rerender(htmlDeck())
+    expect(screen.queryByRole("img", { name: /Slide scripts/ })).toBeNull()
+  })
+
+  it("counts the comments not sent (on slides the deck has) and a comment chosen in the tray brings its slide", () => {
+    const p = htmlPorts()
+    saveDrafts(p.storage!, "d1", { seq: 2, frames: [{ name: "A", slide: "s3", rect: [0, 0, 10, 10], text: "bigger" }, { name: "B", slide: "gone", rect: [0, 0, 10, 10], text: "" }] })
+    const states: SurfaceState[] = []
+    mount(deckSnapshot(HTML_STAMPS), p, { onState: (s) => states.push(s) })
+    expect(states.at(-1)?.unsentComments).toBe(1)
+    expect(screen.getByText("1 / 3")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Show frames" }))
+    fireEvent.click(screen.getByRole("button", { name: "Comment A" }))
+    expect(screen.getByText("3 / 3")).toBeTruthy()
+  })
+
+  it("C toggles the tool; the HTML deck shows the stage slide's still preview instead of the player while it is on", async () => {
+    mount()
+    expect(toolButton().getAttribute("aria-pressed")).toBe("false")
+    expect(layers()).toHaveLength(0)
+    fireEvent.keyDown(window, { key: "c" })
+    expect(toolButton().getAttribute("aria-pressed")).toBe("true")
+    expect(player()).toBeNull()
+    expect(layers()).toHaveLength(1)
+    await waitFor(() => expect(document.querySelector('iframe[sandbox=""]')?.getAttribute("src")).toBe("https://bucket.s3.amazonaws.com/d1/s1.html"))
+    fireEvent.keyDown(window, { key: "Escape" })
+    expect(player()).not.toBeNull()
+  })
+
+  it("the slide's hover button turns the tool on; over the player, the box around it marks the hover", () => {
+    mount()
+    const cta = screen.getByTitle("Comment on this slide (C)")
+    const slide = player()!.closest(".group\\/slide")!
+    const zone = slide.parentElement!
+    fireEvent.mouseEnter(zone)
+    expect(slide.hasAttribute("data-hover")).toBe(true)
+    fireEvent.mouseLeave(zone)
+    expect(slide.hasAttribute("data-hover")).toBe(false)
+    fireEvent.click(cta)
+    expect(toolButton().getAttribute("aria-pressed")).toBe("true")
+    expect(screen.queryAllByTitle("Comment on this slide (C)")).toHaveLength(0)
+  })
+
+  it("no tool and no tray without the ports to send comments, and C does nothing", () => {
+    mount(htmlDeck(), { ...htmlPorts(), submitComments: undefined, tellChat: undefined })
+    expect(screen.queryByTitle("Comment on the slides (C)")).toBeNull()
+    expect(document.querySelector("[data-review-tray]")).toBeNull()
+    fireEvent.keyDown(window, { key: "c" })
+    expect(layers()).toHaveLength(0)
+  })
+
+  it("the Brief tab lists the brief's headings; the Art direction tab is the gallery, and the root says it is compact", () => {
+    const { container } = mount(htmlDeck({ brief: "# Brief\n\n## Audience\n\ntext\n\n## Goal\n\nmore\n" }))
+    fireEvent.click(tab("brief"))
+    expect(screen.getByRole("navigation", { name: "In this brief" })).toBeTruthy()
+    expect(screen.getByText("specs/brief.md")).toBeTruthy()
+    expect(root().getAttribute("data-layout")).toBe("compact")
+    expect(container.querySelector("[data-art-panel]")?.hasAttribute("hidden")).toBe(true)
+    fireEvent.click(tab("artDirection"))
+    expect(container.querySelector("[data-art-panel]")?.getAttribute("data-art-panel")).toBe("gallery")
+  })
+})

@@ -21,7 +21,7 @@ function snapshot(stamps: Record<string, string | null>, change: Partial<DeckSna
   }
 }
 
-/** The surface's root as SlideCarousel stands in for it: the selected slide lives above the panel. */
+/** The surface's root, in short: the selected slide lives above the panel (DeckSurface holds it). */
 function Root({ snap, ports, first = "cover" }: { snap: DeckSnapshot; ports: DeckPorts; first?: string }) {
   const [selected, setSelected] = useState<string | null>(first)
   return (

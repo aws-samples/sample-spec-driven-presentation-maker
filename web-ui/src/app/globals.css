@@ -336,24 +336,6 @@ body {
 
 /* Brief, art direction, outline and slides: in the deck surface (deck-surface/surface.css). */
 
-/* Build: slides developing like photos with strong shimmer */
-@keyframes build-develop {
-  0% { opacity: 0; transform: translateY(10px) scale(0.9); }
-  30% { opacity: 1; transform: translateY(0) scale(1); }
-  70% { opacity: 1; }
-  100% { opacity: 0.2; transform: translateY(-3px) scale(0.97); }
-}
-@keyframes build-shimmer {
-  0%, 20% { transform: translateX(-100%); }
-  60%, 100% { transform: translateX(100%); }
-}
-@keyframes build-glow-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 var(--card-color); }
-  40% { box-shadow: 0 0 12px 2px var(--card-color); }
-}
-.build-waiting:hover .build-card { animation-duration: 2s; }
-.build-waiting:hover .build-shimmer-el { opacity: 0.5; }
-
 /* ── Waiting → Content transition ── */
 @keyframes wait-fade-out {
   from { opacity: 1; transform: scale(1); }
@@ -544,14 +526,6 @@ body {
   }
 }
 
-/* ── Phase track: the first open step is half lit; the current tab's segment is in "here" ── */
-.step-track-next {
-  background: linear-gradient(90deg, color-mix(in oklab, var(--step-track, var(--foreground)) 55%, transparent) 50%, color-mix(in oklab, var(--step-track, var(--foreground)) 12%, transparent) 50%);
-}
-.step-track-here {
-  --step-track: var(--here);
-}
-
 /* ── Home conversation → chat sheet (ChatPanelShell, lib/motion) ── */
 /* The centred column has the sheet's border and shadow, only invisible, so they fade in. */
 .chat-surface-center {
@@ -608,13 +582,6 @@ body {
 }
 .tab-underline[data-active="true"]::after {
   transform: scaleX(1);
-}
-
-/* Progress sweep */
-@keyframes progress-sweep {
-  0% { width: 0%; margin-left: 0; }
-  50% { width: 60%; margin-left: 20%; }
-  100% { width: 0%; margin-left: 100%; }
 }
 
 /* ── Tool card entrance ── */
@@ -947,10 +914,6 @@ body {
   @keyframes tool-active-shimmer { 0%, 100% { opacity: 0.8; } }
   @keyframes tool-pulse { 0%, 100% { opacity: 0.6; } }
   @keyframes thinking-dots { 0%, 100% { content: "…"; } }
-  .build-waiting { animation: none; }
-  .build-waiting * { animation: none !important; }
-  @keyframes build-develop { 0%, 100% { opacity: 0.4; transform: none; } }
-  @keyframes build-shimmer { 0%, 100% { transform: none; } }
   .slide-skeleton::after { animation: none; }
   .slide-reveal[data-loaded="true"] { animation: none; opacity: 1; transform: none; }
   .slide-updated { animation: none; }

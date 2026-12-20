@@ -173,7 +173,7 @@ describe("Light/Dark theme audit — no hardcoded white chrome", () => {
     "components/chat/ChatPanelShell.tsx",
     "components/chat/StyleChatShell.tsx",
     "deck-surface/art/TemplatePicker.tsx",
-    "components/deck/SpecMarkdownPreview.tsx",
+    "deck-surface/DeckSurface.tsx",
     "deck-surface/art/StyleCard.tsx",
   ]
 

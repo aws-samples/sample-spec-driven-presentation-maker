@@ -34,4 +34,12 @@ describe("DeckSurface in Japanese", () => {
     renderWithIntl(<DeckSurface read={{ status: "empty" }} ports={ports()} placement={{ height: "fill" }} />, { locale: "ja" })
     expect(screen.getByText("ブリーフはまだありません")).toBeTruthy()
   })
+
+  it("names the owner and the operations", () => {
+    const deck = deckSnapshot({ one: "1" }, { owner: "alice" })
+    renderWithIntl(<DeckSurface read={{ status: "ready", deck }} ports={ports()} placement={{ height: "fill" }} />, { locale: "ja" })
+    expect(screen.getByText("作成者: alice")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "フォルダを開く" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "スライド 1: one" })).toBeTruthy()
+  })
 })

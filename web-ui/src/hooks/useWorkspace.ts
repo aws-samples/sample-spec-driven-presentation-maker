@@ -178,7 +178,7 @@ export function useWorkspace(
         if (data.htmlUrl) data.htmlUrl = stabilise(cache, "__html__", data.htmlUrl)
         // Skip the state update when nothing changed — URLs are stabilised
         // above, so an identical snapshot means an identical render. Polling
-        // runs every 1-6s; without this every poll re-renders the carousel.
+        // runs every 1-6s; without this every poll re-renders the deck surface.
         // Note: string comparison assumes the API returns keys in a stable
         // order (same endpoint, same serializer). A key-order change would
         // only cause an extra render, never a missed update.

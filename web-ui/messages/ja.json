@@ -138,24 +138,6 @@
   "carousel": {
     "errorOpenFolder": "デッキフォルダを開けませんでした",
     "errorOpenPptx": "PPTX を開けませんでした",
-    "buildingSlides": "スライドを生成しています",
-    "buildingHint": "通常は数秒で完了します…",
-    "composing": "スライドを作成中…",
-    "previewsPlaceholder": "PPTX を生成するとスライドプレビューがここに表示されます。",
-    "preview": "プレビュー",
-    "slideCount": "{count, plural, other {スライド # 枚}}",
-    "byOwner": "作成者: {owner}",
-    "errorDownloadPptx": "PPTX をダウンロードできませんでした",
-    "formatHtml": "HTML",
-    "formatBadgeTitle": "形式: HTML（ブラウザで発表）",
-    "scriptWarning": "外部アクセスあり",
-    "scriptWarningDetail": "{slugs} のスライドスクリプトはデッキの外にデータを送れます（{kinds}）。発表タブとダウンロードしたファイルで実行されます。",
-    "scriptKind": {
-      "navigation": "ページ移動",
-      "popup": "新しいタブ",
-      "externalUrl": "外部 URL",
-      "webrtc": "WebRTC"
-    },
     "speakerTitle": "発表者ビュー",
     "speakerTitleNamed": "発表者ビュー: {name}",
     "speakerTimer": "発表者ビューを開いてからの時間",
@@ -172,10 +154,7 @@
     "presentLoading": "デッキを読み込んでいます…",
     "presentNoDeck": "発表するデッキがありません。デッキのページから「発表」を開いてください。",
     "presentNotHtml": "このデッキは HTML デッキではないか、まだビルドされていません。",
-    "presentLoadFailed": "デッキを読み込めませんでした。アクセス権がない可能性があります。",
-    "htmlPreviewsPlaceholder": "HTML デッキをビルドするとスライドプレビューがここに表示されます。",
-    "openChat": "チャットを開く",
-    "chat": "チャット"
+    "presentLoadFailed": "デッキを読み込めませんでした。アクセス権がない可能性があります。"
   },
   "slashPicker": {
     "sectionPrompt": "プロンプト",
@@ -418,16 +397,6 @@
     "problem": "{label}で問題が発生しました。",
     "thisSection": "このセクション",
     "tryAgain": "再試行"
-  },
-  "specNav": {
-    "specPhases": "スペックの段階",
-    "brief": "ブリーフ",
-    "outline": "アウトライン",
-    "artDirection": "アートディレクション",
-    "slides": "スライド"
-  },
-  "specWaiting": {
-    "structuringOutline": "アウトラインを構成中…"
   },
   "decksPage": {
     "chatRefused": "チャットがメッセージを受け付けられる状態ではありません。少し待ってから、もう一度送ってください。",
