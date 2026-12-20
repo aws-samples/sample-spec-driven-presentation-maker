@@ -132,7 +132,7 @@ def _one_row(host) -> dict:
 
 class TestTheHeader:
     @pytest.mark.parametrize("width", WIDTHS)
-    def test_it_is_the_same_row_in_both_views(self, tmp_path: Path, width) -> None:
+    def test_the_header_is_one_row_in_both_views(self, tmp_path: Path, width) -> None:
         """Each view's header is one row. The gallery's is its own; the deck viewer's header
         is the tab row (decision 5 of pr8-prep §6 item 5), so it is as tall as that row and
         its own edge, not as tall as the gallery's."""
@@ -191,7 +191,7 @@ class TestTheHeader:
         # The gallery's header is its row: the last control ends at its right edge.
         assert gaps[apps.GALLERY][0] == 0, gaps
 
-    def test_a_folded_view_is_the_same_height_in_both(self, tmp_path: Path) -> None:
+    def test_a_folded_view_is_its_header_in_both(self, tmp_path: Path) -> None:
         """Folded, each view is its header and the view's own edge round it, nothing more. The
         heights differ because the deck viewer's header is the tab row (decision 5 of pr8-prep
         §6 item 5); the rule is the same in both."""
