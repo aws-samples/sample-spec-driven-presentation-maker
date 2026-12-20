@@ -10,6 +10,7 @@
 
 import { describe, expect, it } from "vitest"
 import { ESLint } from "eslint"
+import { REACH_CASES } from "./testing/reachCases"
 
 const eslint = new ESLint({ cwd: process.cwd() })
 
@@ -84,6 +85,7 @@ describe("the deck surface's boundary (lint)", () => {
     ["words in an alt", `export const P = () => <img alt="x" />`, "no-restricted-syntax"],
     ["words in a title written in braces", `export const P = () => <p title={\`Close\`} />`, "no-restricted-syntax"],
     ["words written in braces", `export const P = () => <p>{"Hello"}</p>`, "no-restricted-syntax"],
+    ...REACH_CASES,
   ])("the surface cannot use %s", async (_what, code, rule) => {
     const found = await errors(INSIDE, code)
     expect(found.some((m) => m.startsWith(rule)), found.join("\n")).toBe(true)
