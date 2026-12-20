@@ -1369,3 +1369,21 @@ def test_local_save_outline_refuses_links_out_of_the_deck(local, local_deck, tmp
     assert "the outline cannot be written here" in _refused(_act(local, arguments))
     assert sorted(p.name for p in outside.iterdir()) == ["outline.md"]
     assert (outside / "outline.md").read_bytes() == b"not the deck's\n"
+
+
+def test_local_saves_the_outline_of_a_deck_outside_the_deck_root(local, root_deck, outside_deck, launched) -> None:
+    """A local deck is a folder that holds a deck.json, wherever it is: the server serves the
+    one client that started it, with the user's own rights, and ``deck_id`` names the folder
+    for every local deck tool. Only ``open`` keeps to the deck root. A change to either side
+    of that fails here."""
+    deck_id = str(outside_deck)
+    assert Path(os.path.realpath(root_deck.parent)) not in Path(os.path.realpath(outside_deck)).parents
+    got = _ok(_act(local, {"action": "deck", "deck_id": deck_id}))
+    assert got["writable"] is True and got["open"] == {"file": False, "folder": False}
+    kept = (root_deck / "specs" / "outline.md").read_bytes()
+    saved = _ok(_act(local, {"action": "save_outline", "deck_id": deck_id, "base": got["outline_text"],
+                             "text": "- [a] mine\n"}))
+    assert saved == {"bytes": 11, "replaced": False}
+    assert (outside_deck / "specs" / "outline.md").read_bytes() == b"- [a] mine\n"
+    assert (root_deck / "specs" / "outline.md").read_bytes() == kept  # the deck in the root is another deck
+    assert _act(local, {"action": "open", "deck_id": deck_id, "target": "folder"}).is_error and launched == []
