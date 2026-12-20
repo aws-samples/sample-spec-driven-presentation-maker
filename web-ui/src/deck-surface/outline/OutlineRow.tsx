@@ -10,7 +10,7 @@
 "use client"
 
 import { useId, type ReactNode } from "react"
-import { CircleAlert, GripVertical, TriangleAlert, Trash2 } from "lucide-react"
+import { CircleAlert, CircleX, GripVertical, TriangleAlert, Trash2 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { usePointerDrag, type DragPoint } from "@/deck-surface/ui/pointerDrag"
 import { EditableField, type FieldDone } from "./EditableField"
@@ -34,6 +34,8 @@ export interface OutlineRowProps {
   hasProblems: boolean
   /** How many things check_specs says about this slide. */
   findings?: number
+  /** The worst level among them: an error is marked as one. */
+  findingLevel?: "error" | "warning"
   editing: boolean
   /** This row is the one being dragged. */
   dragged: boolean
@@ -49,7 +51,7 @@ export interface OutlineRowProps {
 }
 
 export function OutlineRow({
-  slide, sectionId, number, selected, changed, hasProblems, findings = 0, editing, dragged, dropLine, detail, drag, onSelect, onEdit, onEditDone, onDelete,
+  slide, sectionId, number, selected, changed, hasProblems, findings = 0, findingLevel = "warning", editing, dragged, dropLine, detail, drag, onSelect, onEdit, onEditDone, onDelete,
 }: OutlineRowProps) {
   const t = useTranslations("deckSurface.outline")
   const outline = useOutline()
@@ -127,8 +129,12 @@ export function OutlineRow({
               </span>
             )}
             {findings > 0 && (
-              <span data-surface-check-mark="" className="flex-none self-center text-warning-text" title={t("checkNames", { count: findings })}>
-                <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
+              <span
+                data-surface-check-mark={findingLevel}
+                className={`flex-none self-center ${findingLevel === "error" ? "text-danger-text" : "text-warning-text"}`}
+                title={t("checkNames", { count: findings })}
+              >
+                {findingLevel === "error" ? <CircleX className="h-3.5 w-3.5" aria-hidden /> : <TriangleAlert className="h-3.5 w-3.5" aria-hidden />}
                 <span id={`${markId}-findings`} className="sr-only">{t("checkNames", { count: findings })}</span>
               </span>
             )}

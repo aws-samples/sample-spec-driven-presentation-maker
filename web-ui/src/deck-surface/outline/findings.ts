@@ -11,6 +11,8 @@ import type { SpecCheck } from "@/deck-surface/ports"
 
 export interface Finding { line: number | null; slug: string | null; kind: string; text: string }
 export interface FindingGroup { kind: string; level: "error" | "warning"; items: Finding[] }
+/** A finding with the level of the group it is in. */
+export type LevelledFinding = Finding & { level: FindingGroup["level"] }
 
 export function splitFinding(text: string): Finding {
   let rest = String(text)
@@ -49,9 +51,11 @@ export function groupFindings(check: SpecCheck): FindingGroup[] {
   return [...group(check.errors, "error"), ...group(check.warnings, "warning")]
 }
 
-/** By slug, the findings that name that slide, errors first. */
-export function findingsBySlug(groups: FindingGroup[]): Map<string, Finding[]> {
-  const by = new Map<string, Finding[]>()
-  for (const g of groups) for (const one of g.items) if (one.slug) by.set(one.slug, [...(by.get(one.slug) ?? []), one])
+/** By slug, the findings that name that slide with their level, errors first. */
+export function findingsBySlug(groups: FindingGroup[]): Map<string, LevelledFinding[]> {
+  const by = new Map<string, LevelledFinding[]>()
+  for (const g of groups) {
+    for (const one of g.items) if (one.slug) by.set(one.slug, [...(by.get(one.slug) ?? []), { ...one, level: g.level }])
+  }
   return by
 }

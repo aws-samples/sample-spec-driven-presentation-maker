@@ -96,6 +96,19 @@ describe("the outline with a check", () => {
     expect(proceed().disabled).toBe(true)
   })
 
+  it("an error about a slide is drawn as an error in its row and in its detail", () => {
+    mount({ ...FAILED, warnings: ["specs/outline.md line 6: slide a1 missing visual", "specs/outline.md line 7: slide a2 missing visual"] }, { tellChat: vi.fn() })
+    const mark = row("a1").querySelector<HTMLElement>("[data-surface-check-mark]")!
+    expect(mark.dataset.surfaceCheckMark).toBe("error")
+    expect(mark.className).toContain("text-danger-text")
+    expect(row("a2").querySelector<HTMLElement>("[data-surface-check-mark]")!.className).toContain("text-warning-text")
+    fireEvent.click(row("a1").querySelector("[data-row-button]")!)
+    const detail = document.querySelector<HTMLElement>("[data-surface='outline-detail'][data-place='side']")!
+    const items = within(detail).getByRole("list", { name: "What check_specs says" }).querySelectorAll("li")
+    expect([...items].map((li) => [li.textContent, li.className.includes("text-danger-text") ? "danger" : li.className.includes("text-warning-text") ? "warning" : "?"]))
+      .toEqual([["has no claim", "danger"], ["missing visual", "warning"]])
+  })
+
   it("Outline looks good tells the chat exactly that, and says it was passed", async () => {
     const tellChat = vi.fn(async () => "handed" as const)
     mount(PASSED, { tellChat })

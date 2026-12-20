@@ -11,6 +11,8 @@
  * - `ProceedButton`: "Outline looks good" tells the chat to go on with the outline as it is.
  *   It can be pressed only while the check passes, nothing is unsent and the agent is not at
  *   work.
+ *
+ * `LEVEL` is each level's icon and colour, shared with the outline's rows and detail.
  */
 
 "use client"
@@ -23,7 +25,7 @@ import type { FindingGroup } from "./findings"
 
 export const CHECK_LIST_ID = "outline-check-findings"
 
-const LEVEL = {
+export const LEVEL = {
   error: { Icon: CircleX, text: "text-danger-text" },
   warning: { Icon: CircleAlert, text: "text-warning-text" },
 } as const
