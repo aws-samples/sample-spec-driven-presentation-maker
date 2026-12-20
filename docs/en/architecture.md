@@ -136,7 +136,8 @@ apart from the meaning colours by a further move in lightness. Where "here" is t
 `success-text`, `info-text`) are made readable on the strongest tint of their own colour in use
 as well (25% of `danger` and 10% of `danger-text` for the red, 10% of the fill for the others).
 These are derived after the overrides, so a theme that overrides a ground, a tint or the colour
-itself and does not state them still gets readable words.
+itself and does not state them still gets readable words. The tint ceilings are written into
+`themes.generated.json` (`wordTints`, in percent), where the Web UI's tests read them.
 
 **Checks** (`check(theme)`, 246 measurements per brightness, on the values as they are written to
 the stylesheet). One pair short refuses the whole theme, and every short pair is reported with
@@ -174,7 +175,8 @@ uv run python -m sdpm.knowledge.themes check path/to/theme.json
 (the default theme), `web-ui/src/app/tokens.css` (the same file; the Web UI's build sees `web-ui/`
 alone), `web-ui/src/app/themes.css` (every other theme under `:root[data-color-theme="<id>"]`) and
 `web-ui/src/lib/themes.generated.json` (the list the Web UI offers: id, name, kind, swatch
-colours, the browser's theme colour). A bundled theme that fails its checks stops the build.
+colours, the browser's theme colour, and the tint ceilings `wordTints`). A bundled theme that fails
+its checks stops the build.
 
 **In the Web UI** the theme is `<html data-color-theme="<id>">` (no attribute for the default),
 next to next-themes' `data-theme` for brightness. The id is kept in `localStorage`

@@ -503,6 +503,10 @@ def test_the_stylesheets_hold_every_token_twice_and_literal_values_only() -> Non
 def test_the_list_of_themes_is_values_only() -> None:
     listed = themes.manifest(themes.builtin(), themes.DEFAULT)
     assert listed["format"] == themes.FORMAT and listed["default"] == themes.DEFAULT
+    # The tint ceilings the Web UI's tests read (colour-themes.test.ts), in percent.
+    assert listed["wordTints"] == {words: {tint: round(share * 100) for tint, share in under.items()}
+                                   for words, under in WORD_TINTS.items()}
+    assert listed["wordTints"]["here-text"] == {"here": round(HERE_TINT * 100)}
     assert [entry["id"] for entry in listed["themes"]] == list(themes.BUILTIN)
     for entry in listed["themes"]:
         assert set(entry) == {"id", "name", "kind", "chrome", "swatch"} and entry["kind"] == "builtin"
