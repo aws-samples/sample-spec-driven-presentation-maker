@@ -423,7 +423,10 @@ def test_four_tabs_and_a_local_servers_toolbar_share_a_row(tmp_path: Path, langu
             assert worded, "the tabs lost their words with room for them"
         if width <= 400:
             assert not worded, "the tabs kept their words at the narrowest"
-        if not worded and width > 480:
+        # Japanese between 770 and 900 px may be icon-only tabs although the words would just
+        # fit: the header keeps room for the location and the deck's name (its give-way order).
+        may_drop = language == "ja" and 770 <= width < 900
+        if not worded and width > 480 and not may_drop:
             # With its words back the row does not hold: giving them up was needed.
             holds = host.eval(
                 "(function(){var d=" + DOC + f";var w=d.querySelectorAll({json.dumps(TAB_WORDS)});"
