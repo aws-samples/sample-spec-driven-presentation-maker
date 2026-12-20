@@ -19,7 +19,7 @@ import statistics as st
 import sys
 from pathlib import Path
 
-R = Path("/tmp/sdpm-realhost-runs")
+R = Path("/tmp/sdpm-realhost-runs")  # nosec B108 - fixed local measuring path; CI never runs it
 GATE_MS = 100
 NEEDED = 5
 CALM_LOAD = 8.0

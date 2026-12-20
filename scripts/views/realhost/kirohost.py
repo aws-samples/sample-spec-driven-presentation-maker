@@ -22,9 +22,9 @@ from sdpm.engine.html import browser
 from sdpm.engine.html.browser import find_browser
 from sdpm.engine.html.cdp import CdpConnection
 
-RUNS = Path("/tmp/sdpm-realhost-runs")
+RUNS = Path("/tmp/sdpm-realhost-runs")  # nosec B108 - fixed local measuring path; CI never runs it
 URL = re.compile(r"http://127\.0\.0\.1:[0-9]+/mcp-app/[^ ]+")
-DECKS = "/tmp/sdpm-shots/decks"
+DECKS = "/tmp/sdpm-shots/decks"  # nosec B108 - fixed local measuring path; CI never runs it
 DECK = f"{DECKS}/route53-restore"
 # current: today's hand-written view (sdpm/sdpm/tools/apps/views/deck-viewer.html).
 # surface: the generated view (views/built/deck-viewer.html), served with SDPM_DECK_VIEWER=surface.
@@ -73,7 +73,7 @@ class Kiro:
 
     def start(self) -> None:
         tmux("kill-session", "-t", self.session)
-        tmux("new-session", "-d", "-s", self.session, "-x", "220", "-y", "60", "-c", "/tmp/sdpm-probe",
+        tmux("new-session", "-d", "-s", self.session, "-x", "220", "-y", "60", "-c", "/tmp/sdpm-probe",  # nosec B108 - fixed local measuring path; CI never runs it
              f"SDPM_DECK_ROOT={DECKS} kiro-cli chat --agent sdpm-realhost-{self.variant}")
         time.sleep(14)
 

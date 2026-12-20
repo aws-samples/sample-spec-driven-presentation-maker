@@ -21,7 +21,7 @@ import ja from "../../messages/ja.json"
 import { SURFACE_COLOURS, SURFACE_FONTS, SURFACE_SHAPES } from "./tokens"
 import { SRC, lineAt, surfaceSources, withoutComments } from "./testing/sources"
 
-const read = (file: string) => withoutComments(fs.readFileSync(path.join(SRC, file), "utf-8"))
+const read = (file: string) => withoutComments(fs.readFileSync(path.join(SRC, file), "utf-8")) // nosemgrep: path-join-resolve-traversal — test reads fixed files of the checkout
 const GLOBALS = read("app/globals.css")
 const THEME_NAMES = read("app/theme-names.css")
 
@@ -62,11 +62,11 @@ describe("the deck surface's colours", () => {
   })
 
   it("the Web UI defines every name the surface reads, and hands every colour to Tailwind", () => {
-    const defined = (name: string) => new RegExp(`(?<![\\w-])--${name}\\s*:`).test(GLOBALS)
+    const defined = (name: string) => new RegExp(`(?<![\\w-])--${name}\\s*:`).test(GLOBALS) // nosemgrep: detect-non-literal-regexp — test pattern from the fixed token names of tokens.ts
     const missing = [
       ...NAMES.filter((name) => !defined(name)).map((name) => `--${name} is not defined in app/globals.css`),
       ...SURFACE_COLOURS
-        .filter((name) => !new RegExp(`--color-${name}\\s*:\\s*var\\(--${name}\\)`).test(THEME_NAMES))
+        .filter((name) => !new RegExp(`--color-${name}\\s*:\\s*var\\(--${name}\\)`).test(THEME_NAMES)) // nosemgrep: detect-non-literal-regexp — test pattern from the fixed token names of tokens.ts
         .map((name) => `--color-${name}: var(--${name}) is not in app/theme-names.css`),
     ]
     expect(missing).toEqual([])

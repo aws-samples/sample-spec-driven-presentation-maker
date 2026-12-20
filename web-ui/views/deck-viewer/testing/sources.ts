@@ -17,5 +17,5 @@ export interface Source { file: string; text: string }
 export function viewSources(...extensions: string[]): Source[] {
   return fs.readdirSync(VIEW, { withFileTypes: true })
     .filter((entry) => entry.isFile() && !entry.name.startsWith(".") && extensions.some((ext) => entry.name.endsWith(ext)) && !/\.test\.[^.]+$/.test(entry.name))
-    .map((entry) => ({ file: entry.name, text: fs.readFileSync(path.join(VIEW, entry.name), "utf-8") }))
+    .map((entry) => ({ file: entry.name, text: fs.readFileSync(path.join(VIEW, entry.name), "utf-8") })) // nosemgrep: path-join-resolve-traversal — test reads the checkout's own view directory
 }

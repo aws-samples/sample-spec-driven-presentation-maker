@@ -15,7 +15,7 @@ export interface Source { file: string; text: string }
 
 function under(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name)
+    const full = path.join(dir, entry.name) // nosemgrep: path-join-resolve-traversal — test walks the checkout's own src directory
     if (entry.isDirectory()) return entry.name === "testing" ? [] : under(full)
     return [full]
   })
