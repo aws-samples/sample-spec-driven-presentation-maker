@@ -20,12 +20,13 @@ import contextlib
 import copy
 import json
 import os
+import time
 from pathlib import Path
 
 import deck_surface_dom as dom
 import pytest
 from mcp_app_host import FULLSCREEN_HEIGHT, mounted
-from deck_viewer_answers import VIEWS, SIXTEEN_NINE_BOX, needs_surface, served
+from deck_viewer_answers import VIEWS, SIXTEEN_NINE_BOX, served
 from deck_viewer_answers import SPEC_SLUGS as SLUGS
 from deck_viewer_answers import answers as _answers
 from deck_viewer_answers import payloads as _payloads
@@ -115,6 +116,15 @@ LOADING = f"{dom.ROOT} [role=status]"
 FAILED = f"{dom.ROOT} [role=alert]"
 
 
+def _saying(host, selector: str) -> int:
+    """How many of the live regions ``selector`` names say something. The surface keeps its
+    notices' live regions in the page before there is anything to say (and the gallery its
+    loading lines), so an empty one is not what stands in for the content."""
+    return host.eval(
+        f"Array.prototype.filter.call({DOC}.querySelectorAll({json.dumps(selector)}),"
+        " function (n) { return n.textContent.trim() !== ''; }).length")
+
+
 def _scroll_box(host, selector: str) -> dict:
     """The box ``selector`` scrolls in (its nearest scrolling ancestor): its four edges and
     whether it holds more than it shows."""
@@ -152,6 +162,16 @@ def _drawn(host, selector: str) -> bool:
         "getComputedStyle(n).visibility!=='hidden'&&!n.closest('[hidden],[inert]')})()")
 
 
+def _soon(check, seconds: float = 5.0) -> bool:
+    """Whether ``check()`` holds within ``seconds``."""
+    end = time.monotonic() + seconds
+    while not check():
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.05)
+    return True
+
+
 def _opacity(host, selector: str) -> float:
     """How opaque ``selector`` is drawn: its own opacity and every one around it."""
     return host.eval(
@@ -187,7 +207,6 @@ def _gallery(tmp_path: Path, count: int | None, *, width: int = 770, answers: di
 
 
 class TestOneHeightForTheTabs:
-    @needs_surface
     @pytest.mark.parametrize("width", [300, 480, 770])
     def test_pressing_a_tab_does_not_change_how_tall_the_view_is(self, tmp_path: Path, width) -> None:
         view, previews = _specs()
@@ -202,7 +221,6 @@ class TestOneHeightForTheTabs:
             assert host.sizes()[reported:] == [], "pressing a tab reported another size to the host"
             assert host.overflow("html") == 0, "the view scrolls sideways"
 
-    @needs_surface
     def test_a_document_longer_than_the_tab_scrolls_inside_it(self, tmp_path: Path) -> None:
         view, previews = _specs()
         with _deck(tmp_path, view, previews) as host:
@@ -217,7 +235,6 @@ class TestOneHeightForTheTabs:
                 assert bottom >= host.frame_height() - PADDING - 1, \
                     f"the {tab} ends at {bottom} in a view of {host.frame_height()}"
 
-    @needs_surface
     def test_a_document_of_one_line_leaves_its_tab_as_tall(self, tmp_path: Path) -> None:
         """The cap alone made a tab as tall as what it held up to a slide's height: a brief of
         three lines was a view of 229 px, between two of 556 and 669."""
@@ -230,7 +247,6 @@ class TestOneHeightForTheTabs:
             _press(host, "brief")
             assert not _scroll_box(host, BRIEF_TEXT)["scrolls"]
 
-    @needs_surface
     @pytest.mark.parametrize("first", ["outline", "brief"])
     def test_a_tab_is_the_same_height_however_it_was_reached(self, tmp_path: Path, first) -> None:
         """Where a scrollbar takes room the Brief tab was 553 px opened first and 561 px after
@@ -248,7 +264,6 @@ class TestOneHeightForTheTabs:
                 seen[opened] = heights
         assert len({h for heights in seen.values() for h in heights}) == 1, seen
 
-    @needs_surface
     def test_the_view_is_that_tall_before_a_deck_is_in_it(self, tmp_path: Path) -> None:
         """It was 141 px of an empty Outline tab, and everything under it in the conversation
         moved down by the rest when the deck landed."""
@@ -261,7 +276,6 @@ class TestOneHeightForTheTabs:
             assert host.frame_height() == empty, f"{empty} px before the deck, {host.frame_height()} px with it"
             assert host.sizes()[reported:] == [], host.log()
 
-    @needs_surface
     def test_a_reader_who_lifts_the_cap_gets_the_room_on_that_tab_only(self, tmp_path: Path) -> None:
         view, previews = _specs()
         brief = dom.panel("brief")
@@ -283,7 +297,6 @@ class TestOneHeightForTheTabs:
             host.settle(0.5)
             assert host.frame_height() == tall
 
-    @needs_surface
     def test_what_is_added_under_the_slide_is_added_to_every_tab(self, tmp_path: Path) -> None:
         """A comment drawn on a slide puts the tray of drafts under the panels, and the view
         grows for it. A tab pressed after that is the height the view has now, not the one it
@@ -291,7 +304,8 @@ class TestOneHeightForTheTabs:
         view, previews = _specs()
         with _deck(tmp_path, view, previews) as host:
             tall = host.frame_height()
-            assert host.count(dom.TRAY) == 0, "a tray with no draft in it"
+            # The tray is in the page from the start and drawn once it holds a draft.
+            assert not _drawn(host, dom.TRAY), "a tray with no draft in it"
             assert host.click(dom.COMMENT_TOOL), "there is no comment tool"
             left, top, right, bottom = host.page_box(dom.DRAWN)
             host.drag((left + (right - left) * 0.2, top + (bottom - top) * 0.3),
@@ -299,7 +313,7 @@ class TestOneHeightForTheTabs:
             assert host.wait(f"window.viewCount({json.dumps(dom.CARD_FIELD)}) === 1"), "no card to write in"
             dom.type_into(host, dom.CARD_FIELD, "Make this bigger")
             host.press("Enter")
-            assert host.wait(f"window.viewCount({json.dumps(dom.TRAY)}) === 1"), "one draft, and no tray"
+            assert _soon(lambda: _drawn(host, dom.TRAY)), "one draft, and no tray"
             host.settle(0.6)
             grown = host.frame_height()
             assert grown > tall + 20, f"{grown} px with the tray, {tall} px without"
@@ -307,7 +321,6 @@ class TestOneHeightForTheTabs:
                 _press(host, tab)
                 assert host.frame_height() == grown, f"{tab} is {host.frame_height()} px, not {grown}"
 
-    @needs_surface
     def test_thumbnails_are_not_fetched_for_a_strip_nobody_is_looking_at(self, tmp_path: Path) -> None:
         """The Slides tab keeps its place under the others, so its thumbnails still meet the
         strip's box there. A preview is a tool call, and one for a hidden strip is for nothing."""
@@ -334,7 +347,6 @@ class TestOneHeightForTheTabs:
             assert len(host.calls("slide_preview")) >= asked + 2, host.calls("slide_preview")[asked:]
 
 
-@needs_surface
 class TestBeforeThereIsADeck:
     def test_the_view_says_the_deck_is_on_its_way_and_its_tabs_cannot_be_pressed(self, tmp_path: Path) -> None:
         """It drew the Outline tab over nothing: the bar's "specs/outline.md", a dimmed Edit
@@ -343,7 +355,7 @@ class TestBeforeThereIsADeck:
         view, previews = _specs()
         with _deck(tmp_path, view, previews, tab=None) as host:
             assert _state(host) == "loading"
-            assert host.count(LOADING) == 1
+            assert _saying(host, LOADING) == 1
             assert dom.shows(host, dom.words("deckSurface.states.loading"), LOADING)
             assert host.count(dom.TAB) == 4
             assert host.count(f'{dom.TAB}[aria-disabled="true"]') == 4, "a tab can be pressed before there is a deck"
@@ -382,12 +394,12 @@ class TestBeforeThereIsADeck:
             host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "slides"}})
             assert host.wait(f"window.viewCount({json.dumps(dom.root_in('failed'))}) > 0"), host.log()
             host.settle(0.3)
-            assert host.count(FAILED) == 1, "the failure is not an alert"
+            assert _saying(host, FAILED) == 1, "the failure is not an alert"
             assert dom.shows(host, dom.words("deckSurface.states.loadFailed"), FAILED)
             # mcpViews.deckViewer.couldNotLoadDeck: "Could not load the deck: {reason}"
             reason = dom.words("mcpViews.deckViewer.couldNotLoadDeck").replace("{reason}", "no data in this host")
             assert dom.shows(host, reason, FAILED), host.text(FAILED)
-            assert host.count(LOADING) == 0
+            assert dom.shows(host, dom.words("deckSurface.states.loading")) is False
             assert not _drawn(host, dom.STAGE), "an empty slide is drawn under the reason"
             assert host.frame_height() == waiting
             # The host answers now, and asking again is one press where the reason is.
@@ -395,7 +407,7 @@ class TestBeforeThereIsADeck:
             assert dom.click_named(host, reload, within=FAILED), "there is nothing to press to ask again"
             assert host.wait(f"window.viewCount({json.dumps(dom.root_in('ready'))}) > 0"), host.log()
             assert host.wait(f"window.viewCount({json.dumps(dom.DRAWN)}) > 0")
-            assert host.count(FAILED) == 0
+            assert _saying(host, FAILED) == 0
 
     def test_the_reason_is_said_again_in_another_language(self, tmp_path: Path) -> None:
         view, previews = _specs()
@@ -445,7 +457,6 @@ class TestBeforeThereIsADeck:
                 assert host.frame_height() == tall
 
 
-@needs_surface
 class TestASlideOnItsWay:
     def test_the_first_slide_has_a_ring_where_it_will_be(self, tmp_path: Path) -> None:
         view, previews = _specs()
@@ -464,9 +475,13 @@ class TestASlideOnItsWay:
         """The stage was emptied first, so stepping to a slide not seen yet was a slide, a grey
         box with a line of small print, and a slide."""
         view, previews = _specs()
-        with _deck(tmp_path, view, previews) as host:
+        # The strip reads every thumbnail in view from the start: the next slide's picture is
+        # kept on its way, longer than the deck takes to open.
+        held = 3000
+        with _deck(tmp_path, view, previews, tab=None) as host:
+            host.slow(held, f"slide_preview:{SLUGS[1]}")
+            _open(host, view, "slides")
             first = host.attr(dom.DRAWN, "aria-label")
-            host.slow(SLOW)
             host.press("ArrowRight")
             host.settle(0.3)
             assert dom.stage_slug(host) == SLUGS[1]
@@ -475,7 +490,7 @@ class TestASlideOnItsWay:
             assert _opacity(host, PICTURE) < 0.6, "it is drawn as if it were the new one"
             assert host.wait(f"window.viewCount({json.dumps(dom.DRAWN)}) === 1 && "
                              f"window.viewAttr({json.dumps(dom.DRAWN)}, 'aria-label') !== {json.dumps(first)}",
-                             LANDED + 2)
+                             held / 1000 + 2)
             assert host.count(dom.BUSY) == 0
             assert _opacity(host, dom.DRAWN) == 1
 
@@ -493,7 +508,6 @@ class TestASlideOnItsWay:
             assert host.count(dom.BUSY) == 0
 
 
-@needs_surface
 class TestTheRowsOfTheSlidesTab:
     @pytest.mark.parametrize("language", ["en", "ja"])
     def test_what_dragging_does_and_the_keys_are_one_row(self, tmp_path: Path, language) -> None:
@@ -509,11 +523,12 @@ class TestTheRowsOfTheSlidesTab:
             assert keys[3] - keys[1] <= 24, f"the keys are {keys[3] - keys[1]} px tall"
             assert host.click(dom.COMMENT_TOOL)
             host.settle(0.3)
-            drag = _line(host, dom.words("deckSurface.comments.hintDrag", language), dom.STAGE)
+            # Said over the slide (``ReviewToolHint``, beside the stage in the Slides tab).
+            drag = _line(host, dom.words("deckSurface.comments.hintDrag", language), dom.panel("slides"))
             assert drag, "what a drag does is not said"
             assert drag[3] - drag[1] <= 24, f"what a drag does is {drag[3] - drag[1]} px tall"
             for key in ("deckSurface.comments.hintClick", "deckSurface.comments.hintExit"):
-                part = _line(host, dom.words(key, language), dom.STAGE)
+                part = _line(host, dom.words(key, language), dom.panel("slides"))
                 assert part and abs(part[1] - drag[1]) <= 4, f"{key} is not on the row: {part} vs {drag}"
 
     def test_a_long_slug_does_not_push_a_narrow_view_sideways(self, tmp_path: Path) -> None:
@@ -561,7 +576,7 @@ class TestTheRowsOfTheSlidesTab:
         # A background that stops half a px short of the slide's edge at this width, as the
         # one LibreOffice writes does.
         for preview in dark.values():
-            preview.update(bgFill="rgb(0,0,0)", components=[],
+            preview.update(bgFill="rgb(0,0,0)", components=[], detail=[],
                            bgSvg='<rect x="0" y="0" width="33844" height="19050" fill="#000"/>')
         with _deck(tmp_path, view, dark, theme="dark") as host:
             left, top, right, bottom = (round(v) for v in host.box(dom.DRAWN))
@@ -572,7 +587,6 @@ class TestTheRowsOfTheSlidesTab:
             assert max(edge) < 40, f"the slide's last columns are {edge} bright on a black slide"
 
 
-@needs_surface
 class TestInFullScreen:
     def test_the_slides_tab_ends_inside_the_screen(self, tmp_path: Path) -> None:
         """The slide was the screen's height less 150 px, which stood for the rows around it
@@ -658,7 +672,6 @@ class TestTheLineAViewAnswersOn:
 
 
 class TestWhatWentWrongIsDrawnAsThat:
-    @needs_surface
     def test_in_the_deck_viewer(self, tmp_path: Path) -> None:
         """An operation that failed (opening the file) is said in the surface's notices as an
         error, not on a line of the view's state; one that went as asked is a notice too, and
