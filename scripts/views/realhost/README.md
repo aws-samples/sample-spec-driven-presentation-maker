@@ -1,0 +1,108 @@
+# Real-host measurements of the deck viewer
+
+These scripts open the deck viewer through a real host (Kiro CLI) and measure it in a
+headless Chrome: start-up time, CSP violations, console errors, exceptions and memory
+(design.md §10.4, §11.5, §11.6). CI never runs them. Run them by hand before the switch to
+the generated view is accepted and before a release.
+
+Two variants are compared in the same series:
+
+| Variant | What it opens | READY (the first slide's drawing is in the document) |
+|---|---|---|
+| `current` | today's hand-written view, `sdpm/sdpm/tools/apps/views/deck-viewer.html` | `#stage > iframe, #stage > img` ≥ 1 and `#stage` not busy |
+| `surface` | the generated view, `sdpm/sdpm/tools/apps/views/built/deck-viewer.html` (`SDPM_DECK_VIEWER=surface`) | `[data-surface="stage"] svg, [data-surface="stage"] img` ≥ 1 (the DOM contract of §10.3) |
+
+The time is `Page.navigate` → READY, polled every 50 ms.
+
+## The scripts
+
+| Script | What it does |
+|---|---|
+| `kirohost.py` | Shared pieces: one `kiro-cli chat` in a tmux session (agent `sdpm-realhost-<variant>`, started from `/tmp/sdpm-probe`), a fresh headless Chrome on the launch URL Kiro prints, the frame's console, exceptions, CSP issues and memory, and the calm-conditions wait |
+| `ready_probe.py` | Opens one launch URL and times it. Writes `info.json` and `shot.png` |
+| `ready_session.py` | One Kiro CLI chat of one variant: `n` turns, each one `show_deck` of the sample deck, each launch URL probed at once by `ready_probe.py` |
+| `series.py` | One series: `current` 1–4, `surface` 1–4, `surface` 5–7, `current` 5–7 (7 runs of each, two session-first turns each) |
+| `summary.py` | Collects the series and judges them by the §11.6 rule. Writes `summary.json`, `summary.txt` and each run's record |
+
+Runs go to `/tmp/sdpm-realhost-runs/<series>/`.
+
+## Before a series
+
+- `kiro-cli`, `tmux` and Chrome are installed, and Kiro CLI is signed in.
+- The sample deck is at `/tmp/sdpm-shots/decks/route53-restore`.
+- The checkout's views are current (`make views`; `cd web-ui && npm run build:views -- --check` exits 0).
+- The two agents exist in `/tmp/sdpm-probe/.kiro/agents/`. Replace `<checkout>` with the
+  absolute path of the checkout to measure and `<uv>` with the absolute path of `uv`
+  (`command -v uv`).
+
+`/tmp/sdpm-probe/.kiro/agents/sdpm-realhost-current.json`:
+
+```json
+{
+  "name": "sdpm-realhost-current",
+  "description": "real-host measurement of the deck viewer: today's view",
+  "mcpServers": {
+    "sdpm": {
+      "command": "<uv>",
+      "args": ["run", "--directory", "<checkout>/servers/local", "--frozen", "python", "server.py"],
+      "timeout": 120000,
+      "waitForReady": true,
+      "env": {"SDPM_DECK_ROOT": "/tmp/sdpm-shots/decks"}
+    }
+  },
+  "tools": ["@sdpm"],
+  "allowedTools": ["@sdpm"],
+  "resources": []
+}
+```
+
+`/tmp/sdpm-probe/.kiro/agents/sdpm-realhost-surface.json`:
+
+```json
+{
+  "name": "sdpm-realhost-surface",
+  "description": "real-host measurement of the deck viewer: the generated view",
+  "mcpServers": {
+    "sdpm": {
+      "command": "<uv>",
+      "args": ["run", "--directory", "<checkout>/servers/local", "--frozen", "python", "server.py"],
+      "timeout": 120000,
+      "waitForReady": true,
+      "env": {"SDPM_DECK_ROOT": "/tmp/sdpm-shots/decks", "SDPM_DECK_VIEWER": "surface"}
+    }
+  },
+  "tools": ["@sdpm"],
+  "allowedTools": ["@sdpm"],
+  "resources": []
+}
+```
+
+## Running
+
+```bash
+mkdir -p /tmp/sdpm-realhost-runs
+uv run --frozen python scripts/views/realhost/series.py s1 > /tmp/sdpm-realhost-runs/series-s1.log 2>&1
+# … s2 to s5 the same way, one at a time
+uv run --frozen python scripts/views/realhost/summary.py <out dir> s1 s2 s3 s4 s5
+```
+
+**Calm rule.** Every run is opened only while the 1-minute load average
+(`os.getloadavg()[0]`) is under 8.0, looked at every 10 s. When it does not come down within
+10 minutes, the series is given up (`series.json` says so) and is taken again later. The
+load at each opening is recorded. Take five calm series; when the whole takes more than 90
+minutes, report what was taken.
+
+**Decision (§11.6).** The main value is the median of all runs of the counted series
+(`surface`) minus the same for `current`. The gate is met when the main value is at most
++100 ms and at least 4 of 5 counted series have a median difference of at most +100 ms.
+Fewer than five counted series is "not settled": record the values and measure again. A
+series counts when it has 7 runs of each variant, every one opened under the calm rule and
+every one reached READY. `summary.py` also gives the difference without the session-first
+turns, the view's own clock (the frame's navigation start → READY) and the host's part
+(`Page.navigate` → the frame exists).
+
+## Cleaning up
+
+Remove `/tmp/sdpm-realhost-runs/` and the two agent files when the measurement is recorded.
+A tmux session left behind by an interrupted run is named `sdpm-realhost-ready-<variant>`
+(`tmux kill-session -t …`).
