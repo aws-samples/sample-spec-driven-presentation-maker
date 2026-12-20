@@ -202,6 +202,7 @@ def search_assets(
         get_disabled_asset_sources,
         invalidate_manifest_cache,
         search_response,
+        searchable_entries,
         source_descriptions,
     )
     from sdpm.knowledge.assets.download import install_status
@@ -218,7 +219,7 @@ def search_assets(
             "error": _catalog_hint(status, assets_install_command()),
         }
     response = search_response(
-        entries,
+        searchable_entries(entries),
         source_descriptions(),
         _one_or_many(queries),
         limit=limit,
