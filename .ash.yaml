@@ -123,6 +123,26 @@ global_settings:
         at CDK synth time. Hardcoded cp commands, no user input, build-time only.
       expiration: "2027-03-29"
 
+    # --- Semgrep path-join-resolve-traversal: organisation pack path at CDK synth ---
+    # The pack path comes from the deploying operator's own config.yaml (org.dir) or
+    # SDPM_ORG_PACK, read on their machine or in their CodeBuild project at synth time.
+    # Nothing here runs at request time or takes network input.
+
+    - rule_id: "javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal"
+      path: "infra/lib/org-pack-build.ts"
+      reason: >
+        resolveOrgPackPath expands ~ and resolves the operator's org.dir / SDPM_ORG_PACK
+        against the repository root at CDK synth time, then requires a folder or .zip file.
+        The operator chooses any path they can read; there is no boundary to cross.
+      expiration: "2027-12-20"
+
+    - rule_id: "javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal"
+      path: "infra/lib/org-stack.ts"
+      reason: >
+        Joins the fixed name version.json to the output folder CDK hands to local
+        bundling at synth time. No input reaches the path.
+      expiration: "2027-12-20"
+
     - rule_id: "javascript.lang.security.detect-child-process.detect-child-process"
       path: "web-ui/src/lib/local/acp/transport.ts"
       reason: >
