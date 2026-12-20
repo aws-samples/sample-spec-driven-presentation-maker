@@ -22,12 +22,14 @@ export const SURFACE_COLOURS = [
   "human", "human-ink", "human-text",
   // who: the five agents
   "agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator",
-  // errors
-  "danger", "danger-text",
+  // errors, and a caution's words and icon (the external-access mark)
+  "danger", "danger-text", "warning-text",
   // where the reader is (the outline's selected row): the line, text in its colour, the row's ground
   "here", "here-text", "here-soft",
   // the outline's chapters, in turn
   "chapter-1", "chapter-2", "chapter-3", "chapter-4", "chapter-5", "chapter-6",
+  // the ground under the surface's root: the page's, or the host's (transparent in a view whose host sends no colour)
+  "deck-ground",
 ] as const
 
 /** Font families: `--<name>`. */

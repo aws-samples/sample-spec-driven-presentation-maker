@@ -38,6 +38,8 @@
   --font-display: var(--font-geist), var(--font-ja), sans-serif;
   --font-document: var(--font-fraunces), "Hiragino Mincho ProN", "Noto Serif JP", "Yu Mincho", serif;
   --display-weight: 600;
+  /* The deck surface's ground (src/deck-surface/tokens.ts): the page's own. */
+  --deck-ground: var(--background);
   --display-tracking: -0.025em;
   --document-display-weight: 550;
   --document-display-tracking: -0.015em;

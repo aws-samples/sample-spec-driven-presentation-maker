@@ -36,6 +36,7 @@
   --agent-decorator: var(--light-agent-decorator);
   --danger: var(--light-danger);
   --danger-text: var(--color-text-danger, var(--light-danger-text));
+  --warning-text: var(--light-warning-text);
   --here: var(--light-here);
   --here-text: var(--light-here-text);
   --here-soft: var(--light-here-soft);
@@ -81,6 +82,7 @@
     --agent-decorator: light-dark(var(--light-agent-decorator), var(--dark-agent-decorator));
     --danger: light-dark(var(--light-danger), var(--dark-danger));
     --danger-text: var(--color-text-danger, light-dark(var(--light-danger-text), var(--dark-danger-text)));
+    --warning-text: light-dark(var(--light-warning-text), var(--dark-warning-text));
     --here: light-dark(var(--light-here), var(--dark-here));
     --here-text: light-dark(var(--light-here-text), var(--dark-here-text));
     --here-soft: light-dark(var(--light-here-soft), var(--dark-here-soft));
