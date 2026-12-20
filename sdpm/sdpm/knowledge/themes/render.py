@@ -54,7 +54,8 @@ _NOTES = {
     "agent-content-text": "An agent colour as small words on a tint (inline code, the hearing card's badge), as\n"
                           "     human-text is to human.",
     "here": 'What marks where the reader is: the current tab, the selection, focus. here is a line, a\n'
-            '     word or an icon; primary is the same idea as a fill, with primary-foreground on it.',
+            '     word or an icon; here-text is the word on a tint of here (a soft button); primary is the\n'
+            '     same idea as a fill, with primary-foreground on it.',
     "neutral-soft": "A soft surface with no hue (the reader's own bubble, the tile of a plain icon).",
     "inverse": "The strongest neutral (slide numbers, tooltips); primary is the main button.",
     "danger": "Status roles. The bare name is the fill and the line; -text is the colour of words and\n"

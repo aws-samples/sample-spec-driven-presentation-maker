@@ -24,8 +24,11 @@
   --font-sans: var(--font-ui);
   --font-mono: var(--font-geist-mono);
   /* "Here" marks where the reader is (the current tab, the selection, focus) as a line, a word
-     or an icon; the same idea as a fill is primary. neutral-soft is a soft surface with no hue. */
+     or an icon; the same idea as a fill is primary. here-text is the word on a tint of "here"
+     (a soft button, its badge): the themes' check measures it there, up to a 30% tint.
+     neutral-soft is a soft surface with no hue. */
   --color-here: var(--here);
+  --color-here-text: var(--here-text);
   --color-here-soft: var(--here-soft);
   --color-neutral-soft: var(--neutral-soft);
   /* Compatibility names: the brand-teal classes read "here", the brand-amber ones "attention". */
@@ -174,6 +177,7 @@
   --foreground-secondary: var(--dark-foreground-secondary);
   --foreground-muted: var(--dark-foreground-muted);
   --here: var(--dark-here);
+  --here-text: var(--dark-here-text);
   --here-soft: var(--dark-here-soft);
   --neutral-soft: var(--dark-neutral-soft);
   --glow: none;
@@ -296,6 +300,7 @@
   --foreground-secondary: var(--light-foreground-secondary);
   --foreground-muted: var(--light-foreground-muted);
   --here: var(--light-here);
+  --here-text: var(--light-here-text);
   --here-soft: var(--light-here-soft);
   --neutral-soft: var(--light-neutral-soft);
   --glow: radial-gradient(ellipse at 30% -10%, oklch(0.2 0.02 260 / 2%) 0%, transparent 55%);

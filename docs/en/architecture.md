@@ -80,7 +80,7 @@ Key capabilities:
 
 ### Colour themes
 
-The Web UI and the MCP Apps views draw with 73 colour tokens, each with a dark and a light value
+The Web UI and the MCP Apps views draw with 74 colour tokens, each with a dark and a light value
 (`--dark-NAME` / `--light-NAME`). A colour theme is one set of those values. Themes are data:
 `sdpm.knowledge.themes` reads a theme file, derives the tokens from it and checks the result, and
 this is the one implementation. A browser reads generated values and computes no colour.
@@ -128,30 +128,40 @@ Red is one family: `danger` is its fill and its line, `danger-text` its words an
 Tailwind name `destructive`, which the `ui/` primitives use, reads `danger-text`). Two agent
 colours are also drawn as small words on a tint, inline code and the hearing card's
 "recommended" badge; those words read `agent-content-text` and `agent-data-text`, the agent
-colour made readable on that tint. They are derived after the overrides, so a theme that
-overrides a ground or an agent colour and does not state them still gets readable words.
+colour made readable on that tint. "Here" is drawn as words on a tint of itself too (a soft
+button, its badge, a text button under the pointer); those words read `here-text`, "here" made
+readable from the bare surface up to a 30% tint of "here", the strongest in use. Where "here" is
+the text colour (Monochrome) `here-text` is the same colour. The three are derived after the
+overrides, so a theme that overrides a ground, a tint or the colour itself and does not state
+them still gets readable words.
 
-**Checks** (`check(theme)`, 159 measurements per brightness, on the values as they are written to
+**Checks** (`check(theme)`, 188 measurements per brightness, on the values as they are written to
 the stylesheet). One pair short refuses the whole theme, and every short pair is reported with
 what was measured and what is needed.
 
-- Contrast, WCAG 2. Every measured colour is opaque (only tints and hairlines may be
-  translucent, and none of them is measured). 4.5:1: the three text levels on every surface they
-  are read on, the words of a card, a menu and a hover row on theirs, `here` on the ground, the
+- Contrast, WCAG 2. Every measured colour is opaque: only tints and hairlines may be
+  translucent, and a tint is measured as the ground it makes, laid over each surface it can be
+  on. 4.5:1: the three text levels on every surface they are read on (the raised surface
+  included), the words of a card, a menu and a hover row on theirs, `here` on the ground, the
   card and the chat panel, the ink on each fill, the navigation's text and "here" on the
-  navigation, the status text colours, the chapter colours, and the two agent text colours on the
+  navigation, the status text colours, the chapter colours; the two agent text colours on the
   tint they are drawn on (6% of the text colour over each surface for inline code; 16% of
-  `agent-data` over an option row and over a chosen one for the badge). 3:1: the agent colours
-  (shapes).
+  `agent-data` over an option row and over a chosen one for the badge); `here-text` on each
+  surface bare, under 30% of `here` and under `here-soft`; the main text on `here-soft` and on
+  `neutral-soft` over each surface; and the navigation's text on `nav-hover`. 3:1 (shapes): the
+  agent colours, an icon in `here` on `here-soft`, and the navigation's `nav-here` on
+  `nav-here-soft`. A tint stated at full strength therefore fails as the ground of what is
+  drawn on it.
 - Distance in OKLab of 0.10 or more: `here`, `nav-here` and `primary` from each of the 16 meaning
   colours, and each chapter colour from `here`, the error red and the comment yellow.
 - Not checked: the comment frame `human` (its words are `human-text`), the status fills (their
   words are the `-text` tokens, which are measured on the plain surfaces and not on a tint of the
-  fill), hairlines, the mark, and the distance between two meaning colours.
+  fill), hairlines (a theme can make a border as faint as it likes), the mark, and the distance
+  between two meaning colours.
 
 ```bash
 uv run python -m sdpm.knowledge.themes check path/to/theme.json
-# exit 0: "theme <id> passes 318 checks"; exit 1 with every reason, for example
+# exit 0: "theme <id> passes 376 checks"; exit 1 with every reason, for example
 #   dark: foreground-muted on background is 3.73:1, needs 4.5:1
 ```
 

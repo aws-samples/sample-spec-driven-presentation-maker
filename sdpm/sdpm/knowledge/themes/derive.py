@@ -27,7 +27,7 @@ TOKENS: tuple[str, ...] = (
     "human", "human-ink", "human-text",
     "background", "background-raised", "background-hover", "background-panel",
     "foreground", "foreground-secondary", "foreground-muted",
-    "here", "here-soft", "neutral-soft",
+    "here", "here-text", "here-soft", "neutral-soft",
     "card", "card-foreground", "popover", "popover-foreground",
     "primary", "primary-foreground", "inverse", "inverse-foreground",
     "secondary", "secondary-foreground", "muted", "muted-foreground", "accent", "accent-foreground",
@@ -87,31 +87,62 @@ _MARK_PARTS = ("visual", "content", "data")
 _CHAPTER_HUES = (145, 180, 210, 240, 270, 300)
 
 
-# An agent colour drawn as small words (globals.css): the token of the words, the agent colour
-# they are a readable form of, and the tint under them as (token, share).
-_AGENT_WORDS = (
-    ("agent-content-text", "agent-content", ("foreground", 0.06)),   # inline code in prose
-    ("agent-data-text", "agent-data", ("agent-data", 0.16)),         # the hearing card's "recommended" badge
+# A colour drawn as small words on a tint (globals.css and the Web UI's classes): the token of
+# the words and the colour they are a readable form of. A theme states neither; both follow
+# what it does state.
+_TINT_WORDS = (
+    ("agent-content-text", "agent-content"),   # inline code in prose
+    ("agent-data-text", "agent-data"),         # the hearing card's "recommended" badge
+    ("here-text", "here"),                     # a soft button, its badge, a text button under the pointer
 )
+#: The strongest tint of "here" the Web UI lays under ``here-text`` (a soft button under the
+#: pointer). A weaker tint is between this and the bare ground, and so is its contrast.
+HERE_TINT = 0.30
 
 
 def word_grounds(tokens: Mapping[str, Colour], brightness: str) -> dict[str, dict[str, Colour]]:
-    """What the words of each ``agent-*-text`` token are drawn on, by the name a check reports
-    it under: the tint globals.css lays under them, over each ground it can be on. Inline code
-    is in prose on the page's surfaces; the badge is on an option row of the hearing card, and
-    a chosen row is the card's ground with a tenth of "here" mixed in."""
+    """What words are drawn on where a tint is under them, by the name a check reports it
+    under: the tint as it shows over each ground it can be on.
+
+    - ``agent-content-text``: inline code, in prose on the page's surfaces.
+    - ``agent-data-text``: the badge on an option row of the hearing card; a chosen row is the
+      card's ground with a tenth of "here" mixed in.
+    - ``here-text``: "here" as the words of a soft button, from the bare ground to the
+      strongest tint of "here" (:data:`HERE_TINT`), and on ``here-soft``.
+    - ``foreground``: the main text on the two soft surfaces (``here-soft``: a chosen tile;
+      ``neutral-soft``: the reader's own bubble).
+    - ``nav-foreground``: a navigation item under the pointer.
+    """
     hearing_card = tokens["muted" if brightness == "dark" else "card"]
-    under = {
-        "agent-content-text": {name: tokens[name] for name in ("background", "card", "background-panel")},
-        "agent-data-text": {
+    words = {name: tokens[name] for name in ("background", "card", "background-panel")}
+    page = {**words, "popover": tokens["popover"]}
+
+    def laid(label: str, tint: Colour, grounds: Mapping[str, Colour]) -> dict[str, Colour]:
+        return {f"{label} over {name}": tint.over(ground) for name, ground in grounds.items()}
+
+    return {
+        "agent-content-text": laid("foreground 6%", tokens["foreground"].with_alpha(0.06), words),
+        "agent-data-text": laid("agent-data 16%", tokens["agent-data"].with_alpha(0.16), {
             "hearing-option": tokens["hearing-option"],
             "a chosen hearing-option": mix(hearing_card, tokens["here"], 0.10),
+        }),
+        "here-text": {
+            **page,
+            **laid(f"here {HERE_TINT:.0%}", tokens["here"].with_alpha(HERE_TINT), page),
+            **laid("here-soft", tokens["here-soft"], page),
         },
+        "foreground": {**laid("here-soft", tokens["here-soft"], page), **laid("neutral-soft", tokens["neutral-soft"], words)},
+        "nav-foreground": laid("nav-hover", tokens["nav-hover"], {"nav": tokens["nav"]}),
     }
+
+
+def shape_grounds(tokens: Mapping[str, Colour]) -> dict[str, dict[str, Colour]]:
+    """What an icon in a "here" colour is drawn on where its soft tint is under it: a chosen
+    row's mark on the page, the current item's icon in the navigation."""
+    page = {name: tokens[name] for name in ("background", "card", "background-panel", "popover")}
     return {
-        name: {f"{tint} {share:.0%} over {label}": tokens[tint].with_alpha(share).over(ground)
-               for label, ground in under[name].items()}
-        for name, _, (tint, share) in _AGENT_WORDS
+        "here": {f"here-soft over {name}": tokens["here-soft"].over(ground) for name, ground in page.items()},
+        "nav-here": {"nav-here-soft over nav": tokens["nav-here-soft"].over(tokens["nav"])},
     }
 
 
@@ -220,9 +251,9 @@ def derive(theme: Theme, brightness: str) -> dict[str, Colour]:
         t[f"chapter-{number}"] = lightness_for(chapter, [ground, surface], _TEXT_GOAL)
 
     t.update(roles.overrides)
-    # After the overrides: a theme that overrides a ground or an agent colour and does not
-    # state these words still gets words that can be read on what it stated.
-    for name, agent, _ in _AGENT_WORDS:
+    # After the overrides: a theme that overrides a ground, a tint or the colour itself and does
+    # not state these words still gets words that can be read on what it stated.
+    for name, source in _TINT_WORDS:
         if name not in roles.overrides:
-            t[name] = lightness_for(t[agent], list(word_grounds(t, brightness)[name].values()), _TEXT_GOAL)
+            t[name] = lightness_for(t[source], list(word_grounds(t, brightness)[name].values()), _TEXT_GOAL)
     return {name: t[name].quantised() for name in TOKENS}

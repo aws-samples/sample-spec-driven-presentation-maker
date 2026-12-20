@@ -9,16 +9,22 @@ short is reported with what was measured and what is needed.
 
 - Contrast is WCAG 2: 4.5:1 for words, 3:1 for shapes and large words. Every colour that is
   measured is opaque: a theme may state only tints and hairlines as translucent
-  (:data:`sdpm.knowledge.themes.derive.TRANSLUCENT`), and none of those is measured. Where
-  the Web UI draws an agent colour as small words (inline code, the hearing card's
-  "recommended" badge) the words have a token of their own, ``agent-*-text``, measured as words
-  on the tint that is under them (:func:`sdpm.knowledge.themes.derive.word_grounds`).
+  (:data:`sdpm.knowledge.themes.derive.TRANSLUCENT`), and a tint is measured as the ground it
+  makes, laid over each surface it can be on. Words and icons drawn on a tint are measured on
+  it (:func:`sdpm.knowledge.themes.derive.word_grounds`,
+  :func:`sdpm.knowledge.themes.derive.shape_grounds`): the main text on the two soft surfaces
+  and on the navigation's hover, an icon in "here" on its soft tint. Where the Web UI draws a
+  colour with a hue as small words on a tint, the words have a token of their own
+  (``agent-*-text`` for inline code and the hearing card's "recommended" badge, ``here-text``
+  for a soft button), measured as words on that tint.
 - Two colours are apart when their distance in OKLab is 0.10 or more. The "here" colours are
   held apart from every colour that carries a meaning, and the chapter colours from "here",
   the error red and the comment yellow.
 
 Not checked: ``human`` (a frame drawn over a slide; its words are ``human-text``), the fills
-``danger`` / ``warning`` / ``success`` / ``info`` (their words are ``-text``), hairlines, the
+``danger`` / ``warning`` / ``success`` / ``info`` (their words are ``-text``, measured on the
+surfaces and not on a tint of the fill), hairlines (``border``, ``border-hover``, ``input``,
+``ring``, ``slide-edge``, ``nav-border``: a theme can make them as faint as it likes), the
 mark, and the distance between two meaning colours.
 """
 
@@ -28,7 +34,7 @@ import math
 from dataclasses import dataclass
 
 from .colour import contrast, distance
-from .derive import BRIGHTNESSES, derive, word_grounds
+from .derive import BRIGHTNESSES, derive, shape_grounds, word_grounds
 from .format import Theme
 
 TEXT = 4.5
@@ -36,7 +42,7 @@ GRAPHIC = 3.0
 APART = 0.10
 
 _WORDS = ("background", "card", "background-panel")
-_READING = (*_WORDS, "muted", "popover")
+_READING = (*_WORDS, "background-raised", "muted", "popover")
 _EVERY = (*_READING, "background-hover", "secondary")
 _CHAPTERS = tuple(f"chapter-{n}" for n in range(1, 7))
 
@@ -120,9 +126,10 @@ def check(theme: Theme) -> Report:
             for fore in fores:
                 for back in backs:
                     rows.append(Row(brightness, "contrast", fore, back, contrast(tokens[fore], tokens[back]), least))
-        for fore, grounds in word_grounds(tokens, brightness).items():
-            for label, ground in grounds.items():
-                rows.append(Row(brightness, "contrast", fore, label, contrast(tokens[fore], ground), TEXT))
+        for least, laid in ((TEXT, word_grounds(tokens, brightness)), (GRAPHIC, shape_grounds(tokens))):
+            for fore, grounds in laid.items():
+                for label, ground in grounds.items():
+                    rows.append(Row(brightness, "contrast", fore, label, contrast(tokens[fore], ground), least))
         for these, those in _APART:
             for this in these:
                 for that in those:

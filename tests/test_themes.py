@@ -23,7 +23,7 @@ import pytest
 from sdpm.knowledge import themes
 from sdpm.knowledge.themes import colour
 from sdpm.knowledge.themes.__main__ import main
-from sdpm.knowledge.themes.derive import TRANSLUCENT, word_grounds
+from sdpm.knowledge.themes.derive import HERE_TINT, TRANSLUCENT, shape_grounds, word_grounds
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILTIN_DIR = ROOT / "sdpm" / "sdpm" / "knowledge" / "themes" / "builtin"
@@ -63,7 +63,7 @@ def test_the_package_carries_the_bundled_themes() -> None:
 def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> None:
     report = themes.check(themes.load(BUILTIN_DIR / f"{theme_id}.json"))
     rows = [row for row in report.rows if row.brightness == brightness]
-    assert len(rows) == 159
+    assert len(rows) == 188
     assert [row.sentence() for row in rows if not row.ok] == []
 
 
@@ -83,6 +83,18 @@ def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> N
     ("agent-words-too-faint", "dark: agent-data-text on agent-data 16% over hearing-option is 2.97:1, needs 4.5:1"),
     ("agent-words-too-faint",
      "dark: agent-data-text on agent-data 16% over a chosen hearing-option is 2.58:1, needs 4.5:1"),
+    # "Here" drawn as the words of a soft button is measured on the strongest tint of "here" under them.
+    ("here-words-too-faint", "dark: here-text on here 30% over card is 2.50:1, needs 4.5:1"),
+    ("here-words-too-faint", "dark: here-text on here-soft over popover is 3.52:1, needs 4.5:1"),
+    # A tint stated at full strength is the ground of what is drawn on it.
+    ("strong-tints", "dark: foreground on neutral-soft over background is 1.00:1, needs 4.5:1"),
+    ("strong-tints", "dark: foreground on here-soft over card is 1.06:1, needs 4.5:1"),
+    ("strong-tints", "dark: nav-foreground on nav-hover over nav is 1.00:1, needs 4.5:1"),
+    ("strong-tints", "dark: here on here-soft over background is 1.00:1, needs 3.0:1"),
+    ("strong-tints", "dark: nav-here on nav-here-soft over nav is 1.00:1, needs 3.0:1"),
+    ("strong-tints", "dark: here-text on here 30% over background is 2.80:1, needs 4.5:1"),
+    # A raised surface is a ground words are read on.
+    ("strong-tints", "dark: foreground on background-raised is 1.00:1, needs 4.5:1"),
 ])
 def test_a_theme_short_of_a_check_is_refused_with_the_pair_and_both_numbers(fixture: str, reason: str) -> None:
     report = themes.check(themes.load(FIXTURES / f"{fixture}.json", kind="user"))
@@ -250,8 +262,8 @@ def test_a_file_that_is_too_large_or_missing_is_refused(tmp_path: Path) -> None:
 # --- derivation ------------------------------------------------------------------------------
 
 
-def test_there_are_73_tokens_each_once() -> None:
-    assert len(themes.TOKENS) == 73 == len(set(themes.TOKENS))
+def test_there_are_74_tokens_each_once() -> None:
+    assert len(themes.TOKENS) == 74 == len(set(themes.TOKENS))
 
 
 @pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
@@ -286,6 +298,55 @@ def test_agent_words_follow_what_a_theme_overrides(brightness: str) -> None:
         for ground in word_grounds(tokens, brightness)[words].values():
             assert colour.contrast(tokens[agent], ground) < themes.TEXT <= colour.contrast(tokens[words], ground)
     assert themes.check(theme).ok
+
+
+@pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
+def test_here_as_words_follows_what_a_theme_states(brightness: str) -> None:
+    """A theme states no ``here-text``. With a "here" that has a hue, the words of a soft button
+    are that hue at a lightness that reads from the bare ground to the strongest tint of "here";
+    where "here" is the text colour (Monochrome) the words are "here" itself."""
+    tokens = themes.derive(themes.load(BUILTIN_DIR / "ink.json"), brightness)
+    grounds = word_grounds(tokens, brightness)["here-text"]
+    strongest = tokens["here"].with_alpha(HERE_TINT).over(tokens["card"])
+    assert grounds[f"here {HERE_TINT:.0%} over card"] == strongest
+    assert colour.contrast(tokens["here"], strongest) < themes.TEXT
+    assert tokens["here-text"] != tokens["here"]
+    assert tokens["here-text"].h == pytest.approx(tokens["here"].h, abs=0.5)
+    assert all(colour.contrast(tokens["here-text"], ground) >= themes.TEXT for ground in grounds.values())
+    # A weaker tint is between the bare ground and the strongest one, and so is its contrast.
+    for share in (0.06, 0.15, 0.20):
+        weaker = tokens["here"].with_alpha(share).over(tokens["card"])
+        assert colour.contrast(tokens["here-text"], weaker) >= colour.contrast(tokens["here-text"], strongest)
+
+    mono = themes.derive(themes.load(BUILTIN_DIR / "mono.json"), brightness)
+    assert mono["here-text"] == mono["here"] == mono["foreground"]
+
+
+@pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
+def test_here_as_words_follows_an_overridden_tint(brightness: str) -> None:
+    """Derived after the overrides: a theme that states a stronger ``here-soft`` still gets words
+    that read on it."""
+    data = _minimal()
+    data[brightness]["here"] = {"dark": "oklch(0.78 0.12 200)", "light": "oklch(0.5 0.1 200)"}[brightness]
+    plain = themes.derive(themes.load(data, kind="user"), brightness)
+    data[brightness]["overrides"] = {"here-soft": plain["here"].with_alpha(0.45).css()}
+    tokens = themes.derive(themes.load(data, kind="user"), brightness)
+    soft = [ground for label, ground in word_grounds(tokens, brightness)["here-text"].items() if "here-soft" in label]
+    assert any(colour.contrast(plain["here-text"], ground) < themes.TEXT for ground in soft)
+    assert all(colour.contrast(tokens["here-text"], ground) >= themes.TEXT for ground in soft)
+
+
+def test_a_tint_is_measured_as_the_ground_it_makes() -> None:
+    """Every ground a word or an icon is measured on over a tint is opaque: the tint laid over
+    a surface, never the tint alone."""
+    for theme in themes.builtin():
+        for brightness in themes.BRIGHTNESSES:
+            tokens = themes.derive(theme, brightness)
+            laid = [*word_grounds(tokens, brightness).values(), *shape_grounds(tokens).values()]
+            assert all(ground.alpha == 1 for grounds in laid for ground in grounds.values())
+    drawn_on = {"here-soft", "neutral-soft", "nav-hover", "nav-here-soft"}
+    against = {row.against for row in themes.check(themes.load(_minimal(), kind="user")).rows}
+    assert all(any(label.startswith(f"{tint} over ") for label in against) for tint in drawn_on)
 
 
 @pytest.mark.parametrize("theme_id", themes.BUILTIN)
@@ -384,7 +445,7 @@ def test_the_list_of_themes_is_values_only() -> None:
 
 def test_the_command_passes_a_bundled_theme(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["check", str(BUILTIN_DIR / "ink.json")]) == 0
-    assert capsys.readouterr().out == "ink.json: theme ink passes 318 checks\n"
+    assert capsys.readouterr().out == "ink.json: theme ink passes 376 checks\n"
 
 
 def test_the_command_says_which_pair_is_short_and_by_how_much(capsys: pytest.CaptureFixture[str]) -> None:

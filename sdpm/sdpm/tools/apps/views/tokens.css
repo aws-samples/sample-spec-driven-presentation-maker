@@ -58,9 +58,12 @@
   --dark-foreground-muted: oklch(0.6507 0.0173 255);
   --light-foreground-muted: oklch(0.5066 0.0284 255);
   /* What marks where the reader is: the current tab, the selection, focus. here is a line, a
-     word or an icon; primary is the same idea as a fill, with primary-foreground on it. */
+     word or an icon; here-text is the word on a tint of here (a soft button); primary is the
+     same idea as a fill, with primary-foreground on it. */
   --dark-here: oklch(0.76 0.16 50);
   --light-here: oklch(0.52 0.16 48);
+  --dark-here-text: oklch(0.8103 0.1192 50);
+  --light-here-text: oklch(0.4324 0.118 48);
   --dark-here-soft: oklch(0.76 0.16 50 / 16%);
   --light-here-soft: oklch(0.52 0.16 48 / 12%);
   /* A soft surface with no hue (the reader's own bubble, the tile of a plain icon). */

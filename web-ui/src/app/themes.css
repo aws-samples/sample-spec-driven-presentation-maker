@@ -44,6 +44,8 @@
   --light-foreground-muted: oklch(0.4969 0.0198 304.268);
   --dark-here: #b080ff;
   --light-here: #7138cc;
+  --dark-here-text: oklch(0.8141 0.1087 299.073);
+  --light-here-text: oklch(0.4374 0.2129 295.086);
   --dark-here-soft: oklch(0.7014 0.183 299.073 / 16%);
   --light-here-soft: oklch(0.4996 0.2129 295.086 / 12%);
   --dark-neutral-soft: oklch(1 0 0 / 8%);
@@ -193,6 +195,8 @@
   --light-foreground-muted: oklch(0.5 0.006 260);
   --dark-here: oklch(0.95 0 0);
   --light-here: oklch(0.22 0.01 260);
+  --dark-here-text: oklch(0.95 0 0);
+  --light-here-text: oklch(0.22 0.01 260);
   --dark-here-soft: oklch(1 0 0 / 8%);
   --light-here-soft: oklch(0.2 0.01 260 / 7%);
   --dark-neutral-soft: oklch(1 0 0 / 8%);
@@ -342,6 +346,8 @@
   --light-foreground-muted: #665c54;
   --dark-here: #fe8019;
   --light-here: #af3a03;
+  --dark-here-text: oklch(0.854 0.0896 51.693);
+  --light-here-text: oklch(0.421 0.1343 39.297);
   --dark-here-soft: oklch(0.7311 0.182 51.693 / 16%);
   --light-here-soft: oklch(0.5126 0.1616 39.297 / 12%);
   --dark-neutral-soft: oklch(0.8941 0.0566 89.24 / 8%);
