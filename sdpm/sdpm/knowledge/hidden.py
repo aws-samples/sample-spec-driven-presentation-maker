@@ -1,11 +1,11 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""Hidden built-ins: the styles and templates a user chose not to see.
+"""Hidden items: the built-in and organisation styles and templates a user chose not to see.
 
-A user hides a built-in style or template they have no use for. A hidden item is left out
-of every list the user or an agent chooses from; it can still be used by name. Only
-built-in and organisation items can be hidden (a user's own item is deleted instead), and
-the last item a user can still see cannot be hidden.
+A user hides a built-in or organisation style or template they have no use for. A hidden
+item is left out of every list the user or an agent chooses from; it can still be used by
+name. Only built-in and organisation items can be hidden (a user's own item is deleted
+instead), and the last item a user can still see cannot be hidden.
 
 Pure functions: callers load the hidden names (locally from state.json, in the cloud
 from DynamoDB) and pass them in.
@@ -17,7 +17,7 @@ from typing import Iterable
 
 #: Kinds of library item that can be hidden; also the keys of the stored record.
 HIDDEN_KINDS = ("styles", "templates")
-#: Layer kinds a user can hide.
+#: Layer kinds whose items a user can hide.
 _HIDEABLE = ("builtin", "org")
 
 

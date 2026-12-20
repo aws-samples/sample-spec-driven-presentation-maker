@@ -26,8 +26,10 @@ const PENDING: { file: string; match: string; count: number; reason: string }[] 
 interface Finding { file: string; line: number; token: string }
 
 function classFindings(): Finding[] {
-  // tokens.ts names variables (`font-sans` is `--font-sans` there), not classes.
-  return surfaceSources(".tsx", ".ts").filter(({ file }) => file !== "tokens.ts").flatMap(({ file, text }) => {
+  // tokens.ts names variables (`font-sans` is `--font-sans` there), not classes; ui/styleFrame.ts
+  // names policy directives (`font-src`).
+  const NOT_CLASSES = ["tokens.ts", "ui/styleFrame.ts"]
+  return surfaceSources(".tsx", ".ts").filter(({ file }) => !NOT_CLASSES.includes(file)).flatMap(({ file, text }) => {
     const code = withoutComments(text)
     return [...code.matchAll(CLASS)].flatMap((match) => {
       const token = match[0]

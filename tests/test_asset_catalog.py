@@ -16,7 +16,11 @@ from pathlib import Path
 import pytest
 
 import sdpm.knowledge.assets as assets
-from sdpm.knowledge.assets.manifest import dump_manifest
+from sdpm import config
+from sdpm.knowledge.assets.manifest import dump_manifest, parse_manifest
+from sdpm.knowledge.orgpack import local
+from test_orgpack_build import _zip
+from test_orgpack_check import _BUILTIN, _changed_svg, _pack
 
 
 def _manifest(dir_path: Path, icons: list[dict], **extra) -> Path:
@@ -447,6 +451,16 @@ class TestKinds:
         assert assets.catalog_installed() is True
 
 
+def _org_sources(folder: Path, fingerprint=("test",)):
+    """A stand-in for ``assets._local_org_sources``: every source folder under ``folder``."""
+    def sources():
+        return fingerprint, [
+            (d.name, d, parse_manifest(json.loads((d / "manifest.json").read_text()), default_source=d.name))
+            for d in sorted(folder.iterdir()) if (d / "manifest.json").exists()
+        ]
+    return sources
+
+
 class TestOrgLayer:
     """The organisation's sources (kind ``org``): read from a build scope's ``org_dir``."""
 
@@ -521,7 +535,7 @@ class TestOrgLayer:
         assert all(m["_kind"] != "org" for m in assets._load_manifests())
 
     def test_outside_a_scope_org_comes_before_hand_placed_sources(self, layout, catalog, monkeypatch):
-        monkeypatch.setattr(assets, "_org_assets_dir", lambda: layout["org"])
+        monkeypatch.setattr(assets, "_local_org_sources", _org_sources(layout["org"]))
         hand = catalog["user"] / "assets" / "hand"
         _manifest(hand, [{"name": "mark", "file": "mark.svg", "tags": ["brand"]}])
         (hand / "mark.svg").write_text("<svg/>")
@@ -541,12 +555,12 @@ class TestOrgLayer:
             "logo": {"file": "logo.svg", "tags": ["logo"]},
         })
         _v2(catalog["builtin"] / "zeta", "zeta", {"logo-mark": {"file": "logo-mark.svg", "tags": ["logo"]}})
-        monkeypatch.setattr(assets, "_org_assets_dir", lambda: org)
+        monkeypatch.setattr(assets, "_local_org_sources", _org_sources(org))
         assets.invalidate_manifest_cache()
         with_org = _refs(_search("logo")[0])
         assert {"assets:brand/logo", "assets:zeta/logo-mark"} <= set(with_org)
 
-        monkeypatch.setattr(assets, "_org_assets_dir", lambda: None)
+        monkeypatch.setattr(assets, "_local_org_sources", lambda: (None, []))
         (org / "brand").rename(catalog["builtin"] / "brand")
         assets.invalidate_manifest_cache()
         assert _refs(_search("logo")[0]) == with_org
@@ -776,6 +790,21 @@ class TestDisabledAndSearch:
         rows = assets.source_overview(entries, {})
         assert {r["kind"]: (r.get("shadowedBy"), r["conflict"]) for r in rows} == expected
 
+    def test_source_overview_names_the_layer_that_shadows_a_row(self):
+        def row(source, kind):
+            return {"_source": source, "_kind": kind, "file": "x.svg"}
+
+        entries = [row("acme", "org"), row("acme", "user"), row("aws", "builtin"), row("aws", "org"),
+                   row("corp", "external"), row("corp", "user"), row("corp", "org"), row("hand", "external"),
+                   row("hand", "builtin")]
+        rows = {(r["source"], r["kind"]): r for r in assets.source_overview(entries, {})}
+        assert {key: r.get("shadowedBy") for key, r in rows.items()} == {
+            ("acme", "org"): "user", ("acme", "user"): None, ("aws", "builtin"): "org", ("aws", "org"): None,
+            ("corp", "external"): None, ("corp", "org"): "user", ("corp", "user"): None,
+            ("hand", "builtin"): "external", ("hand", "external"): None,
+        }
+        assert {key for key, r in rows.items() if r["conflict"]} == {("acme", "user"), ("corp", "user")}
+
     def test_entry_for_ref(self, catalog):
         entries = assets._load_manifests()
         assert assets.entry_for_ref(entries, "assets:aws/res/lambda-fn")["label"] == "Lambda Function"
@@ -902,3 +931,71 @@ class TestViews:
         view = asset_view(entry, url="/u")
         assert (view["key"], view["label"], view["aliases"], view["ref"], view["format"]) == (
             "logo", "Logo", ["Logo"], "assets:brand/logo", "png")
+
+
+# ---------------------------------------------------------------------------
+# The organisation pack on this machine (outside a build scope)
+# ---------------------------------------------------------------------------
+
+_HIDING = "format: 1\nhide:\n  assetSources: [material]\n  assets: [aws/arrow]\n"
+
+
+class TestLocalOrgPack:
+    """Outside a build scope the organisation's sources are the installed pack's checked ones."""
+
+    @pytest.fixture(autouse=True)
+    def fresh(self, monkeypatch, catalog):
+        monkeypatch.setattr(local, "_cache", None)
+        monkeypatch.setattr(local, "_warned", None)
+        monkeypatch.setattr(local, "builtin_names", lambda: _BUILTIN)
+        monkeypatch.setattr(assets, "_manifest_cache_org", None)
+        config.invalidate_cache()
+        yield
+        config.invalidate_cache()
+
+    def _install(self, tmp_path, name="pack.zip", changes=None):
+        src = tmp_path / f"src-{name}"
+        _pack(src, {"policy.yaml": _HIDING, **(changes or {})})
+        return local.install(_zip(src, tmp_path / name), _BUILTIN)
+
+    def test_an_installed_pack_resolves_and_is_searched_as_org(self, catalog, tmp_path):
+        self._install(tmp_path)
+        org = config.get_user_config_dir() / "org" / "assets" / "acme"
+        assert assets.resolve_asset_path("assets:acme/logo") == org / "logo.svg"
+        assert assets.asset_kind("assets:acme/logo") == "org"
+        assert assets.asset_kind("logo") == "org"
+        matches = _search("logo")[0]["matches"]
+        assert (matches[0]["ref"], matches[0]["owner"]) == ("assets:acme/logo", "org")
+        assert assets.source_descriptions().get("acme") is None  # the pack's manifest has none
+        assert [r["source"] for r in assets.list_sources()] == ["acme", "aws"]
+
+    def test_what_the_policy_hides_leaves_search_and_still_resolves(self, catalog, tmp_path):
+        self._install(tmp_path)
+        assert _search("person")[0]["total"] == 0
+        assert "assets:aws/arrow" not in _refs(_search("arrow")[0])
+        assert [r["source"] for r in assets.search_assets([])["sources"]] == ["acme", "aws"]
+        with pytest.raises(ValueError, match="source_filter"):
+            assets.search_assets([], source_filter="material")
+        assert assets.resolve_asset_path("assets:material/person") == catalog["builtin"] / "material" / "person.svg"
+        assert assets.resolve_asset_path("assets:aws/arrow") == catalog["builtin"] / "aws" / "arrow.svg"
+
+    def test_a_new_pack_is_used_without_invalidating_the_cache(self, catalog, tmp_path):
+        self._install(tmp_path)
+        assert _refs(_search("mark")[0]) == []
+        manifest = json.dumps({"format": "sdpm-assets/2", "assets": {
+            "logo": {"file": "logo.svg"}, "photo": {"file": "photo.png"}, "mark": {"file": "logo.svg"}}})
+        self._install(tmp_path, "v2.zip", {
+            "pack.yaml": 'format: 1\nname: Acme\nversion: "2026.12.2"\n', "assets/acme/manifest.json": manifest})
+        assert _refs(_search("mark")[0]) == ["assets:acme/mark"]
+
+    def test_an_svg_the_folder_checks_leave_out_does_not_resolve(self, catalog, tmp_path):
+        folder = _pack(tmp_path / "kept", {"policy.yaml": _HIDING, "assets/acme/logo.svg": _changed_svg()})
+        home = config.get_user_config_dir()
+        home.mkdir(parents=True, exist_ok=True)
+        (home / "config.json").write_text(json.dumps({"org_dir": str(folder)}), encoding="utf-8")
+        config.invalidate_cache()
+        assert local.local_state().mode == "folder"
+        assert assets.asset_kind("assets:acme/photo") == "org"
+        for ref in ("assets:acme/logo", "logo"):
+            with pytest.raises(FileNotFoundError):
+                assets.resolve_asset_path(ref)

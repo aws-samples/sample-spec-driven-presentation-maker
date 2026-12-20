@@ -3139,17 +3139,17 @@ def get_org_pack() -> Any:
     ``pack`` is None when no pack is deployed; 503 when the pack could not be read and
     none was read before.
     """
-    from sdpm.knowledge.orgpack import pack_view
+    from sdpm.knowledge.orgpack.view import org_view
 
     get_user_id(app.current_event)
     if not RESOURCE_BUCKET:
-        return pack_view(None)
+        return org_view(None)
     try:
         layer = org_pack.current(s3_client, RESOURCE_BUCKET, strict=True)
     except org_pack.OrgPackUnavailable:
         logger.error("org pack unavailable for GET /org-pack")
         return _ORG_PACK_UNAVAILABLE
-    return pack_view(layer)
+    return org_view(layer)
 
 
 # ---------------------------------------------------------------------------

@@ -646,6 +646,61 @@ def test_list_assets_of_the_organisation_inside_a_build_scope(env, monkeypatch):
         assert [a["key"] for a in lib.list_assets("aws", "org")["assets"]] == ["lambda"]
 
 
+@pytest.fixture
+def org(env, monkeypatch):
+    """The organisation's sources outside a scope: acme (logo, mark), aws (lambda), secret.
+
+    The policy hides the source secret and the asset acme/mark.
+    """
+    from sdpm.knowledge import layers
+    from sdpm.knowledge.assets.manifest import parse_manifest
+
+    root = env["tmp"] / "org" / "assets"
+    _manifest(root / "acme", [{"name": "Logo", "file": "logo.svg"}, {"name": "Mark", "file": "mark.svg"}],
+              source="acme")
+    _manifest(root / "aws", [{"name": "Lambda", "file": "lambda.svg"}], source="aws")
+    _manifest(root / "secret", [{"name": "Plan", "file": "plan.svg"}], source="secret")
+    for f in ("acme/logo.svg", "acme/mark.svg", "aws/lambda.svg", "secret/plan.svg"):
+        (root / f).write_bytes(SVG)
+    sources = [
+        (d.name, d, parse_manifest(json.loads((d / "manifest.json").read_text()), default_source=d.name))
+        for d in sorted(root.iterdir())
+    ]
+    hidden = {**layers.EMPTY_POLICY.hidden, "assetSources": frozenset({"secret"}), "assets": frozenset({"acme/mark"})}
+    monkeypatch.setattr(assets, "_local_org_sources", lambda: (("test",), sources))
+    monkeypatch.setattr(assets, "org_policy", lambda: layers.Policy(hidden=hidden))
+    return root
+
+
+def test_list_assets_of_the_organisation_outside_a_scope(env, org, monkeypatch):
+    monkeypatch.setattr(assets, "get_disabled_asset_sources", lambda: ["acme"])
+    listing = lib.list_assets("acme", "org")  # disabled: it still opens
+    assert [a["key"] for a in listing["assets"]] == ["logo"]  # the hidden asset is absent
+    assert listing["assets"][0]["url"] == "/api/assets/file/org/acme/logo.svg"
+    assert [a["key"] for a in lib.list_assets("aws", "builtin")["assets"]] == ["s3"]  # shadowed by org
+    assert [a["key"] for a in lib.list_assets("aws", "org")["assets"]] == ["lambda"]
+    with pytest.raises(AssetRejected) as error:
+        lib.list_assets("secret", "org")
+    assert error.value.code == "not_found"
+
+
+def test_overview_with_the_organisation(env, org):
+    result = lib.overview()
+    rows = {(r["source"], r["kind"]): r for r in result["sources"]}
+    assert ("secret", "org") not in rows
+    assert rows[("aws", "builtin")]["shadowedBy"] == "org"
+    assert "shadowedBy" not in rows[("aws", "org")] and "shadowedBy" not in rows[("acme", "org")]
+    assert {"acme", "aws", "secret"} <= set(result["rules"]["reservedSources"])
+
+
+@pytest.mark.parametrize("source", ["acme", "secret"])
+def test_register_into_an_organisation_source_name_is_source_reserved(env, org, source):
+    with pytest.raises(AssetRejected) as error:
+        lib.register(source, [_item(env, "logo")])
+    assert error.value.code == "source_reserved"
+    assert not (env["user"] / source).exists()
+
+
 def test_asset_names(env):
     lib.register("brand", [_item(env, "b"), _item(env, "a")])
     assert lib.asset_names("brand") == ["a", "b"]

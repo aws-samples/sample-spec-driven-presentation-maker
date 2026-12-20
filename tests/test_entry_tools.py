@@ -474,6 +474,162 @@ def test_hidden_templates_are_left_out_of_list_templates_and_start_presentation(
     assert "blank-light" in {t["name"] for t in tools.list_templates()["templates"]}
 
 
+_ORG_POLICY = ("format: 1\nhide:\n  styles: [racing]\n  templates: [blank-dark]\n"
+               "defaultStyle: acme-standard\ndefaultTemplate: acme-16x9\n")
+
+
+@pytest.fixture
+def org_pack(tmp_path: Path, monkeypatch) -> None:
+    """An organisation pack installed on this machine, checked against the real bundled names.
+
+    Its policy hides the built-in style racing and template blank-dark and names acme-standard
+    and acme-16x9 the defaults; its blank-light template replaces the built-in one.
+    """
+    from sdpm.knowledge.orgpack import local
+    from test_orgpack_build import _zip
+    from test_orgpack_check import _TEMPLATES, _pack
+
+    monkeypatch.setattr(local, "_cache", None)
+    monkeypatch.setattr(local, "_warned", None)
+    src = _pack(tmp_path / "org-src", {
+        "policy.yaml": _ORG_POLICY, "templates/blank-light.pptx": (_TEMPLATES / "blank-light.pptx").read_bytes(),
+    })
+    local.install(_zip(src, tmp_path / "org.zip"))
+
+
+def _names_and_kinds(rows: list[dict]) -> dict[str, str]:
+    return {r["name"]: r["kind"] for r in rows}
+
+
+class TestOrganisationPack:
+    def test_styles_list_the_pack_with_its_default_first(self, org_pack, monkeypatch):
+        monkeypatch.delenv("SDPM_STYLES_DIR", raising=False)
+        _hiding(monkeypatch)
+        for styles in (tools.list_styles()["styles"], tools.start_style()["styles"]):
+            assert styles[0] == {"name": "acme-standard", "description": "Acme standard", "kind": "org",
+                                 "default": True}
+            names = _names_and_kinds(styles)
+            assert "racing" not in names and names["typographic"] == "builtin"
+            assert not any("shadows" in s for s in styles)
+
+    def test_templates_list_the_pack_with_its_default_first(self, org_pack, monkeypatch):
+        monkeypatch.delenv("SDPM_TEMPLATES_DIR", raising=False)
+        _hiding(monkeypatch)
+        for templates in (tools.list_templates()["templates"], tools.start_presentation()["templates"]):
+            first = templates[0]
+            assert (first["name"], first["kind"], first["default"]) == ("acme-16x9", "org", True)
+            assert first["description"] == "The Acme 16:9 deck."
+            names = _names_and_kinds(templates)
+            assert "blank-dark" not in names and names["blank-light"] == "org"
+            assert not any("shadows" in t for t in templates)
+            assert sum(1 for t in templates if t.get("default")) == 1
+
+    def test_list_styles_uses_a_pack_another_process_installed(self, org_pack, tmp_path, monkeypatch):
+        """No invalidate call: the next list_styles after the recheck window reads the new pack."""
+        import subprocess
+        import sys
+
+        from sdpm.knowledge.orgpack import local
+        from test_orgpack_build import _zip
+        from test_orgpack_check import _pack, _page
+
+        monkeypatch.setattr(local, "RECHECK_SECONDS", 0)
+
+        def description() -> str:
+            return next(s["description"] for s in tools.list_styles()["styles"] if s["name"] == "acme-standard")
+
+        assert description() == "Acme standard"
+        src = _pack(tmp_path / "v2-src", {
+            "pack.yaml": 'format: 1\nname: Acme\nversion: "2026.12.2"\n', "policy.yaml": _ORG_POLICY,
+            "styles/acme-standard.html": _page().replace("<title>t</title>", "<title>Acme v2</title>"),
+        })
+        done = subprocess.run([sys.executable, "-m", "sdpm.knowledge.orgpack", "install", str(_zip(src, tmp_path / "v2.zip"))],
+                              capture_output=True, text=True, check=False)
+        assert done.returncode == 0, done.stderr
+        assert description() == "Acme v2"
+
+    def test_a_user_hidden_organisation_item_is_left_out(self, org_pack, monkeypatch):
+        _hiding(monkeypatch, styles=["acme-standard"], templates=["acme-16x9"])
+        assert "acme-standard" not in _names_and_kinds(tools.list_styles()["styles"])
+        assert "acme-16x9" not in _names_and_kinds(tools.list_templates()["templates"])
+
+    def test_a_deck_uses_the_pack_and_one_naming_a_hidden_built_in_still_builds(self, org_pack, deck: Path):
+        assert json.loads((deck / "deck.json").read_text(encoding="utf-8"))["template"] == "blank-dark"
+        for slug in ("intro", "demo-1", "demo-2"):
+            (deck / "slides" / f"{slug}.json").write_text(
+                json.dumps({"id": slug, "layout": "Blank", "elements": []}), encoding="utf-8")
+        tools.generate_pptx(str(deck))
+        assert (deck / "output.pptx").exists()
+
+        new = Path(tools.init_deck_workspace("org-deck")["output_dir"])
+        tools.apply_style(str(new), style="acme-standard", template="acme-16x9")
+        assert json.loads((new / "deck.json").read_text(encoding="utf-8"))["template"] == "acme-16x9"
+        (new / "slides").mkdir(exist_ok=True)
+        (new / "slides" / "intro.json").write_text(
+            json.dumps({"id": "intro", "layout": "Blank", "elements": []}), encoding="utf-8")
+        tools.generate_pptx(str(new))
+        assert (new / "output.pptx").exists()
+
+
+@pytest.fixture
+def refused_org_dir(tmp_path: Path, monkeypatch) -> Path:
+    """An org_dir pack whose racing style and blank-light template (built-in names) and rogue
+    style fail the checks, so folder mode leaves them out."""
+    from sdpm import config
+    from sdpm.knowledge.orgpack import local
+    from test_orgpack_check import _modified, _pack, _page
+
+    monkeypatch.setattr(local, "_cache", None)
+    monkeypatch.setattr(local, "_warned", None)
+    monkeypatch.delenv("SDPM_STYLES_DIR", raising=False)
+    monkeypatch.delenv("SDPM_TEMPLATES_DIR", raising=False)
+    refused = _page("<script>alert(1)</script>")
+    root = _pack(tmp_path / "org-folder", {
+        "styles/racing.html": refused, "styles/rogue.html": refused,
+        "templates/blank-light.pptx": _modified(tmp_path, add={"ppt/vbaProject.bin": b"\0" * 16}).read_bytes(),
+    })
+    home = config.get_user_config_dir()
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "config.json").write_text(json.dumps({"org_dir": str(root)}), encoding="utf-8")
+    config.invalidate_cache()
+    state = local.local_state()
+    assert state.mode == "folder" and set(state.layer.styles) == {"acme-standard"}
+    assert set(state.layer.templates) == {"acme-16x9"}
+    yield root
+    config.invalidate_cache()
+
+
+class TestRefusedOrgDirItems:
+    """A style or template the org_dir checks left out is neither listed nor used by name."""
+
+    def test_a_refused_style_is_not_used_by_name(self, refused_org_dir, tmp_path):
+        from sdpm.api import _find_style_in_dirs, get_styles_dirs
+        from sdpm.knowledge.reference import BUNDLED_STYLES_DIR
+
+        rows = {s["name"]: s["kind"] for s in tools.list_styles()["styles"]}
+        assert (rows["racing"], rows["acme-standard"]) == ("builtin", "org") and "rogue" not in rows
+        assert _find_style_in_dirs("racing", get_styles_dirs()) == BUNDLED_STYLES_DIR / "racing.html"
+        assert _find_style_in_dirs("rogue", get_styles_dirs()) is None
+        assert _find_style_in_dirs("acme-standard", get_styles_dirs()) == refused_org_dir / "styles" / "acme-standard.html"
+
+        new = Path(tools.init_deck_workspace("refused")["output_dir"])
+        tools.apply_style(str(new), style="racing")
+        assert (new / "specs" / "art-direction.html").read_bytes() == (BUNDLED_STYLES_DIR / "racing.html").read_bytes()
+        error = tools.apply_style(str(new), style="rogue")["error"]
+        assert error.startswith("Style not found: rogue.") and "'rogue'" not in error
+        with pytest.raises(FileNotFoundError):
+            tools.start_style(base="rogue")
+
+    def test_a_refused_template_is_not_used_by_name(self, refused_org_dir):
+        from sdpm.api import _find_template_in_dirs, get_templates_dirs
+        from sdpm.config import TEMPLATES_DIR
+
+        rows = {t["name"]: t["kind"] for t in tools.list_templates()["templates"]}
+        assert (rows["blank-light"], rows["acme-16x9"]) == ("builtin", "org")
+        assert _find_template_in_dirs("blank-light", get_templates_dirs()) == TEMPLATES_DIR / "blank-light.pptx"
+        assert tools.analyze_template("blank-light")["layouts"]
+
+
 def test_apply_style_returns_a_line_numbered_toc(tmp_path: Path):
     """The orchestrator reads the style right after apply_style; the TOC lets one run_python
     slice the lines it needs. Structural only: .slide blocks, not the Part convention."""

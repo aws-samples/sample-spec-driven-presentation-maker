@@ -13,6 +13,10 @@
  * from the asset catalog, or embedded by older styles) are the `prelude`, carried into
  * every per-slide document and the cover so `<use href="#…">` resolves there.
  *
+ * Every document built here for a frame (a slide, the cover, the whole style) opens with the
+ * style frames' Content-Security-Policy (`styleFrameDoc`, deck-surface/ui/styleFrame.ts): no
+ * script and no request, whatever the style holds.
+ *
  * Comment tool (`commentable`, inside an enabled ReviewProvider, split path only): each card
  * carries a ReviewSlideLayer keyed by its 1-based number ("1", "2", …) and the hover CTA; the
  * root holds the hint, ReviewKeyboard and ReviewCommentCard. The deck page also renders this
@@ -22,7 +26,7 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
-import { ReviewCommentCard, ReviewKeyboard, ReviewSlideCta, ReviewSlideLayer, ReviewToolHint, useReview } from "@/deck-surface"
+import { ReviewCommentCard, ReviewKeyboard, ReviewSlideCta, ReviewSlideLayer, ReviewToolHint, styleFrameDoc, useReview } from "@/deck-surface"
 
 // Slide native dimensions (CSS px at 100%)
 const SLIDE_WIDTH = 1920
@@ -77,20 +81,20 @@ function prepareSlideDoc(head: string, slideBody: string, prelude = ""): string 
 html,body{margin:0!important;padding:0!important;zoom:1!important;overflow:hidden!important}
 .slide{margin:0 auto!important}
 </style>`
-  return `<!DOCTYPE html><html><head>${head}${reset}</head><body>${prelude}${slideBody}</body></html>`
+  return styleFrameDoc(`<!DOCTYPE html><html><head>${head}${reset}</head><body>${prelude}${slideBody}</body></html>`)
 }
 
 /**
  * Build a cover document from full style HTML — splits via splitStyleSlides
  * and returns the first slide with zoom reset. Falls back to the full HTML
- * when no .slide markers are found.
+ * when no .slide markers are found. Either way with the style frames' policy first.
  */
 export function buildCoverDoc(html: string): string {
   const split = splitStyleSlides(html)
   if (split) {
     return prepareSlideDoc(split.head, split.slides[0], split.prelude)
   }
-  return html
+  return styleFrameDoc(html)
 }
 
 /** Inject minimal reset into full style HTML (fallback path). */
@@ -100,9 +104,9 @@ html,body{margin:0!important;padding:0!important;zoom:1!important;overflow:visib
 .slide{margin:0 auto 8px!important}
 </style>`
   if (html.includes("</head>")) {
-    return html.replace("</head>", `${reset}</head>`)
+    return styleFrameDoc(html.replace("</head>", `${reset}</head>`))
   }
-  return reset + html
+  return styleFrameDoc(reset + html)
 }
 
 function countSlides(html: string): number {

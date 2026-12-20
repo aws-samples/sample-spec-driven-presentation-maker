@@ -4,13 +4,16 @@
  * ScaledFrame — one slide of a style (a card's cover, a sample of the art direction, a slide of
  * a style's preview): its document at 1920 × 1080 in a `SandboxFrame` with no scripts
  * (`sandbox=""`, `srcDoc`), scaled to the width of its box. Nothing in the frame can be
- * pressed or focused; the box and the parts around it can.
+ * pressed or focused; the box and the parts around it can. The document opens with the style
+ * frames' Content-Security-Policy (`styleFrameDoc`): no script and no request, whatever the
+ * style holds.
  */
 
 "use client"
 
 import { useEffect, useRef, useState } from "react"
 import { SandboxFrame } from "./SandboxFrame"
+import { styleFrameDoc } from "./styleFrame"
 
 export const STYLE_SLIDE = { width: 1920, height: 1080 } as const
 
@@ -38,7 +41,7 @@ export function ScaledFrame({ srcDoc, title }: ScaledFrameProps) {
         className="pointer-events-none absolute left-0 top-0 origin-top-left"
         style={{ width: STYLE_SLIDE.width, height: STYLE_SLIDE.height, transform: `scale(${width / STYLE_SLIDE.width})` }}
       >
-        <SandboxFrame sandbox="" srcDoc={srcDoc} title={title} tabIndex={-1} className="pointer-events-none h-full w-full border-0" />
+        <SandboxFrame sandbox="" srcDoc={styleFrameDoc(srcDoc)} title={title} tabIndex={-1} className="pointer-events-none h-full w-full border-0" />
       </div>
     </div>
   )

@@ -134,6 +134,7 @@ def test_reserved_names_are_the_organisation_names():
 def test_name_refusal():
     assert layers.name_refusal("brand", "templates", ["brand"]) == "brand is used by your organisation"
     assert layers.name_refusal("mine", "templates", ["brand"]) is None
+    assert layers.name_refusal("Brand", "styles", ["brand"]) == "Brand is used by your organisation"
 
 
 # --- asset entries --------------------------------------------------------------------------

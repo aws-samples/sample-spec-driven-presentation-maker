@@ -185,6 +185,15 @@ def test_hide_error_refuses_own_unknown_and_the_last_visible() -> None:
 
 
 def test_an_organisation_item_can_be_hidden() -> None:
+    items = [*_THREE_STYLES, {"name": "d", "description": "", "kind": "org"}]
+    assert hide_error(items, [], "d") is None
+    assert [s["name"] for s in drop_hidden(items, ["d"])] == ["a", "b", "c"]
+    assert {s["name"]: s["hidden"] for s in mark_hidden(items, ["d"])}["d"] is True
+    only_org = [{"name": "d", "description": "", "kind": "org"}]
+    assert hide_error(only_org, [], "d") == "The last visible one cannot be hidden"
+
+
+def test_an_organisation_item_counts_toward_the_last_visible_rule() -> None:
     items = [{"name": "acme", "kind": "org"}, {"name": "b", "kind": "user"}, {"name": "c", "kind": "builtin"}]
     assert hide_error(items, [], "acme") is None
     assert is_hidden(items[0], ["acme"]) is True
@@ -242,7 +251,7 @@ def test_list_styles_visible_tags_user_kind_and_drops_hidden(
     (bundled / "default.html").write_text("<html><title>Default</title></html>")
     (bundled / "other.html").write_text("<html><title>Other</title></html>")
 
-    result = list_styles_visible([user_dir, bundled], hidden_names=["other"])
+    result = list_styles_visible([("user", user_dir), ("builtin", bundled)], hidden_names=["other"])
     assert {s["name"]: s["kind"] for s in result} == {"my-style": "user", "default": "builtin"}
 
 

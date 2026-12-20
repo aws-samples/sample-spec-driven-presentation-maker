@@ -30,6 +30,7 @@ from typing import Any, Optional
 from urllib.parse import quote
 
 from sdpm.knowledge import assets as catalog
+from sdpm.knowledge import layers
 
 from .manifest import (
     SDPM_NS,
@@ -99,8 +100,10 @@ def _entries() -> list[dict]:
 
 
 def _overview_rows(entries: list[dict]) -> list[dict]:
+    """The sources the organisation's policy leaves (:func:`catalog.source_overview`)."""
     return catalog.source_overview(
-        entries, catalog.source_descriptions(), disabled_sources=catalog.get_disabled_asset_sources()
+        layers.drop_hidden_assets(entries, catalog.org_policy()), catalog.source_descriptions(),
+        disabled_sources=catalog.get_disabled_asset_sources(),
     )
 
 
@@ -122,21 +125,22 @@ def _handplaced_dir(directory: Path) -> bool:
     return directory.is_dir() and not (directory / _MANIFEST).exists() and _holds_content(directory)
 
 
-def _readonly_names(entries: list[dict]) -> tuple[set[str], set[str]]:
-    """(built-in source names, external source names) of the current catalog.
+def _readonly_names(entries: list[dict]) -> tuple[set[str], set[str], set[str]]:
+    """(built-in source names, external source names, organisation source names) of the current catalog.
 
     External names include the hand-placed user-local folders without a manifest. Names
     starting with ``.`` are never source names.
     """
     builtin = {e["_source"] for e in entries if e.get("_kind") == catalog.KIND_BUILTIN}
     external = {e["_source"] for e in entries if e.get("_kind") == catalog.KIND_EXTERNAL}
+    org = {e["_source"] for e in entries if e.get("_kind") == catalog.KIND_ORG}
     assets_dir = catalog._assets_dir()
     if assets_dir.is_dir():
         builtin |= {d.name for d in assets_dir.iterdir() if d.is_dir() and not d.name.startswith(".")}
     root = _user_root()
     if root.is_dir():
         external |= {d.name for d in root.iterdir() if not d.name.startswith(".") and _handplaced_dir(d)}
-    return builtin, external
+    return builtin, external, org
 
 
 def _user_source_dir(source: Any) -> Optional[Path]:
@@ -298,23 +302,27 @@ def _remove_if_empty(directory: Path) -> None:
 def overview() -> dict:
     """``{sources: source_overview(...), rules: rules_payload(reserved), catalog_installed}``."""
     entries = _entries()
-    builtin, external = _readonly_names(entries)
+    builtin, external, org = _readonly_names(entries)
     return {
         "sources": _overview_rows(entries),
-        "rules": rules_payload(builtin | external),
+        "rules": rules_payload(builtin | external | org),
         "catalog_installed": catalog.catalog_installed(),
     }
 
 
 def list_assets(source: str, kind: str, offset: int = 0, limit: int = 100) -> dict:
-    """``{assets: [AssetView], total}`` of one existing (kind, source), sorted by label, then key."""
+    """``{assets: [AssetView], total}`` of one existing (kind, source), sorted by label, then key.
+
+    Shadowed and disabled sources open too; what the organisation's policy hides does not.
+    """
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0 \
             or isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
         raise AssetRejected("invalid_request", "offset must be >= 0 and limit >= 1")
     entries = _entries()
     if not any(r["source"] == source and r["kind"] == kind for r in _overview_rows(entries)):
         raise AssetRejected("not_found", f"Source '{source}' ({kind}) does not exist")
-    matching = [e for e in entries if e.get("_source") == source and (e.get("_kind") or catalog.KIND_EXTERNAL) == kind]
+    visible = layers.drop_hidden_assets(entries, catalog.org_policy())
+    matching = [e for e in visible if e.get("_source") == source and (e.get("_kind") or catalog.KIND_EXTERNAL) == kind]
     matching.sort(key=lambda e: (str(e.get("label") or ""), e["_key"]))
     return {"assets": [_view(e) for e in matching[offset:offset + limit]], "total": len(matching)}
 
@@ -376,7 +384,7 @@ def _check_batch(items: Any) -> None:
 
 
 def _check_register_source(source: Any, entries: list[dict]) -> Path:
-    builtin, external = _readonly_names(entries)
+    builtin, external, org = _readonly_names(entries)
     directory = _user_source_dir(source)
     if directory is None and isinstance(source, str):
         # An external source, or a user-local folder with its own (hand-written or
@@ -386,7 +394,7 @@ def _check_register_source(source: Any, entries: list[dict]) -> Path:
             (_user_root() / source / _MANIFEST).exists() or _handplaced_dir(_user_root() / source)
         )):
             raise AssetRejected("read_only", f"Source '{source}' cannot be changed here")
-    check_source_name(source, reserved=builtin | external, taken=external)
+    check_source_name(source, reserved=builtin | external | org, taken=external)
     return directory if directory is not None else _user_root() / source
 
 

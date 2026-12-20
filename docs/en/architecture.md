@@ -493,6 +493,24 @@ An HTML deck runs scripts, so it is never served from the Web UI's origin:
   `frame-src 'none'`) applies on top. The policy has no `'unsafe-eval'`: a block that calls
   `eval` or `new Function` (PowerPoint was seen running `eval` in a block) gets an `EvalError`
   in the viewer.
+- A style's HTML is shown in `srcdoc` frames: on the Web UI's styles page (the cards and a
+  style's preview), the deck page's Art direction tab (the gallery, a style's preview, the
+  deck's own art direction) and the chat's style picker, and in the MCP Apps style gallery and
+  the deck viewer's Art direction tab. A `srcdoc` frame takes the policy of the page around it,
+  and the Web UI pages name only `frame-src`. So every style frame's document opens with a
+  policy of its own, the `style-frame` entry of `sdpm/sdpm/engine/html/outer_page_csp.json`
+  (`default-src 'none'`, `script-src 'none'`, inline styles, `data:` images and fonts,
+  `base-uri 'none'`, `form-action 'none'`), as a `<meta>` before the style's first character
+  (after a doctype the document starts with, so the style keeps its rendering mode). A policy
+  can be added to but never loosened, so nothing in the style undoes it, however its markup is
+  written: the frame runs no script and sends no request. `styleFrameDoc`
+  (`web-ui/src/deck-surface/ui/styleFrame.ts`, a copy of the entry that a test holds equal)
+  puts it in: in the deck surface's `ScaledFrame`, which draws the Art direction tab on the
+  Web UI's deck page and in the MCP Apps deck viewer, and in `components/StyleSlidePreview.tsx`
+  for the styles page and the chat. The style gallery's frames get it in `bridge.styleSlide`,
+  which takes the entry where the view is served. The frames are also sandboxed with no scripts and take no
+  pointer events, and the style gallery carries the views' own policy (`mcp-view`) as the deck
+  viewer does.
 
 Accepted risks:
 

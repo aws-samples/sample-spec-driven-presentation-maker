@@ -14,7 +14,9 @@ Load order:
   2. Built-in ASSETS_DIR/{source}/manifest.json (kind ``builtin``), by name, with the
      built-in sources added later after the others (``rules.late_rank``)
   3. Legacy ASSETS_DIR.parent/icons/manifest.json (kind ``builtin``)
-  4. Organisation: inside a build scope, its ``org_dir``/{source}/manifest.json (kind ``org``)
+  4. Organisation (kind ``org``): inside a build scope, its ``org_dir``/{source}/manifest.json;
+     outside one, the sources of the organisation pack on this machine that passed its checks
+     (``sdpm.knowledge.orgpack.local``)
   5. User-local get_user_config_dir()/assets/{source}/manifest.json: kind ``user`` when
      the Web UI manages the source (``managedBy: "sdpm"``), else ``external``
 
@@ -24,6 +26,8 @@ built-in one (``sdpm.knowledge.layers``). A name without a source (``icons:x``, 
 bare ``x``) takes the first match in load order and never a ``user`` entry: the user's own
 assets are referenced as ``assets:<source>/<key>``.
 Disabled sources (state.json ``disabled_asset_sources``) only leave search and listing.
+Search and listing also read only the highest layer of each source name and leave out what
+the organisation's policy hides (:func:`searchable_entries`); resolution reads every entry.
 """
 
 import json
@@ -42,6 +46,7 @@ from sdpm.utils.svg import _recolor_svg  # noqa: F401 - re-exported for builder
 from .download import install_assets  # noqa: F401 - public asset installation API
 from .manifest import (
     KINDS,
+    ParsedManifest,
     build_entries,
     parse_manifest,
     problem_summary,
@@ -67,6 +72,8 @@ ICON_LOCAL_DIR = ASSETS_DIR
 
 # Cached merged manifest: list of dicts with "source" injected
 _manifest_cache: Optional[list[dict]] = None
+# The organisation pack's fingerprint ``_manifest_cache`` was built with.
+_manifest_cache_org: Optional[tuple] = None
 
 
 class _Scope:
@@ -118,10 +125,12 @@ def invalidate_manifest_cache() -> None:
     Call when user-local assets or config.json may have changed
     (e.g., at the start of each MCP tool invocation in long-lived processes).
     Also clears the config cache since `_load_manifests()` relies on
-    `get_extra_sources()` which reads from the config.
+    `get_extra_sources()` which reads from the config. A change of the organisation pack on
+    this machine needs no call: `_load_manifests()` rebuilds when its fingerprint changes.
     """
-    global _manifest_cache
+    global _manifest_cache, _manifest_cache_org
     _manifest_cache = None
+    _manifest_cache_org = None
     scope = _scope.get()
     if scope is not None:
         scope.manifests = None
@@ -208,21 +217,29 @@ def _load_manifests() -> list[dict]:
       2. Built-in: ASSETS_DIR/{source}/manifest.json (``builtin``), in :func:`_builtin_dirs` order
          (by name; a built-in source added later comes after the others, ``rules.late_rank``)
       3. Legacy: ASSETS_DIR.parent/icons/manifest.json, auto-detected (``builtin``)
-      4. Organisation: :func:`_org_assets_dir`/*/manifest.json (``org``, the source is the folder name)
+      4. Organisation (``org``): the sources of the organisation pack on this machine that
+         passed its checks (:func:`_local_org_sources`); the cache is rebuilt when the pack's
+         fingerprint changes
       5. User-local: get_user_config_dir()/assets/*/manifest.json, auto-discovered
          (``user`` when ``managedBy == "sdpm"``, else ``external``)
 
-    Inside ``assets_dir_scope`` only the scope's directory (2, 3), its ``org_dir`` (4) and
-    its ``user_dir`` (5, all ``user``) are read.
+    Inside ``assets_dir_scope`` only the scope's directory (2, 3), its ``org_dir`` (4,
+    ``*/manifest.json``, the source is the folder name) and its ``user_dir`` (5, all
+    ``user``) are read.
 
     Returns:
         Merged list of asset entries with '_source', '_dir' and '_kind' fields injected.
     """
-    global _manifest_cache
+    global _manifest_cache, _manifest_cache_org
     scope = _scope.get()
-    cached = scope.manifests if scope is not None else _manifest_cache
-    if cached is not None:
-        return cached
+    if scope is not None:
+        if scope.manifests is not None:
+            return scope.manifests
+        org_fingerprint, org_sources = None, []
+    else:
+        org_fingerprint, org_sources = _local_org_sources()
+        if _manifest_cache is not None and _manifest_cache_org == org_fingerprint:
+            return _manifest_cache
 
     assets_dir = _assets_dir()
     all_assets: list[dict] = []
@@ -258,12 +275,16 @@ def _load_manifests() -> list[dict]:
         _load_manifest_file(legacy_manifest, source_override="icons-legacy", all_assets=all_assets,
                             kind=KIND_BUILTIN)
 
-    # 4. Organisation: {source}/manifest.json under the organisation pack's assets/
-    org_assets = scope.org_dir if scope is not None else _org_assets_dir()
-    if org_assets is not None and org_assets.exists():
-        for manifest_path in sorted(org_assets.glob("*/manifest.json")):
-            _load_manifest_file(manifest_path, source_override=manifest_path.parent.name, all_assets=all_assets,
-                                kind=KIND_ORG)
+    # 4. Organisation: inside a scope {source}/manifest.json under its org_dir; outside one
+    #    the sources the local pack's checks kept
+    if scope is not None:
+        if scope.org_dir is not None and scope.org_dir.exists():
+            for manifest_path in sorted(scope.org_dir.glob("*/manifest.json")):
+                _load_manifest_file(manifest_path, source_override=manifest_path.parent.name,
+                                    all_assets=all_assets, kind=KIND_ORG)
+    else:
+        for source, folder, parsed in org_sources:
+            all_assets.extend(build_entries(parsed, files_dir=folder, source_kind=KIND_ORG, source_name=source))
 
     # 5. User-local: {source}/manifest.json under the user's asset directory
     user_assets = _user_assets_dir()
@@ -279,6 +300,7 @@ def _load_manifests() -> list[dict]:
         scope.manifests = all_assets
     else:
         _manifest_cache = all_assets
+        _manifest_cache_org = org_fingerprint
     return all_assets
 
 
@@ -294,10 +316,48 @@ def _builtin_dirs(assets_dir: Path) -> list[Path]:
 def _org_assets_dir() -> Optional[Path]:
     """The organisation pack's assets/ directory: the scope's ``org_dir`` inside a build scope.
 
-    Outside a build scope there is none yet.
+    Outside a build scope there is none: the organisation's sources come from
+    :func:`_local_org_sources`, which holds only the items the pack's checks kept.
     """
     scope = _scope.get()
     return scope.org_dir if scope is not None else None
+
+
+def _local_org():
+    """The organisation pack on this machine (``orgpack.local.LocalPack``); None inside a build scope."""
+    if _scope.get() is not None:
+        return None
+    # Imported here: sdpm.knowledge.orgpack imports sdpm.knowledge.assets.rules.
+    from sdpm.knowledge.orgpack import local
+    return local.local_state()
+
+
+def _local_org_sources() -> tuple[Optional[tuple], list[tuple[str, Path, ParsedManifest]]]:
+    """``(fingerprint, [(source, folder, manifest)])`` of the organisation pack on this machine.
+
+    The manifests hold only the items the pack's checks kept; ``(None, [])`` without a pack
+    (and inside a build scope).
+    """
+    state = _local_org()
+    if state is None or state.layer is None:
+        return None, []
+    return state.fingerprint, [
+        (source, state.location / folder, parsed) for source, (folder, parsed) in state.layer.sources.items()
+    ]
+
+
+def org_policy() -> layers.Policy:
+    """The organisation's policy: the pack on this machine's outside a build scope, else none."""
+    state = _local_org()
+    if state is None or state.layer is None:
+        return layers.EMPTY_POLICY
+    return state.layer.policy
+
+
+def searchable_entries(entries: list[dict]) -> list[dict]:
+    """The entries search and listing read: the highest layer of each source name, without
+    what the organisation's policy (:func:`org_policy`) hides."""
+    return layers.drop_hidden_assets(layers.winning_sources(entries), org_policy())
 
 
 def _user_assets_dir() -> Optional[Path]:
@@ -536,7 +596,8 @@ def _search_dirs() -> list[tuple[Path, Optional[str]]]:
     if legacy_icons.exists() and all(d != legacy_icons for d, _ in search_dirs):
         search_dirs.append((legacy_icons, KIND_BUILTIN))
 
-    # 4. Organisation
+    # 4. Organisation (inside a scope only: outside one, an organisation file is reached
+    #    through its manifest entry, so a file the pack's checks left out is not found)
     org_assets = scope.org_dir if scope is not None else _org_assets_dir()
     if org_assets is not None and org_assets.exists():
         for source_dir in sorted(org_assets.iterdir()):
@@ -615,8 +676,9 @@ def source_descriptions() -> dict[str, str]:
     user-local, then extra_sources.
 
     Later ones override, so the description reflects the source that wins on a name
-    collision. Inside ``assets_dir_scope``: the scope's directory, then its ``org_dir``,
-    then its ``user_dir``.
+    collision. The organisation's come from the pack on this machine
+    (:func:`_local_org_sources`). Inside ``assets_dir_scope``: the scope's directory, then
+    its ``org_dir``, then its ``user_dir``.
     """
     scope = _scope.get()
     descriptions: dict[str, str] = {}
@@ -633,10 +695,14 @@ def source_descriptions() -> dict[str, str]:
     if assets_dir.exists():
         for manifest_path in sorted(assets_dir.glob("*/manifest.json")):
             take(manifest_path, manifest_path.parent.name if scope is not None else None)
-    org_assets = scope.org_dir if scope is not None else _org_assets_dir()
-    if org_assets is not None and org_assets.exists():
-        for manifest_path in sorted(org_assets.glob("*/manifest.json")):
-            take(manifest_path, manifest_path.parent.name)
+    if scope is not None:
+        if scope.org_dir is not None and scope.org_dir.exists():
+            for manifest_path in sorted(scope.org_dir.glob("*/manifest.json")):
+                take(manifest_path, manifest_path.parent.name)
+    else:
+        for source, _folder, parsed in _local_org_sources()[1]:
+            if parsed.description is not None:
+                descriptions[source] = parsed.description
     user_assets = _user_assets_dir()
     if user_assets is not None and user_assets.exists():
         for manifest_path in sorted(user_assets.glob("*/manifest.json")):
@@ -1121,24 +1187,23 @@ def source_overview(
     """Every source, disabled ones included, for the Web UI.
 
     One row per (kind, source): ``{source, kind, count, description, enabled, editable,
-    conflict}``, sorted by name. ``editable`` is True for the user's own sources;
-    ``conflict`` is True on a user source that shares its name with a built-in or
-    organisation one. When one source name is present in layers of different rank, each
-    row of a lower layer also carries ``shadowedBy``: the kind of the highest layer present
-    (``user`` when a user and an external source tie).
+    conflict}`` (+ ``shadowedBy``), sorted by name. ``editable`` is True for the user's own
+    sources; ``conflict`` is True on a user source that shares its name with a built-in or
+    organisation one. A row whose source name also has a row of a higher layer carries
+    ``shadowedBy``: the kind of the highest-ranked one (``user`` before ``external``).
+    Callers pass the entries the organisation's policy leaves (``layers.drop_hidden_assets``).
     """
     disabled = set(disabled_sources)
     counts: dict[tuple[str, str], int] = {}
     for item in entries:
         key = (str(item.get("_kind") or KIND_EXTERNAL), str(item.get("_source", "unknown")))
         counts[key] = counts.get(key, 0) + 1
-    kinds: dict[str, set[str]] = {}
+    shared_names = {source for kind, source in counts if kind in (KIND_BUILTIN, KIND_ORG)}
+    top: dict[str, str] = {}
     for kind, source in counts:
-        kinds.setdefault(source, set()).add(kind)
-    winners = {
-        source: max(present, key=lambda k: (layers.rank(k), k == KIND_USER))
-        for source, present in kinds.items()
-    }
+        best = top.get(source)
+        if best is None or (layers.rank(kind), kind == KIND_USER) > (layers.rank(best), best == KIND_USER):
+            top[source] = kind
     rows = []
     for (kind, source), count in sorted(counts.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         row = {
@@ -1148,11 +1213,10 @@ def source_overview(
             "description": descriptions.get(source, ""),
             "enabled": source not in disabled,
             "editable": kind == KIND_USER,
-            "conflict": kind == KIND_USER and bool(kinds[source] & {KIND_BUILTIN, KIND_ORG}),
+            "conflict": kind == KIND_USER and source in shared_names,
         }
-        winner = winners[source]
-        if layers.rank(kind) < layers.rank(winner):
-            row["shadowedBy"] = winner
+        if layers.rank(top[source]) > layers.rank(kind):
+            row["shadowedBy"] = top[source]
         rows.append(row)
     return rows
 
@@ -1186,12 +1250,16 @@ def list_sources(disabled_sources: Optional[Iterable[str]] = None) -> list[dict]
     Args:
         disabled_sources: Sources to leave out; None reads state.json's ``disabled_asset_sources``.
 
+    Reads :func:`searchable_entries`.
+
     Returns:
         List of dicts with 'source', 'count', and 'description' keys, sorted by source name.
     """
     if disabled_sources is None:
         disabled_sources = get_disabled_asset_sources()
-    return summarize_sources(_load_manifests(), source_descriptions(), disabled_sources=disabled_sources)
+    return summarize_sources(
+        searchable_entries(_load_manifests()), source_descriptions(), disabled_sources=disabled_sources,
+    )
 
 
 def search_assets(
@@ -1203,7 +1271,7 @@ def search_assets(
     tag_filter=None,
     disabled_sources: Optional[Iterable[str]] = None,
 ) -> dict:
-    """Run ``queries`` over the merged manifests (:func:`search_response`).
+    """Run ``queries`` over the merged manifests' :func:`searchable_entries` (:func:`search_response`).
 
     Args:
         queries: Searches (a string is one); each is words that must all match.
@@ -1228,7 +1296,7 @@ def search_assets(
     if disabled_sources is None:
         disabled_sources = get_disabled_asset_sources()
     response = search_response(
-        manifests, source_descriptions(), queries, limit=limit, source_filter=source_filter,
+        searchable_entries(manifests), source_descriptions(), queries, limit=limit, source_filter=source_filter,
         kind_filter=kind_filter, theme_filter=theme_filter, tag_filter=tag_filter,
         disabled_sources=disabled_sources,
     )

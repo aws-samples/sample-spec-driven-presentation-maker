@@ -1,27 +1,29 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""What the Web UI is told about the organisation pack: its name, its defaults and its themes.
+"""What a client is shown of the organisation pack: the pack, its defaults and its themes.
 
-:func:`pack_view` is the answer of ``GET /org-pack`` (Cloud) and the common part of
-``GET /api/org-pack`` (Local, which adds where the pack was read from).
+:func:`org_view` is the same on every surface: it is the answer of ``GET /org-pack``
+(Cloud) and of the Local Web UI's ``org_view``.
+:func:`local_view` adds where this machine's pack is read from. Both are pure.
 """
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
-from sdpm.knowledge.themes import render
+from sdpm.knowledge import themes
 
 from .pack import OrgLayer
 
+if TYPE_CHECKING:
+    from .local import LocalPack
 
-def pack_view(layer: Optional[OrgLayer]) -> dict[str, Any]:
-    """``{pack, defaults, themes}`` of ``layer``.
 
-    ``pack`` is ``{name, version, description}``, or None without a layer (or one whose
-    ``pack.yaml`` could not be read). ``defaults`` names the policy's default style,
-    template and theme (each None when unset). ``themes`` holds the theme ids the policy
-    hides and every organisation theme with its swatches and token table.
+def org_view(layer: Optional[OrgLayer]) -> dict[str, Any]:
+    """``{"pack", "defaults", "themes"}`` of ``layer``; ``pack`` None, no defaults and no themes without one.
+
+    A layer without a name (its ``pack.yaml`` could not be read) counts as none. Each
+    theme is its :func:`themes.manifest_entry` with ``tokens``, its :func:`themes.token_table`.
     """
     if layer is None or not layer.name:
         return {"pack": None, "defaults": {"style": None, "template": None, "theme": None},
@@ -32,8 +34,19 @@ def pack_view(layer: Optional[OrgLayer]) -> dict[str, Any]:
         "defaults": {"style": policy.default_style, "template": policy.default_template,
                      "theme": policy.default_theme},
         "themes": {
-            "hidden": sorted(policy.hidden.get("themes", frozenset())),
-            "items": [{**render.manifest_entry(theme), "tokens": render.token_table(theme)}
+            "hidden": sorted(policy.hidden.get("themes", ())),
+            "items": [themes.manifest_entry(theme) | {"tokens": themes.token_table(theme)}
                       for theme in layer.themes.values()],
         },
+    }
+
+
+def local_view(state: "LocalPack") -> dict[str, Any]:
+    """``{"mode", "location", "installedAt", "problems", "notices"}`` of this machine's pack."""
+    return {
+        "mode": state.mode,
+        "location": str(state.location),
+        "installedAt": (state.installed or {}).get("installedAt"),
+        "problems": list(state.problems),
+        "notices": list(state.notices),
     }

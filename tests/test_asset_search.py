@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import pytest
 
+import sdpm.knowledge.assets as assets
+from sdpm.knowledge import layers
 from sdpm.knowledge.assets import (
     KINDS,
     MAX_FILTER_VALUES,
@@ -524,3 +526,51 @@ def test_ref_parts():
 def test_all_disabled_is_reported(value):
     answer = _search([_e("a")], [value], disabled_sources=["aws"])
     assert answer == {"sources": [], "all_disabled": True}
+
+
+# --- the organisation's layer and policy (searchable_entries) ---------------------
+
+
+def _policy(sources=(), keys=()):
+    hidden = {**layers.EMPTY_POLICY.hidden, "assetSources": frozenset(sources), "assets": frozenset(keys)}
+    return layers.Policy(hidden=hidden)
+
+
+def _searchable(monkeypatch, entries, policy=layers.EMPTY_POLICY):
+    monkeypatch.setattr(assets, "org_policy", lambda: policy)
+    return assets.searchable_entries(entries)
+
+
+def test_organisation_entries_are_owner_org(monkeypatch):
+    entries = _searchable(monkeypatch, [_e("logo", source="acme", owner="org", kind="logo")])
+    [result] = _search(entries, ["logo"])["results"]
+    assert result["matches"] == [{"ref": "assets:acme/logo", "owner": "org", "kind": "logo"}]
+    assert [(r["source"], r["owner"]) for r in _search(entries, [])["sources"]] == [("acme", "org")]
+
+
+def test_what_the_policy_hides_is_in_no_result_listing_or_source_filter(monkeypatch):
+    entries = _searchable(monkeypatch, [
+        _e("lambda", kind="icon"), _e("arrow", kind="icon"), _e("person", source="material", kind="icon"),
+        _e("logo", source="acme", owner="org", kind="icon"), _e("old", source="acme", owner="org", kind="icon"),
+        _e("mine", source="brand", owner="user", kind="icon"),
+    ], _policy(sources=["material", "brand"], keys=["aws/arrow", "acme/old"]))
+    assert [e["_key"] for e in entries] == ["lambda", "logo", "mine"]  # a user's own entry is never hidden
+    assert _refs(entries, "person") == [] and _refs(entries, "arrow") == [] and _refs(entries, "old") == []
+    listing = _search(entries, [], kind_filter="icon")["listing"]
+    assert [i["ref"] for i in listing["items"]] == ["assets:aws/lambda", "assets:acme/logo", "assets:brand/mine"]
+    answer = _search(entries, [], source_filter="material")
+    assert answer["allowed"] == {"source_filter": ["acme", "aws", "brand"]}
+    assert [r["source"] for r in _search(entries, [])["sources"]] == ["acme", "aws", "brand"]
+
+
+def test_a_source_name_in_two_layers_gives_the_rows_of_the_higher_one(monkeypatch):
+    entries = _searchable(monkeypatch, [
+        _e("logo", source="acme", owner="org"), _e("mark", source="acme", owner="org"),
+        _e("logo", source="acme", owner="user"),
+        _e("lambda", source="aws", owner="builtin"), _e("lambda", source="aws", owner="org"),
+    ])
+    assert [(e["_source"], e["_key"], e["_kind"]) for e in entries] == [
+        ("acme", "logo", "user"), ("aws", "lambda", "org")]
+    assert [m["owner"] for m in _search(entries, ["logo"])["results"][0]["matches"]] == ["user"]
+    assert _refs(entries, "mark") == []
+    assert [(r["source"], r["owner"]) for r in _search(entries, [])["sources"]] == [("acme", "user"), ("aws", "org")]
