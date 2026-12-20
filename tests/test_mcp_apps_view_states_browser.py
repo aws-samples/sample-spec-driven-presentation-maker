@@ -298,9 +298,9 @@ class TestOneHeightForTheTabs:
             assert host.frame_height() == tall
 
     def test_what_is_added_under_the_slide_is_added_to_every_tab(self, tmp_path: Path) -> None:
-        """A comment drawn on a slide puts the tray of drafts under the panels, and the view
-        grows for it. A tab pressed after that is the height the view has now, not the one it
-        had."""
+        """A comment drawn on a slide puts the tray of drafts under the panels. The tray keeps
+        its place while it holds nothing (drawn hidden), so the first draft draws it without
+        moving the view, and every tab pressed after that is the height the view has now."""
         view, previews = _specs()
         with _deck(tmp_path, view, previews) as host:
             tall = host.frame_height()
@@ -316,7 +316,7 @@ class TestOneHeightForTheTabs:
             assert _soon(lambda: _drawn(host, dom.TRAY)), "one draft, and no tray"
             host.settle(0.6)
             grown = host.frame_height()
-            assert grown > tall + 20, f"{grown} px with the tray, {tall} px without"
+            assert grown == tall, f"{grown} px with the tray, {tall} px without: its place was not kept"
             for tab in ("outline", "brief", "slides"):
                 _press(host, tab)
                 assert host.frame_height() == grown, f"{tab} is {host.frame_height()} px, not {grown}"

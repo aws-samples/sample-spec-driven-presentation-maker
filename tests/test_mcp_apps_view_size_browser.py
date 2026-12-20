@@ -147,4 +147,6 @@ def test_a_view_reports_again_when_its_content_grows(tmp_path: Path, use_browser
                   'var tall=d.createElement("div");tall.style.height="400px";'
                   'd.body.appendChild(tall);})();0')
         assert host.wait(f"window.frameHeight() > {before}", 3.0), host.log()
-        assert host.frame_height() == host.content_height()
+        # To the px above: a slide's height is a fraction of a px at most widths, and the view
+        # reports the whole px that holds it (1016 for 1015.x on CI's Linux Chrome).
+        assert 0 <= host.frame_height() - host.content_height() <= 1, host.log()
