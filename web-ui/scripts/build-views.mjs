@@ -18,7 +18,8 @@
  * second is the build. Before anything is written the JS and CSS are checked:
  * nothing may end their element or open an HTML comment (`</script` and `<!--` are escaped in the
  * JS, which must still parse), nothing may look like one of the server's marks (`__SDPM_`), and
- * every URL-like string must be in scripts/view-url-allowlist.json. The document is the view's
+ * every URL-like string must be in scripts/view-url-allowlist.json, which in turn lists only what
+ * the bundle holds (`optional` entries aside; `count` ones exactly that many times). The document is the view's
  * template.html cut at its three marks and joined with the host theme, the CSS and the JS. Any
  * failure: the reason on stderr, exit 1, neither file touched.
  *
@@ -187,9 +188,20 @@ function checkText(view, js, css) {
   if (/<\/style/i.test(css)) reasons.push("the CSS contains </style")
   if (js.includes("__SDPM_")) reasons.push("the JS contains __SDPM_ (a mark the server fills in)")
   if (css.includes("__SDPM_")) reasons.push("the CSS contains __SDPM_ (a mark the server fills in)")
+  const times = new Map()
   for (const [what, text] of [["JS", js], ["CSS", css]]) {
-    const urls = [...new Set(text.match(new RegExp(allow.pattern, "g")) ?? [])].filter((u) => !allowed.has(u)).sort(byText)
+    const found = text.match(new RegExp(allow.pattern, "g")) ?? []
+    for (const u of found) times.set(u, (times.get(u) ?? 0) + 1)
+    const urls = [...new Set(found)].filter((u) => !allowed.has(u)).sort(byText)
     for (const u of urls) reasons.push(`the ${what} contains ${u}, which is not in scripts/view-url-allowlist.json`)
+  }
+  // The list says what the bundle holds: an entry it does not hold goes (unless it may come and
+  // go with a version), and an entry with a count is held exactly that many times.
+  for (const entry of allow.allowed) {
+    const n = times.get(entry.text) ?? 0
+    if (entry.count !== undefined ? n !== entry.count : n === 0 && !entry.optional) {
+      reasons.push(`the JS and CSS contain ${entry.text} ${n} time(s), and scripts/view-url-allowlist.json says ${entry.count ?? "at least 1"}`)
+    }
   }
   if (reasons.length) throw new BuildError(`${view.name}: ${reasons.join("; ")}`)
 }
