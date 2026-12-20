@@ -135,7 +135,9 @@ export function OutlineRow({
                 title={t("checkNames", { count: findings })}
               >
                 {findingLevel === "error" ? <CircleX className="h-3.5 w-3.5" aria-hidden /> : <TriangleAlert className="h-3.5 w-3.5" aria-hidden />}
-                <span id={`${markId}-findings`} className="sr-only">{t("checkNames", { count: findings })}</span>
+                <span id={`${markId}-findings`} className="sr-only">
+                  {t("checkMarkDescription", { level: t(findingLevel === "error" ? "checkError" : "checkWarning"), names: t("checkNames", { count: findings }) })}
+                </span>
               </span>
             )}
           </button>

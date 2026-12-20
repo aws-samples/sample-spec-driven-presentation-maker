@@ -753,6 +753,7 @@
       "checkAdvises": "Warnings do not stop the deck. A missing sub-item can be added in the slide’s detail.",
       "checkAtLine": "specs/outline.md line {line}",
       "checkNames": "{count, plural, one {check_specs says something about this slide} other {# things check_specs says about this slide}}",
+      "checkMarkDescription": "{level}: {names}",
       "checkFindings": "What check_specs says",
       "proceed": "Outline looks good",
       "proceedMessage": "The outline in specs/outline.md looks good to me as it is. Continue with the next step.",

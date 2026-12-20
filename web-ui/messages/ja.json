@@ -753,6 +753,7 @@
       "checkAdvises": "気になる点は作成を止めません。足りない子項目はスライドの詳細から足せます。",
       "checkAtLine": "specs/outline.md {line} 行目",
       "checkNames": "{count, plural, other {check_specs がこのスライドについて # 件ふれています}}",
+      "checkMarkDescription": "{level}: {names}",
       "checkFindings": "check_specs の指摘",
       "proceed": "このアウトラインで進める",
       "proceedMessage": "specs/outline.md のアウトラインはこのままで問題ありません。次の工程に進んでください。",

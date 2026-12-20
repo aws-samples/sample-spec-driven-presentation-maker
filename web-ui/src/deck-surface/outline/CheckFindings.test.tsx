@@ -120,6 +120,10 @@ describe("the outline with a check", () => {
     expect(mark.dataset.surfaceCheckMark).toBe("error")
     expect(mark.className).toContain("text-danger-text")
     expect(row("a2").querySelector<HTMLElement>("[data-surface-check-mark]")!.className).toContain("text-warning-text")
+    const description = (slug: string) => row(slug).querySelector("[data-row-button]")!.getAttribute("aria-describedby")!
+      .split(" ").map((id) => document.getElementById(id)!.textContent).join(" ")
+    expect(description("a1")).toMatch(/^Error: /)
+    expect(description("a2")).toMatch(/^Warning: /)
     fireEvent.click(row("a1").querySelector("[data-row-button]")!)
     const detail = document.querySelector<HTMLElement>("[data-surface='outline-detail'][data-place='side']")!
     const items = within(detail).getByRole("list", { name: "What check_specs says" }).querySelectorAll("li")
