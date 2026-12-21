@@ -9,6 +9,9 @@ from pathlib import Path
 import pytest
 
 from sdpm import tools
+from sdpm.knowledge.reference import GUIDE_RESULT_BUDGET
+
+
 #: REQ-2.2 lives in one place: the declaration line of each role's workflow document, whose
 #: contract is asserted in test_bundled_guides_contract.py. These tests read it from there
 #: rather than keeping a copy that could drift from the documents while staying green.
@@ -19,7 +22,6 @@ def mandatory(role: str) -> list[str]:
     assert names is not None, role
     return sorted(names)
 
-from sdpm.knowledge.reference import GUIDE_RESULT_BUDGET
 
 _OUTLINE = """# Deck
 

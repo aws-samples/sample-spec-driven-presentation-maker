@@ -672,6 +672,20 @@ def _get_output_base_dir() -> Path:
     return Path.home() / "Documents" / "SDPM-Presentations"
 
 
+def similar_decks(deck_id: str, limit: int = 5) -> list[str]:
+    """Deck folders in the output directory named ``<name>`` or ``…-<name>`` (deck folders are
+    ``YYYYMMDD-HHMM-<name>``), where ``<name>`` is the last part of *deck_id*; newest first."""
+    name = Path(deck_id).name if deck_id else ""
+    if not name:
+        return []
+    try:
+        root = _get_output_base_dir()
+        found = [p for p in root.iterdir() if p.is_dir() and (p.name == name or p.name.endswith(f"-{name}"))]
+    except OSError:
+        return []
+    return [str(p) for p in sorted(found, key=lambda p: p.name, reverse=True)[:limit]]
+
+
 def init(
     name: str,
     output_dir: str | Path | None = None,

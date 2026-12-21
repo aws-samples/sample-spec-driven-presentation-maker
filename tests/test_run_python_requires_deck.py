@@ -69,6 +69,8 @@ def test_local_run_python_runs_inside_existing_deck(tmp_path: Path) -> None:
 
 
 def test_remote_run_python_rejects_missing_deck(monkeypatch) -> None:
+    for name, value in (("DECKS_TABLE", "decks-test"), ("PPTX_BUCKET", "pptx-test"), ("RESOURCE_BUCKET", "resource-test")):
+        monkeypatch.setenv(name, value)
     sys.path.insert(0, str(_ROOT / "servers" / "remote"))
     try:
         import server as remote_server  # noqa: PLC0415
