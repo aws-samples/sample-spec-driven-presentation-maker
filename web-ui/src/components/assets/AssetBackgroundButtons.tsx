@@ -53,7 +53,7 @@ export function AssetBackgroundButtons({ id, value, onChange, disabled, label = 
             className={cn(
               "rounded-md border px-2 py-1 text-sm transition-colors disabled:opacity-60",
               pressed
-                ? "border-brand-teal/40 bg-brand-teal/10 text-foreground"
+                ? "border-here/40 bg-here/10 text-foreground"
                 : "border-border text-foreground-muted hover:bg-foreground/[0.04] hover:text-foreground",
             )}
           >

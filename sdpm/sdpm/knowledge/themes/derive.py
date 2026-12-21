@@ -37,8 +37,7 @@ TOKENS: tuple[str, ...] = (
     "nav", "nav-foreground", "nav-foreground-secondary", "nav-foreground-muted", "nav-hover", "nav-border",
     "nav-here", "nav-here-soft", "nav-mark-visual", "nav-mark-content", "nav-mark-data",
     "chapter-1", "chapter-2", "chapter-3", "chapter-4", "chapter-5", "chapter-6",
-    "storyboard-ink-2", "storyboard-ink-3", "hearing-option",
-    "mark-visual", "mark-content", "mark-data",
+    "hearing-option", "mark-visual", "mark-content", "mark-data",
 )
 
 #: The tokens that are a share of a colour, a tint or a hairline laid over whatever is under
@@ -217,8 +216,6 @@ def derive(theme: Theme, brightness: str) -> dict[str, Colour]:
     t["foreground-muted"] = t["muted-foreground"] = stated.get("textMuted") or toward_ground(
         text, ground, every, _TEXT_GOAL)
     t["secondary-foreground"] = mix(text, ground, 0.1)
-    t["storyboard-ink-2"] = t["foreground-secondary"]
-    t["storyboard-ink-3"] = t["foreground-muted"]
     t["inverse"] = text
     t["inverse-foreground"] = ground if dark else surface
     t["agent-neutral"] = toward_ground(text, ground, [ground], 3.9)

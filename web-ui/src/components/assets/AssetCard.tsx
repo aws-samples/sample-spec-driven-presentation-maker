@@ -26,7 +26,7 @@ export function AssetCard({ asset, bg, selected, onSelect, onImageError }: {
       aria-pressed={selected}
       className={cn(
         "group flex flex-col overflow-hidden rounded-lg border text-left transition-colors",
-        selected ? "border-brand-teal/60" : "border-border hover:border-border-hover",
+        selected ? "border-here/60" : "border-border hover:border-border-hover",
       )}
     >
       <div className={`flex aspect-square items-center justify-center p-3 ${paint.className}`} style={paint.style}>

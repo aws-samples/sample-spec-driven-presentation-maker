@@ -127,7 +127,7 @@ export default function PromptsPage() {
                 onClick={openCreate}
                 disabled={atLimit}
                 title={atLimit ? t("limitReached", { max: PROMPT_COUNT_MAX }) : undefined}
-                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-here-text hover:bg-brand-teal/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg font-medium bg-here/20 text-here-text hover:bg-here/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {t("create")}
@@ -158,7 +158,7 @@ export default function PromptsPage() {
               <p className="text-sm text-foreground-muted max-w-md">{t("emptyHint")}</p>
               <button
                 onClick={openCreate}
-                className="mt-2 flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-here-text hover:bg-brand-teal/30 transition-colors"
+                className="mt-2 flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg font-medium bg-here/20 text-here-text hover:bg-here/30 transition-colors"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {t("emptyCreate")}
@@ -174,7 +174,7 @@ export default function PromptsPage() {
                   <button
                     onClick={() => setDialog({ open: true, preset })}
                     aria-label={t("editLabel", { name: preset.title })}
-                    className="w-full h-full text-left p-4 pr-11 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                    className="w-full h-full text-left p-4 pr-11 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
                   >
                     <h3 className="text-sm font-medium truncate">{preset.title}</h3>
                     {preset.description && (

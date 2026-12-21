@@ -159,7 +159,7 @@ function PresetForm({ initial, slash, onCancel, onSave, onSaved }: {
     }
   }
 
-  const inputClass = "w-full rounded-lg bg-foreground/[0.04] border border-border focus:border-brand-teal/40 focus:ring-1 focus:ring-brand-teal/20 px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted outline-none transition-colors"
+  const inputClass = "w-full rounded-lg bg-foreground/[0.04] border border-border focus:border-here/40 focus:ring-1 focus:ring-here/20 px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted outline-none transition-colors"
   const labelClass = "block text-xs font-medium text-foreground-muted mb-1.5"
   const errorFor = (field: Field) => problem?.field === field
     ? <p id={`${id}-${field}-error`} role="alert" className="text-xs text-danger-text mt-1">{problem.message}</p>
@@ -240,7 +240,7 @@ function PresetForm({ initial, slash, onCancel, onSave, onSaved }: {
         <button
           type="submit"
           disabled={saving}
-          className="px-4 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-here-text hover:bg-brand-teal/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="px-4 py-1.5 text-sm rounded-lg font-medium bg-here/20 text-here-text hover:bg-here/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           {tCommon("save")}
         </button>

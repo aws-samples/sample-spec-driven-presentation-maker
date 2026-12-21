@@ -306,7 +306,7 @@ export default function AssetsPage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t("searchPlaceholder")}
-                  className="w-full rounded-lg border border-border bg-foreground/[0.03] py-2 pl-8 pr-8 text-sm outline-none placeholder:text-foreground-muted focus:border-brand-teal/40"
+                  className="w-full rounded-lg border border-border bg-foreground/[0.03] py-2 pl-8 pr-8 text-sm outline-none placeholder:text-foreground-muted focus:border-here/40"
                 />
                 {query && (
                   <button
@@ -378,7 +378,7 @@ export default function AssetsPage() {
                   <button
                     type="button"
                     onClick={() => imp.openEmpty(startDestination)}
-                    className="mb-6 flex w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-border px-6 py-12 text-center transition-colors hover:border-brand-teal/30 hover:bg-brand-teal/[0.03]"
+                    className="mb-6 flex w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-border px-6 py-12 text-center transition-colors hover:border-here/30 hover:bg-here/[0.03]"
                   >
                     <Upload className="h-8 w-8 text-foreground/40" />
                     <span className="text-sm font-medium">{t("emptyTitle")}</span>

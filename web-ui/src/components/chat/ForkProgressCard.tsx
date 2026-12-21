@@ -90,7 +90,7 @@ export function ForkProgressCard({ session, phase, replayed, onCancel }: ForkPro
           <button
             type="button"
             onClick={onCancel}
-            className="mt-2 min-h-11 w-full rounded-xl border border-border px-4 text-sm font-medium text-foreground-secondary motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+            className="mt-2 min-h-11 w-full rounded-xl border border-border px-4 text-sm font-medium text-foreground-secondary motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
           >
             {t("cancel")}
           </button>

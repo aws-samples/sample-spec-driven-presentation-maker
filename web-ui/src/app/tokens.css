@@ -4,9 +4,9 @@
    (globals.css); a view takes both, as a light-dark() pair resolved against its colour scheme
    (base.css), because its scheme is the host's or the system's and is known only where the
    colour is used. These are the colours globals.css hands Tailwind (@theme inline). The values
-   of the storyboard, the hearing card and the SDPM mark are in this file too; globals.css
-   composes them, and the shadows and the gradients stay there. --font-ja is the Japanese
-   fallback after each one's Latin face.
+   of the hearing card and the SDPM mark are in this file too; globals.css composes them, and
+   the shadows and the gradients stay there. --font-ja is the Japanese fallback after each
+   one's Latin face.
 
    Generated: do not edit. The values are the default colour theme "ink", derived from
    sdpm/sdpm/knowledge/themes/builtin/ink.json by `make tokens`
@@ -171,11 +171,6 @@
   --light-chapter-5: oklch(0.52 0.14 270);
   --dark-chapter-6: oklch(0.8 0.11 300);
   --light-chapter-6: oklch(0.52 0.14 300);
-  /* Storyboard: the second and third strengths of text on the paper. */
-  --dark-storyboard-ink-2: oklch(0.8022 0.0137 255);
-  --light-storyboard-ink-2: oklch(0.3769 0.034 255);
-  --dark-storyboard-ink-3: oklch(0.6507 0.0173 255);
-  --light-storyboard-ink-3: oklch(0.5066 0.0284 255);
   /* Hearing card: the ground of an option row. */
   --dark-hearing-option: oklch(0.26 0.0308 255);
   --light-hearing-option: oklch(0.975 0.008 255);

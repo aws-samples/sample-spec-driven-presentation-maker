@@ -65,7 +65,6 @@ _CONTRAST: tuple[tuple[tuple[str, ...], tuple[str, ...], float], ...] = (
     (("nav-foreground", "nav-foreground-secondary", "nav-foreground-muted", "nav-here"), ("nav",), TEXT),
     (("human-text", "danger-text", "warning-text", "success-text", "info-text", "attention"), _WORDS, TEXT),
     (_CHAPTERS, ("background", "card"), TEXT),
-    (("storyboard-ink-2", "storyboard-ink-3"), ("card",), TEXT),
     (("agent-layout", "agent-content", "agent-visual", "agent-data", "agent-decorator", "agent-neutral"),
      _WORDS, GRAPHIC),
 )

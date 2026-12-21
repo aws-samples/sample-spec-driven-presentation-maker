@@ -132,8 +132,8 @@ export function DeckCard({
           }}
           className={`p-1.5 rounded-md bg-black/45 backdrop-blur-md transition-all flex items-center justify-center ${
             isFavorite
-              ? "text-brand-amber"
-              : "text-white/80 sm:opacity-0 sm:group-hover:opacity-100 hover:text-brand-amber"
+              ? "text-attention"
+              : "text-white/80 sm:opacity-0 sm:group-hover:opacity-100 hover:text-attention"
           }`}
           aria-label={isFavorite ? t("removeFromFavorites") : t("addToFavorites")}
           aria-pressed={isFavorite}
@@ -228,7 +228,7 @@ export function DeckCard({
       {/* Thumbnail — the slide itself is the object you pick up */}
       <div className={`deck-thumb aspect-video relative overflow-hidden rounded-lg transition-all duration-300 ease-out motion-reduce:transition-none ${
         selected
-          ? "ring-2 ring-brand-teal shadow-[var(--shadow-lift)] scale-[0.98]"
+          ? "ring-2 ring-here shadow-[var(--shadow-lift)] scale-[0.98]"
           : "ring-1 ring-border shadow-[var(--shadow-slide)] group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-lift)] motion-reduce:group-hover:translate-y-0"
       }`}>
         {deck.thumbnailUrl && isHtmlPreview(deck.thumbnailUrl) ? (

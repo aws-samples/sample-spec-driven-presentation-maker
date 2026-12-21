@@ -92,7 +92,7 @@ export function LocalModelPicker({ sessionId, isNewChat, busy, disabled = false 
         <button
           type="button"
           aria-label={ariaLabel}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs text-foreground-muted hover:text-foreground disabled:opacity-50 disabled:pointer-events-none motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs text-foreground-muted hover:text-foreground disabled:opacity-50 disabled:pointer-events-none motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{effort ? `${label} · ${effortLabel(effort)}` : label}</span>

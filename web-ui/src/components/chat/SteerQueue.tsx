@@ -78,7 +78,7 @@ function SteerCard({ steer, onBackToInput, onDismiss }: { steer: QueuedSteer } &
           <button
             type="button"
             onClick={() => onBackToInput(steer, text)}
-            className="-ml-2 mt-1 inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-here-text motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+            className="-ml-2 mt-1 inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-here-text motion-safe:transition-colors hover:bg-here-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
           >
             <CornerDownLeft className="h-3.5 w-3.5" aria-hidden="true" />
             {t("steerBackToInput")}
@@ -91,7 +91,7 @@ function SteerCard({ steer, onBackToInput, onDismiss }: { steer: QueuedSteer } &
           onClick={() => onDismiss(steer.id)}
           aria-label={t("steerDismiss")}
           title={t("steerDismiss")}
-          className="-mr-1.5 -mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-lg text-foreground-muted motion-safe:transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+          className="-mr-1.5 -mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-lg text-foreground-muted motion-safe:transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

@@ -148,7 +148,7 @@ export default function TemplatesPage() {
                   ))}
                   {/* Upload card */}
                   <button
-                    className="rounded-xl border-2 border-dashed border-border hover:border-brand-teal/30 bg-transparent hover:bg-brand-teal/[0.03] flex flex-col items-center justify-center gap-3 transition-all duration-200 cursor-pointer group min-h-[120px]"
+                    className="rounded-xl border-2 border-dashed border-border hover:border-here/30 bg-transparent hover:bg-here/[0.03] flex flex-col items-center justify-center gap-3 transition-all duration-200 cursor-pointer group min-h-[120px]"
                     onClick={() => setUploadOpen(true)}
                   >
                     <Upload className="h-6 w-6 text-foreground/30 group-hover:text-foreground/60 transition-colors duration-200" />
@@ -301,7 +301,7 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
                     onChange={e => { setRenameValue(e.target.value); setRenameError("") }}
                     onBlur={handleRenameSubmit}
                     onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); handleRenameSubmit() } if (e.key === "Escape") { setRenaming(false); setRenameValue(template.name); setRenameError("") } }}
-                    className={`text-sm font-semibold bg-foreground/[0.06] rounded px-1.5 py-0.5 -ml-1.5 outline-none ring-1 transition-colors ${renameError ? "ring-danger-text/60" : "ring-brand-teal/40 focus:ring-brand-teal/60"}`}
+                    className={`text-sm font-semibold bg-foreground/[0.06] rounded px-1.5 py-0.5 -ml-1.5 outline-none ring-1 transition-colors ${renameError ? "ring-danger-text/60" : "ring-here/40 focus:ring-here/60"}`}
                   />
                   {renameError && <span className="text-[11px] text-danger-text mt-0.5">{renameError}</span>}
                 </span>
@@ -326,7 +326,7 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
                 onBlur={handleDescSubmit}
                 onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleDescSubmit() } if (e.key === "Escape") { setEditValue(template.description || ""); setEditing(false) } }}
                 rows={2}
-                className="w-full mt-1 rounded-md bg-foreground/[0.04] border border-brand-teal/30 focus:border-brand-teal/50 px-2 py-1 text-xs text-foreground placeholder:text-foreground-muted resize-none outline-none transition-colors"
+                className="w-full mt-1 rounded-md bg-foreground/[0.04] border border-here/30 focus:border-here/50 px-2 py-1 text-xs text-foreground placeholder:text-foreground-muted resize-none outline-none transition-colors"
                 placeholder={t("descPlaceholder")}
               />
             ) : onEditDescription ? (
@@ -460,9 +460,9 @@ function UploadDialog({ idToken, onClose, onComplete, onError }: {
           <div
             className={`relative rounded-lg border-2 border-dashed transition-all duration-200 ${
               dragOver
-                ? "border-brand-teal/50 bg-brand-teal/[0.05]"
+                ? "border-here/50 bg-here/[0.05]"
                 : file
-                  ? "border-brand-teal/30 bg-brand-teal/[0.03]"
+                  ? "border-here/30 bg-here/[0.03]"
                   : "border-border-hover hover:border-foreground/20"
             } p-6 text-center cursor-pointer`}
             onDragOver={e => { e.preventDefault(); setDragOver(true) }}
@@ -513,7 +513,7 @@ function UploadDialog({ idToken, onClose, onComplete, onError }: {
               onChange={e => setDescription(e.target.value)}
               placeholder={t("descPlaceholder")}
               rows={2}
-              className="w-full rounded-lg bg-foreground/[0.04] border border-border focus:border-brand-teal/40 focus:ring-1 focus:ring-brand-teal/20 px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted resize-none outline-none transition-colors"
+              className="w-full rounded-lg bg-foreground/[0.04] border border-border focus:border-here/40 focus:ring-1 focus:ring-here/20 px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted resize-none outline-none transition-colors"
             />
           </div>
         </div>
@@ -529,7 +529,7 @@ function UploadDialog({ idToken, onClose, onComplete, onError }: {
           <button
             onClick={handleSubmit}
             disabled={!file || uploading}
-            className="px-4 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-here-text hover:bg-brand-teal/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            className="px-4 py-1.5 text-sm rounded-lg font-medium bg-here/20 text-here-text hover:bg-here/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
             {uploading ? (
               <>

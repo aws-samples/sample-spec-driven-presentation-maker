@@ -87,8 +87,8 @@ describe("the deck surface's colours", () => {
 
   it("finds what it is looking for", () => {
     // The patterns on a line of each kind: a pattern that matches nothing would pass everything.
-    const classes = `"bg-human/8 hover:bg-background-hover text-brand-teal border-border-hover text-xs ring-human/45 border-t-border"`
-    expect([...classes.matchAll(COLOUR_CLASS)].map((match) => match[1])).toEqual(["human", "background-hover", "brand-teal", "border-hover", "human", "border"])
+    const classes = `"bg-human/8 hover:bg-background-hover text-here border-border-hover text-xs ring-human/45 border-t-border"`
+    expect([...classes.matchAll(COLOUR_CLASS)].map((match) => match[1])).toEqual(["human", "background-hover", "here", "border-hover", "human", "border"])
     expect([..."box-shadow: var(--shadow-float), 0 0 0 1px var( --border-hover)".matchAll(VARIABLE)].map((match) => match[1])).toEqual(["shadow-float", "border-hover"])
     expect([..."dark:bg-background sm:dark:text-foreground darker".matchAll(DARK_CLASS)].map((match) => match[0])).toEqual(["dark:bg-background", "dark:text-foreground"])
     expect([..."h-[50vh] max-h-screen min-h-[100dvh] height: 80svh; h-8 overflow".matchAll(VIEWPORT_HEIGHT)].map((match) => match[0]))

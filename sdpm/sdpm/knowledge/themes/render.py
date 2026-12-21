@@ -24,9 +24,9 @@ _TOKENS_HEADER = """\
    (globals.css); a view takes both, as a light-dark() pair resolved against its colour scheme
    (base.css), because its scheme is the host's or the system's and is known only where the
    colour is used. These are the colours globals.css hands Tailwind (@theme inline). The values
-   of the storyboard, the hearing card and the SDPM mark are in this file too; globals.css
-   composes them, and the shadows and the gradients stay there. --font-ja is the Japanese
-   fallback after each one's Latin face.
+   of the hearing card and the SDPM mark are in this file too; globals.css composes them, and
+   the shadows and the gradients stay there. --font-ja is the Japanese fallback after each
+   one's Latin face.
 
    Generated: do not edit. The values are the default colour theme "{id}", derived from
    sdpm/sdpm/knowledge/themes/builtin/{id}.json by `make tokens`
@@ -65,7 +65,6 @@ _NOTES = {
     "slide-edge": "The hairline around a slide and a thumbnail.",
     "nav": "The navigation: its ground and what is drawn on it.",
     "chapter-1": "Chapters of an outline.",
-    "storyboard-ink-2": "Storyboard: the second and third strengths of text on the paper.",
     "hearing-option": "Hearing card: the ground of an option row.",
     "mark-visual": "SDPM mark: the app icon's three hues, darker on a light ground.",
 }
