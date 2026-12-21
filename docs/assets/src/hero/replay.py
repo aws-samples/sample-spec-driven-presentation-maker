@@ -10,10 +10,11 @@ step at a time and records the browser with Playwright (record.cjs). Nothing in 
 is changed or mocked; the only difference from a live run is that the builds happen before
 the recording instead of while a composer works.
 
-The deck opens on the Slides tab (1000x728 viewport, the chat panel closed): one slide on the
-stage and the thumbnails of all seven under it. The deck's slides are listed from the start
-(slides/<slug>.json is there), none of them built yet. The GIF has two parts (the actions in
-build_plan), the same for every language:
+The deck opens on the Brief tab (no slide is built yet) and the recorder chooses the Slides tab
+(1000x728 viewport, the chat panel closed): one slide on the stage and the thumbnails of all
+seven under it. The deck's slides are listed from the start (slides/<slug>.json is there),
+none of them built yet. The GIF has two parts (the actions in build_plan), the same for every
+language:
 
 1. The cover, played FIRST_SPEED times faster: the layout pass lands for every slide and the
    stage draws the cover's frame (the other thumbnails fill in), then every slide's final
@@ -43,8 +44,8 @@ The stills are the deck itself: generate_pptx, LibreOffice to PDF, pdftoppm at 1
 the cover large on top and the other slides in rows of three below it.
 
 Usage (from the repository root; needs web-ui/node_modules, Google Chrome, ffmpeg, gifsicle,
-LibreOffice and poppler). SHOW_MS, END_HOLD_MS and the 12-15 s target were set for this
-form before it was recorded once; check the printed length after the first recording:
+LibreOffice and poppler). The printed length is the GIF's own (the sum of its frame delays);
+SHOW_MS and END_HOLD_MS keep it within the 12-15 s target (14.7 s for both languages):
     uv run python docs/assets/src/hero/replay.py               # en and ja, GIFs and stills
     uv run python docs/assets/src/hero/replay.py ja --no-stills
     uv run python docs/assets/src/hero/replay.py --keep /tmp/hero-replay   # keep frames
@@ -64,7 +65,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageSequence
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
@@ -89,7 +90,7 @@ FIRST_SPEED = 2.2
 SHOW_MS = 2200
 # Cut from the end of each cover drawing: the overlays fade out, nothing else moves.
 TAIL_CUT_MS = 600
-END_HOLD_MS = 2400
+END_HOLD_MS = 2000
 HOLD_START_MS = 1000
 # Of each idle stretch (file placed -> animation on screen) keep this much on each side.
 KEEP_BEFORE_S, KEEP_AFTER_S = 0.25, 0.15
@@ -104,6 +105,7 @@ STORIES = {
         "ui_locale": "en",
         "thumbnail": "Slide {n}:",
         "close_chat": "Close chat panel",
+        "slides_tab": "Slides",
         "name": "Spec-Driven Presentation Maker",
         "gif": "hero-en.gif",
         "still": "hero-slides-en.png",
@@ -114,6 +116,7 @@ STORIES = {
         "ui_locale": "ja",
         "thumbnail": "スライド {n}:",
         "close_chat": "チャットパネルを閉じる",
+        "slides_tab": "スライド",
         "name": "Spec-Driven Presentation Maker",
         "gif": "hero-ja.gif",
         "still": "hero-slides-ja.png",
@@ -290,6 +293,7 @@ def build_plan(lang: str, story: dict, work: Path, port: int) -> dict:
         "locale": story["locale"],
         "ui_locale": story["ui_locale"],
         "close_chat": story["close_chat"],
+        "slides_tab": "^" + re.escape(story["slides_tab"]),
         "first_thumbnail": cover,
         "viewport": list(VIEWPORT),
         "scale": SCALE,
@@ -369,7 +373,7 @@ def gif_clock(rec: dict):
 
 
 def assemble_gif(frames_dir: Path, out: Path) -> tuple[float, int]:
-    """Cut and retime the frames, write the GIF; return (duration s, bytes)."""
+    """Cut and retime the frames, write the GIF; return (its length in s, bytes)."""
     rec = json.loads((frames_dir / "frames.json").read_text())
     clock = gif_clock(rec)
 
@@ -385,7 +389,10 @@ def assemble_gif(frames_dir: Path, out: Path) -> tuple[float, int]:
     for i, (t, file) in enumerate(timeline):
         nxt = timeline[i + 1][0] if i + 1 < len(timeline) else end
         lines += [f"file '{file}'", f"duration {max(nxt - t, 0.001):.4f}"]
-    lines.append(lines[-2])
+    # The concat demuxer shows its last file for as long as the gap before it, so the last
+    # frame comes twice more, 1 ms apart: its own duration is then honoured and the GIF ends
+    # at `end`.
+    lines += [lines[-2], "duration 0.0010", lines[-2]]
     listing = frames_dir / "concat.txt"
     listing.write_text("\n".join(lines) + "\n")
 
@@ -415,7 +422,9 @@ def assemble_gif(frames_dir: Path, out: Path) -> tuple[float, int]:
         ]
     )
     run(["gifsicle", "-O3", str(raw), "-o", str(out)])
-    return end, out.stat().st_size
+    with Image.open(out) as gif:
+        duration = sum(frame.info.get("duration", 0) for frame in ImageSequence.Iterator(gif)) / 1000
+    return duration, out.stat().st_size
 
 
 def record(lang: str, work: Path, port: int) -> None:

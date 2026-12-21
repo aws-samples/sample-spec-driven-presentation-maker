@@ -294,7 +294,7 @@ before sending, or type `/` and pick **HTML** under **Format**. Both put `@forma
 the message, shown as an "HTML" chip you can remove. Without it the deck is a PPTX.
 
 The deck page of an HTML deck shows an "HTML" badge and plays the deck in the page. The
-slide grid shows a static thumbnail of each slide. In the local Web UI, the header has one
+Slides tab's thumbnails show a static image of each slide. In the local Web UI, the header has one
 **Open** button, which opens `output.html` in your default browser.
 
 Under the in-page player, **Speaker view** (or `S`, when the keys are not in the slide or a

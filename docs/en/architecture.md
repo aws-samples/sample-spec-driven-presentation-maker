@@ -675,9 +675,11 @@ so untouched lines keep their line ends, by a caller who may write to the deck. 
 is the `edit_slide` permission (the deck's owner), and the object key is fixed to
 `decks/{deck_id}/specs/outline.md`; on the Local server a deck is a folder that holds a
 `deck.json`, the file is that folder's `specs/outline.md`, a `specs` or `outline.md` that is a link
-is refused, and the text goes to a temporary file that then replaces the outline. `styles` and
+is refused, and the text goes to a temporary file that then replaces the outline. As with
+`submit_review`, the Local server's deck is whatever folder holding a `deck.json` the view names,
+inside the deck root or not, and the outline keeps its file mode. `styles` and
 `templates` return what `list_styles` and `list_templates` list (the caller's own lists on the
-remote), cut to `{name, description, source}`. `deck` carries the deck's `name` and `writable`
+remote), cut to `{name, description, kind}`. `deck` carries the deck's `name` and `writable`
 (whether the caller may comment and save), and an SVG `slide_preview` carries `detail`, each
 component's class, box, changed flag and text length, for a view that draws a slide part by part.
 The full list of actions:
@@ -685,7 +687,7 @@ The full list of actions:
 | Action | Returns | Writes | Permission on the remote |
 |---|---|---|---|
 | `style_previews` | Named styles cut into slides | — | Signed-in user |
-| `styles`, `templates` | What can be chosen: `{name, description, source}` | — | Signed-in user (their own lists) |
+| `styles`, `templates` | What can be chosen: `{name, description, kind}` | — | Signed-in user (their own lists) |
 | `deck` | Brief, outline, check result, slide list, `name`, `writable` | — | `read` |
 | `art_direction` | The deck's style, cut into slides | — | `read` |
 | `slide_preview` | One slide as SVG parts (with `detail`), else a JPEG | — | `read` |
