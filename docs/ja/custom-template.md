@@ -16,7 +16,7 @@ spec-driven-presentation-maker は、どの `.pptx` ファイルでもテンプ�
 後もカスタマイズが残ります。
 
 組織の全員に同じテンプレート・スタイル・配色・アセットを配るには、[組織パック](org-pack.md)に入れます。
-1 つのフォルダーで、Local モードでは各自のマシンに入れ、AWS スタックでは 1 回デプロイします。
+1 つのフォルダーで、Local モードでは各自のマシンにインストールし、AWS スタックでは 1 回デプロイします。
 
 ---
 
@@ -166,7 +166,7 @@ sdpm/templates/
 
 1. `$SDPM_TEMPLATES_DIR` に並べたディレクトリ（区切り文字はプラットフォームに従い、Unix は `:`、Windows は `;`。`PATH` と同じ扱い）
 2. `<user-config>/templates/`（下の **ユーザーローカルのディレクトリ構成** を参照）
-3. [組織パック](org-pack.md)の `templates/`（入れてある場合）
+3. [組織パック](org-pack.md)の `templates/`（インストールしてある場合）
 4. `sdpm/templates/`（パッケージに同梱）
 
 同じファイル名なら、ユーザーローカルのテンプレートが同梱のものより優先されます。リポジトリを編集せずに
@@ -284,7 +284,7 @@ cp sdpm/references/examples/styles/report.html \
 
 1. `$SDPM_STYLES_DIR` に並べたディレクトリ（区切り文字はプラットフォームに従う。`PATH` と同じ）
 2. `<user-config>/styles/`
-3. [組織パック](org-pack.md)の `styles/`（入れてある場合）
+3. [組織パック](org-pack.md)の `styles/`（インストールしてある場合）
 4. `sdpm/references/examples/styles/`（パッケージに同梱のサンプル）
 
 `list_styles`（MCP のツールと CLI のコマンド）はこれらの場所をすべて読み、1 つの一覧で返します。
@@ -565,7 +565,7 @@ Windows なら `%APPDATA%/sdpm/config.json`）に置きます。このファイ�
   ローカルの Web UI はここにあるデッキを一覧に出します。`~` を展開し、空ならデフォルトを使います。
   `$SDPM_DECK_ROOT`、次に `$SDPM_OUTPUT_DIR` を設定すると、そちらが優先されます。
 - `extra_sources`: 追加のアセットのマニフェスト（上の **方法 B** を参照）。
-- `org_dir`: 入れた組織パックの代わりに読む、組織パックのフォルダーのフルパス。パックを作業コピーで
+- `org_dir`: インストールした組織パックの代わりに読む、組織パックのフォルダーのフルパス。パックを作業コピーで
   管理する人向けです（[組織パック](org-pack.md#自分で管理するフォルダーorg_dir)）。空なら設定なしです。
 
 以前同梱していた `sdpm/assets/config.json` は、もう読み込まれません。`pip install --upgrade` で

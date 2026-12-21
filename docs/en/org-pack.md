@@ -174,8 +174,8 @@ pack_invalid: broken-pack.zip: 3 problems; nothing was installed
 
 Installing the same pack again says `Acme v2026.12.1 is already installed`. A new version is
 installed the same way. The pack goes to `<user-config>/org/` (`~/.config/sdpm/org/` on macOS
-and Linux, `%APPDATA%\sdpm\org\` on Windows). The MCP server and the Web UI pick it up on their
-next request, with no restart.
+and Linux, `%APPDATA%\sdpm\org\` on Windows). The MCP server and the Web UI pick it up within a
+couple of seconds, with no restart.
 
 In the Web UI, **Settings** → **Organization pack** does the same: drop the zip on the drop
 zone or use **Choose a file**. With a pack installed, the section shows its name, version,
@@ -237,7 +237,7 @@ instead of installing zips. Name the folder by its full path in `<user-config>/c
 
 sdpm then reads that folder, checks it every time it changes, and leaves out each item that
 has a problem (the rest stays in use). A relative path is a problem, since every sdpm process
-runs in a folder of its own. Edits show on the next request.
+runs in a folder of its own. Edits show within a couple of seconds.
 
 ```console
 $ sdpm org status
@@ -247,8 +247,9 @@ Acme v2026.12.1
 problem: assets/acme/logo.svg: the SVG would be changed by sanitising; run `sdpm org check --clean <dir>` and commit the cleaned file
 ```
 
-While `org_dir` is set, installing is refused (remove `org_dir` to install a pack), and the
-Web UI's section shows only "Reading from <path>":
+While `org_dir` is set, installing is refused (remove `org_dir` to install a pack). The Web
+UI's section shows "Reading from <path>" and the folder's problems and notices, and offers no
+install, replace or remove:
 
 ```console
 $ sdpm org install acme-pack.zip
@@ -360,10 +361,14 @@ Hidden items are not in these lists or in search results.
 
 **The Web UI** (Local mode and the AWS stack):
 
-- The Styles, Templates and Assets pages, the `/` picker and the MCP Apps style gallery show
-  the pack's items and the built-in ones as one group, **Standard** (**Standard Styles**,
-  **Standard Templates**): the default first with a **Default** mark, then the pack's other
-  items, then the built-in ones. Hand-placed asset sources stay under **External**.
+- The Styles, Templates and Assets pages and the MCP Apps style gallery show the pack's items
+  and the built-in ones as one group, **Standard** (**Standard Styles**, **Standard
+  Templates**): the default first with a **Default** mark, then the pack's other items, then
+  the built-in ones. Hand-placed asset sources stay under **External**.
+- The `/` picker has no **Standard** group: it lists items under their kind (**Prompt**, **Template**, **Style**,
+  **Format**). Within a kind, the default comes first with a **Default** mark, then the
+  person's own items (their templates and styles carry a **Custom** mark), then the pack's,
+  then the built-in ones.
 - The pack's items cannot be edited or deleted there. Each person can hide them for
   themselves, as they hide built-in items, and add a note to a pack template. A template's
   description is the person's note, or the pack's `templates/<name>.md` when there is none.
