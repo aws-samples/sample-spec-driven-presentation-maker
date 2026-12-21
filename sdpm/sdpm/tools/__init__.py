@@ -115,6 +115,17 @@ def _is_html_deck(deck_id: str) -> bool:
 def generate_pptx(deck_id: Annotated[str, Field(description='Deck directory path.')]) -> dict[str, Any]:
     """Build output.pptx. run_python already rebuilds after each edit; call this only for
     an explicit full build."""
+    deck = Path(deck_id)
+    if not (deck / "deck.json").is_file():
+        # Refused before anything is written, the way show_deck and run_python refuse: a
+        # name alone is not looked up, the deck folders that carry it are listed.
+        from sdpm.api import similar_decks
+
+        message = f"No deck at {deck_id}: pass the output_dir returned by init_deck_workspace."
+        similar = similar_decks(deck_id)
+        if similar:
+            message += " Decks with that name: " + ", ".join(similar)
+        raise ValueError(message)
     if _is_html_deck(deck_id):
         return {
             "output_format": "html",
@@ -129,7 +140,6 @@ def generate_pptx(deck_id: Annotated[str, Field(description='Deck directory path
     invalidate_manifest_cache()
     # Built privately and published by rev, as run_python does: a concurrent build or
     # a download never sees a half-written output.pptx, and an older build never wins.
-    deck = Path(deck_id)
     rev = next_build_rev(deck)
     private = build_dir(deck)
     try:
