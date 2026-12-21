@@ -112,11 +112,11 @@ export function splitQuery(query: string): { kind: PickerKind | null; term: stri
   return { kind: null, term: query }
 }
 
-const SOURCE_RANK: Record<PickerItem["source"], number> = { user: 1, org: 2, builtin: 2 }
+const SOURCE_RANK: Record<PickerItem["source"], number> = { user: 1, org: 2, builtin: 3 }
 
 /**
  * Stable sort key: the organisation's default first, then CUSTOM (user), then the standard
- * ones (organisation and built-in, in the order they came) (R4.2).
+ * ones: the organisation's, then the built-in (the templates API lists built-ins first) (R4.2).
  */
 export function sortRank(item: Pick<PickerItem, "source" | "default">): number {
   return item.default ? 0 : SOURCE_RANK[item.source]
