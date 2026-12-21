@@ -1,40 +1,40 @@
-# Brief: Spec-Driven Presentation Maker — the README key visual deck
+# ブリーフ: Spec-Driven Presentation Maker — README のキービジュアル用デッキ
 
-Agreed with the user on 2026-11-01.
+2026-11-01 にユーザーと合意。
 
-## Audience
-Someone who opens the GitHub README of aws-samples/sample-spec-driven-presentation-maker, sent by a workshop or a
-colleague. They decide in a few seconds whether to try it; if yes, they install locally or use One-Click Deploy.
+## 対象
+aws-samples/sample-spec-driven-presentation-maker の GitHub README を、ワークショップや同僚の紹介で開いた人。
+試すかどうかを数秒で決め、試すならローカルにインストールするか One-Click Deploy を使う。
 
-## What they should believe or do afterwards
-- You only agree on *what to say*. AI builds *how to show it*, and you correct it by drawing on the slides.
-- Next step: run the one-line install.
+## 見終わったあとに信じてほしいこと・してほしいこと
+- 合意するのは *何を伝えるか* だけ。*どう見せるか* は AI がつくり、直したいところはスライドに描いて伝える。
+- 次の一歩: 1 行のインストールを実行する。
 
-## How the deck is seen
-Mostly inside the README as a 10–15 second animated GIF of the slides being composed, plus stills. Nobody presents it.
-Every slide must read at a glance: a short headline, one strong drawn figure, very little body text.
+## デッキの見られ方
+ほとんどは README の中で、スライドが組み上がっていく 10〜15 秒のアニメーション GIF と静止画として見られる。発表はしない。
+どのスライドもひと目で読めること: 短い見出し、力のある図 1 つ、本文はごく少なく。
 
-## Language and length
-English (a Japanese variant is made later with translate). 7 slides.
+## 言語と長さ
+日本語（英語版デッキを translate で訳したもの）。7 枚。
 
-## Flow
-1. Cover — Spec-Driven Presentation Maker. Decide what to say; AI builds how to show it.
-2. Problem — from a blank slide, time goes to layout and the message gets diluted (before / after).
-3. Spec first — three documents, brief → style → outline, agree on the content first.
-4. Built in parallel — a layout pass sets the frame, then several composers build slides at once.
-5. PPTX or HTML — one spec, two outputs: PowerPoint and an interactive HTML deck.
-6. Fix by drawing — draw frames on the preview, comment, send them together as one change request.
-7. Get started — one command; then ask your AI agent, open `sdpm webui`, or deploy on AWS.
+## 流れ
+1. 表紙 — Spec-Driven Presentation Maker。伝えたいことを決める。見せ方は AI がつくる。
+2. 課題 — 白紙のスライドからだと、時間はレイアウトに取られ、メッセージがぼやける（ビフォー・アフター）。
+3. スペックが先 — 3 つのドキュメント、ブリーフ → スタイル → アウトライン。まず内容を固める。
+4. 並列で作成 — レイアウトパスが枠を決め、そのあと複数のコンポーザーが同時にスライドを作る。
+5. PPTX か HTML — スペックは 1 つ、出力は 2 種類: PowerPoint と、操作できる HTML デッキ。
+6. 描いて直す — プレビューに枠を描き、コメントを書き、1 回の修正依頼としてまとめて送る。
+7. はじめ方 — 1 コマンド。あとは AI エージェントに頼むか、`sdpm webui` を開くか、AWS にデプロイ。
 
-## Constraints
-- No internal tool names (`start_presentation`, …) or protocol names (MCP, ACP) on slides; say "your AI agent".
-- No invented numbers or claims (no "10x faster"); only what is true of the product today.
-- Generic examples only; nothing internal or tied to a customer.
-- Headlines and supporting lines in the outline are fixed wording, approved by the user; use them verbatim.
+## 制約
+- スライドに内部のツール名（`start_presentation` など）やプロトコル名（MCP、ACP）は出さない。「AI エージェント」と書く。
+- 数字や主張をつくらない（「10 倍速い」などは書かない）。今の製品について本当のことだけを書く。
+- 例は一般的なものだけ。社内のものや特定の顧客に結びつくものは使わない。
+- アウトラインの見出しと添える 1 行は、ユーザーが承認した確定の文言。そのまま使う。
 
-## Sources
-- `README.md` and `docs/en/` user guide — features and install (the install one-liner is the README's).
-- `sdpm/references/workflows/orchestrator.md` — the phases (brief, style, outline, layout pass, content, review).
-- Web UI region review comments (merged in #473; `web-ui/src/components/review/`).
-- HTML output mode (v0.11.0; `sdpm/references/workflows/composer-html.md`).
-- `docs/assets/workflow-en.png` — the current workflow diagram.
+## 出典
+- `README.md` と `docs/en/` のユーザーガイド — 機能とインストール（インストールの 1 行は README のもの）。
+- `sdpm/references/workflows/orchestrator.md` — フェーズ（ブリーフ、スタイル、アウトライン、レイアウトパス、コンテンツ、レビュー）。
+- Web UI の領域レビューコメント（#473 でマージ。`web-ui/src/components/review/`）。
+- HTML 出力モード（v0.11.0。`sdpm/references/workflows/composer-html.md`）。
+- `docs/assets/workflow-en.png` — 現行のワークフロー図。
