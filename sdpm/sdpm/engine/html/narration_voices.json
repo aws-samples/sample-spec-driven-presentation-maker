@@ -1,0 +1,11 @@
+{
+  "$comment": "Voice names the narration player (sdpm.engine.html.narration) uses when it picks a voice by itself. A name matches a voice whose name is that name, or that name followed by ' (' or ' -' (for example 'Kyoko (Enhanced)'). special: novelty voices (the macOS ones listed by `say -v '?'`). They are never picked by themselves, and stay in the settings menu for a reader who wants one. preferred: per language (the primary subtag), names picked before other on-device voices of the same region. Keep both lists short. Review them once a year, when a voice is reported, and when a major OS release changes the voice list. The player reads this table from the deck file only: nothing is fetched at run time.",
+  "special": [
+    "Albert", "Bad News", "Bahh", "Bells", "Boing", "Bubbles", "Cellos", "Deranged", "Good News",
+    "Hysterical", "Jester", "Organ", "Pipe Organ", "Superstar", "Trinoids", "Whisper", "Wobble", "Zarvox"
+  ],
+  "preferred": {
+    "en": ["Samantha"],
+    "ja": ["Kyoko"]
+  }
+}

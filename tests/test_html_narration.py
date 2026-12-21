@@ -14,6 +14,7 @@ import pytest
 from lxml import html as lxml_html
 
 from sdpm import api
+from sdpm.engine.html import narration
 from sdpm.engine.html.assemble import inline_js
 from sdpm.engine.html.csp import script_hash, speaker_view_script
 from sdpm.engine.html.narration import CJK_LIMIT, LATIN_LIMIT, NARRATION_JS, narration_phrases, narration_script
@@ -158,6 +159,15 @@ class TestScript:
         assert call.startswith("__sdpmNarration(") and call.endswith(");")
         assert json.loads(call[len("__sdpmNarration("):-2]) == {
             "slides": {"cover": [{"caption": "a", "speech": "b"}], "empty": []}}
+
+    def test_the_player_carries_the_voice_table(self):
+        """A4: the novelty and preferred voice names are data in the repository, inside the deck."""
+        table = json.loads((Path(narration.__file__).with_name("narration_voices.json")).read_text(encoding="utf-8"))
+        assert "__SDPM_VOICES__" not in NARRATION_JS
+        assert "Albert" in table["special"] and table["preferred"]["ja"] == ["Kyoko"]
+        expected = json.dumps({"special": table["special"], "preferred": table["preferred"]},
+                              ensure_ascii=False, separators=(",", ":"))
+        assert f"VOICES={expected};" in NARRATION_JS
 
     def test_notes_cannot_close_the_script(self):
         script = inline_js(narration_script([("s", [{"caption": "</script><!-- x", "speech": "</SCRIPT>"}])]))
