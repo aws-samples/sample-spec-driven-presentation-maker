@@ -25,6 +25,7 @@ import { getAgentDefinitions, getAgentEngine, listLocalModels, updateAgentSelect
 import { Settings } from "./Settings"
 import { AppearanceProvider } from "./AppearanceProvider"
 import { COLOR_THEME_KEY } from "@/lib/colorTheme"
+import { orgTheme, storeOrgCache } from "@/test/orgThemes"
 
 // jsdom has no scrollIntoView; cmdk and ModelPicker call it.
 beforeAll(() => {
@@ -126,6 +127,7 @@ describe("Settings — colour theme", () => {
     localStorage.clear()
     document.documentElement.removeAttribute("data-color-theme")
     document.documentElement.removeAttribute("data-theme")
+    document.documentElement.removeAttribute("style")
   })
 
   const open = (locale: "en" | "ja") =>
@@ -156,6 +158,14 @@ describe("Settings — colour theme", () => {
     expect(within(group).getByRole("radio", { name: "Violet" }).getAttribute("aria-checked")).toBe("true")
     fireEvent.click(within(group).getByRole("radio", { name: "Navy + Orange" }))
     expect(document.documentElement.hasAttribute("data-color-theme")).toBe(false)
-    expect(localStorage.getItem(COLOR_THEME_KEY)).toBeNull()
+    expect(localStorage.getItem(COLOR_THEME_KEY)).toBe("ink")
+  })
+
+  it("lists the organisation's themes first under their own names, its default marked", async () => {
+    storeOrgCache({ default: "acme", items: [orgTheme("acme", { name: "Acme Blue" }), orgTheme("violet", { name: "Acme Violet" })] })
+    open("ja")
+    const group = await screen.findByRole("radiogroup", { name: "配色" })
+    expect(within(group).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Acme Blue既定", "Acme Violet", "紺 + オレンジ", "モノクロ", "Gruvbox 風"])
+    expect(within(group).getByRole("radio", { name: /Acme Blue/ }).getAttribute("aria-checked")).toBe("true")
   })
 })

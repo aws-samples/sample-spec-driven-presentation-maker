@@ -9,7 +9,8 @@
     "today": "Today",
     "yesterday": "Yesterday",
     "daysAgo": "{days}d ago",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "defaultBadge": "Default"
   },
   "appShell": {
     "mainNavigation": "Main navigation",

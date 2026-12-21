@@ -5,76 +5,125 @@
 import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes"
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import {
-  BRIGHTNESS_KEY, COLOR_THEMES, COLOR_THEME_KEY, DEFAULT_BRIGHTNESS, DEFAULT_COLOR_THEME,
-  applyChromeColor, applyColorTheme, isColorTheme, type ColorTheme,
+  BRIGHTNESS_KEY, COLOR_THEMES, COLOR_THEME_KEY, DEFAULT_BRIGHTNESS, DEFAULT_COLOR_THEME, ORG_THEMES_KEY, THEME_ID_RE,
+  applyChromeColor, applyTheme, composeThemes, orgThemesFromView, pickTheme, readOrgCache, resolveTheme, writeOrgCache,
+  type OrgThemes, type OrgThemesView, type ThemeRow,
 } from "@/lib/colorTheme"
 
+/** The organisation pack a view names: what Settings shows of it. */
+export interface OrgPackInfo {
+  name: string
+  version: string | null
+  description: string | null
+}
+
 interface ColorThemeContextValue {
+  /** The id of the theme drawn. */
   colorTheme: string
   setColorTheme: (id: string) => void
-  themes: readonly ColorTheme[]
+  /** The themes to choose from: the organisation's, then the built-in ones it leaves. */
+  themes: readonly ThemeRow[]
+  /** The organisation's default theme (its id), when its pack names one. */
+  orgDefault: string | null
+  /** The organisation pack of the last view received, or null. */
+  orgPack: OrgPackInfo | null
+  /** Take the themes and the pack of a `GET /org-pack` answer, and keep them for the next first paint. */
+  applyOrgPack: (view: OrgThemesView) => void
 }
 
 const ColorThemeContext = createContext<ColorThemeContextValue>({
   colorTheme: DEFAULT_COLOR_THEME,
   setColorTheme: () => {},
   themes: COLOR_THEMES,
+  orgDefault: null,
+  orgPack: null,
+  applyOrgPack: () => {},
 })
 
-/** The colour theme in use, the themes there are, and the setter Settings calls. */
+/** The colour theme in use, the themes there are, the organisation's, and the setters. */
 export function useColorTheme() {
   return useContext(ColorThemeContext)
 }
 
-/** The stored choice. An id this build does not know draws the default and stays stored. */
-function readStored(): string {
+/** The stored choice: any id of the id form, kept even when no theme has it now. */
+function readStored(): string | null {
   try {
     const stored = localStorage.getItem(COLOR_THEME_KEY)
-    return isColorTheme(stored) ? stored : DEFAULT_COLOR_THEME
+    return stored !== null && THEME_ID_RE.test(stored) ? stored : null
   } catch {
-    return DEFAULT_COLOR_THEME
+    return null
   }
 }
 
-function ColorThemeProvider({ children }: { children: React.ReactNode }) {
-  // null until the stored choice has been read after mount.
-  const [colorTheme, setColorThemeState] = useState<string | null>(null)
+function packInfo(pack: unknown): OrgPackInfo | null {
+  if (typeof pack !== "object" || pack === null) return null
+  const { name, version, description } = pack as Record<string, unknown>
+  if (typeof name !== "string") return null
+  return {
+    name,
+    version: typeof version === "string" ? version : null,
+    description: typeof description === "string" ? description : null,
+  }
+}
 
-  // Hydrate from localStorage after mount (the head script has already set the attribute),
-  // and follow a change made in another tab.
+interface Read {
+  stored: string | null
+  org: OrgThemes | null
+}
+
+function ColorThemeProvider({ children }: { children: React.ReactNode }) {
+  // null until the stored choice and the cached organisation themes have been read after mount.
+  const [read, setRead] = useState<Read | null>(null)
+  const [orgPack, setOrgPack] = useState<OrgPackInfo | null>(null)
+
+  // Read both after mount (the head script has already drawn with them), and follow a change
+  // made in another tab.
   useEffect(() => {
-    const sync = () => {
-      const stored = readStored()
-      setColorThemeState(stored)
-      applyColorTheme(stored)
-    }
+    const sync = () => setRead({ stored: readStored(), org: readOrgCache() })
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === COLOR_THEME_KEY) sync()
+      if (event.key === null || event.key === COLOR_THEME_KEY || event.key === ORG_THEMES_KEY) sync()
     }
     sync()
     window.addEventListener("storage", onStorage)
     return () => window.removeEventListener("storage", onStorage)
   }, [])
 
+  const org = read?.org ?? null
+  const themes = useMemo(() => composeThemes(COLOR_THEMES, org), [org])
+  const orgDefault = org?.default ?? null
+  const row = useMemo(
+    () => (read === null ? null : pickTheme(read.stored, orgDefault, themes)),
+    [read, orgDefault, themes],
+  )
+
+  useEffect(() => {
+    if (row) applyTheme(row)
+  }, [row])
+
   const setColorTheme = useCallback((id: string) => {
-    const next = isColorTheme(id) ? id : DEFAULT_COLOR_THEME
+    if (!resolveTheme(id, themes)) return
     try {
-      if (next === DEFAULT_COLOR_THEME) localStorage.removeItem(COLOR_THEME_KEY)
-      else localStorage.setItem(COLOR_THEME_KEY, next)
+      localStorage.setItem(COLOR_THEME_KEY, id)
     } catch {
       // Storage is unavailable: the choice holds for this page only.
     }
-    setColorThemeState(next)
-    applyColorTheme(next)
+    setRead((current) => ({ stored: id, org: current?.org ?? null }))
+  }, [themes])
+
+  const applyOrgPack = useCallback((view: OrgThemesView) => {
+    const next = orgThemesFromView(view)
+    writeOrgCache(next)
+    setOrgPack(packInfo(view.pack))
+    setRead((current) => ({ stored: current ? current.stored : readStored(), org: next }))
   }, [])
 
   const value = useMemo(
-    () => ({ colorTheme: colorTheme ?? DEFAULT_COLOR_THEME, setColorTheme, themes: COLOR_THEMES }),
-    [colorTheme, setColorTheme],
+    () => ({ colorTheme: row?.id ?? DEFAULT_COLOR_THEME, setColorTheme, themes, orgDefault, orgPack, applyOrgPack }),
+    [row, setColorTheme, themes, orgDefault, orgPack, applyOrgPack],
   )
   return (
     <ColorThemeContext.Provider value={value}>
-      <ThemeChromeSync colorTheme={colorTheme} />
+      <ThemeChromeSync row={row} />
       {children}
     </ColorThemeContext.Provider>
   )
@@ -85,14 +134,14 @@ function ColorThemeProvider({ children }: { children: React.ReactNode }) {
  * Until both are known (the stored theme read, next-themes resolved) the head script's colour
  * stays: the default theme's colour would otherwise show for a frame at hydration.
  */
-function ThemeChromeSync({ colorTheme }: { colorTheme: string | null }) {
+function ThemeChromeSync({ row }: { row: ThemeRow | null }) {
   const { resolvedTheme } = useTheme()
 
   useEffect(() => {
-    if (!resolvedTheme || colorTheme === null) return
+    if (!resolvedTheme || row === null) return
     const brightness = resolvedTheme === "light" ? "light" : "dark"
-    applyChromeColor(colorTheme, brightness)
-  }, [resolvedTheme, colorTheme])
+    applyChromeColor(row, brightness)
+  }, [resolvedTheme, row])
 
   return null
 }
