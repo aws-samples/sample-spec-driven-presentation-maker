@@ -59,7 +59,8 @@ The list covers PPTX and HTML decks; each field says which format it affects.
 - `narration` — optional, `true` or `false` (default when absent). Adds a bar that reads each
   slide's notes aloud with the browser's on-device voice for the deck's `language`, with
   captions, moving to the next slide as it goes. Set on the user's request. HTML decks; a
-  PPTX deck ignores it. What is read is in `speaker-notes`.
+  PPTX deck ignores it. What is read is in `speaker-notes`. While it reads, the captions
+  cover about the bottom fifth of the slide.
 - `autoSpacing` — optional, `true` (default when absent) or `false`. Inserts a half-width space
   between CJK and Latin text. The PPTX import writes `false` so imported text keeps its exact
   spacing. Both formats.
