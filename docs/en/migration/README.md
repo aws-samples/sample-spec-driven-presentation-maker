@@ -9,6 +9,7 @@ Newest first:
 
 | You set SDPM up with | Read |
 |---|---|
+| Organisation assets uploaded to the AWS stack with `scripts/upload_assets.py`, or templates with the removed `scripts/upload_template.py` | [Moving organisation assets into a pack](org-pack.md) |
 | A Claude Code or Codex plugin, the Kiro Power, `make install-kiro`, the `skills/` directory, or a `uvx … sdpm-mcp` client entry | [One installer, one launcher](onboarding.md) |
 | v0.5 (`start_presentation(mode=…)`, `personas/`, the `sdpm-vibe` / `sdpm-spec` skills) | [Role workflows](role-workflows.md) |
 | v0.4 (`skill/`, `mcp-local/`, `mcp-server/`) | [Migrating to v0.5](v0.5.md) |

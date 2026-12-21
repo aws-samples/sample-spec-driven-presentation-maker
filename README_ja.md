@@ -196,6 +196,7 @@ IT などの業界別シナリオを収録しています。
 |---|---|
 | [はじめに](docs/ja/getting-started.md) | インストール、AI エージェントへの接続、Web UI、HTML デッキ |
 | [カスタムテンプレート・スタイル・アセット](docs/ja/custom-template.md) | 自分の `.pptx` テンプレート、スタイル、アイコン |
+| [組織パック](docs/ja/org-pack.md) | 組織の全員に同じテンプレート・スタイル・配色・アセットを配る（Local と AWS） |
 
 **AWS でチーム向けに運用する**
 
@@ -223,7 +224,7 @@ IT などの業界別シナリオを収録しています。
 
 | ドキュメント | 内容 |
 |---|---|
-| [Migration guides](docs/en/migration/README.md) | plugin・skill・`uvx` の構成や v0.4 / v0.5 からの移行 |
+| [Migration guides](docs/en/migration/README.md) | plugin・skill・`uvx` の構成や v0.4 / v0.5 からの移行、組織のアセットのパックへの移行 |
 | [CHANGELOG](CHANGELOG.md) | リリースごとの全変更 |
 
 ---

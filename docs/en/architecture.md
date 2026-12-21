@@ -194,12 +194,17 @@ to `BUILTIN` in `sdpm/sdpm/knowledge/themes/__init__.py`, run `make tokens`, and
 `web-ui/messages/en.json` and `ja.json` (`settings.colorThemes.<id>`). `tests/test_themes.py`
 checks every bundled theme in both brightnesses.
 
-**Organisation and user themes** are planned, not built. The format, the checks, the `check`
-command and the `kind` of a theme (`builtin`, `org`, `user`) are what they will use. An
-organisation's themes are to travel in the organisation pack and be checked where the pack is
-installed or deployed; a user's theme is to be checked by the server that receives it. In both
-cases the browser gets a table of token name → colour value and sets only names it knows, with
-values that match the colour grammar.
+**Organisation themes** travel in the [organisation pack](org-pack.md) (`themes/<id>.json`,
+`kind: "org"`) and pass the same `check` wherever the pack is installed, deployed or read.
+`GET /org-pack` (the AWS stack) and `GET /api/org-pack` (Local mode) give the browser each
+theme as a table of token name → colour value for both brightnesses. The browser uses a theme
+only when the table has every token name of `themes.generated.json` and every value matches the
+colour grammar, then sets the values on `<html>` with `style.setProperty`; it builds no CSS
+text. The pack's themes come first in the list, a pack theme with a bundled id is drawn instead
+of the bundled one, and the policy's `defaultTheme` is drawn until the user chooses a theme. The
+last answer is kept in `localStorage` (`sdpm-org-themes`), so the script in `<head>` draws an
+organisation theme before the first paint. **User themes** are planned, not built: the format,
+the checks and `kind: "user"` are what they will use.
 
 ---
 
@@ -215,7 +220,7 @@ A thin bind of the `sdpm.tools` contract. Runs as a stdio server (plus an ACP va
 
 ## Layer 3: Remote MCP Server
 
-The same `sdpm.tools` contract bound to an HTTP transport, with storage swapped to Amazon DynamoDB + S3 plus authentication and authorization. Bundled knowledge (references, templates) is baked into the container image; only user data (decks, uploads, user templates/styles) lives in S3/DynamoDB.
+The same `sdpm.tools` contract bound to an HTTP transport, with storage swapped to Amazon DynamoDB + S3 plus authentication and authorization. Bundled knowledge (references, templates) is baked into the container image; only user data (decks, uploads, user templates/styles) and the organisation pack (`org/` in the resource bucket) live in S3/DynamoDB.
 
 ```
 MCP Client → AgentCore Runtime → MCP Server Container
@@ -259,6 +264,8 @@ DynamoDB:
   USER#{userId}/HIDDEN_BUILTINS     — hidden built-ins; disabledAssetSources lists the
                                       asset sources left out of search
   TEMPLATE#{id}/META                — template metadata
+  ORG_TEMPLATE#{name}/META          — analysis of an organisation pack template (s3ETag says
+                                      which version it is of)
 
 S3 (pptx bucket):
   decks/{deckId}/deck.json          — deck metadata (template, fonts, defaultTextColor)
@@ -285,16 +292,25 @@ S3 (resource bucket):
   references/                       — examples, workflows, guides
   templates/                        — .pptx template files
   assets/                           — icons and images
+  org/                              — the organisation pack, written only by SdpmOrg;
+                                      org/version.json last (docs/en/org-pack.md)
 ```
+
+The Web UI's API and the MCP server read `org/` through `shared/org_pack.py`: they look at
+`org/version.json` at most every 15 seconds and read the pack again when its ETag changed,
+keeping the pack read before when the bucket cannot be read. They have read access only.
 
 ### Asset resolution
 
 Assets resolve per request, never through process-wide state. Each remote build (`generate_pptx`,
 the PPTX refresh after `run_python`, the HTML refresh and finalize) copies the built-in
-manifests and the files its deck refers to into a temporary directory, adds the caller's own
-assets referred to as `assets:<source>/<key>` under a `user-assets/` sub directory, and
-resolves inside `assets_dir_scope(directory, user_dir=...)` (a ContextVar), so overlapping
-builds each see their own copy. A bare name (`icons:logo`) never resolves a user asset, on
+manifests and the files its deck refers to into a temporary directory, adds the organisation
+pack's under an `org-assets/` sub directory and the caller's own assets referred to as
+`assets:<source>/<key>` under a `user-assets/` sub directory, and resolves inside
+`assets_dir_scope(directory, user_dir=..., org_dir=...)` (a ContextVar, entered only through
+`build_scope` in `servers/remote/tools/generate.py`), so overlapping builds each see their own
+copy. A reference with its source takes the highest layer that has the key (user, then
+organisation, then built-in). A bare name (`icons:logo`) never resolves a user asset, on
 either server, so a deck resolves the same way in Local mode and on AWS.
 
 `search_assets` answers in the same shape on both servers (`sdpm.knowledge.assets.search_response`):
@@ -302,7 +318,7 @@ either server, so a deck resolves the same way in Local mode and on AWS.
 description. Four filters (`source_filter`, `kind_filter`, `theme_filter`, `tag_filter`), each
 taking one value or many, select what is searched: OR within a filter, AND across them, applied
 to every search. There are three answers. With searches, `results` has one
-`{query, total, matches}` per search, each match with its `ref` and `owner` (`user` or `builtin`),
+`{query, total, matches}` per search, each match with its `ref` and `owner` (`user`, `org` or `builtin`),
 plus a `hint` when nothing matched or the list was cut. With filters and no searches, `listing`
 holds the `total` and up to `limit` selected assets. With neither, `sources` has one row per
 source and owner with its count, kinds and most used tags. A filter value outside the allowed
@@ -840,6 +856,7 @@ Deliberate asymmetries between surfaces — these are design decisions, not gaps
 | SdpmWebUi | S3 + Amazon CloudFront + Amazon API Gateway + Lambda | `stacks.webUi` |
 | SdpmAuth | Amazon Cognito User Pool (auto-created when agent or webUi enabled) | (auto) |
 | SdpmCloudFrontWaf | AWS WAF WebACL for CloudFront (us-east-1) | `waf.*` |
+| SdpmOrg | The organisation pack in `org/` of SdpmData's resource bucket (two BucketDeployments; `deploy.sh` deploys it only with `--stack "SdpmOrg --exclusively"`, [Organisation pack](org-pack.md#aws-stack)) | `org.dir` |
 
 ---
 
@@ -868,4 +885,5 @@ For `config.yaml` examples and deployment instructions, see the [Developer guide
 - [Developer guide](developer-guide.md) — checkout setup and CDK deployment
 - [Security](security.md) — what the AWS stack sets up and what to review
 - [Custom Templates](custom-template.md) — Adding templates and assets
+- [Organisation pack](org-pack.md) — The pack's format, checks and deployment
 - [Connecting Agents](add-to-gateway.md) — MCP client connection guide
