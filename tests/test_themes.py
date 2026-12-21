@@ -63,7 +63,7 @@ def test_the_package_carries_the_bundled_themes() -> None:
 def test_a_bundled_theme_passes_every_check(theme_id: str, brightness: str) -> None:
     report = themes.check(themes.load(BUILTIN_DIR / f"{theme_id}.json"))
     rows = [row for row in report.rows if row.brightness == brightness]
-    assert len(rows) == 257
+    assert len(rows) == 255
     assert [row.sentence() for row in rows if not row.ok] == []
 
 
@@ -266,8 +266,8 @@ def test_a_file_that_is_too_large_or_missing_is_refused(tmp_path: Path) -> None:
 # --- derivation ------------------------------------------------------------------------------
 
 
-def test_there_are_75_tokens_each_once() -> None:
-    assert len(themes.TOKENS) == 75 == len(set(themes.TOKENS))
+def test_there_are_73_tokens_each_once() -> None:
+    assert len(themes.TOKENS) == 73 == len(set(themes.TOKENS))
 
 
 @pytest.mark.parametrize("brightness", themes.BRIGHTNESSES)
@@ -560,7 +560,7 @@ def test_a_bundled_theme_draws_every_hairline_visibly(theme_id: str) -> None:
 
 def test_the_command_passes_a_bundled_theme(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["check", str(BUILTIN_DIR / "ink.json")]) == 0
-    assert capsys.readouterr().out == "ink.json: theme ink passes 514 checks\n"
+    assert capsys.readouterr().out == "ink.json: theme ink passes 510 checks\n"
 
 
 def test_the_command_says_which_pair_is_short_and_by_how_much(capsys: pytest.CaptureFixture[str]) -> None:
