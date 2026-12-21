@@ -6,7 +6,7 @@
 [![CI](https://github.com/aws-samples/sample-spec-driven-presentation-maker/actions/workflows/ci.yml/badge.svg)](https://github.com/aws-samples/sample-spec-driven-presentation-maker/actions/workflows/ci.yml)
 [![AWS Blog](https://img.shields.io/badge/AWS%20Blog-read-orange?logo=amazonaws)](https://aws.amazon.com/jp/blogs/news/spec-driven-presentation-maker-ja/)
 
-![SDPM 自身を紹介するデッキを Web UI が組み上げるアニメーション。スライドに共通する要素が先に描かれ、エージェントがそれぞれの色で中身を描き、続いて 2 枚ずつ作り、最後にグリッドで完成した 7 枚を表示](docs/assets/hero-ja.gif)
+![SDPM 自身を紹介するデッキを Web UI の「スライド」タブで組み上げるアニメーション。ステージに 1 枚、その下に 7 枚のサムネイル。まず表紙に共通する要素が描かれ、エージェントがそれぞれの色で中身を描き、サムネイルも埋まっていく。続いてスライド 2〜5 を順に選び、1 枚ずつステージに描く](docs/assets/hero-ja.gif)
 
 手元の資料から、AI エージェントがスライドを作ります。エージェントはまず短いスペック（誰に向けた
 発表か、どんな見た目にするか、各スライドで何を言うか）を書き、それをもとに PowerPoint ファイルか
@@ -95,7 +95,7 @@ Web UI で **コメント** ツールをオンにし、スライド上の気に�
 書きます。**修正を依頼** を押すと、すべてのコメントをまとめて送ります。エージェントはスライドごとに
 コンポーザーを割り当てて修正し、コメントの 1 つずつに返答します。
 
-![Web UI でスライドに置いた 2 つのコメント枠と、チャット入力の上で送信を待つ修正依頼](docs/assets/screenshots/webui-comments.png)
+![Web UI でスライドに置いた 2 つのコメント枠と、スライドの横のトレイで送信を待つ修正依頼](docs/assets/screenshots/webui-comments.png)
 
 ### スタイルとテンプレート
 
@@ -121,7 +121,7 @@ SDPM 自身のコードで、`sdpm update` が管理しています。依頼に�
 | **手元の Web UI** | ブラウザで使うチャットアプリ。スペック、スライド、コメントを並べて扱えます。ローカルで動き、AWS アカウントは不要です。 | Node.js 20+ と、エージェントを動かす Kiro CLI（インストーラーが入れます） | [クイックスタート](#クイックスタート)の後に `sdpm webui` |
 | **AWS 上のチームサーバー** | Web UI と MCP サーバーを自分の AWS アカウントにデプロイします。サインインは Amazon Cognito です。 | AWS アカウント。ワンクリックデプロイならローカルのツールは不要 | [ワンクリックデプロイ](#aws-にワンクリックデプロイ) |
 
-![Web UI のデッキ画面。左にグリッド表示の 7 枚のスライド、右にチャット（修正依頼とエージェントの返答）](docs/assets/screenshots/webui-deck.png)
+![Web UI のデッキ画面の「スライド」タブ。ステージに 1 枚、その横に 7 枚のサムネイル、右にチャット（修正依頼とエージェントの返答）](docs/assets/screenshots/webui-deck.png)
 
 ### AWS にワンクリックデプロイ
 
