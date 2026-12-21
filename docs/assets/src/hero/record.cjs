@@ -6,9 +6,10 @@
  *   node record.cjs <plan.json>
  *
  * Opens the Local Web UI on the replay deck, closes the chat panel (plan.close_chat, the
- * button's name) so the deck has the window, waits for the first slide's thumbnail
- * (plan.first_thumbnail, a name regex), starts a CDP screencast and runs the plan's
- * actions in order:
+ * button's name) so the deck has the window, chooses the Slides tab (plan.slides_tab, a name
+ * regex: no slide is built yet, so the deck opens on the Brief tab), waits for the first
+ * slide's thumbnail (plan.first_thumbnail, a name regex), starts a CDP screencast and runs
+ * the plan's actions in order:
  *
  *   {"place": [[src, dst], ...], "pin": "<thumbnail name regex>", "show_ms": N?, "tail_cut_ms": N?}
  *       Copy compose payloads into the deck (the Web UI picks them up on its next poll and the
@@ -91,6 +92,7 @@ async function waitFor(check, timeoutMs, label) {
   await page.goto(plan.url, { waitUntil: "networkidle", timeout: 120000 })
   await page.reload({ waitUntil: "networkidle", timeout: 120000 })
   await page.getByRole("button", { name: plan.close_chat, exact: true }).click()
+  await page.getByRole("tab", { name: new RegExp(plan.slides_tab) }).click() // nosemgrep: detect-non-literal-regexp — anchored, re.escape()d pattern replay.py builds from its fixed story table
   // The slides are listed (not built yet): the first thumbnail is there to choose.
   await page.getByRole("button", { name: new RegExp(plan.first_thumbnail) }).waitFor()
   await page.waitForTimeout(2500)
