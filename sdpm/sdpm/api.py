@@ -686,6 +686,23 @@ def similar_decks(deck_id: str, limit: int = 5) -> list[str]:
     return [str(p) for p in sorted(found, key=lambda p: p.name, reverse=True)[:limit]]
 
 
+def deck_path(deck_id: str) -> Path:
+    """The deck directory a tool's ``deck_id`` names: a path, with ``~`` expanded."""
+    return Path(deck_id).expanduser()
+
+
+def no_deck_message(deck_id: str) -> str:
+    """The refusal a local tool gives for a ``deck_id`` with no deck: a name alone is not
+    looked up, the deck folders that carry it (:func:`similar_decks`) are listed instead."""
+    if not deck_id:
+        return "No deck_id given: pass the output_dir returned by init_deck_workspace."
+    message = f"No deck at {deck_id}: pass the output_dir returned by init_deck_workspace."
+    similar = similar_decks(deck_id)
+    if similar:
+        message += " Decks with that name: " + ", ".join(similar)
+    return message
+
+
 def init(
     name: str,
     output_dir: str | Path | None = None,

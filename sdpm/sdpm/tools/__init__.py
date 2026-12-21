@@ -115,18 +115,13 @@ def _is_html_deck(deck_id: str) -> bool:
 def generate_pptx(deck_id: Annotated[str, Field(description='Deck directory path.')]) -> dict[str, Any]:
     """Build output.pptx. run_python already rebuilds after each edit; call this only for
     an explicit full build."""
-    deck = Path(deck_id)
-    if not (deck / "deck.json").is_file():
-        # Refused before anything is written, the way show_deck and run_python refuse: a
-        # name alone is not looked up, the deck folders that carry it are listed.
-        from sdpm.api import similar_decks
+    from sdpm.api import deck_path, no_deck_message
 
-        message = f"No deck at {deck_id}: pass the output_dir returned by init_deck_workspace."
-        similar = similar_decks(deck_id)
-        if similar:
-            message += " Decks with that name: " + ", ".join(similar)
-        raise ValueError(message)
-    if _is_html_deck(deck_id):
+    deck = deck_path(deck_id)
+    if not (deck / "deck.json").is_file():
+        # Refused before anything is written, the way show_deck and run_python refuse.
+        raise ValueError(no_deck_message(deck_id))
+    if _is_html_deck(str(deck)):
         return {
             "output_format": "html",
             "message": "This deck is an HTML deck: no PPTX is built. run_python rebuilds output.html after every change.",
@@ -143,7 +138,7 @@ def generate_pptx(deck_id: Annotated[str, Field(description='Deck directory path
     rev = next_build_rev(deck)
     private = build_dir(deck)
     try:
-        built = generate(json_path=deck_id, output_path=str(private / "output.pptx"))
+        built = generate(json_path=str(deck), output_path=str(private / "output.pptx"))
         notes = Path(built["notes_path"]) if built.get("notes_path") else None
         publish(deck, rev, {"pptx": {"output.pptx": Path(built["output_path"]), "output.notes.md": notes}})
     finally:

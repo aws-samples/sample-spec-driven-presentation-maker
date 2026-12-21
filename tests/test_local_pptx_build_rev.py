@@ -271,3 +271,22 @@ def test_generate_pptx_refusal_names_the_decks_with_that_name(tmp_path, monkeypa
         tools.generate_pptx("route53-restore")
     assert str(err.value).endswith(f"Decks with that name: {found}")
     assert not (tmp_path / "route53-restore").exists()
+
+
+@pytest.mark.parametrize("entry", ["run_python", "generate_pptx"])
+def test_a_deck_path_under_home_is_expanded(deck, office, monkeypatch, entry):
+    # Taken the way show_deck takes it: "~/deck" is the deck in the home folder, and
+    # nothing is written to a "~" folder under the working directory.
+    monkeypatch.setenv("HOME", str(deck.parent))
+    monkeypatch.setenv("USERPROFILE", str(deck.parent))
+    work = deck.parent / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    if entry == "run_python":
+        result = json.loads(sandbox_tools.run_python(purpose="t", code=_write("first", "FIRST-V1"), deck_id="~/deck"))
+        assert "error" not in result, result
+        assert "FIRST-V1" in _texts(deck / "output.pptx")
+    else:
+        assert tools.generate_pptx("~/deck")["output_path"] == str(deck / "output.pptx")
+        assert "FIRST-V0" in _texts(deck / "output.pptx")
+    assert not (work / "~").exists()
