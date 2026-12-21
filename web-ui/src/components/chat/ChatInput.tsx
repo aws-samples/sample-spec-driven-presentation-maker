@@ -17,8 +17,7 @@
 "use client"
 
 import { useRef, useState, useCallback, useEffect, useId, forwardRef, useImperativeHandle, FormEvent, KeyboardEvent, ReactNode } from "react"
-import TextareaAutosize from "react-textarea-autosize"
-import { useCompositionSafe } from "@/deck-surface"
+import { AutosizeTextarea, useCompositionSafe } from "@/deck-surface"
 import { useIsMobile } from "@/hooks/UseMobile"
 import { useSlashPicker } from "@/hooks/useSlashPicker"
 import type { PickerItem, TokenMatch } from "@/lib/slashToken"
@@ -353,8 +352,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
           {children}
 
           <div className={`relative ${stage ? "px-5 pt-5" : "px-3.5 pt-3"}`}>
-              <TextareaAutosize
+              <AutosizeTextarea
                 ref={textareaRef}
+                name="message"
                 minRows={stage ? 3 : 1}
                 maxRows={stage ? 12 : 6}
                 value={input}

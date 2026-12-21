@@ -13,7 +13,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import type { KeyboardEvent as ReactKeyboardEvent } from "react"
-import TextareaAutosize from "react-textarea-autosize"
+import { AutosizeTextarea } from "@/deck-surface/ui/AutosizeTextarea"
 import { useCompositionSafe } from "@/deck-surface/ui/useCompositionSafe"
 import { useOutline } from "./store"
 import type { OutlineDocument } from "./outlineDocument"
@@ -80,7 +80,7 @@ export function EditableField({
   }
 
   return (
-    <TextareaAutosize
+    <AutosizeTextarea
       ref={ref}
       name={name}
       aria-label={label}

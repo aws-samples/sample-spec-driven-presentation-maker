@@ -23,7 +23,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react"
-import TextareaAutosize from "react-textarea-autosize"
+import { AutosizeTextarea } from "@/deck-surface/ui/AutosizeTextarea"
 import { useTranslations } from "next-intl"
 import { Check, ChevronUp, Trash2 } from "lucide-react"
 import type { DeckPorts } from "@/deck-surface/ports"
@@ -284,7 +284,8 @@ export function Tray({ side, tellChat, openSignal = 0, onHeaderVisible }: TrayPr
           )}
           {count > 0 && (
             <div className="px-2 pb-2 pt-1">
-              <TextareaAutosize
+              <AutosizeTextarea
+                name="note"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={MAX_NOTE_CHARS}

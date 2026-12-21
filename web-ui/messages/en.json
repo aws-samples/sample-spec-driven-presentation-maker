@@ -469,11 +469,11 @@
     "composingAria": "Composing slides",
     "preparing": "Preparing…",
     "composing": "Composing {slides} slides · {agents} agents in parallel",
-    "composed": "Composed {count} slides",
-    "composedPartialFailed": "Composed {done} of {total} slides — some failed",
+    "composed": "Composed {count, plural, one {# slide} other {# slides}}",
+    "composedPartialFailed": "Composed {done} of {total, plural, one {# slide} other {# slides}} — some failed",
     "failed": "Failed to compose slides",
     "stopped": "Stopped",
-    "stoppedPartial": "Stopped · {done} of {total} slides composed",
+    "stoppedPartial": "Stopped · {done} of {total, plural, one {# slide} other {# slides}} composed",
     "retryBadge": "retry {count}",
     "retrying": "Retrying ({count})",
     "thinking": "Thinking",
@@ -507,7 +507,7 @@
       "readingReference": "Reading reference"
     },
     "liveProduction": "Compose · live production",
-    "inProduction": "{count} slides in production",
+    "inProduction": "{count, plural, one {# slide} other {# slides}} in production",
     "parallelLanes": "{count, plural, one {# parallel lane} other {# parallel lanes}}",
     "slideCreation": "Slide creation",
     "createdProgress": "{created} / {total} created",
@@ -525,7 +525,7 @@
     "working": "Working",
     "completed": "Completed",
     "createdCount": "{created}/{total} created",
-    "srCreationProgress": "{created} of {total} slides created"
+    "srCreationProgress": "{created} of {total, plural, one {# slide} other {# slides}} created"
   },
   "stylesPage": {
     "title": "Styles",

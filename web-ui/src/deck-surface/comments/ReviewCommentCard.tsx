@@ -21,7 +21,7 @@
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
-import TextareaAutosize from "react-textarea-autosize"
+import { AutosizeTextarea } from "@/deck-surface/ui/AutosizeTextarea"
 import { useTranslations } from "next-intl"
 import { Trash2, X } from "lucide-react"
 import { useCompositionSafe } from "@/deck-surface/ui/useCompositionSafe"
@@ -316,7 +316,7 @@ function CardEditor({ review, frame, reveal, onResize }: CardEditorProps) {
 
   return (
     <>
-      <TextareaAutosize
+      <AutosizeTextarea
         ref={ref}
         minRows={1}
         maxRows={8}
