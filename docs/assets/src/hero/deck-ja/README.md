@@ -25,7 +25,9 @@ directory each time it builds this deck (`translate_deck`):
     the one after `AWS` in Avenir Next (too narrow to see in the small previews). PowerPoint
     renders the same either way.
 - `deck.json`, `specs/`, `style.txt`: the deck's own files, copied as they are. `specs/` is
-  the English source's, untranslated.
+  the English source's, translated by hand: the Web UI lists each slide under its outline
+  headline, so the headlines are the Japanese slide titles. The outline's slugs and its
+  `body` / `visual` / `evidence` keys stay as they are; `replay.py` and the Web UI read them.
 
 The patch addresses elements by index, so a change to the order of elements in a
 `../deck-en` slide needs the same change here.

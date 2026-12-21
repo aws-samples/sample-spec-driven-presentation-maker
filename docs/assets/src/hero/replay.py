@@ -45,7 +45,7 @@ the cover large on top and the other slides in rows of three below it.
 
 Usage (from the repository root; needs web-ui/node_modules, Google Chrome, ffmpeg, gifsicle,
 LibreOffice and poppler). The printed length is the GIF's own (the sum of its frame delays);
-SHOW_MS and END_HOLD_MS keep it within the 12-15 s target (14.7 s for both languages):
+SHOW_MS and END_HOLD_MS keep it within the 12-15 s target:
     uv run python docs/assets/src/hero/replay.py               # en and ja, GIFs and stills
     uv run python docs/assets/src/hero/replay.py ja --no-stills
     uv run python docs/assets/src/hero/replay.py --keep /tmp/hero-replay   # keep frames
