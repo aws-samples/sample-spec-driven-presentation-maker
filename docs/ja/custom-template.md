@@ -166,7 +166,7 @@ sdpm/templates/
 
 1. `$SDPM_TEMPLATES_DIR` に並べたディレクトリ（区切り文字はプラットフォームに従い、Unix は `:`、Windows は `;`。`PATH` と同じ扱い）
 2. `<user-config>/templates/`（下の **ユーザーローカルのディレクトリ構成** を参照）
-3. [組織パック](org-pack.md)の `templates/`（インストールしてある場合）
+3. [組織パック](org-pack.md)の `templates/`（インストールしてある場合と、`org_dir` でフォルダーを指定している場合）
 4. `sdpm/templates/`（パッケージに同梱）
 
 同じファイル名なら、ユーザーローカルのテンプレートが同梱のものより優先されます。リポジトリを編集せずに
@@ -284,7 +284,7 @@ cp sdpm/references/examples/styles/report.html \
 
 1. `$SDPM_STYLES_DIR` に並べたディレクトリ（区切り文字はプラットフォームに従う。`PATH` と同じ）
 2. `<user-config>/styles/`
-3. [組織パック](org-pack.md)の `styles/`（インストールしてある場合）
+3. [組織パック](org-pack.md)の `styles/`（インストールしてある場合と、`org_dir` でフォルダーを指定している場合）
 4. `sdpm/references/examples/styles/`（パッケージに同梱のサンプル）
 
 `list_styles`（MCP のツールと CLI のコマンド）はこれらの場所をすべて読み、1 つの一覧で返します。

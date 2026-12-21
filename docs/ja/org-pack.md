@@ -52,7 +52,7 @@ description: Acme's standard decks
 |---|---|
 | `format` | 必須。`1`。これより大きい数は「update sdpm」で断ります |
 | `name` | 必須。1〜60 文字、制御文字なし |
-| `version` | 必須。`0-9`、`A-Z`、`a-z`、`.`、`+`、`-` の 1〜32 文字。書いたとおりに残るよう、引用符で囲んでください |
+| `version` | 必須。`0-9`、`A-Z`、`a-z`、`.`、`+`、`-` の 1〜32 文字。sdpm は書いたとおりに読みます。ほかの YAML のツールでも読むなら引用符で囲んでください |
 | `description` | 任意。500 文字まで。改行は使えます |
 
 ほかのキーは断ります（`pack.yaml: homepage: is not a key of format 1`）。sdpm はパックを「Acme v2026.12.1」と
@@ -302,7 +302,7 @@ SdpmData
 SdpmRuntime
 ```
 
-`org.dir` があって `SDPM_ORG_PACK` がなければ、同じ一覧の最後に `SdpmOrg` が加わります。
+`org.dir` があって `SDPM_ORG_PACK` がなければ、同じ一覧に `SdpmOrg` が加わります。
 `SDPM_ORG_PACK=<path>` は `org.dir` の代わりになります。パックのビルドには [uv](https://docs.astral.sh/uv/)
 が要ります。
 

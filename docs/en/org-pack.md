@@ -54,7 +54,7 @@ description: Acme's standard decks
 |---|---|
 | `format` | Required. `1`. A higher number is refused with "update sdpm" |
 | `name` | Required. 1 to 60 characters, no control characters |
-| `version` | Required. 1 to 32 characters of `0-9`, `A-Z`, `a-z`, `.`, `+` and `-`. Quote it so YAML keeps it as written |
+| `version` | Required. 1 to 32 characters of `0-9`, `A-Z`, `a-z`, `.`, `+` and `-`. sdpm reads it as written; quote it if other YAML tools also read the file |
 | `description` | Optional. Up to 500 characters; line breaks are allowed |
 
 Any other key is refused (`pack.yaml: homepage: is not a key of format 1`). sdpm shows the
@@ -313,7 +313,7 @@ SdpmData
 SdpmRuntime
 ```
 
-With `org.dir` set and no `SDPM_ORG_PACK`, the same list ends with `SdpmOrg`.
+With `org.dir` set and no `SDPM_ORG_PACK`, the same list includes `SdpmOrg`.
 `SDPM_ORG_PACK=<path>` takes the place of `org.dir`. Building the pack needs
 [uv](https://docs.astral.sh/uv/).
 
