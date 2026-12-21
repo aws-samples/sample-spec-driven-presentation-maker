@@ -195,25 +195,59 @@ def _sentences(block: list[Unit]) -> list[list[Unit]]:
 
 
 def _cut(sentence: list[Unit]) -> list[list[Unit]]:
-    """Cut a long sentence after its last soft break before the limit, else at the limit."""
+    """Cut a sentence longer than the limit into pieces of about equal length.
+
+    A piece ends after a soft break (``、，,；;``), else before a space, else anywhere outside
+    a URL; each piece is at most the limit and at least 30 % of it, so no piece is only ``。``
+    or a few words. A sentence at most 30 % over the limit with no soft break that leaves such
+    pieces stays whole: two caption lines still hold it.
+    """
     text = "".join(c for c, _ in sentence)
     limit = CJK_LIMIT if any(_is_cjk(ch) for ch in text) else LATIN_LIMIT
+    least = round(limit * 0.3)
+    in_url = [False] * len(sentence)
+    for match in _URL.finditer(text):
+        # Units are one character each except a ruby pair; map text offsets to units.
+        pos = 0
+        for idx, (c, _) in enumerate(sentence):
+            if pos >= match.start() and pos < match.end():
+                in_url[idx] = True
+            pos += len(c)
     pieces: list[list[Unit]] = []
-    rest = sentence
-    while sum(len(c) for c, _ in rest) > limit:
-        length, soft, hard = 0, None, None
-        for idx, (c, _) in enumerate(rest):
-            length += len(c)
+    rest, offset = sentence, 0
+    while True:
+        lengths = [len(c) for c, _ in rest]
+        size = sum(lengths)
+        if size <= limit:
+            break
+        count = -(-size // limit)
+        target = size / count
+        best, best_score, soft_ok = None, None, False
+        length = 0
+        for idx, (c, _) in enumerate(rest[:-1]):
+            length += lengths[idx]
             if length > limit:
                 break
-            hard = idx
+            if length < least or size - length < least or in_url[offset + idx] and in_url[offset + idx + 1]:
+                continue
             if c[-1:] in _SOFT_BREAKS:
-                soft = idx
-        at = soft if soft is not None else (hard if hard is not None else 0)
-        pieces.append(rest[:at + 1])
-        rest = rest[at + 1:]
-        while rest and rest[0][0] == " ":
-            rest = rest[1:]
+                penalty, soft_ok = 0, True
+            elif rest[idx + 1][0] == " ":
+                # Before a Latin word rather than before a CJK particle ("outline の").
+                after = rest[idx + 2][0][:1] if idx + 2 < len(rest) else ""
+                penalty = limit / 2.2 if _is_cjk(after) else limit / 3
+            else:
+                penalty = limit / 2
+            score = abs(length - target) / 2 + penalty
+            if best_score is None or score < best_score:
+                best, best_score = idx, score
+        if best is None or (not soft_ok and size <= limit + least):
+            break
+        pieces.append(rest[:best + 1])
+        skip = best + 1
+        while skip < len(rest) and rest[skip][0] == " ":
+            skip += 1
+        rest, offset = rest[skip:], offset + skip
     if rest:
         pieces.append(rest)
     return pieces

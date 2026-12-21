@@ -106,10 +106,35 @@ class TestPhrases:
         assert all(len(c) <= CJK_LIMIT for c in got)
         assert "".join(got) == text
 
-    def test_a_long_sentence_without_a_comma_is_cut_at_the_limit(self):
+    def test_a_long_sentence_without_a_comma_is_cut_into_equal_pieces(self):
+        """P4: no short tail such as a lone 「。」."""
         text = "あ" * 95 + "。"
         got = captions(text)
-        assert [len(c) for c in got] == [CJK_LIMIT, CJK_LIMIT, 16]
+        assert [len(c) for c in got] == [32, 32, 32]
+
+    def test_a_full_stop_just_past_the_limit_stays_with_its_sentence(self):
+        """P4: the review deck had 「…書きます」 and then 「。」 alone."""
+        text = "い" * CJK_LIMIT + "。"
+        assert captions(text) == [text]
+
+    def test_a_short_comma_piece_is_not_cut_off(self):
+        """P4: 「このデッキは、」 came first on its own; a piece is at least 30 % of the limit."""
+        text = "このデッキは、SDPM の HTML デッキに付いた読み上げと字幕を試すために作りました。"
+        assert captions(text) == [text]
+        text = "HTML デッキは、reveal.js とスライドとスクリプトを 1 つの output.html にまとめたものです。"
+        assert captions(text) == ["HTML デッキは、reveal.js とスライドとスクリプトを",
+                                  "1 つの output.html にまとめたものです。"]
+
+    def test_a_sentence_with_a_url_is_not_cut_inside_or_around_it(self):
+        """P4: 「くわしくは」 was read alone when the URL went into the next piece."""
+        text = "くわしくは https://revealjs.com/speaker-view/ を見てください。"
+        assert phrases(text) == [{"caption": text, "speech": "くわしくは を見てください。"}]
+
+    def test_every_piece_is_within_the_limit_and_not_too_short(self):
+        text = "うえお、" * 30 + "かきく。"
+        got = captions(text)
+        assert "".join(got) == text
+        assert all(round(CJK_LIMIT * 0.3) <= len(c) <= CJK_LIMIT for c in got)
 
     def test_a_long_english_sentence_uses_the_latin_limit(self):
         text = ("word " * 40).strip() + "."
