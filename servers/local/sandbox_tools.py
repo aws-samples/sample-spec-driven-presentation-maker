@@ -15,7 +15,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
-from deck_access import similar_decks as _similar_decks
+from sdpm.api import deck_path, no_deck_message
 
 
 def _rejection_message(violations: list[str]) -> str:
@@ -216,16 +216,10 @@ def run_python(
     write_text(path, text), list_files(subdir). A write to a build input rebuilds the deck
     and previews the changed slides; the result says what was rebuilt."""
     result: dict[str, Any] = {}
-    if not deck_id or not Path(deck_id).is_dir():
-        result["error"] = (
-            f"deck directory not found: {deck_id!r}. run_python runs inside a deck "
-            "workspace — pass the output_dir returned by init_deck_workspace."
-        )
-        similar = _similar_decks(deck_id)
-        if similar:
-            result["error"] += " Decks with that name: " + ", ".join(similar)
+    if not deck_id or not deck_path(deck_id).is_dir():
+        result["error"] = no_deck_message(deck_id)
         return json.dumps(result, ensure_ascii=False)
-    cwd = deck_id
+    cwd = str(deck_path(deck_id))
 
     from sandbox import check_code, make_runner
 
@@ -241,8 +235,8 @@ def run_python(
     try:
         from sdpm.config import SCRIPTS_DIR
 
-        runner = make_runner(deck_id)
-        args = [sys.executable, "-c", runner, deck_id, str(SCRIPTS_DIR)]
+        runner = make_runner(cwd)
+        args = [sys.executable, "-c", runner, cwd, str(SCRIPTS_DIR)]
         proc = subprocess.run(
             args, input=code,
             capture_output=True, text=True, timeout=120, cwd=cwd,

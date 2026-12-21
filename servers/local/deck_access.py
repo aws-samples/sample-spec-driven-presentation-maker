@@ -36,15 +36,12 @@ import sys
 import time
 from pathlib import Path
 
-from sdpm.api import _get_output_base_dir, similar_decks
+from sdpm.api import _get_output_base_dir, no_deck_message
+from sdpm.api import deck_path as _deck
 from sdpm.engine.schema import SLUG_RE, read_deck_format
 from sdpm.tools.apps.deck import ART_DIRECTION, DECK_FILES, OUTLINE, DeckAccess
 from shared.artifact_keys import BLOCK_NAME_RE, COMPOSE_NAME_RE, block_keys_of, latest_compose_keys
 from shared.review import create_review, older_review_files
-
-
-def _deck(deck_id: str) -> Path:
-    return Path(deck_id).expanduser()
 
 
 def _writable(deck_id: str) -> bool:
@@ -53,13 +50,7 @@ def _writable(deck_id: str) -> bool:
 
 def _open(deck_id: str, write: bool) -> None:
     if not _writable(deck_id):
-        # Said the way run_python says it: a name alone is not looked up, the deck folders
-        # that carry it are listed for the next call.
-        message = f"No deck at {deck_id}: pass the output_dir returned by init_deck_workspace."
-        similar = similar_decks(deck_id)
-        if similar:
-            message += " Decks with that name: " + ", ".join(similar)
-        raise ValueError(message)
+        raise ValueError(no_deck_message(deck_id))
 
 
 def _read_text(deck_id: str, rel: str) -> str | None:
