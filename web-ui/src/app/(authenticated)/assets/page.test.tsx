@@ -45,6 +45,7 @@ vi.mock("@/services/assetService", async (importOriginal) => {
 })
 
 import AssetsPage from "./page"
+import { announceOrgPackChange } from "@/services/orgPackService"
 
 function source(name: string, kind: SourceRow["kind"], change: Partial<SourceRow> = {}): SourceRow {
   return { source: name, kind, count: 1, description: "", enabled: true, editable: kind === "user", conflict: false, ...change }
@@ -200,5 +201,13 @@ describe("Assets page", () => {
     expect(within(result).getByText("logo.svg")).toBeTruthy()
     expect(within(result).getByText(/スクリプト|script/i)).toBeTruthy()
     expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("reads the sources again when the organisation pack changes", async () => {
+    api.listSources.mockResolvedValue({ sources: [source("aws", "builtin")], rules: testRules() })
+    renderWithIntl(<AssetsPage />)
+    await waitFor(() => expect(api.listSources).toHaveBeenCalledTimes(1))
+    act(() => announceOrgPackChange())
+    await waitFor(() => expect(api.listSources).toHaveBeenCalledTimes(2))
   })
 })

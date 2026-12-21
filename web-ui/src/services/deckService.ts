@@ -530,13 +530,14 @@ export interface StyleEntry {
  *
  * @param idToken - Cognito ID token for API Gateway authorization
  * @returns Array of style entries
+ * @throws Error when the answer is not OK (the list could not be read)
  */
 export async function fetchStyles(idToken: string): Promise<StyleEntry[]> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}styles`, {
     headers: { Authorization: `Bearer ${idToken}` },
   })
-  if (!res.ok) return []
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const data = await res.json()
   // Backfill defaults for APIs that don't yet return hidden/kind
   return (data.styles || []).map((s: Partial<StyleEntry>) => ({
@@ -812,13 +813,13 @@ export interface TemplateEntry {
   hidden?: boolean
 }
 
-/** Fetch all templates with metadata. */
+/** Fetch all templates with metadata; throws when the answer is not OK (the list could not be read). */
 export async function fetchTemplates(idToken: string): Promise<TemplateEntry[]> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}templates`, {
     headers: { Authorization: `Bearer ${idToken}` },
   })
-  if (!res.ok) return []
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const data = await res.json()
   return (data.templates || []) as TemplateEntry[]
 }

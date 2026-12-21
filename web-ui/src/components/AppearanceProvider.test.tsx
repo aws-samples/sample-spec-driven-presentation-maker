@@ -22,7 +22,7 @@ function Chooser() {
   return (
     <div>
       <output>{colorTheme}</output>
-      <p data-testid="org">{`${orgDefault ?? "-"} ${orgPack?.name ?? "-"}`}</p>
+      <p data-testid="org">{`${orgDefault ?? "-"} ${orgPack.status === "ready" ? orgPack.pack?.name ?? "-" : "-"}`}</p>
       {themes.map(({ id }) => (
         <button key={id} onClick={() => setColorTheme(id)}>{id}</button>
       ))}

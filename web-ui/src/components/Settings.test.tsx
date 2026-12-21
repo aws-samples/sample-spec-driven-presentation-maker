@@ -37,7 +37,7 @@ vi.mock("@/services/localService", () => ({
 }))
 
 import { getAgentDefinitions, getAgentEngine, listLocalModels, updateAgentSelection } from "@/services/localService"
-import { fetchOrgPack, installOrgPack, removeOrgPack, OrgPackError, type OrgPackView, type LocalOrgPack } from "@/services/orgPackService"
+import { fetchOrgPack, installOrgPack, removeOrgPack, onOrgPackChange, OrgPackError, type OrgPackView, type LocalOrgPack } from "@/services/orgPackService"
 import { Settings } from "./Settings"
 import { AppearanceProvider, useColorTheme } from "./AppearanceProvider"
 import { COLOR_THEME_KEY } from "@/lib/colorTheme"
@@ -215,7 +215,7 @@ describe("Settings — organisation pack", () => {
   })
 
   const section = async () => {
-    const heading = await screen.findByRole("heading", { name: "Organisation pack" })
+    const heading = await screen.findByRole("heading", { name: "Organization pack" })
     return heading.closest("section") as HTMLElement
   }
   const zip = () => new File(["PK"], "acme.zip", { type: "application/zip" })
@@ -224,13 +224,18 @@ describe("Settings — organisation pack", () => {
     vi.mocked(installOrgPack).mockResolvedValue({ pack: { name: "Acme Test", version: "2026.12.21" }, same: false, counts: {}, notices: [] })
     renderWithIntl(<AppearanceProvider><Settings open onOpenChange={() => {}} /></AppearanceProvider>)
     const drop = await screen.findByTestId("org-pack-drop")
-    expect(within(drop).getByText("Drop your organisation pack's zip here")).toBeTruthy()
+    expect(within(drop).getByText("Drop your organization pack's zip here")).toBeTruthy()
 
     vi.mocked(fetchOrgPack).mockResolvedValue(localView())
+    const changed = vi.fn()
+    const off = onOrgPackChange(changed)
     const file = zip()
     fireEvent.drop(drop, { dataTransfer: { files: [file] } })
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Installed Acme Test v2026.12.21"))
+    // The open page is told, so its Standard lists are read again.
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1))
+    off()
     expect(installOrgPack).toHaveBeenCalledWith(file)
     const box = await section()
     expect(await within(box).findByText("Acme Test v2026.12.21")).toBeTruthy()
@@ -246,7 +251,7 @@ describe("Settings — organisation pack", () => {
     renderWithIntl(<Settings open onOpenChange={() => {}} />)
     fireEvent.change(await screen.findByTestId("org-pack-file"), { target: { files: [zip()] } })
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't install the organisation pack", { description: "The pack was refused." }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't install the organization pack", { description: "The pack was refused." }))
     const box = await section()
     expect(within(box).getByText("Why it was refused")).toBeTruthy()
     expect(within(box).getByText("styles/acme.html: <script> is not allowed")).toBeTruthy()
@@ -275,13 +280,13 @@ describe("Settings — organisation pack", () => {
     fireEvent.click(await within(box).findByRole("button", { name: "Remove" }))
 
     const dialog = await screen.findByRole("alertdialog")
-    expect(within(dialog).getByText("Remove the organisation pack?")).toBeTruthy()
+    expect(within(dialog).getByText("Remove the organization pack?")).toBeTruthy()
     expect(within(dialog).getByText("This cannot be undone.")).toBeTruthy()
     expect(removeOrgPack).not.toHaveBeenCalled()
 
     vi.mocked(fetchOrgPack).mockResolvedValue(localView({}, false))
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Removed the organisation pack"))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Removed the organization pack"))
     expect(removeOrgPack).toHaveBeenCalledTimes(1)
     expect(await screen.findByTestId("org-pack-drop")).toBeTruthy()
   })
@@ -312,7 +317,8 @@ describe("Settings — organisation pack", () => {
     vi.mocked(fetchOrgPack).mockResolvedValue(localView({ mode: "unmarked", installedAt: null }, false))
     renderWithIntl(<Settings open onOpenChange={() => {}} />, { locale: "ja" })
     const box = (await screen.findByRole("heading", { name: "組織パック" })).closest("section") as HTMLElement
-    expect(await within(box).findByText("`sdpm org install` で入れてください")).toBeTruthy()
+    const hint = await within(box).findByText((_, el) => el?.tagName === "P" && el.textContent === "sdpm org install で入れてください")
+    expect(within(hint).getByText("sdpm org install").tagName).toBe("CODE")
     expect(within(box).queryByRole("button")).toBeNull()
   })
 
@@ -335,11 +341,35 @@ describe("Settings — organisation pack", () => {
       expect(fetchOrgPack).not.toHaveBeenCalled()
     })
 
-    it("says there is no pack", async () => {
+    function Fail() {
+      const { orgPackFailed } = useColorTheme()
+      useEffect(() => { orgPackFailed() }, [orgPackFailed])
+      return null
+    }
+
+    it("says there is no pack only when the answer has none", async () => {
       mode.local = false
-      renderWithIntl(<AppearanceProvider><Settings open onOpenChange={() => {}} /></AppearanceProvider>)
+      renderWithIntl(
+        <AppearanceProvider><Apply view={{ ...orgView({}), pack: null } as OrgPackView} /><Settings open onOpenChange={() => {}} /></AppearanceProvider>,
+      )
       const box = await section()
-      expect(within(box).getByText("No organisation pack")).toBeTruthy()
+      expect(await within(box).findByText("No organization pack")).toBeTruthy()
+    })
+
+    it("says it is loading before the answer", async () => {
+      mode.local = false
+      renderWithIntl(<AppearanceProvider><Settings open onOpenChange={() => {}} /></AppearanceProvider>, { locale: "ja" })
+      const box = (await screen.findByRole("heading", { name: "組織パック" })).closest("section") as HTMLElement
+      expect(within(box).getByText("読み込み中…")).toBeTruthy()
+      expect(within(box).queryByText("組織パックはありません")).toBeNull()
+    })
+
+    it("says the pack could not be read after a failed answer", async () => {
+      mode.local = false
+      renderWithIntl(<AppearanceProvider><Fail /><Settings open onOpenChange={() => {}} /></AppearanceProvider>, { locale: "ja" })
+      const box = (await screen.findByRole("heading", { name: "組織パック" })).closest("section") as HTMLElement
+      expect(await within(box).findByText("組織パックを読み込めませんでした")).toBeTruthy()
+      expect(within(box).queryByText("組織パックはありません")).toBeNull()
     })
   })
 })

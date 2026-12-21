@@ -115,7 +115,7 @@
     "removeDescription": "この操作は元に戻せません。",
     "readingFrom": "{path} から読み込み中",
     "unmarked": "{path} は sdpm で入れたものではないため、読み込んでいません",
-    "installHint": "`sdpm org install` で入れてください",
+    "installHint": "<code>sdpm org install</code> で入れてください",
     "none": "組織パックはありません",
     "loadFailed": "組織パックを読み込めませんでした",
     "problems": "問題",
@@ -530,6 +530,7 @@
   "stylesPage": {
     "title": "スタイル",
     "subtitle": "プレゼンテーションのスタイルを管理・プレビューできます",
+    "loadFailed": "スタイルを読み込めませんでした",
     "myStyles": "マイスタイル",
     "standardStyles": "標準スタイル",
     "createWithAI": "AI で作成",
@@ -558,6 +559,7 @@
   "templatesPage": {
     "title": "テンプレート",
     "subtitle": "PPTX テンプレートの管理",
+    "loadFailed": "テンプレートを読み込めませんでした",
     "myTemplates": "マイテンプレート",
     "standardTemplates": "標準テンプレート",
     "uploadTemplate": "テンプレートをアップロード",

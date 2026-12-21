@@ -64,7 +64,8 @@ vi.mock("@/components/chat/StyleChatShell", async () => {
 
 import StylesPage from "./page"
 import { parseHash } from "@/hooks/useStyleWorkspace"
-import { renameUserStyle, saveUserStyle } from "@/services/deckService"
+import { fetchStyles, renameUserStyle, saveUserStyle } from "@/services/deckService"
+import { announceOrgPackChange } from "@/services/orgPackService"
 
 const chat = () => screen.getByTestId("chat")
 const save = async (filename: string) => {
@@ -181,14 +182,14 @@ describe("Styles page list", () => {
 
     const input = container.querySelector('input[type="file"]') as HTMLInputElement
     fireEvent.change(input, { target: { files: [new File(["<html></html>"], "acme-standard.html", { type: "text/html" })] } })
-    expect(await screen.findByText("Your organisation uses this name. Choose another.")).toBeTruthy()
+    expect(await screen.findByText("Your organization uses this name. Choose another.")).toBeTruthy()
 
     fireEvent.click(screen.getByText("acme-wide"))
     const field = screen.getByDisplayValue("acme-wide")
     fireEvent.change(field, { target: { value: "acme-x" } })
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(renameUserStyle).toHaveBeenCalledWith("acme-wide", "acme-x", "tok"))
-    expect(await screen.findAllByText("Your organisation uses this name. Choose another.")).toHaveLength(2)
+    expect(await screen.findAllByText("Your organization uses this name. Choose another.")).toHaveLength(2)
   })
 
   it("says the organisation uses the name of a listed organisation style without asking the server", async () => {
@@ -198,10 +199,31 @@ describe("Styles page list", () => {
     const field = screen.getByDisplayValue("acme-wide")
     fireEvent.change(field, { target: { value: "acme-standard" } })
     fireEvent.keyDown(field, { key: "Enter" })
-    expect(await screen.findByText("Your organisation uses this name. Choose another.")).toBeTruthy()
+    expect(await screen.findByText("Your organization uses this name. Choose another.")).toBeTruthy()
     fireEvent.change(field, { target: { value: "plain" } })
     fireEvent.keyDown(field, { key: "Enter" })
     expect(await screen.findByText("Name already exists")).toBeTruthy()
     expect(renameUserStyle).not.toHaveBeenCalled()
+  })
+
+  it("shows an error and a retry when the list cannot be read, not an empty list", async () => {
+    vi.mocked(fetchStyles).mockRejectedValueOnce(new Error("HTTP 500"))
+    renderWithIntl(<StylesPage />, { locale: "ja" })
+    expect(await screen.findByText("スタイルを読み込めませんでした")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "マイスタイル" })).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "再試行" }))
+    expect(await screen.findByRole("heading", { name: "標準スタイル" })).toBeTruthy()
+    expect(screen.queryByText("スタイルを読み込めませんでした")).toBeNull()
+  })
+
+  it("reads the list again when the organisation pack changes", async () => {
+    renderWithIntl(<StylesPage />)
+    await screen.findByRole("heading", { name: "Standard Styles" })
+    const calls = vi.mocked(fetchStyles).mock.calls.length
+    listed.styles = [style("plain", "builtin")]
+    act(() => announceOrgPackChange())
+    await waitFor(() => expect(fetchStyles).toHaveBeenCalledTimes(calls + 1))
+    await waitFor(() => expect(screen.queryByText("acme-standard")).toBeNull())
   })
 })

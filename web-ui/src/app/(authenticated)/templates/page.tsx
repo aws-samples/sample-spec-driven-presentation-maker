@@ -28,6 +28,7 @@ import { Download, Trash2, Upload, FileText, Type, LayoutGrid, X } from "lucide-
 import { canHide } from "@/lib/hiddenBuiltins"
 import { ownItems, standardItems } from "@/lib/libraryGroups"
 import { useBuiltinHiding } from "@/hooks/useBuiltinHiding"
+import { onOrgPackChange } from "@/services/orgPackService"
 import { HideButton, ShowHiddenToggle } from "@/components/HiddenControls"
 
 export default function TemplatesPage() {
@@ -37,6 +38,8 @@ export default function TemplatesPage() {
   const idToken = auth.user?.id_token
   const [templates, setTemplates] = useState<TemplateEntry[]>([])
   const [loading, setLoading] = useState(true)
+  // The list could not be read (the Local library call failed, or the API did): an error and a retry.
+  const [loadFailed, setLoadFailed] = useState(false)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null)
@@ -49,12 +52,24 @@ export default function TemplatesPage() {
 
   const refresh = useCallback(async () => {
     if (!idToken) return
-    const t = await fetchTemplates(idToken)
-    setTemplates(t)
+    try {
+      setTemplates(await fetchTemplates(idToken))
+      setLoadFailed(false)
+    } catch {
+      setLoadFailed(true)
+    }
     setLoading(false)
   }, [idToken])
 
   useEffect(() => { refresh() }, [refresh])
+  // An organisation pack installed or removed in Settings changes the Standard group.
+  useEffect(() => onOrgPackChange(() => { void refresh() }), [refresh])
+
+  const retryLoad = () => {
+    setLoading(true)
+    setLoadFailed(false)
+    void refresh()
+  }
 
   const handleDownload = async (name: string) => {
     if (!idToken) return
@@ -135,6 +150,17 @@ export default function TemplatesPage() {
               </div>
             </div>
 
+            {loadFailed ? (
+              <div className="flex flex-col items-center gap-3 py-16 text-center">
+                <p className="text-sm text-foreground-muted">{t("loadFailed")}</p>
+                <button
+                  onClick={retryLoad}
+                  className="px-3 py-1.5 text-sm rounded-lg border border-border hover:bg-foreground/[0.04] transition-colors"
+                >
+                  {tCommon("retry")}
+                </button>
+              </div>
+            ) : (
             <div className="flex flex-col gap-10">
               {/* My Templates */}
               <section>
@@ -181,6 +207,7 @@ export default function TemplatesPage() {
                 </div>
               </section>
             </div>
+            )}
           </div>
         )}
       </div>

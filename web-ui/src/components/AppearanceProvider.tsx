@@ -17,6 +17,12 @@ export interface OrgPackInfo {
   description: string | null
 }
 
+/** What is known of the organisation pack: no answer yet, an answer that failed, or the pack (null: there is none). */
+export type OrgPackState =
+  | { status: "loading" }
+  | { status: "failed" }
+  | { status: "ready"; pack: OrgPackInfo | null }
+
 interface ColorThemeContextValue {
   /** The id of the theme drawn. */
   colorTheme: string
@@ -25,10 +31,12 @@ interface ColorThemeContextValue {
   themes: readonly ThemeRow[]
   /** The organisation's default theme (its id), when its pack names one. */
   orgDefault: string | null
-  /** The organisation pack of the last view received, or null. */
-  orgPack: OrgPackInfo | null
+  /** The organisation pack of the last `GET /org-pack` answer. */
+  orgPack: OrgPackState
   /** Take the themes and the pack of a `GET /org-pack` answer, and keep them for the next first paint. */
   applyOrgPack: (view: OrgThemesView) => void
+  /** `GET /org-pack` failed: the pack is unknown (the kept themes stay). */
+  orgPackFailed: () => void
 }
 
 const ColorThemeContext = createContext<ColorThemeContextValue>({
@@ -36,8 +44,9 @@ const ColorThemeContext = createContext<ColorThemeContextValue>({
   setColorTheme: () => {},
   themes: COLOR_THEMES,
   orgDefault: null,
-  orgPack: null,
+  orgPack: { status: "loading" },
   applyOrgPack: () => {},
+  orgPackFailed: () => {},
 })
 
 /** The colour theme in use, the themes there are, the organisation's, and the setters. */
@@ -74,7 +83,7 @@ interface Read {
 function ColorThemeProvider({ children }: { children: React.ReactNode }) {
   // null until the stored choice and the cached organisation themes have been read after mount.
   const [read, setRead] = useState<Read | null>(null)
-  const [orgPack, setOrgPack] = useState<OrgPackInfo | null>(null)
+  const [orgPack, setOrgPack] = useState<OrgPackState>({ status: "loading" })
 
   // Read both after mount (the head script has already drawn with them), and follow a change
   // made in another tab.
@@ -113,13 +122,15 @@ function ColorThemeProvider({ children }: { children: React.ReactNode }) {
   const applyOrgPack = useCallback((view: OrgThemesView) => {
     const next = orgThemesFromView(view)
     writeOrgCache(next)
-    setOrgPack(packInfo(view.pack))
+    setOrgPack({ status: "ready", pack: packInfo(view.pack) })
     setRead((current) => ({ stored: current ? current.stored : readStored(), org: next }))
   }, [])
 
+  const orgPackFailed = useCallback(() => setOrgPack({ status: "failed" }), [])
+
   const value = useMemo(
-    () => ({ colorTheme: row?.id ?? DEFAULT_COLOR_THEME, setColorTheme, themes, orgDefault, orgPack, applyOrgPack }),
-    [row, setColorTheme, themes, orgDefault, orgPack, applyOrgPack],
+    () => ({ colorTheme: row?.id ?? DEFAULT_COLOR_THEME, setColorTheme, themes, orgDefault, orgPack, applyOrgPack, orgPackFailed }),
+    [row, setColorTheme, themes, orgDefault, orgPack, applyOrgPack, orgPackFailed],
   )
   return (
     <ColorThemeContext.Provider value={value}>

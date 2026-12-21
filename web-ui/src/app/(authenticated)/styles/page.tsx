@@ -23,6 +23,7 @@ import { parseHash, useStyleWorkspace } from "@/hooks/useStyleWorkspace"
 import { AppShell } from "@/components/AppShell"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { fetchStyles, fetchStyleHtml, saveUserStyle, deleteUserStyle, renameUserStyle, type StyleEntry } from "@/services/deckService"
+import { onOrgPackChange } from "@/services/orgPackService"
 import { StyleSlidePreview } from "@/components/StyleSlidePreview"
 import { buildCoverDoc, splitStyleSlides } from "@/components/StyleSlidePreview"
 import { StyleChatShell } from "@/components/chat/StyleChatShell"
@@ -46,6 +47,8 @@ export default function StylesPage() {
 
   const [styles, setStyles] = useState<StyleEntry[]>([])
   const [loading, setLoading] = useState(true)
+  // The list could not be read (the Local library call failed, or the API did): an error and a retry.
+  const [loadFailed, setLoadFailed] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
   const [inlineRename, setInlineRename] = useState<string | null>(null)
@@ -81,14 +84,27 @@ export default function StylesPage() {
 
   const refreshStyles = useCallback(async () => {
     if (!idToken) return
-    const s = await fetchStyles(idToken)
-    setStyles(s)
-    ws.setStyles(s)
+    try {
+      const s = await fetchStyles(idToken)
+      setStyles(s)
+      ws.setStyles(s)
+      setLoadFailed(false)
+    } catch {
+      setLoadFailed(true)
+    }
     setLoading(false)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idToken, ws.setStyles])
 
   useEffect(() => { refreshStyles() }, [refreshStyles])
+  // An organisation pack installed or removed in Settings changes the Standard group.
+  useEffect(() => onOrgPackChange(() => { void refreshStyles() }), [refreshStyles])
+
+  const retryLoad = () => {
+    setLoading(true)
+    setLoadFailed(false)
+    void refreshStyles()
+  }
 
   // A new style opens with the chat; the list closes it. A preview keeps the panel as it is,
   // so a new style's chat stays as the user left it when its first save opens the preview.
@@ -293,6 +309,17 @@ export default function StylesPage() {
                 <p className="text-sm text-foreground-muted mt-1">{t("subtitle")}</p>
               </div>
             </div>
+            {loadFailed ? (
+              <div className="flex flex-col items-center gap-3 py-16 text-center">
+                <p className="text-sm text-foreground-muted">{t("loadFailed")}</p>
+                <button
+                  onClick={retryLoad}
+                  className="px-3 py-1.5 text-sm rounded-lg border border-border hover:bg-foreground/[0.04] transition-colors"
+                >
+                  {tCommon("retry")}
+                </button>
+              </div>
+            ) : (
             <div className="flex flex-col gap-10">
               {/* User styles */}
               <section>
@@ -363,6 +390,7 @@ export default function StylesPage() {
                 </div>
               </section>
             </div>
+            )}
           </div>
         )}
         </div>

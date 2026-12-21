@@ -7,7 +7,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { renderWithIntl } from "@/test/renderWithIntl"
 import type { TemplateEntry } from "@/services/deckService"
 
@@ -32,7 +32,8 @@ vi.mock("@/components/AppShell", () => ({
 }))
 
 import TemplatesPage from "./page"
-import { renameTemplate, updateBuiltinTemplateNote, uploadTemplate } from "@/services/deckService"
+import { fetchTemplates, renameTemplate, updateBuiltinTemplateNote, uploadTemplate } from "@/services/deckService"
+import { announceOrgPackChange } from "@/services/orgPackService"
 
 const template = (name: string, kind: TemplateEntry["kind"], more: Partial<TemplateEntry> = {}): TemplateEntry =>
   ({ name, kind, description: "", theme_colors: {}, fonts: {}, layout_count: 0, hidden: false, ...more })
@@ -89,14 +90,14 @@ describe("Templates page", () => {
     const field = within(mine).getByDisplayValue("acme-wide")
     fireEvent.change(field, { target: { value: "acme-x" } })
     fireEvent.keyDown(field, { key: "Enter" })
-    expect(await within(mine).findByText("Your organisation uses this name. Choose another.")).toBeTruthy()
+    expect(await within(mine).findByText("Your organization uses this name. Choose another.")).toBeTruthy()
 
     fireEvent.click(within(mine).getByText("Upload Template"))
     const input = container.ownerDocument.querySelector('input[type="file"][accept=".pptx"]') as HTMLInputElement
     fireEvent.change(input, { target: { files: [new File(["PK"], "acme-16x9.pptx")] } })
     fireEvent.click(screen.getByRole("button", { name: "Upload" }))
     await waitFor(() => expect(uploadTemplate).toHaveBeenCalled())
-    expect(await screen.findAllByText("Your organisation uses this name. Choose another.")).toHaveLength(2)
+    expect(await screen.findAllByText("Your organization uses this name. Choose another.")).toHaveLength(2)
   })
 
   it("says the organisation uses the name of a listed organisation template without asking the server", async () => {
@@ -106,7 +107,28 @@ describe("Templates page", () => {
     const field = within(mine).getByDisplayValue("acme-wide")
     fireEvent.change(field, { target: { value: "acme-4x3" } })
     fireEvent.keyDown(field, { key: "Enter" })
-    expect(await within(mine).findByText("Your organisation uses this name. Choose another.")).toBeTruthy()
+    expect(await within(mine).findByText("Your organization uses this name. Choose another.")).toBeTruthy()
     expect(renameTemplate).not.toHaveBeenCalled()
+  })
+
+  it("shows an error and a retry when the list cannot be read, not an empty list", async () => {
+    vi.mocked(fetchTemplates).mockRejectedValueOnce(new Error("HTTP 500"))
+    renderWithIntl(<TemplatesPage />, { locale: "ja" })
+    expect(await screen.findByText("テンプレートを読み込めませんでした")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "マイテンプレート" })).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "再試行" }))
+    expect(await screen.findByRole("heading", { name: "標準テンプレート" })).toBeTruthy()
+    expect(screen.queryByText("テンプレートを読み込めませんでした")).toBeNull()
+  })
+
+  it("reads the list again when the organisation pack changes", async () => {
+    renderWithIntl(<TemplatesPage />)
+    await screen.findByRole("heading", { name: "Standard Templates" })
+    expect(fetchTemplates).toHaveBeenCalledTimes(1)
+    listed.templates = [template("blank-light", "builtin")]
+    act(() => announceOrgPackChange())
+    await waitFor(() => expect(fetchTemplates).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "acme-16x9" })).toBeNull())
   })
 })

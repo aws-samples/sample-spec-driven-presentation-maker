@@ -14,7 +14,9 @@
  * themes.
  *
  * Cloud: one read-only line, the pack the stack deployed (from the last `GET /org-pack`), so a
- * user can see that a new one has arrived.
+ * user can see that a new one has arrived; before the answer it says so, and a failed answer
+ * says the pack could not be read. A change made here is announced to the open page, so its
+ * lists are read again.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -25,7 +27,7 @@ import { CloudOnly, LocalOnly } from "@/lib/mode"
 import { useColorTheme } from "@/components/AppearanceProvider"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import {
-  fetchOrgPack, installOrgPack, removeOrgPack, OrgPackError, type OrgPackView,
+  announceOrgPackChange, fetchOrgPack, installOrgPack, removeOrgPack, OrgPackError, type OrgPackView,
 } from "@/services/orgPackService"
 import { cn } from "@/lib/utils"
 
@@ -38,7 +40,12 @@ function packLabel(pack: { name: string; version: string | null }, t: Translate)
 
 export function OrgPackSetting({ open }: { open: boolean }) {
   const t = useTranslations("orgPack")
+  const tCommon = useTranslations("common")
   const { orgPack } = useColorTheme()
+  const cloudLine =
+    orgPack.status === "loading" ? tCommon("loading")
+      : orgPack.status === "failed" ? t("loadFailed")
+        : orgPack.pack ? packLabel(orgPack.pack, t) : t("none")
   return (
     <section aria-labelledby="org-pack-heading" className="rounded-xl border border-border bg-card/40 p-4">
       <div className="mb-3">
@@ -51,7 +58,7 @@ export function OrgPackSetting({ open }: { open: boolean }) {
         <LocalOrgPack open={open} />
       </LocalOnly>
       <CloudOnly>
-        <p className="text-sm text-foreground">{orgPack ? packLabel(orgPack, t) : t("none")}</p>
+        <p className="text-sm text-foreground">{cloudLine}</p>
       </CloudOnly>
     </section>
   )
@@ -85,10 +92,12 @@ function LocalOrgPack({ open }: { open: boolean }) {
     if (open) void load()
   }, [open, load])
 
-  // Read the pack again and hand it to the colour themes (a removed pack falls back to the built-ins).
+  // Read the pack again and hand it to the colour themes (a removed pack falls back to the built-ins);
+  // the open page reads its lists again.
   const reload = async () => {
     const next = await load()
     if (next) applyOrgPack(next)
+    announceOrgPackChange()
   }
 
   const install = async (file: File) => {
@@ -209,7 +218,9 @@ function LocalOrgPack({ open }: { open: boolean }) {
       {local.mode === "unmarked" && (
         <div>
           <p className="text-sm text-foreground break-all">{t("unmarked", { path: local.location })}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t("installHint")}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {t.rich("installHint", { code: (chunks) => <code className="font-mono">{chunks}</code> })}
+          </p>
         </div>
       )}
 

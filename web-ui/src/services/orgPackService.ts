@@ -77,6 +77,19 @@ async function answer<T>(response: Response): Promise<T> {
   )
 }
 
+const CHANGED_EVENT = "sdpm:org-pack-changed"
+
+/** Tell the open page that the pack changed (installed, replaced or removed), so its lists are read again. */
+export function announceOrgPackChange(): void {
+  window.dispatchEvent(new Event(CHANGED_EVENT))
+}
+
+/** Call `listener` after each announced pack change; returns the unsubscribe. */
+export function onOrgPackChange(listener: () => void): () => void {
+  window.addEventListener(CHANGED_EVENT, listener)
+  return () => window.removeEventListener(CHANGED_EVENT, listener)
+}
+
 /** Install the pack zip `file` on this machine (Local only). Throws OrgPackError when refused. */
 export async function installOrgPack(file: Blob): Promise<OrgPackInstalled> {
   if (!IS_LOCAL) throw new Error("installOrgPack is Local only")

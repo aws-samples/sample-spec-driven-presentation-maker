@@ -11,7 +11,7 @@
     "daysAgo": "{days}d ago",
     "confirm": "Confirm",
     "defaultBadge": "Default",
-    "nameReserved": "Your organisation uses this name. Choose another."
+    "nameReserved": "Your organization uses this name. Choose another."
   },
   "appShell": {
     "mainNavigation": "Main navigation",
@@ -102,30 +102,30 @@
     "createModelDefault": "Create: default"
   },
   "orgPack": {
-    "title": "Organisation pack",
-    "description": "The styles, templates, assets and colour themes your organisation provides.",
-    "dropHint": "Drop your organisation pack's zip here",
+    "title": "Organization pack",
+    "description": "The styles, templates, assets and colour themes your organization provides.",
+    "dropHint": "Drop your organization pack's zip here",
     "chooseFile": "Choose a file",
     "installing": "Installing…",
     "installed": "{name} v{version}",
     "installedAt": "Installed {date, date, medium}",
     "replace": "Replace with a new zip",
     "remove": "Remove",
-    "removeTitle": "Remove the organisation pack?",
+    "removeTitle": "Remove the organization pack?",
     "removeDescription": "This cannot be undone.",
     "readingFrom": "Reading from {path}",
     "unmarked": "{path} was not installed with sdpm, so it is not read.",
-    "installHint": "Install it with `sdpm org install`.",
-    "none": "No organisation pack",
-    "loadFailed": "Couldn't read the organisation pack",
+    "installHint": "Install it with <code>sdpm org install</code>.",
+    "none": "No organization pack",
+    "loadFailed": "Couldn't read the organization pack",
     "problems": "Problems",
     "notices": "Notices",
     "refused": "Why it was refused",
     "installedToast": "Installed {pack}",
     "samePackToast": "{pack} is already installed",
-    "removedToast": "Removed the organisation pack",
-    "installFailed": "Couldn't install the organisation pack",
-    "removeFailed": "Couldn't remove the organisation pack"
+    "removedToast": "Removed the organization pack",
+    "installFailed": "Couldn't install the organization pack",
+    "removeFailed": "Couldn't remove the organization pack"
   },
   "deckCard": {
     "addToFavorites": "Add to favorites",
@@ -530,6 +530,7 @@
   "stylesPage": {
     "title": "Styles",
     "subtitle": "Manage and preview presentation styles",
+    "loadFailed": "Couldn't load styles",
     "myStyles": "My Styles",
     "standardStyles": "Standard Styles",
     "createWithAI": "Create with AI",
@@ -558,6 +559,7 @@
   "templatesPage": {
     "title": "Templates",
     "subtitle": "Manage your PPTX presentation templates",
+    "loadFailed": "Couldn't load templates",
     "myTemplates": "My Templates",
     "standardTemplates": "Standard Templates",
     "uploadTemplate": "Upload Template",

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT-0
 /**
  * OrgPackSync asks for the organisation pack once per sign-in token and hands the answer to the
- * colour themes; without a token it asks nothing, and a failed or empty answer keeps the themes
- * kept from the last one.
+ * colour themes; without a token it asks nothing, and a failed answer marks the pack unknown and
+ * keeps the themes kept from the last one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
@@ -20,7 +20,7 @@ import { orgTheme, orgView, storeOrgCache } from "@/test/orgThemes"
 
 function Drawn() {
   const { colorTheme, orgPack } = useColorTheme()
-  return <output>{`${colorTheme} ${orgPack?.name ?? "-"}`}</output>
+  return <output>{`${colorTheme} ${orgPack.status === "ready" ? orgPack.pack?.name ?? "-" : orgPack.status}`}</output>
 }
 
 const mount = () => render(<AppearanceProvider><OrgPackSync /><Drawn /></AppearanceProvider>)
@@ -70,14 +70,13 @@ describe("OrgPackSync", () => {
   it.each([
     ["an answer that is not OK", () => vi.mocked(fetchOrgPack).mockResolvedValue(null)],
     ["a request that fails", () => vi.mocked(fetchOrgPack).mockRejectedValue(new Error("offline"))],
-  ])("keeps the kept themes after %s", async (_, answer) => {
+  ])("marks the pack unknown and keeps the kept themes after %s", async (_, answer) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     answer()
     storeOrgCache({ default: "acme", items: [orgTheme("acme")] })
     mount()
-    await waitFor(() => expect(fetchOrgPack).toHaveBeenCalled())
-    await Promise.resolve()
-    expect(screen.getByRole("status").textContent).toBe("acme -")
+    expect(screen.getByRole("status").textContent).toBe("acme loading")
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("acme failed"))
     expect(localStorage.getItem(ORG_THEMES_KEY)).not.toBeNull()
     warn.mockRestore()
   })
