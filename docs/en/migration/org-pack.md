@@ -94,5 +94,6 @@ still upload their own templates on the Templates page.
 
 A source your organisation handed out for Local mode, placed under `<user-config>/assets/` or
 named in `extra_sources`, can move into the pack too. After the pack is installed
-(`sdpm org install`), remove the old folder or the `extra_sources` entry: while both exist,
-your own copy is used, since a person's sources rank above the pack's.
+(`sdpm org install`), remove the old folder or the `extra_sources` entry, so that only one
+source has the name. While both exist, a reference with its source (`assets:<source>/<key>`)
+uses your copy, and a reference by name alone can find the pack's.

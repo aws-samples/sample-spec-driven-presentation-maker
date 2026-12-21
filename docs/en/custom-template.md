@@ -165,7 +165,7 @@ searches the following locations in order and merges the results in
 
 1. Directories listed in `$SDPM_TEMPLATES_DIR` (platform path separator: `:` on Unix, `;` on Windows — same semantics as `PATH`)
 2. `<user-config>/templates/` — see **User-local directory layout** below
-3. The [organisation pack](org-pack.md)'s `templates/`, when one is installed
+3. The [organisation pack](org-pack.md)'s `templates/`, when there is one (installed, or the folder `org_dir` names)
 4. `sdpm/templates/` (package-bundled)
 
 A user-local template shadows a bundled one with the same file name, which
@@ -286,7 +286,7 @@ Search order (first match wins on same file name):
 
 1. Directories listed in `$SDPM_STYLES_DIR` (platform path separator, like `PATH`)
 2. `<user-config>/styles/`
-3. The [organisation pack](org-pack.md)'s `styles/`, when one is installed
+3. The [organisation pack](org-pack.md)'s `styles/`, when there is one (installed, or the folder `org_dir` names)
 4. `sdpm/references/examples/styles/` (package-bundled samples)
 
 `list_styles` (the MCP tool and the CLI command) scans all of these locations and
