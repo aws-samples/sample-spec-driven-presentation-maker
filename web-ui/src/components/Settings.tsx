@@ -5,6 +5,7 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { LocalEngineSetting } from "@/components/LocalEngineSetting"
+import { OrgPackSetting } from "@/components/OrgPackSetting"
 import { ModelPicker } from "@/components/ModelPicker"
 import { usePreferences } from "@/hooks/usePreferences"
 import { getAllowedModels, getDefaultChatModelId, getDefaultCreateModelId } from "@/lib/allowedModels"
@@ -29,6 +30,7 @@ interface SettingsProps {
 
 export function Settings({ open, onOpenChange }: SettingsProps) {
   const t = useTranslations("settings")
+  const tCommon = useTranslations("common")
   const { locale, setLocale } = useLocale()
   const {
     sendWithEnter,
@@ -41,7 +43,7 @@ export function Settings({ open, onOpenChange }: SettingsProps) {
     setTextScale,
   } = usePreferences()
   const { theme, setTheme, resolvedTheme } = useTheme()
-  const { colorTheme, setColorTheme, themes: colorThemes } = useColorTheme()
+  const { colorTheme, setColorTheme, themes: colorThemes, orgDefault } = useColorTheme()
   const brightness = resolvedTheme === "light" ? "light" : "dark"
   const allowed = useMemo(() => getAllowedModels(), [])
   const composable = useMemo(() => allowed.filter((m) => m.composable !== false), [allowed])
@@ -309,7 +311,7 @@ export function Settings({ open, onOpenChange }: SettingsProps) {
                   </p>
                 </div>
                 <div role="radiogroup" aria-labelledby="color-theme-label" className="grid grid-cols-2 gap-2">
-                  {colorThemes.map(({ id, name, swatch }) => {
+                  {colorThemes.map(({ id, name, kind, swatch }) => {
                     const selected = colorTheme === id
                     const { ground, nav, surface, text, here } = swatch[brightness]
                     return (
@@ -328,8 +330,15 @@ export function Settings({ open, onOpenChange }: SettingsProps) {
                             <span key={i} className="flex-1" style={{ backgroundColor: colour }} />
                           ))}
                         </span>
-                        <span className="mt-1.5 block truncate text-sm font-medium text-foreground">
-                          {t.has(`colorThemes.${id}`) ? t(`colorThemes.${id}`) : name}
+                        <span className="mt-1.5 flex items-center gap-1.5">
+                          <span className="truncate text-sm font-medium text-foreground">
+                            {kind === "builtin" && t.has(`colorThemes.${id}`) ? t(`colorThemes.${id}`) : name}
+                          </span>
+                          {id === orgDefault && (
+                            <span className="shrink-0 rounded bg-foreground/[0.06] px-1 text-[11px] text-foreground-muted">
+                              {tCommon("defaultBadge")}
+                            </span>
+                          )}
                         </span>
                       </button>
                     )
@@ -368,6 +377,9 @@ export function Settings({ open, onOpenChange }: SettingsProps) {
               </div>
             </div>
           </section>
+
+          {/* ── Organisation pack ── */}
+          <OrgPackSetting open={open} />
 
           {/* ── Language ── */}
           <section

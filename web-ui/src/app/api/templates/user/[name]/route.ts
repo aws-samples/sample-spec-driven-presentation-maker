@@ -4,6 +4,7 @@
 import fs from "fs"
 import path from "path"
 import { getUserConfigDir, getState, updateState } from "@/lib/local/sdpmPaths"
+import { refuseReservedName } from "@/lib/local/libraryEngine"
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params
@@ -21,6 +22,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ name: 
     if (!/^[a-zA-Z0-9_\-]+$/.test(newName)) {
       return Response.json({ error: "Letters, numbers, hyphens, underscores only" }, { status: 400 })
     }
+    const reserved = await refuseReservedName("template", newName)
+    if (reserved) return reserved
     const dir = path.join(getUserConfigDir(), "templates")
     if (!fs.existsSync(dir)) {
       return Response.json({ error: "Template not found" }, { status: 404 })

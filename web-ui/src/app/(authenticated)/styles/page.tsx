@@ -23,6 +23,7 @@ import { parseHash, useStyleWorkspace } from "@/hooks/useStyleWorkspace"
 import { AppShell } from "@/components/AppShell"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { fetchStyles, fetchStyleHtml, saveUserStyle, deleteUserStyle, renameUserStyle, type StyleEntry } from "@/services/deckService"
+import { onOrgPackChange } from "@/services/orgPackService"
 import { StyleSlidePreview } from "@/components/StyleSlidePreview"
 import { buildCoverDoc, splitStyleSlides } from "@/components/StyleSlidePreview"
 import { StyleChatShell } from "@/components/chat/StyleChatShell"
@@ -32,6 +33,7 @@ import { useIsMobile } from "@/hooks/UseMobile"
 import { createStyleReview, styleSlideKeys } from "@/lib/review/style"
 import { surfaceStorage } from "@/lib/surfaceStorage"
 import { canHide } from "@/lib/hiddenBuiltins"
+import { ownItems, standardItems } from "@/lib/libraryGroups"
 import { useBuiltinHiding } from "@/hooks/useBuiltinHiding"
 import { HideButton, ShowHiddenToggle } from "@/components/HiddenControls"
 import { Trash2, Palette, Download, Sparkles, Copy, MessageSquare, Pencil, MoreHorizontal } from "lucide-react"
@@ -45,6 +47,8 @@ export default function StylesPage() {
 
   const [styles, setStyles] = useState<StyleEntry[]>([])
   const [loading, setLoading] = useState(true)
+  // The list could not be read (the Local library call failed, or the API did): an error and a retry.
+  const [loadFailed, setLoadFailed] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
   const [inlineRename, setInlineRename] = useState<string | null>(null)
@@ -74,16 +78,33 @@ export default function StylesPage() {
     setTimeout(() => setToast(null), 3000)
   }
 
+  // A name the organisation's pack uses is refused with `name_reserved`; say so in the user's language.
+  const writeError = (result: { error?: string; code?: string }) =>
+    result.code === "name_reserved" ? tCommon("nameReserved") : result.error
+
   const refreshStyles = useCallback(async () => {
     if (!idToken) return
-    const s = await fetchStyles(idToken)
-    setStyles(s)
-    ws.setStyles(s)
+    try {
+      const s = await fetchStyles(idToken)
+      setStyles(s)
+      ws.setStyles(s)
+      setLoadFailed(false)
+    } catch {
+      setLoadFailed(true)
+    }
     setLoading(false)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idToken, ws.setStyles])
 
   useEffect(() => { refreshStyles() }, [refreshStyles])
+  // An organisation pack installed or removed in Settings changes the Standard group.
+  useEffect(() => onOrgPackChange(() => { void refreshStyles() }), [refreshStyles])
+
+  const retryLoad = () => {
+    setLoading(true)
+    setLoadFailed(false)
+    void refreshStyles()
+  }
 
   // A new style opens with the chat; the list closes it. A preview keeps the panel as it is,
   // so a new style's chat stays as the user left it when its first save opens the preview.
@@ -98,7 +119,7 @@ export default function StylesPage() {
     const html = await file.text()
     const name = file.name.replace(/\.html?$/i, "").replace(/[^a-zA-Z0-9_-]/g, "-")
     const result = await saveUserStyle(name, html, idToken)
-    if (result.error) { showToast(result.error, "error"); return }
+    if (result.error) { showToast(writeError(result)!, "error"); return }
     await refreshStyles()
     showToast(t("imported", { name }))
   }
@@ -137,7 +158,7 @@ export default function StylesPage() {
     const pad = (n: number) => String(n).padStart(2, "0")
     const filename = `style-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`
     const result = await saveUserStyle(filename, newHtml, idToken)
-    if (result.error) { showToast(result.error, "error"); return }
+    if (result.error) { showToast(writeError(result)!, "error"); return }
     await refreshStyles()
     showToast(t("copiedAs", { name: `Copy of ${originalTitle}` }))
   }
@@ -153,9 +174,11 @@ export default function StylesPage() {
     const newName = inlineRenameValue.trim()
     if (!newName || newName === inlineRename) { setInlineRename(null); setInlineRenameError(""); return }
     if (!/^[a-zA-Z0-9_-]+$/.test(newName)) { setInlineRenameError(t("renameCharsError")); return }
-    if (styles.some(s => s.name === newName)) { setInlineRenameError(t("nameExists")); return }
+    // A listed organisation style's name is the organisation's, not just taken.
+    const taken = styles.find(s => s.name === newName)
+    if (taken) { setInlineRenameError(taken.kind === "org" ? tCommon("nameReserved") : t("nameExists")); return }
     const result = await renameUserStyle(inlineRename, newName, idToken)
-    if (result.error) { setInlineRenameError(result.error); return }
+    if (result.error) { setInlineRenameError(writeError(result)!); return }
     setInlineRename(null)
     setInlineRenameError("")
     await refreshStyles()
@@ -164,10 +187,12 @@ export default function StylesPage() {
   const currentStyle = ws.styleName ? styles.find(s => s.name === ws.styleName) : null
   const isUserStyle = currentStyle?.kind === "user" || (!!ws.styleName && ws.styleName === sessionStyle)
 
-  const userStyles = styles.filter(s => s.kind === "user")
-  const builtinStyles = styles.filter(s => s.kind === "builtin")
-  const hiddenCount = builtinStyles.filter(s => s.hidden).length
-  const shownBuiltins = hiding.showHidden ? builtinStyles : builtinStyles.filter(s => !s.hidden)
+  // One "Standard" group for the organisation's and the built-in styles (default, org, builtin).
+  const userStyles = ownItems(styles)
+  const standardStyles = standardItems(styles)
+  const hiddenCount = standardStyles.filter(s => s.hidden).length
+  const shownStandard = hiding.showHidden ? standardStyles : standardStyles.filter(s => !s.hidden)
+  const standardOpen = !!currentStyle && currentStyle.kind !== "user"
   const reviewEnabled = ws.view.mode === "preview" && !!ws.styleName && isUserStyle && !!split && !ws.previewLoading && !isMobile
 
   return (
@@ -213,7 +238,7 @@ export default function StylesPage() {
                 ← {t("back")}
               </button>
               <h2 className="text-sm font-semibold">{ws.styleName}</h2>
-              {currentStyle?.kind === "builtin" && (
+              {standardOpen && (
                 <HideButton
                   name={currentStyle.name}
                   hidden={currentStyle.hidden}
@@ -237,7 +262,7 @@ export default function StylesPage() {
                   />
                 </>
               )}
-              {currentStyle?.kind === "builtin" && (
+              {standardOpen && (
                 <button
                   onClick={() => handleCopyToMyStyles(ws.styleName!)}
                   className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs text-foreground-muted hover:text-foreground border border-border hover:border-border-hover transition-colors"
@@ -284,6 +309,17 @@ export default function StylesPage() {
                 <p className="text-sm text-foreground-muted mt-1">{t("subtitle")}</p>
               </div>
             </div>
+            {loadFailed ? (
+              <div className="flex flex-col items-center gap-3 py-16 text-center">
+                <p className="text-sm text-foreground-muted">{t("loadFailed")}</p>
+                <button
+                  onClick={retryLoad}
+                  className="px-3 py-1.5 text-sm rounded-lg border border-border hover:bg-foreground/[0.04] transition-colors"
+                >
+                  {tCommon("retry")}
+                </button>
+              </div>
+            ) : (
             <div className="flex flex-col gap-10">
               {/* User styles */}
               <section>
@@ -335,14 +371,14 @@ export default function StylesPage() {
                 </div>
               </section>
 
-              {/* Built-in styles */}
+              {/* Standard styles: the organisation's and the built-in ones */}
               <section>
                 <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider">{t("builtinStyles")}</h2>
+                  <h2 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider">{t("standardStyles")}</h2>
                   <ShowHiddenToggle count={hiddenCount} on={hiding.showHidden} onChange={hiding.setShowHidden} />
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                  {shownBuiltins.map(style => (
+                  {shownStandard.map(style => (
                     <StyleListCard
                       key={style.name}
                       style={style}
@@ -354,6 +390,7 @@ export default function StylesPage() {
                 </div>
               </section>
             </div>
+            )}
           </div>
         )}
         </div>
@@ -418,7 +455,7 @@ function PreviewCommentButton() {
 function StyleListCard({ style, onPreview, onToggleHidden, hideDisabled, onDelete, onExport, onRename, isRenaming, renameValue, renameError, onRenameChange, onRenameSubmit, onRenameCancel }: {
   style: StyleEntry
   onPreview: (name: string) => void
-  /** Built-ins only: hide or show this style. */
+  /** Standard styles only: hide or show this style. */
   onToggleHidden?: () => void
   hideDisabled?: boolean
   onDelete?: (name: string) => void
@@ -432,6 +469,7 @@ function StyleListCard({ style, onPreview, onToggleHidden, hideDisabled, onDelet
   onRenameCancel?: () => void
 }) {
   const t = useTranslations("stylesPage")
+  const tCommon = useTranslations("common")
   const cardRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0.15)
 
@@ -491,6 +529,9 @@ function StyleListCard({ style, onPreview, onToggleHidden, hideDisabled, onDelet
                 onClick={e => { if (onRename) { e.stopPropagation(); onRename(style.name) } }}
               >
                 {style.name}
+                {style.default && (
+                  <span className="shrink-0 rounded bg-foreground/[0.06] px-1 text-[11px] text-foreground-muted">{tCommon("defaultBadge")}</span>
+                )}
                 {onRename && <Pencil className="h-3 w-3 text-foreground-muted/0 group-hover/name:text-foreground-muted transition-colors shrink-0" />}
               </span>
             )}
@@ -527,6 +568,9 @@ function StyleListCard({ style, onPreview, onToggleHidden, hideDisabled, onDelet
         </div>
         {style.kind === "user" && !isRenaming && (
           <span className="text-[11px] text-foreground-secondary font-medium mt-0.5 block">{t("custom")}</span>
+        )}
+        {style.kind === "user" && style.shadows?.includes("org") && (
+          <p className="text-xs text-foreground-muted mt-1">{t("shadowsStandard")}</p>
         )}
       </div>
     </div>

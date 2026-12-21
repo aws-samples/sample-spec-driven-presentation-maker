@@ -6,7 +6,7 @@
  * One asset in detail: a large preview on the page's background, the reference to copy, and
  * for the user's own assets the name (the reference key; renaming asks first: decks that use
  * the old name stop showing it), tags, description, kind, intended background and delete.
- * Built-in and external assets are view-only.
+ * Standard (organisation and built-in) and external assets are view-only.
  */
 
 import { useState } from "react"

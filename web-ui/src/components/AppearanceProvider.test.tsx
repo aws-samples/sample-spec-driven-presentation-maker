@@ -1,29 +1,39 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * The colour theme: choosing one sets `data-color-theme` on <html> and the stored id, a remount
- * reads it back, the default clears both, an id this build does not know draws the default,
- * and the browser's theme colour follows the theme and the brightness.
+ * The colour theme: choosing one sets `data-color-theme` on <html> and the stored id (the
+ * default's too), a remount reads it back, an id this build does not know draws the default,
+ * and the browser's theme colour follows the theme and the brightness. With an organisation
+ * pack: its themes come first and draw inline, its default is drawn until the user chooses,
+ * and the choice of a built-in or an organisation theme is stored and kept (design 20 #2).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { AppearanceProvider, useColorTheme } from "./AppearanceProvider"
-import { COLOR_THEMES, COLOR_THEME_KEY, DEFAULT_COLOR_THEME, getColorTheme } from "@/lib/colorTheme"
+import { COLOR_THEMES, COLOR_THEME_KEY, DEFAULT_COLOR_THEME, ORG_THEMES_KEY, getColorTheme } from "@/lib/colorTheme"
+import { ORG_CHROME, builtinTokens, orgTheme, orgView, storeOrgCache } from "@/test/orgThemes"
 
 const html = document.documentElement
 const attribute = () => html.getAttribute("data-color-theme")
 const metaColour = () => document.querySelector('meta[name="theme-color"]')?.getAttribute("content")
 
 function Chooser() {
-  const { colorTheme, setColorTheme, themes } = useColorTheme()
+  const { colorTheme, setColorTheme, themes, orgDefault, orgPack } = useColorTheme()
   return (
     <div>
       <output>{colorTheme}</output>
+      <p data-testid="org">{`${orgDefault ?? "-"} ${orgPack.status === "ready" ? orgPack.pack?.name ?? "-" : "-"}`}</p>
       {themes.map(({ id }) => (
         <button key={id} onClick={() => setColorTheme(id)}>{id}</button>
       ))}
     </div>
   )
+}
+
+/** Hands a `GET /org-pack` answer to the provider, as OrgPackSync does. */
+function Receiver({ view }: { view: Parameters<ReturnType<typeof useColorTheme>["applyOrgPack"]>[0] }) {
+  const { applyOrgPack } = useColorTheme()
+  return <button onClick={() => applyOrgPack(view)}>receive</button>
 }
 
 const mount = () => render(<AppearanceProvider><Chooser /></AppearanceProvider>)
@@ -42,6 +52,7 @@ afterEach(() => {
   localStorage.clear()
   html.removeAttribute("data-color-theme")
   html.removeAttribute("data-theme")
+  html.removeAttribute("style")
   document.querySelector('meta[name="theme-color"]')?.remove()
 })
 
@@ -71,14 +82,14 @@ describe("the colour theme", () => {
     expect(attribute()).toBe("gruvbox")
   })
 
-  it("clears the attribute and the stored id when the default is chosen", () => {
+  it("stores ink when chosen", () => {
     localStorage.setItem(COLOR_THEME_KEY, "mono")
     mount()
     expect(attribute()).toBe("mono")
     fireEvent.click(screen.getByRole("button", { name: DEFAULT_COLOR_THEME }))
     expect(screen.getByRole("status").textContent).toBe(DEFAULT_COLOR_THEME)
     expect(attribute()).toBeNull()
-    expect(localStorage.getItem(COLOR_THEME_KEY)).toBeNull()
+    expect(localStorage.getItem(COLOR_THEME_KEY)).toBe(DEFAULT_COLOR_THEME)
   })
 
   it("draws the default for a stored id it does not know, and leaves it stored", () => {
@@ -144,5 +155,98 @@ describe("the colour theme", () => {
   it("lists every theme of the manifest", () => {
     mount()
     expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(COLOR_THEMES.map(({ id }) => id))
+  })
+})
+
+describe("the organisation's themes", () => {
+  const background = () => html.style.getPropertyValue("--dark-background")
+  const violet = builtinTokens("violet")
+
+  it("draws the organisation default inline when nothing is stored, and lists its themes first", () => {
+    storeOrgCache({ default: "acme", items: [orgTheme("acme")] })
+    mount()
+    expect(screen.getByRole("status").textContent).toBe("acme")
+    expect(screen.getByTestId("org").textContent).toBe("acme -")
+    expect(attribute()).toBeNull()
+    expect(background()).toBe(violet.dark.background)
+    expect(metaColour()).toBe(ORG_CHROME.dark)
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["acme", ...COLOR_THEMES.map(({ id }) => id)])
+  })
+
+  it("stores ink chosen over the organisation default, and draws ink after a remount", () => {
+    storeOrgCache({ default: "acme", items: [orgTheme("acme")] })
+    const first = mount()
+    fireEvent.click(screen.getByRole("button", { name: DEFAULT_COLOR_THEME }))
+    expect(localStorage.getItem(COLOR_THEME_KEY)).toBe(DEFAULT_COLOR_THEME)
+    expect(background()).toBe("")
+    first.unmount()
+    mount()
+    expect(screen.getByRole("status").textContent).toBe(DEFAULT_COLOR_THEME)
+    expect(attribute()).toBeNull()
+    expect(background()).toBe("")
+  })
+
+  it("stores the id of an organisation theme when it is chosen", () => {
+    storeOrgCache({ items: [orgTheme("acme")] })
+    mount()
+    expect(screen.getByRole("status").textContent).toBe(DEFAULT_COLOR_THEME)
+    fireEvent.click(screen.getByRole("button", { name: "acme" }))
+    expect(localStorage.getItem(COLOR_THEME_KEY)).toBe("acme")
+    expect(screen.getByRole("status").textContent).toBe("acme")
+    expect(background()).toBe(violet.dark.background)
+  })
+
+  it("follows an organisation theme chosen in another tab", () => {
+    storeOrgCache({ items: [orgTheme("acme")] })
+    mount()
+    localStorage.setItem(COLOR_THEME_KEY, "acme")
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: COLOR_THEME_KEY, newValue: "acme" }))
+    })
+    expect(screen.getByRole("status").textContent).toBe("acme")
+    expect(background()).toBe(violet.dark.background)
+  })
+
+  it("draws the organisation theme of an id it shares with a built-in one", () => {
+    localStorage.setItem(COLOR_THEME_KEY, "violet")
+    storeOrgCache({ items: [orgTheme("violet", { from: "gruvbox" })] })
+    mount()
+    expect(screen.getByRole("status").textContent).toBe("violet")
+    expect(attribute()).toBeNull()
+    expect(background()).toBe(builtinTokens("gruvbox").dark.background)
+    expect(screen.getAllByRole("button").filter((button) => button.textContent === "violet")).toHaveLength(1)
+  })
+
+  it("takes a received pack: keeps it for the next paint and draws its default", () => {
+    render(<AppearanceProvider><Receiver view={orgView({ default: "acme", hidden: ["mono"], items: [orgTheme("acme")] })} /></AppearanceProvider>)
+    expect(background()).toBe("")
+    fireEvent.click(screen.getByRole("button", { name: "receive" }))
+    expect(JSON.parse(localStorage.getItem(ORG_THEMES_KEY)!)).toMatchObject({ v: 1, default: "acme", hidden: ["mono"] })
+    expect(background()).toBe(violet.dark.background)
+  })
+
+  it("names the pack and leaves out the built-in themes it hides", () => {
+    function Both() {
+      return <><Chooser /><Receiver view={orgView({ default: "acme", hidden: ["mono"], items: [orgTheme("acme")] })} /></>
+    }
+    render(<AppearanceProvider><Both /></AppearanceProvider>)
+    fireEvent.click(screen.getByRole("button", { name: "receive" }))
+    expect(screen.getByRole("status").textContent).toBe("acme")
+    expect(screen.getByTestId("org").textContent).toBe("acme Acme Test")
+    const listed = screen.getAllByRole("button").map((button) => button.textContent).filter((text) => text !== "receive")
+    expect(listed).toEqual(["acme", ...COLOR_THEMES.map(({ id }) => id).filter((id) => id !== "mono")])
+  })
+
+  it("falls back to the built-in themes when a received view has no pack", () => {
+    storeOrgCache({ default: "acme", items: [orgTheme("acme")] })
+    function Both() {
+      return <><Chooser /><Receiver view={{ pack: null, defaults: { theme: null }, themes: { hidden: [], items: [] } }} /></>
+    }
+    render(<AppearanceProvider><Both /></AppearanceProvider>)
+    expect(screen.getByRole("status").textContent).toBe("acme")
+    fireEvent.click(screen.getByRole("button", { name: "receive" }))
+    expect(screen.getByRole("status").textContent).toBe(DEFAULT_COLOR_THEME)
+    expect(localStorage.getItem(ORG_THEMES_KEY)).toBeNull()
+    expect(background()).toBe("")
   })
 })

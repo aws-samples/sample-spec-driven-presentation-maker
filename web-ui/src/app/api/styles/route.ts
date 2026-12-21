@@ -1,27 +1,30 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
-/** Local Styles API — lists styles from bundled + user-local directories with hidden/kind metadata. */
-import { BUNDLED_STYLES_DIR, getHiddenBuiltins, getUserStylesDir, listStylesFromDir } from "@/lib/local/sdpmPaths"
+/**
+ * Local Styles API — every style with the organisation's policy applied, from `sdpm.library_cli`
+ * (`styles`: `name, description, html, kind, hidden, default?, shadows?`). This route only draws
+ * in the catalog icons each style references.
+ */
+import { libraryFailure, runLibrary } from "@/lib/local/libraryEngine"
 import { inlineStyleIcons } from "@/lib/local/styleIcons"
 
+interface StyleRow {
+  name: string
+  html: string
+  [field: string]: unknown
+}
+
 export async function GET() {
-  const userDir = getUserStylesDir()
-  const hiddenSet = new Set(getHiddenBuiltins("styles"))
-
-  // Merge: user-local first (shadows bundled with same name)
-  const seen = new Set<string>()
-  const merged: Array<{ name: string; description: string; html: string; hidden: boolean; kind: "builtin" | "user" }> = []
-
-  for (const s of listStylesFromDir(userDir)) {
-    seen.add(s.name)
-    merged.push({ ...s, hidden: false, kind: "user" })
-  }
-  for (const s of listStylesFromDir(BUNDLED_STYLES_DIR)) {
-    if (seen.has(s.name)) continue
-    merged.push({ ...s, hidden: hiddenSet.has(s.name), kind: "builtin" })
+  let styles: StyleRow[]
+  try {
+    const result = await runLibrary<{ styles: StyleRow[] }>("styles")
+    if (!result.ok) return libraryFailure("styles", new Error(`${result.error.code}: ${result.error.message}`))
+    styles = result.value.styles
+  } catch (error) {
+    return libraryFailure("styles", error)
   }
 
   // Display copies: the catalog icons each style references, drawn in
-  const shown = await inlineStyleIcons(merged.map(s => s.html))
-  return Response.json({ styles: merged.map((s, i) => ({ ...s, html: shown[i] })) })
+  const shown = await inlineStyleIcons(styles.map(s => s.html))
+  return Response.json({ styles: styles.map((s, i) => ({ ...s, html: shown[i] })) })
 }

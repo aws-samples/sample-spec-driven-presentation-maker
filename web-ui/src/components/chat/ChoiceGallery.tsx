@@ -76,11 +76,14 @@ export function AutoCard(props: CardProps) {
 export function ChoiceCard({ item, compact = false, ...props }: CardProps & { item: PickerItem }) {
   const custom = useTranslations("stylePicker")
   const slash = useTranslations("slashPicker")
+  const common = useTranslations("common")
   const format = item.kind === "format"
   const name = format ? slash("formatHtml") : item.name
   const description = format ? item.description || slash("formatHtmlDescription") : item.description
   // Every prompt is the user's own, so it carries no Custom badge.
   const showCustom = item.source === "user" && item.kind !== "prompt"
+  // The organisation's default template or style; only a standard item carries it.
+  const badge = showCustom ? custom("custom") : item.default ? common("defaultBadge") : null
   return (
     <button
       {...useCardButton(props)}
@@ -90,16 +93,16 @@ export function ChoiceCard({ item, compact = false, ...props }: CardProps & { it
       <span className="relative block aspect-video w-full overflow-hidden border-b border-border bg-foreground/[0.02]">
         {item.kind === "prompt" ? <PromptThumb item={item} /> : item.kind === "style" ? <StyleThumb item={item} /> : item.kind === "template" ? <TemplateThumb item={item} compact={compact} /> : <FormatThumb />}
         {/* Compact captions keep their width for the name; the badge sits on the cover. */}
-        {compact && showCustom && (
+        {compact && badge && (
           <span className="absolute right-1.5 top-1.5 rounded bg-background/85 px-1.5 py-0.5 text-[11px] font-medium leading-none text-foreground-secondary backdrop-blur-sm">
-            {custom("custom")}
+            {badge}
           </span>
         )}
       </span>
       <span className={`min-w-0 ${compact ? "px-2.5 py-1.5" : "px-3 py-2"}`}>
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-sm font-medium text-foreground">{name}</span>
-          {!compact && showCustom && <span className="flex-none text-[11px] text-foreground-muted">{custom("custom")}</span>}
+          {!compact && badge && <span className="flex-none text-[11px] text-foreground-muted">{badge}</span>}
         </span>
         {description && !compact && <span className="block truncate text-xs text-foreground-muted">{description}</span>}
       </span>

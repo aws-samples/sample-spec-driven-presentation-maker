@@ -14,7 +14,10 @@ export interface PickerItem {
   id?: string
   name: string
   description: string
-  source: "builtin" | "user"
+  /** The layer the item comes from (`TemplateEntry.kind` / `StyleEntry.kind`); `kind` names the candidate type. */
+  source: "builtin" | "org" | "user"
+  /** The organisation's default template or style: first in its section, with the Default mark. */
+  default?: boolean
   themeColors?: Record<string, string> // template only
   fonts?: { fullwidth?: string | null; halfwidth?: string | null }
   layoutCount?: number // template only
@@ -109,11 +112,14 @@ export function splitQuery(query: string): { kind: PickerKind | null; term: stri
   return { kind: null, term: query }
 }
 
-const SOURCE_RANK: Record<PickerItem["source"], number> = { user: 1, builtin: 2 }
+const SOURCE_RANK: Record<PickerItem["source"], number> = { user: 1, org: 2, builtin: 3 }
 
-/** Stable sort key: CUSTOM (user) before builtin (R4.2). */
-function sortRank(item: PickerItem): number {
-  return SOURCE_RANK[item.source]
+/**
+ * Stable sort key: the organisation's default first, then CUSTOM (user), then the standard
+ * ones: the organisation's, then the built-in (the templates API lists built-ins first) (R4.2).
+ */
+export function sortRank(item: Pick<PickerItem, "source" | "default">): number {
+  return item.default ? 0 : SOURCE_RANK[item.source]
 }
 
 function stableSortByRank(items: PickerItem[]): PickerItem[] {

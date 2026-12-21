@@ -1,42 +1,25 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
 /**
- * Hidden built-ins: the styles and templates a user chose not to see.
+ * Hidden built-ins: the built-in and organisation styles and templates a user chose not to see.
  *
- * The same rules as `sdpm/sdpm/knowledge/hidden.py` (the cloud API applies those; the
- * local API routes apply these): only a built-in can be hidden, and the last item a user
- * can still see cannot be. A hidden item is left out of every picker and of the agent's
- * lists; the Styles and Templates pages show it on request.
+ * The rules live in `sdpm/sdpm/knowledge/hidden.py` (the cloud API and the local routes, via
+ * `sdpm.library_cli`, both apply them): only a built-in or organisation item can be hidden, and
+ * the last item a user can still see cannot be. A hidden item is left out of every picker and of
+ * the agent's lists; the Styles and Templates pages show it on request.
  */
 
 export type HiddenKind = "styles" | "templates"
 
 export interface HideableItem {
   name: string
-  kind: "builtin" | "user"
+  kind: "builtin" | "org" | "user"
   hidden?: boolean
 }
 
-/** Why `name` cannot be hidden, or null when it can. `items` is every item of one kind. */
-export function hideError(items: HideableItem[], hiddenNames: string[], name: string): string | null {
-  const hidden = new Set(hiddenNames)
-  const target = items.find(i => i.name === name)
-  if (!target || target.kind !== "builtin") return "Only a built-in can be hidden"
-  if (hidden.has(name)) return null
-  const visible = items.filter(i => !(i.kind === "builtin" && hidden.has(i.name)))
-  if (visible.length === 1 && visible[0].name === name) return "The last visible one cannot be hidden"
-  return null
-}
-
-/** `hiddenNames` with `name` added (`hidden`) or removed, order kept. */
-export function updatedHidden(hiddenNames: string[], name: string, hidden: boolean): string[] {
-  const names = hiddenNames.filter(n => n !== name)
-  return hidden ? [...names, name] : names
-}
-
-/** Whether the UI should offer to hide `item`: a visible built-in that is not the last one shown. */
+/** Whether the UI should offer to hide `item`: a visible standard item that is not the last one shown. */
 export function canHide(items: HideableItem[], item: HideableItem): boolean {
-  if (item.kind !== "builtin" || item.hidden) return false
+  if (item.kind === "user" || item.hidden) return false
   return items.filter(i => !i.hidden).length > 1
 }
 

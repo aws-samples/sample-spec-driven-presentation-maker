@@ -143,8 +143,8 @@ export type ArtDirection =
 /** A document without slide marks is whole in `slides[0]`. */
 export interface StyleParts { head: string; prelude: string; slides: string[] }
 /** `cover`: the cover as one document, when the outer part has it with the list. */
-export interface StyleSummary { name: string; description: string; kind: "builtin" | "user"; cover?: string }
-export interface TemplateSummary { name: string; description: string; kind: "builtin" | "user" }
+export interface StyleSummary { name: string; description: string; kind: "builtin" | "org" | "user"; cover?: string }
+export interface TemplateSummary { name: string; description: string; kind: "builtin" | "org" | "user" }
 
 /** Where the player of an HTML deck is (reveal.js state). */
 export interface RevealState { indexh: number; indexv: number; indexf?: number }

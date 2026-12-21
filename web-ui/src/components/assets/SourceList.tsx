@@ -3,9 +3,10 @@
 "use client"
 
 /**
- * Sources grouped as own, built-in and (Local) external, with their counts. Each row has the
- * switch that lets the agent use the source; own sources can be deleted. A row scrolls
- * horizontally on mobile and stacks on wider screens.
+ * Sources grouped as own, standard (the organisation's, then the built-in ones) and (Local)
+ * external, with their counts. Each row has the switch that lets the agent use the source; own
+ * sources can be deleted. A source that a higher layer's source of the same name replaces is
+ * drawn faint, with a note. A row scrolls horizontally on mobile and stacks on wider screens.
  */
 
 import { useTranslations } from "next-intl"
@@ -14,7 +15,11 @@ import type { SourceKind, SourceRow } from "@/services/assetService"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 
-const GROUPS: SourceKind[] = ["user", "builtin", "external"]
+const GROUPS: { key: "user" | "standard" | "external"; kinds: SourceKind[] }[] = [
+  { key: "user", kinds: ["user"] },
+  { key: "standard", kinds: ["org", "builtin"] },
+  { key: "external", kinds: ["external"] },
+]
 
 export function SourceList({ sources, selected, onSelect, onToggle, onDelete, busy }: {
   sources: readonly SourceRow[]
@@ -29,12 +34,12 @@ export function SourceList({ sources, selected, onSelect, onToggle, onDelete, bu
   if (sources.length === 0) return <p className="text-sm text-foreground-muted">{t("noSources")}</p>
   return (
     <nav className="flex gap-4 overflow-x-auto pb-2 md:flex-col md:overflow-visible md:pb-0">
-      {GROUPS.map((kind) => {
-        const rows = sources.filter((s) => s.kind === kind)
+      {GROUPS.map(({ key, kinds }) => {
+        const rows = kinds.flatMap((kind) => sources.filter((s) => s.kind === kind))
         if (rows.length === 0) return null
         return (
-          <section key={kind} className="shrink-0 md:shrink">
-            <h2 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-foreground-muted">{t(`groups.${kind}`)}</h2>
+          <section key={key} className="shrink-0 md:shrink">
+            <h2 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-foreground-muted">{t(`groups.${key}`)}</h2>
             <ul className="flex gap-1 md:flex-col">
               {rows.map((row) => {
                 const active = selected?.kind === row.kind && selected.source === row.source
@@ -44,6 +49,7 @@ export function SourceList({ sources, selected, onSelect, onToggle, onDelete, bu
                     className={cn(
                       "flex shrink-0 flex-col rounded-lg px-2 py-1.5 md:shrink",
                       active ? "bg-foreground/[0.06]" : "hover:bg-foreground/[0.03]",
+                      row.shadowedBy && "opacity-60",
                     )}
                   >
                     <div className="flex items-center gap-2">
@@ -77,6 +83,7 @@ export function SourceList({ sources, selected, onSelect, onToggle, onDelete, bu
                       )}
                     </div>
                     {row.conflict && <p className="mt-1 max-w-[16rem] text-xs text-warning">{t("conflictNote")}</p>}
+                    {row.shadowedBy && <p className="mt-1 max-w-[16rem] text-xs text-foreground-muted">{t("shadowedBy", { kind: row.shadowedBy })}</p>}
                   </li>
                 )
               })}

@@ -55,7 +55,7 @@ afterAll(() => {
 beforeEach(() => {
   resetAssetEngineCache()
   engine.calls.length = 0
-  engine.handler = () => ({ "user/my-co": userDir, "external/My_Brand": handPlaced })
+  engine.handler = () => ({ "user/my-co": userDir, "external/My_Brand": handPlaced, "org/corp": handPlaced })
 })
 
 describe("GET /api/assets/file/[kind]/[source]/[...file]", () => {
@@ -80,6 +80,13 @@ describe("GET /api/assets/file/[kind]/[source]/[...file]", () => {
     expect((await get("external", "my_brand", ["icon.jpg"])).status).toBe(404)
     expect((await get("external", "folder-name", ["icon.jpg"])).status).toBe(404)
     expect((await get("user", "__proto__", ["logo.svg"])).status).toBe(404)
+  })
+
+  it("serves an organisation source's file (kind org)", async () => {
+    const res = await get("org", "corp", ["icon.jpg"])
+    expect(res.status).toBe(200)
+    expect(res.headers.get("content-type")).toBe("image/jpeg")
+    expect((await get("builtin", "corp", ["icon.jpg"])).status).toBe(404)
   })
 
   it("serves files in sub folders, extension case-insensitive", async () => {

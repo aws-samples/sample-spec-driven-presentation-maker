@@ -13,7 +13,7 @@ import { sourceDirs } from "@/lib/local/assetEngine"
 import { engineFailure } from "@/lib/local/assetRoutes"
 import { resolveWithin } from "@/lib/local/contained"
 
-const KINDS = new Set(["builtin", "user", "external"])
+const KINDS = new Set(["builtin", "org", "user", "external"])
 const CONTENT_TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".png": "image/png",

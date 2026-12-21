@@ -40,6 +40,7 @@ import { AssetDropTarget } from "@/components/assets/AssetDropTarget"
 import { AddAssetsDialog } from "@/components/assets/AddAssetsDialog"
 import { ImportResult } from "@/components/assets/ImportResult"
 import { useAssetImport } from "@/components/assets/useAssetImport"
+import { onOrgPackChange } from "@/services/orgPackService"
 import { BackgroundToggle, backgroundProps, type PreviewBackground } from "@/components/assets/BackgroundToggle"
 
 /** Assets shown per "Show more". */
@@ -110,6 +111,8 @@ export default function AssetsPage() {
   }, [idToken])
 
   useEffect(() => { refreshSources() }, [refreshSources])
+  // An organisation pack installed or removed in Settings changes the Standard group.
+  useEffect(() => onOrgPackChange(() => { void refreshSources() }), [refreshSources])
 
   const loadList = useCallback(async (selection: Selection | null, limit = PAGE) => {
     const seq = ++loadSeq.current

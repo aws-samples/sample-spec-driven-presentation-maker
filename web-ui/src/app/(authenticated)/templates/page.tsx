@@ -26,7 +26,9 @@ import {
 } from "@/services/deckService"
 import { Download, Trash2, Upload, FileText, Type, LayoutGrid, X } from "lucide-react"
 import { canHide } from "@/lib/hiddenBuiltins"
+import { ownItems, standardItems } from "@/lib/libraryGroups"
 import { useBuiltinHiding } from "@/hooks/useBuiltinHiding"
+import { onOrgPackChange } from "@/services/orgPackService"
 import { HideButton, ShowHiddenToggle } from "@/components/HiddenControls"
 
 export default function TemplatesPage() {
@@ -36,6 +38,8 @@ export default function TemplatesPage() {
   const idToken = auth.user?.id_token
   const [templates, setTemplates] = useState<TemplateEntry[]>([])
   const [loading, setLoading] = useState(true)
+  // The list could not be read (the Local library call failed, or the API did): an error and a retry.
+  const [loadFailed, setLoadFailed] = useState(false)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null)
@@ -48,12 +52,24 @@ export default function TemplatesPage() {
 
   const refresh = useCallback(async () => {
     if (!idToken) return
-    const t = await fetchTemplates(idToken)
-    setTemplates(t)
+    try {
+      setTemplates(await fetchTemplates(idToken))
+      setLoadFailed(false)
+    } catch {
+      setLoadFailed(true)
+    }
     setLoading(false)
   }, [idToken])
 
   useEffect(() => { refresh() }, [refresh])
+  // An organisation pack installed or removed in Settings changes the Standard group.
+  useEffect(() => onOrgPackChange(() => { void refresh() }), [refresh])
+
+  const retryLoad = () => {
+    setLoading(true)
+    setLoadFailed(false)
+    void refresh()
+  }
 
   const handleDownload = async (name: string) => {
     if (!idToken) return
@@ -75,15 +91,17 @@ export default function TemplatesPage() {
     if (!idToken) return
     const result = await updateBuiltinTemplateNote(name, description, idToken)
     if (result.error) { showToast(result.error, "error"); return }
-    setTemplates(prev => prev.map(t => t.name === name && t.kind === "builtin" ? { ...t, description } : t))
+    setTemplates(prev => prev.map(t => t.name === name && t.kind !== "user" ? { ...t, description } : t))
   }
 
   const handleRename = async (oldName: string, newName: string): Promise<string | null> => {
     if (!idToken) return t("notAuthenticated")
     if (!/^[a-zA-Z0-9_-]+$/.test(newName)) return t("renameCharsError")
-    if (templates.some(t => t.name === newName)) return t("nameExists")
+    // A listed organisation template's name is the organisation's, not just taken.
+    const taken = templates.find(t => t.name === newName)
+    if (taken) return taken.kind === "org" ? tCommon("nameReserved") : t("nameExists")
     const result = await renameTemplate(oldName, newName, idToken)
-    if (result.error) return result.error
+    if (result.error) return result.code === "name_reserved" ? tCommon("nameReserved") : result.error
     setTemplates(prev => prev.map(t => t.name === oldName ? { ...t, name: newName } : t))
     return null
   }
@@ -102,10 +120,11 @@ export default function TemplatesPage() {
     await refresh()
   }
 
-  const userTemplates = templates.filter(t => t.kind === "user")
-  const builtinTemplates = templates.filter(t => t.kind === "builtin")
-  const hiddenCount = builtinTemplates.filter(t => t.hidden).length
-  const shownBuiltins = hiding.showHidden ? builtinTemplates : builtinTemplates.filter(t => !t.hidden)
+  // One "Standard" group for the organisation's and the built-in templates (default, org, builtin).
+  const userTemplates = ownItems(templates)
+  const standardTemplates = standardItems(templates)
+  const hiddenCount = standardTemplates.filter(t => t.hidden).length
+  const shownStandard = hiding.showHidden ? standardTemplates : standardTemplates.filter(t => !t.hidden)
 
   return (
     <AppShell>
@@ -131,6 +150,17 @@ export default function TemplatesPage() {
               </div>
             </div>
 
+            {loadFailed ? (
+              <div className="flex flex-col items-center gap-3 py-16 text-center">
+                <p className="text-sm text-foreground-muted">{t("loadFailed")}</p>
+                <button
+                  onClick={retryLoad}
+                  className="px-3 py-1.5 text-sm rounded-lg border border-border hover:bg-foreground/[0.04] transition-colors"
+                >
+                  {tCommon("retry")}
+                </button>
+              </div>
+            ) : (
             <div className="flex flex-col gap-10">
               {/* My Templates */}
               <section>
@@ -157,14 +187,14 @@ export default function TemplatesPage() {
                 </div>
               </section>
 
-              {/* Built-in Templates */}
+              {/* Standard templates: the organisation's and the built-in ones */}
               <section>
                 <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider">{t("builtinTemplates")}</h2>
+                  <h2 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider">{t("standardTemplates")}</h2>
                   <ShowHiddenToggle count={hiddenCount} on={hiding.showHidden} onChange={hiding.setShowHidden} />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {shownBuiltins.map(t => (
+                  {shownStandard.map(t => (
                     <TemplateCard
                       key={t.name}
                       template={t}
@@ -177,6 +207,7 @@ export default function TemplatesPage() {
                 </div>
               </section>
             </div>
+            )}
           </div>
         )}
       </div>
@@ -219,7 +250,7 @@ export default function TemplatesPage() {
 function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRename, onToggleHidden, hideDisabled }: {
   template: TemplateEntry
   onDownload: (name: string) => void
-  /** Built-ins only: hide or show this template. */
+  /** Standard templates only: hide or show this template. */
   onToggleHidden?: () => void
   hideDisabled?: boolean
   onDelete?: (name: string) => void
@@ -227,6 +258,7 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
   onRename?: (oldName: string, newName: string) => Promise<string | null>
 }) {
   const t = useTranslations("templatesPage")
+  const tCommon = useTranslations("common")
   const [editing, setEditing] = useState(false)
   const [editValue, setEditValue] = useState(template.description || "")
   const [renaming, setRenaming] = useState(false)
@@ -316,7 +348,13 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
               {template.kind === "user" && !renaming && (
                 <span className="text-[11px] text-foreground-secondary font-medium shrink-0">{t("custom")}</span>
               )}
+              {template.default && (
+                <span className="shrink-0 rounded bg-foreground/[0.06] px-1 text-[11px] text-foreground-muted">{tCommon("defaultBadge")}</span>
+              )}
             </div>
+            {template.kind === "user" && template.shadows?.includes("org") && (
+              <p className="text-xs text-foreground-muted mt-1">{t("shadowsStandard")}</p>
+            )}
             {/* Description — editable when an update handler is available. */}
             {editing ? (
               <textarea
@@ -424,7 +462,7 @@ function UploadDialog({ idToken, onClose, onComplete, onError }: {
     setUploading(true)
     try {
       const result = await uploadTemplate(file, description, idToken)
-      if (result.error) { onError(result.error); return }
+      if (result.error) { onError(result.code === "name_reserved" ? tCommon("nameReserved") : result.error); return }
       onComplete()
     } catch {
       onError(t("uploadFailed"))

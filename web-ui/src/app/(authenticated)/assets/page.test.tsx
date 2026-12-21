@@ -3,7 +3,8 @@
 /**
  * Assets page: guidance when the user has no sources, the disabled-source banner, search
  * results with their kind and image, the search warning, the read-only detail panel of a
- * built-in asset, and the "Add assets" dialog with the one-line result it leaves.
+ * built-in asset, and the "Add assets" dialog with the one-line result it leaves. The
+ * organisation's and the built-in sources are one Standard group; a shadowed source is faint.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -44,6 +45,7 @@ vi.mock("@/services/assetService", async (importOriginal) => {
 })
 
 import AssetsPage from "./page"
+import { announceOrgPackChange } from "@/services/orgPackService"
 
 function source(name: string, kind: SourceRow["kind"], change: Partial<SourceRow> = {}): SourceRow {
   return { source: name, kind, count: 1, description: "", enabled: true, editable: kind === "user", conflict: false, ...change }
@@ -119,11 +121,49 @@ describe("Assets page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Show details of lambda" }))
 
     const panel = await screen.findByRole("complementary")
-    expect(within(panel).getByText("Built-in and external assets can only be viewed.")).toBeTruthy()
+    expect(within(panel).getByText("Standard and external assets can only be viewed.")).toBeTruthy()
     expect(within(panel).getByText("assets:aws/lambda")).toBeTruthy()
     expect(within(panel).queryByLabelText("Reference key")).toBeNull()
     expect(within(panel).queryByRole("button", { name: "Delete asset" })).toBeNull()
     await waitFor(() => expect(api.listAssets).toHaveBeenCalledWith("tok", expect.objectContaining({ source: "aws", kind: "builtin" })))
+  })
+
+  it("groups the organisation's and the built-in sources under Standard, the organisation's first", async () => {
+    api.listSources.mockResolvedValue({
+      sources: [
+        source("acme", "builtin", { shadowedBy: "org" }),
+        source("aws", "builtin"),
+        source("acme", "org"),
+        source("brand", "user"),
+        source("brand", "org", { shadowedBy: "user" }),
+        source("local-icons", "external"),
+      ],
+      rules: testRules(),
+    })
+    renderWithIntl(<AssetsPage />, { locale: "ja" })
+    const standard = (await screen.findByRole("heading", { name: "標準" })).closest("section") as HTMLElement
+    expect(screen.queryByRole("heading", { name: /同梱|組織/ })).toBeNull()
+    const rows = within(standard).getAllByRole("listitem")
+    expect(rows.map((row) => within(row).getAllByRole("button")[0].firstChild?.textContent)).toEqual(["acme", "brand", "acme", "aws"])
+    // The organisation's brand loses to the user's, the built-in acme to the organisation's.
+    expect(within(rows[1]).getByText("同じ名前の自分のソースが使われています")).toBeTruthy()
+    expect(rows[1].className).toContain("opacity-60")
+    expect(within(rows[2]).getByText("同じ名前の標準のソースが使われています")).toBeTruthy()
+    expect(rows[0].className).not.toContain("opacity-60")
+    expect(screen.getByRole("heading", { name: "外部" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "自分のソース" })).toBeTruthy()
+  })
+
+  it("labels an organisation asset found by the agent as Standard", async () => {
+    api.listSources.mockResolvedValue({ sources: [source("acme", "org")], rules: testRules() })
+    api.searchAssets.mockResolvedValue({
+      results: [{ query: "logo", matches: [{ ref: "assets:acme/logo", owner: "org", sourceKind: "org", url: "https://example.test/acme.svg" }], total: 1 }],
+    })
+    renderWithIntl(<AssetsPage />)
+    await screen.findByRole("heading", { name: "Standard" })
+    fireEvent.change(screen.getByLabelText("What the agent finds"), { target: { value: "logo" } })
+    const results = await screen.findByTestId("search-results", {}, { timeout: 2000 })
+    expect(within(within(results).getByRole("listitem")).getByText("Standard")).toBeTruthy()
   })
 
   it("opens the empty dialog from Add assets", async () => {
@@ -161,5 +201,13 @@ describe("Assets page", () => {
     expect(within(result).getByText("logo.svg")).toBeTruthy()
     expect(within(result).getByText(/スクリプト|script/i)).toBeTruthy()
     expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("reads the sources again when the organisation pack changes", async () => {
+    api.listSources.mockResolvedValue({ sources: [source("aws", "builtin")], rules: testRules() })
+    renderWithIntl(<AssetsPage />)
+    await waitFor(() => expect(api.listSources).toHaveBeenCalledTimes(1))
+    act(() => announceOrgPackChange())
+    await waitFor(() => expect(api.listSources).toHaveBeenCalledTimes(2))
   })
 })

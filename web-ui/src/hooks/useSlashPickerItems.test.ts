@@ -44,6 +44,24 @@ describe("useSlashPickerItems", () => {
     expect(result.current.items).toEqual(items)
   })
 
+  it("passes the organisation's default on and lists it first in its kind", async () => {
+    vi.mocked(fetchTemplates).mockResolvedValue([
+      template, { ...template, name: "acme-16x9", kind: "org", default: true },
+    ] as never)
+    vi.mocked(fetchStyles).mockResolvedValue([
+      { ...style, name: "mine", kind: "user" }, { ...style, name: "acme-standard", kind: "org", default: true }, style,
+    ] as never)
+    vi.mocked(listPromptPresets).mockResolvedValue([])
+
+    const { items } = await ensure()
+
+    expect(items.map((item) => [item.kind, item.name, item.source, item.default])).toEqual([
+      ["template", "acme-16x9", "org", true], ["template", "corporate", "builtin", undefined],
+      ["style", "acme-standard", "org", true], ["style", "mine", "user", undefined], ["style", "lumina", "builtin", undefined],
+      ["format", "html", "builtin", undefined],
+    ])
+  })
+
   it("still offers templates, styles and the HTML format when the presets fail to load", async () => {
     vi.mocked(fetchTemplates).mockResolvedValue([template] as never)
     vi.mocked(fetchStyles).mockResolvedValue([style] as never)

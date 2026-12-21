@@ -75,12 +75,14 @@ def _slide(text: str) -> str:
 
 @contextlib.contextmanager
 def _gallery(tmp_path: Path, count: int, *, width: int = 770, slides: int = 3, mine: int = 0,
-             window: tuple[int, int] = (1000, 900)):
+             window: tuple[int, int] = (1000, 900), styles: list[dict] | None = None):
     """The gallery holding ``count`` styles, each with its preview, in a panel ``width`` wide.
-    The first ``mine`` are the reader's own (``kind: "user"``), as the listing orders them."""
-    names = [f"style-{n:02d}" for n in range(count)]
-    listing = {"styles": [{"name": name, "description": "What this style is for.",
-                           "kind": "user" if n < mine else "builtin"} for n, name in enumerate(names)]}
+    The first ``mine`` are the reader's own (``kind: "user"``), as the listing orders them.
+    ``styles`` gives the listing's rows instead (``count`` is then their number)."""
+    if styles is None:
+        styles = [{"name": f"style-{n:02d}", "kind": "user" if n < mine else "builtin"} for n in range(count)]
+    names = [row["name"] for row in styles]
+    listing = {"styles": [{"description": "What this style is for.", **row} for row in styles]}
     previews = {"previews": {name: {"whole": True, "slides": [_slide(f"{name} {i}") for i in range(slides)]}
                              for name in names},
                 "missing": []}
@@ -455,7 +457,7 @@ class TestTheGalleryOnAWideScreen:
         with _gallery(tmp_path, 8, width=WIDE, mine=2, window=WIDE_WINDOW) as host:
             assert host.count("#grid .section") == 2
             assert host.text('#grid .section[data-section="myStyles"]') == "My styles"
-            assert host.text('#grid .section[data-section="builtinStyles"]') == "Built-in styles"
+            assert host.text('#grid .section[data-section="builtinStyles"]') == "Standard styles"
             assert host.style('#grid .section[data-section="myStyles"]', "display") != "none"
             mine_top = host.box('#grid .section[data-section="myStyles"]')[1]
             bundled_top = host.box('#grid .section[data-section="builtinStyles"]')[1]
@@ -465,11 +467,30 @@ class TestTheGalleryOnAWideScreen:
             assert host.choose("#lang", "ja") == "ja"
             assert host.wait('window.viewAttr("html","lang") === "ja"')
             assert host.text('#grid .section[data-section="myStyles"]') == "マイスタイル"
-            assert host.text('#grid .section[data-section="builtinStyles"]') == "組み込みスタイル"
+            assert host.text('#grid .section[data-section="builtinStyles"]') == "標準スタイル"
             host.set_width(770)
             host.settle(0.5)
             assert host.style('#grid .section[data-section="myStyles"]', "display") == "none", \
                 "a heading in a compact grid"
+
+    def test_the_organisations_default_heads_the_standard_styles(self, tmp_path: Path) -> None:
+        # list_styles puts the default first of all; the gallery shows the reader's own first,
+        # then the default, the organisation's others and the built-in ones under one heading.
+        styles = [{"name": "acme-standard", "kind": "org", "default": True},
+                  {"name": "mine", "kind": "user"},
+                  {"name": "acme-wide", "kind": "org"},
+                  {"name": "plain", "kind": "builtin"},
+                  {"name": "ink", "kind": "builtin"}]
+        with _gallery(tmp_path, len(styles), width=WIDE, window=WIDE_WINDOW, styles=styles) as host:
+            order = json.loads(host.eval(
+                "JSON.stringify(Array.from(document.getElementById('frame').contentDocument"
+                ".querySelectorAll('#grid > *')).map(function (e) { return e.dataset.section || e.dataset.style; }))"))
+            assert order == ["myStyles", "mine", "builtinStyles", "acme-standard", "acme-wide", "plain", "ink"]
+            assert host.text('#grid .card[data-style="acme-standard"] .badge') == "default"
+            assert host.count("#grid .badge") == 2, "a badge other than the reader's own and the default"
+            assert host.choose("#lang", "ja") == "ja"
+            assert host.wait('window.viewAttr("html","lang") === "ja"')
+            assert host.text('#grid .card[data-style="acme-standard"] .badge') == "既定"
 
     def test_one_kind_of_style_has_no_heading(self, tmp_path: Path) -> None:
         with _gallery(tmp_path, 4, width=WIDE, window=WIDE_WINDOW) as host:

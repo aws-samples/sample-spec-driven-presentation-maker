@@ -17,7 +17,7 @@ import {
 } from "@/lib/local/assetRoutes"
 import { rejectCrossSite } from "@/lib/local/requestGuard"
 
-const KINDS = new Set(["builtin", "user", "external"])
+const KINDS = new Set(["builtin", "org", "user", "external"])
 const UPLOAD_ID_RE = /^[0-9a-f]{32}$/
 
 export async function GET(req: Request) {
@@ -28,7 +28,7 @@ export async function GET(req: Request) {
   const limit = queryInt(url, "limit", 100, 1, 200)
   if (offset === null || limit === null) return assetError("invalid_request", "offset must be >= 0 and limit 1-200")
   if (source === null || !KINDS.has(kind)) {
-    return assetError("invalid_request", "source (1-200 characters) and kind (builtin | user | external) are required")
+    return assetError("invalid_request", "source (1-200 characters) and kind (builtin | org | user | external) are required")
   }
   return answer("list", () => runOp("list", { source, kind, offset, limit }))
 }

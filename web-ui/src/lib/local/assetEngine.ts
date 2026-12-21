@@ -10,22 +10,14 @@
  * after every write. The disabled sources live in state.json, which only the Web UI writes
  * (`updateState`); the engine only checks that a source exists.
  */
-import path from "path"
-import { spawn } from "child_process"
-import { SDPM_ROOT, getState, updateState } from "@/lib/local/sdpmPaths"
+import { getState, updateState } from "@/lib/local/sdpmPaths"
+import { runPythonModule } from "@/lib/local/pythonOp"
 
-/** servers/local directory (uv-managed venv with sdpm deps). */
-const MCP_LOCAL_DIR = path.resolve(process.cwd(), "..", "servers", "local")
 export const READ_TIMEOUT_MS = 30_000
 export const REGISTER_TIMEOUT_MS = 120_000
 export const SOURCE_DIRS_TTL_MS = 60_000
 const DISABLED_KEY = "disabled_asset_sources"
-const SCRIPT = [
-  "import sys",
-  "sys.path.insert(0, sys.argv[1])",
-  "from sdpm.knowledge.assets.local_cli import main",
-  "main()",
-].join("\n")
+const ENGINE_MODULE = "sdpm.knowledge.assets.local_cli"
 
 export interface EngineRejection {
   code: string
@@ -38,32 +30,11 @@ const WRITE_OPS = new Set(["register", "update", "delete_asset", "delete_source"
 
 let dirsCache: { at: number; dirs: Record<string, string> } | null = null
 
-function spawnEngine(request: Record<string, unknown>, timeoutMs: number): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const child = spawn("uv", ["run", "--directory", MCP_LOCAL_DIR, "python", "-c", SCRIPT, SDPM_ROOT], { cwd: MCP_LOCAL_DIR })
-    let out = ""
-    let err = ""
-    const timer = setTimeout(() => { child.kill(); reject(new Error(`asset engine timed out (${request.op})`)) }, timeoutMs)
-    child.stdout.setEncoding("utf-8")
-    child.stderr.setEncoding("utf-8")
-    child.stdout.on("data", (chunk: string) => { out += chunk })
-    child.stderr.on("data", (chunk: string) => { err += chunk })
-    child.on("error", (e) => { clearTimeout(timer); reject(e) })
-    child.on("close", (code) => {
-      clearTimeout(timer)
-      if (code !== 0) return reject(new Error(`asset engine exit ${code}: ${err.slice(-500)}`))
-      try { resolve(JSON.parse(out)) } catch (e) { reject(e) }
-    })
-    child.stdin.on("error", () => {})
-    child.stdin.end(JSON.stringify(request))
-  })
-}
-
 /** Run one engine operation. Throws on anything but an answer or a rejection. */
 export async function runOp<T>(op: string, args: Record<string, unknown> = {}): Promise<EngineResult<T>> {
   const timeout = op === "register" ? REGISTER_TIMEOUT_MS : READ_TIMEOUT_MS
   try {
-    const answer = await spawnEngine({ ...args, op }, timeout)
+    const answer = await runPythonModule(ENGINE_MODULE, { ...args, op }, timeout)
     const error = (answer as { error?: unknown } | null)?.error
     if (error && typeof error === "object" && typeof (error as EngineRejection).code === "string") {
       const { code, message } = error as EngineRejection
