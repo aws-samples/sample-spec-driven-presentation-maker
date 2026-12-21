@@ -190,4 +190,18 @@ describe("Styles page list", () => {
     await waitFor(() => expect(renameUserStyle).toHaveBeenCalledWith("acme-wide", "acme-x", "tok"))
     expect(await screen.findAllByText("Your organisation uses this name. Choose another.")).toHaveLength(2)
   })
+
+  it("says the organisation uses the name of a listed organisation style without asking the server", async () => {
+    renderWithIntl(<StylesPage />)
+    await screen.findByRole("heading", { name: "Standard Styles" })
+    fireEvent.click(screen.getByText("acme-wide"))
+    const field = screen.getByDisplayValue("acme-wide")
+    fireEvent.change(field, { target: { value: "acme-standard" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(await screen.findByText("Your organisation uses this name. Choose another.")).toBeTruthy()
+    fireEvent.change(field, { target: { value: "plain" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(await screen.findByText("Name already exists")).toBeTruthy()
+    expect(renameUserStyle).not.toHaveBeenCalled()
+  })
 })

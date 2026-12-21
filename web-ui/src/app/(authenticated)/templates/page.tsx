@@ -82,7 +82,9 @@ export default function TemplatesPage() {
   const handleRename = async (oldName: string, newName: string): Promise<string | null> => {
     if (!idToken) return t("notAuthenticated")
     if (!/^[a-zA-Z0-9_-]+$/.test(newName)) return t("renameCharsError")
-    if (templates.some(t => t.name === newName)) return t("nameExists")
+    // A listed organisation template's name is the organisation's, not just taken.
+    const taken = templates.find(t => t.name === newName)
+    if (taken) return taken.kind === "org" ? tCommon("nameReserved") : t("nameExists")
     const result = await renameTemplate(oldName, newName, idToken)
     if (result.error) return result.code === "name_reserved" ? tCommon("nameReserved") : result.error
     setTemplates(prev => prev.map(t => t.name === oldName ? { ...t, name: newName } : t))

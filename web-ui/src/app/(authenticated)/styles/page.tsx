@@ -158,7 +158,9 @@ export default function StylesPage() {
     const newName = inlineRenameValue.trim()
     if (!newName || newName === inlineRename) { setInlineRename(null); setInlineRenameError(""); return }
     if (!/^[a-zA-Z0-9_-]+$/.test(newName)) { setInlineRenameError(t("renameCharsError")); return }
-    if (styles.some(s => s.name === newName)) { setInlineRenameError(t("nameExists")); return }
+    // A listed organisation style's name is the organisation's, not just taken.
+    const taken = styles.find(s => s.name === newName)
+    if (taken) { setInlineRenameError(taken.kind === "org" ? tCommon("nameReserved") : t("nameExists")); return }
     const result = await renameUserStyle(inlineRename, newName, idToken)
     if (result.error) { setInlineRenameError(writeError(result)!); return }
     setInlineRename(null)

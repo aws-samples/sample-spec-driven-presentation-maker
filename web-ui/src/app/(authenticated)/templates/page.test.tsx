@@ -98,4 +98,15 @@ describe("Templates page", () => {
     await waitFor(() => expect(uploadTemplate).toHaveBeenCalled())
     expect(await screen.findAllByText("Your organisation uses this name. Choose another.")).toHaveLength(2)
   })
+
+  it("says the organisation uses the name of a listed organisation template without asking the server", async () => {
+    renderWithIntl(<TemplatesPage />)
+    const mine = (await screen.findByRole("heading", { name: "My Templates" })).closest("section") as HTMLElement
+    fireEvent.click(within(mine).getByRole("heading", { name: "acme-wide" }))
+    const field = within(mine).getByDisplayValue("acme-wide")
+    fireEvent.change(field, { target: { value: "acme-4x3" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(await within(mine).findByText("Your organisation uses this name. Choose another.")).toBeTruthy()
+    expect(renameTemplate).not.toHaveBeenCalled()
+  })
 })
