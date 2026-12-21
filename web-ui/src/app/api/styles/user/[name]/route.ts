@@ -4,6 +4,7 @@
 import fs from "fs"
 import path from "path"
 import { getUserStylesDir } from "@/lib/local/sdpmPaths"
+import { refuseReservedName } from "@/lib/local/libraryEngine"
 
 const NAME_RE = /^[a-zA-Z0-9_-]+$/
 
@@ -29,6 +30,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ name: 
   if (!NAME_RE.test(name) || !NAME_RE.test(newName)) {
     return Response.json({ error: "invalid style name (alphanumeric, hyphens, underscores only)" }, { status: 400 })
   }
+  const reserved = await refuseReservedName("style", newName)
+  if (reserved) return reserved
 
   const dir = getUserStylesDir()
   const oldPath = path.join(dir, `${name}.html`)

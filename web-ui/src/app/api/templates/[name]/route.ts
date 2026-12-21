@@ -1,28 +1,32 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
-/** Local Template Download API — serves .pptx file by name. */
+/**
+ * Local Template Download API — serves the .pptx a name resolves to, found by
+ * `sdpm.library_cli` `locate` (user, then organisation, then built-in).
+ */
 import fs from "fs"
 import path from "path"
-import { getUserConfigDir, BUNDLED_TEMPLATES_DIR } from "@/lib/local/sdpmPaths"
+import { libraryFailure, runLibrary } from "@/lib/local/libraryEngine"
 import { resolveWithin } from "@/lib/local/contained"
-
-function findTemplate(name: string): string | null {
-  const filename = name.endsWith(".pptx") ? name : `${name}.pptx`
-  // Validate filename contains no path separators
-  if (path.basename(filename) !== filename) return null
-
-  const userDir = path.join(getUserConfigDir(), "templates")
-  const userPath = resolveWithin(userDir, filename)
-  if (userPath && fs.existsSync(userPath)) return userPath
-  const bundledPath = resolveWithin(BUNDLED_TEMPLATES_DIR, filename)
-  if (bundledPath && fs.existsSync(bundledPath)) return bundledPath
-  return null
-}
 
 export async function GET(_req: Request, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params
-  const filePath = findTemplate(name)
-  if (!filePath) {
+  const filename = name.endsWith(".pptx") ? name : `${name}.pptx`
+  // Validate filename contains no path separators
+  if (path.basename(filename) !== filename) {
+    return Response.json({ error: "Template not found" }, { status: 404 })
+  }
+
+  let found: { kind: string; path: string } | null
+  try {
+    const result = await runLibrary<{ kind: string; path: string } | null>("locate", { type: "template", name: filename })
+    found = result.ok ? result.value : null
+  } catch (error) {
+    return libraryFailure("locate", error)
+  }
+  // The file must still be inside the directory the library named (symlinks included).
+  const filePath = found ? resolveWithin(path.dirname(found.path), path.basename(found.path)) : null
+  if (!filePath || !fs.existsSync(filePath)) {
     return Response.json({ error: "Template not found" }, { status: 404 })
   }
   const data = fs.readFileSync(filePath)

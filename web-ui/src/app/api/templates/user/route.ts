@@ -7,6 +7,7 @@ import { execFileSync } from "child_process"
 import { getUserConfigDir, getState, updateState, SDPM_ROOT } from "@/lib/local/sdpmPaths"
 import { resolveWithin } from "@/lib/local/contained"
 import { rejectCrossSite } from "@/lib/local/requestGuard"
+import { refuseReservedName } from "@/lib/local/libraryEngine"
 
 /** servers/local directory (uv-managed venv with sdpm deps). */
 const MCP_LOCAL_DIR = path.resolve(process.cwd(), "..", "servers", "local")
@@ -30,6 +31,8 @@ export async function POST(req: Request) {
   if (!/^[a-zA-Z0-9_\-\s.()]+$/.test(name)) {
     return Response.json({ error: "Invalid template name" }, { status: 400 })
   }
+  const reserved = await refuseReservedName("template", name)
+  if (reserved) return reserved
 
   const dir = getUserTemplatesDir()
   fs.mkdirSync(dir, { recursive: true })

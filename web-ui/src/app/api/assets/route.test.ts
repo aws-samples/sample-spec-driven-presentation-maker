@@ -53,6 +53,13 @@ describe("GET /api/assets", () => {
     expect(engine.calls[0]).toEqual({ op: "list", source: "my-co", kind: "external", offset: 5, limit: 10 })
   })
 
+  it("accepts kind org (an organisation pack's source)", async () => {
+    engine.handler = () => ({ assets: [], total: 0 })
+    const res = await GET(new Request(`${BASE}?source=corp&kind=org`))
+    expect(res.status).toBe(200)
+    expect(engine.calls[0]).toEqual({ op: "list", source: "corp", kind: "org", offset: 0, limit: 100 })
+  })
+
   it.each([
     "?kind=user",
     "?source=my-co&kind=other",
