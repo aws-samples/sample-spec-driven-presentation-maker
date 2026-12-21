@@ -4,15 +4,30 @@
  * Settings (local): agent selection toasts are translated and a failed save rolls back; the
  * Agents section is translated; the agent engine section is shown even when the agent
  * definitions cannot be listed. Appearance: brightness and the colour theme are two settings.
+ * Organisation pack: Local installs (drop or file), replaces and removes (asked first) a pack and
+ * lists its problems and a refused zip's reasons; a pack read from `org_dir` and a folder without
+ * the install marker are only named; Cloud shows one read-only line.
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { useEffect, type PropsWithChildren } from "react"
 import { toast } from "sonner"
 import { renderWithIntl } from "@/test/renderWithIntl"
 
-vi.mock("@/lib/mode", () => ({ IS_LOCAL: true }))
+const mode = vi.hoisted(() => ({ local: true }))
+vi.mock("@/lib/mode", () => ({
+  get IS_LOCAL() { return mode.local },
+  LocalOnly: ({ children }: PropsWithChildren) => (mode.local ? <>{children}</> : null),
+  CloudOnly: ({ children }: PropsWithChildren) => (mode.local ? null : <>{children}</>),
+}))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock("@/services/orgPackService", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/orgPackService")>()),
+  fetchOrgPack: vi.fn(),
+  installOrgPack: vi.fn(),
+  removeOrgPack: vi.fn(),
+}))
 vi.mock("@/services/localService", () => ({
   getAgentDefinitions: vi.fn(),
   listLocalModels: vi.fn(),
@@ -22,14 +37,30 @@ vi.mock("@/services/localService", () => ({
 }))
 
 import { getAgentDefinitions, getAgentEngine, listLocalModels, updateAgentSelection } from "@/services/localService"
+import { fetchOrgPack, installOrgPack, removeOrgPack, OrgPackError, type OrgPackView, type LocalOrgPack } from "@/services/orgPackService"
 import { Settings } from "./Settings"
-import { AppearanceProvider } from "./AppearanceProvider"
+import { AppearanceProvider, useColorTheme } from "./AppearanceProvider"
 import { COLOR_THEME_KEY } from "@/lib/colorTheme"
-import { orgTheme, storeOrgCache } from "@/test/orgThemes"
+import { orgTheme, orgView, storeOrgCache } from "@/test/orgThemes"
 
 // jsdom has no scrollIntoView; cmdk and ModelPicker call it.
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn()
+})
+
+/** What `GET /api/org-pack` answers: no pack, or Acme Test read the way `local` says. */
+function localView(local: Partial<LocalOrgPack> = {}, pack = true): OrgPackView {
+  const base = orgView({}) as OrgPackView
+  return {
+    ...base,
+    pack: pack ? { name: "Acme Test", version: "2026.12.21", description: "Acme's slides" } : null,
+    local: { mode: pack ? "installed" : "none", location: "/home/u/.config/sdpm/org", installedAt: pack ? "2026-12-21T03:00:00Z" : null, problems: [], notices: [], ...local },
+  }
+}
+
+beforeEach(() => {
+  mode.local = true
+  vi.mocked(fetchOrgPack).mockResolvedValue(localView({}, false))
 })
 
 const AGENTS = [
@@ -167,5 +198,148 @@ describe("Settings — colour theme", () => {
     const group = await screen.findByRole("radiogroup", { name: "配色" })
     expect(within(group).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Acme Blue既定", "Acme Violet", "紺 + オレンジ", "モノクロ", "Gruvbox 風"])
     expect(within(group).getByRole("radio", { name: /Acme Blue/ }).getAttribute("aria-checked")).toBe("true")
+  })
+})
+
+describe("Settings — organisation pack", () => {
+  beforeEach(() => {
+    vi.mocked(getAgentDefinitions).mockResolvedValue({ agents: [], selection: { orchestrator: "", composer: "", style: "", translate: "" } })
+    vi.mocked(listLocalModels).mockResolvedValue([])
+    vi.mocked(getAgentEngine).mockResolvedValue({ engine: "v3", default: "v3" })
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    document.documentElement.removeAttribute("style")
+  })
+
+  const section = async () => {
+    const heading = await screen.findByRole("heading", { name: "Organisation pack" })
+    return heading.closest("section") as HTMLElement
+  }
+  const zip = () => new File(["PK"], "acme.zip", { type: "application/zip" })
+
+  it("installs a dropped zip, then reads the pack again and shows it", async () => {
+    vi.mocked(installOrgPack).mockResolvedValue({ pack: { name: "Acme Test", version: "2026.12.21" }, same: false, counts: {}, notices: [] })
+    renderWithIntl(<AppearanceProvider><Settings open onOpenChange={() => {}} /></AppearanceProvider>)
+    const drop = await screen.findByTestId("org-pack-drop")
+    expect(within(drop).getByText("Drop your organisation pack's zip here")).toBeTruthy()
+
+    vi.mocked(fetchOrgPack).mockResolvedValue(localView())
+    const file = zip()
+    fireEvent.drop(drop, { dataTransfer: { files: [file] } })
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Installed Acme Test v2026.12.21"))
+    expect(installOrgPack).toHaveBeenCalledWith(file)
+    const box = await section()
+    expect(await within(box).findByText("Acme Test v2026.12.21")).toBeTruthy()
+    expect(within(box).getByText("Acme's slides")).toBeTruthy()
+    expect(within(box).getByText(/^Installed Dec 21, 2026$/)).toBeTruthy()
+    expect(screen.queryByTestId("org-pack-drop")).toBeNull()
+  })
+
+  it("lists the reasons a zip was refused and installs nothing", async () => {
+    vi.mocked(installOrgPack).mockRejectedValue(
+      new OrgPackError(400, "pack_invalid", "The pack was refused.", ["styles/acme.html: <script> is not allowed", "policy.yaml: unknown style plain-x"]),
+    )
+    renderWithIntl(<Settings open onOpenChange={() => {}} />)
+    fireEvent.change(await screen.findByTestId("org-pack-file"), { target: { files: [zip()] } })
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't install the organisation pack", { description: "The pack was refused." }))
+    const box = await section()
+    expect(within(box).getByText("Why it was refused")).toBeTruthy()
+    expect(within(box).getByText("styles/acme.html: <script> is not allowed")).toBeTruthy()
+    expect(within(box).getByText("policy.yaml: unknown style plain-x")).toBeTruthy()
+    expect(screen.getByTestId("org-pack-drop")).toBeTruthy()
+  })
+
+  it("replaces an installed pack with a new zip", async () => {
+    vi.mocked(fetchOrgPack).mockResolvedValue(localView())
+    vi.mocked(installOrgPack).mockResolvedValue({ pack: { name: "Acme Test", version: "2026.12.22" }, same: false, counts: {}, notices: [] })
+    renderWithIntl(<Settings open onOpenChange={() => {}} />, { locale: "ja" })
+    const box = (await screen.findByRole("heading", { name: "組織パック" })).closest("section") as HTMLElement
+    expect(await within(box).findByRole("button", { name: "新しい zip で差し替え" })).toBeTruthy()
+    expect(within(box).getByText("2026年12月21日にインストール")).toBeTruthy()
+
+    fireEvent.change(within(box).getByTestId("org-pack-file"), { target: { files: [zip()] } })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Acme Test v2026.12.22 をインストールしました"))
+    expect(fetchOrgPack).toHaveBeenCalledTimes(2)
+  })
+
+  it("asks before removing the pack, then falls back to no pack", async () => {
+    vi.mocked(fetchOrgPack).mockResolvedValue(localView())
+    vi.mocked(removeOrgPack).mockResolvedValue({ removed: true })
+    renderWithIntl(<Settings open onOpenChange={() => {}} />)
+    const box = await section()
+    fireEvent.click(await within(box).findByRole("button", { name: "Remove" }))
+
+    const dialog = await screen.findByRole("alertdialog")
+    expect(within(dialog).getByText("Remove the organisation pack?")).toBeTruthy()
+    expect(within(dialog).getByText("This cannot be undone.")).toBeTruthy()
+    expect(removeOrgPack).not.toHaveBeenCalled()
+
+    vi.mocked(fetchOrgPack).mockResolvedValue(localView({}, false))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Removed the organisation pack"))
+    expect(removeOrgPack).toHaveBeenCalledTimes(1)
+    expect(await screen.findByTestId("org-pack-drop")).toBeTruthy()
+  })
+
+  it("lists the pack's problems and notices", async () => {
+    vi.mocked(fetchOrgPack).mockResolvedValue(localView({
+      problems: ["themes/acme.json: the contrast of text on ground is too low"],
+      notices: ["plain is now also a built-in; the organisation's one is used"],
+    }))
+    renderWithIntl(<Settings open onOpenChange={() => {}} />)
+    const box = await section()
+    expect(await within(box).findByText("themes/acme.json: the contrast of text on ground is too low")).toBeTruthy()
+    expect(within(box).getByText("Problems")).toBeTruthy()
+    expect(within(box).getByText("plain is now also a built-in; the organisation's one is used")).toBeTruthy()
+    expect(within(box).getByText("Notices")).toBeTruthy()
+  })
+
+  it("only names the folder of a pack read from org_dir", async () => {
+    vi.mocked(fetchOrgPack).mockResolvedValue(localView({ mode: "folder", location: "/srv/acme-pack", installedAt: null }))
+    renderWithIntl(<Settings open onOpenChange={() => {}} />, { locale: "ja" })
+    const box = (await screen.findByRole("heading", { name: "組織パック" })).closest("section") as HTMLElement
+    expect(await within(box).findByText("/srv/acme-pack から読み込み中")).toBeTruthy()
+    expect(within(box).queryByRole("button")).toBeNull()
+    expect(screen.queryByTestId("org-pack-drop")).toBeNull()
+  })
+
+  it("says how to install a folder that was not installed with sdpm", async () => {
+    vi.mocked(fetchOrgPack).mockResolvedValue(localView({ mode: "unmarked", installedAt: null }, false))
+    renderWithIntl(<Settings open onOpenChange={() => {}} />, { locale: "ja" })
+    const box = (await screen.findByRole("heading", { name: "組織パック" })).closest("section") as HTMLElement
+    expect(await within(box).findByText("`sdpm org install` で入れてください")).toBeTruthy()
+    expect(within(box).queryByRole("button")).toBeNull()
+  })
+
+  describe("Cloud", () => {
+    function Apply({ view }: { view: OrgPackView | null }) {
+      const { applyOrgPack } = useColorTheme()
+      useEffect(() => { if (view) applyOrgPack(view) }, [view, applyOrgPack])
+      return null
+    }
+
+    it("shows the deployed pack on one read-only line", async () => {
+      mode.local = false
+      renderWithIntl(
+        <AppearanceProvider><Apply view={orgView({}) as OrgPackView} /><Settings open onOpenChange={() => {}} /></AppearanceProvider>,
+        { locale: "ja" },
+      )
+      const box = (await screen.findByRole("heading", { name: "組織パック" })).closest("section") as HTMLElement
+      expect(await within(box).findByText("Acme Test v2026.12.21")).toBeTruthy()
+      expect(within(box).queryByRole("button")).toBeNull()
+      expect(fetchOrgPack).not.toHaveBeenCalled()
+    })
+
+    it("says there is no pack", async () => {
+      mode.local = false
+      renderWithIntl(<AppearanceProvider><Settings open onOpenChange={() => {}} /></AppearanceProvider>)
+      const box = await section()
+      expect(within(box).getByText("No organisation pack")).toBeTruthy()
+    })
   })
 })

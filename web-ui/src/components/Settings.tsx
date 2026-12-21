@@ -5,6 +5,7 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { LocalEngineSetting } from "@/components/LocalEngineSetting"
+import { OrgPackSetting } from "@/components/OrgPackSetting"
 import { ModelPicker } from "@/components/ModelPicker"
 import { usePreferences } from "@/hooks/usePreferences"
 import { getAllowedModels, getDefaultChatModelId, getDefaultCreateModelId } from "@/lib/allowedModels"
@@ -376,6 +377,9 @@ export function Settings({ open, onOpenChange }: SettingsProps) {
               </div>
             </div>
           </section>
+
+          {/* ── Organisation pack ── */}
+          <OrgPackSetting open={open} />
 
           {/* ── Language ── */}
           <section

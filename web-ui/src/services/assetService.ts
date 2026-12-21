@@ -12,7 +12,7 @@ import { IS_LOCAL } from "@/lib/mode"
 import { getApiBaseUrl } from "@/services/deckService"
 
 /** The kind of source an asset comes from (not the asset's own `kind`). */
-export type SourceKind = "builtin" | "user" | "external"
+export type SourceKind = "builtin" | "org" | "user" | "external"
 /** The background an asset is made for: "both" is either one. */
 export type AssetBackground = "dark" | "light" | "both"
 export type AssetFormat = "svg" | "png" | "jpeg"
@@ -60,8 +60,10 @@ export interface SourceRow {
   description: string
   enabled: boolean
   editable: boolean
-  /** A user source that shares its name with a built-in source added later. */
+  /** A user source that shares its name with a built-in or organisation source added later. */
   conflict: boolean
+  /** A source of a higher layer with the same name is used instead of this one: that layer's kind. */
+  shadowedBy?: SourceKind
 }
 
 /** The naming rules and limits (`sdpm.knowledge.assets.rules.rules_payload`). */

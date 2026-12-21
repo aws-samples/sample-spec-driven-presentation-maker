@@ -190,12 +190,14 @@ header h1{font-size:14px;font-weight:600;margin:0}
     useThisStyle: ["Use this style", "これを使う"],
     allSlides: ["All slides", "全スライド"],
     myStyles: ["My styles", "マイスタイル"],
-    builtinStyles: ["Built-in styles", "組み込みスタイル"],
+    // The styles of the organisation and the built-in ones, one group (the key keeps its old name).
+    builtinStyles: ["Standard styles", "標準スタイル"],
     useNamed: [function (name) { return "Use the style " + name; },
                function (name) { return "スタイル " + name + " を使う"; }],
     allSlidesOf: [function (name) { return "All slides of " + name; },
                   function (name) { return name + " の全スライド"; }],
     yours: ["yours", "自作"],
+    defaultMark: ["default", "既定"],
     preview: ["preview", "プレビュー"],
     loadingStyles: ["Loading the styles\u2026", "スタイルを読み込んでいます…"],
     noStyles: ["There are no styles to show.", "表示できるスタイルがありません。"],
@@ -276,6 +278,7 @@ header h1{font-size:14px;font-weight:600;margin:0}
     name.className = "name";
     name.textContent = s.name;
     if (s.kind === "user") badge(name, t("yours"));
+    if (s.default) badge(name, t("defaultMark"));
     var desc = document.createElement("div");
     desc.className = "desc";
     meta.appendChild(name);
@@ -412,8 +415,8 @@ header h1{font-size:14px;font-weight:600;margin:0}
   };
   $("#use-detail").onclick = function () { if (shownName) useStyle(shownName); };
 
-  // A heading over the reader's own styles and one over the rest, where the list holds both
-  // (the listing puts the reader's first). The stylesheet draws them on a wide screen only.
+  // A heading over the reader's own styles and one over the standard ones (the organisation's
+  // and the built-in), where the list holds both. The stylesheet draws them on a wide screen only.
   function section(mine) {
     var h = document.createElement("h2");
     h.className = "section";
@@ -422,7 +425,23 @@ header h1{font-size:14px;font-weight:600;margin:0}
     return h;
   }
 
+  // The reader's own first, then the standard ones: the organisation's default, the
+  // organisation's others, the built-in ones, each in the listing's order (the listing puts
+  // the default first of all).
+  function rank(s) {
+    if (s.kind === "user") return 0;
+    if (s.default) return 1;
+    return s.kind === "org" ? 2 : 3;
+  }
+
+  function ordered(styles) {
+    return styles.map(function (s, i) { return { s: s, i: i }; })
+      .sort(function (a, b) { return rank(a.s) - rank(b.s) || a.i - b.i; })
+      .map(function (e) { return e.s; });
+  }
+
   function addCards(grid, styles) {
+    styles = ordered(styles);
     var mine = styles.filter(function (s) { return s.kind === "user"; }).length;
     var both = mine > 0 && mine < styles.length;
     var headed = {};

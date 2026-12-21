@@ -502,14 +502,27 @@ export async function batchGetSlidePreviewUrls(
   return result
 }
 
+/** The layer a style or template comes from: the product (`builtin`), the organisation pack (`org`) or the user. */
+export type LibraryKind = "builtin" | "org" | "user"
+
+/** What a refused user style or template write answers; `code` is `name_reserved` when the organisation uses the name. */
+export interface LibraryWriteError {
+  error?: string
+  code?: string
+}
+
 /** Style entry returned by GET /styles. */
 export interface StyleEntry {
   name: string
   description: string
   html: string
-  /** A built-in the user hid: shown only on the Styles page, on request. */
+  /** A built-in or organisation style the user hid: shown only on the Styles page, on request. */
   hidden: boolean
-  kind: "builtin" | "user"
+  kind: LibraryKind
+  /** The organisation's default style (listed first). */
+  default?: boolean
+  /** The layers whose same-name item this one hides (a user style over an organisation one: `["org"]`). */
+  shadows?: string[]
 }
 
 /**
@@ -608,7 +621,7 @@ export async function setBuiltinHidden(
  * @param html - Full HTML content
  * @param idToken - Cognito ID token for API Gateway authorization
  */
-export async function saveUserStyle(name: string, html: string, idToken: string): Promise<{ saved?: string; error?: string }> {
+export async function saveUserStyle(name: string, html: string, idToken: string): Promise<{ saved?: string } & LibraryWriteError> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}styles/user`, {
     method: "POST",
@@ -633,7 +646,7 @@ export async function deleteUserStyle(name: string, idToken: string): Promise<{ 
   return res.json()
 }
 
-export async function renameUserStyle(name: string, newName: string, idToken: string): Promise<{ renamed?: { from: string; to: string }; error?: string }> {
+export async function renameUserStyle(name: string, newName: string, idToken: string): Promise<{ renamed?: { from: string; to: string } } & LibraryWriteError> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}styles/user/${encodeURIComponent(name)}`, {
     method: "PATCH",
@@ -786,12 +799,16 @@ export async function deletePromptPreset(id: string, idToken: string): Promise<P
 /** Template entry returned by GET /templates. */
 export interface TemplateEntry {
   name: string
-  kind: "builtin" | "user"
+  kind: LibraryKind
+  /** The organisation's default template (listed first). */
+  default?: boolean
+  /** The layers whose same-name item this one hides (a user template over an organisation one: `["org"]`). */
+  shadows?: string[]
   description: string
   theme_colors: Record<string, string>
   fonts: { fullwidth?: string | null; halfwidth?: string | null }
   layout_count: number
-  /** A built-in the user hid: shown only on the Templates page, on request. */
+  /** A built-in or organisation template the user hid: shown only on the Templates page, on request. */
   hidden?: boolean
 }
 
@@ -825,7 +842,7 @@ export async function downloadTemplate(name: string, idToken: string): Promise<v
 }
 
 /** Upload a user template. */
-export async function uploadTemplate(file: File, description: string, idToken: string): Promise<{ uploaded?: string; error?: string }> {
+export async function uploadTemplate(file: File, description: string, idToken: string): Promise<{ uploaded?: string } & LibraryWriteError> {
   const base = await getApiBaseUrl()
   const name = file.name.replace(/\.pptx$/, "")
 
@@ -845,7 +862,7 @@ export async function uploadTemplate(file: File, description: string, idToken: s
     body: JSON.stringify({ name }),
   })
   const presignData = await presignRes.json()
-  if (!presignRes.ok || presignData.error) return { error: presignData.error || "Failed to get upload URL" }
+  if (!presignRes.ok || presignData.error) return { error: presignData.error || "Failed to get upload URL", code: presignData.code }
 
   // Step 2: Upload directly to S3
   const uploadRes = await fetch(presignData.presignedUrl, {
@@ -897,7 +914,7 @@ export async function updateBuiltinTemplateNote(name: string, description: strin
 }
 
 /** Rename a user template. */
-export async function renameTemplate(name: string, newName: string, idToken: string): Promise<{ renamed?: { from: string; to: string }; error?: string }> {
+export async function renameTemplate(name: string, newName: string, idToken: string): Promise<{ renamed?: { from: string; to: string } } & LibraryWriteError> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}templates/user/${encodeURIComponent(name)}`, {
     method: "PATCH",

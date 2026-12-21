@@ -16,7 +16,7 @@ import { Popover } from "radix-ui"
 import { LayoutTemplate, Palette, Search, X } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { gridMove } from "@/lib/gridNav"
-import { setKindToken, tokenName, type PickerItem } from "@/lib/slashToken"
+import { setKindToken, sortRank, tokenName, type PickerItem } from "@/lib/slashToken"
 import { AutoCard, ChoiceCard } from "./ChoiceGallery"
 
 type ChoiceKind = "style" | "template"
@@ -52,8 +52,8 @@ export function ChoiceChip({ kind, text, onChange, items, loading, onOpen }: Cho
     return items
       .filter((item) => item.kind === kind)
       .filter((item) => !q || item.name.toLowerCase().includes(q) || item.description.toLowerCase().includes(q))
-      // The user's own first, as in the `/` picker.
-      .sort((a, b) => Number(b.source === "user") - Number(a.source === "user"))
+      // The organisation's default, then the user's own, as in the `/` picker.
+      .sort((a, b) => sortRank(a) - sortRank(b))
   }, [items, kind, query])
   // Index 0 is "agent picks"; the cards follow.
   const count = candidates.length + 1

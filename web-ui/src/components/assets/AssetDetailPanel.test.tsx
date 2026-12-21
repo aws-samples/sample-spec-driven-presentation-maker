@@ -100,7 +100,7 @@ describe("AssetDetailPanel", () => {
       source: "aws", key: "lambda", label: "AWS Lambda", aliases: ["AWS Lambda"], ref: "assets:aws/lambda", sourceKind: "builtin",
       editable: false, kind: "icon", background: "light",
     }))
-    expect(screen.getByText(/Built-in · aws/)).toBeTruthy()
+    expect(screen.getByText(/Standard · aws/)).toBeTruthy()
     expect(screen.getByText("AWS Lambda")).toBeTruthy()
     expect(screen.getByText("Kind: Icon")).toBeTruthy()
     expect(screen.getByText("Intended background: Light background")).toBeTruthy()
