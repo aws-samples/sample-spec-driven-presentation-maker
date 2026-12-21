@@ -75,6 +75,34 @@ export function parseRevealMessage(event: MessageEvent, source: Window | null | 
   return parseRevealData(event.data)
 }
 
+/**
+ * A request from a narrated deck's player (sdpm.engine.html.narration) in what a deck frame
+ * posted, or null: `"speaker-view"` when `S` was pressed in the deck after the player heard
+ * `hostHello`. The deck's own `S` is off in the player, and once the reader has clicked the
+ * deck the key goes to the frame, not to the page. Only a short JSON string in that form is
+ * taken; who sent it is not checked here.
+ *
+ * @param data - A `message` event's `data`
+ */
+export function parseDeckRequest(data: unknown): "speaker-view" | null {
+  if (typeof data !== "string" || data.length > 200) return null
+  try {
+    const raw = JSON.parse(data) as Record<string, unknown> | null
+    return raw && typeof raw === "object" && raw.namespace === "sdpm" && raw.event === "speaker-view" ? "speaker-view" : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * What the player tells a narrated deck about itself: it opens the speaker view on `S`, and with
+ * `fullscreen` (the Present page) it has its own full screen button, so the bar hides its own.
+ * A deck without narration ignores it (reveal.js takes only messages with a `method`).
+ */
+export function hostHello(fullscreen: boolean): string {
+  return JSON.stringify({ namespace: "sdpm-host", host: "web-ui", fullscreen })
+}
+
 /** A call into the deck through reveal.js's postMessage API. */
 export function revealCall(method: string, ...args: unknown[]): string {
   return JSON.stringify({ method, args })

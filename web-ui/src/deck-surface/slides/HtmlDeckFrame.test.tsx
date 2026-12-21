@@ -120,6 +120,26 @@ describe("HtmlDeckFrame", () => {
     expect(onNotes).toHaveBeenCalledTimes(1)
   })
 
+  it("tells a narrated deck it runs here, and opens the speaker view on its S from its own frame only", () => {
+    const onSpeaker = vi.fn()
+    const { rerender } = renderWithIntl(<Frame onSpeaker={onSpeaker} />)
+    const frame = screen.getByTitle("HTML deck") as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {})
+
+    fireEvent.load(frame)
+    expect(posted).toHaveBeenCalledWith(JSON.stringify({ namespace: "sdpm-host", host: "web-ui", fullscreen: false }), "*")
+    post(frame.contentWindow, { namespace: "sdpm", event: "speaker-view" })
+    expect(onSpeaker).toHaveBeenCalledTimes(1)
+    post(window, { namespace: "sdpm", event: "speaker-view" })
+    expect(onSpeaker).toHaveBeenCalledTimes(1)
+
+    // Present has its own full screen button.
+    posted.mockClear()
+    rerender(<Frame onSpeaker={onSpeaker} ownFullscreen />)
+    fireEvent.load(frame)
+    expect(posted).toHaveBeenCalledWith(JSON.stringify({ namespace: "sdpm-host", host: "web-ui", fullscreen: true }), "*")
+  })
+
   it("its handle calls into the deck, focuses it and puts it full screen", () => {
     const handle = createRef<HtmlDeckFrameHandle>()
     renderWithIntl(<Frame ref={handle} />)

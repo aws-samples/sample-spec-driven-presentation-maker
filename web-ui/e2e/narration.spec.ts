@@ -127,6 +127,15 @@ test("the narration bar plays in the sandboxed player: captions, slides, keys, n
   await page.keyboard.press("Escape")
   await expect(player.getByRole("button", { name: "左下に小さく" })).toBeHidden()
 
+  // UI review P10: after a click on the bar the keys go to the deck's frame, and S still opens the
+  // Web UI's speaker view (the deck sends it up). P11: this page has no full screen of its own,
+  // so the bar keeps its button.
+  await expect(player.locator(".sdpm-nr-fs")).toBeVisible()
+  await bar.getByRole("button", { name: "停止", exact: true }).click()
+  const popup = page.waitForEvent("popup")
+  await page.keyboard.press("s")
+  await (await popup).close()
+
   expect(problems).toEqual([])
 })
 
@@ -136,5 +145,8 @@ test("Present shows the bar too", async ({ page }) => {
   const deck = page.frameLocator(`iframe[title="${TITLE}"]`)
   await expect(deck.locator("section.present h1")).toHaveText("One", { timeout: 30_000 })
   await expect(deck.getByRole("group", { name: "読み上げ" })).toBeVisible()
+  // UI review P11: Present has its own full screen button, so the bar's is not shown.
+  await expect(deck.locator(".sdpm-nr-fs")).toBeHidden()
+  await expect(page.getByRole("button", { name: /Full screen/ })).toBeVisible()
   await shot(page, "05-present")
 })
