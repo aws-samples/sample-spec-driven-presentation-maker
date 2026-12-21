@@ -31,7 +31,7 @@ function ErrorFallback({ label, message, onRetry }: { label?: string; message: s
   const t = useTranslations("errorBoundary")
   return (
     <div className="flex flex-col items-center justify-center gap-3 h-full min-h-[200px] p-6 text-center">
-      <AlertTriangle className="w-8 h-8 text-brand-amber" aria-hidden="true" />
+      <AlertTriangle className="w-8 h-8 text-attention" aria-hidden="true" />
       <p className="text-sm text-foreground">{t("problem", { label: label || t("thisSection") })}</p>
       <p className="text-xs text-foreground-muted max-w-md break-words">{message}</p>
       <button

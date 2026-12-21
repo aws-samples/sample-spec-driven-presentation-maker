@@ -600,7 +600,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                   <button
                     type="button"
                     onClick={() => setSessionPickerOpen(true)}
-                    className="-mr-2 min-h-11 rounded-lg px-2 text-xs font-medium text-here-text motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                    className="-mr-2 min-h-11 rounded-lg px-2 text-xs font-medium text-here-text motion-safe:transition-colors hover:bg-here-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
                   >
                     {tCompose("pickOtherSession")}
                   </button>
@@ -611,7 +611,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                       key={recent.sessionId}
                       type="button"
                       onClick={() => void forkAndStart(recent)}
-                      className="flex min-h-14 w-full items-center gap-2.5 rounded-xl border border-border px-3 py-2 text-left motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                      className="flex min-h-14 w-full items-center gap-2.5 rounded-xl border border-border px-3 py-2 text-left motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
                     >
                       <GitBranch className="h-4 w-4 flex-none text-foreground" aria-hidden="true" />
                       <span className="min-w-0 flex-1">
@@ -799,7 +799,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                     aria-checked={fetchWebImages}
                     onClick={() => setFetchWebImages(!fetchWebImages)}
                     className={`relative flex-none w-9 h-5 rounded-full transition-colors duration-200 ${
-                      fetchWebImages ? "bg-brand-teal" : "bg-foreground/[0.1]"
+                      fetchWebImages ? "bg-here" : "bg-foreground/[0.1]"
                     }`}
                   >
                     <span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
@@ -829,7 +829,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                   <button
                     type="button"
                     onClick={() => setSessionPickerOpen(true)}
-                    className="-mr-2 min-h-9 rounded-lg px-2 text-xs font-medium text-here-text motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                    className="-mr-2 min-h-9 rounded-lg px-2 text-xs font-medium text-here-text motion-safe:transition-colors hover:bg-here-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
                   >
                     {tCompose("pickOtherSession")}
                   </button>
@@ -840,7 +840,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                       key={recent.sessionId}
                       type="button"
                       onClick={() => void forkAndStart(recent)}
-                      className="flex min-w-0 flex-col items-start gap-1.5 rounded-xl border border-border bg-background-raised px-3.5 py-3 text-left shadow-[var(--shadow-card)] motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                      className="flex min-w-0 flex-col items-start gap-1.5 rounded-xl border border-border bg-background-raised px-3.5 py-3 text-left shadow-[var(--shadow-card)] motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
                     >
                       <span className="flex w-full min-w-0 items-center gap-1.5 text-xs text-foreground-muted">
                         <GitBranch className="h-3.5 w-3.5 flex-none text-foreground" aria-hidden="true" />

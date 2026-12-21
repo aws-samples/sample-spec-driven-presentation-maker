@@ -188,7 +188,7 @@ export function AppShell({ children, deckName, onBack, onNavDecks }: AppShellPro
                 onClick={toggleMenu}
                 className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center transition-all duration-200 ${
                   menuOpen
-                    ? "bg-brand-teal-soft text-brand-teal"
+                    ? "bg-here-soft text-here"
                     : "text-foreground-secondary hover:bg-background-hover hover:text-foreground"
                 }`}
                 aria-label={t("userMenu")}

@@ -174,10 +174,10 @@ describe('"here" as words on a tint of "here"', () => {
   const HERE_TINT = wordTints["here-text"].here
   // A tint of "here" as a background, at rest or in a state: its share in percent (the soft token is under 30%).
   const tints = (text: string) =>
-    [...text.matchAll(/(?:^|[\s"'`:])bg-(?:brand-teal|here)(?:-soft|\/(\d+)|\/\[(0?\.\d+)\])(?=[\s"'`]|$)/g)].map((m) =>
+    [...text.matchAll(/(?:^|[\s"'`:])bg-here(?:-soft|\/(\d+)|\/\[(0?\.\d+)\])(?=[\s"'`]|$)/g)].map((m) =>
       m[1] ? Number(m[1]) : m[2] ? Number(m[2]) * 100 : 0,
     )
-  const WORDS = /(?:^|[\s"'`])text-(?:brand-teal|here)(?:\/\d+)?(?=[\s"'`]|$)/
+  const WORDS = /(?:^|[\s"'`])text-here(?:\/\d+)?(?=[\s"'`]|$)/
 
   it("has uses to guard", () => {
     expect(lines.filter(({ text }) => text.includes("text-here-text")).length).toBeGreaterThan(0)
@@ -197,7 +197,7 @@ describe('"here" as words on a tint of "here"', () => {
   })
 
   it('does not thin "here" drawn as words', () => {
-    const thinned = lines.filter(({ text }) => /(?:^|[\s"'`])text-(?:brand-teal|here|here-text)\/\d+/.test(text))
+    const thinned = lines.filter(({ text }) => /(?:^|[\s"'`])text-(?:here|here-text)\/\d+/.test(text))
     expect(thinned.map(({ where }) => where)).toEqual([])
   })
 

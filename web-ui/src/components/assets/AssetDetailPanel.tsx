@@ -203,7 +203,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
               aria-invalid={!!nameError}
               className={cn(
                 "rounded-md border bg-foreground/[0.03] px-2 py-1 text-sm outline-none",
-                nameError ? "border-danger-text/60" : "border-border focus:border-brand-teal/40",
+                nameError ? "border-danger-text/60" : "border-border focus:border-here/40",
               )}
             />
             {nameError && <span className="text-xs text-danger-text">{tAll(nameError)}</span>}
@@ -223,7 +223,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
               rows={3}
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t("descriptionPlaceholder")}
-              className="resize-none rounded-md border border-border bg-foreground/[0.03] px-2 py-1 text-sm outline-none placeholder:text-foreground-muted focus:border-brand-teal/40"
+              className="resize-none rounded-md border border-border bg-foreground/[0.03] px-2 py-1 text-sm outline-none placeholder:text-foreground-muted focus:border-here/40"
             />
           </div>
           <AssetKindSelect
@@ -254,7 +254,7 @@ export function AssetDetailPanel({ asset, rules, idToken, bg, onBgChange, onClos
               type="button"
               onClick={saveDetails}
               disabled={saving || !dirty}
-              className="rounded-lg bg-brand-teal/20 px-3 py-1.5 text-sm font-medium text-here-text hover:bg-brand-teal/30 disabled:opacity-40"
+              className="rounded-lg bg-here/20 px-3 py-1.5 text-sm font-medium text-here-text hover:bg-here/30 disabled:opacity-40"
             >
               {tAll("common.save")}
             </button>

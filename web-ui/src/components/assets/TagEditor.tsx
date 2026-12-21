@@ -36,7 +36,7 @@ export function TagEditor({ tags, onChange, disabled, invalid, id }: {
     <div
       className={cn(
         "flex flex-wrap items-center gap-1 rounded-md border bg-foreground/[0.03] px-1.5 py-1",
-        invalid ? "border-danger-text/60" : "border-border focus-within:border-brand-teal/40",
+        invalid ? "border-danger-text/60" : "border-border focus-within:border-here/40",
       )}
     >
       {tags.map((tag) => (

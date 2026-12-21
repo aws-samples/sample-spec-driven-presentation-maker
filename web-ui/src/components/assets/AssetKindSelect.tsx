@@ -35,7 +35,7 @@ export function AssetKindSelect({ id, value, rules, onChange, disabled, label = 
       onChange={(e) => onChange(e.target.value)}
       aria-label={label ? undefined : labelText}
       className={cn(
-        "rounded-md border border-border bg-foreground/[0.03] px-2 py-1 text-sm outline-none focus:border-brand-teal/40 disabled:opacity-60",
+        "rounded-md border border-border bg-foreground/[0.03] px-2 py-1 text-sm outline-none focus:border-here/40 disabled:opacity-60",
         className,
       )}
     >

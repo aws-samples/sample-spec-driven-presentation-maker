@@ -226,7 +226,7 @@ export default function StylesPage() {
                   <PreviewCommentButton />
                   <button
                     onClick={() => setChatOpen(true)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-here-text hover:text-brand-teal-bright border border-brand-teal/25 hover:border-brand-teal/40 bg-brand-teal/[0.06] hover:bg-brand-teal/[0.1] transition-colors"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-here-text hover:text-foreground border border-here/25 hover:border-here/40 bg-here/[0.06] hover:bg-here/[0.1] transition-colors"
                   >
                     <Sparkles className="h-3 w-3" />
                     {t("editWithAI")}
@@ -259,7 +259,7 @@ export default function StylesPage() {
               {!chatOpen && (
                 <button
                   onClick={() => setChatOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-here-text hover:text-brand-teal-bright border border-brand-teal/25 hover:border-brand-teal/40 bg-brand-teal/[0.06] hover:bg-brand-teal/[0.1] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-here-text hover:text-foreground border border-here/25 hover:border-here/40 bg-here/[0.06] hover:bg-here/[0.1] transition-colors"
                 >
                   <MessageSquare className="h-3 w-3" />
                   {t("openChat")}
@@ -308,7 +308,7 @@ export default function StylesPage() {
                   {/* Create with AI card + Import link */}
                   <div className="flex flex-col">
                     <button
-                      className="aspect-[16/10] rounded-xl border-2 border-dashed border-border hover:border-brand-teal/30 bg-transparent hover:bg-brand-teal/[0.03] flex flex-col items-center justify-center gap-2 transition-all duration-200 cursor-pointer group"
+                      className="aspect-[16/10] rounded-xl border-2 border-dashed border-border hover:border-here/30 bg-transparent hover:bg-here/[0.03] flex flex-col items-center justify-center gap-2 transition-all duration-200 cursor-pointer group"
                       onClick={handleCreateStyle}
                     >
                       <Sparkles className="h-6 w-6 text-foreground/30 group-hover:text-foreground/60 transition-colors duration-200" />
@@ -481,7 +481,7 @@ function StyleListCard({ style, onPreview, onToggleHidden, hideDisabled, onDelet
                   onChange={e => onRenameChange?.(e.target.value)}
                   onBlur={onRenameSubmit}
                   onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); onRenameSubmit?.() } if (e.key === "Escape") onRenameCancel?.() }}
-                  className={`w-full text-sm font-medium bg-foreground/[0.06] rounded px-1.5 py-0.5 -ml-1.5 outline-none ring-1 transition-colors ${renameError ? "ring-danger-text/60" : "ring-brand-teal/40 focus:ring-brand-teal/60"}`}
+                  className={`w-full text-sm font-medium bg-foreground/[0.06] rounded px-1.5 py-0.5 -ml-1.5 outline-none ring-1 transition-colors ${renameError ? "ring-danger-text/60" : "ring-here/40 focus:ring-here/60"}`}
                 />
                 {renameError && <span className="text-[11px] text-danger-text mt-0.5">{renameError}</span>}
               </span>

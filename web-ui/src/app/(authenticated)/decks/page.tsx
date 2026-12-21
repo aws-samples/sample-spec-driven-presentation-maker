@@ -178,7 +178,7 @@ export default function DecksPage() {
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => list.handleToggleFavorite(ws.activeDeckId!, favorite ? "remove" : "add")}
-            className={`p-1.5 rounded-md transition-colors ${favorite ? "text-brand-amber" : "text-foreground-muted hover:text-brand-amber"}`}
+            className={`p-1.5 rounded-md transition-colors ${favorite ? "text-attention" : "text-foreground-muted hover:text-attention"}`}
             aria-label={favorite ? t("removeFromFavorites") : t("addToFavorites")}
           >
             <Star className={`h-4 w-4 ${favorite ? "fill-current" : ""}`} />

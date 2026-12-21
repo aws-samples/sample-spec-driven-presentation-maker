@@ -31,7 +31,7 @@ export function HtmlFormatPill({ text, onChange }: HtmlFormatPillProps) {
       aria-pressed={pressed}
       title={t("hint")}
       onClick={() => onChange(toggleFormatToken(text))}
-      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-medium motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal ${
+      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-medium motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here ${
         pressed
           ? "border-here bg-foreground/[0.06] text-foreground"
           : "border-border text-foreground-secondary hover:border-border-hover hover:text-foreground"

@@ -342,7 +342,7 @@ export function ChatPanelShell({
             <button
               type="button"
               onClick={handleNewChat}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm text-foreground-secondary motion-safe:transition-colors hover:bg-background-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm text-foreground-secondary motion-safe:transition-colors hover:bg-background-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
             >
               <SquarePen className="h-3.5 w-3.5" aria-hidden="true" />
               {t("newChat")}
