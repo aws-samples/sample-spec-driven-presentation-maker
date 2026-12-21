@@ -36,6 +36,7 @@ export { slideTitles } from "./slides/titles"
 export type { SlideTitle } from "./slides/titles"
 
 // Shared with the chat input: Enter during an IME conversion is not a send.
+export { AutosizeTextarea } from "./ui/AutosizeTextarea"
 export { useCompositionSafe } from "./ui/useCompositionSafe"
 
 // The style frames' Content-Security-Policy: the Web UI's own style frames (styles page, chat picker) carry it too.
