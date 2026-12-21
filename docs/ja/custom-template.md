@@ -15,6 +15,9 @@ spec-driven-presentation-maker は、どの `.pptx` ファイルでもテンプ�
 4 つとも、ユーザーごとのローカルな場所に置けます。`pip install --upgrade` やリポジトリの再 clone の
 後もカスタマイズが残ります。
 
+組織の全員に同じテンプレート・スタイル・配色・アセットを配るには、[組織パック](org-pack.md)に入れます。
+1 つのフォルダーで、Local モードでは各自のマシンに入れ、AWS スタックでは 1 回デプロイします。
+
 ---
 
 ## テンプレート解析のしくみ
@@ -163,10 +166,12 @@ sdpm/templates/
 
 1. `$SDPM_TEMPLATES_DIR` に並べたディレクトリ（区切り文字はプラットフォームに従い、Unix は `:`、Windows は `;`。`PATH` と同じ扱い）
 2. `<user-config>/templates/`（下の **ユーザーローカルのディレクトリ構成** を参照）
-3. `sdpm/templates/`（パッケージに同梱）
+3. [組織パック](org-pack.md)の `templates/`（入れてある場合）
+4. `sdpm/templates/`（パッケージに同梱）
 
 同じファイル名なら、ユーザーローカルのテンプレートが同梱のものより優先されます。リポジトリを編集せずに
-サンプルのテンプレートを差し替えられます。
+サンプルのテンプレートを差し替えられます。組織パックが使っている名前では、Web UI は自分のテンプレートを
+保存しません。
 
 #### ユーザーローカルのディレクトリ構成
 
@@ -195,26 +200,12 @@ sdpm/templates/
 
 ### Layer 3（リモート MCP）
 
-テンプレートを S3 にアップロードし、DynamoDB に登録します。
+デプロイ先の全員が使うテンプレートは、[組織パック](org-pack.md)の `templates/` に置き（`<name>.pptx` と、
+任意で説明の `<name>.md`）、`bash scripts/deploy.sh --stack "SdpmOrg --exclusively"` でデプロイします。
+自分だけのテンプレートは、各ユーザーが Web UI の **テンプレート** 画面からアップロードします。
+`scripts/upload_template.py` は削除しました。上げたテンプレートが次の SdpmData のデプロイで置き換わっていたためです。
 
-```bash
-uv run python scripts/upload_template.py \
-  --file my-template.pptx \
-  --name "Corporate 2026" \
-  --bucket <ResourceBucketName> \
-  --table <TableName>
-```
-
-| パラメータ | 必須 | 説明 |
-|-----------|:--------:|-------------|
-| `--file` | ✅ | .pptx テンプレートファイルのパス |
-| `--name` | ✅ | テンプレートの表示名 |
-| `--bucket` | ✅ | S3 バケット名（CDK の出力 `ResourceBucketName`） |
-| `--table` | ✅ | Amazon DynamoDB のテーブル名（CDK の出力 `TableName`） |
-
-スクリプトが S3 へのアップロード、テンプレートの解析、Amazon DynamoDB へのメタデータ登録をまとめて行います。
-
-クラウドの Web UI では、各ユーザーが **テンプレート** 画面から組み込みテンプレートと自分のテンプレートに
+クラウドの Web UI では、各ユーザーが **テンプレート** 画面から組み込み・組織・自分のテンプレートに
 自分だけのメモを付けられます。エージェントはテンプレートを提案・選択するとき、このメモ（使う場面、好み、
 既定で使ってほしいという希望など）を考慮します。
 ローカルの Web UI でも同じメモを付けられます。組み込みテンプレートのメモは `state.json`（macOS/Linux は `~/.config/sdpm/state.json`、
@@ -293,11 +284,12 @@ cp sdpm/references/examples/styles/report.html \
 
 1. `$SDPM_STYLES_DIR` に並べたディレクトリ（区切り文字はプラットフォームに従う。`PATH` と同じ）
 2. `<user-config>/styles/`
-3. `sdpm/references/examples/styles/`（パッケージに同梱のサンプル）
+3. [組織パック](org-pack.md)の `styles/`（入れてある場合）
+4. `sdpm/references/examples/styles/`（パッケージに同梱のサンプル）
 
-`list_styles`（MCP のツールと CLI のコマンド）は 3 か所すべてを読み、1 つの一覧で返します。
+`list_styles`（MCP のツールと CLI のコマンド）はこれらの場所をすべて読み、1 つの一覧で返します。
 MCP Apps に対応したクライアントでは、ツールの結果がチャットの中のスタイルギャラリーとして表示されます。同じ名前なら、ユーザーローカルのスタイルが同梱のものより優先されるので、
-リポジトリに触れずにサンプルを差し替えられます。Web UI のスタイルやテンプレートのページで非表示にした同梱のものは、
+リポジトリに触れずにサンプルを差し替えられます。Web UI のスタイルやテンプレートのページで非表示にした同梱・組織のものは、
 表示し直すまでこれらの一覧（とエージェントが読む一覧）に出ません。名前で指定すれば使えます。
 
 ---
@@ -427,7 +419,8 @@ Lucide の取り込みは、固定した Lucide のリリース（`importers/luc
 Web UI の **Assets** ページ（Local モードと AWS スタックの両方）で、自分のロゴ・アイコン・画像を追加し、
 エージェントが使えるものを確かめられます。
 
-- 左に **ソース** が並びます。自分のソース、組み込みのソース、Local モードでは手で置いたソース（**外部**）です。
+- 左に **ソース** が並びます。自分のソース、**標準** のソース（[組織パック](org-pack.md)と組み込みのもの）、
+  Local モードでは手で置いたソース（**外部**）です。
   ソースを選ぶとアセットが並び、アセットを選ぶと明・暗・市松の背景で確かめて参照
   （`assets:<source>/<key>`）をコピーできます。
 - **エージェントが見つけるもの** は、エージェントの `search_assets` と同じ検索です。
@@ -462,10 +455,10 @@ Web UI の **Assets** ページ（Local モードと AWS スタックの両方�
 - ソースごとにスイッチがあります。無効にしたソースはエージェントの検索に出ません。そのアセットを使って
   いる既存のデッキはそのまま表示されます。
 - 自分のソースのアセットは参照キー・タグ・説明を変えたり削除したりできます。キーの変更や削除をすると、古い参照を
-  使っているデッキでは表示されなくなります。組み込みと手で置いたソースはここでは閲覧のみです。
+  使っているデッキでは表示されなくなります。標準と手で置いたソースはここでは閲覧のみです。
 
 名前（alias）は 200 文字までの自由な文字列です。参照キーは小文字・数字・`-`・`_` の 1〜64 文字、ソース名は小文字・数字・`-` の 1〜32 文字です。組み込みの
-ソース名といくつかのルートの語（`items`、`names`、`tags`、`search`、`sources` など）は予約されています。
+ソース名、組織パックのソース名、いくつかのルートの語（`items`、`names`、`tags`、`search`、`sources` など）は予約されています。
 
 アセットの置き場所:
 
@@ -530,17 +523,22 @@ Web UI の **Assets** ページ（Local モードと AWS スタックの両方�
 
 ### 優先順位
 
-同じ名前のアセットが複数のソースにある場合は、先のソースが優先されます。
+ソースを書いた参照（`assets:<source>/<key>`）は、同じ名前のソースが複数の層にあるとき、層の順に探します。
+自分のソース（`extra_sources`、手で置いたもの、Assets ページで作ったもの）、次に[組織パック](org-pack.md)の
+ソース、最後に組み込みのソースです。上の層にそのキーがなければ、次の層を探します。
+
+名前だけの参照（`icons:logo`、`assets:logo`、`logo`）は、次の順で最初にその名前を持つソースを使います。
 
 1. `config.json` の `extra_sources`: 明示的な上書き
 2. `sdpm/assets/`: 組み込みのソース（aws、material、lucide）
 3. 旧来の `icons/` ディレクトリ（ある場合のみ）
-4. `<user-config>/assets/`: ユーザーローカルのソース
+4. 組織パックのソース
+5. `<user-config>/assets/`: 手で置いたユーザーローカルのソース
 
-名前だけの参照（`icons:logo`、`assets:logo`、`logo`）は Assets ページで作ったソースを探しません。そこで
-追加したアセットが組み込みの名前を横取りすることはないので、`assets:<source>/<key>` で参照してください。
-手で置いたユーザーローカルのソースは、組み込みにない名前なら今までどおり名前だけで解決します。組み込みの
-名前を `extra_sources` に登録すれば、同梱のアイコンを意図的に自分のものに差し替えられます。
+Assets ページで作ったソースは探しません。そこで追加したアセットが組み込みの名前を横取りすることはないので、
+`assets:<source>/<key>` で参照してください。手で置いたユーザーローカルのソースは、ほかのソースにない名前なら
+今までどおり名前だけで解決します。組み込みの名前を `extra_sources` に登録すれば、同梱のアイコンを意図的に
+自分のものに差し替えられます。
 
 `disabled_asset_sources`（`<user-config>/state.json`。Assets ページのスイッチが書きます）に入ったソースは、
 `search_assets` とエージェントが読むソース一覧に出ません。解決はされるので、既存のデッキのアセットは
@@ -558,7 +556,8 @@ Windows なら `%APPDATA%/sdpm/config.json`）に置きます。このファイ�
 ```json
 {
   "output_dir": "~/Documents/SDPM-Presentations",
-  "extra_sources": []
+  "extra_sources": [],
+  "org_dir": ""
 }
 ```
 
@@ -566,6 +565,8 @@ Windows なら `%APPDATA%/sdpm/config.json`）に置きます。このファイ�
   ローカルの Web UI はここにあるデッキを一覧に出します。`~` を展開し、空ならデフォルトを使います。
   `$SDPM_DECK_ROOT`、次に `$SDPM_OUTPUT_DIR` を設定すると、そちらが優先されます。
 - `extra_sources`: 追加のアセットのマニフェスト（上の **方法 B** を参照）。
+- `org_dir`: 入れた組織パックの代わりに読む、組織パックのフォルダーのフルパス。パックを作業コピーで
+  管理する人向けです（[組織パック](org-pack.md#自分で管理するフォルダーorg_dir)）。空なら設定なしです。
 
 以前同梱していた `sdpm/assets/config.json` は、もう読み込まれません。`pip install --upgrade` で
 失われていたため、上のユーザーローカルの場所に置き換えました。
@@ -573,6 +574,10 @@ Windows なら `%APPDATA%/sdpm/config.json`）に置きます。このファイ�
 ---
 
 ### アセットを S3 にアップロードする（Layer 3）
+
+デプロイ先の全員が使うアセットには、[組織パック](org-pack.md)を使ってください。パックの
+`assets/<source>/` はデプロイのたびに検査され、パックと一緒にデプロイされます。このスクリプトで上げた
+ソースを同じソース名のままパックに移す手順は [Moving organisation assets into a pack](../en/migration/org-pack.md)（英語）にあります。
 
 ```bash
 uv run python scripts/upload_assets.py \
@@ -594,5 +599,6 @@ uv run python scripts/upload_assets.py \
 ## 関連ドキュメント
 
 - [はじめに](getting-started.md): SDPM のインストールと使い方
-- [Developer guide](../en/developer-guide.md)（英語）: CDK でのデプロイとテンプレートのアップロード
+- [組織パック](org-pack.md): 組織の全員に配るテンプレート・スタイル・配色・アセット
+- [Developer guide](../en/developer-guide.md)（英語）: CDK でのデプロイ
 - [Architecture](../en/architecture.md)（英語）: アセットの解決のしくみ

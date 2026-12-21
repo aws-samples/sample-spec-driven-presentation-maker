@@ -199,6 +199,7 @@ other industries.
 |---|---|
 | [Getting Started](docs/en/getting-started.md) | Install, connect your AI agent, use the Web UI, HTML decks |
 | [Custom Templates, Styles & Assets](docs/en/custom-template.md) | Your own `.pptx` templates, styles and icons |
+| [Organisation pack](docs/en/org-pack.md) | The same templates, styles, colour themes and assets for everyone in an organisation, Local and AWS |
 
 **Run it on AWS for a team**
 
@@ -226,7 +227,7 @@ other industries.
 
 | Document | What it covers |
 |---|---|
-| [Migration guides](docs/en/migration/README.md) | Moving from plugins, skills or `uvx` setups, and from v0.4 / v0.5 |
+| [Migration guides](docs/en/migration/README.md) | Moving from plugins, skills or `uvx` setups, from v0.4 / v0.5, and organisation assets into a pack |
 | [CHANGELOG](CHANGELOG.md) | Every change, by release |
 
 ---

@@ -108,6 +108,10 @@ sdpm update [--with-webui] [--channel release|main]
                         move to the latest release (or main), sync, rebuild what is installed
                         (or add the Web UI), refresh this command and the registered clients
                         (see Update and uninstall)
+sdpm org install ZIP    check an organisation pack zip and install it on this machine
+sdpm org remove         remove the installed organisation pack (--yes without a terminal)
+sdpm org status         show the organisation pack, where it is read from, its problems (--json)
+sdpm org check DIR|ZIP  check a pack without installing it (--clean rewrites a folder's SVGs)
 sdpm doctor             environment checks
 sdpm uninstall          remove ~/.sdpm, the launcher, shortcuts; offers to unregister
 ```
@@ -225,11 +229,13 @@ itself (MCP Apps).
 - **Follow the spec.** The deck page has a tab for each part of the spec: **Brief**,
   **Outline**, **Art Direction** (the style), and **Slides**.
 - **Comment on the slides.** See [Comments on the slides](#comments-on-the-slides) below.
-- **Manage styles.** The **Styles** page shows the built-in styles and your own. You can
+- **Manage styles.** The **Styles** page shows your own styles and the **Standard** ones: your
+  [organisation pack](org-pack.md)'s, when there is one, and the built-in ones. You can
   create or edit a style with AI (**Create with AI**, **Edit with AI**), copy a built-in
   style to your styles, and import or export style files.
-- **Manage templates.** The **Templates** page lists the built-in templates and lets you
-  upload your own `.pptx`, with an optional note on when to use it.
+- **Manage templates.** The **Templates** page lists the **Standard** templates (the
+  organisation pack's and the built-in ones) and lets you upload your own `.pptx`, with an
+  optional note on when to use it.
 - **Save prompts.** The **Prompts** page saves instructions you give often, each with a name.
   Type `/` in the message and choose one under **Prompt** to put its text into the message, where
   you can edit it before sending. A prompt's body has the same `/` picker, so one prompt can start
@@ -239,7 +245,11 @@ itself (MCP Apps).
 - **Choose the colours.** **Settings** → **Appearance** has **Brightness** (light, dark or
   the system's) and **Colour theme**: Navy + Orange (the default), Violet, Monochrome (the look
   before colour themes) and Gruvbox-inspired (the Gruvbox palette with a red of its own). Each
-  theme has a light and a dark form. The choice is kept in this browser.
+  theme has a light and a dark form. An organisation pack's themes are listed first, and its
+  default theme is used until you choose one. The choice is kept in this browser.
+- **Install an organisation pack.** **Settings** → **Organization pack** takes the pack's zip
+  in Local mode, and shows the deployed pack on the AWS stack
+  ([Organisation pack](org-pack.md)).
 
 Local mode keeps decks in `~/Documents/SDPM-Presentations`. To use another folder, set
 `output_dir` in `~/.config/sdpm/config.json` ([User config](custom-template.md#user-config));
@@ -443,6 +453,7 @@ Other messages from 0.13.0 on:
 ## Next steps
 
 - [Custom templates, styles and assets](custom-template.md): use your own `.pptx`, styles and icons
+- [Organisation pack](org-pack.md): give everyone in your organisation the same templates, styles, themes and assets
 - [Deploy guide](deploy-cloudshell.md): run SDPM on AWS for a team (One-Click Deploy, no local CDK or Docker)
 - [Developer guide](developer-guide.md): work from a checkout, deploy with CDK
 - [Architecture](architecture.md): how the parts fit together

@@ -15,6 +15,10 @@ Beyond templates, three other resource types can be customized per-user:
 All four support user-local placement so your customizations survive
 `pip install --upgrade` or a repository re-clone.
 
+To give everyone in an organisation the same templates, styles, colour themes and assets, put
+them in an [organisation pack](org-pack.md): one folder, installed on each machine in Local mode
+or deployed once on the AWS stack.
+
 ---
 
 ## How Template Analysis Works
@@ -161,10 +165,12 @@ searches the following locations in order and merges the results in
 
 1. Directories listed in `$SDPM_TEMPLATES_DIR` (platform path separator: `:` on Unix, `;` on Windows — same semantics as `PATH`)
 2. `<user-config>/templates/` — see **User-local directory layout** below
-3. `sdpm/templates/` (package-bundled)
+3. The [organisation pack](org-pack.md)'s `templates/`, when one is installed
+4. `sdpm/templates/` (package-bundled)
 
 A user-local template shadows a bundled one with the same file name, which
-makes it easy to override sample templates without editing the repository.
+makes it easy to override sample templates without editing the repository. The Web UI does
+not save a template of your own under a name the organisation pack uses.
 
 #### User-local directory layout
 
@@ -194,26 +200,15 @@ None of these paths exist by default — create only what you need
 
 ### Layer 3 (Remote MCP)
 
-Upload the template to S3 and register it in DynamoDB:
+A template for everyone in your deployment goes in the
+[organisation pack](org-pack.md)'s `templates/` (`<name>.pptx`, with an optional
+`<name>.md` description), deployed with
+`bash scripts/deploy.sh --stack "SdpmOrg --exclusively"`. Each user uploads templates of
+their own on the Web UI's Templates page. `scripts/upload_template.py` was removed: the
+templates it uploaded were replaced by the next SdpmData deploy.
 
-```bash
-uv run python scripts/upload_template.py \
-  --file my-template.pptx \
-  --name "Corporate 2026" \
-  --bucket <ResourceBucketName> \
-  --table <TableName>
-```
-
-| Parameter | Required | Description |
-|-----------|:--------:|-------------|
-| `--file` | ✅ | Path to the .pptx template file |
-| `--name` | ✅ | Display name for the template |
-| `--bucket` | ✅ | S3 bucket name (CDK output `ResourceBucketName`) |
-| `--table` | ✅ | Amazon DynamoDB table name (CDK output `TableName`) |
-
-The script handles S3 upload, template analysis, and Amazon DynamoDB metadata registration automatically.
-
-In the cloud Web UI, each user can add a private note to builtin and user templates from the Templates page. The agent considers these notes—including intended use cases, preferences, and default-use requests—when proposing or selecting a template.
+In the cloud Web UI, each user can add a private note to built-in, organisation and user
+templates from the Templates page. The agent considers these notes—including intended use cases, preferences, and default-use requests—when proposing or selecting a template.
 The local Web UI offers the same notes. Builtin-template notes are stored in
 `state.json` under `builtin_template_notes` (`~/.config/sdpm/state.json` on macOS/Linux,
 `%APPDATA%/sdpm/state.json` on Windows), where the CLI and the local MCP server read them too.
@@ -291,15 +286,16 @@ Search order (first match wins on same file name):
 
 1. Directories listed in `$SDPM_STYLES_DIR` (platform path separator, like `PATH`)
 2. `<user-config>/styles/`
-3. `sdpm/references/examples/styles/` (package-bundled samples)
+3. The [organisation pack](org-pack.md)'s `styles/`, when one is installed
+4. `sdpm/references/examples/styles/` (package-bundled samples)
 
-`list_styles` (the MCP tool and the CLI command) scans all three locations and
+`list_styles` (the MCP tool and the CLI command) scans all of these locations and
 returns them in a single list; in a client that shows MCP Apps, the tool's result
 appears as a style gallery in the chat. User-local styles
 shadow bundled ones of the same name so you can override samples without
-touching the repository. A bundled style or template you hide on the Web UI's Styles or
-Templates page is left out of these lists (and of the agents' lists) until you show it
-again there; it still works by name.
+touching the repository. A bundled or organisation style or template you hide on the Web
+UI's Styles or Templates page is left out of these lists (and of the agents' lists) until you
+show it again there; it still works by name.
 
 ---
 
@@ -568,7 +564,8 @@ Reference formats:
 The Web UI's **Assets** page (both Local mode and the AWS stack) is where you add your own
 logos, icons and images and see what the agent can use:
 
-- **Sources** are listed on the left: your own, the built-in ones and, in Local mode, the
+- **Sources** are listed on the left: your own, the **Standard** ones (the
+  [organisation pack](org-pack.md)'s and the built-in ones) and, in Local mode, the
   hand-placed ones (**External**). Pick one to see its assets; pick an asset to see it on a
   light, dark or checkerboard background and copy its reference (`assets:<source>/<key>`).
 - **What the agent finds** runs the same search as the agent's `search_assets`.
@@ -611,13 +608,13 @@ logos, icons and images and see what the agent can use:
 - Every source has a switch. A disabled source leaves the agent's search; decks that
   already use its assets keep showing them.
 - Assets of your own sources can get a new reference key, new tags, or be deleted. Changing
-  the key or deleting an asset breaks the decks that use its old reference. Built-in and hand-placed sources are
-  view-only here.
+  the key or deleting an asset breaks the decks that use its old reference. Standard and
+  hand-placed sources are view-only here.
 
 Names (aliases) are free text up to 200 characters. Reference keys use 1-64 lowercase letters,
 digits, `-` or `_`; source names 1-32 lowercase letters,
-digits or `-`. Built-in source names and a few route words (`items`, `names`, `tags`,
-`search`, `sources`, ...) are reserved.
+digits or `-`. Built-in source names, the organisation pack's source names and a few route
+words (`items`, `names`, `tags`, `search`, `sources`, ...) are reserved.
 
 Where the assets live:
 
@@ -684,18 +681,24 @@ Save as `<user-config>/config.json` (see **User config** below).
 
 ### Priority order
 
-When an asset name appears in multiple sources, the earlier source wins:
+A reference with its source (`assets:<source>/<key>`) is looked up by layer when more than one
+layer has a source of that name: your own sources (`extra_sources`, hand-placed and Assets page
+ones) first, then the [organisation pack](org-pack.md)'s, then the built-in ones. When the key
+is not in the first, the next one is tried.
+
+A reference by name only (`icons:logo`, `assets:logo`, `logo`) takes the first source in this
+order that has the name:
 
 1. `extra_sources` from `config.json` — explicit override
 2. `sdpm/assets/` — built-in sources (aws, material, lucide)
 3. Legacy `icons/` directory (only if present)
-4. `<user-config>/assets/` — user-local sources
+4. The organisation pack's sources
+5. `<user-config>/assets/` — hand-placed user-local sources
 
-A reference by name only (`icons:logo`, `assets:logo`, `logo`) skips the sources made on
-the Assets page, so an asset you add there never takes over a built-in name: refer to it as
-`assets:<source>/<key>`. Hand-placed user-local sources still resolve bare names that no
-built-in source has. Registering a built-in name in `extra_sources` is an intentional way
-to replace a bundled icon with your own.
+It skips the sources made on the Assets page, so an asset you add there never takes over a
+built-in name: refer to it as `assets:<source>/<key>`. Hand-placed user-local sources still
+resolve bare names that no other source has. Registering a built-in name in `extra_sources` is
+an intentional way to replace a bundled icon with your own.
 
 A source in `disabled_asset_sources` (`<user-config>/state.json`, written by the Assets
 page's switch) is left out of `search_assets` and the source list the agent reads. It still
@@ -714,7 +717,8 @@ Full schema with defaults:
 ```json
 {
   "output_dir": "~/Documents/SDPM-Presentations",
-  "extra_sources": []
+  "extra_sources": [],
+  "org_dir": ""
 }
 ```
 
@@ -722,6 +726,9 @@ Full schema with defaults:
   PPTX files, and where the Local Web UI lists them. Supports `~` expansion; empty means
   the default. `$SDPM_DECK_ROOT`, then `$SDPM_OUTPUT_DIR`, override it.
 - `extra_sources` — Additional asset manifests (see **Option B** above).
+- `org_dir` — The full path of an organisation pack folder to read instead of the installed
+  pack, for the people who keep the pack in a working copy
+  ([Organisation pack](org-pack.md#a-pack-folder-you-keep-org_dir)). Empty means not set.
 
 The previously-shipped `sdpm/assets/config.json` is no longer read — it was
 lost on `pip install --upgrade` and is replaced entirely by the user-local
@@ -730,6 +737,11 @@ path above.
 ---
 
 ### Uploading Assets to S3 (Layer 3)
+
+For assets that everyone in your deployment uses, prefer an
+[organisation pack](org-pack.md): its `assets/<source>/` is checked before every deploy and
+deployed with the pack. [Moving organisation assets into a pack](migration/org-pack.md)
+moves sources uploaded with this script under the same source names.
 
 ```bash
 uv run python scripts/upload_assets.py \
@@ -753,5 +765,6 @@ their contents on every deploy.
 ## Related Documents
 
 - [Getting Started](getting-started.md) — Install and use SDPM
-- [Developer guide](developer-guide.md) — CDK deployment, including the template upload step
+- [Organisation pack](org-pack.md) — Templates, styles, themes and assets for everyone in an organisation
+- [Developer guide](developer-guide.md) — CDK deployment
 - [Architecture](architecture.md) — How the asset resolver works

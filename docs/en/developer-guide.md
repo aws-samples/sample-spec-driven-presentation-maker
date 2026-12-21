@@ -142,8 +142,10 @@ Deployment takes about 15 to 30 minutes.
 
 The bundled templates are deployed to the resource bucket under `templates/` and are listed
 by `list_templates` with no further step. To add a template for everyone in your deployment,
-use `scripts/upload_template.py`; see
-[Custom Templates — Layer 3](custom-template.md#layer-3-remote-mcp).
+put it in an [organisation pack](org-pack.md)'s `templates/` and deploy the pack with
+`bash scripts/deploy.sh --stack "SdpmOrg --exclusively"`. With `org.dir` set in
+`infra/config.yaml`, `npx cdk deploy --all` also checks, builds and deploys the pack (as
+`SdpmOrg`); `SDPM_ORG_PACK= npx cdk deploy --all` leaves it out.
 
 ### Verify the deployment
 

@@ -25,6 +25,11 @@ problems are printed and nothing is uploaded (exit code 1).
 The bundled catalog names (aws, material, lucide) are refused: SdpmData deploys those
 prefixes and prunes them on every deploy, so an upload there would be deleted.
 
+For assets everyone in the deployment uses, prefer an organisation pack: its
+assets/<source>/ is checked on every deploy and deployed by the SdpmOrg stack
+(docs/en/org-pack.md). docs/en/migration/org-pack.md moves a source uploaded with this
+script into a pack under the same source name.
+
 Usage:
     uv run python scripts/upload_assets.py \
         --dir ./my-icons/ \
