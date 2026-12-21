@@ -9,10 +9,13 @@
  * Dependency chain:
  *   DataStack ──────┐
  *   AuthStack ──────┼→ RuntimeStack → AgentStack → WebUiStack
+ *   DataStack ───────→ OrgStack (only with an organisation pack: org.dir or SDPM_ORG_PACK)
  *
  * Usage:
  *   cdk deploy --all                    # Deploy all enabled stacks
  *   cdk deploy SdpmData            # Deploy specific stack
+ *   cdk deploy SdpmOrg --exclusively    # Deploy the organisation pack alone
+ *   SDPM_ORG_PACK= cdk deploy --all     # Everything but the organisation pack
  */
 
 import "source-map-support/register";
@@ -26,6 +29,8 @@ import { RuntimeStack } from "../lib/runtime-stack";
 import { AgentStack } from "../lib/agent-stack";
 import { WebUiStack } from "../lib/web-ui-stack";
 import { CloudFrontWafStack } from "../lib/cloudfront-waf-stack";
+import { OrgStack } from "../lib/org-stack";
+import { resolveOrgPackPath } from "../lib/org-pack-build";
 import { MODEL_METADATA } from "../lib/model-metadata";
 import { parseLogRetentionDays } from "../lib/construct/runtime-observability";
 
@@ -36,6 +41,10 @@ if (!fs.existsSync(configPath)) {
   process.exit(1);
 }
 const config = yaml.parse(fs.readFileSync(configPath, "utf8"));
+
+// Organisation pack location (org.dir, or SDPM_ORG_PACK; see lib/org-pack-build.ts).
+// Resolved first, so a path that is not a folder or a .zip stops synth before any stack.
+const orgPackPath = resolveOrgPackPath(config.org?.dir, process.env);
 
 const app = new cdk.App();
 const env = {
@@ -153,6 +162,18 @@ const runtime = new RuntimeStack(app, "SdpmRuntime", {
 // cross-stack construct references.
 if (authStack) {
   runtime.addDependency(authStack);
+}
+
+// --- Organisation pack (optional) ---
+// No path, no SdpmOrg: CDK never deletes a stack that is not in the app, so an SdpmOrg
+// deployed earlier and its org/ stay as they are.
+if (orgPackPath) {
+  new OrgStack(app, "SdpmOrg", {
+    env,
+    description: "Spec-Driven Presentation Maker - Organisation pack (uksb-ynuz0lkrea)(tag:org)",
+    resourceBucket: data.resourceBucket,
+    packPath: orgPackPath,
+  });
 }
 
 // --- Model configuration & validation ---

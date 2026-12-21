@@ -296,6 +296,16 @@ jobs:
           "SDPM_LAUNCHER_DIR=$env:SDPM_LAUNCHER_DIR" >> $env:GITHUB_ENV
           & ./scripts/install/dist/install.ps1 -McpOnly -NonInteractive -SkipLibreOffice -NoRegister
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # Git for Windows defaults to core.autocrlf=true; the Lucide importer clones with
+      # --config core.autocrlf=false so the SVGs stay the repository's bytes.
+      - name: The Lucide icons keep their LF line endings
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:SDPM_HOME "checkout\sdpm\assets\lucide"
+          $svgs = @(Get-ChildItem $dir -Filter *.svg)
+          if ($svgs.Count -lt 2000) { throw "lucide: $($svgs.Count) SVGs in $dir" }
+          $crlf = @($svgs | Where-Object { [IO.File]::ReadAllText($_.FullName).Contains("`r") })
+          if ($crlf.Count -ne 0) { throw "lucide: $($crlf.Count) SVGs contain CR" }
       - name: Launcher — status, config, dry-run registration
         shell: pwsh
         run: |

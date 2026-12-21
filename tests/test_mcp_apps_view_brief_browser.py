@@ -24,9 +24,12 @@ import json
 import os
 from pathlib import Path
 
+import deck_surface_dom as dom
 import pytest
 from mcp_app_host import mounted
-from test_mcp_apps_view_deck_browser import SIXTEEN_NINE_BOX, _answers, _payloads
+from deck_viewer_answers import SIXTEEN_NINE_BOX, served
+from deck_viewer_answers import answers as _answers
+from deck_viewer_answers import payloads as _payloads
 
 from sdpm.engine.html.browser import find_browser
 from sdpm.tools import apps
@@ -98,196 +101,120 @@ def use_browser(monkeypatch):
         pytest.fail("SDPM_TEST_BROWSER=1 but no Chrome or Edge found (set SDPM_BROWSER to its path)")
 
 
-#: Lines wrapped where a mark ends or begins, in English and in Japanese. Two Latin words
-#: that meet across a wrap take a space, and two Japanese ones take none, whatever marks
-#: stand between them: the reader sees the words, not the marks.
-WRAPPED_AT_MARKS = """# Brief
-
-## Latin
-
-Use the `foo`
-tool and **bold**
-text here.
-
-Read it with
-`cat` first, then ~~drop~~
-it.
-
-- Call the `tool`
-  again later.
-
-## Japanese
-
-日本語の文が**強調**
-で終わる。設定は `fast`
-にする。
-"""
-
-
 def _brief_deck(brief: str = BRIEF) -> tuple[dict, dict]:
+    """A local deck (its folder and file can be opened) held at ``DECK_PATH``."""
     view, previews = _payloads(SIXTEEN_NINE_BOX, SLUGS, declare_size=True, brief=brief)
     view["deck_id"] = DECK_PATH
+    view["open"] = {"file": True, "folder": True}
     return view, previews
 
 
+BRIEF_PANEL = dom.panel("brief")
+#: The brief as a document (``BriefPanel``: the article of the panel).
+TEXT = f"{BRIEF_PANEL} {dom.DOC}"
+#: The box a table is drawn in, which scrolls sideways when the table is wider than the text.
+TABLE_BOX = f"{TEXT} :has(> table)"
+DOC = "document.getElementById('frame').contentDocument"
+
+
 def _opened(host, view: dict) -> None:
-    host.tool_result({"structuredContent": {"deck_id": view["deck_id"], "tab": "brief"}})
-    assert host.wait('window.viewAttr("#panel-brief","hidden") === null'), "the brief did not open"
-    assert host.wait('window.viewCount("#brief h1") === 1'), "the brief was never read"
+    dom.started(host, view["deck_id"], tab="brief")
+    assert host.wait(f"window.viewAttr({json.dumps(dom.tab('brief'))}, 'aria-selected') === 'true'"), \
+        "the brief did not open"
+    assert host.wait(f"window.viewCount({json.dumps(TEXT + ' h1')}) === 1"), "the brief was never read"
 
 
-class TestTheBriefAsItIsWritten:
-    def test_a_paragraph_wrapped_over_two_lines_is_one_paragraph(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            # Three paragraphs are written: the audience over two lines, the bare URL, the link.
-            assert host.count("#brief > p") == 3, host.count("#brief > p")
-            opening = host.text("#brief > p")
-            assert "知りたい。画面共有で" in opening, opening
-
-    def test_a_list_item_wrapped_over_two_lines_is_one_item(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            # Three numbered items before the table, each one wrapped; four after it.
-            assert host.count("#brief ol") == 2, host.count("#brief ol")
-            assert host.count("#brief ol li") == 4, host.count("#brief ol li")
-            assert "知覚と理解の基盤モデルである" in (host.text("#brief ol li") or "")
-
-    def test_a_numbered_list_that_resumes_counts_from_its_own_number(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            # The item after the table is written as 4, and read as 4: the list used to
-            # start over at 1, because its numbers are drawn, not written.
-            resumed = host.attr("#brief ol:last-of-type", "start")
-            assert resumed == "4", resumed
-
-    def test_a_mark_the_wrap_split_in_two_is_still_one_mark(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            # The bold phrase opens on one line and closes on the next.
-            assert host.count("#brief strong") == 2, host.count("#brief strong")
-            assert "**" not in (host.text("#brief") or ""), "a bold mark was left as its characters"
-
-    def test_code_inside_a_bold_phrase_is_code(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            assert host.count("#brief strong code") == 3, host.count("#brief strong code")
-            assert "`" not in (host.text("#brief strong") or ""), "backticks are on screen"
-
-    def test_a_link_in_a_paragraph_keeps_its_label_and_its_address(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            assert host.text("#brief .lnk") == "FAR blog"
-            assert host.text("#brief .url") == "https://far.amazon.invalid/blog/far-1-base/"
-
-    def test_a_quote_wrapped_over_two_lines_is_one_paragraph(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            assert host.count("#brief blockquote") == 1
-            assert host.count("#brief blockquote p") == 1, host.count("#brief blockquote p")
-
-    def test_writing_under_a_bullet_stays_inside_that_bullet(self, tmp_path: Path) -> None:
-        view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            # The indented sentence under the first bullet belongs to it. Read as a
-            # paragraph of its own it ended the list, and the bullet after it began a
-            # second one.
-            assert host.count("#brief ul") == 1, host.count("#brief ul")
-            assert host.count("#brief ul > li") == 2, host.count("#brief ul > li")
-            assert host.count("#brief ul > li p") == 1
-            assert "リハーサルで" in (host.text("#brief ul > li p") or "")
+def _scroller(host) -> dict:
+    """The box the brief scrolls in (the nearest scrolling ancestor of its document): its four
+    edges and how far it scrolls sideways."""
+    out = host.eval(
+        "(function(){var d=" + DOC + ",w=d.defaultView;"
+        f"var n=d.querySelector({json.dumps(TEXT)});if(!n)return null;n=n.parentElement;"
+        "while(n&&n!==d.body){var s=w.getComputedStyle(n).overflowY;"
+        "if(s==='auto'||s==='scroll')break;n=n.parentElement}"
+        "var r=n.getBoundingClientRect();"
+        "return JSON.stringify({box:[r.left,r.top,r.right,r.bottom],"
+        "over:Math.max(0,n.scrollWidth-n.clientWidth)})})()")
+    assert out, "the brief is not drawn"
+    return json.loads(out)
 
 
-class TestWordsThatMeetAcrossAWrap:
-    """Whether a wrap between two lines is a space is decided by the words on either side of
-    it. Read off the markdown as written, a line ending in a mark ended in a backtick or an
-    asterisk, which is no Latin letter, and the space was lost: "Use the footool"."""
+def _controls(host) -> tuple[float, float, float, float] | None:
+    """The box of ViewChrome's row: the nearest element holding reload and full screen."""
+    out = host.eval(
+        "(function(){var d=" + DOC + f";var a=d.querySelector({json.dumps(dom.CHROME['reload'])}),"
+        f"b=d.querySelector({json.dumps(dom.CHROME['fullscreen'])});if(!a||!b)return null;"
+        "var n=a;while(n&&!n.contains(b))n=n.parentElement;var r=n.getBoundingClientRect();"
+        "return JSON.stringify([r.left,r.top,r.right,r.bottom])})()")
+    return tuple(json.loads(out)) if out else None
 
-    def _paragraphs(self, tmp_path: Path) -> list[str]:
-        view, previews = _brief_deck(WRAPPED_AT_MARKS)
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
-            _opened(host, view)
-            return json.loads(host.eval(
-                "JSON.stringify(Array.prototype.map.call("
-                "document.getElementById('frame').contentDocument.querySelectorAll('#brief p, #brief li'),"
-                "function(n){return n.textContent}))"))
 
-    def test_a_line_that_ends_in_a_mark_keeps_its_space(self, tmp_path: Path) -> None:
-        assert self._paragraphs(tmp_path)[0] == "Use the foo tool and bold text here."
-
-    def test_a_line_that_starts_with_a_mark_keeps_its_space(self, tmp_path: Path) -> None:
-        assert self._paragraphs(tmp_path)[1] == "Read it with cat first, then drop it."
-
-    def test_a_list_item_wrapped_after_a_mark_keeps_its_space(self, tmp_path: Path) -> None:
-        assert self._paragraphs(tmp_path)[2] == "Call the tool again later."
-
-    def test_japanese_lines_join_with_nothing_between_them(self, tmp_path: Path) -> None:
-        # Not after a bold phrase, and not where the line before ends in Latin code either:
-        # a space there shows as a gap in the middle of a sentence.
-        assert self._paragraphs(tmp_path)[3] == "日本語の文が強調で終わる。設定は fastにする。"
+def _drawn_text(host, text: str) -> dict | None:
+    """The innermost element of the header whose text is ``text``: how wide it is drawn and how
+    wide its text is (``width`` 0 where it is not drawn)."""
+    out = host.eval(
+        "(function(){var d=" + DOC + f";var root=d.querySelector({json.dumps(dom.ROOT)});"
+        f"var a=d.querySelector({json.dumps(dom.TAB)});if(!root||!a)return null;"
+        "var found=null;root.querySelectorAll('*').forEach(function(n){"
+        f"if(n.textContent.trim()==={json.dumps(text)}&&!n.contains(a))found=n}});"
+        "if(!found)return null;var r=found.getBoundingClientRect();"
+        "return JSON.stringify({width:r.width,scroll:found.scrollWidth,client:found.clientWidth})})()")
+    return json.loads(out) if out else None
 
 
 class TestNothingReachesOutsideTheView:
     def test_a_table_of_asset_paths_does_not_scroll_the_brief_sideways(self, tmp_path: Path) -> None:
         view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
             _opened(host, view)
-            assert host.overflow("#brief-scroll") == 0, \
-                f'the brief scrolls {host.overflow("#brief-scroll")} px sideways'
+            over = _scroller(host)["over"]
+            assert over == 0, f"the brief scrolls {over} px sideways"
             # The table's box is inside the text's column, not out under the list of
             # headings. The table itself may be wider than the box and scroll in it.
-            box, column = host.box(".md .tbl"), host.box("#brief")
+            box, column = host.box(TABLE_BOX), host.box(TEXT)
             assert box[2] <= column[2] + 1, (box, column)
 
     def test_a_table_too_wide_for_the_column_scrolls_inside_its_own_box(self, tmp_path: Path) -> None:
         view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
             _opened(host, view)
             host.set_width(360)
             host.settle(0.4)
             # Six headings that do not wrap: this table cannot fit a 360 px panel however
             # its cells break, so it is the box around it that holds the width.
-            assert host.overflow(".md .tbl") > 0, "this table fits, so it is not the case this is about"
-            assert host.overflow("#brief-scroll") == 0, \
-                f'the brief scrolls {host.overflow("#brief-scroll")} px sideways at 360 px'
+            assert host.overflow(TABLE_BOX) > 0, "this table fits, so it is not the case this is about"
+            over = _scroller(host)["over"]
+            assert over == 0, f"the brief scrolls {over} px sideways at 360 px"
 
     def test_a_bare_url_in_a_sentence_breaks_rather_than_widening_the_brief(self, tmp_path: Path) -> None:
         view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
             _opened(host, view)
             host.set_width(300)
             host.settle(0.4)
             # A URL written as itself, with no mark around it, has nowhere of its own to
             # break: the paragraph holding it was as wide as the URL.
-            assert host.overflow("#brief") == 0, f'the text is {host.overflow("#brief")} px too wide'
-            edge = host.box("#brief-scroll")[2]
-            assert host.box("#brief")[2] <= edge + 1, host.box("#brief")
+            assert host.overflow(TEXT) == 0, f"the text is {host.overflow(TEXT)} px too wide"
+            edge = _scroller(host)["box"][2]
+            assert host.box(TEXT)[2] <= edge + 1, host.box(TEXT)
 
     @pytest.mark.parametrize("width", [300, 560, 900])
     def test_nothing_in_the_brief_reaches_past_the_panel(self, tmp_path: Path, width) -> None:
         view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
             _opened(host, view)
             host.set_width(width)
             host.settle(0.4)
-            # Stacked under 760 px the brief is as wide as the panel: sized to its own
+            # Stacked under 761 px the brief is as wide as the panel: sized to its own
             # content instead, it was 593 px of text in a 262 px panel.
-            edge = host.box("#brief-scroll")[2]
+            edge = _scroller(host)["box"][2]
             # What sits inside a box of its own that scrolls (a table too wide for the
             # column) is drawn clipped, so it is the box that has to fit, not its content.
             over = host.eval(
-                "(function(){var d=document.getElementById('frame').contentDocument;"
+                "(function(){var d=" + DOC + ";"
                 f"var limit={edge}+1,worst=0;"
-                "Array.prototype.forEach.call(d.querySelectorAll('#brief *'),function(n){"
-                "if(n.closest('.tbl')) return;"
+                f"Array.prototype.forEach.call(d.querySelectorAll({json.dumps(TEXT + ' *')}),function(n){{"
+                "if(n.closest('table')) return;"
                 "var r=n.getBoundingClientRect().right; if(r>limit) worst=Math.max(worst,r-limit);});"
                 "return Math.round(worst)})()")
             assert over == 0, f"{over} px of the brief is outside the panel at {width} px"
@@ -296,37 +223,61 @@ class TestNothingReachesOutsideTheView:
 class TestTheHeaderOfALocalDeck:
     def test_the_tabs_and_the_toolbar_keep_one_row(self, tmp_path: Path) -> None:
         view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
             _opened(host, view)
+            assert dom.named_count(host, dom.words("deckSurface.operations.openFolder")) == 1, \
+                "this deck shows no open buttons"
             for width in (760, 1000):
                 host.set_width(width)
                 host.settle(0.3)
-                tabs, controls = host.box('[role="tablist"]'), host.box("#controls")
+                tabs, controls = host.box('[role="tablist"]'), _controls(host)
                 assert abs(tabs[1] - controls[1]) < 12, \
                     f"at {width} px the toolbar is on its own row: {tabs} vs {controls}"
 
     def test_the_folders_give_way_before_the_decks_own_name(self, tmp_path: Path) -> None:
+        """The header shows the deck by its title (here none is written, so the last part of
+        where it is) and, from 721 px of the surface, where it is (design §6.11). With too
+        little room it is the location that is cut, not the title."""
         view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        name = DECK_PATH.rsplit("/", 1)[1]
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
             _opened(host, view)
+            # How much room the location has depends on the font that draws the tabs' words
+            # beside it, so the width is one with room for the title on any: 1000 px.
+            host.set_width(1000)
+            host.settle(0.3)
+            title, location = _drawn_text(host, name), _drawn_text(host, DECK_PATH)
+            assert dom.named_count(host, name, role="heading") == 1, "the deck is not named in the header"
+            assert title and title["scroll"] <= title["client"], f"the deck's title is cut off: {title}"
+            assert location and location["width"] > 0, "the location is not shown at 1000 px"
+            assert location["scroll"] > location["client"], \
+                "the whole location fits at this width, so this is not the case it is about"
+            # Narrower, the title itself may no longer fit. It is cut only once no location is
+            # left to take from.
             host.set_width(770)
             host.settle(0.3)
-            assert host.text("#deck-name .base") == DECK_PATH.rsplit("/", 1)[1]
-            assert host.overflow("#deck-name .base") == 0, "the deck's own name is cut off"
-            assert host.overflow("#deck-name .dir") > 0, \
-                "the whole path fits at this width, so this is not the case it is about"
-            assert host.attr("#deck-name", "title") == DECK_PATH
+            title, location = _drawn_text(host, name), _drawn_text(host, DECK_PATH)
+            if title["scroll"] > title["client"]:
+                assert location["width"] < 1, "the deck's title is cut off while its location is still shown"
+            # The location is shown from 721 px of the surface and not under (the view's own
+            # edge around the surface is why these are not 721 and 720).
+            host.set_width(700)
+            host.settle(0.3)
+            assert (_drawn_text(host, DECK_PATH) or {"width": 0})["width"] < 1, "the location is shown at 700 px"
+            assert _drawn_text(host, name)["width"] > 0, "the title went with the location"
 
     def test_the_settings_open_inside_the_view_however_narrow_it_is(self, tmp_path: Path) -> None:
         view, previews = _brief_deck()
-        with mounted(apps.view_html(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
+        with mounted(served(apps.DECK_VIEWER), tmp_path, answers=_answers(view, previews)) as host:
             _opened(host, view)
             for width in (200, 300, 1000):
                 host.set_width(width)
                 host.settle(0.3)
-                assert host.click("#settings")
+                dom.open_settings(host)
                 host.settle(0.3)
-                panel, view_box = host.box("#settings-panel"), host.box("#app")
-                assert panel[0] >= view_box[0] - 1, f"at {width} px the settings start at {panel[0]}"
-                assert panel[2] <= view_box[2] + 1, f"at {width} px the settings end at {panel[2]}"
-                assert host.click("#settings")
+                # Inside the view's own page (its frame), whose edge the surface sits 12 px in from.
+                panel = host.box(dom.CHROME["settings-panel"])
+                right = host.eval(f"{DOC}.documentElement.clientWidth")
+                assert panel[0] >= -1, f"at {width} px the settings start at {panel[0]}"
+                assert panel[2] <= right + 1, f"at {width} px the settings end at {panel[2]} of {right}"
+                assert host.click(dom.CHROME["settings"])

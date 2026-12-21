@@ -10,6 +10,8 @@ import pytest
 
 from sdpm.config import (
     _get_resource_dirs,
+    configured_org_dir,
+    get_org_dir,
     get_user_config_dir,
     invalidate_cache,
 )
@@ -147,3 +149,43 @@ def test_invalidate_cache_clears_config(
 
     # Cleanup
     invalidate_cache()
+
+
+# ---------------------------------------------------------------------------
+# get_org_dir / configured_org_dir
+# ---------------------------------------------------------------------------
+
+
+def _write_config(data: dict) -> None:
+    import json
+
+    user_dir = get_user_config_dir()
+    user_dir.mkdir(parents=True, exist_ok=True)
+    (user_dir / "config.json").write_text(json.dumps(data))
+    invalidate_cache()
+
+
+def test_org_dir_defaults_to_the_config_dir() -> None:
+    invalidate_cache()
+    assert configured_org_dir() is None
+    assert get_org_dir() == get_user_config_dir() / "org"
+
+
+def test_org_dir_from_config_expands_the_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    _write_config({"org_dir": "~/acme-pack"})
+    try:
+        assert configured_org_dir() == tmp_path / "acme-pack"
+        assert get_org_dir() == tmp_path / "acme-pack"
+    finally:
+        invalidate_cache()
+
+
+def test_an_empty_org_dir_is_not_set() -> None:
+    _write_config({"org_dir": ""})
+    try:
+        assert configured_org_dir() is None
+        assert get_org_dir() == get_user_config_dir() / "org"
+    finally:
+        invalidate_cache()

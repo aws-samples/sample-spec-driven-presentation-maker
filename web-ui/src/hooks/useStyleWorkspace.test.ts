@@ -73,3 +73,24 @@ describe("useStyleWorkspace preview", () => {
     expect(hook.result.current.previewHtml).toBe("<p>v1</p>")
   })
 })
+
+describe("useStyleWorkspace first render", () => {
+  afterEach(async () => {
+    cleanup()
+    window.location.hash = ""
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+
+  it("renders the list first, as the prerendered page does, then selects the hashed style", async () => {
+    window.location.hash = "#calm"
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const modes: string[] = []
+    const hook = renderHook(() => {
+      const ws = useStyleWorkspace("tok")
+      modes.push(ws.view.mode)
+      return ws
+    })
+    expect(modes[0]).toBe("list")
+    expect(hook.result.current.view).toEqual({ mode: "preview", name: "calm" })
+  })
+})

@@ -40,7 +40,7 @@ What happens:
    Without it, nothing needs Node.js.
 3. The checkout is cloned to `~/.sdpm/checkout` and set to the latest release (the newest
    `vX.Y.Z` tag; `--channel main` takes the tip of `main` instead). The server environment
-   is synced and the AWS and Material icon catalogs are downloaded.
+   is synced and the AWS, Material and Lucide icon catalogs are downloaded.
 4. **Connect SDPM to your MCP clients** is a checklist of the clients found on the machine,
    all ticked. Untick what you do not want (space) and confirm (enter). A result table
    follows: ✓ registered, – skipped (with the `sdpm register <client>` command to do it
@@ -108,6 +108,10 @@ sdpm update [--with-webui] [--channel release|main]
                         move to the latest release (or main), sync, rebuild what is installed
                         (or add the Web UI), refresh this command and the registered clients
                         (see Update and uninstall)
+sdpm org install ZIP    check an organisation pack zip and install it on this machine
+sdpm org remove         remove the installed organisation pack (--yes without a terminal)
+sdpm org status         show the organisation pack, where it is read from, its problems (--json)
+sdpm org check DIR|ZIP  check a pack without installing it (--clean rewrites a folder's SVGs)
 sdpm doctor             environment checks
 sdpm uninstall          remove ~/.sdpm, the launcher, shortcuts; offers to unregister
 ```
@@ -180,9 +184,10 @@ How each client shows them: Claude Desktop in the "+" menu, Claude Code as
 In a client that shows MCP Apps, asking for the styles shows them as cards in the chat, each
 with its slides; choosing one tells the agent to use it.
 
-In such a client the outline check and the finished deck also show in the chat, with Brief,
-Outline and Slides tabs; comments you draw on a slide and edits to the outline go back to the
-agent as your message.
+In such a client the outline check and the finished deck also show in the chat, with the
+same Brief, Art direction, Outline and Slides tabs as the Web UI. Comments you draw on a slide,
+edits to the outline (saved to `specs/outline.md` first) and a style you choose go back to the
+agent as your message. Left open, it follows the deck: slides appear as the agent makes them.
 
 Slide previews need LibreOffice and poppler. Without them the deck still builds. The build
 result then carries `preview: {"status": "unavailable", "install": "…"}` with the install
@@ -224,17 +229,27 @@ itself (MCP Apps).
 - **Follow the spec.** The deck page has a tab for each part of the spec: **Brief**,
   **Outline**, **Art Direction** (the style), and **Slides**.
 - **Comment on the slides.** See [Comments on the slides](#comments-on-the-slides) below.
-- **Manage styles.** The **Styles** page shows the built-in styles and your own. You can
+- **Manage styles.** The **Styles** page shows your own styles and the **Standard** ones: your
+  [organisation pack](org-pack.md)'s, when there is one, and the built-in ones. You can
   create or edit a style with AI (**Create with AI**, **Edit with AI**), copy a built-in
   style to your styles, and import or export style files.
-- **Manage templates.** The **Templates** page lists the built-in templates and lets you
-  upload your own `.pptx`, with an optional note on when to use it.
+- **Manage templates.** The **Templates** page lists the **Standard** templates (the
+  organisation pack's and the built-in ones) and lets you upload your own `.pptx`, with an
+  optional note on when to use it.
 - **Save prompts.** The **Prompts** page saves instructions you give often, each with a name.
   Type `/` in the message and choose one under **Prompt** to put its text into the message, where
   you can edit it before sending. A prompt's body has the same `/` picker, so one prompt can start
   from a copy of another.
 - **Continue from a Kiro CLI session.** Start a deck from an earlier `kiro-cli` chat on this
   computer ([details](../../web-ui/README.md#continue-from-a-kiro-cli-session)).
+- **Choose the colours.** **Settings** → **Appearance** has **Brightness** (light, dark or
+  the system's) and **Colour theme**: Navy + Orange (the default), Violet, Monochrome (the look
+  before colour themes) and Gruvbox-inspired (the Gruvbox palette with a red of its own). Each
+  theme has a light and a dark form. An organisation pack's themes are listed first, and its
+  default theme is used until you choose one. The choice is kept in this browser.
+- **Install an organisation pack.** **Settings** → **Organization pack** takes the pack's zip
+  in Local mode, and shows the deployed pack on the AWS stack
+  ([Organisation pack](org-pack.md)).
 
 Local mode keeps decks in `~/Documents/SDPM-Presentations`. To use another folder, set
 `output_dir` in `~/.config/sdpm/config.json` ([User config](custom-template.md#user-config));
@@ -245,18 +260,19 @@ the MCP server and the Web UI both read it (restart the Web UI after changing it
 
 You can mark what to change directly on the slides and send it as one change request.
 
-1. Open a deck and turn on the **Comment** tool in the preview header (or press `C`).
-2. Drag to outline an area, or click to place a frame. Each frame gets a letter (A, B, …).
-3. Write what should change. Type `@A` to refer to another frame.
-4. The frames collect above the chat input. Press **Request changes** to send them,
-   together with anything you typed in the input.
+1. Open a deck and turn on the **Comment** tool above the slide (or press `C`).
+2. Drag to outline an area, or click to place a frame. Each comment gets a letter (A, B, …).
+3. Write what should change. Type `@A` to refer to another comment.
+4. The comments collect in the tray beside the slide (below it in a narrow preview; the
+   chat input says how many are unsent). Add a note for the whole request if you like and
+   press **Request changes** in the tray.
 
 The agent sends one composer per slide to make the changes and replies to each comment.
 The Comment tool is available on desktop only, in Local mode and on the AWS stack.
-The same tool works on your own styles from the Styles page, and the style agent changes
-only the slides you commented on.
+The same tool works on your own styles from the Styles page (there the comments collect
+above the chat input), and the style agent changes only the slides you commented on.
 
-![Comment frames on a slide in the Web UI, with the change request above the chat input](../assets/screenshots/webui-comments.png)
+![Comment frames on a slide in the Web UI, with the change request in the tray beside the slide](../assets/screenshots/webui-comments.png)
 
 ## HTML decks
 
@@ -288,7 +304,7 @@ before sending, or type `/` and pick **HTML** under **Format**. Both put `@forma
 the message, shown as an "HTML" chip you can remove. Without it the deck is a PPTX.
 
 The deck page of an HTML deck shows an "HTML" badge and plays the deck in the page. The
-slide grid shows a static thumbnail of each slide. In the local Web UI, the header has one
+Slides tab's thumbnails show a static image of each slide. In the local Web UI, the header has one
 **Open** button, which opens `output.html` in your default browser.
 
 Under the in-page player, **Speaker view** (or `S`, when the keys are not in the slide or a
@@ -437,6 +453,7 @@ Other messages from 0.13.0 on:
 ## Next steps
 
 - [Custom templates, styles and assets](custom-template.md): use your own `.pptx`, styles and icons
+- [Organisation pack](org-pack.md): give everyone in your organisation the same templates, styles, themes and assets
 - [Deploy guide](deploy-cloudshell.md): run SDPM on AWS for a team (One-Click Deploy, no local CDK or Docker)
 - [Developer guide](developer-guide.md): work from a checkout, deploy with CDK
 - [Architecture](architecture.md): how the parts fit together

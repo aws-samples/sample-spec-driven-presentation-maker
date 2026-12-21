@@ -20,7 +20,7 @@ Rules:
                             ``<foreignObject>`` are checked like any other markup
                             (deck.css: ``javascript:``, ``expression()``, ``</style``)
     external-url            a resource-loading reference that is not ``data:``,
-                            ``assets:<source>/<name>`` or a deck-relative path, in an
+                            ``assets:<source>/<key>`` or a deck-relative path, in an
                             attribute, an attribute ``url()`` (SVG ``fill`` / ``filter`` …)
                             or CSS (``<a href>`` is allowed: it loads nothing); also
                             every ``@import`` and ``<link rel=stylesheet>`` (``data:``
@@ -346,7 +346,7 @@ def _external_attr_diags(slug: str, el) -> list[dict]:
             if url_kind(url) == "external":
                 out.append(_diag(slug, "external-url",
                                  f"<{tag} {name}={url[:80]!r}> loads an external resource; embed it "
-                                 "(assets:<source>/<name>, a deck file, or data:)"))
+                                 "(assets:<source>/<key>, a deck file, or data:)"))
     return out
 
 

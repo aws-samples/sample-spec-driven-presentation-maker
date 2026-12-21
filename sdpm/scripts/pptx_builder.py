@@ -115,6 +115,7 @@ def cmd_generate(args):
             print("Run the following command to download assets:", file=sys.stderr)
             print("  python3 scripts/download_aws_icons.py", file=sys.stderr)
             print("  python3 scripts/download_material_icons.py", file=sys.stderr)
+            print("  python3 scripts/download_lucide_icons.py", file=sys.stderr)
         sys.exit(1)
 
     print(f"Generated: {Path(result['output_path']).resolve()}")
@@ -289,15 +290,20 @@ def _html_slugs(deck_dir):
 
 
 def cmd_search_assets(args):
-    """Search assets (icons, images, etc.) by keywords."""
-    results = search_assets(
-        query=args.query,
-        limit=args.limit,
-        source_filter=args.source,
-        type_filter=args.type,
-        theme_filter=args.theme,
-    )
-    print_search_results(results, limit=args.limit)
+    """Search assets (icons, images, etc.): each argument is one search whose words must all match."""
+    try:
+        response = search_assets(
+            queries=args.queries,
+            limit=args.limit,
+            source_filter=args.source,
+            kind_filter=args.kind,
+            theme_filter=args.theme,
+            tag_filter=args.tag,
+        )
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(2)
+    print_search_results(response, limit=args.limit)
 
 
 # Backward-compatible alias
@@ -316,37 +322,31 @@ def cmd_list_asset_sources(args):
 
 
 def cmd_list_templates(args):
-    """List available PPTX templates with source and description.
+    """List available PPTX templates with kind and description.
 
     Includes user-local templates (via $SDPM_TEMPLATES_DIR or ~/.config/sdpm/templates/)
-    in addition to the package-bundled ones. User-local templates shadow bundled
+    and the organisation pack's in addition to the package-bundled ones, with the
+    organisation's policy applied. User-local templates shadow organisation and bundled
     templates with the same stem. Descriptions come from state.json user notes —
     the art-direction workflow instructs agents to consider them when selecting
     a template.
     """
-    from sdpm.api import get_templates_dirs, list_templates_with_metadata
+    from sdpm.api import _find_template_in_dirs, get_templates_dirs, library_templates
     from sdpm.config import get_builtin_template_notes, get_state
 
     templates_dirs = get_templates_dirs()
-    templates = list_templates_with_metadata(
-        templates_dirs,
+    templates = library_templates(
         get_state().get("template_metadata", {}),
         get_builtin_template_notes(),
     )
     if not templates:
         print("No templates found.", file=sys.stderr)
         return
-    # Resolved path per stem (first match wins — same order as the engine).
+    # Resolved path per stem (first match wins — the engine's own resolver).
     # Kept in the output because agents need it to locate user-local templates.
-    paths: dict[str, Path] = {}
-    for d in templates_dirs:
-        if not d.exists():
-            continue
-        for t in sorted(d.glob("*.pptx")):
-            paths.setdefault(t.stem, t)
     for t in templates:
         desc = f"  — {t['description']}" if t["description"] else ""
-        print(f"  {t['name']:<24} [{t['source']}]  {paths[t['name']]}{desc}")
+        print(f"  {t['name']:<24} [{t['kind']}]  {_find_template_in_dirs(t['name'], templates_dirs)}{desc}")
 
 
 def cmd_list_styles(args):
@@ -361,7 +361,7 @@ def cmd_list_styles(args):
     styles_dirs = get_styles_dirs()
     for st in tools.list_styles()["styles"]:
         path = _find_style_in_dirs(st["name"], styles_dirs)
-        print(f"  {st['name']:<24} [{st['source']}]  {path}  — {st['description']}")
+        print(f"  {st['name']:<24} [{st['kind']}]  {path}  — {st['description']}")
 
 
 def cmd_start(args):
@@ -691,11 +691,16 @@ def main():
     p_meas.add_argument("-p", "--pages", help="Slide numbers to measure (e.g. 1,3,5)")
 
     p_search = subparsers.add_parser("search_assets", help="Search assets (icons, images, etc.)")
-    p_search.add_argument("query", help="Search keywords (space-separated)")
-    p_search.add_argument("-n", "--limit", type=int, default=20, help="Max results (default: 20)")
-    p_search.add_argument("-s", "--source", help="Filter by source (e.g. aws, material)")
-    p_search.add_argument("-t", "--type", help="Filter by type (e.g. service, resource)")
-    p_search.add_argument("--theme", choices=["light", "dark"], help="Filter by theme (light/dark)")
+    p_search.add_argument(
+        "queries", nargs="*",
+        help="Searches; each argument is one search whose space-separated words must all match. "
+             "None lists the assets the filters select, or every source with its kinds and tags",
+    )
+    p_search.add_argument("-n", "--limit", type=int, default=20, help="Max results per search, or assets listed (1-100, default: 20)")
+    p_search.add_argument("-s", "--source", action="append", help="Filter by source (e.g. aws, material); repeat for more")
+    p_search.add_argument("-k", "--kind", action="append", help="Filter by asset kind (icon, logo, photo, illustration, diagram); repeat for more")
+    p_search.add_argument("--theme", action="append", choices=["light", "dark"], help="Filter by theme (light/dark); repeat for more")
+    p_search.add_argument("--tag", action="append", help="Filter by tag (from the source listing); repeat for more")
 
     # Backward-compatible alias removed (icon-search was alias for search-assets)
 

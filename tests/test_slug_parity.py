@@ -40,6 +40,9 @@ _PINNED = {
         "HTML_PREVIEW_FILE_RE": rf"^{SLUG}\.html$",
         "OUTLINE_ENTRY_RE": OUTLINE_ENTRY_RE.pattern,
     },
+    "deck-surface/outline/checks.ts": {
+        "OUTLINE_SLUG_RE": f"^{OUTLINE_SLUG}$",
+    },
 }
 
 

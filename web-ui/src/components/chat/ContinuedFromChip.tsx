@@ -24,9 +24,9 @@ export function ContinuedFromChip({ origin }: ContinuedFromChipProps) {
       <TooltipTrigger asChild>
         <button
           type="button"
-          className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full border border-border bg-background-raised px-3 text-xs text-foreground-secondary motion-safe:transition-colors hover:border-border-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+          className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full border border-border bg-background-raised px-3 text-xs text-foreground-secondary motion-safe:transition-colors hover:border-border-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
         >
-          <GitBranch className="h-3.5 w-3.5 flex-none text-brand-teal" aria-hidden="true" />
+          <GitBranch className="h-3.5 w-3.5 flex-none text-foreground" aria-hidden="true" />
           <span className="truncate">{t("chip", { title: origin.title })}</span>
         </button>
       </TooltipTrigger>

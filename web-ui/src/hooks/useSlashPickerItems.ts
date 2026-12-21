@@ -15,6 +15,11 @@ import { sortPresets, toPickerItem, type PromptPreset } from "@/lib/promptPreset
 import { fetchStyles, fetchTemplates, listPromptPresets } from "@/services/deckService"
 import { visibleOnly } from "@/lib/hiddenBuiltins"
 
+/** The organisation's default first; the rest keep the API's order. */
+function defaultFirst<T extends { default?: boolean }>(items: T[]): T[] {
+  return [...items.filter((item) => item.default), ...items.filter((item) => !item.default)]
+}
+
 interface UseSlashPickerItemsResult {
   items: PickerItem[]
   loading: boolean
@@ -57,7 +62,8 @@ export function useSlashPickerItems(idToken?: string, { prompts = true }: UseSla
             kind: "template" as const,
             name: template.name,
             description: template.description,
-            source: template.source,
+            source: template.kind,
+            default: template.default,
             themeColors: template.theme_colors,
             fonts: template.fonts,
             layoutCount: template.layout_count,
@@ -66,10 +72,11 @@ export function useSlashPickerItems(idToken?: string, { prompts = true }: UseSla
             kind: "style" as const,
             name: style.name,
             description: style.description,
-            source: style.source,
+            source: style.kind,
+            default: style.default,
             html: style.html,
           }))
-          return [...templateItems, ...styleItems]
+          return [...defaultFirst(templateItems), ...defaultFirst(styleItems)]
         })
         .catch((): PickerItem[] => [])
       promiseRef.current = Promise.all([presets, catalogue])

@@ -1,0 +1,280 @@
+{
+  "$schema": "https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentation-maker/main/sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json",
+  "format": "sdpm-assets/2",
+  "source": "aws",
+  "description": "AWS Architecture Icons — official service and resource icons for architecture diagrams",
+  "kind": "icon",
+  "recolor": false,
+  "attrs": {
+    "sdpm": {
+      "importer": 2
+    },
+    "aws": {
+      "package": "https://d1.awsstatic.com/onedam/marketing-channels/website/aws/en_US/architecture/approved/architecture-icons/Icon-package_01302026.31b40d126ed27079b708594940ad577a86150582.zip"
+    }
+  },
+  "assets": {
+    "AWS-Cloud-logo_32": {
+      "file": "AWS-Cloud-logo_32.svg",
+      "aliases": [
+        "AWS Cloud logo"
+      ],
+      "background": "light",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "group"
+        }
+      }
+    },
+    "AWS-Cloud-logo_32_Dark": {
+      "file": "AWS-Cloud-logo_32_Dark.svg",
+      "aliases": [
+        "AWS Cloud logo"
+      ],
+      "background": "dark",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "group"
+        }
+      }
+    },
+    "AWS-Cloud_32": {
+      "file": "AWS-Cloud_32.svg",
+      "aliases": [
+        "AWS Cloud"
+      ],
+      "background": "light",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "group"
+        }
+      }
+    },
+    "AWS-Cloud_32_Dark": {
+      "file": "AWS-Cloud_32_Dark.svg",
+      "aliases": [
+        "AWS Cloud"
+      ],
+      "background": "dark",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "group"
+        }
+      }
+    },
+    "Arch-Category_Compute_48": {
+      "file": "Arch-Category_Compute_48.svg",
+      "aliases": [
+        "Arch Category Compute"
+      ],
+      "background": "both",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "category"
+        }
+      }
+    },
+    "Arch_AWS-Compute-Optimizer_48": {
+      "file": "Arch_AWS-Compute-Optimizer_48.svg",
+      "aliases": [
+        "AWS Compute Optimizer"
+      ],
+      "tags": [
+        "Management Tools",
+        "Compute"
+      ],
+      "background": "both",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "service"
+        }
+      }
+    },
+    "Arch_AWS-Lambda_48": {
+      "file": "Arch_AWS-Lambda_48.svg",
+      "aliases": [
+        "AWS Lambda",
+        "lambda"
+      ],
+      "tags": [
+        "Compute"
+      ],
+      "background": "both",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "service"
+        }
+      }
+    },
+    "Arch_AWS-Marketplace_Dark_48": {
+      "file": "Arch_AWS-Marketplace_Dark_48.svg",
+      "aliases": [
+        "AWS Marketplace"
+      ],
+      "tags": [
+        "General Icons"
+      ],
+      "background": "dark",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "service"
+        }
+      }
+    },
+    "Arch_AWS-Marketplace_Light_48": {
+      "file": "Arch_AWS-Marketplace_Light_48.svg",
+      "aliases": [
+        "AWS Marketplace"
+      ],
+      "tags": [
+        "General Icons"
+      ],
+      "background": "light",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "service"
+        }
+      }
+    },
+    "Arch_Amazon-Kinesis-Video-Streams_48": {
+      "file": "Arch_Amazon-Kinesis-Video-Streams_48.svg",
+      "aliases": [
+        "Amazon Kinesis Video Streams"
+      ],
+      "tags": [
+        "Analytics",
+        "Media Services"
+      ],
+      "background": "both",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "service"
+        }
+      }
+    },
+    "Arch_Amazon-Simple-Storage-Service_48": {
+      "file": "Arch_Amazon-Simple-Storage-Service_48.svg",
+      "aliases": [
+        "Amazon Simple Storage Service",
+        "s3"
+      ],
+      "tags": [
+        "Storage"
+      ],
+      "background": "both",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "service"
+        }
+      }
+    },
+    "Res_AWS-IoT_Thing_Lightbulb_48": {
+      "file": "Res_AWS-IoT_Thing_Lightbulb_48.svg",
+      "aliases": [
+        "AWS IoT Thing Lightbulb"
+      ],
+      "tags": [
+        "IoT"
+      ],
+      "background": "both",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "resource"
+        }
+      }
+    },
+    "Res_AWS-Lambda_Lambda-Function_48": {
+      "file": "Res_AWS-Lambda_Lambda-Function_48.svg",
+      "aliases": [
+        "AWS Lambda Lambda Function",
+        "lambda"
+      ],
+      "tags": [
+        "Compute"
+      ],
+      "background": "both",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "resource"
+        }
+      }
+    },
+    "Res_Amazon-Location-Service_Map _48": {
+      "file": "Res_Amazon-Location-Service_Map _48.svg",
+      "aliases": [
+        "Amazon Location Service Map"
+      ],
+      "tags": [
+        "Front End Web Mobile"
+      ],
+      "background": "both",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "resource"
+        }
+      }
+    },
+    "Res_Amazon-Location-Service_Track _48": {
+      "file": "Res_Amazon-Location-Service_Track _48.svg",
+      "aliases": [
+        "Amazon Location Service Track"
+      ],
+      "tags": [
+        "Front End Web Mobile"
+      ],
+      "background": "both",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "resource"
+        }
+      }
+    },
+    "Res_Server_48_Dark": {
+      "file": "Res_Server_48_Dark.svg",
+      "aliases": [
+        "Server"
+      ],
+      "tags": [
+        "General Icons"
+      ],
+      "background": "dark",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "resource"
+        }
+      }
+    },
+    "Res_Server_48_Light": {
+      "file": "Res_Server_48_Light.svg",
+      "aliases": [
+        "Server"
+      ],
+      "tags": [
+        "General Icons"
+      ],
+      "background": "light",
+      "aspectRatio": 1,
+      "attrs": {
+        "aws": {
+          "type": "resource"
+        }
+      }
+    }
+  }
+}

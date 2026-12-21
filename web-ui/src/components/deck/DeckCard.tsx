@@ -111,7 +111,7 @@ export function DeckCard({
           onMouseDown={(e) => { if (e.shiftKey) e.preventDefault() }}
           className={`absolute top-2.5 left-2.5 z-10 flex h-6 w-6 items-center justify-center rounded-md border backdrop-blur-md transition-all ${
             selected
-              ? "border-brand-teal bg-brand-teal text-background opacity-100"
+              ? "border-primary bg-primary text-primary-foreground opacity-100"
               : `border-white/60 bg-black/40 text-transparent hover:border-white ${selectionMode ? "opacity-100" : "sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"}`
           }`}
         >
@@ -132,8 +132,8 @@ export function DeckCard({
           }}
           className={`p-1.5 rounded-md bg-black/45 backdrop-blur-md transition-all flex items-center justify-center ${
             isFavorite
-              ? "text-brand-amber"
-              : "text-white/80 sm:opacity-0 sm:group-hover:opacity-100 hover:text-brand-amber"
+              ? "text-attention"
+              : "text-white/80 sm:opacity-0 sm:group-hover:opacity-100 hover:text-attention"
           }`}
           aria-label={isFavorite ? t("removeFromFavorites") : t("addToFavorites")}
           aria-pressed={isFavorite}
@@ -213,7 +213,7 @@ export function DeckCard({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={() => onDelete(deck.deckId)}
-                  className="text-red-400 focus:text-red-400 focus:bg-red-500/10"
+                  className="text-danger-text focus:text-danger-text focus:bg-danger/10"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   {t("delete")}
@@ -228,7 +228,7 @@ export function DeckCard({
       {/* Thumbnail — the slide itself is the object you pick up */}
       <div className={`deck-thumb aspect-video relative overflow-hidden rounded-lg transition-all duration-300 ease-out motion-reduce:transition-none ${
         selected
-          ? "ring-2 ring-brand-teal shadow-[var(--shadow-lift)] scale-[0.98]"
+          ? "ring-2 ring-here shadow-[var(--shadow-lift)] scale-[0.98]"
           : "ring-1 ring-border shadow-[var(--shadow-slide)] group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-lift)] motion-reduce:group-hover:translate-y-0"
       }`}>
         {deck.thumbnailUrl && isHtmlPreview(deck.thumbnailUrl) ? (

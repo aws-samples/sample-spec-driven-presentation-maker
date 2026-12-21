@@ -16,7 +16,7 @@ import { Popover } from "radix-ui"
 import { LayoutTemplate, Palette, Search, X } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { gridMove } from "@/lib/gridNav"
-import { setKindToken, tokenName, type PickerItem } from "@/lib/slashToken"
+import { setKindToken, sortRank, tokenName, type PickerItem } from "@/lib/slashToken"
 import { AutoCard, ChoiceCard } from "./ChoiceGallery"
 
 type ChoiceKind = "style" | "template"
@@ -52,8 +52,8 @@ export function ChoiceChip({ kind, text, onChange, items, loading, onOpen }: Cho
     return items
       .filter((item) => item.kind === kind)
       .filter((item) => !q || item.name.toLowerCase().includes(q) || item.description.toLowerCase().includes(q))
-      // The user's own first, as in the `/` picker.
-      .sort((a, b) => Number(b.source === "user") - Number(a.source === "user"))
+      // The organisation's default, then the user's own, as in the `/` picker.
+      .sort((a, b) => sortRank(a) - sortRank(b))
   }, [items, kind, query])
   // Index 0 is "agent picks"; the cards follow.
   const count = candidates.length + 1
@@ -97,7 +97,7 @@ export function ChoiceChip({ kind, text, onChange, items, loading, onOpen }: Cho
           <button
             type="button"
             aria-label={current ? t("chosen", { kind: t(kind), name: current }) : t(`choose${K}`)}
-            className={`inline-flex h-full min-w-0 items-center gap-1.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal ${current ? "pl-3 pr-1" : "px-3"}`}
+            className={`inline-flex h-full min-w-0 items-center gap-1.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here ${current ? "pl-3 pr-1" : "px-3"}`}
           >
             <Icon className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
             <span className={current ? "max-w-[160px] truncate font-medium" : ""}>{current ?? t(kind)}</span>
@@ -108,7 +108,7 @@ export function ChoiceChip({ kind, text, onChange, items, loading, onOpen }: Cho
             type="button"
             onClick={() => choose(null)}
             aria-label={t(`clear${K}`)}
-            className="mr-1 grid h-6 w-6 place-items-center rounded-full text-foreground-muted hover:bg-background-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+            className="mr-1 grid h-6 w-6 place-items-center rounded-full text-foreground-muted hover:bg-background-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
           >
             <X className="h-3 w-3" aria-hidden="true" />
           </button>

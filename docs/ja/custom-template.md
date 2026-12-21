@@ -15,6 +15,9 @@ spec-driven-presentation-maker は、どの `.pptx` ファイルでもテンプ�
 4 つとも、ユーザーごとのローカルな場所に置けます。`pip install --upgrade` やリポジトリの再 clone の
 後もカスタマイズが残ります。
 
+組織の全員に同じテンプレート・スタイル・配色・アセットを配るには、[組織パック](org-pack.md)に入れます。
+1 つのフォルダーで、Local モードでは各自のマシンにインストールし、AWS スタックでは 1 回デプロイします。
+
 ---
 
 ## テンプレート解析のしくみ
@@ -163,10 +166,12 @@ sdpm/templates/
 
 1. `$SDPM_TEMPLATES_DIR` に並べたディレクトリ（区切り文字はプラットフォームに従い、Unix は `:`、Windows は `;`。`PATH` と同じ扱い）
 2. `<user-config>/templates/`（下の **ユーザーローカルのディレクトリ構成** を参照）
-3. `sdpm/templates/`（パッケージに同梱）
+3. [組織パック](org-pack.md)の `templates/`（インストールしてある場合と、`org_dir` でフォルダーを指定している場合）
+4. `sdpm/templates/`（パッケージに同梱）
 
 同じファイル名なら、ユーザーローカルのテンプレートが同梱のものより優先されます。リポジトリを編集せずに
-サンプルのテンプレートを差し替えられます。
+サンプルのテンプレートを差し替えられます。組織パックが使っている名前では、Web UI は自分のテンプレートを
+保存しません。
 
 #### ユーザーローカルのディレクトリ構成
 
@@ -195,26 +200,12 @@ sdpm/templates/
 
 ### Layer 3（リモート MCP）
 
-テンプレートを S3 にアップロードし、DynamoDB に登録します。
+デプロイ先の全員が使うテンプレートは、[組織パック](org-pack.md)の `templates/` に置き（`<name>.pptx` と、
+任意で説明の `<name>.md`）、`bash scripts/deploy.sh --stack "SdpmOrg --exclusively"` でデプロイします。
+自分だけのテンプレートは、各ユーザーが Web UI の **テンプレート** 画面からアップロードします。
+`scripts/upload_template.py` は削除しました。上げたテンプレートが次の SdpmData のデプロイで置き換わっていたためです。
 
-```bash
-uv run python scripts/upload_template.py \
-  --file my-template.pptx \
-  --name "Corporate 2026" \
-  --bucket <ResourceBucketName> \
-  --table <TableName>
-```
-
-| パラメータ | 必須 | 説明 |
-|-----------|:--------:|-------------|
-| `--file` | ✅ | .pptx テンプレートファイルのパス |
-| `--name` | ✅ | テンプレートの表示名 |
-| `--bucket` | ✅ | S3 バケット名（CDK の出力 `ResourceBucketName`） |
-| `--table` | ✅ | Amazon DynamoDB のテーブル名（CDK の出力 `TableName`） |
-
-スクリプトが S3 へのアップロード、テンプレートの解析、Amazon DynamoDB へのメタデータ登録をまとめて行います。
-
-クラウドの Web UI では、各ユーザーが **テンプレート** 画面から組み込みテンプレートと自分のテンプレートに
+クラウドの Web UI では、各ユーザーが **テンプレート** 画面から組み込み・組織・自分のテンプレートに
 自分だけのメモを付けられます。エージェントはテンプレートを提案・選択するとき、このメモ（使う場面、好み、
 既定で使ってほしいという希望など）を考慮します。
 ローカルの Web UI でも同じメモを付けられます。組み込みテンプレートのメモは `state.json`（macOS/Linux は `~/.config/sdpm/state.json`、
@@ -293,18 +284,19 @@ cp sdpm/references/examples/styles/report.html \
 
 1. `$SDPM_STYLES_DIR` に並べたディレクトリ（区切り文字はプラットフォームに従う。`PATH` と同じ）
 2. `<user-config>/styles/`
-3. `sdpm/references/examples/styles/`（パッケージに同梱のサンプル）
+3. [組織パック](org-pack.md)の `styles/`（インストールしてある場合と、`org_dir` でフォルダーを指定している場合）
+4. `sdpm/references/examples/styles/`（パッケージに同梱のサンプル）
 
-`list_styles`（MCP のツールと CLI のコマンド）は 3 か所すべてを読み、1 つの一覧で返します。
+`list_styles`（MCP のツールと CLI のコマンド）はこれらの場所をすべて読み、1 つの一覧で返します。
 MCP Apps に対応したクライアントでは、ツールの結果がチャットの中のスタイルギャラリーとして表示されます。同じ名前なら、ユーザーローカルのスタイルが同梱のものより優先されるので、
-リポジトリに触れずにサンプルを差し替えられます。Web UI のスタイルやテンプレートのページで非表示にした同梱のものは、
+リポジトリに触れずにサンプルを差し替えられます。Web UI のスタイルやテンプレートのページで非表示にした同梱・組織のものは、
 表示し直すまでこれらの一覧（とエージェントが読む一覧）に出ません。名前で指定すれば使えます。
 
 ---
 
 ### 組み込みのアセットソース
 
-spec-driven-presentation-maker には、2 つのアイコンセットのダウンロードスクリプトが付いています。
+spec-driven-presentation-maker には、3 つのアイコンセットのダウンロードスクリプトが付いています。
 
 ```bash
 # AWS Architecture Icons
@@ -312,6 +304,9 @@ uv run python3 scripts/download_aws_icons.py
 
 # Material Symbols (Google)
 uv run python3 scripts/download_material_icons.py
+
+# Lucide
+uv run python3 scripts/download_lucide_icons.py
 ```
 
 アイコンは `sdpm/assets/` に、ソースごとの `manifest.json` と一緒に保存されます。
@@ -321,12 +316,88 @@ sdpm/assets/
 ├── config.json          # Optional: user settings (gitignored, see config.example.json)
 ├── config.example.json  # Example config (git-managed)
 ├── aws/
-│   ├── manifest.json    # {"icons": [{"name": "Lambda", "file": "Lambda.svg", "tags": [...]}]}
+│   ├── manifest.json    # sdpm-assets/2（下を参照）
 │   └── *.svg
-└── material/
+├── material/
+│   ├── manifest.json
+│   └── *.svg
+└── lucide/
     ├── manifest.json
+    ├── LICENSE.txt      # Lucide のライセンス（ISC。Feather 由来のアイコンは MIT）
     └── *.svg
 ```
+
+| ソース | アイコン | ライセンス |
+|---|---|---|
+| `aws` | AWS Architecture Icons | AWS の利用条件（aws.amazon.com/architecture/icons） |
+| `material` | Material Symbols（outlined、ウェイト 400） | Apache-2.0 |
+| `lucide` | Lucide の線のアイコン | ISC。Feather 由来のアイコンは MIT（`lucide/LICENSE.txt`） |
+
+ダウンロードスクリプトは、配布元ごとの取り込みスクリプト（`sdpm.knowledge.assets.importers`）でカタログを
+書きます。AWS の取り込みは、AWS 自身のファイル名の `_Dark` / `_Light`（そのアイコンを置く背景を表す）から
+`background` を入れ、アイコンを取り出したカテゴリのフォルダをタグにします。Material の取り込みは、Google Fonts の
+メタデータから読んだ Material Symbols のカテゴリをタグにします。各カタログの最上位の `attrs` に取り込みの記録
+（`attrs.sdpm.importer`、取り込みスクリプトの版）が残り、今の版でないカタログは次の起動のときに入れ直されます。
+
+Google Fonts のメタデータを取得できなかったときは、Material のアイコンはカテゴリなしで入り、失敗は manifest の
+`attrs.material.categories.error` に残ります。Material のダウンロードスクリプトをもう一度実行すると取得し直します。
+
+Lucide の取り込みは、固定した Lucide のリリース（`importers/lucide.py` のタグとそのコミット。タグが別のコミットを
+指していれば取り込みを止めます）のアイコンを取り、SVG はそのまま写します。各アイコンのタグは Lucide のカテゴリ、
+別の呼び名（aliases）はキーのあとに Lucide が記録しているこれまでの名前で、ラベルはキーのままです。Lucide 自身の
+キーワードは使いません。カタログには Lucide のライセンスが `LICENSE.txt` として入ります。セットは ISC（manifest の
+`license`）で、Lucide が Feather 由来と記しているアイコンには `license: "MIT"` と MIT の著作権表示が付きます。
+
+ほかの組み込みのソースが入っていて 1 つだけ欠けているときは、次の起動か `sdpm update` で欠けたソースが入ります。
+新しい組み込みのソースは既存のインストールにもこうして入ります。要らないソースは Assets ページのスイッチで隠せます。
+同じ名前が複数の組み込みのソースにあるときは、名前だけの参照と検索の同点では先に組み込まれたソース（`aws`、
+`material`、`lucide` の順）が先になります。
+
+#### manifest の形式（`sdpm-assets/2`）
+
+`manifest.json` は形式を名乗り、アセットを参照キーの下に置きます。
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentation-maker/main/sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json",
+  "format": "sdpm-assets/2",
+  "source": "my-company",
+  "kind": "logo",
+  "assets": {
+    "logo": {"file": "logo.svg", "aliases": ["Company logo"], "tags": ["brand"], "background": "light"},
+    "logo-white": {"file": "logo-white.svg", "aliases": ["Company logo (white)"], "background": "dark"}
+  }
+}
+```
+
+`assets` のキーがスライドから参照する名前（`assets:my-company/logo`）で、ファイル名とは別です。最上位の
+`source`・`description`・`license`・`kind`・`recolor`・`attrs` は任意で、`kind` と `recolor` は全項目の既定値、
+`attrs` はソース固有の値（名前空間ごと。組み込みのカタログは取り込みの記録をここに置きます）です。各項目の中身:
+
+| 項目 | 意味 |
+|---|---|
+| キー（プロパティ名） | 参照キー。200 文字まで。区切りの `/` は使え、`:`・`\` は使えず、画像の拡張子で終われない |
+| `file`（必須） | manifest からの相対パス |
+| `aliases` | 人がこのアセットを呼ぶ名前（略称・旧称）。1 つ 200 文字まで。先頭がアセットのラベルとして表示され、ないときはキー。検索語が当たる。参照には使わない |
+| `description` | エージェントが検索のときに読む説明。何が写っていて、どんなときに使うか |
+| `tags` | アセットのカテゴリ。`search_assets` の `tag_filter` がこれで選ぶ。検索語は当たらない |
+| `kind` | `icon`・`logo`・`photo`・`illustration`・`diagram` のどれか。`search_assets` の `kind_filter` はこれと照合する |
+| `background` | 置くことを想定した背景。`dark`・`light`・`both`（どちらでも）のどれか。決めていないときは書かない |
+| `aspectRatio` | 幅 / 高さ。ないときは 1 |
+| `recolor` | `false` にすると、ビルダーがテーマの色に塗り替えない |
+| `license` | SPDX のライセンス式 |
+| `creditText` | 表示が求められるクレジット |
+| `copyrightHolder` | 著作権者 |
+| `attrs` | 配布元固有の値（名前空間ごと）。`attrs.<source>.type` は `search_assets` の結果に `type` として出る |
+
+規則の全体は JSON Schema
+[`sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json`](../../sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json)
+にあります。エンジンが読めない項目（キーや `file` が規則に合わないもの）は警告を出して飛ばします。
+
+以前の形式（リスト、`{"icons": [...]}`、`{"assets": [...]}`。参照キーはファイル名から拡張子を除いたもの）も
+引き続き読みます。項目の `name`（ないときはファイル名）は、キーと違えば先頭の alias になり、`tags` はタグのままです。
+そのため `tag_filter` で選ばれ、検索語は当たりません。`kind` と `background` を持たないので、`search_assets` の
+`theme_filter` では絞られません。
 
 ### スライドからアセットを参照する
 
@@ -339,8 +410,63 @@ sdpm/assets/
 ```
 
 参照の書き方:
-- `assets:{source}/{name}`: 特定のソースから（例: `assets:aws/Lambda`）
-- `icons:{name}`: すべてのソースから探す（後方互換）
+- `assets:{source}/{key}`: 特定のソースから（例: `assets:aws/Lambda`）
+- `icons:{name}`: 名前だけで探す（後方互換）。名前だけの参照は `extra_sources`、組み込みのソース、
+  手で置いたソースを探し、Web UI の Assets ページで作ったソースは探しません（**優先順位** を参照）
+
+### Assets ページ（Web UI）
+
+Web UI の **Assets** ページ（Local モードと AWS スタックの両方）で、自分のロゴ・アイコン・画像を追加し、
+エージェントが使えるものを確かめられます。
+
+- 左に **ソース** が並びます。自分のソース、**標準** のソース（[組織パック](org-pack.md)と組み込みのもの）、
+  Local モードでは手で置いたソース（**外部**）です。
+  ソースを選ぶとアセットが並び、アセットを選ぶと明・暗・市松の背景で確かめて参照
+  （`assets:<source>/<key>`）をコピーできます。
+- **エージェントが見つけるもの** は、エージェントの `search_assets` と同じ検索です。
+- **アセットを追加** で大きなダイアログが開きます。ファイル・フォルダ・ZIP をドロップするか選ぶか、画像を
+  貼り付けます。ページに直接ドロップ（または貼り付け）すると、ファイルが入った状態で開きます。5 MB までの
+  SVG・PNG・JPEG（1 回 500 件まで）がタイルで並びます。ほかのファイルは一覧の最後に薄く並び、保存には
+  入りません。先に入れたファイルとバイト列が同じファイルには、名前の下にそう出ます。保存先は 1 つで、自分の
+  ソースか、その場で名前を付けた新しいソースです（ソース名の規則をそのまま満たすフォルダ名は、新しいソースとして
+  提案します）。フォルダ名（とサブフォルダ名。種類の言葉は除く）は、そこから来た全件のタグになります。保存先の
+  横に 1 度だけ出て、外せます。フォルダ直下に sdpm 形式の `manifest.json` があれば、名前・キー・タグ・説明は
+  そこから入ります。
+- ファイル名は日本語も含めて先頭の alias（表示されるラベル）に残り、エージェントはそれでも検索します。参照キー
+  （`assets:<source>/<key>`）は保存のときに決まります。ASCII の文字（英字・数字・空白・記号）だけで
+  書かれ、英字を 1 文字以上含む名前は、小文字にし、それ以外の文字の並びを `-` にしてキーになります
+  （`logo_final(2)` → `logo_final-2`）。それ以外の名前（`2026`、日本語の名前など）は `asset-<番号>` です。番号は保存先にある
+  `asset-<番号>` の最大の次から、ファイルの届いた順に付きます。すでにあるキーには `-2` が付きます。キーは
+  1 件を開くと見られます。
+- タイルを選ぶと（Shift で範囲、⌘A / Ctrl+A か **すべて選択** で全部）、下に出るバーで名前の型
+  （`office-{番号}`）でまとめて名前を付け、種類と背景を 1 クリックで決め、タグを付け、外せます。1 件を開くと
+  キーボードで名前を付けられます。Enter で名前を確定して次へ進みます。タグの候補は保存先のタグとこの追加で
+  付けたタグです。種類や背景の言葉を打つと、その値の候補が出ます。
+- 保存すると、ページに 1 行で追加した件数と、追加できなかった件数（赤）が出ます。理由は開いたときに見られ、
+  保存し直して直せる理由なら **もう一度追加** できます。スクリプト（または無害化できない CSS）を含む SVG は
+  取り込めません。コメント・メタデータ・外部の画像・外部の CSS 参照は除去し、除去で見た目が変わった SVG は
+  この行から変更前後を見られます。
+- 説明はエージェントが検索のときに読みます。何が写っていて、どんなときに使うかを書いてください。
+- 種類（アイコン・ロゴ・写真・イラスト・図）と想定する背景は、ダイアログ（1 件ずつか、選んだものにまとめて）と、
+  自分のアセットの詳細パネルで選べます。背景は「暗い背景」「明るい背景」の 2 つのボタンを別々に押します。
+  両方を押すとどちらの背景でも使えるアセット、どちらも押さないと指定なしです。`search_assets` の
+  `theme_filter` は背景に従います。`dark` は暗い背景用とどちらでも使えるものを、`light` も同じように返し、
+  背景を持たないアセットは常に返します。
+- ソースごとにスイッチがあります。無効にしたソースはエージェントの検索に出ません。そのアセットを使って
+  いる既存のデッキはそのまま表示されます。
+- 自分のソースのアセットは参照キー・タグ・説明を変えたり削除したりできます。キーの変更や削除をすると、古い参照を
+  使っているデッキでは表示されなくなります。標準と手で置いたソースはここでは閲覧のみです。
+
+名前（alias）は 200 文字までの自由な文字列です。参照キーは小文字・数字・`-`・`_` の 1〜64 文字、ソース名は小文字・数字・`-` の 1〜32 文字です。組み込みの
+ソース名、組織パックのソース名、いくつかのルートの語（`items`、`names`、`tags`、`search`、`sources` など）は予約されています。
+
+アセットの置き場所:
+
+- **Local モード:** `<user-config>/assets/<source>/`。`manifest.json` に `"managedBy": "sdpm"` が付きます。
+  これらのソースは Web UI が書くので、手で編集しないでください。無効にしたソースは
+  `<user-config>/state.json` の `disabled_asset_sources` に入ります。
+- **AWS スタック:** ユーザーごとに pptx バケット（`user-assets/{userId}/...`）と DynamoDB テーブルに置きます。
+  各ユーザーには自分のアセットだけが見えます。エージェントのビルドは、デッキが参照するアセットを取り出します。
 
 ### カスタムのアセットソースを追加する
 
@@ -349,7 +475,8 @@ sdpm/assets/
 #### 方法 A: `<user-config>/assets/` に置く（自動で検出）
 
 ソースのディレクトリをユーザーローカルのアセットの場所に置きます。実行時に自動で読み込まれ、設定の
-変更は要りません。
+変更は要りません。手で置いたソース（`manifest.json` に `managedBy` キーがないもの）は Assets ページに
+**外部** として出ます。そこでは閲覧と有効・無効の切り替えだけができ、編集は手で行います。
 
 ```
 ~/.config/sdpm/assets/my-company/     # (Windows: %APPDATA%/sdpm/assets/my-company/)
@@ -357,14 +484,15 @@ sdpm/assets/
 └── logo.svg
 ```
 
-`manifest.json` は組み込みのものと同じ形式です。
+`manifest.json` は組み込みのものと同じ形式です（上の **manifest の形式** を参照）。
 
 ```json
 {
+  "format": "sdpm-assets/2",
   "source": "my-company",
-  "icons": [
-    {"name": "my-logo", "file": "logo.svg", "tags": ["brand", "logo"], "type": "service"}
-  ]
+  "assets": {
+    "logo": {"file": "logo.svg", "aliases": ["my-logo"], "tags": ["brand"], "kind": "logo"}
+  }
 }
 ```
 
@@ -395,15 +523,26 @@ sdpm/assets/
 
 ### 優先順位
 
-同じ名前のアセットが複数のソースにある場合は、先のソースが優先されます。
+ソースを書いた参照（`assets:<source>/<key>`）は、同じ名前のソースが複数の層にあるとき、層の順に探します。
+自分のソース（`extra_sources`、手で置いたもの、Assets ページで作ったもの）、次に[組織パック](org-pack.md)の
+ソース、最後に組み込みのソースです。上の層にそのキーがなければ、次の層を探します。
+
+名前だけの参照（`icons:logo`、`assets:logo`、`logo`）は、次の順で最初にその名前を持つソースを使います。
 
 1. `config.json` の `extra_sources`: 明示的な上書き
-2. `<user-config>/assets/`: 自動で検出されるユーザーローカルのソース
-3. `sdpm/assets/`: 組み込みのソース（aws、material）
-4. 旧来の `icons/` ディレクトリ（ある場合のみ）
+2. `sdpm/assets/`: 組み込みのソース（aws、material、lucide）
+3. 旧来の `icons/` ディレクトリ（ある場合のみ）
+4. 組織パックのソース
+5. `<user-config>/assets/`: 手で置いたユーザーローカルのソース
 
-`extra_sources` はユーザーローカルのソースより、ユーザーローカルのソースは同梱のものより優先されます。
-組み込みの名前を `extra_sources` に登録すれば、同梱のアイコンを意図的に自分のものに差し替えられます。
+Assets ページで作ったソースは探しません。そこで追加したアセットが組み込みの名前を横取りすることはないので、
+`assets:<source>/<key>` で参照してください。手で置いたユーザーローカルのソースは、ほかのソースにない名前なら
+今までどおり名前だけで解決します。組み込みの名前を `extra_sources` に登録すれば、同梱のアイコンを意図的に
+自分のものに差し替えられます。
+
+`disabled_asset_sources`（`<user-config>/state.json`。Assets ページのスイッチが書きます）に入ったソースは、
+`search_assets` とエージェントが読むソース一覧に出ません。解決はされるので、既存のデッキのアセットは
+そのまま表示されます。
 
 ---
 
@@ -417,7 +556,8 @@ Windows なら `%APPDATA%/sdpm/config.json`）に置きます。このファイ�
 ```json
 {
   "output_dir": "~/Documents/SDPM-Presentations",
-  "extra_sources": []
+  "extra_sources": [],
+  "org_dir": ""
 }
 ```
 
@@ -425,6 +565,8 @@ Windows なら `%APPDATA%/sdpm/config.json`）に置きます。このファイ�
   ローカルの Web UI はここにあるデッキを一覧に出します。`~` を展開し、空ならデフォルトを使います。
   `$SDPM_DECK_ROOT`、次に `$SDPM_OUTPUT_DIR` を設定すると、そちらが優先されます。
 - `extra_sources`: 追加のアセットのマニフェスト（上の **方法 B** を参照）。
+- `org_dir`: インストールした組織パックの代わりに読む、組織パックのフォルダーのフルパス。パックを作業コピーで
+  管理する人向けです（[組織パック](org-pack.md#自分で管理するフォルダーorg_dir)）。空なら設定なしです。
 
 以前同梱していた `sdpm/assets/config.json` は、もう読み込まれません。`pip install --upgrade` で
 失われていたため、上のユーザーローカルの場所に置き換えました。
@@ -433,17 +575,30 @@ Windows なら `%APPDATA%/sdpm/config.json`）に置きます。このファイ�
 
 ### アセットを S3 にアップロードする（Layer 3）
 
+デプロイ先の全員が使うアセットには、[組織パック](org-pack.md)を使ってください。パックの
+`assets/<source>/` はデプロイのたびに検査され、パックと一緒にデプロイされます。このスクリプトで上げた
+ソースを同じソース名のままパックに移す手順は [Moving organisation assets into a pack](../en/migration/org-pack.md)（英語）にあります。
+
 ```bash
 uv run python scripts/upload_assets.py \
   --dir ./my-icons/ \
   --bucket <ResourceBucketName> \
-  --category icons
+  --source my-brand
 ```
+
+スクリプトはファイルを `assets/<source>/` の下に、`sdpm-assets/2` の manifest と一緒に上げます。
+ディレクトリに `manifest.json` があれば検査し（以前の形式なら変換し）、なければ各ファイルのパスから拡張子を
+除いたものを参照キーにして作ります。エンジンが飛ばすキーや `file` があると、問題を 1 件 1 行で出し、何も
+上げずに終了コード 1 で止まります。ファイル名か manifest を直して、もう一度実行してください。
+
+`--source` はリソースバケットの `assets/` の下のフォルダー名です。同梱カタログの名前
+（`aws`、`material`、`lucide`）は使えません。SdpmData のデプロイがこれらのフォルダーの中身を毎回置き換えるためです。
 
 ---
 
 ## 関連ドキュメント
 
 - [はじめに](getting-started.md): SDPM のインストールと使い方
-- [Developer guide](../en/developer-guide.md)（英語）: CDK でのデプロイとテンプレートのアップロード
+- [組織パック](org-pack.md): 組織の全員に配るテンプレート・スタイル・配色・アセット
+- [Developer guide](../en/developer-guide.md)（英語）: CDK でのデプロイ
 - [Architecture](../en/architecture.md)（英語）: アセットの解決のしくみ

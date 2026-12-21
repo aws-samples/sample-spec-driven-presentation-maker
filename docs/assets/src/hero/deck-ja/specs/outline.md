@@ -1,28 +1,28 @@
 - [cover] Spec-Driven Presentation Maker
-  - body: The product name is the cover title. One supporting line, verbatim: "Decide what to say. AI builds how to show it." Nothing else competes with them; the reader knows in one glance what the tool is for.
-  - visual: A slide being assembled: a slide frame whose regions are dashed outlines in the five builder colours, each with its tag (title, step-1, step-2, step-3, takeaway); some regions already filled with their content, others still empty.
-  - evidence: brief.md (Flow 1); README.md tagline
-- [blank-slide] Stop starting from a blank slide
-  - body: One supporting line, verbatim: "Decide the message first; the layout follows." Two ways to start a deck side by side: pushing boxes around an empty canvas, or writing down what each slide must say and getting the slide built from it. No numbers and no claims about time saved.
-  - visual: A before-after. Before (muted): an empty slide canvas with alignment guides and a cursor nudging boxes. After: three short spec cards with an arrow into one finished slide.
-  - evidence: brief.md (Flow 2; generic framing, no numbers)
-- [spec-first] Agree on the content first
-  - body: One supporting line, verbatim: "You approve each one before the next." Three short documents are agreed in this order before any slide is built: the Brief (who it is for, what they should do), the Style (how every slide looks), the Outline (one message per slide).
-  - visual: A three-step flow, Brief to Style to Outline, left to right, an icon and one short line per step.
-  - evidence: sdpm/references/workflows/orchestrator.md (specs in the order brief, style, outline); README.md "Spec first, then slides"
-- [parallel-build] Then every slide is built at once
-  - body: One supporting line, verbatim: "First the frame for every slide, then several AI agents fill them at once." Two passes: one pass draws the frame and the regions of every slide, then several agents work in parallel, each filling its own slides.
-  - visual: Top: a row of wireframe slides with dashed regions, drawn by the layout pass. Below: lanes in the builder colours (the same colours as the Web UI's live preview), one lane per agent, each lane filling its slides; some slides finished, some still filling.
-  - evidence: sdpm/references/workflows/orchestrator.md (Delegation: layout pass, then content composers in parallel); README.md "Spec first, then slides"
-- [two-outputs] One spec, two decks
-  - body: One supporting line, verbatim: "An editable PowerPoint file, or an interactive HTML deck." The same spec becomes either output; the PowerPoint file is built on your template.
-  - visual: A branch: the spec (a document) in the middle, branching to a .pptx thumbnail (built on your template) on one side and a browser window holding a clickable deck on the other.
-  - evidence: README.md "PowerPoint or HTML"; sdpm/references/workflows/composer-html.md (HTML output, v0.11.0)
-- [fix-by-drawing] Point at what to change
-  - body: One supporting line, verbatim: "Draw frames, comment, send them as one request." On a slide preview the user draws two frames, A and B, writes a short generic comment for each, and sends both at once with Request changes.
-  - visual: A slide preview with two dashed frames tagged A and B, each joined to a short comment card, and a "Request changes" button that sends them together.
-  - evidence: README.md "Review by drawing on the slides"; CHANGELOG.md [Unreleased] "Comments on the preview" (#473)
-- [get-started] Try it in one command
-  - body: One supporting line, verbatim: "Then ask your AI agent, run `sdpm webui`, or deploy on AWS." The install one-liner, shortened to `curl -fsSL …/install.sh | bash` (the full line sits right below the GIF in the README), then the three ways to continue.
-  - visual: A command block with the one line, then three cards with an icon each: AI agent, Web UI, AWS.
-  - evidence: README.md Quick Start (install one-liner, next steps) and One-Click Deploy
+  - body: 表紙のタイトルは製品名。添える 1 行は原文どおり「伝えたいことを決める。見せ方は AI がつくる。」。この 2 つと競うものは置かず、何のためのツールかがひと目でわかる。
+  - visual: 組み上がっていく途中のスライド。スライドの枠の中に、ビルダーの 5 色の破線で領域が描かれ、それぞれにタグ（title、step-1、step-2、step-3、takeaway）が付く。中身が入った領域と、まだ空の領域が混ざっている。
+  - evidence: brief.md（フロー 1）、README.md のタグライン
+- [blank-slide] 白紙のスライドから始めない
+  - body: 添える 1 行は原文どおり「先にメッセージを決めれば、レイアウトはついてくる。」。デッキの始め方を 2 つ並べる。空のキャンバスで箱を動かし続けるやり方と、各スライドで言うべきことを書き出し、そこからスライドを作ってもらうやり方。数字や時間短縮の主張は入れない。
+  - visual: ビフォー・アフター。ビフォー（控えめな色）: ガイド線とカーソルがある空のスライドで、箱を少しずつずらしている。アフター: 短いスペックのカード 3 枚から、矢印で完成したスライド 1 枚へ。
+  - evidence: brief.md（フロー 2。一般的な見せ方で、数字は使わない）
+- [spec-first] まず内容を固める
+  - body: 添える 1 行は原文どおり「1 つずつ確認してから、次へ進みます。」。スライドを作る前に、3 つの短いドキュメントをこの順に固める: ブリーフ（誰に向けて、何をしてほしいか）、スタイル（スライド全体の見た目）、アウトライン（1 枚に 1 メッセージ）。
+  - visual: 左から右へ、ブリーフ → スタイル → アウトラインの 3 ステップ。各ステップにアイコンと短い 1 行。
+  - evidence: sdpm/references/workflows/orchestrator.md（スペックはブリーフ、スタイル、アウトラインの順）、README.md「Spec first, then slides」
+- [parallel-build] そして全スライドを同時に作る
+  - body: 添える 1 行は原文どおり「まず全スライドの枠を決め、複数の AI エージェントが同時に中身を埋めます。」。作成は 2 段階。1 回のパスで全スライドの枠と領域を描き、そのあと複数のエージェントが並行して、それぞれ受け持ったスライドを埋める。
+  - visual: 上段: 破線の領域を持つワイヤーフレームのスライドが横に並ぶ（レイアウトパスが描いたもの）。下段: ビルダーの色（Web UI のライブプレビューと同じ色）のレーンがエージェントごとに 1 本ずつあり、各レーンが自分のスライドを埋めていく。完成したスライドと、まだ埋めている途中のスライドがある。
+  - evidence: sdpm/references/workflows/orchestrator.md（委任: レイアウトパスのあと、コンテンツのコンポーザーが並行して作る）、README.md「Spec first, then slides」
+- [two-outputs] スペックは 1 つ、デッキは 2 種類
+  - body: 添える 1 行は原文どおり「編集できる PowerPoint ファイルか、操作できる HTML デッキ。」。同じスペックからどちらの出力も作れる。PowerPoint ファイルは自分のテンプレートで作られる。
+  - visual: 分岐。中央にスペック（ドキュメント）があり、片側に .pptx のサムネイル（自分のテンプレートで作成）、もう片側にクリックで操作できるデッキを表示したブラウザのウィンドウへ分かれる。
+  - evidence: README.md「PowerPoint or HTML」、sdpm/references/workflows/composer-html.md（HTML 出力、v0.11.0）
+- [fix-by-drawing] 直したいところを囲んで伝える
+  - body: 添える 1 行は原文どおり「枠を描き、コメントを書き、まとめて依頼する。」。スライドのプレビュー上でユーザーが A と B の 2 つの枠を描き、それぞれに短い一般的なコメントを書いて、「修正を依頼」で 2 つをまとめて送る。
+  - visual: スライドのプレビューに A と B のタグが付いた破線の枠が 2 つあり、それぞれ短いコメントカードにつながっている。2 つをまとめて送る「修正を依頼」ボタンがある。
+  - evidence: README.md「Review by drawing on the slides」、CHANGELOG.md [Unreleased]「Comments on the preview」（#473）
+- [get-started] 1 コマンドで試す
+  - body: 添える 1 行は原文どおり「あとは AI エージェントに頼むか `sdpm webui` を実行、または AWS にデプロイ。」。インストールの 1 行を `curl -fsSL …/install.sh | bash` に縮めて示し（完全なコマンドは README の GIF のすぐ下にある）、続けて先へ進む 3 つの方法を示す。
+  - visual: 1 行のコマンドブロックと、その下にアイコン付きのカード 3 枚: AI エージェント、Web UI、AWS。
+  - evidence: README.md の Quick Start（インストールの 1 行、次のステップ）と One-Click Deploy

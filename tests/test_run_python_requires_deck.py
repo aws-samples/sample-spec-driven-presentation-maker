@@ -24,9 +24,9 @@ def _local_sandbox_tools():
 def test_local_run_python_rejects_missing_deck(tmp_path: Path) -> None:
     tools = _local_sandbox_tools()
     result = json.loads(tools.run_python("calc", "print(1)", ""))
-    assert "deck directory not found" in result["error"]
+    assert result["error"] == "No deck_id given: pass the output_dir returned by init_deck_workspace."
     result = json.loads(tools.run_python("calc", "print(1)", str(tmp_path / "nope")))
-    assert "deck directory not found" in result["error"]
+    assert result["error"].startswith(f"No deck at {tmp_path / 'nope'}: pass the output_dir returned by init_deck_workspace.")
     assert "output" not in result
 
 
@@ -41,7 +41,7 @@ def test_local_run_python_names_decks_that_end_with_the_name(tmp_path: Path, mon
     monkeypatch.setenv("SDPM_OUTPUT_DIR", str(root))
 
     error = json.loads(tools.run_python("calc", "print(1)", "decks/zt-intro"))["error"]
-    assert "deck directory not found" in error
+    assert error.startswith("No deck at decks/zt-intro: pass the output_dir returned by init_deck_workspace.")
     newest, older = str(root / "20261108-0001-zt-intro"), str(root / "20261101-0900-zt-intro")
     assert error.endswith(f"Decks with that name: {newest}, {older}")
     assert "other" not in error and "not-zt-intro-x" not in error
@@ -69,6 +69,8 @@ def test_local_run_python_runs_inside_existing_deck(tmp_path: Path) -> None:
 
 
 def test_remote_run_python_rejects_missing_deck(monkeypatch) -> None:
+    for name, value in (("DECKS_TABLE", "decks-test"), ("PPTX_BUCKET", "pptx-test"), ("RESOURCE_BUCKET", "resource-test")):
+        monkeypatch.setenv(name, value)
     sys.path.insert(0, str(_ROOT / "servers" / "remote"))
     try:
         import server as remote_server  # noqa: PLC0415

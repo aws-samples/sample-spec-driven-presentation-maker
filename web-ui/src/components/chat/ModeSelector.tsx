@@ -37,7 +37,7 @@ export function ModeSelector({ value, onChange }: ModeSelectorProps) {
         <button
           type="button"
           aria-label={t("chipLabel", { mode: current.label })}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-sm font-medium text-foreground-secondary hover:border-border-hover hover:text-foreground data-[state=open]:border-border-hover data-[state=open]:text-foreground motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-sm font-medium text-foreground-secondary hover:border-border-hover hover:text-foreground data-[state=open]:border-border-hover data-[state=open]:text-foreground motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
         >
           <Icon className="h-3.5 w-3.5" aria-hidden="true" />
           {current.label}

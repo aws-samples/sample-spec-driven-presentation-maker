@@ -1,10 +1,11 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: MIT-0
-/** Local User Style API — save a user style HTML file. */
+/** Local User Style API — save a user style HTML file (not under a name the organisation uses). */
 import fs from "fs"
 import { getUserStylesDir } from "@/lib/local/sdpmPaths"
 import { resolveWithin } from "@/lib/local/contained"
 import { rejectCrossSite } from "@/lib/local/requestGuard"
+import { refuseReservedName } from "@/lib/local/libraryEngine"
 
 export async function POST(req: Request) {
   const refused = rejectCrossSite(req)
@@ -16,6 +17,8 @@ export async function POST(req: Request) {
   if (!/^[a-zA-Z0-9_-]+$/.test(name)) {
     return Response.json({ error: "invalid style name" }, { status: 400 })
   }
+  const reserved = await refuseReservedName("style", name)
+  if (reserved) return reserved
 
   const dir = getUserStylesDir()
   fs.mkdirSync(dir, { recursive: true })

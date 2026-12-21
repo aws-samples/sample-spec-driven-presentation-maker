@@ -15,6 +15,8 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from sdpm.api import deck_path, no_deck_message
+
 
 def _rejection_message(violations: list[str]) -> str:
     """Build an error message that helps the LLM rewrite rejected code."""
@@ -28,29 +30,17 @@ def _rejection_message(violations: list[str]) -> str:
     return "\n".join(lines)
 
 
-def _similar_decks(deck_id: str, limit: int = 5) -> list[str]:
-    """Deck folders in the output directory named ``<name>`` or ``…-<name>`` (deck folders are
-    ``YYYYMMDD-HHMM-<name>``), where ``<name>`` is the last part of *deck_id*; newest first."""
-    name = Path(deck_id).name if deck_id else ""
-    if not name:
-        return []
-    from sdpm.api import _get_output_base_dir
-
-    try:
-        root = _get_output_base_dir()
-        found = [p for p in root.iterdir() if p.is_dir() and (p.name == name or p.name.endswith(f"-{name}"))]
-    except OSError:
-        return []
-    return [str(p) for p in sorted(found, key=lambda p: p.name, reverse=True)[:limit]]
-
-
-def _build_snapshot(deck_dir: Path) -> dict[str, tuple[int, int]]:
+def _build_snapshot(deck_dir: Path, broken_links: list[str] | None = None) -> dict[str, tuple[int, int]]:
     """Snapshot (mtime_ns, size) of files that affect the built PPTX.
 
     Used to detect whether a run_python execution changed the deck, so the
     output.pptx artifact can be rebuilt automatically. specs/outline.md is
     included because slide order comes from the outline. HTML decks also
     watch slides/*.html, specs/art-direction.html and deck.css (output.html).
+
+    A symlink whose target is missing is left out of the snapshot; its deck-relative
+    path is appended to *broken_links* when that list is given, so the caller can
+    report it.
     """
     from sdpm.engine.schema import read_deck_format
 
@@ -74,7 +64,13 @@ def _build_snapshot(deck_dir: Path) -> dict[str, tuple[int, int]]:
         d = deck_dir / sub
         if d.is_dir():
             for p in d.glob(pattern):
-                st = p.stat()
+                try:
+                    st = p.stat()
+                except FileNotFoundError:
+                    # glob() lists a symlink whose target is missing; stat() follows it.
+                    if broken_links is not None:
+                        broken_links.append(f"{sub}/{p.name}")
+                    continue
                 snap[f"{sub}/{p.name}"] = (st.st_mtime_ns, st.st_size)
     return snap
 
@@ -220,16 +216,10 @@ def run_python(
     write_text(path, text), list_files(subdir). A write to a build input rebuilds the deck
     and previews the changed slides; the result says what was rebuilt."""
     result: dict[str, Any] = {}
-    if not deck_id or not Path(deck_id).is_dir():
-        result["error"] = (
-            f"deck directory not found: {deck_id!r}. run_python runs inside a deck "
-            "workspace — pass the output_dir returned by init_deck_workspace."
-        )
-        similar = _similar_decks(deck_id)
-        if similar:
-            result["error"] += " Decks with that name: " + ", ".join(similar)
+    if not deck_id or not deck_path(deck_id).is_dir():
+        result["error"] = no_deck_message(deck_id)
         return json.dumps(result, ensure_ascii=False)
-    cwd = deck_id
+    cwd = str(deck_path(deck_id))
 
     from sandbox import check_code, make_runner
 
@@ -238,14 +228,15 @@ def run_python(
         result["output"] = _rejection_message(violations)
         return json.dumps(result, ensure_ascii=False)
 
-    pre_snap = _build_snapshot(Path(cwd))
+    broken_links: list[str] = []
+    pre_snap = _build_snapshot(Path(cwd), broken_links)
     unkept_before = _unkept_snapshot(Path(cwd))
 
     try:
         from sdpm.config import SCRIPTS_DIR
 
-        runner = make_runner(deck_id)
-        args = [sys.executable, "-c", runner, deck_id, str(SCRIPTS_DIR)]
+        runner = make_runner(cwd)
+        args = [sys.executable, "-c", runner, cwd, str(SCRIPTS_DIR)]
         proc = subprocess.run(
             args, input=code,
             capture_output=True, text=True, timeout=120, cwd=cwd,
@@ -268,6 +259,12 @@ def run_python(
     not_saved = sorted(p for p, st in unkept_after.items() if unkept_before.get(p) != st)
     if not_saved:
         result["notSaved"] = _not_saved_notice(not_saved)
+
+    if broken_links:
+        result.setdefault("warnings", {})["brokenLinks"] = (
+            f"Skipped symlinks whose target is missing: {', '.join(sorted(broken_links))}. "
+            "They are not part of the build; remove them or restore their targets."
+        )
 
     # Lint outline.md
     outline_path = deck_dir / "specs" / "outline.md"
@@ -474,15 +471,19 @@ def run_style_python(
         return json.dumps(result, ensure_ascii=False)
 
     from sdpm.config import get_user_config_dir
-    from sdpm.api import get_styles_dirs
+    from sdpm.api import get_style_layers, local_org
 
     user_styles_dir = str(get_user_config_dir() / "styles")
-    styles_dirs_json = json.dumps([str(d) for d in get_styles_dirs()])
+    style_layers = get_style_layers()
+    styles_dirs_json = json.dumps([str(d) for _kind, d in style_layers])
+    org_styles_dir = next((str(d) for kind, d in style_layers if kind == "org"), "")
+    _policy, org_layer = local_org()
+    reserved_json = json.dumps(sorted(org_layer.styles) if org_layer is not None else [])
 
     try:
         runner = make_style_runner()
         proc = subprocess.run(
-            [sys.executable, "-c", runner, user_styles_dir, styles_dirs_json],
+            [sys.executable, "-c", runner, user_styles_dir, styles_dirs_json, reserved_json, org_styles_dir],
             input=code, capture_output=True, text=True, timeout=120,
         )
         output = proc.stdout

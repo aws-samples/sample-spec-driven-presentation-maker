@@ -16,6 +16,12 @@ sys.path.insert(0, str(_root))
 sys.path.insert(0, str(_root / "servers" / "remote"))
 sys.path.insert(0, str(_root / "sdpm"))
 
+# servers/remote and agent/ both have a top-level ``tools`` package, and some test modules
+# put agent/ first on sys.path at import time (test_mcp_parallel_connect). Import
+# servers/remote's now, so collection order never decides which one ``from tools import``
+# finds; agent tests set it aside while they import theirs (test_mcp_parallel_connect._factory).
+import tools  # noqa: E402, F401
+
 # Standard slide dimensions in EMU
 _W_16X9 = 12192000
 _H_16X9 = 6858000
@@ -118,6 +124,16 @@ def _isolated_template_html_cache(tmp_path_factory, monkeypatch):
     import sdpm.config
 
     monkeypatch.setattr(sdpm.config, "CACHE_DIR", tmp_path_factory.getbasetemp() / "sdpm-cache")
+
+
+@pytest.fixture(autouse=True)
+def _fresh_org_pack(monkeypatch):
+    """Each test starts with no organisation pack read: shared.org_pack's per-bucket state and
+    its entries memo are emptied (only when a test has imported the module)."""
+    org_pack = sys.modules.get("shared.org_pack")
+    if org_pack is not None:
+        monkeypatch.setattr(org_pack, "_state", {})
+        monkeypatch.setattr(org_pack, "_entries_memo", [])
 
 
 @pytest.fixture()

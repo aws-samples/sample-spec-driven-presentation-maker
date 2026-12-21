@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentation-maker/main/sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json",
+  "title": "sdpm asset manifest, format sdpm-assets/2",
+  "description": "One asset source: its defaults and its assets keyed by reference key (assets:<source>/<key>).",
+  "type": "object",
+  "required": [
+    "format",
+    "assets"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "format": {
+      "const": "sdpm-assets/2"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Source name; defaults to the directory name"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "license": {
+      "$ref": "#/$defs/license",
+      "description": "Default licence of the source's assets"
+    },
+    "managedBy": {
+      "const": "sdpm",
+      "description": "Marks a source the Web UI manages"
+    },
+    "kind": {
+      "$ref": "#/$defs/kind",
+      "description": "Default kind of the source's assets"
+    },
+    "recolor": {
+      "type": "boolean",
+      "description": "Default: true lets the builder recolor the assets to the theme (true when written nowhere)"
+    },
+    "attrs": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?![\\s\\S])"
+      },
+      "additionalProperties": {
+        "type": "object"
+      },
+      "description": "Records about the source by namespace: attrs.sdpm is sdpm's own (importer version), attrs.<source> the vendor's import record"
+    },
+    "assets": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^(?![/.\\x20])(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*/$)(?!.*\\x20$)(?!.*\\.(?:svg|png|gif|jpg|jpeg)$)[^\\x00-\\x1f\\x7f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000:\\\\]{1,200}(?![\\s\\S])"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/asset"
+      }
+    }
+  },
+  "$defs": {
+    "kind": {
+      "enum": [
+        "icon",
+        "logo",
+        "photo",
+        "illustration",
+        "diagram"
+      ]
+    },
+    "background": {
+      "enum": [
+        "dark",
+        "light",
+        "both"
+      ]
+    },
+    "license": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9.+()\\- ]+(?![\\s\\S])"
+    },
+    "asset": {
+      "type": "object",
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^(?!/)(?![\\s\\S]*(?:^|/)\\.\\.(?:/|(?![\\s\\S])))[^\\\\]{1,512}(?![\\s\\S])",
+          "description": "Path relative to the manifest's directory"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": "Categories. search_assets' tag_filter selects assets by them; query words do not match them"
+        },
+        "aliases": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": "Names people search for; the first is the label shown (the reference key when there is none). Not reference keys"
+        },
+        "kind": {
+          "$ref": "#/$defs/kind"
+        },
+        "background": {
+          "$ref": "#/$defs/background",
+          "description": "The background the asset is meant to be placed on: dark, light, or both (made for either). Absent means not decided"
+        },
+        "aspectRatio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Width / height; defaults to 1"
+        },
+        "recolor": {
+          "type": "boolean"
+        },
+        "license": {
+          "$ref": "#/$defs/license"
+        },
+        "creditText": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "copyrightHolder": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "attrs": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?![\\s\\S])"
+          },
+          "additionalProperties": {
+            "type": "object"
+          },
+          "description": "Source-specific values by namespace; attrs[<source>].type is shown in search as type; attrs.sdpm is the Web UI's record"
+        }
+      }
+    }
+  }
+}

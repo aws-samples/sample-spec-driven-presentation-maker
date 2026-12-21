@@ -54,6 +54,8 @@ def mock_storage():
         else (_ for _ in ()).throw(FileNotFoundError(key))
     )
     storage.list_templates.return_value = []
+    storage.org_layer.return_value = None
+    storage.list_org_templates.return_value = []
     return storage
 
 

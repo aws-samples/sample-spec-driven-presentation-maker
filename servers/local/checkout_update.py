@@ -916,11 +916,37 @@ def prepare_python(checkout: str, uv: str) -> int:
         return 127
 
 
-def prepare_icons(checkout: Path, uv: str) -> None:
-    sets = (("AWS Architecture", "aws", "download_aws_icons.py"),
-            ("Material Symbols", "material", "download_material_icons.py"))
-    for label, folder, script in sets:
-        if (checkout / "sdpm" / "assets" / folder / "manifest.json").is_file():
+ICON_FORMAT = "sdpm-assets/2"
+
+
+def _icons_outdated(manifest: Path) -> bool:
+    """True when an installed icon manifest is unreadable or not ``sdpm-assets/2``."""
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    return not isinstance(data, dict) or data.get("format") != ICON_FORMAT
+
+
+#: (label, folder under sdpm/assets, download script); the folders are
+#: sdpm.knowledge.assets.rules.BUILTIN_SOURCES, in its order (a test checks it).
+ICON_SETS = (("AWS Architecture", "aws", "download_aws_icons.py"),
+             ("Material Symbols", "material", "download_material_icons.py"),
+             ("Lucide", "lucide", "download_lucide_icons.py"))
+
+
+def prepare_icons(checkout: Path, uv: str, *, only_outdated: bool = False) -> None:
+    """Download each icon catalog that is missing or outdated. With ``only_outdated`` (an update)
+    a missing one is downloaded only when another catalog is installed: a new built-in source
+    joins an install that has them, and an install without any is left to first use."""
+    base = checkout / "sdpm" / "assets"
+    have_any = any((base / folder / "manifest.json").exists() for _, folder, _ in ICON_SETS)
+    for label, folder, script in ICON_SETS:
+        manifest = base / folder / "manifest.json"
+        if manifest.exists():
+            if not _icons_outdated(manifest):
+                continue
+        elif only_outdated and not have_any:
             continue
         out(f"> Downloading the {label} icons...")
         argv = [uv, "run", "--frozen", "--directory", str(checkout / "servers" / "local"), "python",
@@ -1063,8 +1089,6 @@ def finish(args: argparse.Namespace) -> int:
             warn("Could not sync the MCP server environment (see above). If an MCP client is "
                  "running SDPM, close it and run sdpm update again.")
             return 3
-        if args.entry == "install":
-            prepare_icons(checkout, args.uv)
         if args.profile == "full":
             rc, moved_aside = prepare_webui(checkout, home, commit)
             if rc != 0:
@@ -1123,6 +1147,10 @@ def finish(args: argparse.Namespace) -> int:
                 pass
             except OSError as error:
                 warn(f"(could not remove {home / name}: {error.strerror or error})")
+    # The icon catalogs are outside git, so a rollback would not put them back: they change only
+    # after the sentinel, and last, so an interrupted download loses nothing else.
+    if args.prepared is None:
+        prepare_icons(checkout, args.uv, only_outdated=args.entry != "install")
     if foreign:
         warn(f"{launcher} exists and is not an SDPM launcher; it was left alone. "
              "Move it aside and run the installer again.")

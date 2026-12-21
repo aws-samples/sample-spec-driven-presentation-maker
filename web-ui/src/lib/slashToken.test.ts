@@ -123,6 +123,16 @@ describe("filterItems", () => {
     expect(styleOrder).toEqual(["beta", "lumina", "gamma"])
   })
 
+  it("puts the organisation's default first, then the user's own, then the organisation's, then the built-in", () => {
+    const items = [
+      item({ kind: "style", name: "plain", source: "builtin" }),
+      item({ kind: "style", name: "acme-wide", source: "org" }),
+      item({ kind: "style", name: "mine", source: "user" }),
+      item({ kind: "style", name: "acme-standard", source: "org", default: true }),
+    ]
+    expect(filterItems(items, "").map((r) => r.name)).toEqual(["acme-standard", "mine", "acme-wide", "plain"])
+  })
+
   it("returns an empty array when nothing matches", () => {
     expect(filterItems(all, "zzz-no-match")).toEqual([])
   })

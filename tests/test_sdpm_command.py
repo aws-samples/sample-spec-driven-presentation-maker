@@ -152,6 +152,65 @@ def test_uninstall_without_a_terminal_exits_2(ctx, monkeypatch, capsys):
     assert ctx.home.exists()
 
 
+# ---------------------------------------------------------------------------
+# sdpm org
+# ---------------------------------------------------------------------------
+
+
+def _org_argv(ctx, *rest: str) -> list[str]:
+    return ["/x/uv", "run", "--frozen", "--directory", str(ctx.checkout / "servers" / "local"), "python", "-m",
+            "sdpm.knowledge.orgpack", *rest]
+
+
+def test_org_runs_the_pack_module_in_the_servers_environment_with_absolute_paths(ctx, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    assert sc.dispatch(ctx, ["org", "install", "pack.zip"]) == 0
+    assert ctx.calls[-1][0] == _org_argv(ctx, "install", str((tmp_path / "pack.zip").resolve()))
+    assert sc.dispatch(ctx, ["org", "check", "--clean", "~/acme"]) == 0
+    assert ctx.calls[-1][0] == _org_argv(ctx, "check", str((tmp_path / "home" / "acme").resolve()), "--clean")
+    assert sc.dispatch(ctx, ["org", "status", "--json"]) == 0
+    assert ctx.calls[-1][0] == _org_argv(ctx, "status", "--json")
+    assert sc.dispatch(ctx, ["org", "remove", "--yes"]) == 0
+    assert ctx.calls[-1][0] == _org_argv(ctx, "remove")
+    assert "VIRTUAL_ENV" not in ctx.calls[-1][1]["env"]
+
+
+@pytest.mark.parametrize("args", [
+    [], ["frobnicate"], ["install"], ["install", "a.zip", "b.zip"], ["install", "--yes", "a.zip"],
+    ["status", "extra"], ["status", "--clean"], ["remove", "--json"], ["check"], ["check", "--clean"],
+    ["status", "--json", "--json"],
+])
+def test_org_with_a_wrong_command_line_exits_2(ctx, args, capsys):
+    assert sc.dispatch(ctx, ["org", *args]) == 2
+    assert "usage: sdpm org" in capsys.readouterr().err
+    assert ctx.calls == []
+
+
+def test_org_remove_without_a_terminal_needs_yes(ctx, monkeypatch, capsys):
+    monkeypatch.setattr(cu, "tty_allowed", lambda *_a: False)
+    assert sc.dispatch(ctx, ["org", "remove"]) == 2
+    assert "pass --yes" in capsys.readouterr().err
+    assert ctx.calls == []
+
+
+def test_org_remove_in_a_terminal_asks_first(ctx, monkeypatch, capsys):
+    monkeypatch.setattr(cu, "tty_allowed", lambda *_a: True)
+    answers = iter([False, True])
+    monkeypatch.setattr(sc, "_ask", lambda _q: next(answers))
+    assert sc.dispatch(ctx, ["org", "remove"]) == 0
+    assert "Aborted." in capsys.readouterr().out and ctx.calls == []
+    assert sc.dispatch(ctx, ["org", "remove"]) == 0
+    assert ctx.calls[-1][0] == _org_argv(ctx, "remove")
+
+
+def test_help_lists_the_org_commands(ctx, capsys):
+    assert sc.dispatch(ctx, ["help"]) == 0
+    out = capsys.readouterr().out
+    assert "org install ZIP" in out and "org check DIR|ZIP" in out
+    assert out.index("Organisation pack") < out.index("Maintenance")
+
+
 def test_status_shows_the_channel(ctx, monkeypatch, capsys):
     monkeypatch.setattr(sc, "version", lambda _c: "v0.13.0 (1a2b3c4)")
     sc.status(ctx)

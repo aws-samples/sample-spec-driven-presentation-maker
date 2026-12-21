@@ -31,10 +31,10 @@ def test_html_title_strips_and_ignores_case():
 
 
 def test_merge_style_lists_first_occurrence_wins():
-    user = [{"name": "report", "source": "user"}, {"name": "mine", "source": "user"}]
-    bundled = [{"name": "minimal", "source": "builtin"}, {"name": "report", "source": "builtin"}]
+    user = [{"name": "report", "kind": "user"}, {"name": "mine", "kind": "user"}]
+    bundled = [{"name": "minimal", "kind": "builtin"}, {"name": "report", "kind": "builtin"}]
     merged = merge_style_lists(user, bundled)
-    assert [(s["name"], s["source"]) for s in merged] == [
+    assert [(s["name"], s["kind"]) for s in merged] == [
         ("report", "user"), ("mine", "user"), ("minimal", "builtin"),
     ]
 
@@ -89,8 +89,8 @@ def _style_s3() -> FakeS3:
 def test_list_user_styles_reads_titles_of_this_user_only():
     styles = user_library.list_user_styles(_style_s3(), PPTX, "u1")
     assert styles == [
-        {"name": "mine", "description": "Mine", "source": "user"},
-        {"name": "report", "description": "My report", "source": "user"},
+        {"name": "mine", "description": "Mine", "kind": "user"},
+        {"name": "report", "description": "My report", "kind": "user"},
     ]
 
 
@@ -109,14 +109,14 @@ def test_list_user_styles_tolerates_unreadable_body_without_html():
         return real_get(Bucket=Bucket, Key=Key)
 
     s3.get_object = flaky
-    assert user_library.list_user_styles(s3, PPTX, "u1")[0] == {"name": "mine", "description": "", "source": "user"}
+    assert user_library.list_user_styles(s3, PPTX, "u1")[0] == {"name": "mine", "description": "", "kind": "user"}
     with pytest.raises(OSError):
         user_library.list_user_styles(s3, PPTX, "u1", include_html=True)
 
 
 def test_list_builtin_styles():
     styles = user_library.list_builtin_styles(_style_s3(), RESOURCE)
-    assert [(s["name"], s["description"], s["source"]) for s in styles] == [
+    assert [(s["name"], s["description"], s["kind"]) for s in styles] == [
         ("minimal", "Minimal", "builtin"), ("report", "Bundled report", "builtin"),
     ]
     assert all(s["html"] for s in styles)
@@ -127,7 +127,7 @@ def test_merge_styles_user_replaces_builtin_of_same_name():
     merged = user_library.merge_styles(
         user_library.list_user_styles(s3, PPTX, "u1"), user_library.list_builtin_styles(s3, RESOURCE),
     )
-    assert [(s["name"], s["source"]) for s in merged] == [
+    assert [(s["name"], s["kind"]) for s in merged] == [
         ("mine", "user"), ("report", "user"), ("minimal", "builtin"),
     ]
     assert next(s for s in merged if s["name"] == "report")["description"] == "My report"
@@ -150,14 +150,54 @@ class _CountingS3(FakeS3):
 
 @pytest.fixture()
 def icon_s3(monkeypatch):
+    from shared import user_assets
+
     monkeypatch.setattr(user_library, "_icon_cache", {})
+    monkeypatch.setattr(user_assets, "_catalog_cache", {})
     return _CountingS3({RESOURCE: {"assets/material/hub.svg": b"<svg/>", "assets/aws/Arch_X_48.svg": b"<svg id='a'/>"}})
+
+
+_MANIFESTS = ["assets/aws/manifest.json", "assets/material/manifest.json"]
+
+
+def test_load_catalog_icons_found_by_key_never_reads_the_catalog(icon_s3):
+    got = user_library.load_catalog_icons(icon_s3, RESOURCE, {"material/hub", "aws/Arch_X_48"})
+    assert got == {"material/hub": b"<svg/>", "aws/Arch_X_48": b"<svg id='a'/>"}
+    assert sorted(icon_s3.reads) == ["assets/aws/Arch_X_48.svg", "assets/material/hub.svg"]
 
 
 def test_load_catalog_icons_hit_and_miss(icon_s3):
     got = user_library.load_catalog_icons(icon_s3, RESOURCE, {"material/hub", "aws/Arch_X_48", "material/nope"})
     assert got == {"material/hub": b"<svg/>", "aws/Arch_X_48": b"<svg id='a'/>"}
-    assert sorted(icon_s3.reads) == ["assets/aws/Arch_X_48.svg", "assets/material/hub.svg", "assets/material/nope.svg"]
+    assert sorted(icon_s3.reads) == sorted(
+        ["assets/aws/Arch_X_48.svg", "assets/material/hub.svg", "assets/material/nope.svg", *_MANIFESTS])
+
+
+def test_load_catalog_icons_resolves_a_key_other_than_the_file_name(icon_s3):
+    icon_s3.buckets[RESOURCE]["assets/corp/manifest.json"] = json.dumps({
+        "format": "sdpm-assets/2", "source": "corp", "assets": {"mark": {"file": "files/m1.svg"}},
+    }).encode()
+    icon_s3.buckets[RESOURCE]["assets/corp/files/m1.svg"] = b"<svg id='m'/>"
+    assert user_library.load_catalog_icons(icon_s3, RESOURCE, {"corp/mark", "corp/none"}) == {
+        "corp/mark": b"<svg id='m'/>"}
+    icon_s3.reads.clear()
+    assert user_library.load_catalog_icons(icon_s3, RESOURCE, {"corp/mark", "corp/none"}) == {
+        "corp/mark": b"<svg id='m'/>"}
+    assert icon_s3.reads == []  # both answers are cached
+
+
+def test_load_catalog_icons_catalog_failure_leaves_the_id_missing(icon_s3, caplog):
+    import logging
+
+    def broken(operation):
+        raise RuntimeError("S3 down")
+
+    icon_s3.get_paginator = broken
+    with caplog.at_level(logging.WARNING, logger="shared.user_library"):
+        got = user_library.load_catalog_icons(icon_s3, RESOURCE, {"material/hub", "corp/mark"})
+    assert got == {"material/hub": b"<svg/>"}
+    assert any("asset catalog not read" in r.getMessage() for r in caplog.records)
+    assert (RESOURCE, "corp/mark") not in user_library._icon_cache  # tried again next time
 
 
 def test_load_catalog_icons_caches_hits_and_misses_not_errors(icon_s3):
@@ -334,7 +374,7 @@ def test_mcp_list_styles_lists_a_shadowed_name_once_as_the_user_style(remote):
     styles = json.loads(remote_server.list_styles())["styles"]
     reports = [s for s in styles if s["name"] == "report"]
     assert len(reports) == 1
-    assert reports[0]["source"] == "user"
+    assert reports[0]["kind"] == "user"
     assert reports[0]["description"] == html_title(_USER_REPORT)
     # Every other bundled style is still listed
     bundled = {p.stem for p in BUNDLED_STYLES_DIR.glob("*.html")}
@@ -344,7 +384,7 @@ def test_mcp_list_styles_lists_a_shadowed_name_once_as_the_user_style(remote):
 
 def test_mcp_start_style_catalogue_and_base_use_the_user_style(remote):
     result = json.loads(remote_server.start_style(base="report"))
-    assert [s["source"] for s in result["styles"] if s["name"] == "report"] == ["user"]
+    assert [s["kind"] for s in result["styles"] if s["name"] == "report"] == ["user"]
     assert result["base"]["html"] == _USER_REPORT
 
 

@@ -116,3 +116,16 @@ model:
 #     - "10.0.0.0/8"
 #   allowedIpV6AddressRanges:
 #     - "2001:db8::/32"
+
+# Organisation pack (optional): a folder or a .zip outside this repository.
+# Deploy it alone with: bash scripts/deploy.sh --stack "SdpmOrg --exclusively"
+# deploy.sh adds the pack to the deployment only when --stack names SdpmOrg; a plain
+# deploy.sh (every stack) or one that names other stacks leaves the pack as it is.
+# Local CDK commands that bundle every stack (cdk deploy --all, cdk synth, cdk diff,
+# cdk deploy <stack> without --exclusively) also check and build the pack when org.dir
+# is set, and stop when it does not pass. To leave the pack out, name the stacks with
+# --exclusively, or set SDPM_ORG_PACK to an empty value: `SDPM_ORG_PACK= cdk deploy --all`.
+# SDPM_ORG_PACK=<path> takes the place of org.dir. Building the pack needs uv
+# (https://docs.astral.sh/uv/).
+# org:
+#   dir: ../acme-sdpm-pack        # relative to the repository root, or absolute; ~ is expanded

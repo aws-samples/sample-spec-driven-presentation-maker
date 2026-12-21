@@ -3,20 +3,26 @@
 """S3 storage for the deck viewer (``sdpm.tools.apps.deck.DeckAccess``).
 
 Every operation starts with the caller's permission check (``open``): ``read`` to view a
-deck, ``edit_slide`` to comment on it, the same permissions the Web UI's API uses. Reviews
+deck, ``edit_slide`` (the deck's owner) to comment on it or to write its outline, the same
+permissions the Web UI's API uses. Reviews
 are written the way the cloud API route writes them (old files under ``reviews/`` deleted, the
 new object created only if absent), through the shared contract in ``shared/review.py``.
+The outline is written the way the cloud API's ``PUT /decks/{id}/specs/outline`` writes it:
+one object at the fixed key ``decks/{deck_id}/specs/outline.md``, then the deck's ``updatedAt``.
 Previews are read as they are: a host gives a view's call about 20 seconds, so nothing here
 waits for a preview still being rendered. Compose payloads are read from
 ``decks/{deck_id}/compose/`` (newest per slug, as ``api/index.py`` picks them for the Web UI).
+The art direction's stamp is the object's ETag, read with a HEAD: the viewer reads the deck
+again every few seconds, and the style itself only when it shows it.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any, Callable
 
-from sdpm.tools.apps.deck import DECK_FILES, DeckAccess
+from sdpm.tools.apps.deck import ART_DIRECTION, DECK_FILES, OUTLINE, DeckAccess
 from shared.artifact_keys import (
     BLOCK_NAME_RE,
     COMPOSE_NAME_RE,
@@ -33,11 +39,38 @@ from shared.review import create_review, older_review_files
 logger = logging.getLogger("sdpm.deck_access")
 
 
-def make(get_storage: Callable[[], Any], check: Callable[[str, str], None]) -> DeckAccess:
-    """A ``DeckAccess`` over ``get_storage()`` (read at call time) that runs ``check(deck_id, action)`` first."""
+def make(
+    get_storage: Callable[[], Any], check: Callable[[str, str], None], *,
+    can_write: Callable[[str], bool], user_id: Callable[[], str],
+) -> DeckAccess:
+    """A ``DeckAccess`` over ``get_storage()`` (read at call time) that runs ``check(deck_id, action)`` first.
+
+    ``check`` raises (and logs) when the caller may not do ``action``. ``can_write(deck_id)``
+    answers the same question for ``edit_slide`` as a bool, without logging: the viewer asks it
+    on every read of a deck. ``user_id()`` is the caller, whose deck record a write touches.
+    """
 
     def open_(deck_id: str, write: bool) -> None:
         check(deck_id, "edit_slide" if write else "read")
+
+    def writable(deck_id: str) -> bool:
+        try:
+            return can_write(deck_id) is True
+        except Exception:  # noqa: BLE001 - a check that cannot be made is "may not write"; open() then says why
+            return False
+
+    def write_outline(deck_id: str, data: bytes) -> None:
+        # Reached only through deck.save_outline, after open_(deck_id, True): the caller owns
+        # the record of this very deck_id, so the key below is under a prefix that is theirs.
+        storage = get_storage()
+        storage.upload_file(
+            key=f"decks/{deck_id}/{OUTLINE}", data=data, content_type="text/markdown; charset=utf-8",
+        )
+        try:
+            storage.update_deck(deck_id, user_id(), {"updatedAt": datetime.now(timezone.utc).isoformat()})
+        except Exception as e:  # noqa: BLE001 - the outline is saved; only the deck list's order is stale
+            logger.warning("outline saved, updatedAt not set: deck=%r error=%r", deck_id, e)
+        logger.info("outline saved: deck=%r bytes=%d", deck_id, len(data))
 
     def read_text(deck_id: str, rel: str) -> str | None:
         if rel not in DECK_FILES:
@@ -46,6 +79,13 @@ def make(get_storage: Callable[[], Any], check: Callable[[str, str], None]) -> D
             return get_storage().download_file_from_pptx_bucket(key=f"decks/{deck_id}/{rel}").decode("utf-8")
         except Exception:  # noqa: BLE001 - missing or unreadable is "no file"
             return None
+
+    def art_direction(deck_id: str) -> str | None:
+        try:
+            etag = get_storage().head_object(key=f"decks/{deck_id}/{ART_DIRECTION}").get("ETag")
+        except Exception:  # noqa: BLE001 - missing or unreadable is "no art direction"
+            return None
+        return etag.strip('"') or None if isinstance(etag, str) else None
 
     def slide_slugs(deck_id: str) -> set[str]:
         prefix = f"decks/{deck_id}/slides/"
@@ -146,8 +186,11 @@ def make(get_storage: Callable[[], Any], check: Callable[[str, str], None]) -> D
         previews=previews,
         read_preview=read_preview,
         submit_review=submit_review,
+        art_direction=art_direction,
         compose=compose,
         read_compose=read_compose,
         blocks=blocks,
         read_block=read_block,
+        write_outline=write_outline,
+        writable=writable,
     )

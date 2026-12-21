@@ -1,0 +1,11 @@
+{
+  "format": "sdpm-assets/2",
+  "assets": {
+    "a": {
+      "file": "a.svg",
+      "attrs": {
+        "aws\n": {}
+      }
+    }
+  }
+}

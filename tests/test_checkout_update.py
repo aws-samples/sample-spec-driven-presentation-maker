@@ -53,7 +53,7 @@ def variant(snippet: str) -> str:
     return SOURCE.replace(GUARD, snippet + "\n\n" + GUARD)
 
 
-FAKE_UV = '''#!{python}
+FAKE_UV = """#!{python}
 import json, os, subprocess, sys
 args = sys.argv[1:]
 log = os.environ.get("FAKE_UV_LOG")
@@ -72,8 +72,14 @@ if args[:1] == ["run"]:
             with open(target[target.index("--record") + 1], "w") as handle:
                 handle.write(os.environ.get("FAKE_UV_RECORD", "{{}}"))
         sys.exit(int(os.environ.get("FAKE_UV_CLIENTS_RC", "0")))
+    if target and target[0].endswith("_icons.py"):
+        state = os.environ.get("FAKE_UV_STATE")
+        if log and state and os.path.exists(state):
+            with open(state) as source, open(log + ".state", "a") as handle:
+                handle.write(source.read())
+        sys.exit(int(os.environ.get("FAKE_UV_ICONS_RC", "0")))
 sys.exit(0)
-'''
+"""
 
 
 class World:
@@ -128,8 +134,9 @@ class World:
             shutil.copy(str(INSTALL / "launcher.sh"), str(self.launcher))
         (self.home / ".uv-path").write_text(str(self.uv) + "\n")
         head = git(self.checkout, "rev-parse", "HEAD")
-        cu.write_state(self.home, channel="release", profile="mcp", agent_name="sdpm", commit=head, tag=None,
-                       clients=[])
+        cu.write_state(
+            self.home, channel="release", profile="mcp", agent_name="sdpm", commit=head, tag=None, clients=[]
+        )
 
     def fetch(self) -> None:
         assert cu.fetch(str(self.checkout)).returncode == 0
@@ -210,18 +217,21 @@ def contains(a, b):
     return a == b or (a, b) in ANC
 
 
-@pytest.mark.parametrize("channel,base,current,latest,entry,finishes,expected", [
-    ("release", "b", "b", "e", "update", True, ("e", "release")),       # move to the release
-    ("release", "e", "e", "e", "update", True, ("e", "release")),       # up to date
-    ("release", "x", "x", "e", "update", True, ("x", "stay-release")),  # ahead of every release: stay
-    ("release", "x", "x", None, "update", True, ("x", "stay-release")),
-    ("release", None, "m", "e", "install", True, ("e", "release")),     # a new install takes E
-    ("release", None, "m", None, "install", True, ("m", "main")),       # no release yet: main
-    ("main", "b", "b", "e", "update", True, ("m", "main")),
-    ("main", "x", "x", "e", "update", True, ("x", "stay-main")),        # commits main does not have
-    ("release", "f", "c", "e", "adopt", True, ("e", "release")),        # adopt: base behind current
-    ("release", "c", "c", None, "update", False, ("m", "main")),        # cannot finish, main has it
-])
+@pytest.mark.parametrize(
+    "channel,base,current,latest,entry,finishes,expected",
+    [
+        ("release", "b", "b", "e", "update", True, ("e", "release")),  # move to the release
+        ("release", "e", "e", "e", "update", True, ("e", "release")),  # up to date
+        ("release", "x", "x", "e", "update", True, ("x", "stay-release")),  # ahead of every release: stay
+        ("release", "x", "x", None, "update", True, ("x", "stay-release")),
+        ("release", None, "m", "e", "install", True, ("e", "release")),  # a new install takes E
+        ("release", None, "m", None, "install", True, ("m", "main")),  # no release yet: main
+        ("main", "b", "b", "e", "update", True, ("m", "main")),
+        ("main", "x", "x", "e", "update", True, ("x", "stay-main")),  # commits main does not have
+        ("release", "f", "c", "e", "adopt", True, ("e", "release")),  # adopt: base behind current
+        ("release", "c", "c", None, "update", False, ("m", "main")),  # cannot finish, main has it
+    ],
+)
 def test_select_table(channel, base, current, latest, entry, finishes, expected):
     chosen = cu.select(channel, base, current, latest, "m", contains, lambda _sha: finishes, entry)
     assert (chosen.target, chosen.kind) == expected
@@ -332,14 +342,13 @@ def test_no_reset_clean_or_force_in_git_argv():
 # ---------------------------------------------------------------------------
 
 FAIL_SYNC = "prepare_python = lambda checkout, uv: 1"
-RAISE = '''def prepare_python(checkout, uv):
-    raise RuntimeError("test: boom")'''
+RAISE = """def prepare_python(checkout, uv):
+    raise RuntimeError("test: boom")"""
 EXIT_2 = "sys.exit(2)"
 
 
 @POSIX_ONLY
-@pytest.mark.parametrize("snippet,message", [(FAIL_SYNC, "Could not sync"), (RAISE, "RuntimeError"),
-                                             (EXIT_2, "")])
+@pytest.mark.parametrize("snippet,message", [(FAIL_SYNC, "Could not sync"), (RAISE, "RuntimeError"), (EXIT_2, "")])
 def test_a_target_that_fails_before_the_sentinel_is_rolled_back(world, capfd, snippet, message):
     world.install()
     before = world.head()
@@ -384,8 +393,9 @@ def test_install_maps_a_failure_after_the_sentinel_to_4(world, monkeypatch, capf
     world.home.mkdir()
     git(world.tmp, "clone", "-q", "--branch", "main", str(world.upstream), str(world.checkout))
     monkeypatch.setenv("FAKE_UV_CLIENTS_RC", "1")
-    rc = world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "yes",
-                   "--new-checkout")
+    rc = world.run(
+        "install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "yes", "--new-checkout"
+    )
     assert rc == 4
     assert world.launcher.is_file() and cu.bootstrap_version(world.launcher) == 1
 
@@ -417,8 +427,21 @@ def test_a_new_install_names_what_it_installs_on_each_channel(world, capfd, chan
     tip = world.commit("main ahead")
     world.home.mkdir()
     git(world.tmp, "clone", "-q", "--branch", "main", str(world.upstream), str(world.checkout))
-    assert world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "no",
-                     "--new-checkout", "--channel", channel) == 0
+    assert (
+        world.run(
+            "install",
+            "--launcher",
+            str(world.launcher),
+            "--profile",
+            "mcp",
+            "--register",
+            "no",
+            "--new-checkout",
+            "--channel",
+            channel,
+        )
+        == 0
+    )
     assert world.head() == tip and world.state()["channel"] == channel
     out = capfd.readouterr().out
     no_release = "No release can be installed yet"
@@ -440,16 +463,39 @@ def test_sigint_during_prepare_rolls_back_and_exits_130(world, tmp_path):
     world.install()
     before = world.head()
     started = tmp_path / "started"
-    world.commit("slow release", {"servers/local/checkout_update.py": variant(
-        f'''def prepare_python(checkout, uv):
+    world.commit(
+        "slow release",
+        {
+            "servers/local/checkout_update.py": variant(
+                f"""def prepare_python(checkout, uv):
     open({str(started)!r}, "w").close()
     time.sleep(30)
-    return 0''')})
+    return 0"""
+            )
+        },
+    )
     world.tag("v0.13.0")
     world.fetch()
-    proc = subprocess.Popen([sys.executable, str(LOCAL / "checkout_update.py"), "--checkout", str(world.checkout),
-                             "--uv", str(world.uv), "update", "--launcher", str(world.launcher)],
-                            start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    # A shell's background job (`make test &`, an agent's nohup) starts with SIGINT ignored, and
+    # an ignored signal is inherited: the update would sleep through it. A terminal's Ctrl+C
+    # reaches a process that has the default action, so the child starts with that.
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            str(LOCAL / "checkout_update.py"),
+            "--checkout",
+            str(world.checkout),
+            "--uv",
+            str(world.uv),
+            "update",
+            "--launcher",
+            str(world.launcher),
+        ],
+        start_new_session=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
+    )
     deadline = time.time() + 30
     while not started.exists() and time.time() < deadline:
         time.sleep(0.1)
@@ -567,7 +613,7 @@ def test_finish_argv_drops_what_the_target_does_not_know_and_stops_on_a_request(
     run = cu.Run(str(tmp_path / "checkout"), "/uv")
     options = [("--entry", "update", False), ("--channel", "main", True)]
     argv = cu._finish_argv(run, Path("/x.py"), 1, options, "v0.13.0")
-    assert argv[:len(cu.PY_ARGS) + 1] == ["/uv", *cu.PY_ARGS]
+    assert argv[: len(cu.PY_ARGS) + 1] == ["/uv", *cu.PY_ARGS]
     assert "--isolated" in argv and argv[-4:] == ["--entry", "update", "--channel", "main"]
     with pytest.raises(cu.Stop):
         cu._finish_argv(run, Path("/x.py"), 0, options, "v0.13.0")
@@ -577,9 +623,28 @@ def test_the_v1_finish_parser_accepts_the_current_argv_and_finish_ignores_unknow
     sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures"))
     import finish_contract_v1 as v1
 
-    argv = ["finish", "--entry", "update", "--previous", "a" * 40, "--since", "b" * 40, "--launcher", "/l",
-            "--profile", "mcp", "--agent-name", "sdpm", "--channel", "release", "--register", "default",
-            "--non-interactive", "--prepared", "all"]
+    argv = [
+        "finish",
+        "--entry",
+        "update",
+        "--previous",
+        "a" * 40,
+        "--since",
+        "b" * 40,
+        "--launcher",
+        "/l",
+        "--profile",
+        "mcp",
+        "--agent-name",
+        "sdpm",
+        "--channel",
+        "release",
+        "--register",
+        "default",
+        "--non-interactive",
+        "--prepared",
+        "all",
+    ]
     v1.parse(argv)
     args, extra = cu._parser().parse_known_args(["--checkout", "/c", "--uv", "/u", *argv, "--from-the-future", "x"])
     assert args.command == "finish" and args.since == "b" * 40 and extra == ["--from-the-future", "x"]
@@ -614,31 +679,46 @@ def test_load_state_migrates_the_old_files_and_validates_each_field(tmp_path, ca
     (tmp_path / ".profile").write_text("mcp\n")
     (tmp_path / ".agent-name").write_text("my-agent\n")
     state = cu.load_state(tmp_path)
-    assert (state["present"], state["profile"], state["agent_name"], state["channel"]) == (False, "mcp", "my-agent",
-                                                                                         "release")
+    assert (state["present"], state["profile"], state["agent_name"], state["channel"]) == (
+        False,
+        "mcp",
+        "my-agent",
+        "release",
+    )
     (tmp_path / ".agent-name").write_text("../evil\n")
     assert cu.load_state(tmp_path)["agent_name"] == "sdpm"
-    (tmp_path / "state.json").write_text(json.dumps({"schema": 1, "channel": "nightly", "profile": "x",
-                                                     "agent_name": "-x", "version": {"commit": "zz"}}))
+    (tmp_path / "state.json").write_text(
+        json.dumps({"schema": 1, "channel": "nightly", "profile": "x", "agent_name": "-x", "version": {"commit": "zz"}})
+    )
     state = cu.load_state(tmp_path)
-    assert (state["channel"], state["profile"], state["agent_name"], state["commit"]) == ("release", "full", "sdpm",
-                                                                                        None)
+    assert (state["channel"], state["profile"], state["agent_name"], state["commit"]) == (
+        "release",
+        "full",
+        "sdpm",
+        None,
+    )
     assert capsys.readouterr().err.count("state.json") >= 3
     (tmp_path / "state.json").write_text("{not json")
     assert cu.load_state(tmp_path)["present"] is False
 
 
 def test_an_old_launchers_late_profile_full_wins(tmp_path):
-    cu.write_state(tmp_path, channel="release", profile="mcp", agent_name="sdpm", commit="a" * 40, tag=None,
-                   clients=[])
+    cu.write_state(tmp_path, channel="release", profile="mcp", agent_name="sdpm", commit="a" * 40, tag=None, clients=[])
     (tmp_path / ".profile").write_text("full\n")
     assert cu.load_state(tmp_path)["profile"] == "full"
 
 
 def test_write_state_keeps_unknown_keys_and_one_key_per_line(tmp_path):
     (tmp_path / "state.json").write_text(json.dumps({"schema": 2, "future": {"x": 1}}))
-    cu.write_state(tmp_path, channel="main", profile="full", agent_name="sdpm", commit="a" * 40, tag="v0.13.0",
-                   clients=["kiro-cli"])
+    cu.write_state(
+        tmp_path,
+        channel="main",
+        profile="full",
+        agent_name="sdpm",
+        commit="a" * 40,
+        tag="v0.13.0",
+        clients=["kiro-cli"],
+    )
     text = (tmp_path / "state.json").read_text()
     data = json.loads(text)
     assert data["future"] == {"x": 1} and data["channel"] == "main" and data["version"]["tag"] == "v0.13.0"
@@ -647,38 +727,77 @@ def test_write_state_keeps_unknown_keys_and_one_key_per_line(tmp_path):
 
 
 def test_record_clients_folds_here_registered_and_unregistered(tmp_path):
-    cu.write_state(tmp_path, channel="release", profile="mcp", agent_name="sdpm", commit="a" * 40, tag=None,
-                   clients=["vscode", "codex"])
+    cu.write_state(
+        tmp_path,
+        channel="release",
+        profile="mcp",
+        agent_name="sdpm",
+        commit="a" * 40,
+        tag=None,
+        clients=["vscode", "codex"],
+    )
     record = tmp_path / "record.json"
     record.write_text(json.dumps({"here": ["kiro-cli"], "registered": ["claude-code"], "unregistered": ["codex"]}))
     cu.record_clients(tmp_path, record)
     assert cu.load_state(tmp_path)["clients"] == ["claude-code", "kiro-cli", "vscode"]
 
 
-@pytest.mark.parametrize("name,ok", [("sdpm", True), ("sdpm-dev.2", True), ("-x", False), (".", False),
-                                     ("a:b", False), ("a/b", False), ("x" * 65, False), ("", False)])
+@pytest.mark.parametrize(
+    "name,ok",
+    [
+        ("sdpm", True),
+        ("sdpm-dev.2", True),
+        ("-x", False),
+        (".", False),
+        ("a:b", False),
+        ("a/b", False),
+        ("x" * 65, False),
+        ("", False),
+    ],
+)
 def test_agent_name_is_one_portable_file_name(name, ok):
     assert cu.valid_agent_name(name) is ok
 
 
 def test_an_invalid_agent_name_option_exits_2(tmp_path):
-    assert cu.main(["--checkout", str(tmp_path), "--uv", "/uv", "install", "--launcher", "/l", "--profile", "mcp",
-                    "--agent-name", "a:b"]) == 2
+    assert (
+        cu.main(
+            [
+                "--checkout",
+                str(tmp_path),
+                "--uv",
+                "/uv",
+                "install",
+                "--launcher",
+                "/l",
+                "--profile",
+                "mcp",
+                "--agent-name",
+                "a:b",
+            ]
+        )
+        == 2
+    )
 
 
 @POSIX_ONLY
 def test_agent_name_is_recorded_only_by_an_install(world, monkeypatch):
     world.install()
-    cu.write_state(world.home, channel="release", profile="mcp", agent_name="foo", commit=world.base, tag=None,
-                   clients=[])
+    cu.write_state(
+        world.home, channel="release", profile="mcp", agent_name="foo", commit=world.base, tag=None, clients=[]
+    )
     monkeypatch.setenv("SDPM_AGENT_NAME", "bar")  # old launchers always export one
     assert world.update() == 0
     assert world.state()["agent_name"] == "foo"
     monkeypatch.delenv("SDPM_AGENT_NAME")
     assert world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "no") == 0
     assert world.state()["agent_name"] == "foo"  # no option: the recorded name
-    assert world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "no",
-                     "--agent-name", "baz") == 0
+    assert (
+        world.run(
+            "install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "no", "--agent-name", "baz"
+        )
+        == 0
+    )
     assert world.state()["agent_name"] == "baz"
 
 
@@ -697,8 +816,9 @@ def test_finish_clients_asks_only_on_a_fresh_install_with_a_terminal(tmp_path, m
     monkeypatch.setattr(cu, "tty_allowed", lambda non_interactive=False: True)
     called = []
     monkeypatch.setattr(cu.subprocess, "call", lambda argv, **_k: called.append(argv) or 0)
-    args = argparse.Namespace(register="default", since="", entry="update", uv="/uv", agent_name="sdpm",
-                              non_interactive=False)
+    args = argparse.Namespace(
+        register="default", since="", entry="update", uv="/uv", agent_name="sdpm", non_interactive=False
+    )
     assert cu.finish_clients(args, tmp_path / "checkout", tmp_path, fresh=True) == 0
     assert called == [] and "Non-interactive" in capsys.readouterr().out  # sdpm update never prompts
     args.entry = "adopt"
@@ -719,8 +839,12 @@ def test_a_fresh_install_registers_and_writes_a_missing_launcher(world, monkeypa
     world.home.mkdir()
     git(world.tmp, "clone", "-q", "--branch", "main", str(world.upstream), str(world.checkout))
     monkeypatch.setenv("FAKE_UV_RECORD", json.dumps({"registered": ["claude-code"]}))
-    assert world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "yes",
-                     "--new-checkout") == 0
+    assert (
+        world.run(
+            "install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "yes", "--new-checkout"
+        )
+        == 0
+    )
     calls = _client_calls(world)
     assert calls and "register" in calls[-1] and "--yes" in calls[-1]
     assert world.launcher.read_bytes() == (INSTALL / "launcher.sh").read_bytes()
@@ -774,6 +898,149 @@ def test_finish_passes_since_not_previous_to_refresh(world):
     call = _client_calls(world)[-1]
     assert call[call.index("--since") + 1] == world.base
     assert world.head() == released
+
+
+# ---------------------------------------------------------------------------
+# finish: the icon catalogs (after the sentinel, last)
+# ---------------------------------------------------------------------------
+
+ICONS_V1 = json.dumps({"source": "aws", "icons": [{"name": "x", "file": "x.svg"}]})
+ICONS_V2 = json.dumps(
+    {"format": "sdpm-assets/2", "source": "aws", "description": "アイコン — 記号", "assets": {}}, ensure_ascii=False
+)
+
+
+def _icons(checkout: Path, folder: str, text: str) -> Path:
+    path = checkout / "sdpm" / "assets" / folder / "manifest.json"
+    write(path, text)
+    return path
+
+
+def _icon_scripts(world):
+    return [Path(c[-1]).name for c in world.calls() if c and str(c[-1]).endswith("_icons.py")]
+
+
+@POSIX_ONLY
+def test_install_downloads_missing_and_outdated_icon_catalogs(world):
+    world.tag("v0.13.0", world.base)
+    world.install()
+    _icons(world.checkout, "aws", ICONS_V1)
+    assert world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "no") == 0
+    assert _icon_scripts(world) == ["download_aws_icons.py", "download_material_icons.py", "download_lucide_icons.py"]
+    world.log.unlink()
+    _icons(world.checkout, "aws", ICONS_V2)
+    _icons(world.checkout, "material", ICONS_V2)
+    assert world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "no") == 0
+    assert _icon_scripts(world) == ["download_lucide_icons.py"]
+    world.log.unlink()
+    _icons(world.checkout, "lucide", ICONS_V2)
+    assert world.run("install", "--launcher", str(world.launcher), "--profile", "mcp", "--register", "no") == 0
+    assert _icon_scripts(world) == []
+
+
+@POSIX_ONLY
+@pytest.mark.parametrize(
+    "text, downloaded",
+    [
+        (ICONS_V1, ["download_aws_icons.py"]),
+        ("{not json", ["download_aws_icons.py"]),
+        ('["x"]', ["download_aws_icons.py"]),
+        (json.dumps({"format": "sdpm-assets/3", "assets": {}}), ["download_aws_icons.py"]),
+        (ICONS_V2, []),
+    ],
+)
+def test_update_downloads_only_outdated_icon_catalogs(world, text, downloaded):
+    world.tag("v0.13.0", world.base)
+    world.install()
+    # aws is installed (readable or not), so the missing built-in catalogs join it.
+    _icons(world.checkout, "aws", text)
+    assert world.update() == 0
+    assert _icon_scripts(world) == [*downloaded, "download_material_icons.py", "download_lucide_icons.py"]
+
+
+@POSIX_ONLY
+def test_an_update_without_any_icon_catalog_downloads_none(world):
+    world.tag("v0.13.0", world.base)
+    world.install()
+    assert world.update() == 0
+    assert _icon_scripts(world) == []
+
+
+def test_the_icon_sets_are_the_built_in_sources():
+    # Read the tuple from the source: this file also runs on Python 3.8 without the sdpm package.
+    rules = LOCAL.parents[1] / "sdpm" / "sdpm" / "knowledge" / "assets" / "rules.py"
+    BUILTIN_SOURCES = next(
+        ast.literal_eval(node.value)
+        for node in ast.parse(rules.read_text(encoding="utf-8")).body
+        if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == ["BUILTIN_SOURCES"]
+    )
+
+    assert tuple(folder for _, folder, _ in cu.ICON_SETS) == BUILTIN_SOURCES
+    assert [script for _, _, script in cu.ICON_SETS] == [f"download_{s}_icons.py" for s in BUILTIN_SOURCES]
+
+
+@POSIX_ONLY
+def test_a_failed_icon_download_keeps_the_update_exit_code(world, monkeypatch, capfd):
+    world.tag("v0.13.0", world.base)
+    world.install()
+    _icons(world.checkout, "aws", ICONS_V1)
+    monkeypatch.setenv("FAKE_UV_ICONS_RC", "1")
+    assert world.update() == 0
+    assert _icon_scripts(world) == ["download_aws_icons.py", "download_material_icons.py", "download_lucide_icons.py"]
+    err = capfd.readouterr().err
+    assert "The AWS Architecture icons were not downloaded; they install on first use." in err
+    assert "The Lucide icons were not downloaded; they install on first use." in err
+
+
+@POSIX_ONLY
+def test_a_rolled_back_update_leaves_the_icon_catalogs_alone(world, monkeypatch, tmp_path):
+    world.install()
+    before = world.head()
+    cu.write_state(
+        world.home, channel="release", profile="full", agent_name="sdpm", commit=before, tag=None, clients=[]
+    )
+    _webui(world.checkout, before)
+    manifest = _icons(world.checkout, "aws", ICONS_V1)  # untracked, as sdpm/assets is git-ignored
+    world.commit("release")
+    world.tag("v0.13.0")
+    monkeypatch.setenv("PATH", str(_fake_npm(tmp_path, 1)) + os.pathsep + os.environ["PATH"])
+    assert world.update() == 1
+    assert world.head() == before
+    assert manifest.read_text(encoding="utf-8") == ICONS_V1
+    assert _icon_scripts(world) == []
+
+
+@POSIX_ONLY
+def test_icons_download_after_the_clients_and_the_state(world, monkeypatch):
+    world.install()
+    released = world.commit("release")
+    world.tag("v0.13.0")
+    _icons(world.checkout, "aws", ICONS_V1)
+    monkeypatch.setenv("FAKE_UV_STATE", str(world.home / "state.json"))
+    assert world.update() == 0
+    calls = world.calls()
+    refresh = max(i for i, c in enumerate(calls) if any(str(a).endswith("client_config.py") for a in c))
+    icons = [i for i, c in enumerate(calls) if c and str(c[-1]).endswith("download_aws_icons.py")]
+    assert icons and icons[0] > refresh
+    # One copy of the state per download (aws, then the missing material and lucide): read the first.
+    at_download, _ = json.JSONDecoder().raw_decode((world.tmp / "uv.log.state").read_text(encoding="utf-8"))
+    assert at_download["version"]["commit"] == released
+
+
+def test_icons_outdated_reads_the_manifest_as_utf_8(tmp_path, monkeypatch):
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(ICONS_V2, encoding="utf-8")
+    real = Path.read_text
+
+    def strict(self, *args, **kwargs):
+        if kwargs.get("encoding") != "utf-8":
+            raise UnicodeDecodeError("cp932", b"\x80", 0, 1, "locale encoding")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", strict)
+    assert cu._icons_outdated(manifest) is False
+    manifest.write_text(ICONS_V1, encoding="utf-8")
+    assert cu._icons_outdated(manifest) is True
 
 
 # ---------------------------------------------------------------------------
@@ -852,8 +1119,9 @@ if [ "$1" = run ]; then mkdir -p build && echo new > build/index; exit {build_rc
 def test_a_failed_web_ui_build_puts_the_previous_one_back_and_rolls_back(world, monkeypatch, tmp_path):
     world.install()
     before = world.head()
-    cu.write_state(world.home, channel="release", profile="full", agent_name="sdpm", commit=before, tag=None,
-                   clients=[])
+    cu.write_state(
+        world.home, channel="release", profile="full", agent_name="sdpm", commit=before, tag=None, clients=[]
+    )
     _webui(world.checkout, before)
     world.commit("release")
     world.tag("v0.13.0")
@@ -866,21 +1134,29 @@ def test_a_failed_web_ui_build_puts_the_previous_one_back_and_rolls_back(world, 
 
 
 @POSIX_ONLY
-def test_a_finish_that_built_and_then_stopped_before_the_sentinel_gets_the_old_web_ui_back(world, monkeypatch,
-                                                                                          tmp_path):
+def test_a_finish_that_built_and_then_stopped_before_the_sentinel_gets_the_old_web_ui_back(
+    world, monkeypatch, tmp_path
+):
     world.install()
     before = world.head()
-    cu.write_state(world.home, channel="release", profile="full", agent_name="sdpm", commit=before, tag=None,
-                   clients=[])
+    cu.write_state(
+        world.home, channel="release", profile="full", agent_name="sdpm", commit=before, tag=None, clients=[]
+    )
     _webui(world.checkout, before)
-    world.commit("release", {"servers/local/checkout_update.py": variant(
-        '''_real_write_atomic = write_atomic
+    world.commit(
+        "release",
+        {
+            "servers/local/checkout_update.py": variant(
+                """_real_write_atomic = write_atomic
 
 
 def write_atomic(path, text):
     if path.name == "update-prepared":
         sys.exit(1)
-    _real_write_atomic(path, text)''')})
+    _real_write_atomic(path, text)"""
+            )
+        },
+    )
     world.tag("v0.13.0")
     monkeypatch.setenv("PATH", str(_fake_npm(tmp_path, 0)) + os.pathsep + os.environ["PATH"])
     assert world.update() == 1
@@ -894,8 +1170,9 @@ def write_atomic(path, text):
 def test_the_stamp_skips_the_rebuild_and_prepared_all_stamps_only_full(world, monkeypatch, tmp_path, capfd):
     world.tag("v0.13.0", world.base)
     world.install()
-    cu.write_state(world.home, channel="release", profile="full", agent_name="sdpm", commit=world.base, tag=None,
-                   clients=[])
+    cu.write_state(
+        world.home, channel="release", profile="full", agent_name="sdpm", commit=world.base, tag=None, clients=[]
+    )
     _webui(world.checkout, world.base)
     monkeypatch.setenv("PATH", str(_fake_npm(tmp_path, 1)) + os.pathsep + os.environ["PATH"])  # would fail
     assert world.update() == 0
@@ -922,10 +1199,17 @@ SHA = "c" * 40
 
 
 def manifest(**overrides):
-    data = {"schema": 1, "version": "0.13.0", "tag": "v0.13.0", "commit": SHA, "os": "linux", "use": "update",
-            "min_launcher": 1, "requires": [{"name": "uv", "min": "0.5.0", "profiles": ["full", "mcp"],
-                                             "help": "https://docs.astral.sh/uv/"}],
-            "notes": ["Run sdpm register once."]}
+    data = {
+        "schema": 1,
+        "version": "0.13.0",
+        "tag": "v0.13.0",
+        "commit": SHA,
+        "os": "linux",
+        "use": "update",
+        "min_launcher": 1,
+        "requires": [{"name": "uv", "min": "0.5.0", "profiles": ["full", "mcp"], "help": "https://docs.astral.sh/uv/"}],
+        "notes": ["Run sdpm register once."],
+    }
     data.update(overrides)
     return data
 
@@ -935,20 +1219,32 @@ def test_parse_manifest_accepts_schema_1_and_a_higher_schema():
     assert cu.parse_manifest(manifest(schema=2, extra=1), tag="v0.13.0", os_name="linux", use="update")
 
 
-@pytest.mark.parametrize("field,value", [
-    ("schema", 0), ("schema", True), ("version", "0.13"), ("tag", "v0.13.1"), ("commit", "xyz"), ("os", "macos"),
-    ("use", "install"), ("min_launcher", 1001), ("min_launcher", "1"), ("requires", [{"name": "uv"}] * 21),
-    ("requires", [{"name": "uv", "min": "latest"}]), ("requires", [{"name": "uv", "min": "1", "profiles": ["x"]}]),
-    ("notes", ["x" * 501]), ("notes", "text"),
-])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("schema", 0),
+        ("schema", True),
+        ("version", "0.13"),
+        ("tag", "v0.13.1"),
+        ("commit", "xyz"),
+        ("os", "macos"),
+        ("use", "install"),
+        ("min_launcher", 1001),
+        ("min_launcher", "1"),
+        ("requires", [{"name": "uv"}] * 21),
+        ("requires", [{"name": "uv", "min": "latest"}]),
+        ("requires", [{"name": "uv", "min": "1", "profiles": ["x"]}]),
+        ("notes", ["x" * 501]),
+        ("notes", "text"),
+    ],
+)
 def test_parse_manifest_rejects_each_invalid_field(field, value):
     with pytest.raises(ValueError):
         cu.parse_manifest(manifest(**{field: value}), tag="v0.13.0", os_name="linux", use="update")
 
 
 def test_manifest_text_loses_control_characters():
-    parsed = cu.parse_manifest(manifest(notes=["\x1b[31mred\x1b[0m\x07"]), tag="v0.13.0", os_name="linux",
-                               use="update")
+    parsed = cu.parse_manifest(manifest(notes=["\x1b[31mred\x1b[0m\x07"]), tag="v0.13.0", os_name="linux", use="update")
     assert parsed["notes"] == ["[31mred[0m"]
 
 
@@ -994,18 +1290,29 @@ def test_the_release_base_url_override_is_https_or_file_only(capsys):
 
 def test_requirements_python_never_stops_and_unknown_names_are_ignored(monkeypatch):
     monkeypatch.setattr(cu, "tool_version", lambda name, uv: {"uv": "0.4.0", "git": "2.40.0"}.get(name))
-    data = cu.parse_manifest(manifest(requires=[
-        {"name": "python", "min": "99", "profiles": ["mcp"]}, {"name": "rust", "min": "1"},
-        {"name": "node", "min": "20", "profiles": ["full"]}, {"name": "uv", "min": "0.5.0"}]),
-        tag="v0.13.0", os_name="linux", use="update")
+    data = cu.parse_manifest(
+        manifest(
+            requires=[
+                {"name": "python", "min": "99", "profiles": ["mcp"]},
+                {"name": "rust", "min": "1"},
+                {"name": "node", "min": "20", "profiles": ["full"]},
+                {"name": "uv", "min": "0.5.0"},
+            ]
+        ),
+        tag="v0.13.0",
+        os_name="linux",
+        use="update",
+    )
     item, found = cu.unmet_requirement(data, "mcp", "/uv")
     assert item["name"] == "uv" and found == "0.4.0"
 
 
 def _world_manifest(world, tag: str, commit: str, **overrides) -> None:
     os_name = cu.manifest_os()
-    write(world.tmp / "releases" / tag / cu.manifest_name(os_name, "update"),
-          json.dumps(manifest(tag=tag, version=tag[1:], commit=commit, os=os_name, **overrides)))
+    write(
+        world.tmp / "releases" / tag / cu.manifest_name(os_name, "update"),
+        json.dumps(manifest(tag=tag, version=tag[1:], commit=commit, os=os_name, **overrides)),
+    )
 
 
 @POSIX_ONLY
@@ -1028,8 +1335,12 @@ def test_an_unmet_requirement_stops_before_moving(world, capfd):
     before = world.head()
     released = world.commit("release")
     world.tag("v0.13.0")
-    _world_manifest(world, "v0.13.0", released,
-                    requires=[{"name": "git", "min": "999", "profiles": ["mcp"], "help": "get a newer git"}])
+    _world_manifest(
+        world,
+        "v0.13.0",
+        released,
+        requires=[{"name": "git", "min": "999", "profiles": ["mcp"], "help": "get a newer git"}],
+    )
     assert world.update() == 1
     assert world.head() == before
     assert "v0.13.0 needs git 999+" in capfd.readouterr().err
@@ -1072,12 +1383,15 @@ def test_manifest_probe_reports_absent_or_error(monkeypatch, capsys):
     assert capsys.readouterr().out.splitlines() == ["absent", "error: TLS"]
 
 
-@pytest.mark.parametrize("errors, calls, rc", [
-    (["The read operation timed out", "HTTP 504"], 3, 0),  # transient: retried until it passes
-    (["timed out", "timed out", "timed out"], 3, 1),       # gives up after three attempts
-    (["HTTP 404"], 1, 1),                                  # a 4xx is not retried
-    (["invalid (Expecting value)"], 1, 1),                 # nor is a bad body
-])
+@pytest.mark.parametrize(
+    "errors, calls, rc",
+    [
+        (["The read operation timed out", "HTTP 504"], 3, 0),  # transient: retried until it passes
+        (["timed out", "timed out", "timed out"], 3, 1),  # gives up after three attempts
+        (["HTTP 404"], 1, 1),  # a 4xx is not retried
+        (["invalid (Expecting value)"], 1, 1),  # nor is a bad body
+    ],
+)
 def test_manifest_probe_retries_only_transient_errors(monkeypatch, capsys, errors, calls, rc):
     slept, seen = [], []
     monkeypatch.setattr(cu.time, "sleep", slept.append)
@@ -1089,7 +1403,7 @@ def test_manifest_probe_retries_only_transient_errors(monkeypatch, capsys, error
     monkeypatch.setattr(cu, "fetch_manifest", fetch)
     assert cu.main(["--checkout", "/c", "manifest-probe", "--tag", "v0.13.0"]) == rc
     assert seen == [15.0] * calls
-    assert slept == list(cu.PROBE_RETRY_DELAYS[:calls - 1])
+    assert slept == list(cu.PROBE_RETRY_DELAYS[: calls - 1])
     assert capsys.readouterr().out.splitlines()[-1] == ("ok" if rc == 0 else f"error: {errors[-1]}")
 
 
@@ -1112,6 +1426,7 @@ def test_tty_rule_needs_stdout_and_a_terminal(monkeypatch):
     monkeypatch.setattr(sys, "stdout", _Stream(True))
     assert not cu.tty_allowed(non_interactive=True)
     if sys.platform != "win32":
+
         def no_tty(*_a, **_k):
             raise OSError("no controlling terminal")
 

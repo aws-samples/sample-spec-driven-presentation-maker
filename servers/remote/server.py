@@ -34,7 +34,7 @@ from boto_config import LONG_CALL, SHORT_API  # noqa: E402
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 
 from shared.authz import authorize, readable_deck_ids  # noqa: E402
-from shared import user_library  # noqa: E402
+from shared import org_pack, user_library  # noqa: E402
 from shared.session_owner import ProcessOwner, belongs_to, is_owner_prefixed, sub_from_jwt  # noqa: E402
 from storage.aws import AwsStorage  # noqa: E402
 from tools import assets, reference, preview, generate  # noqa: E402
@@ -46,6 +46,7 @@ from tools import code_block as code_block_mod  # noqa: E402
 from sdpm import tools as contract  # noqa: E402
 from sdpm.tools import tool_errors  # noqa: E402
 from sdpm.tools import tool_results  # noqa: E402
+from sdpm.knowledge import layers  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logger = logging.getLogger("sdpm.mcp")
@@ -436,6 +437,15 @@ def _request_mcp_session_id() -> str | None:
     return value if 0 < len(value) <= _MCP_SESSION_ID_MAX else None
 
 
+def _log_safe(value: str) -> str:
+    """``value`` for one log line, with control and non-ASCII characters escaped.
+
+    A deck_id comes from the caller (the model, or an MCP Apps view): a line break in it
+    would start a log line of the caller's own wording.
+    """
+    return value.encode("unicode_escape").decode("ascii")
+
+
 def _check_deck_access(deck_id: str, action: str = "read") -> None:
     """Verify current user has permission for the specified action on the deck.
 
@@ -451,7 +461,10 @@ def _check_deck_access(deck_id: str, action: str = "read") -> None:
     user_id = _get_user_id()
     decision = authorize(user_id=user_id, deck_id=deck_id, action=action, table=_storage.table)
     if not decision.allowed:
-        logger.warning("Access denied: user=%s deck=%s action=%s reason=%s", user_id, deck_id, action, decision.reason)
+        logger.warning(
+            "Access denied: user=%s deck=%s action=%s reason=%s",
+            user_id, _log_safe(deck_id), action, _log_safe(decision.reason),
+        )
         raise ValueError(f"Access denied: {decision.reason}")
 
 
@@ -621,10 +634,7 @@ def start_style(
     if base:
         if not user_library.is_valid_style_name(base):
             raise ValueError("Invalid style name")
-        try:
-            base_html = _storage.download_file_from_pptx_bucket(key=user_library.user_style_key(user_id, base)).decode("utf-8")
-        except Exception:
-            base_html = None  # fall through to the bundled lookup inside sdpm.entry
+        base_html = _style_html(user_id, base)  # None: sdpm.entry raises Style not found
     payload = _start(base, styles=styles, base_html=base_html, collection=_guide_collection(user_id))
     return json.dumps(payload, ensure_ascii=False)
 
@@ -846,23 +856,32 @@ def get_preview(
 
 @offloaded_tool
 def search_assets(
-    query: Annotated[str, Field(description='Space-separated keywords; empty lists the sources.')] = "",
-    source_filter: Annotated[str, Field(description='Only this source.')] = "",
-    limit: Annotated[int, Field(description='Max results per keyword.')] = 20,
-    type_filter: Annotated[str, Field(description='Only this asset type.')] = "",
-    theme_filter: Annotated[str, Field(description='dark or light.')] = "",
+    queries: contract.AssetQueries = [],
+    limit: contract.AssetLimit = 20,
+    source_filter: contract.AssetSourceFilter = [],
+    kind_filter: contract.AssetKindFilter = [],
+    theme_filter: contract.AssetThemeFilter = [],
+    tag_filter: contract.AssetTagFilter = [],
 ) -> str:
-    """Search icons and images. An empty query lists the sources with their types and
-    themes."""
+    """Search icons, logos and images, bundled and the user's own. Each query word must match
+    a key, alias or description from a word's start, even across words; a non-ASCII word may
+    also match inside them or contain one of 2+ characters; case, width and kana are ignored.
+    Order: all words whole in a key or alias; the rest; description only; ties: exact key or
+    alias, shorter names. Filters apply together, to every query. Bundled ones are in English;
+    the user's own may be named and tagged in the user's language. type is each source's own
+    classification."""
     return json.dumps(
         assets.search_assets(
-            query=query,
+            queries=queries,
             storage=_storage,
+            user_id=_get_user_id(),
             source_filter=source_filter,
             limit=limit,
-            type_filter=type_filter,
+            kind_filter=kind_filter,
             theme_filter=theme_filter,
+            tag_filter=tag_filter,
         ),
+        ensure_ascii=False,
     )
 
 
@@ -889,23 +908,10 @@ def apply_style(
         raise ValueError("Invalid style name")
 
     user_id = _get_user_id()
-    html_bytes = None
-
-    # Try user style first
-    user_key = user_library.user_style_key(user_id, style)
-    try:
-        html_bytes = _storage.download_file_from_pptx_bucket(key=user_key)
-    except Exception:
-        pass
-
-    # Fall back to builtin (bundled in the image)
-    if html_bytes is None:
-        from sdpm.knowledge.reference import BUNDLED_STYLES_DIR
-
-        builtin_path = BUNDLED_STYLES_DIR / f"{style}.html"
-        if not builtin_path.exists():
-            raise FileNotFoundError(f"Style not found: {style}")
-        html_bytes = builtin_path.read_bytes()
+    style_text = _style_html(user_id, style)
+    if style_text is None:
+        raise FileNotFoundError(f"Style not found: {style}")
+    html_bytes = style_text.encode("utf-8")
 
     from sdpm.api import (
         _changed_style_fields,
@@ -999,22 +1005,17 @@ _prompts.register(mcp)
 
 
 def _read_style_htmls(names: list[str]) -> dict[str, str]:
-    """name → HTML of the caller's own style, or the bundled style of that name."""
-    from sdpm.knowledge.reference import BUNDLED_STYLES_DIR
-
+    """name → HTML of the caller's own style, the organisation's or the bundled one of that name."""
     user_id = _get_user_id()
     found: dict[str, str] = {}
     for name in names:
-        if not user_library.is_valid_style_name(name):
-            continue
         try:
-            found[name] = _storage.download_file_from_pptx_bucket(key=user_library.user_style_key(user_id, name)).decode("utf-8")
+            html = _style_html(user_id, name)
+        except Exception:  # noqa: BLE001 - an unreadable organisation style is left out of the gallery
+            logger.warning("style %s not read for the gallery", name, exc_info=True)
             continue
-        except Exception:  # noqa: BLE001 - no user style of this name: try the bundled one
-            pass
-        bundled = BUNDLED_STYLES_DIR / f"{name}.html"
-        if bundled.is_file():
-            found[name] = bundled.read_text(encoding="utf-8")
+        if html is not None:
+            found[name] = html
     return found
 
 
@@ -1027,7 +1028,17 @@ from tools import deck_access as _deck_access  # noqa: E402
 
 _apps.register(
     mcp, read_styles=_read_style_htmls, load_icons=_load_style_icons,
-    deck=_deck_access.make(lambda: _storage, lambda deck_id, action: _check_deck_access(deck_id, action)),
+    deck=_deck_access.make(
+        lambda: _storage, lambda deck_id, action: _check_deck_access(deck_id, action),
+        # _check_deck_access's own decision for edit_slide, as a bool and without its log line.
+        can_write=lambda deck_id: authorize(
+            user_id=_get_user_id(), deck_id=deck_id, action="edit_slide", table=_storage.table,
+        ).allowed,
+        user_id=lambda: _get_user_id(),
+    ),
+    # What this server's list_styles and list_templates tools return: the caller's own lists.
+    list_styles=lambda: reference.list_styles(storage=_storage, user_id=_get_user_id()),
+    list_templates=lambda: template_mod.list_templates(storage=_storage, user_id=_get_user_id()),
 )
 
 
@@ -1191,9 +1202,8 @@ def _refresh_pptx_deck(
     import traceback
 
     from sdpm.api import refresh_pptx
-    from sdpm.knowledge.assets import assets_dir_scope
     from shared.artifact_keys import COMPOSE_DEFS, compose_prefix, latest_compose_keys
-    from tools.generate import _prepare_workspace, pin_workspace_build_config
+    from tools.generate import _prepare_workspace, build_scope, pin_workspace_build_config
 
     user_id = _get_user_id()
     phase: dict[str, float] = {}
@@ -1209,7 +1219,7 @@ def _refresh_pptx_deck(
         epoch = _storage.next_build_rev(deck_id, user_id)
         tmpdir, slides, build_kwargs = _prepare_workspace(deck_id, user_id, _storage)
         # This call's own assets, for the build here and the background job it starts.
-        scope.enter_context(assets_dir_scope(tmpdir / "assets"))
+        scope.enter_context(build_scope(tmpdir))
         pin_workspace_build_config(tmpdir, build_kwargs)
         prefix = compose_prefix(deck_id)
         old_keys = _storage.list_files(prefix=prefix, bucket=_storage.pptx_bucket)
@@ -1514,7 +1524,7 @@ def run_style_python(
         # Load target style (baseline for change detection)
         baseline_style: str | None = None
         if style_name:
-            html = _load_style_html(user_id, style_name)
+            html = _style_html(user_id, style_name)
             if html:
                 baseline_style = html
                 file_contents.append({"path": "style.html", "text": html})
@@ -1522,7 +1532,7 @@ def run_style_python(
         # Load reference styles
         if ref_styles:
             for ref_name in ref_styles:
-                ref_html = _load_style_html(user_id, ref_name)
+                ref_html = _style_html(user_id, ref_name)
                 if ref_html:
                     file_contents.append({"path": f"ref/{ref_name}.html", "text": ref_html})
 
@@ -1567,9 +1577,20 @@ def run_style_python(
                 # print() appends a newline — compare newline-insensitively
                 and style_html.rstrip("\n") != (baseline_style or "").rstrip("\n")
             ):
-                key = user_library.user_style_key(user_id, style_name)
-                _storage.upload_file(key=key, data=style_html.encode("utf-8"), content_type="text/html")
-                result["saved"] = {"filename": f"{style_name}.html", "name": style_name}
+                try:
+                    org_layer = _storage.org_layer(strict=True)
+                    refusal = layers.name_refusal(
+                        style_name, "styles", org_layer.styles if org_layer is not None else ())
+                    if refusal is not None:
+                        refusal += "; save under another name"
+                except org_pack.OrgPackUnavailable:
+                    refusal = f"{style_name} was not saved: the organisation pack could not be read; retry"
+                if refusal is not None:
+                    result["warning"] = refusal
+                else:
+                    key = user_library.user_style_key(user_id, style_name)
+                    _storage.upload_file(key=key, data=style_html.encode("utf-8"), content_type="text/html")
+                    result["saved"] = {"filename": f"{style_name}.html", "name": style_name}
         else:
             # No style_name → nothing can persist. If the code wrote
             # style.html anyway, that would be silent data loss — surface it.
@@ -1591,22 +1612,23 @@ def run_style_python(
         sandbox_mod.stop_session(client, session_id)
 
 
-def _load_style_html(user_id: str, name: str) -> str | None:
-    """Load style HTML from S3 (user styles first, then builtin)."""
+def _style_html(user_id: str, name: str) -> str | None:
+    """The HTML of the style ``name``: the user's own (S3), else the organisation's, else
+    the bundled one in the image. None when the name is invalid or no layer has it."""
+    from sdpm.knowledge.reference import BUNDLED_STYLES_DIR
+
     if not user_library.is_valid_style_name(name):
         return None
-    # Try user style
-    user_key = user_library.user_style_key(user_id, name)
     try:
-        return _storage.download_file_from_pptx_bucket(key=user_key).decode("utf-8")
-    except Exception:
+        return _storage.download_file_from_pptx_bucket(key=user_library.user_style_key(user_id, name)).decode("utf-8")
+    except Exception:  # noqa: BLE001 - no user style of this name: try the organisation's
         pass
-    # Try builtin
-    builtin_key = user_library.builtin_style_key(name)
-    try:
-        return _storage.download_file(key=builtin_key).decode("utf-8")
-    except Exception:
-        pass
+    html = org_pack.style_html(_storage.org_layer(), name)
+    if html is not None:
+        return html
+    bundled = BUNDLED_STYLES_DIR / f"{name}.html"
+    if bundled.is_file():
+        return bundled.read_text(encoding="utf-8")
     return None
 
 

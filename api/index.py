@@ -19,11 +19,13 @@ import io
 import json
 import os
 import re
+import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, unquote, urlencode
 
 import boto3
 from aws_lambda_powertools import Logger, Metrics
@@ -61,7 +63,27 @@ from shared.review import (
     slide_size_of,
     validate_review_submission,
 )
-from shared import user_library
+from shared import org_pack, user_assets, user_library
+from sdpm.knowledge import layers
+from sdpm.knowledge.assets import entry_for_ref, ref_parts, search_response, source_overview, tag_summary
+from sdpm.knowledge.assets.manifest import check_background, check_kind
+from sdpm.knowledge.assets.rules import (
+    ASSET_NAME_RE,
+    EXTENSIONS,
+    FORMATS,
+    MAX_ASSET_BYTES,
+    RESERVED_SOURCES,
+    ROUTE_WORDS,
+    SOURCE_NAME_RE,
+    AssetRejected,
+    check_asset_name,
+    check_source_name,
+    normalize_aliases,
+    normalize_description,
+    normalize_tags,
+    rules_payload,
+)
+from sdpm.knowledge.assets.views import asset_view as _entry_asset_view
 from shared.session_owner import belongs_to
 from shared.schema import (
     deck_pk, deck_sk, fav_sk,
@@ -86,6 +108,8 @@ CF_PRIVATE_KEY_PARAM = os.environ.get("CF_PRIVATE_KEY_PARAM", "")
 
 # Module-level cache for styles (references are static, deployed once).
 _styles_cache: Optional[List[Dict[str, str]]] = None
+# The organisation's style rows with display HTML: (marker ETag, rows), replaced on a new pack.
+_org_styles_cache: Optional[tuple] = None
 
 # Resolve KB ID from SSM if KB_ID looks like an SSM param path
 if KB_ID.startswith("/"):
@@ -97,6 +121,9 @@ if KB_ID.startswith("/"):
 
 PRESIGNED_URL_EXPIRY = 900
 MAX_FILE_SIZE = 100 * 1024 * 1024
+#: Seconds GET /templates spends analysing uncached templates before it answers (the HTTP
+#: API gives up at 30); the templates left over are analysed by the next listing.
+TEMPLATE_ANALYSIS_BUDGET = 15.0
 
 # --- CloudFront preview URL helper ---
 _cf_private_key: Optional[str] = None
@@ -429,16 +456,65 @@ def _with_display_html(styles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [{**style, "html": html} if "html" in style else style for style, html in zip(styles, shown)]
 
 
+def _org(strict: bool = False) -> Any:
+    """The organisation's layer (:func:`shared.org_pack.current`), or None without one."""
+    return org_pack.current(s3_client, RESOURCE_BUCKET, strict=strict) if RESOURCE_BUCKET else None
+
+
+def _org_names(kind: str, strict: bool = False) -> set:
+    """The organisation's style or template names (``kind``: ``styles`` / ``templates``)."""
+    layer = _org(strict)
+    if layer is None:
+        return set()
+    return set(layer.styles if kind == "styles" else layer.templates)
+
+
+#: The answer when the pack could not be read and none was read before.
+_ORG_PACK_UNAVAILABLE = ({"error": "The organisation pack could not be read; retry."}, 503)
+
+
+def _reserved(name: str, kind: str) -> Optional[tuple]:
+    """None when a user's ``kind`` may be named ``name``; else the 409 ``name_reserved`` answer.
+
+    The 503 of :data:`_ORG_PACK_UNAVAILABLE` when the organisation's names cannot be known.
+    """
+    try:
+        org_names = _org_names(kind, strict=True)
+    except org_pack.OrgPackUnavailable:
+        logger.error("org pack unavailable: a user %s name could not be checked", kind)
+        return _ORG_PACK_UNAVAILABLE
+    refused = layers.name_refusal(name, kind, org_names)
+    return ({"error": refused, "code": "name_reserved"}, 409) if refused else None
+
+
+def _org_style_rows(layer: Any) -> List[Dict[str, Any]]:
+    """The organisation's styles with display HTML, kept until the marker changes."""
+    global _org_styles_cache  # noqa: PLW0603
+    if layer is None:
+        return []
+    etag = org_pack.marker_etag(RESOURCE_BUCKET)
+    if _org_styles_cache is not None and _org_styles_cache[0] == etag:
+        return _org_styles_cache[1]
+    try:
+        rows = _with_display_html(org_pack.style_rows(layer, include_html=True))
+    except Exception as e:
+        logger.warning(f"Organisation styles not read: {e}")
+        return []
+    _org_styles_cache = (etag, rows)
+    return rows
+
+
 @app.get("/styles")
 def list_styles() -> Dict[str, Any]:
     """List available styles with full HTML for client-side rendering.
 
-    Includes builtin styles and user styles with source/hidden metadata, one entry
-    per name: a user style replaces the builtin style of the same name. Hidden
-    builtins are included (``hidden: true``) for the Styles page to show on request.
+    Includes the user's, the organisation's and the builtin styles, one entry per name:
+    user over org over builtin (``shadows`` on the winner). The organisation's policy
+    leaves its hidden styles out and puts its default first (``default: true``). Styles
+    the user hid are included (``hidden: true``) for the Styles page to show on request.
 
     Returns:
-        Dict with styles list (name, description, html, hidden, source).
+        Dict with styles list (name, description, html, kind, hidden[, shadows, default]).
     """
     user_id = get_user_id(app.current_event)
 
@@ -454,20 +530,24 @@ def list_styles() -> Dict[str, Any]:
         pass
     user_styles = _with_display_html(user_styles)
 
-    # One entry per name — a user style replaces the bundled one (same rule as Local and MCP)
+    # One entry per name — user over org over builtin (same rule as Local and MCP)
     from sdpm.knowledge.hidden import mark_hidden
 
-    styles = user_library.merge_styles(user_styles, _styles_cache or [])
+    layer = _org()
+    styles = layers.apply_policy(
+        layers.compose([*user_styles, *_org_style_rows(layer), *(_styles_cache or [])], layers.STYLE_ORDER),
+        org_pack.policy(layer), "styles",
+    )
     hidden = user_library.get_hidden_builtins(table, user_id, "styles")
     return {"styles": mark_hidden(styles, hidden)}
 
 
 @app.get("/styles/<name>")
 def get_style(name: str) -> Dict[str, Any]:
-    """Get full HTML for a single style (user or builtin).
+    """Get full HTML for a single style (user, then organisation, then builtin).
 
     Returns:
-        Dict with name, source, fullHtml (the stored file: Export / Copy) and html
+        Dict with name, kind, fullHtml (the stored file: Export / Copy) and html
         (the display copy with the referenced catalog icons drawn in).
     """
     if not user_library.is_valid_style_name(name):
@@ -479,16 +559,24 @@ def get_style(name: str) -> Dict[str, Any]:
     user_key = user_library.user_style_key(user_id, name)
     try:
         body = s3_client.get_object(Bucket=BUCKET_NAME, Key=user_key)["Body"].read().decode("utf-8")
-        return {"name": name, "fullHtml": body, "html": _display_html([body])[0], "source": "user"}
+        return {"name": name, "fullHtml": body, "html": _display_html([body])[0], "kind": "user"}
     except Exception:
         pass
+
+    try:
+        body = org_pack.style_html(_org(), name)
+    except Exception as e:
+        logger.warning(f"Organisation style {name} not read: {e}")
+        body = None
+    if body is not None:
+        return {"name": name, "fullHtml": body, "html": _display_html([body])[0], "kind": "org"}
 
     # Fall back to builtin
     if RESOURCE_BUCKET:
         builtin_key = user_library.builtin_style_key(name)
         try:
             body = s3_client.get_object(Bucket=RESOURCE_BUCKET, Key=builtin_key)["Body"].read().decode("utf-8")
-            return {"name": name, "fullHtml": body, "html": _display_html([body])[0], "source": "builtin"}
+            return {"name": name, "fullHtml": body, "html": _display_html([body])[0], "kind": "builtin"}
         except Exception:
             pass
 
@@ -553,26 +641,35 @@ class _HideRefused(Exception):
 
 
 def _hideable_items(kind: str, user_id: str) -> List[Dict[str, Any]]:
-    """Every item of ``kind`` the user has, by name and source (built-in and own)."""
+    """Every item of ``kind`` the user sees, one per name with its layer, the policy applied.
+
+    The organisation's policy-hidden items are left out, so they cannot be hidden.
+    """
+    layer = _org()
     if kind == "styles":
-        builtins = [{"name": st["name"], "source": "builtin"} for st in _styles_cache or []]
+        builtins = [{"name": st["name"], "kind": "builtin"} for st in _styles_cache or []]
         if not builtins and RESOURCE_BUCKET:
-            builtins = [{"name": st["name"], "source": "builtin"}
+            builtins = [{"name": st["name"], "kind": "builtin"}
                         for st in user_library.list_builtin_styles(s3_client, RESOURCE_BUCKET, include_html=False)]
-        own = [{"name": st["name"], "source": "user"}
+        org = [{"name": name, "kind": "org"} for name in sorted(layer.styles)] if layer is not None else []
+        own = [{"name": st["name"], "kind": "user"}
                for st in user_library.list_user_styles(s3_client, BUCKET_NAME, user_id)]
-        return user_library.merge_styles(own, builtins)
-    builtins = [{"name": b["name"], "source": "builtin"}
-                for b in user_library.list_builtin_templates(s3_client, table, RESOURCE_BUCKET)] if RESOURCE_BUCKET else []
-    own = [{"name": t.get("name", ""), "source": "user"} for t in user_library.list_user_templates(table, user_id)]
-    return [*builtins, *own]
+        items = layers.compose([*own, *org, *builtins], layers.STYLE_ORDER)
+    else:
+        builtins = [{"name": b["name"], "kind": "builtin"}
+                    for b in user_library.list_builtin_templates(s3_client, table, RESOURCE_BUCKET)] if RESOURCE_BUCKET else []
+        org = [{"name": name, "kind": "org"} for name in sorted(layer.templates)] if layer is not None else []
+        own = [{"name": t.get("name", ""), "kind": "user"} for t in user_library.list_user_templates(table, user_id)]
+        items = layers.compose([*builtins, *org, *own], layers.TEMPLATE_ORDER)
+    return layers.apply_policy(items, org_pack.policy(layer), kind)
 
 
 def _set_hidden(kind: str) -> Any:
-    """Hide or show one built-in of ``kind`` for the calling user.
+    """Hide or show one built-in or organisation item of ``kind`` for the calling user.
 
-    Body: {"name": str, "hidden": bool}. Hiding refuses a name that is not a built-in
-    and the last item the user can still see (400); showing accepts any name.
+    Body: {"name": str, "hidden": bool}. Hiding refuses a name that is not a built-in or
+    organisation item the user sees and the last item the user can still see (400);
+    showing accepts any name.
     """
     from sdpm.knowledge.hidden import hide_error, updated_hidden
 
@@ -603,13 +700,13 @@ def _set_hidden(kind: str) -> Any:
 
 @app.post("/styles/hide")
 def hide_style() -> Any:
-    """Hide or show a built-in style. Body: {"name": str, "hidden": bool}."""
+    """Hide or show a built-in or organisation style. Body: {"name": str, "hidden": bool}."""
     return _set_hidden("styles")
 
 
 @app.post("/templates/hide")
 def hide_template() -> Any:
-    """Hide or show a built-in template. Body: {"name": str, "hidden": bool}."""
+    """Hide or show a built-in or organisation template. Body: {"name": str, "hidden": bool}."""
     return _set_hidden("templates")
 
 
@@ -627,6 +724,9 @@ def save_user_style() -> Dict[str, Any]:
         return {"error": "Invalid style name"}, 400
     if not html:
         return {"error": "html is required"}, 400
+    reserved = _reserved(name, "styles")
+    if reserved:
+        return reserved
 
     user_id = get_user_id(app.current_event)
     key = user_library.user_style_key(user_id, name)
@@ -664,6 +764,9 @@ def rename_user_style(style_name: str) -> Dict[str, Any]:
         return {"error": "Invalid style name"}, 400
     if not new_name or not user_library.is_valid_style_name(new_name):
         return {"error": "Invalid new name"}, 400
+    reserved = _reserved(new_name, "styles")
+    if reserved:
+        return reserved
 
     user_id = get_user_id(app.current_event)
     old_key = user_library.user_style_key(user_id, style_name)
@@ -910,10 +1013,14 @@ def delete_prompt_preset(prompt_id: str) -> Dict[str, Any]:
 
 @app.get("/templates")
 def list_templates() -> Dict[str, Any]:
-    """List all templates (builtin + user) with metadata.
+    """List all templates (builtin + organisation + user) with metadata, one per name.
 
     Builtin: S3 is source of truth for existence. DDB is metadata cache.
+    Organisation: the pack (shared.org_pack) is the source of truth; DDB
+    ``ORG_TEMPLATE#<name>`` caches the analysis.
     User: DDB is source of truth.
+    User over org over builtin for a shared name; the organisation's policy leaves its
+    hidden templates out and puts its default first.
     """
     import tempfile
     from pathlib import Path
@@ -923,12 +1030,16 @@ def list_templates() -> Dict[str, Any]:
 
     # --- Builtin: S3 source of truth, DDB analysis cache ---
     builtins = user_library.list_builtin_templates(s3_client, table, RESOURCE_BUCKET) if RESOURCE_BUCKET else []
+    # --- Organisation: the pack, DDB analysis cache ---
+    layer = _org()
+    orgs = org_pack.list_org_templates(table, layer)
 
-    # Per-user notes overlay builtin metadata without modifying shared cache rows.
-    builtin_notes = user_library.list_builtin_template_notes(table, user_id) if builtins else {}
+    # Per-user notes overlay builtin and organisation metadata without modifying shared cache rows.
+    builtin_notes = user_library.list_builtin_template_notes(table, user_id) if builtins or orgs else {}
 
-    # Build builtin list with lazy analysis
-    to_analyze: List[Dict[str, Any]] = []
+    # Build the builtin and organisation lists with lazy analysis:
+    # (listing row, S3 key, ETag, cache row maker) of each template not analysed yet.
+    to_analyze: List[tuple] = []
     for builtin in builtins:
         name = builtin["name"]
         if builtin["fresh"]:
@@ -936,51 +1047,74 @@ def list_templates() -> Dict[str, Any]:
             analysis = user_library.parse_analysis(cached.get("analysisJson", ""))
             templates.append({
                 "name": name,
-                "source": "builtin",
+                "kind": "builtin",
                 "description": builtin_notes.get(name, cached.get("description", "")),
                 "theme_colors": analysis.get("theme_colors", {}),
                 "fonts": cached.get("fonts", {}),
                 "layout_count": len(analysis.get("layouts", [])),
             })
         else:
-            to_analyze.append(builtin)
-            templates.append({
+            row = {
                 "name": name,
-                "source": "builtin",
+                "kind": "builtin",
                 "description": builtin_notes.get(name, ""),
                 "theme_colors": {},
                 "fonts": {},
                 "layout_count": 0,
-            })
+            }
+            to_analyze.append((row, builtin["s3Key"], builtin["s3ETag"], user_library.builtin_template_cache_item))
+            templates.append(row)
 
-    # Lazy analyze uncached builtins (async would be better but keep simple)
+    for org in orgs:
+        name = org["name"]
+        row = {
+            "name": name,
+            "kind": "org",
+            "description": layers.template_description(builtin_notes.get(name), org["note"]),
+            "theme_colors": {},
+            "fonts": {},
+            "layout_count": 0,
+        }
+        if org["fresh"]:
+            cached = org["cache"]
+            analysis = user_library.parse_analysis(cached.get("analysisJson", ""))
+            row.update(theme_colors=analysis.get("theme_colors", {}), fonts=cached.get("fonts", {}),
+                       layout_count=len(analysis.get("layouts", [])))
+        else:
+            to_analyze.append((row, org["s3Key"], org["s3ETag"], org_pack.org_template_cache_item))
+        templates.append(row)
+
+    # Lazy analyze uncached templates (async would be better but keep simple). Each file is
+    # removed once analysed (/tmp is 512 MB); once the budget is spent the rest stay
+    # placeholders for the next listing, which goes on from the rows cached here.
     if to_analyze:
         from sdpm.engine.analyzer import analyze_template as _analyze
 
+        started = time.monotonic()
         # TemporaryDirectory (not mkdtemp): warm Lambda containers keep /tmp between invocations
         with tempfile.TemporaryDirectory() as tmp:
-            for builtin in to_analyze:
-                name = builtin["name"]
+            for row, s3_key, etag, cache_item in to_analyze:
+                name = row["name"]
                 tpl_path = Path(tmp) / f"{name}.pptx"
-                s3_client.download_file(RESOURCE_BUCKET, builtin["s3Key"], str(tpl_path))
-                analysis = _analyze(tpl_path)
-                table.put_item(Item=user_library.builtin_template_cache_item(
-                    name, builtin["s3Key"], builtin["s3ETag"], analysis,
-                ))
-                # Update the placeholder in templates list
-                for t in templates:
-                    if t["name"] == name and t["source"] == "builtin":
-                        t["theme_colors"] = analysis.get("theme_colors", {})
-                        t["fonts"] = analysis.get("fonts", {})
-                        t["layout_count"] = len(analysis.get("layouts", []))
-                        break
+                try:
+                    s3_client.download_file(RESOURCE_BUCKET, s3_key, str(tpl_path))
+                    analysis = _analyze(tpl_path)
+                finally:
+                    tpl_path.unlink(missing_ok=True)
+                table.put_item(Item=cache_item(name, s3_key, etag, analysis))
+                # Fill in the placeholder in the templates list
+                row["theme_colors"] = analysis.get("theme_colors", {})
+                row["fonts"] = analysis.get("fonts", {})
+                row["layout_count"] = len(analysis.get("layouts", []))
+                if time.monotonic() - started >= TEMPLATE_ANALYSIS_BUDGET:
+                    break
 
     # --- User templates: DDB source of truth ---
     for t in user_library.list_user_templates(table, user_id):
         analysis = user_library.parse_analysis(t.get("analysisJson", ""))
         templates.append({
             "name": t.get("name", ""),
-            "source": "user",
+            "kind": "user",
             "description": t.get("description", ""),
             "theme_colors": analysis.get("theme_colors", {}),
             "fonts": t.get("fonts", {}),
@@ -989,13 +1123,15 @@ def list_templates() -> Dict[str, Any]:
 
     from sdpm.knowledge.hidden import mark_hidden
 
+    templates = layers.apply_policy(
+        layers.compose(templates, layers.TEMPLATE_ORDER), org_pack.policy(layer), "templates")
     hidden = user_library.get_hidden_builtins(table, user_id, "templates")
     return {"templates": mark_hidden(templates, hidden)}
 
 
 @app.get("/templates/<name>")
 def download_template(name: str) -> Any:
-    """Download a template .pptx file. Searches user templates first, then builtin."""
+    """Download a template .pptx file. Searches user templates first, then organisation, then builtin."""
     user_id = get_user_id(app.current_event)
 
     disposition = f'attachment; filename="{name}.pptx"'
@@ -1017,6 +1153,20 @@ def download_template(name: str) -> Any:
     except Exception:
         pass
 
+    # Try the organisation's (the pack is the source of truth)
+    layer = _org()
+    if layer is not None and name in layer.templates:
+        url = s3_client.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": RESOURCE_BUCKET,
+                "Key": org_pack.template_key(name),
+                "ResponseContentDisposition": disposition,
+            },
+            ExpiresIn=300,
+        )
+        return {"downloadUrl": url}
+
     # Try builtin (S3 source of truth)
     builtin_key = user_library.builtin_template_s3_key(name)
     try:
@@ -1037,7 +1187,7 @@ def download_template(name: str) -> Any:
 
 @app.patch("/templates/builtin/<name>")
 def patch_builtin_template_note(name: str) -> Dict[str, Any]:
-    """Create, update, or clear the current user's note for a builtin template.
+    """Create, update, or clear the current user's note for a builtin or organisation template.
 
     Body: {"description": str}. Blank descriptions clear the user overlay.
     """
@@ -1049,11 +1199,12 @@ def patch_builtin_template_note(name: str) -> Dict[str, Any]:
     if not name or not re.fullmatch(r"[a-zA-Z0-9_\-\s.()]+", name):
         return {"error": "Invalid template name"}, 400
 
-    # Notes can only target builtin templates that currently exist in S3.
-    try:
-        s3_client.head_object(Bucket=RESOURCE_BUCKET, Key=user_library.builtin_template_s3_key(name))
-    except Exception:
-        return {"error": "Template not found"}, 404
+    # Notes can only target organisation templates and builtin templates that currently exist in S3.
+    if name not in _org_names("templates"):
+        try:
+            s3_client.head_object(Bucket=RESOURCE_BUCKET, Key=user_library.builtin_template_s3_key(name))
+        except Exception:
+            return {"error": "Template not found"}, 404
 
     key = builtin_note_key(user_id, name)
     description = description_raw.strip()
@@ -1078,6 +1229,9 @@ def presign_template_upload() -> Dict[str, Any]:
     name: str = body.get("name", "").strip()
     if not name or not re.fullmatch(r"[a-zA-Z0-9_\-\s.()]+", name):
         return {"error": "Invalid template name"}, 400
+    reserved = _reserved(name, "templates")
+    if reserved:
+        return reserved
 
     # Duplicate check
     existing = table.get_item(Key=user_template_key(user_id, name))
@@ -1115,6 +1269,9 @@ def upload_user_template() -> Dict[str, Any]:
 
     if not name or not re.fullmatch(r"[a-zA-Z0-9_\-\s.()]+", name):
         return {"error": "Invalid template name"}, 400
+    reserved = _reserved(name, "templates")
+    if reserved:
+        return reserved
 
     s3_key = user_library.user_template_s3_key(user_id, name)
 
@@ -1190,6 +1347,9 @@ def patch_user_template(name: str) -> Dict[str, Any]:
     if new_name:
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", new_name):
             return {"error": "Letters, numbers, hyphens, underscores only"}, 400
+        reserved = _reserved(new_name, "templates")
+        if reserved:
+            return reserved
         # Check duplicate
         dup = table.get_item(Key=user_template_key(user_id, new_name))
         if dup.get("Item"):
@@ -2292,6 +2452,704 @@ def presign_attachment() -> Dict[str, Any]:
             "x-amz-tagging": "sdpm-class=attachment-source",
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# Asset endpoints
+# ---------------------------------------------------------------------------
+#
+# The user's own assets (shared.user_assets: DynamoDB records, bodies under
+# user-assets/{sub}/ in the pptx bucket) next to the built-in catalog of the resource
+# bucket. Every key is built from the JWT sub: no request names a user or an S3 key.
+# Naming rules and the inspection of uploaded files come from sdpm.knowledge.assets.
+# Logs carry codes, sources and sizes only, never file names, tags, descriptions or content.
+
+ASSET_MAX_PER_USER = int(os.environ.get("ASSET_MAX_PER_USER", "5000"))
+ASSET_UPLOAD_TAGGING = "sdpm-class=asset-source"
+ASSET_PRESIGN_MAX_FILES = 50
+ASSET_REGISTER_MAX_ITEMS = 20
+ASSET_QUERY_MAX_LENGTH = 200
+_ASSET_UPLOAD_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+_ASSET_KINDS = ("builtin", "org", "user")
+_ASSET_REGISTER_WORKERS = 4
+# Sanitizing parses an SVG twice; two at a time keeps large lxml trees inside the Lambda's memory.
+# Raster checks read only headers, so they are not limited.
+_ASSET_SVG_SLOTS = threading.Semaphore(2)
+_USER_ASSETS_UNAVAILABLE = "Your own assets could not be loaded this time; retry to include them."
+
+
+def _asset_error(code: str, status: int, message: str = "") -> tuple:
+    body: Dict[str, Any] = {"error": code}
+    if message:
+        body["message"] = message
+    return body, status
+
+
+def _asset_json_body() -> Any:
+    try:
+        return app.current_event.json_body
+    except (TypeError, ValueError):
+        return None
+
+
+def _asset_query_int(name: str, default: int, low: int, high: Optional[int]) -> int:
+    raw = app.current_event.get_query_string_value(name, None)
+    if raw is None or raw == "":
+        return default
+    if not isinstance(raw, str) or not re.fullmatch(r"\d{1,9}", raw):
+        raise ValueError(name)
+    value = int(raw)
+    if value < low or (high is not None and value > high):
+        raise ValueError(name)
+    return value
+
+
+def _asset_query_source() -> Optional[str]:
+    source = app.current_event.get_query_string_value("source", None)
+    if not isinstance(source, str) or not 1 <= len(source) <= ASSET_QUERY_MAX_LENGTH:
+        return None
+    return source
+
+
+def _asset_storage_error(user_id: str, operation: str, source: Optional[str] = None) -> None:
+    logger.exception("asset_storage_error", extra={"user_id": user_id, "source": source, "operation": operation})
+
+
+def _asset_mime(file: str) -> str:
+    ext = "." + file.rsplit(".", 1)[-1].lower() if "." in file else ""
+    fmt = EXTENSIONS.get(ext)
+    return FORMATS[fmt][0] if fmt else "application/octet-stream"
+
+
+def _asset_get_url(bucket: str, key: str, file: str) -> str:
+    """15-minute presigned GET, typed as the asset's format and served as an attachment.
+
+    ``attachment`` keeps a URL opened directly from rendering on the S3 origin; an
+    ``<img>`` is not affected by the disposition.
+    """
+    return s3_client.generate_presigned_url(
+        "get_object",
+        Params={
+            "Bucket": bucket,
+            "Key": key,
+            "ResponseContentType": _asset_mime(file),
+            "ResponseContentDisposition": "attachment",
+        },
+        ExpiresIn=PRESIGNED_URL_EXPIRY,
+    )
+
+
+def _asset_entry_url(entry: Dict[str, Any]) -> str:
+    """The presigned GET of a catalog entry: a user asset body, an organisation or a built-in catalog file."""
+    if entry.get("_kind") == "user":
+        return _asset_get_url(BUCKET_NAME, entry["s3Key"], entry["file"])
+    if entry.get("_kind") == "org":
+        return _asset_get_url(RESOURCE_BUCKET, org_pack.asset_key(entry["_source"], entry["file"]), entry["file"])
+    key = f"{user_assets.ASSETS_PREFIX}{entry['_source']}/{entry['file']}"
+    return _asset_get_url(RESOURCE_BUCKET, key, entry["file"])
+
+
+def _user_asset_view(record: Dict[str, Any]) -> Dict[str, Any]:
+    return user_assets.asset_view(
+        record, url=_asset_get_url(BUCKET_NAME, str(record.get("s3Key")), str(record.get("file") or ""))
+    )
+
+
+def _builtin_asset_catalog() -> tuple:
+    """``(entries, {source: description})`` of the built-in and the organisation's catalogs.
+
+    The built-in part comes from the one-hour cache of :func:`shared.user_assets.builtin_catalog`;
+    the organisation's is taken from :func:`shared.org_pack.current` on every call, so a new
+    pack shows within seconds.
+    """
+    if not RESOURCE_BUCKET:
+        return [], {}
+    entries, descriptions = user_assets.builtin_catalog(s3_client, RESOURCE_BUCKET)
+    layer = _org()
+    return entries + org_pack.org_entries(layer), {**descriptions, **org_pack.org_descriptions(layer)}
+
+
+def _reserved_asset_sources(strict: bool = False) -> set:
+    """The source names a user cannot register: the built-in and the organisation's.
+
+    Raises:
+        shared.org_pack.OrgPackUnavailable: with ``strict``, when the organisation's
+            names cannot be known.
+    """
+    if not RESOURCE_BUCKET:
+        return set(RESERVED_SOURCES)
+    return user_assets.reserved_sources(s3_client, RESOURCE_BUCKET) | org_pack.org_source_names(_org(strict))
+
+
+def _asset_policy() -> layers.Policy:
+    """The organisation's policy (what it hides of the built-in and organisation assets)."""
+    return org_pack.policy(_org())
+
+
+def _asset_target_error(user_id: str, source: str, name: Optional[str] = None) -> Optional[tuple]:
+    """None when ``source`` is one of the caller's sources; else the error response.
+
+    Judged in this order: the caller's own source, a built-in source (403 read_only), a
+    name that breaks the rules (400), anything else (404).
+    """
+    if user_assets.count(table, user_id, source) > 0:
+        return None
+    if source in _reserved_asset_sources() - ROUTE_WORDS:
+        return _asset_error("read_only", 403, f"Source '{source}' cannot be changed")
+    if not SOURCE_NAME_RE.fullmatch(source):
+        return _asset_error("source_invalid", 400, "Invalid source name")
+    if name is not None and not ASSET_NAME_RE.fullmatch(name):
+        return _asset_error("name_invalid", 400, "Invalid asset name")
+    return _asset_error("not_found", 404, f"Source '{source}' does not exist")
+
+
+@app.get("/assets/sources")
+def list_asset_sources() -> Any:
+    """Every source the caller sees (built-in, organisation and own, disabled ones included) and the naming rules.
+
+    Sources the organisation's policy hides make no row; a source shadowed by a higher
+    layer of the same name carries ``shadowedBy``.
+    """
+    user_id = get_user_id(app.current_event)
+    try:
+        entries, descriptions = _builtin_asset_catalog()
+        records = user_assets.list_records(table, user_id)
+        disabled = user_assets.disabled_sources(table, user_id)
+        reserved = _reserved_asset_sources()
+        policy = _asset_policy()
+    except Exception:
+        _asset_storage_error(user_id, "list_sources")
+        return _asset_error("storage_error", 500)
+    rows = source_overview(layers.drop_hidden_assets(entries + user_assets.user_entries(records), policy),
+                           descriptions, disabled_sources=disabled)
+    return {"sources": rows, "rules": rules_payload(reserved)}
+
+
+@app.get("/assets")
+def list_assets() -> Any:
+    """One source's assets, sorted by reference key (user) or name (built-in, organisation).
+
+    Query: source, kind (builtin | org | user), offset, limit. A shadowed or disabled
+    source still opens; one the organisation's policy hides does not exist here.
+    """
+    user_id = get_user_id(app.current_event)
+    source = _asset_query_source()
+    kind = app.current_event.get_query_string_value("kind", None) or "user"
+    try:
+        offset = _asset_query_int("offset", 0, 0, None)
+        limit = _asset_query_int("limit", 100, 1, 200)
+    except ValueError:
+        return _asset_error("invalid_request", 400, "offset must be >= 0 and limit 1-200")
+    if source is None or kind not in _ASSET_KINDS:
+        return _asset_error("invalid_request", 400, "source (1-200 characters) and kind (builtin | org | user) are required")
+    try:
+        if kind == "user":
+            matching = user_assets.list_records(table, user_id, source)
+        else:
+            entries, _ = _builtin_asset_catalog()
+            matching = layers.drop_hidden_assets(
+                [e for e in entries if e.get("_kind") == kind and e.get("_source") == source], _asset_policy())
+    except Exception:
+        _asset_storage_error(user_id, "list", source)
+        return _asset_error("storage_error", 500)
+    if not matching:
+        return _asset_error("not_found", 404, f"Source '{source}' ({kind}) does not exist")
+    if kind == "user":
+        matching.sort(key=lambda r: (user_assets.record_key(r), str(r.get("file") or "")))
+    else:
+        matching.sort(key=lambda e: (str(e.get("label") or ""), str(e.get("file") or "")))
+    page = matching[offset:offset + limit]
+    if kind == "user":
+        views = [_user_asset_view(r) for r in page]
+    else:
+        views = [_entry_asset_view(e, url=_asset_entry_url(e)) for e in page]
+    return {"assets": views, "total": len(matching)}
+
+
+@app.get("/assets/names")
+def list_asset_names() -> Any:
+    """The reference keys of one of the caller's sources ([] when it does not exist yet)."""
+    user_id = get_user_id(app.current_event)
+    source = _asset_query_source()
+    if source is None:
+        return _asset_error("invalid_request", 400, "source (1-200 characters) is required")
+    try:
+        records = user_assets.list_records(table, user_id, source)
+    except Exception:
+        _asset_storage_error(user_id, "names", source)
+        return _asset_error("storage_error", 500)
+    return {"names": sorted({user_assets.record_key(r) for r in records})}
+
+
+@app.get("/assets/tags")
+def list_asset_tags() -> Any:
+    """``{tags: [{tag, count, lastUsed}]}`` over one of the caller's sources ([] when it does not exist yet)."""
+    user_id = get_user_id(app.current_event)
+    source = _asset_query_source()
+    if source is None:
+        return _asset_error("invalid_request", 400, "source (1-200 characters) is required")
+    try:
+        records = user_assets.list_records(table, user_id, source)
+    except Exception:
+        _asset_storage_error(user_id, "tags", source)
+        return _asset_error("storage_error", 500)
+    return {"tags": tag_summary(user_assets.user_entries(records))}
+
+
+@app.get("/assets/search")
+def search_assets_api() -> Any:
+    """``search_assets`` over the built-in and organisation catalogs and the caller's assets.
+
+    Each match carries ``sourceKind`` and ``url``. Of a source name present in several
+    layers only the highest is searched; what the organisation's policy hides is left out.
+    The disabled list and the catalog must be read (503 otherwise: a result without the
+    disabled list would show sources the user turned off); the user's own assets may
+    fail, which adds ``warning``.
+    """
+    user_id = get_user_id(app.current_event)
+    query = app.current_event.get_query_string_value("q", None) or ""
+    try:
+        limit = _asset_query_int("limit", 20, 1, 50)
+    except ValueError:
+        return _asset_error("invalid_request", 400, "limit must be 1-50")
+    if not isinstance(query, str) or len(query) > ASSET_QUERY_MAX_LENGTH:
+        return _asset_error("invalid_request", 400, "q is at most 200 characters")
+    try:
+        entries, descriptions = _builtin_asset_catalog()
+        disabled = user_assets.disabled_sources(table, user_id)
+        policy = _asset_policy()
+    except Exception:
+        _asset_storage_error(user_id, "search")
+        return _asset_error("storage_error", 503)
+    warning = None
+    try:
+        entries = entries + user_assets.user_entries(user_assets.list_records(table, user_id))
+    except Exception:
+        _asset_storage_error(user_id, "search_user_assets")
+        warning = _USER_ASSETS_UNAVAILABLE
+    entries = layers.drop_hidden_assets(layers.winning_sources(entries), policy)
+    result = search_response(
+        entries, descriptions, [query] if query.strip() else [], limit=limit, disabled_sources=disabled,
+    )
+    by_source: Dict[Any, List[Dict[str, Any]]] = {}
+    for entry in entries:
+        by_source.setdefault(entry.get("_source"), []).append(entry)
+    for group in result.get("results", []):
+        for match in group["matches"]:
+            parts = ref_parts(match["ref"])
+            entry = entry_for_ref(by_source.get(parts[0], []), match["ref"]) if parts else None
+            if entry is not None:
+                match["sourceKind"] = entry.get("_kind")
+                match["url"] = _asset_entry_url(entry)
+    if warning:
+        result["warning"] = warning
+    return result
+
+
+@app.post("/assets/upload-url")
+def presign_asset_uploads() -> Any:
+    """Presign one staging PUT per file. Body: ``{"files": [{"ext", "size", "contentType"}]}`` (1-50).
+
+    The answer lists the files in input order: ``{uploadId, ext, presignedUrl,
+    requiredHeaders}`` or ``{error: unsupported_type | too_large}``. The signature
+    covers the declared size and type, If-None-Match and the tag, so S3 refuses any other
+    upload. 429 when the uploads would exceed the raw attachment quota.
+    """
+    user_id = get_user_id(app.current_event)
+    body = _asset_json_body()
+    files = body.get("files") if isinstance(body, dict) else None
+    if not isinstance(files, list) or not 1 <= len(files) <= ASSET_PRESIGN_MAX_FILES:
+        return _asset_error("invalid_request", 400, f"files must list 1-{ASSET_PRESIGN_MAX_FILES} files")
+    for file in files:
+        if (not isinstance(file, dict) or not isinstance(file.get("ext"), str)
+                or not isinstance(file.get("contentType"), str)
+                or isinstance(file.get("size"), bool) or not isinstance(file.get("size"), int)):
+            return _asset_error("invalid_request", 400, "Each file needs ext, size and contentType")
+
+    uploads: List[Optional[Dict[str, Any]]] = []
+    valid: List[tuple] = []
+    for index, file in enumerate(files):
+        ext = file["ext"].lower()
+        fmt = EXTENSIONS.get(ext)
+        content_type = FORMATS[fmt][0] if fmt else ""
+        if fmt is None or file["contentType"].strip().lower() != content_type:
+            uploads.append({"error": "unsupported_type"})
+        elif not 1 <= file["size"] <= MAX_ASSET_BYTES:
+            uploads.append({"error": "too_large"})
+        else:
+            uploads.append(None)
+            valid.append((index, ext, file["size"], content_type))
+
+    if valid:
+        object_count, stored_bytes = _raw_attachment_usage(user_id)
+        if (object_count + len(valid) > CLOUD_RAW_MAX_OBJECTS
+                or stored_bytes + sum(size for _, _, size, _ in valid) > CLOUD_RAW_MAX_BYTES):
+            logger.info("asset_upload_quota_exceeded", extra={"user_id": user_id})
+            return _asset_error("quota_exceeded", 429)
+    for index, ext, size, content_type in valid:
+        upload_id = uuid.uuid4().hex
+        url = s3_client.generate_presigned_url(
+            "put_object",
+            Params={
+                "Bucket": BUCKET_NAME,
+                "Key": user_assets.asset_upload_key(user_id, upload_id, ext),
+                "ContentType": content_type,
+                "ContentLength": size,
+                "IfNoneMatch": "*",
+                "Tagging": ASSET_UPLOAD_TAGGING,
+            },
+            ExpiresIn=PRESIGNED_URL_EXPIRY,
+        )
+        uploads[index] = {
+            "uploadId": upload_id,
+            "ext": ext,
+            "presignedUrl": url,
+            "requiredHeaders": {
+                "Content-Type": content_type,
+                "If-None-Match": "*",
+                "x-amz-tagging": ASSET_UPLOAD_TAGGING,
+            },
+        }
+    return {"uploads": uploads}
+
+
+def _asset_available(index: int, record: Dict[str, Any]) -> Dict[str, Any]:
+    return {"index": index, "status": "available", "asset": _user_asset_view(record)}
+
+
+def _asset_rejected(index: int, user_id: str, code: str, message: str, fmt: Optional[str] = None) -> Dict[str, Any]:
+    extra: Dict[str, Any] = {"user_id": user_id, "code": code}
+    if fmt:
+        extra["format"] = fmt
+    if code == "storage_error":
+        logger.error("asset_rejected", extra=extra)
+    else:
+        logger.info("asset_rejected", extra=extra)
+    return {"index": index, "status": "rejected", "code": code, "message": message}
+
+
+def _delete_asset_staging(user_id: str, upload_id: str, ext: str) -> None:
+    try:
+        s3_client.delete_object(Bucket=BUCKET_NAME, Key=user_assets.asset_upload_key(user_id, upload_id, ext))
+    except Exception:  # noqa: BLE001 — the uploads/ lifecycle rule removes it later
+        logger.warning("asset staging object not deleted", extra={"user_id": user_id})
+
+
+def _register_asset_item(user_id: str, source: str, index: int, item: Dict[str, Any]) -> Dict[str, Any]:
+    """Steps 4.1-4.4 of one new item: read the staged file, inspect it, store it, drop the staging object."""
+    from sdpm.knowledge.assets.validation import inspect_asset
+
+    fmt: Optional[str] = None
+    try:
+        try:
+            staged = s3_client.get_object(
+                Bucket=BUCKET_NAME, Key=user_assets.asset_upload_key(user_id, item["uploadId"], item["ext"])
+            )
+        except Exception as error:
+            if not user_assets.is_missing(error):
+                raise
+            # An earlier request for the same item may have finished and removed its staging object.
+            record = user_assets.get_record(table, user_id, source, item["key"])
+            if record is not None and record.get("uploadId") == item["uploadId"]:
+                return _asset_available(index, record)
+            return _asset_rejected(index, user_id, "upload_missing", "The uploaded file was not found; upload it again")
+        if int(staged.get("ContentLength") or 0) > MAX_ASSET_BYTES:
+            return _asset_rejected(index, user_id, "too_large", "The file is larger than 5 MiB")
+        data = staged["Body"].read()
+        if item["ext"] == ".svg":
+            with _ASSET_SVG_SLOTS:
+                inspected = inspect_asset(data, f"source{item['ext']}")
+        else:
+            inspected = inspect_asset(data, f"source{item['ext']}")
+        fmt = inspected.format
+        record, created = user_assets.register(
+            s3_client, BUCKET_NAME, table, user_id, source, item, inspected, now=now_iso()
+        )
+        if created:
+            logger.info("asset_registered", extra={
+                "user_id": user_id, "source": source, "format": inspected.format, "bytes": len(inspected.data),
+                "sanitized_changed": bool(inspected.sanitized.get("changed")),
+                "sanitized_visual": bool(inspected.sanitized.get("visual")),
+            })
+        return _asset_available(index, record)
+    except AssetRejected as rejected:
+        return _asset_rejected(index, user_id, rejected.code, rejected.message, fmt)
+    except user_assets.AssetNameTaken:
+        return _asset_rejected(index, user_id, "name_taken", f"'{source}/{item['key']}' already exists", fmt)
+    except Exception:
+        _asset_storage_error(user_id, "register", source)
+        return _asset_rejected(index, user_id, "storage_error", "The asset could not be stored; try again", fmt)
+    finally:
+        _delete_asset_staging(user_id, item["uploadId"], item["ext"])
+
+
+@app.post("/assets")
+def register_assets() -> Any:
+    """Register staged uploads into one of the caller's sources (created when missing).
+
+    Body: ``{"source", "items": [{"uploadId", "ext", "key", "aliases"?, "tags", "description",
+    "kind"?, "background"?}]}`` (1-20 items). An item's ``key`` is the reference key (the AssetView's
+    ``key``); ``aliases`` are the names people search for, the first being the label shown;
+    ``kind`` / ``background`` are optional (``""`` is none). A malformed batch
+    (uploadId, ext, a repeated uploadId, a kind or background outside the rules) or a source
+    name that cannot be created is a 400 for the whole batch. Otherwise 200 with one result per
+    item in input order: ``{index, status: "available", asset}`` or ``{index, status:
+    "rejected", code, message}``. The same uploadId with the same source and key creates
+    at most one asset: a resend of a batch an earlier request already stored answers
+    ``available`` again.
+    """
+    user_id = get_user_id(app.current_event)
+    body = _asset_json_body()
+    items = body.get("items") if isinstance(body, dict) else None
+    if not isinstance(items, list) or not 1 <= len(items) <= ASSET_REGISTER_MAX_ITEMS:
+        return _asset_error("invalid_request", 400, f"items must list 1-{ASSET_REGISTER_MAX_ITEMS} items")
+    upload_ids: set = set()
+    for item in items:
+        if not isinstance(item, dict):
+            return _asset_error("invalid_request", 400, "Each item must be an object")
+        upload_id, ext = item.get("uploadId"), item.get("ext")
+        if not isinstance(upload_id, str) or not _ASSET_UPLOAD_ID_RE.fullmatch(upload_id):
+            return _asset_error("invalid_request", 400, "uploadId must be 32 lowercase hex digits")
+        if not isinstance(ext, str) or ext.lower() not in EXTENSIONS:
+            return _asset_error("invalid_request", 400, "ext must be .svg, .png, .jpg or .jpeg")
+        if upload_id in upload_ids:
+            return _asset_error("invalid_request", 400, "An uploadId appears twice in one batch")
+        upload_ids.add(upload_id)
+        try:
+            check_kind(item.get("kind"))
+            check_background(item.get("background"))
+        except AssetRejected as rejected:
+            return _asset_error(rejected.code, 400, rejected.message)
+    source = body.get("source")
+    try:
+        reserved = _reserved_asset_sources(strict=True)
+    except Exception:
+        _asset_storage_error(user_id, "register_reserved")
+        return _asset_error("storage_error", 503)
+    try:
+        check_source_name(source, reserved=reserved)
+    except AssetRejected as rejected:
+        return _asset_error(rejected.code, 400, rejected.message)
+
+    results: List[Optional[Dict[str, Any]]] = [None] * len(items)
+    # 1. Names and metadata, checked before they are used in a key.
+    checked: List[tuple] = []
+    names: set = set()
+    for index, item in enumerate(items):
+        try:
+            key = item.get("key")
+            check_asset_name(key)
+            if key in names:
+                raise AssetRejected("name_taken", f"'{key}' appears twice in this import")
+            names.add(key)
+            checked.append((index, {
+                "key": key,
+                "aliases": normalize_aliases(item.get("aliases"), key=key),
+                "uploadId": item["uploadId"],
+                "ext": item["ext"].lower(),
+                "tags": normalize_tags(item.get("tags")),
+                "description": normalize_description(item.get("description")),
+                "kind": check_kind(item.get("kind")),
+                "background": check_background(item.get("background")),
+            }))
+        except AssetRejected as rejected:
+            results[index] = _asset_rejected(index, user_id, rejected.code, rejected.message)
+
+    # 2. Items an earlier request already stored (same uploadId) answer available again.
+    fresh: List[tuple] = []
+    if checked:
+        try:
+            existing = user_assets.get_records(table, user_id, [(source, i["key"]) for _, i in checked])
+        except Exception:
+            _asset_storage_error(user_id, "register_lookup", source)
+            existing = None
+        for index, item in checked:
+            if existing is None:
+                results[index] = _asset_rejected(index, user_id, "storage_error", "The assets could not be checked; try again")
+                continue
+            record = existing.get((source, item["key"]))
+            if record is None:
+                fresh.append((index, item))
+            elif record.get("uploadId") == item["uploadId"]:
+                results[index] = _asset_available(index, record)
+            else:
+                results[index] = _asset_rejected(index, user_id, "name_taken", f"'{source}/{item['key']}' already exists")
+
+    # 3. The per-user cap counts new items only, so a resend near the cap still succeeds.
+    if fresh:
+        try:
+            room = max(ASSET_MAX_PER_USER - user_assets.count(table, user_id), 0)
+        except Exception:
+            _asset_storage_error(user_id, "register_count", source)
+            room = None
+        if room is None:
+            for index, _ in fresh:
+                results[index] = _asset_rejected(index, user_id, "storage_error", "The assets could not be counted; try again")
+            fresh = []
+        else:
+            for index, _ in fresh[room:]:
+                results[index] = _asset_rejected(
+                    index, user_id, "quota_exceeded", f"At most {ASSET_MAX_PER_USER} assets per user")
+            fresh = fresh[:room]
+
+    # 4. Inspect and store the new items.
+    if fresh:
+        with ThreadPoolExecutor(max_workers=_ASSET_REGISTER_WORKERS) as pool:
+            done = list(pool.map(lambda pair: _register_asset_item(user_id, source, *pair), fresh))
+        for (index, _), result in zip(fresh, done):
+            results[index] = result
+
+    # Staging objects of items rejected before step 4 go only now, after the pool has
+    # finished. Items answered available in step 2 are left to the request that stored them.
+    processed = {index for index, _ in fresh}
+    for index, item in enumerate(items):
+        result = results[index]
+        if index not in processed and result is not None and result["status"] == "rejected":
+            _delete_asset_staging(user_id, item["uploadId"], item["ext"].lower())
+    return {"results": results}
+
+
+@app.patch("/assets/items/<source>/<key>")
+def patch_asset(source: str, key: str) -> Any:
+    """Change an asset of the caller's source: its reference key, tags, description, kind, background.
+
+    Body: ``{"key"?, "tags"?, "description"?, "kind"?, "background"?}`` (at least one; ``""``
+    removes ``kind`` / ``background``). Answers ``{"asset": AssetView}``.
+    """
+    user_id = get_user_id(app.current_event)
+    source, key = unquote(source), unquote(key)
+    body = _asset_json_body()
+    fields = ("key", "tags", "description", "kind", "background")
+    if not isinstance(body, dict) or not any(body.get(k) is not None for k in fields):
+        return _asset_error("invalid_request", 400, "Give key, tags, description, kind or background")
+    try:
+        refused = _asset_target_error(user_id, source, key)
+        if refused is not None:
+            return refused
+    except Exception:
+        _asset_storage_error(user_id, "patch_lookup", source)
+        return _asset_error("storage_error", 500)
+    try:
+        new_key = body.get("key")
+        if new_key is not None:
+            check_asset_name(new_key)
+        tags = normalize_tags(body["tags"]) if body.get("tags") is not None else None
+        description = normalize_description(body["description"]) if body.get("description") is not None else None
+        kind = body.get("kind")
+        background = body.get("background")
+        if kind is not None:
+            kind = check_kind(kind) or ""
+        if background is not None:
+            background = check_background(background) or ""
+    except AssetRejected as rejected:
+        return _asset_error(rejected.code, 400, rejected.message)
+    try:
+        current, record = key, None
+        if new_key is not None and new_key != key:
+            record = user_assets.rename(table, user_id, source, key, new_key, now=now_iso())
+            current = new_key
+        if record is None or any(v is not None for v in (tags, description, kind, background)):
+            record = user_assets.update(table, user_id, source, current, tags=tags, description=description,
+                                        kind=kind, background=background, now=now_iso())
+    except user_assets.AssetNotFound:
+        return _asset_error("not_found", 404, f"'{source}/{key}' does not exist")
+    except user_assets.AssetNameTaken:
+        return _asset_error("name_taken", 409, f"'{source}/{new_key}' already exists")
+    except Exception:
+        _asset_storage_error(user_id, "patch", source)
+        return _asset_error("storage_error", 500)
+    return {"asset": _user_asset_view(record)}
+
+
+@app.delete("/assets/items/<source>/<key>")
+def delete_asset(source: str, key: str) -> Any:
+    """Delete one asset of the caller's source: ``{deleted: "source/key", sourceEmptied}``."""
+    user_id = get_user_id(app.current_event)
+    source, key = unquote(source), unquote(key)
+    try:
+        refused = _asset_target_error(user_id, source, key)
+        if refused is not None:
+            return refused
+        emptied = user_assets.delete(s3_client, BUCKET_NAME, table, user_id, source, key)
+    except user_assets.AssetNotFound:
+        return _asset_error("not_found", 404, f"'{source}/{key}' does not exist")
+    except Exception:
+        _asset_storage_error(user_id, "delete", source)
+        return _asset_error("storage_error", 500)
+    logger.info("asset_deleted", extra={"user_id": user_id, "source": source, "count": 1})
+    return {"deleted": f"{source}/{key}", "sourceEmptied": emptied}
+
+
+@app.delete("/assets/sources/<source>")
+def delete_asset_source(source: str) -> Any:
+    """Delete one of the caller's sources with every asset in it: ``{deleted: source, count}``."""
+    user_id = get_user_id(app.current_event)
+    source = unquote(source)
+    try:
+        refused = _asset_target_error(user_id, source)
+        if refused is not None:
+            return refused
+        deleted = user_assets.delete_source(s3_client, BUCKET_NAME, table, user_id, source)
+    except user_assets.AssetNotFound:
+        return _asset_error("not_found", 404, f"Source '{source}' does not exist")
+    except Exception:
+        _asset_storage_error(user_id, "delete_source", source)
+        return _asset_error("storage_error", 500)
+    logger.info("asset_source_deleted", extra={"user_id": user_id, "source": source, "count": deleted})
+    return {"deleted": source, "count": deleted}
+
+
+@app.post("/assets/sources/enable")
+def enable_asset_source() -> Any:
+    """Enable or disable a source (built-in or own) for search. Body: ``{"source", "enabled": bool}``."""
+    user_id = get_user_id(app.current_event)
+    body = _asset_json_body()
+    source = body.get("source") if isinstance(body, dict) else None
+    enabled = body.get("enabled") if isinstance(body, dict) else None
+    if not isinstance(source, str) or not 1 <= len(source) <= ASSET_QUERY_MAX_LENGTH or not isinstance(enabled, bool):
+        return _asset_error("invalid_request", 400, "source and enabled are required")
+    try:
+        entries, _ = _builtin_asset_catalog()
+        entries = layers.drop_hidden_assets(entries, _asset_policy())
+        exists = any(e.get("_source") == source for e in entries) or user_assets.count(table, user_id, source) > 0
+    except Exception:
+        _asset_storage_error(user_id, "enable_lookup", source)
+        return _asset_error("storage_error", 500)
+    if not exists:
+        return _asset_error("not_found", 404, f"Source '{source}' does not exist")
+    try:
+        disabled = user_assets.set_enabled(table, user_id, source, enabled)
+    except user_library.HiddenConflict:
+        return _asset_error("busy", 409, "The disabled sources changed at the same time; try again")
+    except Exception:
+        _asset_storage_error(user_id, "enable", source)
+        return _asset_error("storage_error", 500)
+    return {"disabled": disabled}
+
+
+# ---------------------------------------------------------------------------
+# Organisation pack
+# ---------------------------------------------------------------------------
+
+
+@app.get("/org-pack")
+def get_org_pack() -> Any:
+    """The organisation pack: ``{pack, defaults, themes}`` (the same for every signed-in user).
+
+    ``pack`` is None when no pack is deployed; 503 when the pack could not be read and
+    none was read before.
+    """
+    from sdpm.knowledge.orgpack.view import org_view
+
+    get_user_id(app.current_event)
+    if not RESOURCE_BUCKET:
+        return org_view(None)
+    try:
+        layer = org_pack.current(s3_client, RESOURCE_BUCKET, strict=True)
+    except org_pack.OrgPackUnavailable:
+        logger.error("org pack unavailable for GET /org-pack")
+        return _ORG_PACK_UNAVAILABLE
+    return org_view(layer)
 
 
 # ---------------------------------------------------------------------------

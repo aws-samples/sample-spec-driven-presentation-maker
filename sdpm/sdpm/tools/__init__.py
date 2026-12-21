@@ -17,7 +17,7 @@ their own infrastructure-specific variants.
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 
 
@@ -115,7 +115,13 @@ def _is_html_deck(deck_id: str) -> bool:
 def generate_pptx(deck_id: Annotated[str, Field(description='Deck directory path.')]) -> dict[str, Any]:
     """Build output.pptx. run_python already rebuilds after each edit; call this only for
     an explicit full build."""
-    if _is_html_deck(deck_id):
+    from sdpm.api import deck_path, no_deck_message
+
+    deck = deck_path(deck_id)
+    if not (deck / "deck.json").is_file():
+        # Refused before anything is written, the way show_deck and run_python refuse.
+        raise ValueError(no_deck_message(deck_id))
+    if _is_html_deck(str(deck)):
         return {
             "output_format": "html",
             "message": "This deck is an HTML deck: no PPTX is built. run_python rebuilds output.html after every change.",
@@ -129,11 +135,10 @@ def generate_pptx(deck_id: Annotated[str, Field(description='Deck directory path
     invalidate_manifest_cache()
     # Built privately and published by rev, as run_python does: a concurrent build or
     # a download never sees a half-written output.pptx, and an older build never wins.
-    deck = Path(deck_id)
     rev = next_build_rev(deck)
     private = build_dir(deck)
     try:
-        built = generate(json_path=deck_id, output_path=str(private / "output.pptx"))
+        built = generate(json_path=str(deck), output_path=str(private / "output.pptx"))
         notes = Path(built["notes_path"]) if built.get("notes_path") else None
         publish(deck, rev, {"pptx": {"output.pptx": Path(built["output_path"]), "output.notes.md": notes}})
     finally:
@@ -144,63 +149,108 @@ def generate_pptx(deck_id: Annotated[str, Field(description='Deck directory path
     return built
 
 
+def _one_or_many(value: Any) -> Any:
+    """An array argument given as one string is one value; None is none."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return value
+
+
+#: Argument types of ``search_assets``; the remote server's wrapper uses the same ones.
+AssetQueries = Annotated[list[str], BeforeValidator(_one_or_many), Field(
+    max_length=10,
+    description='Searches to run, at most 10; each is space-separated words that must all match. '
+                'Empty lists the assets the filters select, or every source with its kinds and tags.',
+)]
+AssetLimit = Annotated[int, Field(ge=1, le=100, description='Max matches per query, or assets listed.')]
+AssetSourceFilter = Annotated[list[str], BeforeValidator(_one_or_many), Field(
+    max_length=50,
+    description='Sources, one or more (an asset in any of them); names from the source listing.',
+)]
+AssetKindFilter = Annotated[list[str], BeforeValidator(_one_or_many), Field(
+    max_length=50,
+    description='Kinds, one or more: icon, logo, photo, illustration, diagram; assets that do not say stay in.',
+)]
+AssetThemeFilter = Annotated[list[str], BeforeValidator(_one_or_many), Field(
+    max_length=50,
+    description='Backgrounds the asset is placed on, one or more: dark, light; assets made for both, '
+                'and assets that do not say, stay in.',
+)]
+AssetTagFilter = Annotated[list[str], BeforeValidator(_one_or_many), Field(
+    max_length=50,
+    description='Tags, one or more (an asset with any of them), from the source listing; '
+                'assets without tags are left out.',
+)]
+
+
 def search_assets(
-    query: Annotated[str, Field(description='Keyword; empty lists the sources.')] = "",
-    limit: Annotated[int, Field(description='Max results.')] = 20,
-    source_filter: Annotated[str, Field(description='Only this source.')] = "",
-    type_filter: Annotated[str, Field(description='Only this asset type.')] = "",
-    theme_filter: Annotated[str, Field(description='dark or light.')] = "",
+    queries: AssetQueries = [],
+    limit: AssetLimit = 20,
+    source_filter: AssetSourceFilter = [],
+    kind_filter: AssetKindFilter = [],
+    theme_filter: AssetThemeFilter = [],
+    tag_filter: AssetTagFilter = [],
 ) -> dict[str, Any]:
-    """Search icons and images. An empty query lists the sources with their types and
-    themes."""
+    """Search icons, logos and images, bundled and the user's own. Each query word must match
+    a key, alias or description from a word's start, even across words; a non-ASCII word may
+    also match inside them or contain one of 2+ characters; case, width and kana are ignored.
+    Order: all words whole in a key or alias; the rest; description only; ties: exact key or
+    alias, shorter names. Filters apply together, to every query. Bundled ones are in English;
+    the user's own may be named and tagged in the user's language. type is each source's own
+    classification."""
     from sdpm.knowledge.assets import (
-        AssetsNotInstalledError,
+        _load_manifests,
+        assets_install_command,
+        catalog_installed,
+        get_disabled_asset_sources,
         invalidate_manifest_cache,
-        list_sources,
-        search_assets as _search,
+        search_response,
+        searchable_entries,
+        source_descriptions,
     )
     from sdpm.knowledge.assets.download import install_status
 
     invalidate_manifest_cache()
-
-    try:
-        if not query.strip():
-            sources = list_sources()
-            if not sources:
-                raise AssetsNotInstalledError()
-            return {"query": "", "sources": sources}
-        return {
-            "query": query,
-            "results": _search(
-                query,
-                limit=limit,
-                source_filter=source_filter or None,
-                type_filter=type_filter or None,
-                theme_filter=theme_filter or None,
-            ),
-        }
-    except AssetsNotInstalledError as error:
+    entries = _load_manifests()
+    if not entries:
         status = install_status()
-        if status["state"] == "running":
-            hint = "Icon catalogs are being installed in the background; retry in a moment."
-        else:
-            hint = f"Icon catalogs are not installed. Run: {error.install_command}"
         return {
-            "query": query,
             "results": [],
             "sources": [],
             "assets_installed": False,
             "install_status": status,
-            "error": hint,
+            "error": _catalog_hint(status, assets_install_command()),
         }
+    response = search_response(
+        searchable_entries(entries),
+        source_descriptions(),
+        _one_or_many(queries),
+        limit=limit,
+        source_filter=source_filter,
+        kind_filter=kind_filter,
+        theme_filter=theme_filter,
+        tag_filter=tag_filter,
+        disabled_sources=get_disabled_asset_sources(),
+    )
+    if not catalog_installed():
+        response["warning"] = _catalog_hint(install_status(), assets_install_command())
+    return response
+
+
+def _catalog_hint(status: dict, install_command: str) -> str:
+    """What to tell the agent when the icon catalogs are missing."""
+    if status["state"] == "running":
+        return "Icon catalogs are being installed in the background; retry in a moment."
+    return f"Icon catalogs are not installed. Run: {install_command}"
 
 
 def list_styles() -> dict[str, Any]:
     """List design styles to choose one for apply_style."""
-    from sdpm.api import get_styles_dirs, list_styles_listing
-    from sdpm.config import get_hidden_builtins
+    from sdpm.entry import visible_styles
 
-    return list_styles_listing(get_styles_dirs(), get_hidden_builtins("styles"))
+    return {"styles": visible_styles()}
 
 
 def apply_style(

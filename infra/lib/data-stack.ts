@@ -162,44 +162,48 @@ export class DataStack extends cdk.Stack {
       destinationKeyPrefix: "templates/",
     });
 
-    // Deploy asset icons — auto-download if not present.
+    // Deploy the bundled asset catalogs — auto-download if not present.
+    // One deployment per catalog, each into its own assets/<source>/ prefix: a
+    // deployment prunes only under its prefix, so sources an organization uploads
+    // to assets/<other>/ (scripts/upload_assets.py) survive every deploy. The files
+    // at the root of sdpm/assets/ are local-only and are not deployed.
     // The asset root is sdpm/ (not sdpm/scripts): the download scripts import the
     // sdpm package, so the Docker fallback needs it inside the container too.
     const skillDir = path.join(__dirname, "../../sdpm");
     const assetsDir = path.join(skillDir, "assets");
     const scriptsDir = path.join(skillDir, "scripts");
-    new s3deploy.BucketDeployment(this, "DeployIcons", {
-      sources: [
-        s3deploy.Source.asset(skillDir, {
-          exclude: ["assets/aws", "assets/material", "**/__pycache__", "**/.venv", "build", "dist"],
-          bundling: {
-            image: cdk.DockerImage.fromRegistry("python:3.13-slim"),
-            command: [
-              "bash", "-c",
-              "python3 /asset-input/scripts/download_aws_icons.py && " +
-              "python3 /asset-input/scripts/download_material_icons.py && " +
-              "cp -r /asset-input/assets/* /asset-output/",
-            ],
-            local: {
-              tryBundle(outputDir: string): boolean {
-                const fs = require("fs");
-                const { execSync } = require("child_process");
-                const awsManifest = path.join(assetsDir, "aws", "manifest.json");
-                if (!fs.existsSync(awsManifest)) {
-                  execSync(`python3 ${path.join(scriptsDir, "download_aws_icons.py")}`, { stdio: "inherit" });
-                  execSync(`python3 ${path.join(scriptsDir, "download_material_icons.py")}`, { stdio: "inherit" });
-                }
-                execSync(`cp -r ${assetsDir}/* ${outputDir}/`, { stdio: "inherit" });
-                return true;
+    // The same list, in the same order, as sdpm.knowledge.assets.rules.BUILTIN_SOURCES (a test checks it).
+    const BUILTIN_ASSET_SOURCES = ["aws", "material", "lucide"];
+    for (const source of BUILTIN_ASSET_SOURCES) {
+      new s3deploy.BucketDeployment(this, `DeployIcons-${source}`, {
+        sources: [
+          s3deploy.Source.asset(skillDir, {
+            exclude: [...BUILTIN_ASSET_SOURCES.map((s) => `assets/${s}`), "**/__pycache__", "**/.venv", "build", "dist"],
+            bundling: {
+              image: cdk.DockerImage.fromRegistry("python:3.13-slim"),
+              command: [
+                "bash", "-c",
+                `python3 /asset-input/scripts/download_${source}_icons.py && ` +
+                `cp -r /asset-input/assets/${source}/. /asset-output/`,
+              ],
+              local: {
+                tryBundle(outputDir: string): boolean {
+                  const { execSync } = require("child_process");
+                  // The importer decides: it installs when the catalog is missing or not the
+                  // current importer's output (sdpm.knowledge.assets.download, --if-outdated).
+                  execSync(`python3 ${path.join(scriptsDir, `download_${source}_icons.py`)} --if-outdated`, { stdio: "inherit" });
+                  execSync(`cp -r ${path.join(assetsDir, source)}/. ${outputDir}/`, { stdio: "inherit" });
+                  return true;
+                },
               },
             },
-          },
-        }),
-      ],
-      destinationBucket: this.resourceBucket,
-      destinationKeyPrefix: "assets/",
-      memoryLimit: 1024,
-    });
+          }),
+        ],
+        destinationBucket: this.resourceBucket,
+        destinationKeyPrefix: `assets/${source}/`,
+        memoryLimit: 1024,
+      });
+    }
 
     // --- Outputs ---
     new cdk.CfnOutput(this, "TableName", { value: this.table.tableName });

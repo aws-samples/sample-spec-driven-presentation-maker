@@ -74,7 +74,7 @@ class TestRemoteListStyles:
         storage = MagicMock()
         result = remote_list_styles(storage=storage, user_id="")
         assert len(result["styles"]) > 0
-        assert all(s["source"] == "builtin" for s in result["styles"])
+        assert all(s["kind"] == "builtin" for s in result["styles"])
         # No user_id → storage must not be touched
         storage.list_user_styles.assert_not_called()
         storage.get_hidden_builtins.assert_not_called()
@@ -82,11 +82,11 @@ class TestRemoteListStyles:
     def test_user_styles_merged(self):
         storage = MagicMock()
         storage.list_user_styles.return_value = [
-            {"name": "my-style", "description": "My Style", "source": "user"},
+            {"name": "my-style", "description": "My Style", "kind": "user"},
         ]
         storage.get_hidden_builtins.return_value = []
         result = remote_list_styles(storage=storage, user_id="u1")
-        user = [s for s in result["styles"] if s["source"] == "user"]
+        user = [s for s in result["styles"] if s["kind"] == "user"]
         assert len(user) == 1
         assert user[0]["name"] == "my-style"
         assert user[0]["description"] == "My Style"
@@ -109,12 +109,12 @@ class TestRemoteListStyles:
         all_builtin = remote_list_styles(storage=storage, user_id="")["styles"]
         shadowed = all_builtin[0]["name"]
         storage.list_user_styles.return_value = [
-            {"name": shadowed, "description": "Mine", "source": "user"},
+            {"name": shadowed, "description": "Mine", "kind": "user"},
         ]
         # A hidden list naming the user's own style hides nothing.
         storage.get_hidden_builtins.return_value = [shadowed]
 
         styles = remote_list_styles(storage=storage, user_id="u1")["styles"]
         same = [s for s in styles if s["name"] == shadowed]
-        assert same == [{"name": shadowed, "description": "Mine", "source": "user"}]
+        assert same == [{"name": shadowed, "description": "Mine", "kind": "user"}]
         assert len(styles) == len(all_builtin)

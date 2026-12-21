@@ -18,7 +18,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { useTranslations } from "next-intl"
-import { parseRevealMessage, revealCall, type RevealState } from "@/lib/revealMessages"
+import { parseRevealMessage, revealCall, type RevealState } from "@/deck-surface"
 
 /** The speaker view's slide frames run the deck's scripts and nothing else. */
 export const SPEAKER_FRAME_SANDBOX = "allow-scripts"
@@ -89,7 +89,7 @@ function SlideFrame({ win, src, title, state, upcoming, ratio }: {
 }
 
 export function HtmlSpeakerView({ win, deckUrl, slideSize, state, notes, onNext, onPrev }: HtmlSpeakerViewProps) {
-  const t = useTranslations("carousel")
+  const t = useTranslations("presenting")
   const [startedAt, setStartedAt] = useState(() => Date.now())
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {

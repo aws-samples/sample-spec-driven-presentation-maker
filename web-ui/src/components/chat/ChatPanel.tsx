@@ -49,16 +49,12 @@ import { useLocale, useTranslations } from "next-intl"
 import { forkKiroSession, listKiroSessions } from "@/services/kiroSessionsService"
 import type { ForkSessionPhase, KiroSessionSummary, SessionOrigin } from "@/lib/local/kiro-sessions.types"
 import { isLocalSessionNoticeCode, LOCAL_SESSION_NOTICE_KEYS } from "@/lib/local/sessionNotices"
-import { useReview, type SubmittedReview } from "@/components/review/ReviewProvider"
-import { ReviewDraftBar } from "@/components/review/ReviewDraftBar"
-import { stripWhitespace } from "@/lib/review/schema"
 
 interface ChatPanelProps {
   deckId: string
   chatSessionId?: string
   sessionOrigin?: SessionOrigin
   onDeckCreated?: (deckId: string) => void
-  onPreviewInvalidated?: () => void
   onWorkflowPhase?: (phase: string) => void
   onLoadingChange?: (isLoading: boolean) => void
   /** The panel is on screen. A new deck's `prepare` waits until it is (Cloud). */
@@ -71,12 +67,17 @@ interface ChatPanelProps {
   centered?: boolean
   /** Reports whether the chat is still blank (no messages, no session being continued). */
   onBlankChange?: (blank: boolean) => void
+  /** Comments drawn on the deck's slides and not sent yet: a button above the input says how many. */
+  unsentComments?: number
+  /** That button: shows the comments (the deck's tray, where they are sent from). */
+  onShowComments?: () => void
 }
 
 /** Handle exposed to parents for input insertion and programmatic user messages. */
 export interface ChatPanelHandle {
   insertAtCursor: (text: string) => void
-  sendMessage: (text: string, options?: { displayContent?: string }) => Promise<void>
+  /** Resolves true once the message is in the chat, false when it was refused before; does not wait for the agent's turn to end. */
+  sendMessage: (text: string, options?: { displayContent?: string; onTurnFailed?: () => void }) => Promise<boolean>
   focus: () => void
 }
 
@@ -91,11 +92,11 @@ function formatRelativeTime(value: string, locale: string): string {
   return formatter.format(Math.round(hours / 24), "day")
 }
 
-export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel({ deckId, chatSessionId, sessionOrigin, onDeckCreated, onPreviewInvalidated, onWorkflowPhase, onLoadingChange, visible = true, centered = false, onBlankChange }, ref) {
+export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel({ deckId, chatSessionId, sessionOrigin, onDeckCreated, onWorkflowPhase, onLoadingChange, visible = true, centered = false, onBlankChange, unsentComments = 0, onShowComments }, ref) {
   const t = useTranslations("chat")
   const tCompose = useTranslations("compose")
   const tSessionPicker = useTranslations("sessionPicker")
-  const tReview = useTranslations("review")
+  const tDecks = useTranslations("decksPage")
   const locale = useLocale()
   const auth = useAuth()
   // --- Session ---
@@ -180,14 +181,6 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
   // Mirror of the chat input; the HTML pill derives its state from the text alone.
   const [inputText, setInputText] = useState("")
 
-  // --- Review comments (only the ChatPanel of the open deck shows and sends them) ---
-  const review = useReview()
-  const reviewActive = !!review?.enabled && review.deckId === deckId
-  const hasReviewDrafts = reviewActive && (review?.readyDrafts.length ?? 0) > 0
-  // Read in callbacks that outlive a render.
-  const reviewRef = useRef(review)
-  useEffect(() => { reviewRef.current = review })
-
   /** Persist chat messages to disk (Local mode only); `delivered`: the session whose stream ended before this save. */
   const saveLocalChat = useCallback((overrideDeckId?: string, delivered?: string) => {
     const did = overrideDeckId || currentDeckId.current
@@ -209,11 +202,6 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
       saveLocalChat(resultDeckId)
     }
 
-    // Preview invalidated
-    if (toolUseData?.completed && (toolName === "generate_pptx" || toolName.endsWith("_generate_pptx")) && onPreviewInvalidated) {
-      onPreviewInvalidated()
-    }
-
     if (onWorkflowPhase && (toolName === "compose_slides" || toolName.endsWith("_compose_slides"))) {
       onWorkflowPhase("slides")
       saveLocalChat()
@@ -233,7 +221,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
     // Save after tool started (ensures compose_slides is persisted; also a task's start, `taskStarted`)
     if (!toolUseData?.completed && !toolUseData?.stream) setTimeout(() => saveLocalChat(), 100)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, auth.user?.id_token, onDeckCreated, onPreviewInvalidated, onWorkflowPhase])
+  }, [sessionId, auth.user?.id_token, onDeckCreated, onWorkflowPhase])
 
   // --- useChatStream ---
   // A send's or a replay's end, and a turn's end, save the chat once the render that holds their
@@ -326,9 +314,16 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
     insertAtCursor(text: string) {
       chatInputRef.current?.insertAtCursor(text)
     },
-    async sendMessage(text: string, options?: { displayContent?: string }) {
-      await stream.sendMessage(text, undefined, undefined, undefined, options)
-    },
+    sendMessage: (text, options) => new Promise<boolean>((resolve) => {
+      let accepted = false
+      void stream.sendMessage(text, undefined, undefined, undefined, {
+        displayContent: options?.displayContent,
+        onAccepted: () => { accepted = true; resolve(true) },
+      }).then((ok) => ok, () => false).then((ok) => {
+        resolve(ok)                                      // refused before the chat: false; after acceptance this second resolve has no effect
+        if (accepted && !ok) options?.onTurnFailed?.()   // in the chat, then the turn ended in failure
+      })
+    }),
     focus() {
       chatInputRef.current?.focus()
     },
@@ -488,42 +483,17 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
 
   /**
    * Send from the input, which clears at once. A steer that could not be sent puts its text
-   * back into the input. With comments waiting, the server first writes the review file and
-   * returns the chat message (the typed text as `note`, comments, file path, instructions,
-   * `[review:<id>]`), which is sent as-is and also shown (Local .chat.json keeps the display
-   * text). A failed write keeps the comments and the typed text (`false` keeps the input). A
-   * failed send puts the frames back into the drafts and the text back into an empty input, so the
-   * request can be sent again (the chat shows the error).
+   * back into the input. Comments are not sent from here: the deck's tray sends them.
    */
-  const handleInputSend = useCallback(async (
+  const handleInputSend = useCallback((
     text: string,
     uploadedFiles: UploadedFile[],
     snippets: { label: string; text: string }[],
     attachments: { fileName: string; fileType: string }[],
-  ): Promise<void | false> => {
+  ): void | false => {
     if (!configLoaded) return false
-    const r = reviewRef.current
-    if (!hasReviewDrafts || !r) {
-      void handleSend(text, uploadedFiles, snippets, attachments, { inputText: text, onSteerFailed: () => putBackIntoInput(text) })
-      return
-    }
-    let created: SubmittedReview
-    try {
-      created = await r.submit(text)
-    } catch (err) {
-      notifyError(tReview("sendFailed"), err)
-      return false
-    }
-    void handleSend(created.message, uploadedFiles, snippets, attachments, { inputText: text }).then((ok) => {
-      if (ok) return
-      created.restore()
-      // Later than ChatInput clearing the input after this send.
-      setTimeout(() => {
-        const input = chatInputRef.current
-        if (text.trim() && input && !input.textareaRef.current?.value.trim()) input.replaceText(text)
-      }, 100)
-    })
-  }, [configLoaded, hasReviewDrafts, handleSend, putBackIntoInput, tReview])
+    void handleSend(text, uploadedFiles, snippets, attachments, { inputText: text, onSteerFailed: () => putBackIntoInput(text) })
+  }, [configLoaded, handleSend, putBackIntoInput])
 
   const isLoading = stream.isLoading || forkingSession !== null
   // A send while the agent works is a steer. Local: only into this panel's own invoke or the
@@ -550,11 +520,9 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
   // The working-style and format chips belong to the start of a chat.
   const startChips = isInitial && forkingSession === null
   // Only the initial screen shows the pill, so only it keeps the text: a long chat skips the
-  // per-keystroke re-render (the draft bar's blank flag only re-renders when it flips).
-  const [inputBlank, setInputBlank] = useState(true)
+  // per-keystroke re-render.
   const handleInputChange = useCallback((value: string) => {
     if (isInitial) setInputText(value)
-    setInputBlank(!stripWhitespace(value))
     if (centered && value) setStageEngaged(true)
   }, [isInitial, centered])
 
@@ -616,8 +584,8 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
           </div>
         ) : isInitial ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4">
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-brand-teal-soft mb-5">
-              <Send className="h-5 w-5 text-brand-teal" />
+            <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-neutral-soft mb-5">
+              <Send className="h-5 w-5 text-foreground" />
             </div>
             <h2 className="text-xl font-bold tracking-[-0.03em] text-foreground mb-1">{t("letsPresent")}</h2>
             <p className="text-sm text-foreground-muted leading-relaxed mb-6">
@@ -632,7 +600,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                   <button
                     type="button"
                     onClick={() => setSessionPickerOpen(true)}
-                    className="-mr-2 min-h-11 rounded-lg px-2 text-xs font-medium text-brand-teal motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                    className="-mr-2 min-h-11 rounded-lg px-2 text-xs font-medium text-here-text motion-safe:transition-colors hover:bg-here-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
                   >
                     {tCompose("pickOtherSession")}
                   </button>
@@ -643,9 +611,9 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                       key={recent.sessionId}
                       type="button"
                       onClick={() => void forkAndStart(recent)}
-                      className="flex min-h-14 w-full items-center gap-2.5 rounded-xl border border-border px-3 py-2 text-left motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                      className="flex min-h-14 w-full items-center gap-2.5 rounded-xl border border-border px-3 py-2 text-left motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
                     >
-                      <GitBranch className="h-4 w-4 flex-none text-brand-teal" aria-hidden="true" />
+                      <GitBranch className="h-4 w-4 flex-none text-foreground" aria-hidden="true" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-foreground">{recent.title}</span>
                         <span className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-foreground-muted">
@@ -659,7 +627,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
               </section>
             )}
             {forkError && (
-              <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">
+              <p role="alert" className="mb-4 text-sm text-danger-text">
                 {tSessionPicker("forkFailed")}
               </p>
             )}
@@ -758,8 +726,17 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
           placeholder={blankCentered
             ? (isMobile ? t("stagePlaceholderMobile") : t("stagePlaceholder"))
             : (isMobile ? t("placeholderMobile") : t("placeholderDesktop"))}
-          topSlot={reviewActive ? <ReviewDraftBar inputBlank={inputBlank} /> : undefined}
-          sendOverride={hasReviewDrafts && review ? { label: tReview("send"), blocked: isLoading && !canSendWhileLoading, canSend: review.canSubmit } : undefined}
+          topSlot={unsentComments > 0 && onShowComments ? (
+            <button
+              type="button"
+              onClick={onShowComments}
+              data-unsent-comments=""
+              className="mx-1.5 mt-1.5 flex items-center gap-2 rounded-[9px] bg-human/8 py-1.5 pl-2.5 pr-2 text-left text-sm text-human-text ring-1 ring-inset ring-human/28 hover:bg-human/12"
+            >
+              <span className="h-[7px] w-[7px] flex-none rounded-full bg-human" aria-hidden />
+              {tDecks("unsentComments", { count: unsentComments })}
+            </button>
+          ) : undefined}
           idToken={auth.user?.id_token}
           sessionId={sessionId}
           deckId={deckId}
@@ -822,7 +799,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                     aria-checked={fetchWebImages}
                     onClick={() => setFetchWebImages(!fetchWebImages)}
                     className={`relative flex-none w-9 h-5 rounded-full transition-colors duration-200 ${
-                      fetchWebImages ? "bg-brand-teal" : "bg-foreground/[0.1]"
+                      fetchWebImages ? "bg-here" : "bg-foreground/[0.1]"
                     }`}
                   >
                     <span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
@@ -839,7 +816,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
           <Collapse show={blank}>
           <div className="pt-6 pb-2">
             {forkError && (
-              <p role="alert" className="mb-4 text-center text-sm text-red-600 dark:text-red-400">
+              <p role="alert" className="mb-4 text-center text-sm text-danger-text">
                 {tSessionPicker("forkFailed")}
               </p>
             )}
@@ -852,7 +829,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                   <button
                     type="button"
                     onClick={() => setSessionPickerOpen(true)}
-                    className="-mr-2 min-h-9 rounded-lg px-2 text-xs font-medium text-brand-teal motion-safe:transition-colors hover:bg-brand-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                    className="-mr-2 min-h-9 rounded-lg px-2 text-xs font-medium text-here-text motion-safe:transition-colors hover:bg-here-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
                   >
                     {tCompose("pickOtherSession")}
                   </button>
@@ -863,10 +840,10 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
                       key={recent.sessionId}
                       type="button"
                       onClick={() => void forkAndStart(recent)}
-                      className="flex min-w-0 flex-col items-start gap-1.5 rounded-xl border border-border bg-background-raised px-3.5 py-3 text-left shadow-[var(--shadow-card)] motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                      className="flex min-w-0 flex-col items-start gap-1.5 rounded-xl border border-border bg-background-raised px-3.5 py-3 text-left shadow-[var(--shadow-card)] motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
                     >
                       <span className="flex w-full min-w-0 items-center gap-1.5 text-xs text-foreground-muted">
-                        <GitBranch className="h-3.5 w-3.5 flex-none text-brand-teal" aria-hidden="true" />
+                        <GitBranch className="h-3.5 w-3.5 flex-none text-foreground" aria-hidden="true" />
                         <span className="truncate">{formatRelativeTime(recent.updatedAt, locale)}</span>
                         <EngineBadge engine={recent.engine} />
                       </span>

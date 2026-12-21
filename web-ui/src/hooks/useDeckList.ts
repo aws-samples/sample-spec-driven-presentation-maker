@@ -44,7 +44,6 @@ export function useDeckList(
   activeDeckId: string | null,
 ) {
   const t = useTranslations("decksPage")
-  const tCarousel = useTranslations("carousel")
   const [decks, setDecks] = useState<DeckSummary[]>([])
   const [publicDecks, setPublicDecks] = useState<DeckSummary[]>([])
   const [favoriteDecks, setFavoriteDecks] = useState<DeckSummary[]>([])
@@ -208,13 +207,13 @@ export function useDeckList(
   /** Local: open output.pptx with the default app. */
   const handleOpenPptx = useCallback((deckId: string) => {
     if (!IS_LOCAL) return
-    openInOs(deckId, "output.pptx").catch((err) => notifyError(tCarousel("errorOpenPptx"), err))
-  }, [tCarousel])
+    openInOs(deckId, "output.pptx").catch((err) => notifyError(t("errorOpenPptx"), err))
+  }, [t])
 
   const handleOpenFolder = useCallback((deckId: string) => {
     if (!IS_LOCAL) return
-    openInOs(deckId).catch((err) => notifyError(tCarousel("errorOpenFolder"), err))
-  }, [tCarousel])
+    openInOs(deckId).catch((err) => notifyError(t("errorOpenFolder"), err))
+  }, [t])
 
   const confirmDelete = useCallback(async () => {
     if (!deleteTarget || !idToken) return

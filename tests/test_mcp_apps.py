@@ -128,64 +128,39 @@ def test_the_gallery_view_carries_the_bridge_and_fetches_nothing() -> None:
     assert html.count("requestDisplayMode(") == 1
 
 
-def test_the_deck_viewer_carries_the_bridge_and_fetches_nothing() -> None:
-    html = apps.view_html(apps.DECK_VIEWER)
-    assert re.fullmatch(r"ui://sdpm/deck-viewer-[0-9a-f]{12}\.html", apps.view_uri(apps.DECK_VIEWER))
-    assert "/*__SDPM_BRIDGE__*/" not in html
-    assert "window.sdpmBridge" in html and "ui/initialize" in html and "ui/notifications/tool-input" in html
-    assert 'data-app="sdpm-deck-viewer"' in html
-    assert not re.search(r"https?://", html)
-    assert "<link" not in html and "@import" not in html
-    assert not re.search(r"\ssrc\s*=", html)
-    assert ".innerHTML" not in html
-    assert apps.APP_TOOL in html
-    for action in ('"deck"', '"slide_preview"', '"submit_review"', '"outline_edit"', '"open"'):
-        assert f"action: {action}" in html, action
-    for hook in ('data-tab="brief"', 'data-tab="outline"', 'data-tab="slides"', "aria-selected",
-                 'id="refresh"', 'id="fullscreen"', 'id="open-file" hidden', 'id="open-folder" hidden',
-                 "data.open", 'id="status" role="status"', 'id="brief"',
-                 'id="brief" class="md"', 'id="toc"', 'id="brief-open"', 'id="outline-open"',
-                 "data-doc-open", "markdown(data.brief)",
-                 'id="check"', 'id="check-pill"', '"ck-group"', '"ck-slugs"',
-                 '"ol-slide"', '"ol-sec"', '"ol-lead"', "dataset.slug",
-                 'id="outline-edit"', 'id="ed-list"', 'id="outline-send"', 'id="outline-ok"',
-                 'id="ed-undo"', 'id="ed-redo"', 'id="ed-add-slide"', 'id="ed-dirty"',
-                 "parseDoc", "serializeDoc", '"slugfield"', '"addsub"',
-                 '"thumb"', 'id="thumbs"', 'id="strip"', 'id="strip-toggle"', "--slide-ar",
-                 'id="stage"', '"frame"', "dataset.frame", 'id="note"',
-                 'id="send-comments"', 'id="prev"', 'id="next"', "No preview yet",
-                 'setAttribute("sandbox", "")', "frame.srcdoc", '"text/html"', 'id="image-note"',
-                 "This host does not show embedded images",
-                 "This host did not pass the deck to the view.", "sendMessage", "requestDisplayMode",
-                 'id="theme"', 'value="default"', "bridge.setTheme", "light-dark("):
-        assert hook in html, hook
-    # Choosing a slide does not change the host's layout: the full-screen control is the one
-    # place this view asks for a display mode. Both names below carried the other path.
-    for gone in ("leftFullscreen", "byUser"):
-        assert gone not in html, gone
-    # The control is the bridge's, shared with the gallery, and it is the only thing in the
-    # document that asks: the bridge's own function, and the one call the control makes to it
-    # (one more on the version that also changed the mode when a slide was chosen).
-    assert html.count("bridge.fullScreen(") == 1
-    assert html.count("requestDisplayMode(") == 1
-    assert html.count("bridge.requestDisplayMode =") == 1
-
-
 _VIEWS = Path(apps.__file__).resolve().parent / "views"
 
 
-def test_the_deck_viewer_carries_the_shared_policy_first() -> None:
+def test_the_gallery_draws_a_styles_slide_with_the_bridge() -> None:
+    """The gallery's cards and "All slides" show a style's slide with one function and one box
+    (``bridge.styleSlide``, ``.style-slide``). The deck viewer's Art direction tab draws it with
+    the surface's ``ScaledFrame`` (web-ui/src/deck-surface/ui/ScaledFrame.test.tsx)."""
+    bridge = (_VIEWS / "bridge.js").read_text(encoding="utf-8")
+    assert bridge.count("bridge.styleSlide = function") == 1
+    assert 'frame.setAttribute("sandbox", "")' in bridge.split("bridge.styleSlide = function")[1].split("};")[0]
+    assert "\n.style-slide{" in (_VIEWS / "base.css").read_text(encoding="utf-8")
+    own = (_VIEWS / f"{apps.GALLERY}.html").read_text(encoding="utf-8")
+    assert "bridge.styleSlide(" in own, "the gallery draws a style's slide its own way"
+    assert "data-preview-reset" not in own and "\n.style-slide{" not in own
+
+
+@pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])
+def test_a_view_carries_the_shared_policy_first(name: str) -> None:
     """The view's own policy is the ``mcp-view`` entry of engine/html/outer_page_csp.json, as a
     ``<meta>`` right after ``<meta charset>`` (a policy covers only what comes after it). That
-    it holds in a browser is in test_mcp_apps_view_policy_browser.py."""
+    it holds in a browser is in test_mcp_apps_view_policy_browser.py (deck viewer) and
+    test_mcp_apps_view_style_frame_browser.py (both views' style frames)."""
     source = Path(apps.__file__).resolve().parents[2] / "engine" / "html" / "outer_page_csp.json"
     directives = json.loads(source.read_text(encoding="utf-8"))["mcp-view"]
     policy = "; ".join(" ".join([name, *sources]) for name, sources in directives.items())
     assert apps.view_policy() == policy
-    html = apps.view_html(apps.DECK_VIEWER)
+    html = apps.view_html(name)
     head = html.split("<head>", 1)[1].lstrip()
     assert head.startswith(f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{policy}">\n')
-    assert html.count("Content-Security-Policy") == 1
+    # The view's one <meta> policy; the others are the style frames', a string in bridge.js and,
+    # in the deck viewer, the deck surface's copy (web-ui/src/deck-surface/ui/styleFrame.ts).
+    assert html.count('<meta http-equiv="Content-Security-Policy"') == (3 if name == apps.DECK_VIEWER else 2)
+    assert html.count("var STYLE_FRAME_META = '<meta http-equiv=\"Content-Security-Policy\"") == 1
     assert directives["default-src"] == ["'none'"]
     assert directives["frame-src"] == ["'none'"] and directives["connect-src"] == ["'none'"]
     assert "'unsafe-eval'" not in policy and '"' not in policy
@@ -193,14 +168,124 @@ def test_the_deck_viewer_carries_the_shared_policy_first() -> None:
         assert not any(s == "*" or s.startswith(("http:", "https:")) for s in sources), sources
 
 
+_BUILT = _VIEWS / "built"
+_URLS = Path(__file__).resolve().parents[1] / "web-ui" / "scripts" / "view-url-allowlist.json"
+
+
+def test_the_generated_deck_viewer_takes_what_every_view_shares() -> None:
+    """``make views`` writes the deck viewer with a place for the bridge, the palette, the
+    icons and the policy, once each, and none for base.css (the surface draws with Tailwind).
+    Served, every place is filled and the document is the deck viewer, policy first."""
+    written = (_BUILT / f"{apps.DECK_VIEWER}.html").read_text(encoding="utf-8")
+    for mark in ("/*__SDPM_BRIDGE__*/", "/*__SDPM_TOKENS__*/", "<!--__SDPM_ICONS__-->", "<!--__SDPM_CSP__-->"):
+        assert written.count(mark) == 1, f"the generated deck viewer asks for {mark} {written.count(mark)} times"
+    assert "/*__SDPM_BASE_CSS__*/" not in written
+    assert re.fullmatch(r"ui://sdpm/deck-viewer-[0-9a-f]{12}\.html", apps.view_uri(apps.DECK_VIEWER))
+    served = apps.view_html(apps.DECK_VIEWER)
+    assert "__SDPM_" not in served
+    assert "window.sdpmBridge" in served and "ui/initialize" in served and "ui/notifications/tool-input" in served
+    assert apps.APP_TOOL in served
+    assert (_VIEWS / "icons.svg").read_text(encoding="utf-8") in served
+    # bridge.js with the style frames' policy filled in.
+    assert (_VIEWS / "bridge.js").read_text(encoding="utf-8").replace(
+        apps._STYLE_FRAME_MARK, json.dumps(apps.style_frame_policy())) in served
+    assert 'data-app="sdpm-deck-viewer"' in served
+    head = served.split("<head>", 1)[1].lstrip()
+    assert head.startswith(
+        f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{apps.view_policy()}">\n')
+    # One policy of the view's own; the other two name the style frames' policy (bridge.js and
+    # the deck surface's copy, web-ui/src/deck-surface/ui/styleFrame.ts).
+    assert served.count(f'content="{apps.view_policy()}"') == 1
+    assert served.count("Content-Security-Policy") == 3
+    assert served.count(apps.style_frame_policy()) == 2
+    assert "<symbol" in served
+
+
+def test_the_generated_deck_viewer_names_no_url_but_the_allowed_ones() -> None:
+    """The build refuses a URL outside web-ui/scripts/view-url-allowlist.json; the served
+    document (with the shared parts in) holds to the same list."""
+    allowlist = json.loads(_URLS.read_text(encoding="utf-8"))
+    allowed = {entry["text"] for entry in allowlist["allowed"]}
+    found = re.findall(allowlist["pattern"], apps.view_html(apps.DECK_VIEWER))
+    assert found
+    assert set(found) <= allowed, sorted(set(found) - allowed)
+
+
+def test_the_url_allowlist_names_only_what_the_generated_deck_viewer_holds() -> None:
+    """Every entry is in the committed document (an ``optional`` one may be missing), and an
+    entry with a ``count`` is there exactly that many times: the bare ``http://`` of marked's
+    autolinks is once, so a second one built by concatenation fails."""
+    allowlist = json.loads(_URLS.read_text(encoding="utf-8"))
+    written = (_BUILT / f"{apps.DECK_VIEWER}.html").read_text(encoding="utf-8")
+    found = re.findall(allowlist["pattern"], written)
+    for entry in allowlist["allowed"]:
+        times = found.count(entry["text"])
+        if "count" in entry:
+            assert times == entry["count"], (entry["text"], times)
+        elif not entry.get("optional"):
+            assert times > 0, f"{entry['text']} is not in the generated deck viewer: remove it from the list"
+
+
+def test_a_view_is_its_own_document_or_else_the_generated_one(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """The deck viewer is the document ``make views`` wrote; the gallery is its own."""
+    assert apps._view_file(apps.DECK_VIEWER) == _BUILT / f"{apps.DECK_VIEWER}.html"
+    assert apps._view_file(apps.GALLERY) == _VIEWS / f"{apps.GALLERY}.html"
+    (tmp_path / "built").mkdir()
+    (tmp_path / "built" / "x.html").write_text("<html>built</html>", encoding="utf-8")
+    (tmp_path / "built" / "y.html").write_text("<html>built</html>", encoding="utf-8")
+    (tmp_path / "y.html").write_text("<html>own</html>", encoding="utf-8")
+    monkeypatch.setattr(apps, "_VIEWS", tmp_path)
+    monkeypatch.setattr(apps, "_BUILT", tmp_path / "built")
+    assert apps._view_file("x") == tmp_path / "built" / "x.html"
+    assert apps._view_file("y") == tmp_path / "y.html"
+
+
 def test_outer_page_policy_file_holds_the_view_and_web_ui_entries() -> None:
     """One file for every outer-page policy: the MCP Apps view (``mcp-view``) and the Web UI
-    pages (``web-ui``, read by infra/lib/web-ui-stack.ts and web-ui/next.config.ts)."""
+    pages (``web-ui``, read by infra/lib/web-ui-stack.ts and web-ui/next.config.ts), and the
+    policy of the frames that show a style (``style-frame``)."""
     source = Path(apps.__file__).resolve().parents[2] / "engine" / "html" / "outer_page_csp.json"
     data = json.loads(source.read_text(encoding="utf-8"))
-    assert set(data) - {"$comment"} == {"mcp-view", "web-ui"}
+    assert set(data) - {"$comment"} == {"mcp-view", "web-ui", "style-frame"}
     assert data["web-ui"] == {"frame-src": ["{decks}"]}
     assert not (Path(__file__).resolve().parents[1] / "shared" / "outer_page_csp.json").exists()
+
+
+def test_the_style_frame_policy_allows_no_script_and_no_request() -> None:
+    """``style-frame``: what a frame showing a style may load is inline styles and ``data:``
+    images and fonts. Everything else falls to ``default-src 'none'``; ``base-uri`` and
+    ``form-action`` do not fall back to it, so they are named."""
+    source = Path(apps.__file__).resolve().parents[2] / "engine" / "html" / "outer_page_csp.json"
+    directives = json.loads(source.read_text(encoding="utf-8"))["style-frame"]
+    assert directives == {
+        "default-src": ["'none'"], "script-src": ["'none'"], "style-src": ["'unsafe-inline'"],
+        "img-src": ["data:"], "font-src": ["data:"], "base-uri": ["'none'"], "form-action": ["'none'"]}
+    assert apps.style_frame_policy() == "; ".join(" ".join([n, *s]) for n, s in directives.items())
+    assert '"' not in apps.style_frame_policy()
+
+
+@pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])
+def test_a_view_puts_the_style_frame_policy_first_in_a_style_frame(name: str) -> None:
+    """``bridge.styleSlide`` gets the policy where the view is served, and puts it before the
+    style's first character, after a doctype the document opens with. That it holds in a
+    browser is in test_mcp_apps_view_style_frame_browser.py."""
+    served = apps.view_html(name)
+    policy = json.dumps(apps.style_frame_policy())
+    assert (f"""var STYLE_FRAME_META = '<meta http-equiv="Content-Security-Policy" content="' + {policy} + '">';"""
+            in served)
+    assert r"var LEADING_DOCTYPE = /^[\t\n\f\r ]*<!doctype[^>]*>/i;" in served
+    assert "frame.srcdoc = styleFrameDoc(parts.whole ? parts.slides[0]" in served
+
+
+def test_the_deck_viewer_carries_the_style_frame_policy_in_its_bundle() -> None:
+    """The deck viewer draws a style's slides with the deck surface (``ScaledFrame``), which
+    opens each frame's document with its copy of the policy (``styleFrameDoc``,
+    web-ui/src/deck-surface/ui/styleFrame.ts), so the built document holds it before it is
+    served. That it holds in a browser is in test_mcp_apps_view_style_frame_browser.py (M2)."""
+    built = (Path(apps.__file__).resolve().parent / "views" / "built" / f"{apps.DECK_VIEWER}.html").read_text(encoding="utf-8")
+    assert apps.style_frame_policy() in built
 
 
 def test_the_package_carries_the_view_policy() -> None:
@@ -209,16 +294,22 @@ def test_the_package_carries_the_view_policy() -> None:
     assert "outer_page_csp.json" in project["tool"]["setuptools"]["package-data"]["sdpm.engine.html"]
 
 
-@pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])
+@pytest.mark.parametrize("name", [apps.GALLERY])
 def test_a_view_is_served_with_what_every_view_shares(name: str) -> None:
     """A view is one document and cannot load a file, so the bridge, the stylesheet and the
-    icons are files beside it that go in when it is served. Each view asks for each once."""
+    icons are files beside it that go in when it is served. Each view asks for each once.
+    Of the palette it gets the colours it reads (tests/test_mcp_apps_view_tokens.py), not the
+    file."""
     written = (_VIEWS / f"{name}.html").read_text(encoding="utf-8")
     served = apps.view_html(name)
     for placeholder, shared in apps._SHARED:
         assert written.count(placeholder) == 1, f"{name} asks for {shared} {written.count(placeholder)} times"
         assert placeholder not in served
-        assert (_VIEWS / shared).read_text(encoding="utf-8") in served, f"{name} is served without {shared}"
+        if shared != "tokens.css":
+            # bridge.js with the style frames' policy filled in.
+            text = (_VIEWS / shared).read_text(encoding="utf-8").replace(
+                apps._STYLE_FRAME_MARK, json.dumps(apps.style_frame_policy()))
+            assert text in served, f"{name} is served without {shared}"
     assert "__SDPM_" not in served
 
 
@@ -232,7 +323,7 @@ def test_no_shared_file_names_a_placeholder() -> None:
             assert placeholder not in text, f"{shared} names {placeholder}"
 
 
-@pytest.mark.parametrize("name", [apps.GALLERY, apps.DECK_VIEWER])
+@pytest.mark.parametrize("name", [apps.GALLERY])
 def test_a_view_does_not_draw_the_shared_things_its_own_way(name: str) -> None:
     """The gallery had a stylesheet of its own, and its header, buttons and drop-downs were
     not the deck viewer's. What both views have is in base.css and nowhere else: a view that
@@ -256,7 +347,7 @@ def test_every_icon_a_view_draws_is_one_it_carries() -> None:
 
 
 def test_the_views_are_written_in_one_scale_of_sizes() -> None:
-    """Six sizes of type, three weights, one radius for each step of the host's scale.
+    """Four sizes of type, three weights, one radius for each step of the host's scale.
 
     The two views had nine sizes between them, with 12, 12.5 and 13 px side by side and one
     thing each at 10 and at 15; five weights, of which 600, 650 and 700 were all "bold"; and
@@ -277,7 +368,7 @@ def test_the_views_are_written_in_one_scale_of_sizes() -> None:
         # circle are shapes, not steps of it.
         own = set(re.findall(r"border-radius:([0-9.]+(?:px|%))", sheet))
         assert own <= {"999px", "50%"}, f"{file.name} rounds a corner by {sorted(own - {'999px', '50%'})}"
-    assert sizes == {11, 12, 13, 14, 16, 20}, sorted(sizes)
+    assert sizes == {11, 12, 14, 20}, sorted(sizes)
     assert weights <= {400, 500, 600}, sorted(weights)
     assert corners == {"sm": {5}, "md": {8}, "lg": {10}}, corners
 
@@ -290,7 +381,9 @@ def test_the_package_carries_every_file_a_view_is_made_of() -> None:
         (Path(__file__).resolve().parents[1] / "sdpm" / "pyproject.toml").read_text(encoding="utf-8"))
     named = project["tool"]["setuptools"]["package-data"]["sdpm.tools.apps"]
     files = sorted(f"views/{one.name}" for one in _VIEWS.iterdir() if one.is_file())
+    files += sorted(f"views/built/{one.name}" for one in _BUILT.iterdir() if one.is_file())
     assert {f"views/{shared}" for _, shared in apps._SHARED} <= set(files)
+    assert {f"views/built/{apps.DECK_VIEWER}.html", f"views/built/{apps.DECK_VIEWER}.licenses.txt"} <= set(files)
     for file in files:
         assert any(fnmatch.fnmatch(file, pattern) for pattern in named), \
             f"{file} is not in the package: package-data names {named}"

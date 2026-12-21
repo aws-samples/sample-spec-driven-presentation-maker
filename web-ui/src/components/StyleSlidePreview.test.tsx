@@ -12,8 +12,11 @@ import { renderWithIntl } from "@/test/renderWithIntl"
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn() }) }))
 vi.mock("@/services/deckService", () => ({ createReview: vi.fn() }))
 
-import { ReviewProvider } from "@/components/review/ReviewProvider"
+import { ReviewProvider } from "@/deck-surface"
 import { splitStyleSlides, StyleSlidePreview, buildCoverDoc } from "./StyleSlidePreview"
+import { STYLE_FRAME_POLICY, styleFrameDoc } from "@/deck-surface"
+
+const POLICY_META = `<meta http-equiv="Content-Security-Policy" content="${STYLE_FRAME_POLICY}">`
 
 describe("splitStyleSlides", () => {
   it("splits 3-slide HTML into 3 entries", () => {
@@ -120,10 +123,16 @@ describe("buildCoverDoc", () => {
     expect(result).toContain("data-preview-reset")
   })
 
-  it("returns full HTML as-is when no .slide markers found", () => {
+  it("returns full HTML, after the style frames' policy, when no .slide markers found", () => {
     const html = `<html><head><style>body{color:red}</style></head><body><p>No slides here</p></body></html>`
     const result = buildCoverDoc(html)
-    expect(result).toBe(html)
+    expect(result).toBe(styleFrameDoc(html))
+    expect(result.endsWith(html)).toBe(true)
+  })
+
+  it("opens the cover with the style frames' policy, after the doctype", () => {
+    const html = `<!DOCTYPE html><html><head></head><body><div class="slide cover">S1</div></body></html>`
+    expect(buildCoverDoc(html).startsWith(`<!DOCTYPE html>${POLICY_META}<html><head>`)).toBe(true)
   })
 
   it("preserves head styles in the cover document", () => {
@@ -197,7 +206,10 @@ describe("StyleSlidePreview component", () => {
     const { container } = render(<StyleSlidePreview html={ICON_STYLE} loading={false} />)
     const iframes = container.querySelectorAll("iframe")
     expect(iframes.length).toBe(2)
-    for (const iframe of iframes) expect(iframe.getAttribute("srcdoc")).toContain(`<body>${SPRITE}<div class="slide`)
+    for (const iframe of iframes) {
+      expect(iframe.getAttribute("srcdoc")).toContain(`<body>${SPRITE}<div class="slide`)
+      expect(iframe.getAttribute("srcdoc")!.startsWith(`<!DOCTYPE html>${POLICY_META}<html><head>`)).toBe(true)
+    }
 
     Element.prototype.getBoundingClientRect = originalGBCR
   })
@@ -213,6 +225,7 @@ describe("StyleSlidePreview component", () => {
     const iframes = container.querySelectorAll("iframe")
     expect(iframes.length).toBe(1)
     expect(iframes[0].title).toBe("Style Preview")
+    expect(iframes[0].getAttribute("srcdoc")!.startsWith(`${POLICY_META}<html><head>`)).toBe(true)
 
     Element.prototype.getBoundingClientRect = originalGBCR
   })
@@ -232,7 +245,7 @@ describe("StyleSlidePreview component", () => {
     afterAll(() => { Element.prototype.getBoundingClientRect = originalGBCR })
 
     const renderInProvider = (commentable: boolean) => renderWithIntl(
-      <ReviewProvider deckId="style:brand-blue" slugs={["1", "2", "3"]} enabled agentBusy={false} openChat={() => {}}>
+      <ReviewProvider deckId="style:brand-blue" slugs={["1", "2", "3"]} enabled agentBusy={false} openChat={() => {}} createRequest={vi.fn()}>
         <StyleSlidePreview html={html} loading={false} commentable={commentable} />
       </ReviewProvider>,
     )

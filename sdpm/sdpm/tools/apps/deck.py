@@ -1,12 +1,13 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""The deck viewer's operations (``app_action`` with ``action`` deck / slide_preview /
-slide_blocks / submit_review / outline_edit / open).
+"""The deck viewer's operations (``app_action`` with ``action`` deck / art_direction /
+slide_preview / slide_blocks / submit_review / save_outline / open).
 
 Pure: the server passes in a ``DeckAccess`` that reads its own storage (the deck directory on
 the Local server, S3 with the caller's permission check on the remote). Arguments from the
-view are checked here; a bad one raises ``ValueError``. Outline edits are never written: the
-user's edit comes back as a message for the agent to apply. Opening the deck's file or folder
+view are checked here; a bad one raises ``ValueError``. ``save_outline`` writes the
+outline: the view passes the deck and the text and never a path, and the server's
+``write_outline`` puts the text at ``specs/outline.md``. Opening the deck's file or folder
 on the user's machine is the server's ``locate`` and ``launch`` (the Local server only); this
 module only calls them.
 
@@ -17,16 +18,19 @@ view's call results (Kiro Crew's credential detector does), which would break a 
 A PPTX slide's HTML blocks (``htmlBlock``) run in the view over that preview: the preview
 says where they are, and ``slide_blocks`` hands over the documents the build put into the
 PPTX, which the servers store beside the compose payload for the Web UI's slide view.
+
+The deck's art direction (``specs/art-direction.html``, the style ``apply_style`` wrote) is
+shown as its sample slides. It is 30-60 KB, and the viewer reads ``deck`` again every few
+seconds while the deck is being made, so ``deck`` carries only a stamp of it and
+``art_direction`` returns the slides, cut the way the style gallery's are.
 """
 
 from __future__ import annotations
 
 import base64
-import difflib
 import io
 import json
 import math
-import re
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -34,9 +38,15 @@ from pathlib import Path
 from typing import Any
 
 from sdpm.engine.schema import OUTLINE_SLUG_RE, SLUG_RE, deck_output_format, parse_outline_entries, validate_specs
+from sdpm.knowledge.assets.style_icons import IconLoader
+from sdpm.tools.apps.gallery import display_parts
 
-DECK_FILES = ("deck.json", "specs/brief.md", "specs/outline.md")
-MAX_TEXT = 200_000
+ART_DIRECTION = "specs/art-direction.html"
+DECK_FILES = ("deck.json", "specs/brief.md", "specs/outline.md", ART_DIRECTION)
+# The outline ``save_outline`` writes, as UTF-8: the Web UI's own limit for the same file
+# (``shared.schema.OUTLINE_MAX_BYTES``; the core does not import ``shared``, so the number is
+# written here and tests/test_mcp_apps_outline_save.py holds the two equal).
+MAX_OUTLINE_BYTES = 256 * 1024
 MAX_DECK_ID = 1024
 PREVIEW_EDGE = 1280
 OUTLINE = "specs/outline.md"
@@ -57,6 +67,10 @@ OPEN_TARGETS = ("file", "folder")
 
 
 def _no_environment(fmt: str) -> dict | None:
+    return None
+
+
+def _no_art_direction(deck_id: str) -> str | None:
     return None
 
 
@@ -81,7 +95,7 @@ class DeckAccess:
     """How a server reads and writes a deck for the viewer. ``deck_id`` is the id the deck tools take.
 
     - ``open(deck_id, write)``: raises ValueError when the deck is unknown or the caller may
-      not read it (``write=False``) or comment on it (``write=True``)
+      not read it (``write=False``) or write to it (``write=True``: comments and the outline)
     - ``read_text(deck_id, rel)``: the UTF-8 text of ``rel`` (one of ``DECK_FILES``), or None
     - ``slide_slugs(deck_id)``: slugs that have a ``slides/<slug>.json|html``
     - ``previews(deck_id, fmt)``: ``{slug: stamp}`` of the slide preview images; a stamp
@@ -91,6 +105,8 @@ class DeckAccess:
       ``shared.review.create_review``, return ``{"id", "message"}``
     - ``preview_environment(fmt)``: what the server lacks to make previews
       (``preview_unavailable()``'s shape), or None
+    - ``art_direction(deck_id)``: a stamp of ``specs/art-direction.html`` that changes whenever
+      the file does, read without reading the file; None when the deck has none
     - ``compose(deck_id)``: ``{slug: stamp}`` of the newest ``compose/<slug>_<epoch>.json`` per
       slug (``COMPOSE_DEFS`` is the deck's defs), the Web UI's live-preview payloads
     - ``read_compose(deck_id, stamp)``: that file's bytes, or None
@@ -102,6 +118,13 @@ class DeckAccess:
       exist or the server does not open it
     - ``launch(path)``: open ``path`` with the OS default app. Given both, the viewer offers
       ``open``; a server without them leaves both None
+    - ``write_outline(deck_id, data)``: put ``data`` at the deck's ``specs/outline.md``, as the
+      bytes given. It takes no path: where the file is belongs to the server. ``save_outline``
+      calls it only after ``open(deck_id, True)``; a server that does not save leaves it None
+    - ``writable(deck_id)``: whether the caller may write to the deck (which includes reading
+      it), without raising and without logging for a deck they may not: the viewer asks on
+      every read of the deck. None on a server that does not say, where a deck that opens for
+      reading counts as writable
     """
 
     open: Callable[[str, bool], None]
@@ -111,12 +134,15 @@ class DeckAccess:
     read_preview: Callable[[str, str, str, str], bytes | None]
     submit_review: Callable[[str, dict], dict]
     preview_environment: Callable[[str], dict | None] = field(default=_no_environment)
+    art_direction: Callable[[str], str | None] = field(default=_no_art_direction)
     compose: Callable[[str], dict[str, str]] = field(default=_no_compose)
     read_compose: Callable[[str, str], bytes | None] = field(default=_no_compose_file)
     blocks: Callable[[str, str, str], list[str]] = field(default=_no_blocks)
     read_block: Callable[[str, str], bytes | None] = field(default=_no_block)
     locate: Callable[[str, str], Path | None] | None = None
     launch: Callable[[Path], None] | None = None
+    write_outline: Callable[[str, bytes], None] | None = None
+    writable: Callable[[str], bool] | None = None
 
     @property
     def opens(self) -> bool:
@@ -248,9 +274,20 @@ def deck_view(deck_id: Any, access: DeckAccess) -> dict[str, Any]:
     16:9 is drawn at its own shape instead of inside a 16:9 box. None when nothing was measured.
     ``open`` is ``{"file": bool, "folder": bool}``, which of the two the ``open`` action can open
     now, on a server that offers it; None on one that does not.
+    ``template`` is deck.json's template name (None without one), shown beside the art direction.
+    ``art_direction`` is the stamp of ``specs/art-direction.html`` (None without one): the viewer
+    asks for the slides (``art_direction``) when it shows them and when the stamp has changed.
+    ``name`` is deck.json's ``name`` (None without one). ``writable`` is whether the caller may
+    write to the deck (comments and the outline): a view hides what would be refused, and the
+    refusal itself is ``submit_review``'s and ``save_outline``'s own check.
     """
     deck_id = _deck_id(deck_id)
-    access.open(deck_id, False)
+    # One permission check for a caller who may write (which includes reading); a caller who
+    # may not is checked for reading, and refused here when that fails too.
+    writable = access.writable is not None and access.writable(deck_id)
+    if not writable:
+        access.open(deck_id, False)
+        writable = access.writable is None
     deck_text = access.read_text(deck_id, "deck.json")
     brief = access.read_text(deck_id, "specs/brief.md")
     outline_text = access.read_text(deck_id, OUTLINE)
@@ -272,6 +309,8 @@ def deck_view(deck_id: Any, access: DeckAccess) -> dict[str, Any]:
     ratio = None if _declares_slide_size(deck_json) else _drawn_ratio(deck_id, fmt, access)
     return {
         "deck_id": deck_id,
+        "name": _name(deck_json),
+        "writable": writable,
         "format": fmt,
         "slide_size": [width, height],
         "slide_shape": [width, max(1, round(width / ratio))] if ratio else None,
@@ -280,9 +319,41 @@ def deck_view(deck_id: Any, access: DeckAccess) -> dict[str, Any]:
         "outline": entries,
         "slides": slides,
         "check": _check(deck_text, deck_json, failed, outline_text),
+        "art_direction": access.art_direction(deck_id),
+        "template": _template(deck_json),
         "preview_environment": access.preview_environment(fmt) if lacking else None,
         "open": {t: access.locate(deck_id, t) is not None for t in OPEN_TARGETS} if access.opens else None,
     }
+
+
+def _template(deck_json: Any) -> str | None:
+    """deck.json's ``template``, the name the Art direction tab shows; None without one."""
+    name = deck_json.get("template") if isinstance(deck_json, dict) else None
+    return name if isinstance(name, str) and name and len(name) <= MAX_DECK_ID else None
+
+
+def _name(deck_json: Any) -> str | None:
+    """deck.json's ``name``, the deck's title; None without one."""
+    name = deck_json.get("name") if isinstance(deck_json, dict) else None
+    return name if isinstance(name, str) and name and len(name) <= MAX_DECK_ID else None
+
+
+def art_direction(deck_id: Any, access: DeckAccess, load_icons: IconLoader | None = None) -> dict[str, Any]:
+    """The deck's art direction as its sample slides, or ``{"available": False, "stamp": None}``.
+
+    ``specs/art-direction.html`` is the style the deck is drawn in. It comes cut into ``head``,
+    ``prelude`` and ``slides`` with its icons drawn in (``gallery.display_parts``, what
+    ``style_previews`` returns for a style), so the viewer draws it as the gallery draws a
+    style's slides. ``stamp`` is the one ``deck_view`` lists, read before the file: a file
+    that changed in between is drawn under the older stamp and fetched again.
+    """
+    deck_id = _deck_id(deck_id)
+    access.open(deck_id, False)
+    stamp = access.art_direction(deck_id)
+    html = access.read_text(deck_id, ART_DIRECTION) if stamp is not None else None
+    if html is None:
+        return {"available": False, "stamp": None}
+    return {"available": True, "stamp": stamp, **display_parts([html], load_icons)[0]}
 
 
 def _jpeg(data: bytes) -> str | None:
@@ -317,7 +388,7 @@ def _json_file(data: bytes | None) -> Any:
 
 def _compose_parts(compose: Any, defs: Any) -> dict[str, Any] | None:
     """A compose payload (and the deck's defs payload) as the parts the viewer draws, or None
-    when the payload is not one (the shape ``AnimatedSlidePreview`` accepts)."""
+    when the payload is not one (the shape the Web UI's ``useDeckSurfacePorts`` accepts)."""
     if not isinstance(compose, dict) or compose.get("version") != COMPOSE_VERSION:
         return None
     view_box, bg_fill, bg_svg = compose.get("viewBox"), compose.get("bgFill"), compose.get("bgSvg")
@@ -338,7 +409,35 @@ def _compose_parts(compose: Any, defs: Any) -> dict[str, Any] | None:
     parts = {"viewBox": view_box, "bgFill": bg_fill, "bgSvg": bg_svg, "components": svgs, "defs": used}
     if len(view_box) + len(bg_fill) + len(bg_svg or "") + len(used) + sum(map(len, svgs)) > MAX_SVG_CHARS:
         return None
+    detail = _component_detail(components)
+    if detail is not None:
+        parts["detail"] = detail
     return parts
+
+
+def _component_detail(components: list[dict]) -> list[dict[str, Any]] | None:
+    """What a view needs to draw the components in turn, one entry per component in the same
+    order: its ``class``, its ``bbox`` (``{x, y, w, h}`` in viewBox units, or None), whether
+    it ``changed`` since the build before, and ``chars``, the length of its text (the text
+    itself is in the SVG). None when any component is not of that shape: the slide is then
+    drawn whole, as it is without ``detail``."""
+    detail = []
+    for component in components:
+        cls, bbox, changed, text = (component.get(key) for key in ("class", "bbox", "changed", "text"))
+        if not isinstance(cls, str) or not isinstance(changed, bool) or not isinstance(text, str):
+            return None
+        if bbox is not None:
+            if not isinstance(bbox, dict):
+                return None
+            bbox = {key: bbox.get(key) for key in ("x", "y", "w", "h")}
+            try:
+                if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+                           for v in bbox.values()):
+                    return None
+            except OverflowError:  # an integer too large for a float (JSON has no limit on digits)
+                return None
+        detail.append({"class": cls, "bbox": bbox, "changed": changed, "chars": len(text)})
+    return detail
 
 
 def _block_boxes(compose: Any) -> list[dict[str, float]]:
@@ -390,6 +489,10 @@ def slide_preview(deck_id: Any, slug: Any, access: DeckAccess) -> dict[str, Any]
     A slide with HTML blocks also has ``blocks``: each block's box as fractions of the slide
     (``x``, ``y``, ``width``, ``height``), in drawing order. The SVG draws the picture of
     each block there; ``slide_blocks`` returns the documents to run over them.
+
+    An SVG preview whose components all say so also has ``detail``, one entry per component
+    in the order of ``components``: ``{"class", "bbox", "changed", "chars"}``
+    (``_component_detail``), for a view that draws the slide a component at a time.
     """
     deck_id = _deck_id(deck_id)
     if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
@@ -453,44 +556,55 @@ def slide_blocks(deck_id: Any, slug: Any, access: DeckAccess) -> dict[str, Any]:
     return out
 
 
-def _fence(text: str) -> str:
-    longest = max((len(m) for m in re.findall(r"`+", text)), default=0)
-    return "`" * max(3, longest + 1)
+def _outline_bytes(name: str, value: Any) -> bytes:
+    """``value`` (the argument ``name`` of ``save_outline``) as the UTF-8 bytes of an outline;
+    ValueError for anything but text of at most ``MAX_OUTLINE_BYTES`` bytes. The messages name
+    the argument and never repeat its content."""
+    if not isinstance(value, str):
+        raise ValueError(f"{name} must be a string")
+    too_long = ValueError(f"{name} exceeds {MAX_OUTLINE_BYTES} bytes")
+    if len(value) > MAX_OUTLINE_BYTES:  # a character is at least a byte: not encoded to be counted
+        raise too_long
+    try:
+        data = value.encode("utf-8")
+    except UnicodeEncodeError:  # a lone surrogate: JSON can carry one, UTF-8 cannot
+        raise ValueError(f"{name} must be text that UTF-8 can encode") from None
+    if len(data) > MAX_OUTLINE_BYTES:
+        raise too_long
+    return data
 
 
-def _block(lang: str, text: str) -> str:
-    fence = _fence(text)
-    return f"{fence}{lang}\n{text}{'' if text.endswith(chr(10)) else chr(10)}{fence}"
+def save_outline(deck_id: Any, base: Any, text: Any, access: DeckAccess) -> dict[str, Any]:
+    """Write the user's outline to ``specs/outline.md``: ``text`` as it is, in UTF-8, with
+    its line ends untouched. Returns ``{"bytes", "replaced"}``: the bytes written, and whether
+    the file was no longer ``base`` (the text the view loaded; "" when there was no file).
 
+    The file is overwritten either way, as the Web UI's own outline write does: the view
+    tells the agent what changed in the same turn, and says so when ``replaced``. The view
+    passes no path: the server's ``write_outline`` knows where the outline is.
 
-def outline_edit(deck_id: Any, base: Any, text: Any, access: DeckAccess) -> dict[str, Any]:
-    """The user's outline edit as a message for the agent: a unified diff of ``base`` (the text
-    the viewer loaded) to ``text``, or the whole text when that is shorter than the diff.
-    Nothing is written. Returns ``{"message", "added", "deleted"}``.
+    Refused with ``ValueError``, in this order and before anything is read or written: a bad
+    ``deck_id``; a ``text`` that is not a string, is empty (``app_action`` gives an argument
+    left out the empty string, and a call without ``text`` must not empty the file), holds a
+    NUL or is over ``MAX_OUTLINE_BYTES`` in UTF-8 (the Web UI's rule for the same file,
+    ``shared.schema.validate_outline_content``); a ``base`` that is not a string of that
+    size; a caller who may not write to the deck (``access.open(deck_id, True)``); a server
+    that does not save the outline. The outline's format is not checked here: ``deck`` reports
+    it (``check``) on the next read.
     """
     deck_id = _deck_id(deck_id)
-    for name, value in (("base", base), ("text", text)):
-        if not isinstance(value, str) or len(value) > MAX_TEXT:
-            raise ValueError(f"{name} must be the outline text, at most {MAX_TEXT} characters")
-    old, new = base.splitlines(), text.splitlines()
-    if old == new:
-        raise ValueError("no changes to send")
-    access.open(deck_id, False)
-    current = access.read_text(deck_id, OUTLINE) or ""
-    diff = list(difflib.unified_diff(old, new, f"a/{OUTLINE}", f"b/{OUTLINE}", lineterm=""))
-    added = sum(1 for line in diff[2:] if line.startswith("+"))
-    deleted = sum(1 for line in diff[2:] if line.startswith("-"))
-    if len(diff) <= len(new):
-        message = (f"I edited {OUTLINE} in the deck viewer. Apply this diff to {OUTLINE}, then check it with "
-                   f"check_specs.\n\n{_block('diff', chr(10).join(diff))}")
-        stale = f"{OUTLINE} changed after the viewer loaded it; the diff is against the version I saw."
-    else:
-        message = (f"I edited {OUTLINE} in the deck viewer. Write this text to {OUTLINE} as it is, then check "
-                   f"it with check_specs.\n\n{_block('markdown', text)}")
-        stale = f"{OUTLINE} changed after the viewer loaded it; my text replaces the version I saw."
-    if current != base:
-        message = f"{message}\n\n{stale}"
-    return {"message": message, "added": added, "deleted": deleted}
+    data = _outline_bytes("text", text)
+    if not data:
+        raise ValueError("text must not be empty")
+    if "\x00" in text:
+        raise ValueError("text must not contain NUL bytes")
+    _outline_bytes("base", base)
+    access.open(deck_id, True)
+    if access.write_outline is None:
+        raise ValueError("this server does not save the outline")
+    replaced = (access.read_text(deck_id, OUTLINE) or "") != base
+    access.write_outline(deck_id, data)
+    return {"bytes": len(data), "replaced": replaced}
 
 
 def submit_review(deck_id: Any, review: Any, access: DeckAccess) -> dict[str, Any]:

@@ -39,7 +39,7 @@ export function ForkProgressCard({ session, phase, replayed, onCancel }: ForkPro
     <div className="flex h-full items-center justify-center px-4 py-6">
       <section className="w-full max-w-sm rounded-2xl border border-border bg-background px-5 py-5 shadow-sm" aria-labelledby="fork-progress-title">
         <header className="flex min-w-0 items-start gap-3 border-b border-border pb-4">
-          <span className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-brand-teal-soft text-brand-teal">
+          <span className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-neutral-soft text-foreground">
             <GitBranch className="h-4 w-4" aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
@@ -61,11 +61,11 @@ export function ForkProgressCard({ session, phase, replayed, onCancel }: ForkPro
             return (
               <li key={step} data-state={state} className="flex min-h-6 items-center gap-3">
                 {state === "completed" ? (
-                  <span className="flex h-5 w-5 flex-none items-center justify-center rounded-full bg-brand-teal text-white">
+                  <span className="flex h-5 w-5 flex-none items-center justify-center rounded-full bg-primary text-primary-foreground">
                     <Check className="h-3 w-3" aria-hidden="true" />
                   </span>
                 ) : state === "active" ? (
-                  <Loader2 className="h-5 w-5 flex-none text-brand-teal motion-safe:animate-spin" aria-hidden="true" />
+                  <Loader2 className="h-5 w-5 flex-none text-foreground motion-safe:animate-spin" aria-hidden="true" />
                 ) : (
                   <span className="h-5 w-5 flex-none rounded-full border-2 border-foreground/10" aria-hidden="true" />
                 )}
@@ -90,7 +90,7 @@ export function ForkProgressCard({ session, phase, replayed, onCancel }: ForkPro
           <button
             type="button"
             onClick={onCancel}
-            className="mt-2 min-h-11 w-full rounded-xl border border-border px-4 text-sm font-medium text-foreground-secondary motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+            className="mt-2 min-h-11 w-full rounded-xl border border-border px-4 text-sm font-medium text-foreground-secondary motion-safe:transition-colors hover:border-border-hover hover:bg-background-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
           >
             {t("cancel")}
           </button>

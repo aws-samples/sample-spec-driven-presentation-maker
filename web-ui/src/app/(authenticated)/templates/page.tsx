@@ -26,7 +26,9 @@ import {
 } from "@/services/deckService"
 import { Download, Trash2, Upload, FileText, Type, LayoutGrid, X } from "lucide-react"
 import { canHide } from "@/lib/hiddenBuiltins"
+import { ownItems, standardItems } from "@/lib/libraryGroups"
 import { useBuiltinHiding } from "@/hooks/useBuiltinHiding"
+import { onOrgPackChange } from "@/services/orgPackService"
 import { HideButton, ShowHiddenToggle } from "@/components/HiddenControls"
 
 export default function TemplatesPage() {
@@ -36,6 +38,8 @@ export default function TemplatesPage() {
   const idToken = auth.user?.id_token
   const [templates, setTemplates] = useState<TemplateEntry[]>([])
   const [loading, setLoading] = useState(true)
+  // The list could not be read (the Local library call failed, or the API did): an error and a retry.
+  const [loadFailed, setLoadFailed] = useState(false)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null)
@@ -48,12 +52,24 @@ export default function TemplatesPage() {
 
   const refresh = useCallback(async () => {
     if (!idToken) return
-    const t = await fetchTemplates(idToken)
-    setTemplates(t)
+    try {
+      setTemplates(await fetchTemplates(idToken))
+      setLoadFailed(false)
+    } catch {
+      setLoadFailed(true)
+    }
     setLoading(false)
   }, [idToken])
 
   useEffect(() => { refresh() }, [refresh])
+  // An organisation pack installed or removed in Settings changes the Standard group.
+  useEffect(() => onOrgPackChange(() => { void refresh() }), [refresh])
+
+  const retryLoad = () => {
+    setLoading(true)
+    setLoadFailed(false)
+    void refresh()
+  }
 
   const handleDownload = async (name: string) => {
     if (!idToken) return
@@ -75,15 +91,17 @@ export default function TemplatesPage() {
     if (!idToken) return
     const result = await updateBuiltinTemplateNote(name, description, idToken)
     if (result.error) { showToast(result.error, "error"); return }
-    setTemplates(prev => prev.map(t => t.name === name && t.source === "builtin" ? { ...t, description } : t))
+    setTemplates(prev => prev.map(t => t.name === name && t.kind !== "user" ? { ...t, description } : t))
   }
 
   const handleRename = async (oldName: string, newName: string): Promise<string | null> => {
     if (!idToken) return t("notAuthenticated")
     if (!/^[a-zA-Z0-9_-]+$/.test(newName)) return t("renameCharsError")
-    if (templates.some(t => t.name === newName)) return t("nameExists")
+    // A listed organisation template's name is the organisation's, not just taken.
+    const taken = templates.find(t => t.name === newName)
+    if (taken) return taken.kind === "org" ? tCommon("nameReserved") : t("nameExists")
     const result = await renameTemplate(oldName, newName, idToken)
-    if (result.error) return result.error
+    if (result.error) return result.code === "name_reserved" ? tCommon("nameReserved") : result.error
     setTemplates(prev => prev.map(t => t.name === oldName ? { ...t, name: newName } : t))
     return null
   }
@@ -102,10 +120,11 @@ export default function TemplatesPage() {
     await refresh()
   }
 
-  const userTemplates = templates.filter(t => t.source === "user")
-  const builtinTemplates = templates.filter(t => t.source === "builtin")
-  const hiddenCount = builtinTemplates.filter(t => t.hidden).length
-  const shownBuiltins = hiding.showHidden ? builtinTemplates : builtinTemplates.filter(t => !t.hidden)
+  // One "Standard" group for the organisation's and the built-in templates (default, org, builtin).
+  const userTemplates = ownItems(templates)
+  const standardTemplates = standardItems(templates)
+  const hiddenCount = standardTemplates.filter(t => t.hidden).length
+  const shownStandard = hiding.showHidden ? standardTemplates : standardTemplates.filter(t => !t.hidden)
 
   return (
     <AppShell>
@@ -131,6 +150,17 @@ export default function TemplatesPage() {
               </div>
             </div>
 
+            {loadFailed ? (
+              <div className="flex flex-col items-center gap-3 py-16 text-center">
+                <p className="text-sm text-foreground-muted">{t("loadFailed")}</p>
+                <button
+                  onClick={retryLoad}
+                  className="px-3 py-1.5 text-sm rounded-lg border border-border hover:bg-foreground/[0.04] transition-colors"
+                >
+                  {tCommon("retry")}
+                </button>
+              </div>
+            ) : (
             <div className="flex flex-col gap-10">
               {/* My Templates */}
               <section>
@@ -148,23 +178,23 @@ export default function TemplatesPage() {
                   ))}
                   {/* Upload card */}
                   <button
-                    className="rounded-xl border-2 border-dashed border-border hover:border-brand-teal/30 bg-transparent hover:bg-brand-teal/[0.03] flex flex-col items-center justify-center gap-3 transition-all duration-200 cursor-pointer group min-h-[120px]"
+                    className="rounded-xl border-2 border-dashed border-border hover:border-here/30 bg-transparent hover:bg-here/[0.03] flex flex-col items-center justify-center gap-3 transition-all duration-200 cursor-pointer group min-h-[120px]"
                     onClick={() => setUploadOpen(true)}
                   >
-                    <Upload className="h-6 w-6 text-brand-teal/30 group-hover:text-brand-teal/60 transition-colors duration-200" />
+                    <Upload className="h-6 w-6 text-foreground/30 group-hover:text-foreground/60 transition-colors duration-200" />
                     <span className="text-xs text-foreground-muted group-hover:text-foreground-secondary font-medium transition-colors duration-200">{t("uploadTemplate")}</span>
                   </button>
                 </div>
               </section>
 
-              {/* Built-in Templates */}
+              {/* Standard templates: the organisation's and the built-in ones */}
               <section>
                 <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider">{t("builtinTemplates")}</h2>
+                  <h2 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider">{t("standardTemplates")}</h2>
                   <ShowHiddenToggle count={hiddenCount} on={hiding.showHidden} onChange={hiding.setShowHidden} />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {shownBuiltins.map(t => (
+                  {shownStandard.map(t => (
                     <TemplateCard
                       key={t.name}
                       template={t}
@@ -177,6 +207,7 @@ export default function TemplatesPage() {
                 </div>
               </section>
             </div>
+            )}
           </div>
         )}
       </div>
@@ -205,7 +236,7 @@ export default function TemplatesPage() {
       {/* Toast */}
       {toast && (
         <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-sm font-medium shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-200 ${
-          toast.type === "error" ? "bg-red-500/20 text-red-300 border border-red-500/20" : "bg-brand-teal/20 text-brand-teal border border-brand-teal/20"
+          toast.type === "error" ? "bg-danger/20 text-danger-text border border-danger/20" : "bg-foreground/20 text-foreground border border-foreground/20"
         }`}>
           {toast.message}
         </div>
@@ -219,7 +250,7 @@ export default function TemplatesPage() {
 function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRename, onToggleHidden, hideDisabled }: {
   template: TemplateEntry
   onDownload: (name: string) => void
-  /** Built-ins only: hide or show this template. */
+  /** Standard templates only: hide or show this template. */
   onToggleHidden?: () => void
   hideDisabled?: boolean
   onDelete?: (name: string) => void
@@ -227,6 +258,7 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
   onRename?: (oldName: string, newName: string) => Promise<string | null>
 }) {
   const t = useTranslations("templatesPage")
+  const tCommon = useTranslations("common")
   const [editing, setEditing] = useState(false)
   const [editValue, setEditValue] = useState(template.description || "")
   const [renaming, setRenaming] = useState(false)
@@ -301,9 +333,9 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
                     onChange={e => { setRenameValue(e.target.value); setRenameError("") }}
                     onBlur={handleRenameSubmit}
                     onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); handleRenameSubmit() } if (e.key === "Escape") { setRenaming(false); setRenameValue(template.name); setRenameError("") } }}
-                    className={`text-sm font-semibold bg-foreground/[0.06] rounded px-1.5 py-0.5 -ml-1.5 outline-none ring-1 transition-colors ${renameError ? "ring-red-400/60" : "ring-brand-teal/40 focus:ring-brand-teal/60"}`}
+                    className={`text-sm font-semibold bg-foreground/[0.06] rounded px-1.5 py-0.5 -ml-1.5 outline-none ring-1 transition-colors ${renameError ? "ring-danger-text/60" : "ring-here/40 focus:ring-here/60"}`}
                   />
-                  {renameError && <span className="text-[11px] text-red-400 mt-0.5">{renameError}</span>}
+                  {renameError && <span className="text-[11px] text-danger-text mt-0.5">{renameError}</span>}
                 </span>
               ) : (
                 <h3
@@ -313,10 +345,16 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
                   {template.name}
                 </h3>
               )}
-              {template.source === "user" && !renaming && (
-                <span className="text-[11px] text-brand-teal/70 font-medium shrink-0">{t("custom")}</span>
+              {template.kind === "user" && !renaming && (
+                <span className="text-[11px] text-foreground-secondary font-medium shrink-0">{t("custom")}</span>
+              )}
+              {template.default && (
+                <span className="shrink-0 rounded bg-foreground/[0.06] px-1 text-[11px] text-foreground-muted">{tCommon("defaultBadge")}</span>
               )}
             </div>
+            {template.kind === "user" && template.shadows?.includes("org") && (
+              <p className="text-xs text-foreground-muted mt-1">{t("shadowsStandard")}</p>
+            )}
             {/* Description — editable when an update handler is available. */}
             {editing ? (
               <textarea
@@ -326,7 +364,7 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
                 onBlur={handleDescSubmit}
                 onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleDescSubmit() } if (e.key === "Escape") { setEditValue(template.description || ""); setEditing(false) } }}
                 rows={2}
-                className="w-full mt-1 rounded-md bg-foreground/[0.04] border border-brand-teal/30 focus:border-brand-teal/50 px-2 py-1 text-xs text-foreground placeholder:text-foreground-muted resize-none outline-none transition-colors"
+                className="w-full mt-1 rounded-md bg-foreground/[0.04] border border-here/30 focus:border-here/50 px-2 py-1 text-xs text-foreground placeholder:text-foreground-muted resize-none outline-none transition-colors"
                 placeholder={t("descPlaceholder")}
               />
             ) : onEditDescription ? (
@@ -362,7 +400,7 @@ function TemplateCard({ template, onDownload, onDelete, onEditDescription, onRen
             {onDelete && (
               <button
                 onClick={() => onDelete(template.name)}
-                className="p-1.5 rounded-md text-foreground-muted hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                className="p-1.5 rounded-md text-foreground-muted hover:text-danger-text hover:bg-danger/10 transition-colors"
                 aria-label={t("deleteAria", { name: template.name })}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -424,7 +462,7 @@ function UploadDialog({ idToken, onClose, onComplete, onError }: {
     setUploading(true)
     try {
       const result = await uploadTemplate(file, description, idToken)
-      if (result.error) { onError(result.error); return }
+      if (result.error) { onError(result.code === "name_reserved" ? tCommon("nameReserved") : result.error); return }
       onComplete()
     } catch {
       onError(t("uploadFailed"))
@@ -460,9 +498,9 @@ function UploadDialog({ idToken, onClose, onComplete, onError }: {
           <div
             className={`relative rounded-lg border-2 border-dashed transition-all duration-200 ${
               dragOver
-                ? "border-brand-teal/50 bg-brand-teal/[0.05]"
+                ? "border-here/50 bg-here/[0.05]"
                 : file
-                  ? "border-brand-teal/30 bg-brand-teal/[0.03]"
+                  ? "border-here/30 bg-here/[0.03]"
                   : "border-border-hover hover:border-foreground/20"
             } p-6 text-center cursor-pointer`}
             onDragOver={e => { e.preventDefault(); setDragOver(true) }}
@@ -472,7 +510,7 @@ function UploadDialog({ idToken, onClose, onComplete, onError }: {
           >
             {file ? (
               <div className="flex items-center justify-center gap-2">
-                <FileText className="h-5 w-5 text-brand-teal/70" />
+                <FileText className="h-5 w-5 text-foreground/70" />
                 <span className="text-sm font-medium text-foreground/80">{file.name}</span>
                 <button
                   onClick={e => { e.stopPropagation(); setFile(null) }}
@@ -513,7 +551,7 @@ function UploadDialog({ idToken, onClose, onComplete, onError }: {
               onChange={e => setDescription(e.target.value)}
               placeholder={t("descPlaceholder")}
               rows={2}
-              className="w-full rounded-lg bg-foreground/[0.04] border border-border focus:border-brand-teal/40 focus:ring-1 focus:ring-brand-teal/20 px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted resize-none outline-none transition-colors"
+              className="w-full rounded-lg bg-foreground/[0.04] border border-border focus:border-here/40 focus:ring-1 focus:ring-here/20 px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted resize-none outline-none transition-colors"
             />
           </div>
         </div>
@@ -529,11 +567,11 @@ function UploadDialog({ idToken, onClose, onComplete, onError }: {
           <button
             onClick={handleSubmit}
             disabled={!file || uploading}
-            className="px-4 py-1.5 text-sm rounded-lg font-medium bg-brand-teal/20 text-brand-teal hover:bg-brand-teal/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            className="px-4 py-1.5 text-sm rounded-lg font-medium bg-here/20 text-here-text hover:bg-here/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
             {uploading ? (
               <>
-                <span className="h-3 w-3 border-2 border-brand-teal/30 border-t-brand-teal rounded-full animate-spin" />
+                <span className="h-3 w-3 border-2 border-foreground/30 border-t-foreground rounded-full animate-spin" />
                 {t("analyzing")}
               </>
             ) : (

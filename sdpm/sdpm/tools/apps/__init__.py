@@ -21,6 +21,7 @@ client shows decks itself).
 import functools
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -38,24 +39,35 @@ DECK_TOOL = "show_deck"
 UI_ONLY_TOOLS = frozenset({APP_TOOL, DECK_TOOL})
 
 _VIEWS = Path(__file__).resolve().parent / "views"
+#: Where ``make views`` writes the documents it builds (``web-ui/scripts/build-views.mjs``).
+_BUILT = _VIEWS / "built"
 #: What every view shares, and the comment in a view's document each goes in at. A view is
 #: one document and cannot load a file, so the shared parts are files here and are put into
 #: the document when it is served.
 #:
 #: - ``bridge.js``: the MCP Apps protocol, and the controls the views have in common.
-#: - ``base.css``: the look. The style gallery had a stylesheet of its own, written before
-#:   the deck viewer's settled, and the two views of one server did not look like it: other
-#:   buttons, another header, another type scale. One file is what keeps them from parting
-#:   again.
-#: - ``icons.svg``: the icons, as symbols a view draws with ``<use href="#i-…">``.
+#: - ``base.css``: the style gallery's look (the palette, the header row, the buttons, the
+#:   settings panel). The deck viewer is the Web UI's deck surface and draws with Tailwind, so
+#:   it takes no ``base.css``.
+#: - ``tokens.css``: the palette and the type, the Web UI's own (the default colour theme;
+#:   ``globals.css`` reads a copy of it, ``make tokens``), which ``base.css`` and the deck
+#:   viewer draw with. A view gets the part of it that it reads (:func:`view_tokens`), not the
+#:   file.
+#: - ``icons.svg``: the icons the views draw, as symbols named with ``<use href="#i-…">``.
 _SHARED = (
     ("/*__SDPM_BRIDGE__*/", "bridge.js"),
+    ("/*__SDPM_TOKENS__*/", "tokens.css"),
     ("/*__SDPM_BASE_CSS__*/", "base.css"),
     ("<!--__SDPM_ICONS__-->", "icons.svg"),
 )
-#: Where a view takes its ``<meta>`` Content-Security-Policy (:func:`view_policy`), and the
-#: file that defines it.
+_TOKENS = "tokens.css"
+_DECLARED = re.compile(r"^\s*(--[\w-]+)\s*:\s*(.+?)\s*;\s*$", re.M)
+_READ = re.compile(r"var\(\s*(--(?:dark|light)-[\w-]+)")
+#: Where a view takes its ``<meta>`` Content-Security-Policy (:func:`view_policy`), where
+#: ``bridge.js`` takes the policy of the frames it shows a style in (:func:`style_frame_policy`,
+#: a JS string literal), and the file that defines both.
 _POLICY_MARK = "<!--__SDPM_CSP__-->"
+_STYLE_FRAME_MARK = '"__SDPM_STYLE_FRAME_CSP__"'
 _POLICY = Path(__file__).resolve().parents[2] / "engine" / "html" / "outer_page_csp.json"
 
 
@@ -125,20 +137,49 @@ def listed(name: Any, tool_meta: Any, declared: bool) -> bool:
     return model_listed(tool_meta) and not (isinstance(name, str) and name in UI_ONLY_TOOLS)
 
 
+def view_tokens(tokens_css: str, document: str) -> str:
+    """The part of ``tokens_css`` that ``document`` draws with, as one ``:root`` rule.
+
+    ``tokens.css`` holds every colour the Web UI uses, twice; a view reads a few of them. The
+    rule keeps ``--font-ja`` and each ``--dark-NAME`` / ``--light-NAME`` declaration that the
+    document reads as ``var(--dark-NAME)`` / ``var(--light-NAME)``, in the file's order.
+    """
+    read = set(_READ.findall(document))
+    declared = _DECLARED.findall(re.sub(r"/\*.*?\*/", "", tokens_css, flags=re.S))
+    return ":root{" + ";".join(f"{name}:{value}" for name, value in declared if name == "--font-ja" or name in read) + "}"
+
+
+def _view_file(name: str) -> Path:
+    """The document of view ``name``: ``views/<name>.html`` when there is one (the style
+    gallery), else the one ``make views`` wrote, ``views/built/<name>.html`` (the deck viewer)."""
+    own = _VIEWS / f"{name}.html"
+    if not own.is_file():
+        return _BUILT / f"{name}.html"
+    return own
+
+
 @functools.lru_cache(maxsize=None)
 def view_html(name: str) -> str:
-    """The view document ``views/<name>.html`` with the shared parts put in.
+    """The view document (:func:`_view_file`) with the shared parts put in.
 
-    A view is one document (it cannot load files), so each shared file goes in at its
-    placeholder comment (:data:`_SHARED`), and its policy at ``<!--__SDPM_CSP__-->``. A view
-    that leaves a placeholder out simply does not get that part.
+    The deck viewer is the Web UI's deck surface, built by ``make views`` into
+    ``views/built/deck-viewer.html``; the style gallery is written by hand here. A view is one
+    document (it cannot load files), so each shared file goes in at its placeholder comment
+    (:data:`_SHARED`), its policy at ``<!--__SDPM_CSP__-->`` and the style frames' policy at
+    ``"__SDPM_STYLE_FRAME_CSP__"`` (in ``bridge.js``). A view
+    that leaves a placeholder out simply does not get that part. The palette goes in last,
+    and only the colours the finished document reads (:func:`view_tokens`).
     """
-    html = (_VIEWS / f"{name}.html").read_text(encoding="utf-8")
+    html = _view_file(name).read_text(encoding="utf-8")
+    tokens_mark = next(placeholder for placeholder, shared in _SHARED if shared == _TOKENS)
     for placeholder, shared in _SHARED:
-        if placeholder in html:
+        if shared != _TOKENS and placeholder in html:
             html = html.replace(placeholder, (_VIEWS / shared).read_text(encoding="utf-8"))
     if _POLICY_MARK in html:
         html = html.replace(_POLICY_MARK, f'<meta http-equiv="Content-Security-Policy" content="{view_policy()}">')
+    html = html.replace(_STYLE_FRAME_MARK, json.dumps(style_frame_policy()))
+    if tokens_mark in html:
+        html = html.replace(tokens_mark, view_tokens((_VIEWS / _TOKENS).read_text(encoding="utf-8"), html))
     return html
 
 
@@ -150,7 +191,20 @@ def view_policy() -> str:
     another site, a complete document from an import included. A host's own policy still
     applies on top of it.
     """
-    directives = json.loads(_POLICY.read_text(encoding="utf-8"))["mcp-view"]
+    return _policy("mcp-view")
+
+
+def style_frame_policy() -> str:
+    """The policy of a frame that shows a style's HTML (``style-frame`` in
+    ``engine/html/outer_page_csp.json``), which ``bridge.styleSlide`` puts first in the frame's
+    document (the style gallery): no script and no request, whatever the style holds. The deck
+    viewer, built from the Web UI's deck surface, and the Web UI's style frames carry the same
+    policy (``web-ui/src/deck-surface/ui/styleFrame.ts``)."""
+    return _policy("style-frame")
+
+
+def _policy(entry: str) -> str:
+    directives = json.loads(_POLICY.read_text(encoding="utf-8"))[entry]
     return "; ".join(" ".join([name, *sources]) for name, sources in directives.items())
 
 
@@ -160,8 +214,14 @@ def view_uri(name: str) -> str:
     return f"ui://sdpm/{name}-{digest}.html"
 
 
-def register(mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck: Any = None) -> None:
+def register(
+    mcp: Any, *, read_styles: Any = None, load_icons: Any = None, deck: Any = None,
+    list_styles: Any = None, list_templates: Any = None,
+) -> None:
     """Install sdpm's MCP Apps wiring on an MCPServer (see ``binding.register``)."""
     from .binding import register as _register
 
-    _register(mcp, read_styles=read_styles, load_icons=load_icons, deck=deck)
+    _register(
+        mcp, read_styles=read_styles, load_icons=load_icons, deck=deck,
+        list_styles=list_styles, list_templates=list_templates,
+    )

@@ -17,8 +17,7 @@
 "use client"
 
 import { useRef, useState, useCallback, useEffect, useId, forwardRef, useImperativeHandle, FormEvent, KeyboardEvent, ReactNode } from "react"
-import TextareaAutosize from "react-textarea-autosize"
-import { useCompositionSafe } from "@/hooks/useCompositionSafe"
+import { AutosizeTextarea, useCompositionSafe } from "@/deck-surface"
 import { useIsMobile } from "@/hooks/UseMobile"
 import { useSlashPicker } from "@/hooks/useSlashPicker"
 import type { PickerItem, TokenMatch } from "@/lib/slashToken"
@@ -353,8 +352,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
           {children}
 
           <div className={`relative ${stage ? "px-5 pt-5" : "px-3.5 pt-3"}`}>
-              <TextareaAutosize
+              <AutosizeTextarea
                 ref={textareaRef}
+                name="message"
                 minRows={stage ? 3 : 1}
                 maxRows={stage ? 12 : 6}
                 value={input}
@@ -421,8 +421,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
                 disabled={!canSend}
                 className={`flex-none flex items-center justify-center transition-all touch-target ${stage ? "w-9 h-9 rounded-xl" : "w-8 h-8 rounded-lg"}`}
                 style={{
-                  background: !canSend ? "transparent" : "var(--color-brand-teal)",
-                  color: !canSend ? "var(--foreground-muted)" : "var(--background)",
+                  background: !canSend ? "transparent" : "var(--primary)",
+                  color: !canSend ? "var(--foreground-muted)" : "var(--primary-foreground)",
                 }}
                 aria-label={t("sendMessage")}
               >

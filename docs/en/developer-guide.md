@@ -16,6 +16,7 @@ cd sample-spec-driven-presentation-maker
 uv sync
 uv run python3 sdpm/scripts/download_aws_icons.py
 uv run python3 sdpm/scripts/download_material_icons.py
+uv run python3 sdpm/scripts/download_lucide_icons.py
 make smoke        # tools/list + start_presentation against the local server
 ```
 
@@ -44,6 +45,27 @@ move the installed one with `SDPM_WEBUI_PORT`.
 For Claude Code, `--scope user` registration allows one server name per scope. For the
 clone, use a project-scoped entry or an ad-hoc config such as
 `claude --mcp-config <(make -s mcp-config-dev …)` instead of replacing the user-scope `sdpm`.
+
+### The deck viewer view
+
+The deck viewer that `show_deck` and `check_specs` open is the Web UI's deck surface inside the
+view's own outer part, a React app in `web-ui/views/deck-viewer/`. `make views` builds it into one
+committed document, `sdpm/sdpm/tools/apps/views/built/deck-viewer.html`, with the licences
+of the bundled packages in `deck-viewer.licenses.txt` next to it. Never edit those two files
+by hand.
+
+```bash
+cd web-ui && npm ci && cd ..   # once
+make views                     # writes both files under sdpm/sdpm/tools/apps/views/built/
+```
+
+Run `make views` after you change `web-ui/src/deck-surface/`, `web-ui/views/`, the
+`deckSurface` or `mcpViews` messages, or `web-ui`'s dependencies, and commit both files in
+the same commit. CI runs `npm run build:views -- --check` and fails when they differ from
+what the sources give.
+
+To try the view of your working tree in a host, use the development agent: `make register-dev`,
+then `kiro-cli chat --agent sdpm-dev`.
 
 ### Agent skill without MCP
 
@@ -120,8 +142,10 @@ Deployment takes about 15 to 30 minutes.
 
 The bundled templates are deployed to the resource bucket under `templates/` and are listed
 by `list_templates` with no further step. To add a template for everyone in your deployment,
-use `scripts/upload_template.py`; see
-[Custom Templates — Layer 3](custom-template.md#layer-3-remote-mcp).
+put it in an [organisation pack](org-pack.md)'s `templates/` and deploy the pack with
+`bash scripts/deploy.sh --stack "SdpmOrg --exclusively"`. With `org.dir` set in
+`infra/config.yaml`, `npx cdk deploy --all` also checks, builds and deploys the pack (as
+`SdpmOrg`); `SDPM_ORG_PACK= npx cdk deploy --all` leaves it out.
 
 ### Verify the deployment
 

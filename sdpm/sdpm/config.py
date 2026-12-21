@@ -126,6 +126,27 @@ def get_extra_sources() -> list[dict]:
     return get_config().get("extra_sources", [])
 
 
+def configured_org_dir() -> Optional[Path]:
+    """The organisation pack folder ``config.json`` names in ``org_dir`` (``~`` expanded), or None.
+
+    ``org_dir`` is for a pack folder the user keeps themselves (a git working copy, say);
+    an empty string counts as not set.
+    """
+    value = get_config().get("org_dir")
+    if isinstance(value, str) and value:
+        return Path(value).expanduser()
+    return None
+
+
+def get_org_dir() -> Path:
+    """The organisation pack folder sdpm reads.
+
+    ``org_dir`` from ``config.json`` when set (see :func:`configured_org_dir`), else
+    ``get_user_config_dir() / "org"``, where ``sdpm org install`` puts the pack.
+    """
+    return configured_org_dir() or get_user_config_dir() / "org"
+
+
 # ── State (app-managed, separate from user-editable config) ──
 
 
@@ -185,6 +206,16 @@ def get_hidden_builtins(kind: str) -> list[str]:
     """
     record = get_state().get("hidden_builtins") or {}
     names = record.get(kind) if isinstance(record, dict) else None
+    return [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
+
+
+def get_disabled_asset_sources() -> list[str]:
+    """Names of the asset sources the user has turned off for search.
+
+    Stored in state.json under ``disabled_asset_sources``, the local counterpart of the
+    cloud's ``HIDDEN_BUILTINS.disabledAssetSources``. Only the Web UI writes it.
+    """
+    names = get_state().get("disabled_asset_sources")
     return [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
 
 

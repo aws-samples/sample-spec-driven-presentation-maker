@@ -20,9 +20,11 @@ S3 layout:
   resource bucket  references/examples/styles/{name}.html  (bundled styles)
                    templates/{name}.pptx                    (builtin templates)
                    assets/{source}/{file}                   (icon catalog)
+                   org/...                                  (organisation pack, read through shared.org_pack)
 """
 
 import json
+import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
@@ -35,9 +37,10 @@ from shared.schema import (
     user_pk,
 )
 
+logger = logging.getLogger(__name__)
+
 BUILTIN_STYLES_PREFIX = "references/examples/styles/"
 BUILTIN_TEMPLATES_PREFIX = "templates/"
-ASSETS_PREFIX = "assets/"
 
 _STYLE_NAME_RE = re.compile(r"[a-zA-Z0-9_-]+")
 
@@ -89,7 +92,7 @@ def _list_keys(s3: Any, bucket: str, prefix: str) -> list[str]:
     return sorted(keys)
 
 
-def _list_styles(s3: Any, bucket: str, prefix: str, source: str, include_html: bool) -> list[dict]:
+def _list_styles(s3: Any, bucket: str, prefix: str, kind: str, include_html: bool) -> list[dict]:
     from sdpm.knowledge.reference import html_title
 
     styles: list[dict] = []
@@ -103,7 +106,7 @@ def _list_styles(s3: Any, bucket: str, prefix: str, source: str, include_html: b
             if include_html:
                 raise
             body = ""
-        entry = {"name": name, "description": html_title(body), "source": source}
+        entry = {"name": name, "description": html_title(body), "kind": kind}
         if include_html:
             entry["html"] = body
         styles.append(entry)
@@ -114,7 +117,7 @@ def list_builtin_styles(s3: Any, resource_bucket: str, *, include_html: bool = T
     """List the bundled styles uploaded to the resource bucket, sorted by name.
 
     Returns:
-        ``[{name, description, source: "builtin"[, html]}]``. With *include_html*
+        ``[{name, description, kind: "builtin"[, html]}]``. With *include_html*
         a style whose body cannot be read raises; without it the description is
         left empty.
     """
@@ -125,7 +128,7 @@ def list_user_styles(s3: Any, pptx_bucket: str, user_id: str, *, include_html: b
     """List the user's styles in the pptx bucket, sorted by name.
 
     Returns:
-        ``[{name, description, source: "user"[, html]}]``. With *include_html*
+        ``[{name, description, kind: "user"[, html]}]``. With *include_html*
         a style whose body cannot be read raises; without it the description is
         left empty.
     """
@@ -188,7 +191,9 @@ def list_user_guides(s3: Any, pptx_bucket: str, user_id: str) -> list[dict]:
 
 # (resource bucket, icon id) -> SVG bytes, or None when the catalog has no such icon.
 # The catalog is static between deploys, so hits and misses live for the container.
-_icon_cache: dict[tuple[str, str], bytes | None] = {}
+# An organisation icon is kept under (resource bucket, "org@<marker ETag>", icon id): a new
+# pack has a new marker, so neither an old body nor an old miss is used after it.
+_icon_cache: dict[tuple[str, ...], bytes | None] = {}
 _ICON_CACHE_MAX = 1024
 _MISSING_CODES = {"NoSuchKey", "404", "NotFound"}
 
@@ -201,36 +206,86 @@ def _is_missing(exc: Exception) -> bool:
 
 
 def load_catalog_icons(s3: Any, resource_bucket: str, ids: Any) -> dict[str, bytes]:
-    """Read catalog icons ``assets/<source>/<name>.svg`` from the resource bucket.
+    """Read catalog icons ``<source>/<key>`` from the resource bucket.
 
     The loader for :func:`sdpm.knowledge.assets.style_icons.inline_style_icons_many`.
-    Malformed ids are never queried. Missing icons are left out of the result.
+    ``assets/<source>/<key>.svg`` is read first; only for the ids not found there the
+    built-in catalog is read once and the entry's file is fetched (a source whose reference
+    keys differ from its file names). An id the built-in catalog does not have is looked up
+    in the organisation's catalog (:mod:`shared.org_pack`). Malformed ids are never queried.
+    Missing icons are left out of the result.
     """
+    from sdpm.knowledge.assets import entry_for_ref
     from sdpm.knowledge.assets.style_icons import is_icon_id
+
+    from shared import org_pack, user_assets
+    from shared.user_assets import ASSETS_PREFIX
 
     wanted = sorted({i for i in ids if isinstance(i, str) and is_icon_id(i)})
     pending = [i for i in wanted if (resource_bucket, i) not in _icon_cache]
     if pending:
         if len(_icon_cache) + len(pending) > _ICON_CACHE_MAX:
             _icon_cache.clear()
+        missing: list[str] = []
+
+        def read(icon_id: str, key: str) -> bool:
+            """Cache the body of ``key`` for ``icon_id``; False when it does not exist."""
+            return _read_icon(s3, resource_bucket, key, (resource_bucket, icon_id))
 
         def fetch(icon_id: str) -> None:
-            try:
-                body = s3.get_object(Bucket=resource_bucket, Key=f"{ASSETS_PREFIX}{icon_id}.svg")["Body"].read()
-            except Exception as exc:  # noqa: BLE001 — a failed icon is drawn as missing
-                if _is_missing(exc):
-                    _icon_cache[(resource_bucket, icon_id)] = None
-                return
-            _icon_cache[(resource_bucket, icon_id)] = body
+            if not read(icon_id, f"{ASSETS_PREFIX}{icon_id}.svg"):
+                missing.append(icon_id)
 
         with ThreadPoolExecutor(max_workers=8) as pool:
             list(pool.map(fetch, pending))
+        if missing:
+            try:
+                entries, _ = user_assets.builtin_catalog(s3, resource_bucket)
+            except Exception:  # noqa: BLE001 — the icons stay missing, as before
+                logger.warning("asset catalog not read for %d style icons", len(missing), exc_info=True)
+                entries = None
+            for icon_id in missing:
+                entry = entry_for_ref(entries, f"assets:{icon_id}") if entries is not None else None
+                if entry is None or not read(icon_id, f"{ASSETS_PREFIX}{entry['_source']}/{entry['file']}"):
+                    if entries is not None:
+                        _icon_cache[(resource_bucket, icon_id)] = None
     found: dict[str, bytes] = {}
     for icon_id in wanted:
         body = _icon_cache.get((resource_bucket, icon_id))
         if body is not None:
             found[icon_id] = body
+    unfound = [i for i in wanted if i not in found]
+    if unfound:
+        layer = org_pack.current(s3, resource_bucket)
+        etag = org_pack.marker_etag(resource_bucket)
+        if layer is not None and etag is not None:
+            entries = org_pack.org_entries(layer)
+            for icon_id in unfound:
+                cache_key = (resource_bucket, f"org@{etag}", icon_id)
+                if cache_key not in _icon_cache:
+                    if len(_icon_cache) >= _ICON_CACHE_MAX:
+                        _icon_cache.clear()
+                    entry = entry_for_ref(entries, f"assets:{icon_id}")
+                    key = org_pack.asset_key(entry["_source"], entry["file"]) if entry is not None else None
+                    if key is None or not _read_icon(s3, resource_bucket, key, cache_key):
+                        _icon_cache[cache_key] = None
+                body = _icon_cache.get(cache_key)
+                if body is not None:
+                    found[icon_id] = body
     return found
+
+
+def _read_icon(s3: Any, resource_bucket: str, key: str, cache_key: tuple[str, ...]) -> bool:
+    """Cache the body of ``key`` under ``cache_key``; False when it does not exist.
+
+    Any other failure caches nothing (the icon is drawn as missing this time) and is True.
+    """
+    try:
+        body = s3.get_object(Bucket=resource_bucket, Key=key)["Body"].read()
+    except Exception as exc:  # noqa: BLE001 — a failed icon is drawn as missing
+        return not _is_missing(exc)
+    _icon_cache[cache_key] = body
+    return True
 
 
 # ---------------------------------------------------------------------------

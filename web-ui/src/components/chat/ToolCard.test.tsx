@@ -84,6 +84,35 @@ describe("ToolCard", () => {
     expect(el.textContent).toContain('"chart"')
   })
 
+  it("shows search_assets queries when active", () => {
+    const { container } = renderWithIntl(
+      <ToolCard name="search_assets" input={{ queries: ["s3", "", "lambda"] }} isActive />
+    )
+    const el = container.querySelector("[role='status']") as HTMLElement
+    expect(el.textContent).toContain('"s3 / lambda"')
+  })
+
+  it("shows search_assets tag_filter values when there are no queries", () => {
+    const { container } = renderWithIntl(
+      <ToolCard name="search_assets" input={{ queries: [], tag_filter: ["Compute", "Storage"] }} isActive />
+    )
+    const el = container.querySelector("[role='status']") as HTMLElement
+    expect(el.textContent).toContain('"Compute / Storage"')
+  })
+
+  it("summarises a search_assets listing by its total", () => {
+    const { container } = renderWithIntl(
+      <ToolCard
+        name="search_assets"
+        input={{ tag_filter: "Compute" }}
+        status="success"
+        result={{ listing: { total: 42, items: [{ ref: "assets:aws/a", label: "A" }] } }}
+      />
+    )
+    const el = container.querySelector("[role='status']") as HTMLElement
+    expect(el.textContent).toContain("42 found")
+  })
+
   it("shows result summary when complete", () => {
     const { container } = renderWithIntl(
       <ToolCard name="search_icons" input={{ keyword: "chart" }} status="success" result={{ results: [{}, {}, {}] }} />

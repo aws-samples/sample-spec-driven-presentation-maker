@@ -339,6 +339,101 @@ def test_svg_icon_is_inlined_with_prefixed_ids(tmp_path: Path) -> None:
     assert all(i.startswith(("s1i1-", "s1i2-")) for i in ids)
 
 
+_TEST_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+             '<style>rect{fill:red}</style><rect id="r" width="10" height="10"/></svg>')
+
+
+def _scoped_catalog(tmp_path: Path) -> tuple[Path, Path]:
+    """A built-in source and a Web UI user source, laid out as a remote build's scope."""
+    builtin = tmp_path / "assets"
+    (builtin / "aws").mkdir(parents=True)
+    (builtin / "aws" / "manifest.json").write_text(json.dumps(
+        {"source": "aws", "icons": [{"name": "Icon", "file": "Icon.svg", "type": "service"}]}))
+    (builtin / "aws" / "Icon.svg").write_text(_TEST_SVG)
+    user_dir = tmp_path / "user-assets"
+    (user_dir / "my-company").mkdir(parents=True)
+    (user_dir / "my-company" / "manifest.json").write_text(json.dumps({
+        "source": "my-company", "managedBy": "sdpm", "recolorProtected": True,
+        "icons": [{"name": "logo", "file": "logo.svg"}]}))
+    (user_dir / "my-company" / "logo.svg").write_text(_TEST_SVG)
+    return builtin, user_dir
+
+
+def test_user_svg_asset_is_embedded_as_an_image(tmp_path: Path) -> None:
+    from sdpm.knowledge.assets import assets_dir_scope
+
+    deck = _make_deck(tmp_path)
+    builtin, user_dir = _scoped_catalog(tmp_path)
+    slides = {"logo": '<section data-layout="Blank"><img src="assets:my-company/logo" alt="Logo"></section>'}
+    with assets_dir_scope(builtin, user_dir=user_dir):
+        result = _assemble(deck, slides=slides)
+    assert not result.warnings
+    doc = lxml_html.document_fromstring(result.html)
+    assert not doc.xpath('//section[@data-slug="logo"]//svg')
+    [img] = doc.xpath('//section[@data-slug="logo"]//img')
+    src = img.get("src")
+    assert src.startswith("data:image/svg+xml;base64,")
+    assert base64.b64decode(src.split(",", 1)[1]).decode() == _TEST_SVG
+    assert "rect{fill:red}" not in result.html
+
+
+def test_builtin_svg_asset_is_still_inlined_in_a_scope(tmp_path: Path) -> None:
+    from sdpm.knowledge.assets import assets_dir_scope
+
+    deck = _make_deck(tmp_path)
+    builtin, user_dir = _scoped_catalog(tmp_path)
+    slides = {"icon": '<section data-layout="Blank"><img src="assets:aws/Icon" alt="Icon"></section>'}
+    with assets_dir_scope(builtin, user_dir=user_dir):
+        result = _assemble(deck, slides=slides)
+    assert not result.warnings
+    doc = lxml_html.document_fromstring(result.html)
+    assert len(doc.xpath('//section[@data-slug="icon"]/svg')) == 1
+    assert not doc.xpath('//section[@data-slug="icon"]//img')
+
+
+def _org_catalog(tmp_path: Path) -> Path:
+    """An organisation source ``acme`` whose logo is :data:`_TEST_SVG`, laid out as a build's org_dir."""
+    org = tmp_path / "org-assets"
+    (org / "acme").mkdir(parents=True)
+    (org / "acme" / "manifest.json").write_text(json.dumps(
+        {"source": "acme", "icons": [{"name": "logo", "file": "logo.svg"}]}))
+    (org / "acme" / "logo.svg").write_text(_TEST_SVG)
+    return org
+
+
+def test_org_svg_asset_is_embedded_as_an_image(tmp_path: Path) -> None:
+    from sdpm.knowledge.assets import assets_dir_scope
+
+    deck = _make_deck(tmp_path)
+    builtin, user_dir = _scoped_catalog(tmp_path)
+    org = _org_catalog(tmp_path)
+    slides = {"logo": '<section data-layout="Blank"><img src="assets:acme/logo" alt="Logo"></section>'}
+    with assets_dir_scope(builtin, user_dir=user_dir, org_dir=org):
+        result = _assemble(deck, slides=slides)
+    assert not result.warnings
+    doc = lxml_html.document_fromstring(result.html)
+    assert not doc.xpath('//section[@data-slug="logo"]//svg')
+    [img] = doc.xpath('//section[@data-slug="logo"]//img')
+    src = img.get("src")
+    assert src.startswith("data:image/svg+xml;base64,")
+    assert base64.b64decode(src.split(",", 1)[1]).decode() == _TEST_SVG
+    assert "rect{fill:red}" not in result.html
+
+
+def test_builtin_svg_asset_is_still_inlined_with_an_org_dir(tmp_path: Path) -> None:
+    from sdpm.knowledge.assets import assets_dir_scope
+
+    deck = _make_deck(tmp_path)
+    builtin, user_dir = _scoped_catalog(tmp_path)
+    slides = {"icon": '<section data-layout="Blank"><img src="assets:aws/Icon" alt="Icon"></section>'}
+    with assets_dir_scope(builtin, user_dir=user_dir, org_dir=_org_catalog(tmp_path)):
+        result = _assemble(deck, slides=slides)
+    assert not result.warnings
+    doc = lxml_html.document_fromstring(result.html)
+    assert len(doc.xpath('//section[@data-slug="icon"]/svg')) == 1
+    assert not doc.xpath('//section[@data-slug="icon"]//img')
+
+
 def test_unparseable_slide_is_skipped_with_warning(tmp_path: Path) -> None:
     deck = _make_deck(tmp_path)
     slides = {"ok": SLIDES["cover"], "bad": "<div>no section</div>"}
@@ -662,3 +757,46 @@ def test_deck_without_scripts_has_only_the_engine_scripts(built) -> None:
     assert "__sdpmSlide" not in result.html and "echarts" not in result.html.lower()
     assert result.libraries == [] and result.slide_scripts == 0
     assert [owner for _, _, owner in result.line_map] == list(SLIDES)
+
+
+_LINE_ICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">'
+              '<path d="M8 2v3"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'
+              '<g><rect x="3" y="3" width="18" height="18"/></g>'
+              '<g fill="currentColor"><path d="M1 1"/></g><line style="fill: red" x1="0" y1="0" x2="1" y2="1"/></svg>')
+
+
+def _inline(tmp_path: Path, svg: str) -> str:
+    from sdpm.engine.html.assemble import _inline_svg_text
+
+    path = tmp_path / "icon.svg"
+    path.write_text(svg, encoding="utf-8")
+    img = lxml_html.fragment_fromstring('<img src="assets:x/icon" class="icon" style="fill: blue">')
+    return _inline_svg_text(path, img, "s1i1-")
+
+
+def test_a_line_icon_s_shapes_keep_the_root_fill_when_inlined(tmp_path: Path) -> None:
+    from lxml import etree
+
+    root = etree.fromstring(_inline(tmp_path, _LINE_ICON).encode())
+    ns = {"s": "http://www.w3.org/2000/svg"}
+    assert root.get("fill") == "none" and root.get("stroke") == "currentColor"
+    assert root.xpath("s:path", namespaces=ns)[0].get("fill") == "none"
+    assert root.xpath("s:circle", namespaces=ns)[0].get("fill") == "currentColor"
+    assert root.xpath("s:g/s:rect", namespaces=ns)[0].get("fill") == "none"
+    assert root.xpath("s:g/s:path", namespaces=ns)[0].get("fill") is None  # inherits its <g>'s fill
+    assert root.xpath("s:line", namespaces=ns)[0].get("fill") is None  # its style sets one
+    assert root.get("class") == "icon"
+
+
+@pytest.mark.parametrize("svg", [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#232F3E"><path d="M0 0h24v24H0z"/></svg>',
+])
+def test_other_svgs_are_inlined_unchanged(tmp_path: Path, svg: str) -> None:
+    from lxml import etree
+
+    out = _inline(tmp_path, svg)
+    plain = etree.fromstring(svg.encode())
+    for name, value in lxml_html.fragment_fromstring('<img class="icon" style="fill: blue">').attrib.items():
+        plain.set(name, value)
+    assert out == etree.tostring(plain, encoding="unicode")

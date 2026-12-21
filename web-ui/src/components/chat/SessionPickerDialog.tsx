@@ -115,7 +115,7 @@ export function SessionPickerDialog({ open, onOpenChange, onSelect }: SessionPic
         aria-describedby={`${listId}-description`}
       >
         <DialogClose
-          className="absolute right-2 top-2 z-10 flex h-11 w-11 items-center justify-center rounded-lg text-foreground-muted motion-safe:transition-colors hover:bg-background-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+          className="absolute right-2 top-2 z-10 flex h-11 w-11 items-center justify-center rounded-lg text-foreground-muted motion-safe:transition-colors hover:bg-background-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
           aria-label={tCommon("close")}
         >
           <X className="h-4 w-4" aria-hidden="true" />
@@ -142,7 +142,7 @@ export function SessionPickerDialog({ open, onOpenChange, onSelect }: SessionPic
                 }
               }}
               placeholder={t("searchPlaceholder")}
-              className="h-11 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm outline-none motion-safe:transition-colors placeholder:text-foreground-muted focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20"
+              className="h-11 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm outline-none motion-safe:transition-colors placeholder:text-foreground-muted focus:border-here focus:ring-2 focus:ring-here/20"
             />
           </label>
           <button
@@ -150,10 +150,10 @@ export function SessionPickerDialog({ open, onOpenChange, onSelect }: SessionPic
             role="switch"
             aria-checked={showAll}
             onClick={() => setShowAll((value) => !value)}
-            className="flex min-h-11 flex-none items-center gap-2 rounded-lg px-2 text-sm text-foreground-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+            className="flex min-h-11 flex-none items-center gap-2 rounded-lg px-2 text-sm text-foreground-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
           >
             <span>{t("showAll")}</span>
-            <span className={`relative h-5 w-9 rounded-full motion-safe:transition-colors ${showAll ? "bg-brand-teal" : "bg-foreground/15"}`} aria-hidden="true">
+            <span className={`relative h-5 w-9 rounded-full motion-safe:transition-colors ${showAll ? "bg-here" : "bg-foreground/15"}`} aria-hidden="true">
               <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm motion-safe:transition-transform ${showAll ? "translate-x-4" : ""}`} />
             </span>
           </button>
@@ -180,7 +180,7 @@ export function SessionPickerDialog({ open, onOpenChange, onSelect }: SessionPic
               searchRef.current?.focus()
             }
           }}
-          className="min-h-0 flex-1 overflow-y-auto px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-teal"
+          className="min-h-0 flex-1 overflow-y-auto px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-here"
         >
           {loading ? (
             <div role="status" aria-live="polite" className="space-y-3 px-2 py-1">
@@ -190,12 +190,12 @@ export function SessionPickerDialog({ open, onOpenChange, onSelect }: SessionPic
               ))}
             </div>
           ) : error ? (
-            <div role="alert" className="flex min-h-64 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-red-600 dark:text-red-400">
+            <div role="alert" className="flex min-h-64 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-danger-text">
               <p>{t("error")}</p>
               <button
                 type="button"
                 onClick={() => setReloadKey((key) => key + 1)}
-                className="min-h-11 rounded-lg border border-current px-4 font-medium motion-safe:transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:hover:bg-red-950"
+                className="min-h-11 rounded-lg border border-current px-4 font-medium motion-safe:transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger dark:hover:bg-red-950"
               >
                 {tCommon("retry")}
               </button>
@@ -226,7 +226,7 @@ export function SessionPickerDialog({ open, onOpenChange, onSelect }: SessionPic
                         onMouseMove={() => setActiveIndex(index)}
                         onFocus={() => setActiveIndex(index)}
                         onClick={() => onSelect(session)}
-                        className={`flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-2 text-left motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal ${active ? "bg-brand-teal-soft" : "hover:bg-background-hover"}`}
+                        className={`flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-2 text-left motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here ${active ? "bg-here-soft" : "hover:bg-background-hover"}`}
                       >
                         <span className="min-w-0 flex-1">
                           <span className="flex min-w-0 items-center gap-2">
@@ -237,7 +237,7 @@ export function SessionPickerDialog({ open, onOpenChange, onSelect }: SessionPic
                             {relativeTime(session.updatedAt, locale)}
                           </span>
                         </span>
-                        {active && <Check className="h-4 w-4 flex-none text-brand-teal" aria-hidden="true" />}
+                        {active && <Check className="h-4 w-4 flex-none text-here" aria-hidden="true" />}
                       </button>
                     )
                   })}

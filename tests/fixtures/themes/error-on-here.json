@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "error-on-here",
+  "name": "Error red on the here orange",
+  "dark": {
+    "ground": "oklch(0.2 0.02 255)",
+    "text": "oklch(0.95 0.01 255)",
+    "here": "oklch(0.76 0.16 50)",
+    "error": "oklch(0.74 0.17 45)",
+    "warning": "oklch(0.85 0.16 90)",
+    "agents": { "data": "oklch(0.80 0.12 205)" }
+  },
+  "light": {
+    "ground": "oklch(0.97 0.006 255)",
+    "text": "oklch(0.25 0.03 255)",
+    "here": "oklch(0.3 0.05 255)"
+  }
+}

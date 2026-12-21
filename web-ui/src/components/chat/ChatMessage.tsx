@@ -88,7 +88,7 @@ function highlightMentions(text: string): (string | React.JSX.Element)[] {
       return <FormatHtmlChip key={i} />
     }
     if (MENTION_RE.test(part)) {
-      return <span key={i} className="text-blue-400 font-medium">{part}</span>
+      return <span key={i} className="text-info-text font-medium">{part}</span>
     }
     if (COLOR_CODE_RE.test(part)) {
       // Reset lastIndex since we use global regex for test
@@ -278,8 +278,8 @@ export function ChatMessage({ role, content, toolUses = [], blocks, snippets = [
                 {attachments.map((att, i) => (
                   <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border border-border/40 bg-background/30">
                     {att.fileType.startsWith("image/")
-                      ? <ImageIcon className="h-3 w-3 text-blue-400" />
-                      : <FileTextIcon className="h-3 w-3 text-orange-400" />}
+                      ? <ImageIcon className="h-3 w-3 text-muted-foreground" />
+                      : <FileTextIcon className="h-3 w-3 text-muted-foreground" />}
                     <span className="max-w-[140px] truncate">{att.fileName}</span>
                   </span>
                 ))}
@@ -289,14 +289,14 @@ export function ChatMessage({ role, content, toolUses = [], blocks, snippets = [
           </div>
         ) : isUser ? (
           /* User bubble */
-          <div className={`text-sm leading-relaxed break-words px-3.5 py-2.5 rounded-2xl rounded-br-md bg-brand-teal-soft border border-brand-teal/15${arrived ? " steer-arrived" : ""}`}>
+          <div className={`text-sm leading-relaxed break-words px-3.5 py-2.5 rounded-2xl rounded-br-md bg-neutral-soft border border-foreground/15${arrived ? " steer-arrived" : ""}`}>
             {attachments.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {attachments.map((att, i) => (
                   <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border border-border/40 bg-background/30">
                     {att.fileType.startsWith("image/")
-                      ? <ImageIcon className="h-3 w-3 text-blue-400" />
-                      : <FileTextIcon className="h-3 w-3 text-orange-400" />}
+                      ? <ImageIcon className="h-3 w-3 text-muted-foreground" />
+                      : <FileTextIcon className="h-3 w-3 text-muted-foreground" />}
                     <span className="max-w-[140px] truncate">{att.fileName}</span>
                   </span>
                 ))}
@@ -305,14 +305,14 @@ export function ChatMessage({ role, content, toolUses = [], blocks, snippets = [
             {isOutlineEdit ? (
               <div className="outline-chat-message">
                 <div className="flex items-center gap-2 font-medium">
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-brand-teal/10 text-brand-teal" aria-hidden="true">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-foreground/10 text-foreground" aria-hidden="true">
                     <FileTextIcon className="h-3.5 w-3.5" />
                   </span>
                   <span>{outlineDiff?.[1] ?? cleanContent}</span>
                   <span className="sr-only">{t("outlineEditLabel")}</span>
                 </div>
                 {outlineDiff && (
-                  <details className="mt-2 border-t border-brand-teal/15 pt-2">
+                  <details className="mt-2 border-t border-foreground/15 pt-2">
                     <summary className="cursor-pointer select-none text-xs text-foreground-muted hover:text-foreground">{t("outlineDiffDetails")}</summary>
                     <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-background/50 p-2.5 text-xs leading-relaxed"><code>{outlineDiff[2]}</code></pre>
                     {outlineDiff[3].trim() && <p className="mt-2 whitespace-pre-wrap text-xs text-foreground-secondary">{outlineDiff[3].trim()}</p>}
@@ -354,9 +354,9 @@ export function ChatMessage({ role, content, toolUses = [], blocks, snippets = [
             {isStreaming && !cleanContent && toolUses.length === 0 && (
               <span className="inline-flex items-center gap-1.5 text-foreground-muted text-sm">
                 <span className="flex gap-0.5">
-                  <span className="w-1 h-1 rounded-full bg-brand-teal/60" style={{ animation: "cursor-blink 1.4s ease-in-out infinite" }} />
-                  <span className="w-1 h-1 rounded-full bg-brand-teal/60" style={{ animation: "cursor-blink 1.4s ease-in-out 0.2s infinite" }} />
-                  <span className="w-1 h-1 rounded-full bg-brand-teal/60" style={{ animation: "cursor-blink 1.4s ease-in-out 0.4s infinite" }} />
+                  <span className="w-1 h-1 rounded-full bg-foreground/60" style={{ animation: "cursor-blink 1.4s ease-in-out infinite" }} />
+                  <span className="w-1 h-1 rounded-full bg-foreground/60" style={{ animation: "cursor-blink 1.4s ease-in-out 0.2s infinite" }} />
+                  <span className="w-1 h-1 rounded-full bg-foreground/60" style={{ animation: "cursor-blink 1.4s ease-in-out 0.4s infinite" }} />
                 </span>
               </span>
             )}
@@ -375,9 +375,9 @@ export function ChatMessage({ role, content, toolUses = [], blocks, snippets = [
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-foreground-muted text-sm">
                     <span className="flex gap-0.5">
-                      <span className="w-1 h-1 rounded-full bg-brand-teal/60" style={{ animation: "cursor-blink 1.4s ease-in-out infinite" }} />
-                      <span className="w-1 h-1 rounded-full bg-brand-teal/60" style={{ animation: "cursor-blink 1.4s ease-in-out 0.2s infinite" }} />
-                      <span className="w-1 h-1 rounded-full bg-brand-teal/60" style={{ animation: "cursor-blink 1.4s ease-in-out 0.4s infinite" }} />
+                      <span className="w-1 h-1 rounded-full bg-foreground/60" style={{ animation: "cursor-blink 1.4s ease-in-out infinite" }} />
+                      <span className="w-1 h-1 rounded-full bg-foreground/60" style={{ animation: "cursor-blink 1.4s ease-in-out 0.2s infinite" }} />
+                      <span className="w-1 h-1 rounded-full bg-foreground/60" style={{ animation: "cursor-blink 1.4s ease-in-out 0.4s infinite" }} />
                     </span>
                   </span>
                 )}

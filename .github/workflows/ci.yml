@@ -110,6 +110,9 @@ jobs:
       - name: Install
         run: npm ci
         working-directory: web-ui
+      - name: Generated views match their sources
+        run: npm run build:views -- --check
+        working-directory: web-ui
       - name: Lint
         run: npm run lint
         working-directory: web-ui
@@ -123,15 +126,26 @@ jobs:
         run: npm run build:cloud
         working-directory: web-ui
 
+  # The Local routes for styles, templates, the organisation pack and assets run Python
+  # (`uv run --directory servers/local`, web-ui/src/lib/local/pythonOp.ts), so the job
+  # needs uv and the servers/local environment as well as Node.
   e2e:
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: "3.13"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: web-ui/package-lock.json
+      - name: Prepare the servers/local environment (the first route call would otherwise time out building it)
+        run: uv run --directory servers/local python -c "import sdpm"
       - name: Install
         run: npm ci
         working-directory: web-ui

@@ -13,6 +13,7 @@ import { useRef, useEffect, useState, useCallback } from "react"
 import { StyleChatPanel } from "./StyleChatPanel"
 import { MessageSquare, PanelRightClose } from "lucide-react"
 import { useTranslations } from "next-intl"
+import { isTypingTarget } from "@/deck-surface"
 
 const CHAT_WIDTH_KEY = "sdpm-chat-width"
 const DEFAULT_WIDTH = 440
@@ -74,10 +75,13 @@ export function StyleChatShell({ open, onClose, styleId, styleName, onStyleWritt
     document.addEventListener("mouseup", onUp)
   }, [panelWidth, applyWidth])
 
-  // Focus textarea when panel opens
+  // Focus textarea when panel opens, unless the user is typing elsewhere (drawing the first
+  // comment frame opens the chat while its card's editor holds the focus).
   useEffect(() => {
     if (open) {
       const timer = setTimeout(() => {
+        const active = document.activeElement
+        if (isTypingTarget(active) && !panelRef.current?.contains(active)) return
         const ta = panelRef.current?.querySelector("textarea")
         ta?.focus()
       }, 360)
@@ -120,8 +124,8 @@ export function StyleChatShell({ open, onClose, styleId, styleName, onStyleWritt
           <div className="flex-none px-4 pt-3 pb-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="w-5 h-5 rounded-md flex items-center justify-center bg-brand-teal-soft">
-                  <MessageSquare className="h-2.5 w-2.5 text-brand-teal" />
+                <div className="w-5 h-5 rounded-md flex items-center justify-center bg-neutral-soft">
+                  <MessageSquare className="h-2.5 w-2.5 text-foreground" />
                 </div>
                 <span className="text-sm font-semibold tracking-[-0.01em] truncate max-w-[200px]">
                   {styleName || t("fallbackTitle")}

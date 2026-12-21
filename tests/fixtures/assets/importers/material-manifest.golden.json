@@ -1,0 +1,146 @@
+{
+  "$schema": "https://raw.githubusercontent.com/aws-samples/sample-spec-driven-presentation-maker/main/sdpm/sdpm/knowledge/assets/sdpm-assets-2.schema.json",
+  "format": "sdpm-assets/2",
+  "source": "material",
+  "description": "Material Symbols by Google — general-purpose icons for UI and presentations (Apache 2.0)",
+  "license": "Apache-2.0",
+  "kind": "icon",
+  "attrs": {
+    "sdpm": {
+      "importer": 2
+    },
+    "material": {
+      "svg": {
+        "repo": "https://github.com/marella/material-symbols.git",
+        "commit": "0000000000000000000000000000000000000000"
+      },
+      "categories": {
+        "url": "https://fonts.google.com/metadata/icons?key=material_symbols&incomplete=true",
+        "fetchedAt": "2026-12-19T00:00:00Z",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "icons": 9,
+        "maxVersion": 478,
+        "skipped": 2
+      }
+    }
+  },
+  "assets": {
+    "10k": {
+      "file": "10k.svg",
+      "tags": [
+        "Audio&Video"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "type": "outlined"
+        }
+      }
+    },
+    "3d_rotation": {
+      "file": "3d_rotation.svg",
+      "tags": [
+        "Images"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "type": "outlined"
+        }
+      }
+    },
+    "arrow_back": {
+      "file": "arrow_back.svg",
+      "tags": [
+        "UI actions"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "type": "outlined"
+        }
+      }
+    },
+    "check_circle": {
+      "file": "check_circle.svg",
+      "tags": [
+        "Actions"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "type": "outlined"
+        }
+      }
+    },
+    "cloud": {
+      "file": "cloud.svg",
+      "tags": [
+        "Business"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "type": "outlined"
+        }
+      }
+    },
+    "cloud_upload": {
+      "file": "cloud_upload.svg",
+      "tags": [
+        "Actions"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "type": "outlined"
+        }
+      }
+    },
+    "lock-fill": {
+      "file": "lock-fill.svg",
+      "tags": [
+        "Actions"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "type": "outlined"
+        }
+      }
+    },
+    "search": {
+      "file": "search.svg",
+      "tags": [
+        "Actions"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "type": "outlined"
+        }
+      }
+    },
+    "warning": {
+      "file": "warning.svg",
+      "tags": [
+        "Actions"
+      ],
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "type": "outlined"
+        }
+      }
+    },
+    "zoom_in": {
+      "file": "zoom_in.svg",
+      "aspectRatio": 1,
+      "attrs": {
+        "material": {
+          "type": "outlined"
+        }
+      }
+    }
+  }
+}

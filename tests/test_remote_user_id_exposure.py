@@ -84,6 +84,9 @@ class _Storage:
         for key in keys:
             self.objects.pop(key, None)
 
+    def org_layer(self, strict: bool = False):
+        return None
+
 
 @pytest.fixture(autouse=True)
 def _fresh_local_stage_cache():
@@ -289,7 +292,7 @@ def test_run_style_python_saved_has_no_key():
 
     with (
         patch.object(remote_server.boto3, "client", lambda *a, **k: _CodeInterpreter()),
-        patch.object(remote_server, "_load_style_html", lambda user_id, name: "<title>Old</title>"),
+        patch.object(remote_server, "_style_html", lambda user_id, name: "<title>Old</title>"),
     ):
         result = _call(storage, "run_style_python", {"purpose": "edit", "code": "pass", "style_name": "mine"})
 

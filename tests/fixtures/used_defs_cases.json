@@ -1,0 +1,100 @@
+[
+  {
+    "name": "nothing referenced",
+    "defs": "<defs xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><g id=\"bullet-a\"><path d=\"M0,0\"/></g><g id=\"bullet-b\"><path d=\"M1,1\"/></g><linearGradient id=\"base\"><stop offset=\"0\"/></linearGradient><linearGradient id=\"derived\" xlink:href=\"#base\"/><pattern id=\"dotted\"><rect style=\"fill:url('#derived')\"/></pattern><g id=\"outer\"><clipPath id=\"inner\"><rect/></clipPath></g><g id=\"master\" class=\"Master_Slide\"><image xlink:href=\"data:image/webp;base64,AAAA\"/></g></defs>",
+    "fragments": [
+      "<path fill=\"url(#elsewhere)\"/>",
+      "<rect/>"
+    ],
+    "expected": []
+  },
+  {
+    "name": "no fragments",
+    "defs": "<defs xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><g id=\"bullet-a\"><path d=\"M0,0\"/></g><g id=\"bullet-b\"><path d=\"M1,1\"/></g><linearGradient id=\"base\"><stop offset=\"0\"/></linearGradient><linearGradient id=\"derived\" xlink:href=\"#base\"/><pattern id=\"dotted\"><rect style=\"fill:url('#derived')\"/></pattern><g id=\"outer\"><clipPath id=\"inner\"><rect/></clipPath></g><g id=\"master\" class=\"Master_Slide\"><image xlink:href=\"data:image/webp;base64,AAAA\"/></g></defs>",
+    "fragments": [],
+    "expected": []
+  },
+  {
+    "name": "no defs",
+    "defs": "",
+    "fragments": [
+      "<use href=\"#bullet-a\"/>"
+    ],
+    "expected": []
+  },
+  {
+    "name": "direct",
+    "defs": "<defs xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><g id=\"bullet-a\"><path d=\"M0,0\"/></g><g id=\"bullet-b\"><path d=\"M1,1\"/></g><linearGradient id=\"base\"><stop offset=\"0\"/></linearGradient><linearGradient id=\"derived\" xlink:href=\"#base\"/><pattern id=\"dotted\"><rect style=\"fill:url('#derived')\"/></pattern><g id=\"outer\"><clipPath id=\"inner\"><rect/></clipPath></g><g id=\"master\" class=\"Master_Slide\"><image xlink:href=\"data:image/webp;base64,AAAA\"/></g></defs>",
+    "fragments": [
+      "<use href=\"#bullet-a\"/>"
+    ],
+    "expected": [
+      "bullet-a"
+    ]
+  },
+  {
+    "name": "transitive via xlink:href",
+    "defs": "<defs xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><g id=\"bullet-a\"><path d=\"M0,0\"/></g><g id=\"bullet-b\"><path d=\"M1,1\"/></g><linearGradient id=\"base\"><stop offset=\"0\"/></linearGradient><linearGradient id=\"derived\" xlink:href=\"#base\"/><pattern id=\"dotted\"><rect style=\"fill:url('#derived')\"/></pattern><g id=\"outer\"><clipPath id=\"inner\"><rect/></clipPath></g><g id=\"master\" class=\"Master_Slide\"><image xlink:href=\"data:image/webp;base64,AAAA\"/></g></defs>",
+    "fragments": [
+      "<path fill=\"url(#derived)\"/>"
+    ],
+    "expected": [
+      "base",
+      "derived"
+    ]
+  },
+  {
+    "name": "url(#…) in a style, then transitive",
+    "defs": "<defs xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><g id=\"bullet-a\"><path d=\"M0,0\"/></g><g id=\"bullet-b\"><path d=\"M1,1\"/></g><linearGradient id=\"base\"><stop offset=\"0\"/></linearGradient><linearGradient id=\"derived\" xlink:href=\"#base\"/><pattern id=\"dotted\"><rect style=\"fill:url('#derived')\"/></pattern><g id=\"outer\"><clipPath id=\"inner\"><rect/></clipPath></g><g id=\"master\" class=\"Master_Slide\"><image xlink:href=\"data:image/webp;base64,AAAA\"/></g></defs>",
+    "fragments": [
+      "<rect style=\"fill:url('#dotted')\"/>"
+    ],
+    "expected": [
+      "base",
+      "derived",
+      "dotted"
+    ]
+  },
+  {
+    "name": "document order, whatever the order of the fragments",
+    "defs": "<defs xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><g id=\"bullet-a\"><path d=\"M0,0\"/></g><g id=\"bullet-b\"><path d=\"M1,1\"/></g><linearGradient id=\"base\"><stop offset=\"0\"/></linearGradient><linearGradient id=\"derived\" xlink:href=\"#base\"/><pattern id=\"dotted\"><rect style=\"fill:url('#derived')\"/></pattern><g id=\"outer\"><clipPath id=\"inner\"><rect/></clipPath></g><g id=\"master\" class=\"Master_Slide\"><image xlink:href=\"data:image/webp;base64,AAAA\"/></g></defs>",
+    "fragments": [
+      "<path fill=\"url(#derived)\"/>",
+      "<use xlink:href=\"#bullet-b\"/>"
+    ],
+    "expected": [
+      "bullet-b",
+      "base",
+      "derived"
+    ]
+  },
+  {
+    "name": "an element nested in a picked parent comes with it once",
+    "defs": "<defs xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><g id=\"bullet-a\"><path d=\"M0,0\"/></g><g id=\"bullet-b\"><path d=\"M1,1\"/></g><linearGradient id=\"base\"><stop offset=\"0\"/></linearGradient><linearGradient id=\"derived\" xlink:href=\"#base\"/><pattern id=\"dotted\"><rect style=\"fill:url('#derived')\"/></pattern><g id=\"outer\"><clipPath id=\"inner\"><rect/></clipPath></g><g id=\"master\" class=\"Master_Slide\"><image xlink:href=\"data:image/webp;base64,AAAA\"/></g></defs>",
+    "fragments": [
+      "<g clip-path=\"url('#inner')\"/>",
+      "<use href=\"#outer\"/>"
+    ],
+    "expected": [
+      "outer"
+    ]
+  },
+  {
+    "name": "a nested element alone",
+    "defs": "<defs xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><g id=\"bullet-a\"><path d=\"M0,0\"/></g><g id=\"bullet-b\"><path d=\"M1,1\"/></g><linearGradient id=\"base\"><stop offset=\"0\"/></linearGradient><linearGradient id=\"derived\" xlink:href=\"#base\"/><pattern id=\"dotted\"><rect style=\"fill:url('#derived')\"/></pattern><g id=\"outer\"><clipPath id=\"inner\"><rect/></clipPath></g><g id=\"master\" class=\"Master_Slide\"><image xlink:href=\"data:image/webp;base64,AAAA\"/></g></defs>",
+    "fragments": [
+      "<g clip-path=\"url(#inner)\"/>"
+    ],
+    "expected": [
+      "inner"
+    ]
+  },
+  {
+    "name": "unparseable defs",
+    "defs": "<defs><g id='a'>",
+    "fragments": [
+      "<use href=\"#a\"/>"
+    ],
+    "expected": null
+  }
+]

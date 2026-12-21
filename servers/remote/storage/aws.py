@@ -17,7 +17,7 @@ from typing import Any, Optional
 
 from botocore.exceptions import ClientError
 
-from shared import user_library
+from shared import org_pack, user_assets, user_library
 from shared.schema import user_template_key, user_template_sk
 from storage import StaleBuildError, Storage
 
@@ -275,6 +275,33 @@ class AwsStorage(Storage):
             for t in user_library.list_builtin_templates(self._s3, self._table, self._resource_bucket)
         ]
 
+    # --- Organisation pack ---
+
+    def org_layer(self, strict: bool = False) -> Any:
+        """The organisation layer of the resource bucket (marker checked every 15 seconds)."""
+        return org_pack.current(self._s3, self._resource_bucket, strict=strict)
+
+    def org_template_bytes(self, name: str) -> bytes:
+        """The organisation template ``name`` from the resource bucket."""
+        return self.download_file(key=org_pack.template_key(name))
+
+    def org_asset_bytes(self, source: str, file: str) -> bytes:
+        """The organisation asset file ``source/file`` from the resource bucket."""
+        return self.download_file(key=org_pack.asset_key(source, file))
+
+    def list_org_templates(self) -> list[dict]:
+        """The organisation's templates with their cached analysis and fonts (``{}`` when stale)."""
+        return [
+            {
+                "name": t["name"],
+                "s3Key": t["s3Key"],
+                "note": t["note"],
+                "fonts": t["cache"].get("fonts", {}) if t["fresh"] else {},
+                "analysisJson": t["cache"].get("analysisJson", "{}") if t["fresh"] else "{}",
+            }
+            for t in org_pack.list_org_templates(self._table, self.org_layer())
+        ]
+
     # --- File I/O ---
 
     def download_file(self, key: str) -> bytes:
@@ -397,7 +424,7 @@ class AwsStorage(Storage):
     # --- User Styles ---
 
     def list_user_styles(self, user_id: str) -> list[dict]:
-        """List the user's styles (name, description, source) from the pptx bucket."""
+        """List the user's styles (name, description, kind) from the pptx bucket."""
         return user_library.list_user_styles(self._s3, self._pptx_bucket, user_id)
 
     # --- User Templates ---
@@ -474,6 +501,27 @@ class AwsStorage(Storage):
             ExpressionAttributeNames=attr_names,
             ExpressionAttributeValues=attr_values,
         )
+
+    # --- Assets ---
+
+    def builtin_asset_catalog(self) -> tuple[list[dict], dict[str, str]]:
+        """The built-in asset catalog of the resource bucket (cached per bucket for an hour),
+        then the organisation's sources (from :meth:`org_layer` on every call)."""
+        entries, descriptions = user_assets.builtin_catalog(self._s3, self._resource_bucket)
+        layer = self.org_layer()
+        return entries + org_pack.org_entries(layer), {**descriptions, **org_pack.org_descriptions(layer)}
+
+    def disabled_asset_sources(self, user_id: str) -> list[str]:
+        """The user's disabled asset sources from DDB."""
+        return user_assets.disabled_sources(self._table, user_id)
+
+    def user_asset_entries(self, user_id: str) -> list[dict]:
+        """The user's assets from DDB, as catalog entries."""
+        return user_assets.user_entries(user_assets.list_records(self._table, user_id))
+
+    def get_user_asset_records(self, user_id: str, keys: list[tuple[str, str]]) -> dict[tuple[str, str], dict]:
+        """The user's asset records of ``keys`` from DDB."""
+        return user_assets.get_records(self._table, user_id, keys)
 
     # --- Auth ---
     # deck_exists is inherited from Storage base class

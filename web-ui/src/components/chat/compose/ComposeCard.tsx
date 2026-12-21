@@ -69,10 +69,10 @@ export function ComposeCard({
       className="compose-card tool-card-enter relative overflow-hidden rounded-xl"
       style={{
         background: hasError
-          ? "color-mix(in oklch, var(--state-error) 4%, var(--surface-subtle))"
+          ? "color-mix(in oklab, var(--danger-text) 4%, var(--surface-subtle))"
           : "var(--surface-subtle)",
         boxShadow: hasError
-          ? "inset 0 0 0 1px color-mix(in oklch, var(--state-error) 15%, transparent)"
+          ? "inset 0 0 0 1px color-mix(in oklab, var(--danger-text) 15%, transparent)"
           : "inset 0 0 0 1px var(--border)",
       }}
     >
@@ -195,7 +195,7 @@ function Header({
       </div>
 
       {hasError && !isActive && (
-        <AlertCircle className="mt-1 h-4 w-4 flex-none text-state-error" aria-hidden="true" />
+        <AlertCircle className="mt-1 h-4 w-4 flex-none text-danger-text" aria-hidden="true" />
       )}
     </header>
   )

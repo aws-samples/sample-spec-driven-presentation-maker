@@ -1,8 +1,11 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""The style gallery's previews (``app_action`` with ``action="style_previews"``).
+"""The style gallery's previews (``app_action`` with ``action="style_previews"``), and what a
+view offers to choose from (``action`` styles / templates).
 
-Pure: the server passes in how styles and icons are read (local files, or S3 on the remote).
+Pure: the server passes in how styles and icons are read (local files, or S3 on the remote)
+and how the styles and templates are listed (the functions behind ``list_styles`` and
+``list_templates``, so a view offers what the model is offered).
 """
 
 from collections.abc import Callable, Mapping
@@ -15,6 +18,41 @@ from sdpm.knowledge.reference import style_display_parts
 MAX_NAMES = 6
 
 StyleReader = Callable[[list[str]], Mapping[str, str]]
+
+
+def _choices(listing: Any, key: str) -> dict[str, list[dict[str, str]]]:
+    """``listing[key]`` as ``{key: [{"name", "description", "kind"}]}``: what a view shows
+    of something to choose. Nothing else of an entry is passed on; a field that is not a
+    string is "", a ``kind`` other than "user" is "builtin", and an entry that is not an
+    object is left out."""
+    entries = listing.get(key) if isinstance(listing, Mapping) else None
+
+    def text(entry: Mapping, field: str) -> str:
+        value = entry.get(field)
+        return value if isinstance(value, str) else ""
+
+    return {key: [
+        {"name": text(e, "name"), "description": text(e, "description"),
+         "kind": "user" if e.get("kind") == "user" else "builtin"}
+        for e in (entries if isinstance(entries, list) else []) if isinstance(e, Mapping)
+    ]}
+
+
+def styles_listing(listing: Any) -> dict[str, list[dict[str, str]]]:
+    """The ``list_styles`` result as ``{"styles": [{"name", "description", "kind"}]}``."""
+    return _choices(listing, "styles")
+
+
+def templates_listing(listing: Any) -> dict[str, list[dict[str, str]]]:
+    """The ``list_templates`` result as ``{"templates": [{"name", "description", "kind"}]}``."""
+    return _choices(listing, "templates")
+
+
+def display_parts(htmls: list[str], load_icons: IconLoader | None = None) -> list[dict[str, Any]]:
+    """Style documents as the parts a view draws one slide at a time (``{head, prelude,
+    slides}``), with their icons drawn in. The gallery's styles and a deck's own art direction
+    (``deck.art_direction``) are both cut here, so a view draws either the same way."""
+    return [style_display_parts(html) for html in inline_style_icons_many(htmls, load_icons)]
 
 
 def style_previews(names: Any, read_styles: StyleReader, load_icons: IconLoader | None = None) -> dict[str, Any]:
@@ -32,8 +70,7 @@ def style_previews(names: Any, read_styles: StyleReader, load_icons: IconLoader 
     wanted = list(dict.fromkeys(names))
     found = read_styles(wanted)
     read = [n for n in wanted if isinstance(found.get(n), str)]
-    shown = inline_style_icons_many([found[n] for n in read], load_icons)
     return {
-        "previews": {n: style_display_parts(html) for n, html in zip(read, shown)},
+        "previews": dict(zip(read, display_parts([found[n] for n in read], load_icons))),
         "missing": [n for n in wanted if n not in read],
     }

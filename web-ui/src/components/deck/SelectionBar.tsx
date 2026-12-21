@@ -67,7 +67,7 @@ export function SelectionBar({ count, total, progress, onSelectAll, onDelete, on
         type="button"
         onClick={onDelete}
         disabled={busy || count === 0}
-        className="touch-target inline-flex items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-state-error hover:bg-state-error/10 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+        className="touch-target inline-flex items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-danger-text hover:bg-danger-text/10 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
       >
         {busy ? (
           <span

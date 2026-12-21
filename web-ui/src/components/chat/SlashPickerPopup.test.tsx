@@ -80,6 +80,17 @@ describe("SlashPickerPopup", () => {
     expect(screen.getByText("Custom")).toBeTruthy()
   })
 
+  it("marks the organisation's default and nothing on its other items", () => {
+    const standard: PickerItem[] = [
+      { kind: "style", name: "acme-standard", description: "", source: "org", default: true },
+      { kind: "style", name: "acme-wide", description: "", source: "org" },
+    ]
+    renderPopup({ items: standard, filtered: standard, activeIndex: 0 })
+
+    expect(within(screen.getByRole("option", { name: /acme-standard/ })).getByText("Default")).toBeTruthy()
+    expect(screen.getAllByText("Default")).toHaveLength(1)
+  })
+
   it("exposes active options and selects a clicked row", () => {
     const onSelect = vi.fn()
     renderPopup({ activeIndex: 1, onSelect })

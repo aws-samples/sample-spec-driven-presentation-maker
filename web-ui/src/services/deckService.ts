@@ -131,7 +131,7 @@ const previewUrlCache = new Map<string, string | null>()
  *
  * @returns Base URL string ending with /
  */
-async function getApiBaseUrl(): Promise<string> {
+export async function getApiBaseUrl(): Promise<string> {
   if (IS_LOCAL) return "/api/"
   const config = await loadRuntimeConfig()
   return config.apiBaseUrl || ""
@@ -502,14 +502,27 @@ export async function batchGetSlidePreviewUrls(
   return result
 }
 
+/** The layer a style or template comes from: the product (`builtin`), the organisation pack (`org`) or the user. */
+export type LibraryKind = "builtin" | "org" | "user"
+
+/** What a refused user style or template write answers; `code` is `name_reserved` when the organisation uses the name. */
+export interface LibraryWriteError {
+  error?: string
+  code?: string
+}
+
 /** Style entry returned by GET /styles. */
 export interface StyleEntry {
   name: string
   description: string
   html: string
-  /** A built-in the user hid: shown only on the Styles page, on request. */
+  /** A built-in or organisation style the user hid: shown only on the Styles page, on request. */
   hidden: boolean
-  source: "builtin" | "user"
+  kind: LibraryKind
+  /** The organisation's default style (listed first). */
+  default?: boolean
+  /** The layers whose same-name item this one hides (a user style over an organisation one: `["org"]`). */
+  shadows?: string[]
 }
 
 /**
@@ -517,23 +530,31 @@ export interface StyleEntry {
  *
  * @param idToken - Cognito ID token for API Gateway authorization
  * @returns Array of style entries
+ * @throws Error when the answer is not OK (the list could not be read)
  */
 export async function fetchStyles(idToken: string): Promise<StyleEntry[]> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}styles`, {
     headers: { Authorization: `Bearer ${idToken}` },
   })
-  if (!res.ok) return []
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const data = await res.json()
-  // Backfill defaults for APIs that don't yet return hidden/source
+  // Backfill defaults for APIs that don't yet return hidden/kind
   return (data.styles || []).map((s: Partial<StyleEntry>) => ({
     ...s,
     hidden: s.hidden ?? false,
-    source: s.source ?? "builtin",
+    kind: s.kind ?? "builtin",
   })) as StyleEntry[]
 }
 
-async function fetchStyleDetail(name: string, idToken: string): Promise<{ fullHtml?: string; html?: string } | null> {
+/**
+ * Fetch one style: its stored HTML (`fullHtml`) and its display HTML with the catalog icons drawn in (`html`).
+ *
+ * @param name - Style name
+ * @param idToken - Cognito ID token for API Gateway authorization
+ * @returns The style, or null when the API does not return it
+ */
+export async function fetchStyleDetail(name: string, idToken: string): Promise<{ fullHtml?: string; html?: string } | null> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}styles/${encodeURIComponent(name)}`, {
     headers: { Authorization: `Bearer ${idToken}` },
@@ -601,7 +622,7 @@ export async function setBuiltinHidden(
  * @param html - Full HTML content
  * @param idToken - Cognito ID token for API Gateway authorization
  */
-export async function saveUserStyle(name: string, html: string, idToken: string): Promise<{ saved?: string; error?: string }> {
+export async function saveUserStyle(name: string, html: string, idToken: string): Promise<{ saved?: string } & LibraryWriteError> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}styles/user`, {
     method: "POST",
@@ -626,7 +647,7 @@ export async function deleteUserStyle(name: string, idToken: string): Promise<{ 
   return res.json()
 }
 
-export async function renameUserStyle(name: string, newName: string, idToken: string): Promise<{ renamed?: { from: string; to: string }; error?: string }> {
+export async function renameUserStyle(name: string, newName: string, idToken: string): Promise<{ renamed?: { from: string; to: string } } & LibraryWriteError> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}styles/user/${encodeURIComponent(name)}`, {
     method: "PATCH",
@@ -779,22 +800,26 @@ export async function deletePromptPreset(id: string, idToken: string): Promise<P
 /** Template entry returned by GET /templates. */
 export interface TemplateEntry {
   name: string
-  source: "builtin" | "user"
+  kind: LibraryKind
+  /** The organisation's default template (listed first). */
+  default?: boolean
+  /** The layers whose same-name item this one hides (a user template over an organisation one: `["org"]`). */
+  shadows?: string[]
   description: string
   theme_colors: Record<string, string>
   fonts: { fullwidth?: string | null; halfwidth?: string | null }
   layout_count: number
-  /** A built-in the user hid: shown only on the Templates page, on request. */
+  /** A built-in or organisation template the user hid: shown only on the Templates page, on request. */
   hidden?: boolean
 }
 
-/** Fetch all templates with metadata. */
+/** Fetch all templates with metadata; throws when the answer is not OK (the list could not be read). */
 export async function fetchTemplates(idToken: string): Promise<TemplateEntry[]> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}templates`, {
     headers: { Authorization: `Bearer ${idToken}` },
   })
-  if (!res.ok) return []
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const data = await res.json()
   return (data.templates || []) as TemplateEntry[]
 }
@@ -818,7 +843,7 @@ export async function downloadTemplate(name: string, idToken: string): Promise<v
 }
 
 /** Upload a user template. */
-export async function uploadTemplate(file: File, description: string, idToken: string): Promise<{ uploaded?: string; error?: string }> {
+export async function uploadTemplate(file: File, description: string, idToken: string): Promise<{ uploaded?: string } & LibraryWriteError> {
   const base = await getApiBaseUrl()
   const name = file.name.replace(/\.pptx$/, "")
 
@@ -838,7 +863,7 @@ export async function uploadTemplate(file: File, description: string, idToken: s
     body: JSON.stringify({ name }),
   })
   const presignData = await presignRes.json()
-  if (!presignRes.ok || presignData.error) return { error: presignData.error || "Failed to get upload URL" }
+  if (!presignRes.ok || presignData.error) return { error: presignData.error || "Failed to get upload URL", code: presignData.code }
 
   // Step 2: Upload directly to S3
   const uploadRes = await fetch(presignData.presignedUrl, {
@@ -890,7 +915,7 @@ export async function updateBuiltinTemplateNote(name: string, description: strin
 }
 
 /** Rename a user template. */
-export async function renameTemplate(name: string, newName: string, idToken: string): Promise<{ renamed?: { from: string; to: string }; error?: string }> {
+export async function renameTemplate(name: string, newName: string, idToken: string): Promise<{ renamed?: { from: string; to: string } } & LibraryWriteError> {
   const base = await getApiBaseUrl()
   const res = await fetch(`${base}templates/user/${encodeURIComponent(name)}`, {
     method: "PATCH",

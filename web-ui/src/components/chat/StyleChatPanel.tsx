@@ -32,7 +32,7 @@ import { Sparkles, MessageSquare, Image, Palette } from "lucide-react"
 import type { UploadedFile } from "@/services/uploadService"
 import { buildAttachedMarkers } from "@/lib/attachmentMarker"
 import { notifyError } from "@/lib/errors"
-import { useReview, type SubmittedReview } from "@/components/review/ReviewProvider"
+import { useReview, type SubmittedReview } from "@/deck-surface"
 import { ReviewDraftBar } from "@/components/review/ReviewDraftBar"
 import { stripWhitespace } from "@/lib/review/schema"
 
@@ -215,21 +215,21 @@ export function StyleChatPanel({ styleId, onStyleWritten, onStyleSaved, onLoadin
       >
         {isInitial ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4">
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-brand-teal-soft mb-5">
-              <Sparkles className="h-5 w-5 text-brand-teal" />
+            <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-neutral-soft mb-5">
+              <Sparkles className="h-5 w-5 text-foreground" />
             </div>
             <h2 className="text-xl font-bold tracking-[-0.03em] text-foreground mb-3">{t("styleCreator")}</h2>
             <div className="flex flex-col gap-2 text-sm text-foreground-muted">
               <div className="flex items-center gap-2.5">
-                <MessageSquare className="h-4 w-4 text-brand-teal/70 shrink-0" />
+                <MessageSquare className="h-4 w-4 text-foreground/70 shrink-0" />
                 <span>{t("describeVision")}</span>
               </div>
               <div className="flex items-center gap-2.5">
-                <Image className="h-4 w-4 text-brand-teal/70 shrink-0" />
+                <Image className="h-4 w-4 text-foreground/70 shrink-0" />
                 <span>{t("dropReference")}</span>
               </div>
               <div className="flex items-center gap-2.5">
-                <Palette className="h-4 w-4 text-brand-teal/70 shrink-0" />
+                <Palette className="h-4 w-4 text-foreground/70 shrink-0" />
                 <span>{t("customizeExisting")}</span>
               </div>
             </div>

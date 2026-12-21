@@ -251,7 +251,7 @@ class Storage(ABC):
             user_id: User identifier.
 
         Returns:
-            List of {name, description, source: "user"} dicts.
+            List of {name, description, kind: "user"} dicts.
         """
 
     # --- User Templates ---
@@ -341,3 +341,48 @@ class Storage(ABC):
             name: Template name.
             updates: Fields to update (e.g. {"description": "new desc"}).
         """
+
+    # --- Organisation pack ---
+
+    @abstractmethod
+    def org_layer(self, strict: bool = False) -> Any:
+        """The organisation layer (:func:`shared.org_pack.current`), or None.
+
+        Raises:
+            shared.org_pack.OrgPackUnavailable: with ``strict``, when the pack could not be
+                read and nothing was read before.
+        """
+
+    @abstractmethod
+    def org_template_bytes(self, name: str) -> bytes:
+        """The .pptx bytes of the organisation template ``name``."""
+
+    @abstractmethod
+    def org_asset_bytes(self, source: str, file: str) -> bytes:
+        """The bytes of the file ``file`` of the organisation asset source ``source``."""
+
+    @abstractmethod
+    def list_org_templates(self) -> list[dict]:
+        """The organisation's templates, by name: :meth:`list_templates`' row shape plus ``note``."""
+
+    # --- Assets ---
+
+    @abstractmethod
+    def builtin_asset_catalog(self) -> tuple[list[dict], dict[str, str]]:
+        """The built-in asset catalog of the resource bucket, then the organisation's sources.
+
+        Returns:
+            ``(entries, {source: description})``; entries are shared and read-only.
+        """
+
+    @abstractmethod
+    def disabled_asset_sources(self, user_id: str) -> list[str]:
+        """The asset sources the user disabled for search (read strongly consistent)."""
+
+    @abstractmethod
+    def user_asset_entries(self, user_id: str) -> list[dict]:
+        """The user's own assets as catalog entries (``_kind == "user"``), never cached."""
+
+    @abstractmethod
+    def get_user_asset_records(self, user_id: str, keys: list[tuple[str, str]]) -> dict[tuple[str, str], dict]:
+        """The user's asset records of ``[(source, name)]`` that exist, by ``(source, name)``."""

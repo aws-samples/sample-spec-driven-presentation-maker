@@ -234,10 +234,10 @@ class _Resolver:
             try:
                 return resolve_asset_path(ref.strip(), theme=self.theme)
             except FileNotFoundError:
-                self.warn(f"{where}: asset not found: {ref}; take the name from search_assets")
+                self.warn(f"{where}: asset not found: {ref}; use the ref of a search_assets match")
                 return None
             except ValueError as e:
-                self.warn(f"{where}: {e} — not embedded; take the name from search_assets")
+                self.warn(f"{where}: {e} — not embedded; use the ref of a search_assets match")
                 return None
         if kind == "relative":
             target = (self.deck_dir / ref.strip().split("#", 1)[0].split("?", 1)[0]).resolve()
@@ -368,6 +368,41 @@ def _rename_animations(css: str, names: dict[str, str]) -> str:
 _SVG_PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False,
                               remove_comments=True, remove_pis=True, huge_tree=False)
 _XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
+_SVG_SHAPES = frozenset({"path", "circle", "ellipse", "line", "polyline", "polygon", "rect"})
+_STYLE_FILL = re.compile(r"(?:^|;)\s*fill\s*:", re.IGNORECASE)
+_CURRENT_COLOR = re.compile(r"currentcolor", re.IGNORECASE)
+
+
+def _own_fill(el) -> bool:
+    return el.get("fill") is not None or bool(_STYLE_FILL.search(el.get("style") or ""))
+
+
+def _pin_root_fill(root) -> None:
+    """Give each shape of a line icon the root's ``fill`` itself, so CSS ``fill`` on the inlined
+    ``<svg>`` does not fill its outlines.
+
+    Only for an SVG with a root ``fill`` that draws in ``currentColor`` (a fill, stroke or style).
+    From the root down through ``<g>`` without a fill of its own, each shape without a fill of its
+    own gets the root's value; an element with its own fill is left with what it has.
+    """
+    value = root.get("fill")
+    if value is None:
+        return
+    if not any(_CURRENT_COLOR.search(el.get(name) or "")
+               for el in root.iter() if isinstance(el.tag, str) for name in ("fill", "stroke", "style")):
+        return
+
+    def visit(parent) -> None:
+        for el in parent:
+            if not isinstance(el.tag, str) or _own_fill(el):
+                continue
+            name = etree.QName(el).localname
+            if name in _SVG_SHAPES:
+                el.set("fill", value)
+            elif name == "g":
+                visit(el)
+
+    visit(root)
 
 
 def _inline_svg_text(path: Path, img, prefix: str) -> str | None:
@@ -397,6 +432,7 @@ def _inline_svg_text(path: Path, img, prefix: str) -> str | None:
                     el.set(name, fix_urls(value))
             if etree.QName(el).localname == "style" and el.text:
                 el.text = fix_urls(el.text)
+    _pin_root_fill(root)
     for name, value in img.attrib.items():
         if name in _IMG_ONLY_ATTRS or ":" in name:
             continue
@@ -434,9 +470,10 @@ def _process_media(section, slide_index: int, resolver: _Resolver, where: str,
             path = resolver.path(ref, where)
             if path is None:
                 continue
-            # Only catalog icons are inlined; a deck SVG stays an image (inert, offline).
+            # Only catalog icons are inlined; a deck SVG and the user's or the organisation's SVG
+            # assets stay images (inert, offline, and out of reach of the deck's CSS).
             if (tag == "img" and attr == "src" and url_kind(ref) == "assets"
-                    and path.suffix.lower() == ".svg"):
+                    and path.suffix.lower() == ".svg" and _asset_kind(ref) not in ("user", "org")):
                 n += 1
                 svg = _inline_svg_text(path, el, f"s{slide_index}i{n}-")
                 if svg is not None:
@@ -448,6 +485,12 @@ def _process_media(section, slide_index: int, resolver: _Resolver, where: str,
                     break
                 resolver.warn(f"{where}: {ref} is not a valid SVG — embedded as an image")
             el.set(attr, _data_uri(path))
+
+
+def _asset_kind(ref: str) -> str | None:
+    from sdpm.knowledge.assets import asset_kind
+
+    return asset_kind(ref.strip())
 
 
 def _external_links_new_tab(section) -> None:

@@ -84,7 +84,7 @@ def test_resolve_template_raises_when_not_found(tmp_path: Path) -> None:
 from sdpm.api import list_templates_with_metadata, analyze_and_store_template
 
 
-def test_list_templates_with_metadata_source_detection(tmp_path: Path) -> None:
+def test_list_templates_with_metadata_kind_detection(tmp_path: Path) -> None:
     user_dir = tmp_path / "user"
     bundled_dir = tmp_path / "bundled"
     user_dir.mkdir()
@@ -93,15 +93,15 @@ def test_list_templates_with_metadata_source_detection(tmp_path: Path) -> None:
     (bundled_dir / "builtin.pptx").write_bytes(b"dummy")
 
     metadata = {"custom": {"description": "My template", "theme_colors": {}, "fonts": {}, "layout_count": 3}}
-    result = list_templates_with_metadata([user_dir, bundled_dir], metadata)
+    result = list_templates_with_metadata([("user", user_dir), ("builtin", bundled_dir)], metadata)
 
     assert len(result) == 2
     custom = next(r for r in result if r["name"] == "custom")
     builtin = next(r for r in result if r["name"] == "builtin")
-    assert custom["source"] == "user"
+    assert custom["kind"] == "user"
     assert custom["description"] == "My template"
     assert custom["layout_count"] == 3
-    assert builtin["source"] == "builtin"
+    assert builtin["kind"] == "builtin"
     assert builtin["description"] == ""
 
 
@@ -113,9 +113,32 @@ def test_list_templates_with_metadata_user_shadows_builtin(tmp_path: Path) -> No
     (user_dir / "shared.pptx").write_bytes(b"user-ver")
     (bundled_dir / "shared.pptx").write_bytes(b"bundled-ver")
 
-    result = list_templates_with_metadata([user_dir, bundled_dir], {})
+    result = list_templates_with_metadata([("user", user_dir), ("builtin", bundled_dir)], {})
     assert len(result) == 1
-    assert result[0]["source"] == "user"
+    assert result[0]["kind"] == "user"
+    assert result[0]["shadows"] == ["builtin"]
+
+
+def test_list_templates_with_metadata_organisation_layer(tmp_path: Path) -> None:
+    """Kind from the layer; the pack's note unless the user wrote one; org: cache key; only the pack's names."""
+    user_dir, org_dir, bundled_dir = tmp_path / "user", tmp_path / "org", tmp_path / "bundled"
+    for d in (user_dir, org_dir, bundled_dir):
+        d.mkdir()
+    for path in (org_dir / "acme.pptx", org_dir / "noted.pptx", org_dir / "left-out.pptx",
+                 org_dir / "blank.pptx", bundled_dir / "blank.pptx", bundled_dir / "zeta.pptx",
+                 user_dir / "mine.pptx"):
+        path.write_bytes(b"dummy")
+    metadata = {"org:acme": {"layout_count": 4}, "acme": {"layout_count": 9, "description": "Not this"}}
+    result = list_templates_with_metadata(
+        [("user", user_dir), ("org", org_dir), ("builtin", bundled_dir)], metadata,
+        {"noted": "User note"}, {"acme": "Acme deck", "noted": "Pack note", "blank": ""},
+    )
+    assert [(r["name"], r["kind"]) for r in result] == [
+        ("mine", "user"), ("acme", "org"), ("blank", "org"), ("noted", "org"), ("zeta", "builtin")]
+    rows = {r["name"]: r for r in result}
+    assert (rows["acme"]["description"], rows["acme"]["layout_count"]) == ("Acme deck", 4)
+    assert rows["noted"]["description"] == "User note"
+    assert rows["blank"]["shadows"] == ["builtin"]
 
 
 def test_list_templates_with_metadata_builtin_note_from_notes(tmp_path: Path) -> None:
@@ -128,11 +151,11 @@ def test_list_templates_with_metadata_builtin_note_from_notes(tmp_path: Path) ->
         "builtin:blank-dark": {"description": "Stale cache note", "layout_count": 7},
         "blank-dark": {"description": "Legacy entry", "layout_count": 1},
     }
-    result = list_templates_with_metadata([bundled_dir], metadata, {"blank-dark": "User note"})
+    result = list_templates_with_metadata([("builtin", bundled_dir)], metadata, {"blank-dark": "User note"})
     assert result[0]["description"] == "User note"
     assert result[0]["layout_count"] == 7
 
-    assert list_templates_with_metadata([bundled_dir], metadata)[0]["description"] == ""
+    assert list_templates_with_metadata([("builtin", bundled_dir)], metadata)[0]["description"] == ""
 
 
 def test_list_templates_with_metadata_builtin_note_not_used_for_user(tmp_path: Path) -> None:
@@ -145,10 +168,10 @@ def test_list_templates_with_metadata_builtin_note_not_used_for_user(tmp_path: P
     (bundled_dir / "shared.pptx").write_bytes(b"bundled-ver")
 
     metadata = {"shared": {"description": "User template note"}}
-    result = list_templates_with_metadata([user_dir, bundled_dir], metadata, {"shared": "Builtin note"})
+    result = list_templates_with_metadata([("user", user_dir), ("builtin", bundled_dir)], metadata, {"shared": "Builtin note"})
 
     assert len(result) == 1
-    assert result[0]["source"] == "user"
+    assert result[0]["kind"] == "user"
     assert result[0]["description"] == "User template note"
 
 

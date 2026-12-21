@@ -91,7 +91,7 @@ export function ModelPicker({
         <Check
           className={cn(
             "size-4",
-            isSelected ? "opacity-100 text-brand-teal" : "opacity-0",
+            isSelected ? "opacity-100 text-here" : "opacity-0",
           )}
         />
         <div className="flex-1 min-w-0">
@@ -125,9 +125,9 @@ export function ModelPicker({
         className={cn(
           "group w-full flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left",
           "border-border-hover bg-background/30 hover:bg-background/60 hover:border-foreground/20",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal/40",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here/40",
           "motion-safe:transition-colors motion-safe:duration-150",
-          open && "border-brand-teal/50 bg-background/70",
+          open && "border-here/50 bg-background/70",
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
@@ -145,7 +145,7 @@ export function ModelPicker({
         </span>
         <ChevronsUpDown
           className={cn(
-            "h-3.5 w-3.5 shrink-0 text-muted-foreground/60 motion-safe:transition-transform motion-safe:duration-150",
+            "h-3.5 w-3.5 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150",
             open && "rotate-180",
           )}
         />
@@ -175,7 +175,7 @@ export function ModelPicker({
                     <Check
                       className={cn(
                         "size-4",
-                        isInherit ? "opacity-100 text-brand-teal" : "opacity-0",
+                        isInherit ? "opacity-100 text-here" : "opacity-0",
                       )}
                     />
                     <div className="flex-1 min-w-0">
@@ -207,7 +207,7 @@ function DefaultBadge({ label }: { label: string }) {
   return (
     <span
       aria-label={label}
-      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-brand-teal/15 px-1.5 py-px text-[11px] font-semibold text-brand-teal"
+      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-here/15 px-1.5 py-px text-[11px] font-semibold text-here-text"
     >
       <Sparkles className="h-2.5 w-2.5" />
       {label}

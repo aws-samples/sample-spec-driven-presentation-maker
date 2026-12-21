@@ -21,7 +21,9 @@ _LOCAL = _ROOT / "servers" / "local"
 
 # Per-tool ceiling on the description text. run_python carries its helper list because
 # a composer calls it on nearly every turn and must not pay a round trip to learn it.
-_DESC_MAX = {"run_python": 700, "read_guides": 700, "hearing": 600}
+# search_assets says the user's own assets are named and tagged in the user's language;
+# without that sentence agents searched only English words for Japanese-tagged assets.
+_DESC_MAX = {"run_python": 700, "read_guides": 700, "hearing": 600, "search_assets": 580}
 _DESC_MAX_DEFAULT = 560
 _TOTAL_MAX = 16_000  # description + schema, all tools, characters (~4K tokens); ACP adds hearing
 
@@ -54,8 +56,13 @@ def _tools(module) -> dict:
 
 
 @pytest.fixture(scope="module")
-def local_tools():
-    return _tools(_load("sdpm_local_server_desc_test", _LOCAL / "server.py", [_LOCAL, _ROOT / "sdpm"]))
+def local_server():
+    return _load("sdpm_local_server_desc_test", _LOCAL / "server.py", [_LOCAL, _ROOT / "sdpm"])
+
+
+@pytest.fixture(scope="module")
+def local_tools(local_server):
+    return _tools(local_server)
 
 
 @pytest.fixture(scope="module")
@@ -202,3 +209,66 @@ def test_both_servers_expose_the_tool_contract_and_nothing_else(local_tools, rem
 
     assert set(local_tools) == contract | _SANDBOX_TOOLS
     assert set(remote_tools) == (contract - _REMOTE_UNBOUND) | _SANDBOX_TOOLS | _REMOTE_ONLY
+
+
+def test_search_assets_takes_the_same_arguments_on_both_servers(local_tools, remote_tools):
+    assert local_tools["search_assets"].input_schema == remote_tools["search_assets"].input_schema
+
+
+_ARRAYS = {"queries": 10, "source_filter": 50, "kind_filter": 50, "theme_filter": 50, "tag_filter": 50}
+
+
+def test_search_assets_arrays_are_plain_bounded_arrays(local_tools):
+    schema = local_tools["search_assets"].input_schema
+    assert set(schema["properties"]) == {*_ARRAYS, "limit"}
+    for arg, most in _ARRAYS.items():
+        prop = schema["properties"][arg]
+        assert (prop["type"], prop["items"], prop["maxItems"], prop["default"]) == (
+            "array", {"type": "string"}, most, []), arg
+    text = json.dumps(schema)
+    assert not any(k in text for k in ('"anyOf"', '"oneOf"', '"allOf"')), text
+    limit = schema["properties"]["limit"]
+    assert (limit["type"], limit["minimum"], limit["maximum"], limit["default"]) == ("integer", 1, 100, 20)
+
+
+def _one_entry(monkeypatch):
+    from sdpm.knowledge import assets
+
+    entry = {"_key": "lambda", "_source": "aws", "_kind": "builtin", "label": "lambda", "tags": ["Compute"],
+             "aliases": [], "description": "", "kind": "icon", "background": "dark"}
+    monkeypatch.setattr(assets, "_load_manifests", lambda: [entry])
+    monkeypatch.setattr(assets, "source_descriptions", lambda: {})
+    monkeypatch.setattr(assets, "get_disabled_asset_sources", lambda: [])
+    monkeypatch.setattr(assets, "catalog_installed", lambda: True)
+
+
+def _call(local_server, arguments):
+    result = asyncio.run(local_server.mcp.call_tool("search_assets", arguments))
+    assert not result.is_error, result
+    return result.structured_content or json.loads(result.content[0].text)
+
+
+def test_search_assets_accepts_a_string_through_mcp(local_server, monkeypatch):
+    _one_entry(monkeypatch)
+    for queries in ("lambda", ["lambda"]):
+        answer = _call(local_server, {"queries": queries})
+        assert [m["ref"] for m in answer["results"][0]["matches"]] == ["assets:aws/lambda"]
+
+
+@pytest.mark.parametrize("arg,value", [
+    ("source_filter", "aws"), ("kind_filter", "icon"), ("theme_filter", "dark"), ("tag_filter", "compute")])
+def test_each_filter_accepts_a_string_through_mcp(local_server, monkeypatch, arg, value):
+    _one_entry(monkeypatch)
+    for given in (value, [value]):
+        answer = _call(local_server, {arg: given})
+        assert [i["ref"] for i in answer["listing"]["items"]] == ["assets:aws/lambda"], answer
+
+
+@pytest.mark.parametrize("arguments", [{"limit": 0}, {"limit": 101}, {"tag_filter": ["x"] * 51}])
+def test_search_assets_bounds_are_checked_by_mcp(local_server, monkeypatch, arguments):
+    from pydantic import ValidationError
+
+    _one_entry(monkeypatch)
+    with pytest.raises(Exception) as caught:
+        asyncio.run(local_server.mcp.call_tool("search_assets", arguments))
+    assert isinstance(caught.value, ValidationError) or isinstance(caught.value.__cause__, ValidationError)

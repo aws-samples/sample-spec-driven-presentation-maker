@@ -32,6 +32,7 @@ import { stopLocalAgent } from "@/services/localService"
 import { notifyError } from "@/lib/errors"
 import { ErrorBoundary } from "@/components/ErrorBoundary"
 import { useTranslations } from "next-intl"
+import { isTypingTarget } from "@/deck-surface"
 import type { SessionOrigin } from "@/lib/local/kiro-sessions.types"
 
 export type ChatLayout = "stage" | "center" | "sheet"
@@ -59,7 +60,6 @@ interface ChatPanelShellProps {
   chatSessionId?: string
   sessionOrigin?: SessionOrigin
   onDeckCreated?: (deckId: string) => void
-  onPreviewInvalidated?: () => void
   onWorkflowPhase?: (phase: string) => void
   onLoadingChange?: (isLoading: boolean) => void
   chatRef?: React.RefObject<ChatPanelHandle | null>
@@ -77,12 +77,16 @@ interface ChatPanelShellProps {
   onLayoutChange?: (layout: ChatLayout) => void
   /** The home conversation got its first message: the chat counts as open from now on. */
   onStageExit?: () => void
+  /** The open deck's comments not sent yet, counted above the deck conversation's input. */
+  unsentComments?: number
+  /** Pressing that count: shows the deck's comments. */
+  onShowComments?: () => void
 }
 
 export function ChatPanelShell({
   open, onClose,
-  deckId, chatSessionId, sessionOrigin, onDeckCreated, onPreviewInvalidated, onWorkflowPhase, onLoadingChange, chatRef: externalChatRef,
-  phoneTop, swipeRef, stageAllowed = false, onLayoutChange, onStageExit,
+  deckId, chatSessionId, sessionOrigin, onDeckCreated, onWorkflowPhase, onLoadingChange, chatRef: externalChatRef,
+  phoneTop, swipeRef, stageAllowed = false, onLayoutChange, onStageExit, unsentComments, onShowComments,
 }: ChatPanelShellProps) {
   const t = useTranslations("chatShell")
   const internalChatRef = useRef<ChatPanelHandle>(null)
@@ -158,10 +162,13 @@ export function ChatPanelShell({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, onLayoutChange])
 
-  /** Close the panel on Escape (matches dialog conventions on mobile overlay). */
+  /**
+   * Close the panel on Escape (matches dialog conventions on mobile overlay), unless something
+   * on the page already took this Esc (the comment card closes itself and prevents the default).
+   */
   useEffect(() => {
     if (!open || phoneTab || layout !== "sheet") return
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) onClose() }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
   }, [open, phoneTab, layout, onClose])
@@ -201,11 +208,17 @@ export function ChatPanelShell({
     document.addEventListener("mouseup", onUp)
   }, [panelWidth, applyWidth])
 
-  // Focus textarea when panel opens
+  // Focus textarea when panel opens, unless the reader has put the focus somewhere since (a
+  // button pressed while the sheet slides in, a comment card's editor that opened the chat).
   useEffect(() => {
     if (open) {
+      const opened = document.activeElement
       const timer = setTimeout(() => {
-        const ta = panelRef.current?.querySelector("textarea")
+        const active = document.activeElement
+        const panel = panelRef.current
+        const untouched = active === opened || active === document.body || active === null || !!panel?.contains(active)
+        if (!untouched || (isTypingTarget(active) && !panel?.contains(active))) return
+        const ta = panel?.querySelector("textarea")
         ta?.focus()
       }, 360)
       return () => clearTimeout(timer)
@@ -250,10 +263,11 @@ export function ChatPanelShell({
               chatSessionId={deckChat.fromHome ? undefined : chatSessionId}
               sessionOrigin={deckChat.fromHome ? undefined : sessionOrigin}
               onDeckCreated={handleDeckChatCreated}
-              onPreviewInvalidated={onPreviewInvalidated}
               onWorkflowPhase={onWorkflowPhase}
               onLoadingChange={shownDeckChat ? onLoadingChange : undefined}
               centered={!!shownDeckChat && layout !== "sheet"}
+              unsentComments={shownDeckChat ? unsentComments : undefined}
+              onShowComments={shownDeckChat ? onShowComments : undefined}
             />
           </div>
         )}
@@ -262,7 +276,6 @@ export function ChatPanelShell({
             ref={homeShown ? chatRef : undefined}
             deckId="new"
             onDeckCreated={handleHomeDeckCreated}
-            onPreviewInvalidated={onPreviewInvalidated}
             onWorkflowPhase={onWorkflowPhase}
             onLoadingChange={homeShown ? onLoadingChange : undefined}
             visible={panelVisible && homeShown}
@@ -329,7 +342,7 @@ export function ChatPanelShell({
             <button
               type="button"
               onClick={handleNewChat}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm text-foreground-secondary motion-safe:transition-colors hover:bg-background-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm text-foreground-secondary motion-safe:transition-colors hover:bg-background-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-here"
             >
               <SquarePen className="h-3.5 w-3.5" aria-hidden="true" />
               {t("newChat")}
@@ -341,8 +354,8 @@ export function ChatPanelShell({
         <div className="flex-none px-4 pt-3 pb-0">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <div className="w-5 h-5 rounded-md flex items-center justify-center bg-brand-teal-soft">
-                <MessageSquare className="h-2.5 w-2.5 text-brand-teal" />
+              <div className="w-5 h-5 rounded-md flex items-center justify-center bg-neutral-soft">
+                <MessageSquare className="h-2.5 w-2.5 text-foreground" />
               </div>
               <span className="text-sm font-semibold tracking-[-0.01em]">{t("chat")}</span>
             </div>

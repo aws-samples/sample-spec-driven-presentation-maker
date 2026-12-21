@@ -5,6 +5,7 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { LocalEngineSetting } from "@/components/LocalEngineSetting"
+import { OrgPackSetting } from "@/components/OrgPackSetting"
 import { ModelPicker } from "@/components/ModelPicker"
 import { usePreferences } from "@/hooks/usePreferences"
 import { getAllowedModels, getDefaultChatModelId, getDefaultCreateModelId } from "@/lib/allowedModels"
@@ -15,6 +16,7 @@ import {
 } from "@/services/localService"
 import { toast } from "sonner"
 import { notifyError } from "@/lib/errors"
+import { useColorTheme } from "@/components/AppearanceProvider"
 import { useLocale, type Locale } from "@/i18n/LocaleProvider"
 import { useTranslations } from "next-intl"
 import { useTheme } from "next-themes"
@@ -28,6 +30,7 @@ interface SettingsProps {
 
 export function Settings({ open, onOpenChange }: SettingsProps) {
   const t = useTranslations("settings")
+  const tCommon = useTranslations("common")
   const { locale, setLocale } = useLocale()
   const {
     sendWithEnter,
@@ -39,7 +42,9 @@ export function Settings({ open, onOpenChange }: SettingsProps) {
     textScale,
     setTextScale,
   } = usePreferences()
-  const { theme, setTheme } = useTheme()
+  const { theme, setTheme, resolvedTheme } = useTheme()
+  const { colorTheme, setColorTheme, themes: colorThemes, orgDefault } = useColorTheme()
+  const brightness = resolvedTheme === "light" ? "light" : "dark"
   const allowed = useMemo(() => getAllowedModels(), [])
   const composable = useMemo(() => allowed.filter((m) => m.composable !== false), [allowed])
   const defaultChatId = useMemo(() => getDefaultChatModelId(), [])
@@ -273,10 +278,10 @@ export function Settings({ open, onOpenChange }: SettingsProps) {
 
             <div className="space-y-4">
               <div>
-                <p id="theme-label" className="mb-2 text-sm font-medium text-foreground">
-                  {t("theme")}
+                <p id="brightness-label" className="mb-2 text-sm font-medium text-foreground">
+                  {t("brightness")}
                 </p>
-                <div role="radiogroup" aria-labelledby="theme-label" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+                <div role="radiogroup" aria-labelledby="brightness-label" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
                   {(["light", "dark", "system"] as const).map((value) => (
                     <button
                       key={value}
@@ -293,6 +298,51 @@ export function Settings({ open, onOpenChange }: SettingsProps) {
                       {t(value === "light" ? "themeLight" : value === "dark" ? "themeDark" : "themeSystem")}
                     </button>
                   ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2">
+                  <p id="color-theme-label" className="text-sm font-medium text-foreground">
+                    {t("colorTheme")}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {t("colorThemeDescription")}
+                  </p>
+                </div>
+                <div role="radiogroup" aria-labelledby="color-theme-label" className="grid grid-cols-2 gap-2">
+                  {colorThemes.map(({ id, name, kind, swatch }) => {
+                    const selected = colorTheme === id
+                    const { ground, nav, surface, text, here } = swatch[brightness]
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => setColorTheme(id)}
+                        className={`min-h-11 rounded-lg border p-2 text-left transition-[background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                          selected ? "border-here bg-here-soft" : "border-border hover:border-border-hover"
+                        }`}
+                      >
+                        <span aria-hidden="true" className="flex h-6 overflow-hidden rounded border border-border">
+                          {[ground, nav, surface, text, here].map((colour, i) => (
+                            <span key={i} className="flex-1" style={{ backgroundColor: colour }} />
+                          ))}
+                        </span>
+                        <span className="mt-1.5 flex items-center gap-1.5">
+                          <span className="truncate text-sm font-medium text-foreground">
+                            {kind === "builtin" && t.has(`colorThemes.${id}`) ? t(`colorThemes.${id}`) : name}
+                          </span>
+                          {id === orgDefault && (
+                            <span className="shrink-0 rounded bg-foreground/[0.06] px-1 text-[11px] text-foreground-muted">
+                              {tCommon("defaultBadge")}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
 
@@ -327,6 +377,9 @@ export function Settings({ open, onOpenChange }: SettingsProps) {
               </div>
             </div>
           </section>
+
+          {/* ── Organisation pack ── */}
+          <OrgPackSetting open={open} />
 
           {/* ── Language ── */}
           <section

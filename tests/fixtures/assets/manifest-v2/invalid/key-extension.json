@@ -1,0 +1,8 @@
+{
+  "format": "sdpm-assets/2",
+  "assets": {
+    "logo.svg": {
+      "file": "a.svg"
+    }
+  }
+}

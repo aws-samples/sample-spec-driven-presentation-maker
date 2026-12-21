@@ -5,7 +5,7 @@
 [![License: MIT-0](https://img.shields.io/badge/License-MIT--0-yellow.svg)](LICENSE)
 [![CI](https://github.com/aws-samples/sample-spec-driven-presentation-maker/actions/workflows/ci.yml/badge.svg)](https://github.com/aws-samples/sample-spec-driven-presentation-maker/actions/workflows/ci.yml)
 
-![Animation of the Web UI building a deck about SDPM: the recurring elements are drawn first, agents fill the slides in their colours, then two slides at a time, and the grid shows all seven finished slides](docs/assets/hero-en.gif)
+![Animation of the Web UI building a deck about SDPM on the Slides tab, one slide on the stage and the thumbnails of all seven below it: the cover is drawn first, its recurring elements and then the agents' content in their colours, while the thumbnails fill in; then slides 2 to 5 are chosen in turn and each is drawn on the stage](docs/assets/hero-en.gif)
 
 Turn your material into slides with an AI agent. The agent first writes a short spec (who
 the talk is for, how it looks, what each slide says), then builds a PowerPoint file or a
@@ -92,10 +92,10 @@ notes. HTML slides can include interactive charts.
 ### Review by drawing on the slides
 
 In the Web UI, turn on the **Comment** tool, draw a frame around anything on a slide and
-write what should change. Press **Request changes** to send all frames at once. The agent
+write what should change. Press **Request changes** to send all comments at once. The agent
 sends one composer per slide to make the changes and replies to each comment.
 
-![Two comment frames on a slide in the Web UI, with the change request ready to send above the chat input](docs/assets/screenshots/webui-comments.png)
+![Two comment frames on a slide in the Web UI, with the change request ready to send in the tray beside the slide](docs/assets/screenshots/webui-comments.png)
 
 ### Styles and templates
 
@@ -123,7 +123,7 @@ out of the installed checkout (`~/.sdpm/checkout`): that is SDPM's own code, whi
 | **The Web UI on your computer** | A chat app in your browser, with the spec, the slides and comments side by side. Runs locally, no AWS account. | The installer adds Node.js 20+ and Kiro CLI, which runs the agent | [Quick Start](#quick-start), then `sdpm webui` |
 | **A team server on AWS** | The Web UI and the MCP server deployed in your AWS account, with sign-in through Amazon Cognito. | An AWS account. No local tools for One-Click Deploy | [One-Click Deploy](#one-click-deploy-on-aws) |
 
-![The Web UI deck page: the seven slides in the grid view on the left, the chat with a change request and the agent's reply on the right](docs/assets/screenshots/webui-deck.png)
+![The Web UI deck page on the Slides tab: one slide on the stage with the thumbnails of all seven beside it, and on the right the chat with a change request and the agent's reply](docs/assets/screenshots/webui-deck.png)
 
 ### One-Click Deploy on AWS
 
@@ -199,6 +199,7 @@ other industries.
 |---|---|
 | [Getting Started](docs/en/getting-started.md) | Install, connect your AI agent, use the Web UI, HTML decks |
 | [Custom Templates, Styles & Assets](docs/en/custom-template.md) | Your own `.pptx` templates, styles and icons |
+| [Organisation pack](docs/en/org-pack.md) | The same templates, styles, colour themes and assets for everyone in an organisation, Local and AWS |
 
 **Run it on AWS for a team**
 
@@ -226,7 +227,7 @@ other industries.
 
 | Document | What it covers |
 |---|---|
-| [Migration guides](docs/en/migration/README.md) | Moving from plugins, skills or `uvx` setups, and from v0.4 / v0.5 |
+| [Migration guides](docs/en/migration/README.md) | Moving from plugins, skills or `uvx` setups, from v0.4 / v0.5, and organisation assets into a pack |
 | [CHANGELOG](CHANGELOG.md) | Every change, by release |
 
 ---

@@ -195,7 +195,7 @@ def _prepare_workspace(
     # Download asset manifests + referenced icons
     slide_text = json.dumps(slides)
     refs = set(re.findall(r'(?:assets:|icons:)([^"]+)', slide_text))
-    materialize_assets(refs, storage, tmpdir)
+    materialize_assets(refs, storage, tmpdir, user_id)
 
     # Resolve template
     template_path = materialize_template(deck_id, user_id, presentation, storage, tmpdir)
@@ -225,37 +225,130 @@ def pin_workspace_build_config(tmpdir: Path, build_kwargs: dict) -> None:
     (tmpdir / "deck.json").write_text(json.dumps(deck_meta, ensure_ascii=False), encoding="utf-8")
 
 
-def materialize_assets(refs: set[str], storage: Storage, dest_dir: Path) -> None:
-    """Download the asset manifests and the assets ``refs`` name into ``dest_dir/assets``.
+def build_scope(tmpdir: Path):
+    """The asset scope of a build in ``tmpdir``: what :func:`materialize_assets` wrote there.
+
+    The one place the remote server enters
+    :func:`sdpm.knowledge.assets.assets_dir_scope`: built-in assets from ``tmpdir/assets``,
+    the organisation's from ``tmpdir/org-assets``, the user's from ``tmpdir/user-assets``.
+    """
+    from sdpm.knowledge.assets import assets_dir_scope
+
+    return assets_dir_scope(tmpdir / "assets", user_dir=tmpdir / "user-assets", org_dir=tmpdir / "org-assets")
+
+
+def _org_layer_for_build(storage: Storage):
+    """The organisation layer, or None (with a WARNING) when the pack could not be read."""
+    from shared.org_pack import OrgPackUnavailable
+
+    try:
+        return storage.org_layer(strict=True)
+    except OrgPackUnavailable:
+        logger.warning("organisation assets not materialized: the organisation pack could not be read")
+        return None
+
+
+def materialize_assets(refs: set[str], storage: Storage, dest_dir: Path, user_id: str) -> None:
+    """Download the assets ``refs`` name: built-in ones into ``dest_dir/assets``, the
+    organisation's into ``dest_dir/org-assets``, the user's own into ``dest_dir/user-assets``.
 
     ``refs`` are asset references without the ``assets:`` / ``icons:`` prefix
-    (``source/name``). The build that uses them runs inside
-    ``assets_dir_scope(dest_dir / "assets")``.
+    (``source/name``). The build that uses them runs inside ``build_scope(dest_dir)``.
+    Every source of the organisation layer gets its manifest and the files ``refs`` name
+    (the policy is not applied: a hidden asset still resolves); a source name present in
+    both ``assets/`` and the pack is downloaded from both, and the scope's ranking picks.
+    A failed organisation read is logged and skipped. Every ``source/name`` ref that fits
+    the naming rules is looked up among ``user_id``'s assets (disabled sources too:
+    disabling only affects search); a source the user owns wins over a built-in or
+    organisation one of the same name, and a key it lacks is found in the lower one. A
+    failed user-asset read is logged and skipped, and the build reports the asset as missing.
     """
+    from sdpm.knowledge.assets.manifest import parse_manifest, problem_summary, strip_ext
+    from shared import user_assets
+
     tmpdir = dest_dir
-    assets_dir = tmpdir / "assets"
     asset_keys = storage.list_files(prefix="assets/")
+    known = set(asset_keys)
+    # (source or None for a bare ref, reference key) of every ref
+    wanted_refs = set()
+    for ref in refs:
+        if "/" in ref:
+            ref_source, ref_name = ref.split("/", 1)
+            wanted_refs.add((ref_source, strip_ext(ref_name)))
+        else:
+            wanted_refs.add((None, strip_ext(ref)))
+
+    def is_wanted(source: str, item_key: str, entry_file: str) -> bool:
+        stem = Path(entry_file).stem
+        return any(
+            (ref_source is None or ref_source == source) and (item_key == name or stem == name)
+            for ref_source, name in wanted_refs
+        )
+
     for key in [k for k in asset_keys if k.endswith("manifest.json")]:
+        parts = key.split("/")
+        if len(parts) != 3:
+            continue
+        source = parts[1]
+        try:
+            raw = storage.download_file(key=key)
+            manifest = json.loads(raw)
+        except Exception:
+            logger.warning("skipping asset manifest %s", key, exc_info=True)
+            continue
+        # The manifest goes into the build unchanged (v1 stays v1): the engine reads both.
         dest = tmpdir / key
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(storage.download_file(key=key))
-    for source_dir in assets_dir.iterdir() if assets_dir.exists() else []:
-        manifest_path = source_dir / "manifest.json"
-        if not manifest_path.exists():
+        dest.write_bytes(raw if isinstance(raw, bytes) else raw.encode("utf-8"))
+        parsed = parse_manifest(manifest, default_source=source)
+        if parsed is None:
             continue
-        manifest = json.loads(manifest_path.read_text())
-        entries = manifest if isinstance(manifest, list) else manifest.get("icons", manifest.get("assets", []))
-        for entry in entries:
-            entry_name = entry.get("name", "")
-            entry_file = entry.get("file", "")
-            for ref in refs:
-                name = ref.split("/", 1)[-1] if "/" in ref else ref
-                if name.lower() in entry_name.lower() or name in entry_file:
-                    s3_key = f"assets/{source_dir.name}/{entry_file}"
-                    if s3_key in asset_keys:
-                        dest = tmpdir / s3_key
-                        dest.parent.mkdir(parents=True, exist_ok=True)
-                        dest.write_bytes(storage.download_file(key=s3_key))
+        summary = problem_summary(key, parsed)
+        if summary is not None:
+            logger.warning("%s", summary)
+        for item_key, item in parsed.items.items():
+            entry_file = item["file"]
+            if not is_wanted(source, item_key, entry_file):
+                continue
+            s3_key = f"assets/{source}/{entry_file}"
+            if s3_key in known:
+                file_dest = tmpdir / s3_key
+                file_dest.parent.mkdir(parents=True, exist_ok=True)
+                file_dest.write_bytes(storage.download_file(key=s3_key))
+
+    layer = _org_layer_for_build(storage)
+    for source, (folder, parsed) in (layer.sources.items() if layer is not None else ()):
+        org_dest = tmpdir / "org-assets" / source
+        try:
+            manifest_raw = layer.files.read(f"{folder}/manifest.json")
+        except Exception:
+            logger.warning("organisation asset source %s not materialized", source, exc_info=True)
+            continue
+        org_dest.mkdir(parents=True, exist_ok=True)
+        (org_dest / "manifest.json").write_bytes(manifest_raw)
+        for item_key, item in parsed.items.items():
+            entry_file = item["file"]
+            if not is_wanted(source, item_key, entry_file):
+                continue
+            try:
+                data = storage.org_asset_bytes(source, entry_file)
+            except Exception:
+                logger.warning("organisation asset %s/%s not materialized", source, entry_file, exc_info=True)
+                continue
+            file_dest = org_dest / entry_file
+            file_dest.parent.mkdir(parents=True, exist_ok=True)
+            file_dest.write_bytes(data)
+
+    wanted = user_assets.user_asset_refs(refs)
+    if not wanted:
+        return
+    try:
+        records = storage.get_user_asset_records(user_id, wanted)
+    except Exception:
+        logger.warning("user assets not materialized (user %s, %d refs, get_user_asset_records)",
+                       user_id, len(wanted), exc_info=True)
+        return
+    user_assets.write_user_assets(records.values(), storage.download_file_from_pptx_bucket, tmpdir)
 
 
 def materialize_template(
@@ -268,8 +361,9 @@ def materialize_template(
     """Download the template deck.json names into ``dest_dir/template.pptx``.
 
     Resolution order: an imported bundle template, the historical deck-root
-    template.pptx, a user template, a builtin template, and blank-dark when the
-    deck names none. A named template that cannot be found raises ValueError.
+    template.pptx, a user template, an organisation template, a builtin template, and
+    blank-dark when the deck names none. A named template that cannot be found raises
+    ValueError (saying so when the organisation pack could not be read).
     """
     template_key = ""
     template_path = dest_dir / "template.pptx"
@@ -300,12 +394,22 @@ def materialize_template(
             ) from e
         tmpl_name = ""  # signal: resolved
     if tmpl_name:
+        from shared.org_pack import OrgPackUnavailable
+
         normalized = tmpl_name.removesuffix(".pptx")
-        # User templates take precedence (same order as analyze_template).
+        unreadable = "; the organisation pack could not be read; retry"
+        layer = storage.org_layer()
+        # User, then organisation, then builtin (same order as analyze_template).
         if storage.get_user_template_metadata(user_id, normalized):
             template_path.write_bytes(
                 storage.download_user_template(user_id, normalized)
             )
+        elif layer is not None and normalized in layer.templates:
+            try:
+                template_path.write_bytes(storage.org_template_bytes(normalized))
+            except Exception as e:
+                logger.warning("organisation template %s not read", normalized, exc_info=True)
+                raise ValueError(f"Template '{tmpl_name}' not found{unreadable}") from e
         else:
             for t in storage.list_templates():
                 if t.get("name") == normalized:
@@ -315,12 +419,18 @@ def materialize_template(
                 # Do NOT silently fall back to a stock template: the deck
                 # explicitly references a template, so building with a
                 # different one would silently produce the wrong design.
+                try:
+                    storage.org_layer(strict=True)
+                    reason = ""
+                except OrgPackUnavailable:
+                    reason = unreadable
                 available = [t.get("name", "") for t in storage.list_templates()]
+                available += sorted(layer.templates) if layer is not None else []
                 available += [
                     t.get("name", "") for t in storage.list_user_templates(user_id)
                 ]
                 raise ValueError(
-                    f"Template '{tmpl_name}' not found. "
+                    f"Template '{tmpl_name}' not found{reason}. "
                     f"Available: {', '.join(available)}"
                 )
     if not template_path.exists():
@@ -357,7 +467,6 @@ def generate_pptx(
         ValueError: If deck not found or has no slides.
     """
     from sdpm.api import generate as api_generate
-    from sdpm.knowledge.assets import assets_dir_scope
 
     _t0 = time.monotonic()
     # Before the snapshot: a build with a higher rev saw everything committed before it.
@@ -368,7 +477,7 @@ def generate_pptx(
         pin_workspace_build_config(tmpdir, build_kwargs)
 
         out = tmpdir / "output.pptx"
-        with assets_dir_scope(tmpdir / "assets"):
+        with build_scope(tmpdir):
             gen_result = api_generate(json_path=tmpdir, output_path=out)
 
         # Upload PPTX to S3

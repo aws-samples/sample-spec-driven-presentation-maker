@@ -70,8 +70,10 @@ def fav_sk(deck_id: str) -> str:
 
 HIDDEN_BUILTINS_SK = "HIDDEN_BUILTINS"
 USER_TEMPLATE_SK_PREFIX = "TEMPLATE#"
+USER_ASSET_SK_PREFIX = "ASSET#"
 BUILTIN_NOTE_SK_PREFIX = "BUILTIN_NOTE#"
 BUILTIN_TEMPLATE_SK = "META"
+ORG_TEMPLATE_PK_PREFIX = "ORG_TEMPLATE#"
 
 
 def hidden_builtins_key(user_id: str) -> dict[str, str]:
@@ -92,6 +94,16 @@ def user_template_key(user_id: str, name: str) -> dict[str, str]:
     return {"PK": user_pk(user_id), "SK": user_template_sk(name)}
 
 
+def user_asset_sk(source: str, name: str) -> str:
+    """Sort key of a user asset record: ASSET#{source}#{name} (neither name can hold ``#``)."""
+    return f"{USER_ASSET_SK_PREFIX}{source}#{name}"
+
+
+def user_asset_key(user_id: str, source: str, name: str) -> dict[str, str]:
+    """Primary key of a user asset record."""
+    return {"PK": user_pk(user_id), "SK": user_asset_sk(source, name)}
+
+
 def builtin_note_key(user_id: str, name: str) -> dict[str, str]:
     """Primary key of the user's note on a builtin template: BUILTIN_NOTE#{name}."""
     return {"PK": user_pk(user_id), "SK": f"{BUILTIN_NOTE_SK_PREFIX}{name}"}
@@ -100,6 +112,11 @@ def builtin_note_key(user_id: str, name: str) -> dict[str, str]:
 def builtin_template_key(name: str) -> dict[str, str]:
     """Primary key of the shared analysis-cache row of a builtin template."""
     return {"PK": f"TEMPLATE#{name}", "SK": BUILTIN_TEMPLATE_SK}
+
+
+def org_template_key(name: str) -> dict[str, str]:
+    """Analysis-cache row of an organisation template: ORG_TEMPLATE#{name} / META."""
+    return {"PK": f"{ORG_TEMPLATE_PK_PREFIX}{name}", "SK": BUILTIN_TEMPLATE_SK}
 
 
 # ---------------------------------------------------------------------------

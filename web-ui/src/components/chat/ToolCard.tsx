@@ -51,7 +51,7 @@ interface ToolMeta {
 }
 
 
-const ERR = { accent: "var(--state-error)", bg: "color-mix(in oklch, var(--state-error) 6%, transparent)", border: "color-mix(in oklch, var(--state-error) 18%, transparent)" }
+const ERR = { accent: "var(--danger-text)", bg: "color-mix(in oklab, var(--danger-text) 6%, transparent)", border: "color-mix(in oklab, var(--danger-text) 18%, transparent)" }
 
 /** Agent display names keyed by category (for active cursor name tag). */
 const AGENT_NAMES: Record<ToolCategory, string> = {
@@ -138,7 +138,12 @@ function getDetail(name: string, input?: Record<string, unknown>): string {
   if (input.template) return String(input.template)
   if (input.style) return String(input.style)
   if (input.keyword) return `"${input.keyword}"`
-  if (input.query) { const q = String(input.query); return q.length > 30 ? `"${q.slice(0, 30)}…"` : `"${q}"` }
+  const words = (value: unknown) => Array.isArray(value)
+    ? value.filter((q): q is string => typeof q === "string" && q.trim() !== "").join(" / ")
+    : value
+  // search_assets without queries lists what tag_filter selects: show the tags instead.
+  const query = words(input.queries ?? input.query) || words(input.tag_filter)
+  if (query) { const q = String(query); return q.length > 30 ? `"${q.slice(0, 30)}…"` : `"${q}"` }
   const v = input.name || input.slide_id
   if (typeof v === "string" && v) return v.length > 30 ? v.slice(0, 30) + "…" : v
   return ""
@@ -159,6 +164,8 @@ function getResultSummary(name: string, result?: Record<string, unknown>, status
   }
   if (!result) return ""
   if (result.deckId) return `deck ${String(result.deckId).slice(0, 8)}`
+  const listing = result.listing as { total?: unknown } | undefined
+  if (listing && typeof listing === "object" && typeof listing.total === "number") return `${listing.total} found`
   if (Array.isArray(result.results)) return `${result.results.length} found`
   if (Array.isArray(result.layouts)) return `${result.layouts.length} layouts`
   if (result.pptxUrl || result.s3Key) return "Ready"
@@ -276,7 +283,7 @@ export function ToolCard({ name, input, status, result, isActive = false, stream
           {isActive && (
             <span
               className="rounded-sm px-1.5 py-0.5 text-[11px] font-semibold leading-none"
-              style={{ color: colors.accent, background: `color-mix(in oklch, ${colors.accent} 10%, transparent)` }}
+              style={{ color: colors.accent, background: `color-mix(in oklab, ${colors.accent} 10%, transparent)` }}
             >
               {agentName}
             </span>
@@ -327,7 +334,7 @@ export function ToolCard({ name, input, status, result, isActive = false, stream
                 const groupAccent = isErr ? ERR.accent : colors.accent
 
                 return (
-                  <div key={g} className="ledger-sub relative pl-3 border-l transition-colors duration-300" style={{ borderColor: `color-mix(in oklch, ${groupAccent} 20%, transparent)` }}>
+                  <div key={g} className="ledger-sub relative pl-3 border-l transition-colors duration-300" style={{ borderColor: `color-mix(in oklab, ${groupAccent} 20%, transparent)` }}>
                     {/* Group header with nested marker */}
                     <div className="flex items-center gap-1.5 py-0.5">
                       {/* Sub-marker */}
@@ -344,7 +351,7 @@ export function ToolCard({ name, input, status, result, isActive = false, stream
                           </svg>
                         )}
                       </div>
-                      <span className="text-[11px] font-medium tracking-[-0.01em]" style={{ color: `color-mix(in oklch, ${groupAccent} 80%, transparent)` }}>
+                      <span className="text-[11px] font-medium tracking-[-0.01em]" style={{ color: `color-mix(in oklab, ${groupAccent} 80%, transparent)` }}>
                         {isRetrying ? `Retrying (${retryAttempt})` : `Group ${g}/${totalGroups}`} · {String(slugs)}
                         {isRetrying && !!gStatus?.error && (
                           <span className="ml-1 opacity-60" title={String(gStatus.error)}>— {String(gStatus.error).slice(0, 300)}</span>
