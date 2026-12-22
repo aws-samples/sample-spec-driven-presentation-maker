@@ -129,6 +129,8 @@ def test_a_reply_with_encrypted_reasoning_records_its_writer_in_memory(memory: F
 # agent/model_profiles.py at collection time, which would import the agent's `tools` package
 # ahead of servers/remote's (tests/agent_modules.py); the next test checks the two agree.
 OTHER_MODELS = [
+    "global.anthropic.claude-opus-5-6",
+    "global.anthropic.claude-sonnet-5-6",
     "global.anthropic.claude-opus-5-5",
     "global.anthropic.claude-sonnet-5-5",
     "global.anthropic.claude-sonnet-5",

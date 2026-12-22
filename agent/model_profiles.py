@@ -97,7 +97,7 @@ CLAUDE_STANDARD = ModelProfile(temperature=0.1, cache_strategy="auto")
 # Claude Haiku — same invocation params as standard, but not capable enough for compose.
 CLAUDE_HAIKU = ModelProfile(temperature=0.1, cache_strategy="auto", compose_capable=False)
 
-# Claude with extended thinking (e.g. Opus 4.7, 4.8, 5.5, Sonnet 5.5). Bedrock
+# Claude with extended thinking (e.g. Opus 4.7, 4.8, 5.5, 5.6, Sonnet 5.5, 5.6). Bedrock
 # rejects ``temperature`` because extended thinking forces temperature=1
 # internally; passing it triggers ``ValidationException: temperature is
 # deprecated``.
@@ -111,6 +111,9 @@ CLAUDE_HAIKU = ModelProfile(temperature=0.1, cache_strategy="auto", compose_capa
 # 8,003-token system prefix. Unlike Haiku 4.5 it is compose_capable: a
 # feasibility check on the deployed stack (2026-10-08) judged its decks
 # usable, so it is also listed in the Recommended group.
+# Opus 5.6 and Sonnet 5.6 verified in ap-northeast-1 on 2026-12-22: 0.1 rejected
+# (the message is now "The provided request is not valid"), 1.0 and omitted
+# accepted; cachePoint wrote then read a 22,503-token system prefix on both.
 CLAUDE_EXTENDED_THINKING = ModelProfile(temperature=None, cache_strategy="auto")
 
 # Claude with adaptive thinking (e.g. Opus 4.6). Temperature=1 is required
@@ -200,6 +203,8 @@ _DEFAULT = CLAUDE_STANDARD
 
 MODEL_PROFILES: dict[str, ModelProfile] = {
     # Anthropic Claude
+    "global.anthropic.claude-opus-5-6": CLAUDE_EXTENDED_THINKING,
+    "global.anthropic.claude-sonnet-5-6": CLAUDE_EXTENDED_THINKING,
     "global.anthropic.claude-opus-5-5": CLAUDE_EXTENDED_THINKING,
     "global.anthropic.claude-sonnet-5-5": CLAUDE_EXTENDED_THINKING,
     "global.anthropic.claude-sonnet-5": CLAUDE_ADAPTIVE_THINKING,

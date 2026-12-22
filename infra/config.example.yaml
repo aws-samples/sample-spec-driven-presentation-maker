@@ -45,9 +45,11 @@ model:
   # Each entry must be registered in infra/lib/model-metadata.ts.
   # Both defaults.chat and defaults.create must appear in this list.
   allowedModelIds:
-    - "global.anthropic.claude-opus-5-5"             # latest Opus, agentic coding / long-running tasks
-    - "global.anthropic.claude-sonnet-5-5"           # latest Sonnet, fast well-scoped work
-    - "global.anthropic.claude-sonnet-5"             # previous Sonnet
+    - "global.anthropic.claude-opus-5-6"             # latest Opus, agentic coding / long-running tasks
+    - "global.anthropic.claude-sonnet-5-6"           # latest Sonnet, fast well-scoped work
+    - "global.anthropic.claude-opus-5-5"             # previous Opus
+    - "global.anthropic.claude-sonnet-5-5"           # previous Sonnet
+    - "global.anthropic.claude-sonnet-5"
     - "global.anthropic.claude-opus-4-8"             # previous Opus, deep reasoning
     - "global.anthropic.claude-sonnet-4-6"           # default chat/create
     - "global.anthropic.claude-opus-4-7"
@@ -67,8 +69,8 @@ model:
   # this list. Remove the key for a flat list.
   recommendedModelIds:
     - "global.anthropic.claude-sonnet-4-6"           # defaults.chat / create must be listed
-    - "global.anthropic.claude-sonnet-5-5"
-    - "global.anthropic.claude-opus-5-5"
+    - "global.anthropic.claude-sonnet-5-6"
+    - "global.anthropic.claude-opus-5-6"
     - "global.openai.gpt-6.1-sol"
     - "global.anthropic.claude-haiku-5-5"
 
