@@ -20,6 +20,142 @@ Changes merged since the latest release are the fragments in [`changelog.d/`](ch
 
 <!-- towncrier release notes start -->
 
+## [0.23.0] - 2026-12-21
+
+An organisation can now give everyone its styles, templates, colour themes and asset sources
+as one organisation pack. `sdpm org install` puts a pack on this machine, and the new SdpmOrg
+stack deploys one to the AWS stack. The Web UI, the MCP tools and the builds list its items
+between your own and the built-in ones, with the organisation's defaults first. Every frame
+that shows a style's HTML now carries a Content-Security-Policy of its own, so a style can no
+longer make the browser fetch anything from another site. `scripts/upload_template.py` and
+two theme tokens are removed; nothing else changes for decks and scripts made for 0.22.
+
+### Upgrading from 0.22
+
+**Cloud deployments.**
+
+- Deploy all stacks (`scripts/deploy.sh`), then the Web UI (`scripts/deploy_webui.sh`).
+  Nothing in `infra/config.yaml` has to change: without `org.dir` there is no SdpmOrg stack.
+- To deploy an organisation pack, set `org.dir` in `infra/config.yaml` and run
+  `bash scripts/deploy.sh --stack "SdpmOrg --exclusively"` (`docs/en/org-pack.md`).
+- **`scripts/upload_template.py` is gone.** Put a template for everyone in your deployment
+  in the organisation pack's `templates/`; each user still uploads their own on the
+  Templates page.
+- The changes listed under Local installs, apart from restarting, apply to the AWS stack's
+  MCP server and Web UI as well.
+
+**Local installs (`sdpm update`).**
+
+- **Restart open MCP clients and `sdpm webui`.** Sessions started before the update keep
+  running the previous version.
+- **A colour theme of your own that sets `storyboard-ink-2` or `storyboard-ink-3`** loads as
+  before, and the two names are reported as unknown. Remove them from the theme.
+- To use an organisation pack on this machine, run `sdpm org install <zip>`
+  (`docs/en/org-pack.md`).
+
+### Added
+
+- **An organisation pack can be deployed to the AWS stack (SdpmOrg).** Set `org.dir` in
+  `infra/config.yaml` to the pack folder or zip and run
+  `bash scripts/deploy.sh --stack "SdpmOrg --exclusively"`: synth checks and builds the pack
+  (it stops when the pack does not pass) and the new SdpmOrg stack syncs it into `org/` of the
+  resource bucket, writing `org/version.json` last. A plain `deploy.sh`, or one that names
+  other stacks, leaves the pack alone. Local CDK commands that bundle every stack also build
+  the pack when `org.dir` is set; `SDPM_ORG_PACK= cdk deploy --all` leaves it out, and
+  `SDPM_ORG_PACK=<path>` takes the place of `org.dir`. Building the pack needs uv. SdpmOrg
+  uses SdpmData's existing exports, so SdpmData does not change; `deploy.sh --destroy`
+  deletes SdpmOrg first, then the other stacks. The check's notices (an organisation item
+  with the same name as a built-in, cleaned SVGs) are shown during synth. The API and the MCP
+  server read the pack from there (Organisation pack in the AWS stack, below).
+- **Organisation pack in the AWS stack.** The organisation's styles, templates, color themes
+  and asset sources, read from `org/` in the resource bucket, appear in the Web UI API and
+  in the remote MCP tools (`list_styles`, `list_templates`, `apply_style`, `analyze_template`,
+  `search_assets` and the builds) between the user's own items and the built-ins: a user's
+  item of the same name wins, the organisation's wins over a built-in. The pack's policy
+  hides built-in or organisation items and sets the default style, template and theme, which
+  come first in the lists. `GET /org-pack` returns the pack's name, version, defaults and
+  themes. Creating or renaming a user style or template to an organisation name is refused
+  with `409 name_reserved`, and `run_style_python` does not save over an organisation style.
+  A newly deployed pack is picked up within about 15 seconds. AWS stack (SdpmRuntime and
+  SdpmWebUi); the pack itself is deployed by the SdpmOrg stack (above).
+- **Organisation packs on this machine.** `sdpm org install <zip>` checks a pack and makes
+  it this machine's organisation pack in the user config's `org/` folder; `sdpm org remove`
+  takes it away, `sdpm org status` shows it and `sdpm org check <dir|zip>` checks a pack
+  without installing it. A zip that fails the checks leaves the installed pack as it was. A
+  pack folder you keep yourself (a git working copy) is read when `org_dir` in `config.json`
+  names it by its full path; the styles, templates and assets its checks leave out are not
+  used. The pack's styles and templates appear in `list_styles`, `list_templates`,
+  `start_presentation` and `start_style` as `kind: "org"`, its assets in `search_assets`
+  with `owner: "org"`, and decks use them. The items its `policy.yaml` hides leave those
+  lists and search but still build by name, and its default style and template come first
+  with `default: true`. Your own asset sources and styles cannot take an organisation name.
+  You can now hide organisation styles and templates as you hide built-in ones.
+  `sdpm doctor` reports the pack's problems. Local mode.
+- **The organisation pack in the Web UI.** The Styles, Templates and Assets pages, the `/`
+  picker and the style gallery of MCP Apps list the organisation's items and the built-in
+  ones together as "Standard" (「標準」): the organisation's default first with a Default
+  mark, then its other items, then the built-in ones. A user style or template that hides
+  an organisation item of the same name says so, and a name the organisation uses is
+  refused with that reason. The organisation's colour themes are listed first in Settings
+  and drawn before the first paint, its default theme applies until you choose another,
+  and your choice, a built-in theme included, is kept. Settings has an "Organisation pack"
+  section: in Local mode drop a pack zip to install it, replace or remove it, and see its
+  problems and the reasons a zip was refused; in the AWS stack it shows the deployed pack's
+  name and version. Local mode and the AWS stack (SdpmWebUi via `deploy_webui.sh`).
+
+### Removed
+
+- **Theme tokens `storyboard-ink-2` and `storyboard-ink-3`**. The storyboard outline that
+  drew with them was replaced in 0.22.0. A colour theme that overrides them still loads; the
+  override is skipped and reported like any unknown name. Local mode and the AWS stack
+  (SdpmRuntime and the Web UI).
+- **`scripts/upload_template.py`.** The templates it uploaded went to `templates/` of the
+  resource bucket, which the next SdpmData deploy replaced with the bundled templates. Put a
+  template for everyone in your deployment in the organisation pack's `templates/` and deploy
+  it with `bash scripts/deploy.sh --stack "SdpmOrg --exclusively"` (docs/en/org-pack.md); each
+  user still uploads their own on the Templates page. AWS stack.
+
+### Fixed
+
+- **Deck surface follow-ups.** In a narrow panel the header keeps one row when the deck
+  arrives: the tabs' check marks and slide count give way first, and each tab is still read
+  out with them. Check errors in the outline are drawn as errors, a warning is a triangle
+  everywhere in the outline, and a slide's mark is read out as an error or a warning. Why
+  "Outline looks good" cannot be pressed is reachable by keyboard and screen readers. The
+  comment tool's keys (C, Esc, Delete, ⌘Z / Ctrl+Z) act only while the focus is in the deck
+  (or nowhere). A panel fault clears when another deck is opened. The "Chat" button's word
+  hides in a narrow deck page. The Web UI and the MCP Apps deck viewer, Local mode and the
+  AWS stack (SdpmRuntime, Web UI via `scripts/deploy_webui.sh`).
+- **Slide counts in the compose card, and named text fields.** The chat's compose card says
+  "Composed 1 slide" (and "1 slide in production", "0 of 1 slide created") instead of
+  "1 slides". The comment tray's note, the chat input and the hidden field that sizes growing
+  text boxes carry a `name`, so Chrome DevTools no longer reports "A form field element should
+  have an id or name attribute" in the deck viewer or the Web UI. The Web UI and the MCP Apps
+  deck viewer, Local mode and the AWS stack (SdpmRuntime, Web UI via `scripts/deploy_webui.sh`).
+- **`generate_pptx` and `run_python` take a deck path under `~`.** A `deck_id` such as
+  `~/Documents/SDPM-Presentations/<deck>` now names the deck in the home folder, as it does
+  for `show_deck`, instead of being refused. A missing deck is refused with the same words
+  by all three tools. Local mode.
+- **`generate_pptx` refuses a folder that is not a deck.** Given a deck name or a path
+  without `deck.json`, it now says to pass the `output_dir` returned by
+  `init_deck_workspace` and lists the decks with that name in the deck root, as `show_deck`
+  and `run_python` do, and no longer leaves an empty `<name>/_work/` folder behind. Local
+  mode.
+
+### Security
+
+- **A style's HTML loads nothing from outside wherever it is shown.** Every frame that shows a
+  style (the Web UI's styles page, the deck page's Art direction tab and the chat's style picker;
+  the MCP Apps style gallery and the deck viewer's Art direction tab) now opens its document with
+  a Content-Security-Policy of its own (`style-frame` in
+  `sdpm/sdpm/engine/html/outer_page_csp.json`): no script, no request of any kind (styles
+  inline, images and fonts as `data:` only), no `<base>`, no form. Before, a style shown in the
+  Web UI could make the browser fetch stylesheets, images and fonts from any site. A style
+  cannot loosen the policy, however its markup is written. The bundled styles load nothing from
+  outside and look the same. The MCP Apps style gallery also carries the views' own policy
+  (`mcp-view`).
+  Local mode and the AWS stack (redeploy the Web UI and SdpmRuntime).
+
 ## [0.22.0] - 2026-12-20
 
 The Web UI's deck page and the deck viewer in MCP Apps clients are now one deck surface with
