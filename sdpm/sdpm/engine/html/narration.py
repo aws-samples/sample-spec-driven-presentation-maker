@@ -336,7 +336,7 @@ var T=ja?{group:'読み上げ',play:'再生',pause:'一時停止',stop:'停止',
  lost:'The voice went away, so it goes on with captions only.',rate:function(r){return r.toFixed(1)+' times';},pos:function(h,n,p,m){return 'Slide '+h+'/'+n+' · phrase '+p+'/'+m;},none:'(none)'};
 var synth=window.speechSynthesis&&window.SpeechSynthesisUtterance?window.speechSynthesis:null;
 var S={state:'stopped',h:0,ph:0,muted:false,cc:true,rate:1.4,voice:null,vkey:null,manual:null,voices:[],special:0,token:0,timer:0,guard:0,own:false,ownUntil:0,
- t0:0,est:0,stuck:false,stuckN:0,fixed:false,lost:false,started:false,host:false,hostFs:false,idleT:0,noteT:0,shown:'',cps:{cjk:8,other:15}};
+ t0:0,est:0,stuck:false,stuckN:0,fixed:false,lost:false,started:false,host:'',hostFs:false,idleT:0,noteT:0,shown:'',cps:{cjk:8,other:15}};
 var CJK=/[\u1100-\u11ff\u2e80-\u303f\u3040-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
 // The slides, taken before reveal.js starts: its scroll view (narrow windows) moves them into pages, where
 // Reveal.getSlide() and getHorizontalSlides() no longer find them.
@@ -518,12 +518,14 @@ function wire(){
 }
 // The Web UI's player says hello: it opens the speaker view itself (the deck's own S is off there), and on its
 // Present page it has its own full screen, so the bar's is not shown.
-window.addEventListener('message',function(e){if(e.source!==window.parent||window.parent===window||typeof e.data!=='string'||e.data.length>200)return;
+// The host's origin is not known in advance (local or the AWS stack), so the message is taken only from
+// window.parent, as a short JSON string of fixed flags; its origin is kept and the reply goes only there.
+window.addEventListener('message',function(e){if(e.source!==window.parent||window.parent===window||typeof e.data!=='string'||e.data.length>200||!e.origin||e.origin==='null')return; // nosemgrep: insufficient-postmessage-origin-validation — only window.parent is heard, only fixed flags are read, and its origin is kept for the reply
  var m;try{m=JSON.parse(e.data);}catch(x){return;}if(!m||m.namespace!=='sdpm-host'||m.host!=='web-ui')return;
- S.host=true;S.hostFs=m.fullscreen===true;if(root){if(S.hostFs)root.setAttribute('data-host-fs','true');else root.removeAttribute('data-host-fs');}});
+ S.host=e.origin;S.hostFs=m.fullscreen===true;if(root){if(S.hostFs)root.setAttribute('data-host-fs','true');else root.removeAttribute('data-host-fs');}});
 D.addEventListener('keydown',function(e){if(!S.host||e.key!=='s'&&e.key!=='S'||e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
  var t=e.target;if(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||'')))return;
- window.parent.postMessage(JSON.stringify({namespace:'sdpm',event:'speaker-view'}),'*');},true);
+ window.parent.postMessage(JSON.stringify({namespace:'sdpm',event:'speaker-view'}),S.host);},true);
 function start(){
  if(Reveal.isPrintView()||(Reveal.isSpeakerNotes&&Reveal.isSpeakerNotes()))return;
  if(!slides.length)slides=Reveal.getHorizontalSlides();
