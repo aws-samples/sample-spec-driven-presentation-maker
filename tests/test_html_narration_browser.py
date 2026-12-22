@@ -629,12 +629,22 @@ class TestLayout:
             '<!doctype html><body style="margin:0"><iframe src="output.html" sandbox="allow-scripts" '
             'style="width:100vw;height:100vh;border:0"></iframe></body>', encoding="utf-8")
         with opened(deck, size=(390, 844), file="framed.html", reveal=False) as page:
+            attached: dict[str, str] = {}
+
             def frame_eval(expression: str):
-                tree = page.cdp.send("Page.getFrameTree", session=page.session)["frameTree"]
-                child = tree.get("childFrames", [{}])[0].get("frame")
-                if not child:
-                    return None
+                """Evaluate in the sandboxed frame. With Chrome's sandbox on (as in CI) a sandboxed frame
+                runs in its own process, a target of its own; without it, it shares the page's."""
                 try:
+                    for t in page.cdp.send("Target.getTargets")["targetInfos"]:
+                        if t.get("type") == "iframe" and t["url"].endswith("output.html"):
+                            if t["targetId"] not in attached:
+                                attached[t["targetId"]] = page.cdp.send(
+                                    "Target.attachToTarget", {"targetId": t["targetId"], "flatten": True})["sessionId"]
+                            return page.cdp.evaluate(attached[t["targetId"]], expression)
+                    tree = page.cdp.send("Page.getFrameTree", session=page.session)["frameTree"]
+                    child = tree.get("childFrames", [{}])[0].get("frame")
+                    if not child:
+                        return None
                     world = page.cdp.send("Page.createIsolatedWorld", {"frameId": child["id"]},
                                           session=page.session)["executionContextId"]
                     return page.cdp.send("Runtime.evaluate", {"expression": expression, "contextId": world,
