@@ -18,13 +18,21 @@ export interface ModelMetadata {
 
 export const MODEL_METADATA: Record<string, ModelMetadata> = {
   // --- Anthropic Claude ---
+  "global.anthropic.claude-opus-5-6": {
+    displayName: "Claude Opus 5.6",
+    description: "Latest Opus, long-running agentic coding and knowledge work",
+  },
+  "global.anthropic.claude-sonnet-5-6": {
+    displayName: "Claude Sonnet 5.6",
+    description: "Latest Sonnet, faster and lower cost per task for well-scoped work",
+  },
   "global.anthropic.claude-opus-5-5": {
     displayName: "Claude Opus 5.5",
-    description: "Most capable Opus, long-running agentic coding and knowledge work",
+    description: "Previous Opus, long-running agentic coding and knowledge work",
   },
   "global.anthropic.claude-sonnet-5-5": {
     displayName: "Claude Sonnet 5.5",
-    description: "Latest Sonnet, faster and lower cost per task for well-scoped work",
+    description: "Previous Sonnet, fast well-scoped work",
   },
   "global.anthropic.claude-sonnet-5": {
     displayName: "Claude Sonnet 5",

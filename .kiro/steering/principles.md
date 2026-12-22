@@ -286,8 +286,9 @@ in that list when it is present; `infra/bin/infra.ts` validates this at synth.
 
 Pick the profile from behaviour, not from the announcement: probe the model with
 `aws bedrock-runtime converse` using `temperature=0.1`, `temperature=1.0`, no
-temperature, and a `cachePoint` system block. "temperature is deprecated" →
-`CLAUDE_EXTENDED_THINKING`; temperature rejected at any value plus cachePoint
+temperature, and a `cachePoint` system block. `temperature=0.1` rejected while 1.0 and
+omitted pass ("temperature is deprecated", or from Opus/Sonnet 5.6 "The provided request is
+not valid") → `CLAUDE_EXTENDED_THINKING`; temperature rejected at any value plus cachePoint
 `AccessDeniedException` → `NO_TEMPERATURE_IMPLICIT_CACHE`.
 
 Also probe an `image` block, in a user message and inside a `toolResult`. A model that
