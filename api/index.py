@@ -40,6 +40,7 @@ import prompt_presets
 from chat_history import (
     cap_messages_size,
     strip_tool_result_content,
+    strip_turn_time,
     truncate_tool_inputs,
 )
 from common import get_user_id, now_iso, presigned_url
@@ -2262,6 +2263,7 @@ def get_chat(session_id: str) -> Dict[str, Any]:
         # Keep the response under Lambda's 6MB limit (see chat_history.py):
         # toolResult bodies and giant toolUse inputs are UI-irrelevant; the
         # agent reads AgentCore Memory directly, not via this API.
+        strip_turn_time(messages)
         strip_tool_result_content(messages)
         truncate_tool_inputs(messages)
         messages, truncated = cap_messages_size(messages)

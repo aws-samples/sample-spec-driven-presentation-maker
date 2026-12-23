@@ -194,5 +194,7 @@ def test_string_prompt_reaches_the_agent(monkeypatch):
 
     events = _run(basic_agent, {"prompt": "hello", "runtimeSessionId": OWNED})
 
-    assert seen["prompt"] == "hello"
+    time_block, text_block = seen["prompt"]
+    assert time_block["text"].startswith("Current date and time: ") and time_block["text"].endswith(" JST")
+    assert text_block == {"text": "hello"}
     assert events[-1] == {"done": True}

@@ -32,7 +32,7 @@ def _task_id(ack: str) -> str:
 
 
 async def stream_agent(
-    agent: Agent, user_query: str | None, session_id: str, cancel: asyncio.Event, cancel_signal: threading.Event,
+    agent: Agent, user_query: str | list[dict] | None, session_id: str, cancel: asyncio.Event, cancel_signal: threading.Event,
     tool_stop: threading.Event | None = None,
     background_tools: frozenset[str] | None = None,
 ) -> AsyncGenerator:
@@ -40,8 +40,9 @@ async def stream_agent(
 
     Args:
         agent: Initialized Strands Agent.
-        user_query: User's input message; None continues the history with no new input
-            (a wake: Strands delivers settled background results before its model call).
+        user_query: The turn's input: text, content blocks (session_runtime.turn_input), or
+            None to continue the history with no new input. Strands delivers settled
+            background results before its model call either way.
         session_id: Session ID (for logging).
         cancel: Set when a newer HTTP prompt takes over this HTTP-started turn
             (session_runtime.py); the stream stops once the running tool has returned.

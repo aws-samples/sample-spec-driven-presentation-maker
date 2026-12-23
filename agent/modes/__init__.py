@@ -23,7 +23,6 @@ _COMMON_ATTACHMENTS = Part(Source.file("common/attachments"), target="system")
 _WIRING_COMPOSE_REPORT = Part(
     Source.file("wiring/compose_report"), target="system", cache_point=True,
 )
-_NOW = Part(Source.file("common/now"), target="system")
 
 
 def _role(tool: str) -> Part:
@@ -42,8 +41,8 @@ def _role(tool: str) -> Part:
 
 
 # The environment start_presentation returns (templates) is per user, so it
-# goes into the system prompt *after* the cache point, next to the timestamp, and
-# never fragments the cached prefix. The orchestrator sees the same data an
+# goes into the system prompt *after* the cache point, at its end, and never
+# fragments the cached prefix. The orchestrator sees the same data an
 # interactive client's model sees after calling the entry tool.
 _ORCHESTRATOR_ENVIRONMENT = [
     Part(Source.file("wiring/environment"), target="system"),
@@ -104,7 +103,6 @@ def _orchestrator(*wiring: Part, use_composer: bool = True, **overrides) -> Mode
             *wiring,
             _COMMON_ATTACHMENTS,
             *([_WIRING_COMPOSE_REPORT] if use_composer else []),
-            _NOW,
             *_ORCHESTRATOR_ENVIRONMENT,
         ],
         use_composer=use_composer,
@@ -152,7 +150,6 @@ _STYLE_CREATOR = ModeConfig(
         _role("start_style"),
         *_guides("start_style"),
         Part(Source.file("wiring/style_remote"), target="system"),
-        _NOW,
     ],
     use_composer=False,
     agent_model="create",

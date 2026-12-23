@@ -288,7 +288,9 @@ Pick the profile from behaviour, not from the announcement: probe the model with
 `aws bedrock-runtime converse` using `temperature=0.1`, `temperature=1.0`, no
 temperature, and a `cachePoint` system block. `temperature=0.1` rejected while 1.0 and
 omitted pass ("temperature is deprecated", or from Opus/Sonnet 5.6 "The provided request is
-not valid") → `CLAUDE_EXTENDED_THINKING`; temperature rejected at any value plus cachePoint
+not valid") → `CLAUDE_EXTENDED_THINKING` (`CLAUDE_BOUND_THINKING` when the model also rejects
+a replayed thinking block whose system prompt changed, as Opus/Sonnet 5.6 do); temperature
+rejected at any value plus cachePoint
 `AccessDeniedException` → `NO_TEMPERATURE_IMPLICIT_CACHE`.
 
 Also probe an `image` block, in a user message and inside a `toolResult`. A model that
@@ -296,9 +298,9 @@ rejects it gets `text_only=True`: its agent is sent a note in place of each imag
 history keeps the images. Keep such a model `compose_capable=False` (the composer checks
 its slides by looking at previews). A non-Claude model that accepts `cachePoint` while
 Strands' model data lists no prompt caching for its ID can take `cache_strategy="system"`:
-the system prompt keeps its cache point before `{now}`, without Strands' per-request
-warning. Probe two calls whose system prompts differ only at the end, as `{now}` does, to
-see whether the model needs it (Amazon Ergo-1.0 read nothing from the cache without it).
+the system prompt keeps its cache point before the per-user environment, without Strands'
+per-request warning. Probe two calls whose system prompts differ only at the end, as the
+environment of two users does, to see whether the model needs it (Amazon Ergo-1.0 read nothing from the cache without it).
 Claude IDs keep `"auto"`, which Strands caches by name. If the model's replies carry
 encrypted reasoning (`redactedContent`), check a model change to it and away from it in
 one session: `DropForeignRedactedReasoning` keeps another model's encrypted reasoning

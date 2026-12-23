@@ -55,7 +55,7 @@ def test_ergo_kwargs_follow_its_profile() -> None:
 
 
 def test_ergo_caches_only_its_system_prompt() -> None:
-    # The system prompt's cachePoint before {now} (resolve_parts), without Strands'
+    # The system prompt's cachePoint before the environment (resolve_parts), without Strands'
     # cache_config, whose "auto" would warn on every request for this model id.
     profile = _profiles().MODEL_PROFILES[ERGO]
     assert profile.caches_system_prompt is True
@@ -93,3 +93,27 @@ def test_ergo_is_registered_in_all_three_places() -> None:
     assert metadata[ERGO]["composable"] is False, "the Create picker must not offer a chat-only model"
     assert ERGO in _example_config_list("allowedModelIds")
     assert ERGO not in _example_config_list("recommendedModelIds")
+
+
+OPUS_56 = "global.anthropic.claude-opus-5-6"
+SONNET_56 = "global.anthropic.claude-sonnet-5-6"
+
+
+def test_opus_and_sonnet_5_6_drop_stale_thinking_blocks() -> None:
+    """#926: these two bind each replayed thinking block to what came before it and fail the
+    request on a mismatch; drop_block (with its beta value) makes Bedrock drop the block."""
+    profiles = _profiles()
+    for model_id in (OPUS_56, SONNET_56):
+        kwargs = profiles.build_model_kwargs(model_id)
+        assert kwargs["additional_request_fields"] == {
+            "anthropic_beta": ["thinking-binding-controls-2026-08-01"],
+            "thinking": {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
+        }, model_id
+        assert "temperature" not in kwargs and "cache_config" in kwargs, model_id
+
+
+def test_only_the_bound_thinking_models_send_additional_request_fields() -> None:
+    profiles = _profiles()
+    for model_id in profiles.MODEL_PROFILES:
+        sends = "additional_request_fields" in profiles.build_model_kwargs(model_id)
+        assert sends is (model_id in (OPUS_56, SONNET_56)), model_id

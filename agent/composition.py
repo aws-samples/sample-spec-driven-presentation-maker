@@ -247,10 +247,18 @@ def _tool_result_pair(
     ]
 
 
+def now_text() -> str:
+    """The current time to the minute, as each turn's input gives it (session_runtime.turn_input)."""
+    return datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M JST")
+
+
 def _apply_placeholders(text: str, context: dict) -> str:
-    """Replace {now} and any context keys in text."""
-    jst = timezone(timedelta(hours=9))
-    out = text.replace("{now}", datetime.now(jst).strftime("%Y-%m-%d %H:%M JST"))
+    """Replace the context keys in text.
+
+    No placeholder takes the time: the system prompt stays the same across the turns of one
+    Agent, so Claude's replayed thinking blocks stay valid and the cache keeps its prefix.
+    """
+    out = text
     for k, v in context.items():
         if isinstance(v, str):
             out = out.replace("{" + k + "}", v)

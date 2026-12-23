@@ -313,9 +313,12 @@ def test_a_vision_model_keeps_its_hooks_and_its_images(env: dict, monkeypatch: p
     assert _names(agent.kwargs["hooks"]) == _HOOKS
 
 
-def test_ergos_system_prompt_keeps_its_cache_point_before_the_time(env: dict, monkeypatch: pytest.MonkeyPatch) -> None:
-    """cache_strategy="system": the turn's system prompt carries a cachePoint before {now}
-    for Ergo (as for Claude), and none for Kimi K3 ("none"), whose Bedrock rejects it."""
+def test_ergos_system_prompt_keeps_its_cache_point_before_the_environment(
+    env: dict, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """cache_strategy="system": the turn's system prompt carries a cachePoint before the
+    per-user environment for Ergo (as for Claude), and none for Kimi K3 ("none"), whose
+    Bedrock rejects it."""
     monkeypatch.setattr(env["factory"], "_ALLOWED_MODEL_IDS", {ERGO, KIMI})
     ergo, _ = env["handle"]().begin_turn(_jwt("user-1"), mode="spec", chat_model_id=ERGO)
     kimi, _ = env["handle"](sid="s2").begin_turn(_jwt("user-1"), mode="spec", chat_model_id=KIMI)
@@ -323,8 +326,38 @@ def test_ergos_system_prompt_keeps_its_cache_point_before_the_time(env: dict, mo
     assert isinstance(ergo.system_prompt, list)
     kinds = [next(iter(block)) for block in ergo.system_prompt]
     assert kinds == ["text", "cachePoint", "text"]
-    assert "Current date and time:" in ergo.system_prompt[2]["text"]
+    assert "## Environment" in ergo.system_prompt[2]["text"]
     assert isinstance(kimi.system_prompt, str)
+
+
+@pytest.mark.parametrize("mode", ["spec", "vibe", "style_creator"])
+def test_the_system_prompt_is_the_same_on_every_turn_when_the_clock_moves(
+    env: dict, monkeypatch: pytest.MonkeyPatch, mode: str,
+) -> None:
+    """Claude Opus/Sonnet 5.6 reject replayed thinking blocks once the system prompt they
+    were written under changed (#926), so the time is not in it: two turns of one Agent a
+    minute apart get the same bytes."""
+    import composition
+    from datetime import datetime, timedelta, timezone
+
+    clock = [datetime(2026, 12, 22, 21, 40, tzinfo=timezone(timedelta(hours=9)))]
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0]
+
+    monkeypatch.setattr(composition, "datetime", _Clock)
+    handle = env["handle"]()
+    agent, _ = handle.begin_turn(_jwt("user-1"), mode=mode)
+    first = json.dumps(agent.system_prompt)
+    handle.end_turn()
+    clock[0] += timedelta(minutes=1)
+    again, _ = handle.begin_turn(_jwt("user-1", 1), mode=mode)
+
+    assert again is agent
+    assert json.dumps(again.system_prompt) == first
+    assert "Current date and time" not in first and "JST" not in first
 
 
 def test_the_image_omission_follows_each_model_change(env: dict, monkeypatch: pytest.MonkeyPatch) -> None:
