@@ -69,5 +69,11 @@ paper — list the URLs at the end of the notes, after a `---` separator on its 
    https://docs.aws.amazon.com/bedrock/latest/userguide/agentcore.html"
 ```
 
-Nothing parses that separator: it is a convention so the presenter can find the sources
-without them intruding on what they read out.
+The separator keeps the sources out of what is read out. The speaker view and the PPTX notes
+show everything; an HTML deck's narration (`narration` in `deck.json`) reads and captions the
+notes only up to that line (or an `<hr>`). In HTML notes, `<ruby>` gives a reading for a word
+the voice gets wrong: the caption shows the base text and the voice reads the `<rt>`.
+
+The separator does not hide anything. What follows it stays in the delivered file: an HTML
+deck carries all of its notes, shown in its speaker view and readable in its source, and the
+PPTX notes keep them too. Notes the audience must not see are deleted, not put after `---`.

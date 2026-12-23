@@ -17,6 +17,10 @@
  * where it is and to leave `S` to the page (reveal.js's own speaker view cannot reach a
  * sandboxed deck).
  *
+ * A narrated deck's player (deck.json `"narration": true`) is also told it runs here
+ * (`hostHello`): it then sends `S` pressed inside the deck up (`onSpeaker`), and with
+ * `ownFullscreen` hides its bar's full screen button.
+ *
  * The frame fills its parent; whoever places it sets the size and the aspect ratio.
  */
 
@@ -27,7 +31,7 @@ import type { Ref } from "react"
 import { useTranslations } from "next-intl"
 import type { RevealState } from "@/deck-surface/ports"
 import { SandboxFrame, type SandboxFrameHandle } from "@/deck-surface/ui/SandboxFrame"
-import { notesText, parseRevealData, revealCall } from "./revealMessages"
+import { hostHello, notesText, parseDeckRequest, parseRevealData, revealCall } from "./revealMessages"
 
 /** The sandbox of the player. */
 export const HTML_PLAYER_SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox"
@@ -58,6 +62,10 @@ export interface HtmlDeckFrameProps {
   onState?(state: RevealState): void
   /** The text of the notes of the deck's slide, each time the deck answers `getSlideNotes`. */
   onNotes?(text: string): void
+  /** `S` pressed inside a narrated deck: open the speaker view. */
+  onSpeaker?(): void
+  /** The page has its own full screen button (Present): a narrated deck hides its bar's. */
+  ownFullscreen?: boolean
   ref?: Ref<HtmlDeckFrameHandle>
 }
 
@@ -77,7 +85,7 @@ function sameState(a: RevealState | null, b: RevealState): boolean {
   return !!a && a.indexh === b.indexh && a.indexv === b.indexv && a.indexf === b.indexf
 }
 
-export function HtmlDeckFrame({ src, build, title, slide, onLoad, onState, onNotes, ref }: HtmlDeckFrameProps) {
+export function HtmlDeckFrame({ src, build, title, slide, onLoad, onState, onNotes, onSpeaker, ownFullscreen = false, ref }: HtmlDeckFrameProps) {
   const t = useTranslations("deckSurface.slides")
   const frameRef = useRef<SandboxFrameHandle>(null)
   const loadedRef = useRef(false)
@@ -125,13 +133,18 @@ export function HtmlDeckFrame({ src, build, title, slide, onLoad, onState, onNot
       if (heardRef.current || asked++ >= ASK_TIMES) return
       frameRef.current?.post(revealCall("configure", { postMessageEvents: true, keyboard: { 83: null } }))
       frameRef.current?.post(revealCall("getSlideNotes"))
+      frameRef.current?.post(hostHello(ownFullscreen))
       timer = setTimeout(ask, ASK_MS)
     }
     ask()
     return () => clearTimeout(timer)
-  }, [loads])
+  }, [loads, ownFullscreen])
 
   const hear = (data: unknown) => {
+    if (parseDeckRequest(data) === "speaker-view") {
+      onSpeaker?.()
+      return
+    }
     const message = parseRevealData(data)
     if (!message) return
     heardRef.current = true

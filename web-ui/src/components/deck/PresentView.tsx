@@ -101,6 +101,8 @@ function Player({ deck }: { deck: Deck }) {
           onLoad={() => frame.current?.focus()}
           onState={speaker.onState}
           onNotes={speaker.onNotes}
+          onSpeaker={speaker.open}
+          ownFullscreen
         />
       </div>
       <div className="flex w-full shrink-0 items-center justify-end gap-1 bg-black px-3 py-1">

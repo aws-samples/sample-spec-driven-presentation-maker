@@ -25,7 +25,7 @@ include = ["sdpm*"]
 
 [tool.setuptools.package-data]
 "sdpm.tools.apps" = ["views/*.html", "views/*.js", "views/*.css", "views/*.svg", "views/built/*.html", "views/built/*.txt"]
-"sdpm.engine.html" = ["outer_page_csp.json"]
+"sdpm.engine.html" = ["outer_page_csp.json", "narration_voices.json"]
 "sdpm.knowledge.assets" = ["*.schema.json"]
 "sdpm.knowledge.themes" = ["builtin/*.json"]
 

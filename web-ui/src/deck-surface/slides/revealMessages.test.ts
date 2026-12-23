@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 
 import { describe, expect, it } from "vitest"
-import { notesText, parseRevealData, parseRevealMessage, revealCall } from "./revealMessages"
+import { hostHello, notesText, parseDeckRequest, parseRevealData, parseRevealMessage, revealCall } from "./revealMessages"
 
 const deck = {} as Window
 const other = {} as Window
@@ -96,5 +96,28 @@ describe("revealCall", () => {
   it("is reveal.js's postMessage call", () => {
     expect(revealCall("setState", { indexh: 1 })).toBe('{"method":"setState","args":[{"indexh":1}]}')
     expect(revealCall("next")).toBe('{"method":"next","args":[]}')
+  })
+})
+
+describe("parseDeckRequest", () => {
+  const SPEAKER = JSON.stringify({ namespace: "sdpm", event: "speaker-view" })
+
+  it("reads a narrated deck's speaker-view request", () => {
+    expect(parseDeckRequest(SPEAKER)).toBe("speaker-view")
+  })
+
+  it("ignores anything else", () => {
+    for (const data of ["not json", "null", "42", JSON.stringify({ namespace: "sdpm", event: "other" }),
+      JSON.stringify({ namespace: "reveal", event: "speaker-view" }), SLIDE_CHANGED,
+      { namespace: "sdpm", event: "speaker-view" }, SPEAKER + " ".repeat(200)]) {
+      expect(parseDeckRequest(data), String(data).slice(0, 40)).toBeNull()
+    }
+  })
+})
+
+describe("hostHello", () => {
+  it("is a short JSON string with the page's own full screen flag", () => {
+    expect(JSON.parse(hostHello(true))).toEqual({ namespace: "sdpm-host", host: "web-ui", fullscreen: true })
+    expect(JSON.parse(hostHello(false)).fullscreen).toBe(false)
   })
 })

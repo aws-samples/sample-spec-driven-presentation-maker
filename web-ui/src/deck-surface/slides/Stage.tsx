@@ -99,6 +99,7 @@ export function Stage({ snapshot, slug, index, title, show, player, playerRef, r
         slide={player.slide}
         onState={player.onState}
         onNotes={player.onNotes}
+        onSpeaker={player.onSpeaker}
       />
     )
   } else if (show.kind === "content") {
