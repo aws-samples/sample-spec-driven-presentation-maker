@@ -247,7 +247,7 @@ def test_a_report_while_the_orchestrator_is_idle_starts_a_report_turn(rt, real, 
     assert _kinds(evs, "composerNote") == [
         {"toolUseId": start["toolUseId"], "group": 1, "slugs": "a", "text": "Slide a is half done."}]
     assert _kinds(evs, "steer") == [], "a note is not a steer"
-    assert any(call["messages"][-1]["content"] == [{"text": note}] for call in real.orchestrator.calls), \
+    assert any(call["messages"][-1]["content"][1:] == [{"text": note}] for call in real.orchestrator.calls), \
         "the orchestrator's model read the note as the turn's input"
     assert "Report seen: completed" in json.dumps(evs)
     assert evs[-1]["work"] == {"state": "idle", "how": "finished"}

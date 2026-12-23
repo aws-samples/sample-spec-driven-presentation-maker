@@ -17,7 +17,7 @@ A SessionHandle builds them once per session and reuses them:
 - The handle is bound to its owner's ``sub``: a turn with another user's token is
   refused (TokenHolder).
 
-Per turn, the Agent's hooks act on the turn's own objects (LoopGuard, stop event), and the system prompt is refreshed (``{now}``). A cancelled turn leaves
+Per turn, the Agent's hooks act on the turn's own objects (LoopGuard, stop event), and the system prompt is refreshed (the same text unless an MCP part changed; the time goes with the turn's input). A cancelled turn leaves
 the handle as it is; close() (idle sweep, SIGTERM) releases the clients.
 
 Background compose (background.py): the Agent owns its tasks, so while it has any (running,

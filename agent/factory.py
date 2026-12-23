@@ -427,7 +427,10 @@ def assemble_agent(handle, cfg, mode: str, model_ids: tuple[str, str | None], mc
 
 
 def refresh_prompt(handle, cfg, agent: Agent, model_id: str, mcp_servers: list) -> None:
-    """Set the turn's system prompt (``{now}``); on a new Agent also its opening history.
+    """Set the turn's system prompt; on a new Agent also its opening history.
+
+    The system prompt carries no time (the turn's input does, session_runtime.turn_input),
+    so it is the same on every turn of one Agent unless an MCP part changed.
 
     The Source.mcp parts come from the process cache after the first turn, so this
     makes no MCP call then.

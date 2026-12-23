@@ -3,7 +3,9 @@
 """Chat history response shaping — keep GET /chat under Lambda's 6MB limit.
 
 Pure functions (no boto3 / Powertools) so they are unit-testable outside
-the Lambda bundle. Three defenses, applied in order by get_chat:
+the Lambda bundle. get_chat first drops the turn's time (strip_turn_time):
+the agent sends it to the model with each turn, the user never typed it.
+Then three defenses, applied in order:
 
 1. strip_tool_result_content — toolResult bodies are only needed by the
    agent (which reads AgentCore Memory directly); the UI needs status only.
@@ -15,7 +17,12 @@ the Lambda bundle. Three defenses, applied in order by get_chat:
 """
 
 import json
+import re
 from typing import Any, Dict, List, Tuple
+
+# The time the agent puts first in each turn's input (agent/session_runtime.py
+# TURN_TIME_PREFIX, turn_input); keep the two in step.
+TURN_TIME_RE = re.compile(r"Current date and time: \d{4}-\d{2}-\d{2} \d{2}:\d{2} JST")
 
 # Per-string cap inside toolUse.input. Generous enough that slide_groups
 # (JSON-encoded string parsed by ComposeCard) survives intact in practice,
@@ -27,6 +34,16 @@ MAX_INPUT_STR = 8_000
 MAX_MESSAGES_BYTES = 4_500_000
 
 TRUNCATION_MARKER = "…[truncated]"
+
+
+def strip_turn_time(messages: List[Dict]) -> None:
+    """Drop the turn-time text block from user messages in place."""
+    for msg in messages:
+        if msg.get("role") == "user" and isinstance(msg.get("content"), list):
+            msg["content"] = [
+                b for b in msg["content"]
+                if not (isinstance(b, dict) and isinstance(b.get("text"), str) and TURN_TIME_RE.fullmatch(b["text"]))
+            ]
 
 
 def strip_tool_result_content(messages: List[Dict]) -> None:

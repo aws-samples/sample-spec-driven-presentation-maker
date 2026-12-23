@@ -50,6 +50,14 @@ class _Busy:
 _ORIGINAL_BEGIN_TURN: list = []
 
 
+def user_text(turn_input):
+    """The user's text in a turn's input (session_runtime.turn_input), None for a wake.
+
+    Asserts the input starts with the current time."""
+    assert turn_input[0]["text"].startswith("Current date and time: "), turn_input
+    return turn_input[1]["text"] if len(turn_input) > 1 else None
+
+
 class _Turns:
     """Fake turns. A turn streams one text event, then waits until its gate opens (or it
     is stopped / taken over). ``linger`` keeps a stopped turn finishing a while."""
@@ -73,6 +81,7 @@ class _Turns:
             return object(), [{"name": "Presentation Maker", "status": "ok"}]
 
         async def stream(agent, text, session_id, takeover, stop, **kwargs):
+            text = user_text(text)
             turns.prompts.append(text)
             if text in turns.fail:
                 raise RuntimeError("model unreachable")
@@ -893,6 +902,41 @@ def test_compose_runs_between_turns_and_a_wake_delivers_its_report(rt, real):
     assert evs[-1]["work"] == {"state": "idle", "how": "finished"}
     assert _wait_for(lambda: rt.busy.active == 0) and len(rt.busy.started) == len(rt.busy.completed) == 1
     assert load("background").tasks(session.handle.agent) == []
+
+
+def test_each_turn_gives_the_model_the_current_time_and_the_ui_sees_only_the_text(rt, real, monkeypatch):
+    """#926: the time is the first block of each turn's input (a wake's included, where it
+    shares the user message with the <compose_result>); the system prompt has none, and the
+    turn event the Web UI shows carries the user's text only."""
+    import composition
+    from datetime import datetime, timedelta, timezone
+
+    clock = [datetime(2026, 12, 22, 21, 40, tzinfo=timezone(timedelta(hours=9)))]
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0]
+
+    monkeypatch.setattr(composition, "datetime", _Clock)
+    real.composer_seconds = 1.0  # the compose outlasts the dispatching turn: a wake delivers it
+    session = rt.session()
+    tail = rt.tail(session)
+
+    session.submit("Make the deck.", "ws", _jwt())
+    tail.until(lambda ev: "turnEnd" in ev)
+    clock[0] += timedelta(minutes=1)
+    evs = tail.until(_idle, timeout=15)
+
+    assert [t["text"] for t in _kinds(evs, "turn")] == ["Make the deck.", ""]
+    calls = real.orchestrator.calls
+    prompt = calls[0]["messages"][-1]["content"]
+    assert prompt == [{"text": "Current date and time: 2026-12-22 21:40 JST"}, {"text": "Make the deck."}]
+    wake = calls[-1]["messages"][-1]["content"]
+    assert wake[0] == {"text": "Current date and time: 2026-12-22 21:41 JST"}
+    assert [b["text"][:15] for b in wake[1:]] == ["<compose_result"]
+    assert "Report seen: completed" in json.dumps(evs)
+    assert "JST" not in json.dumps(session.handle.agent.system_prompt)
 
 
 def test_work_and_task_events_have_the_key_sets_the_local_chat_streams(rt, real):

@@ -9,6 +9,7 @@ from api.chat_history import (
     TRUNCATION_MARKER,
     cap_messages_size,
     strip_tool_result_content,
+    strip_turn_time,
     truncate_tool_inputs,
 )
 
@@ -102,3 +103,30 @@ class TestCapMessagesSize:
         assert truncated is True
         assert len(result) == 1
         assert result[0] is messages[-1]
+
+
+class TestStripTurnTime:
+    def test_drops_the_turn_time_block_and_keeps_the_rest(self):
+        messages = [
+            {"role": "user", "content": [
+                {"text": "Current date and time: 2026-12-23 14:30 JST"}, {"text": "make slides"}]},
+            {"role": "assistant", "content": [{"text": "Current date and time: 2026-12-23 14:30 JST"}]},
+            {"role": "user", "content": [
+                {"text": "Current date and time: 2026-12-23 14:31 JST"},
+                {"text": '<compose_result task="t" status="completed">{}</compose_result>'}]},
+            {"role": "user", "content": [{"text": "Current date and time: 2026-12-23 14:31 JST, but later"}]},
+        ]
+        strip_turn_time(messages)
+        assert messages[0]["content"] == [{"text": "make slides"}]
+        assert messages[1]["content"] == [{"text": "Current date and time: 2026-12-23 14:30 JST"}], "assistant kept"
+        assert [b["text"][:15] for b in messages[2]["content"]] == ["<compose_result"]
+        assert len(messages[3]["content"]) == 1, "only an exact time block is dropped"
+
+    def test_matches_what_the_agent_sends(self):
+        # The agent's format (agent/session_runtime.py turn_input) and this regex move together.
+        from agent_modules import load
+
+        from api.chat_history import TURN_TIME_RE
+
+        (block,) = load("session_runtime").turn_input(None)
+        assert TURN_TIME_RE.fullmatch(block["text"])

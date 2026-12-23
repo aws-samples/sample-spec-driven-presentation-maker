@@ -56,11 +56,31 @@ from typing import Callable
 
 import background
 import stop_guard
+from composition import now_text
 from errors import AUTH, SERVICE_UNAVAILABLE, error_event
 from event_ring import COALESCE_S, EventRing
 from resilience import writes_closed
 from session_handle import SessionHandle
 from streaming import stream_agent
+
+# The first text block of each turn's input. api/chat_history.py (TURN_TIME_RE) leaves it
+# out of the history the Web UI shows; keep the two in step.
+TURN_TIME_PREFIX = "Current date and time: "
+
+
+def turn_input(text: str | None) -> list[dict]:
+    """A turn's input for the model: the current time, then the user's text if any.
+
+    The time goes with each turn, not in the system prompt: Claude Opus/Sonnet 5.6 bind
+    every replayed thinking block to the system prompt it was written under and reject the
+    request once it changed, and an unchanging system prompt keeps its cache. A wake (no
+    text) sends the time alone; Strands puts the delivered ``<compose_result>`` in the same
+    user message.
+    """
+    blocks = [{"text": TURN_TIME_PREFIX + now_text()}]
+    if text:
+        blocks.append({"text": text})
+    return blocks
 
 logger = logging.getLogger("sdpm.agent")
 
@@ -598,7 +618,7 @@ class Session:
             refused = self._refused()
             if not refused:
                 text = None if prompt.why == "wake" else prompt.text
-                async for event in stream_agent(agent, text, self.id, turn.takeover, stop, tool_stop=period.stop):
+                async for event in stream_agent(agent, turn_input(text), self.id, turn.takeover, stop, tool_stop=period.stop):
                     if not refused and self._refused():
                         # Every later MCP call fails the same way: end the turn (Strands
                         # closes the running tool calls and stops).

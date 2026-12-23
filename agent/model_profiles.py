@@ -19,6 +19,9 @@ from typing import Literal
 
 from strands.models.bedrock import CacheConfig
 
+# Bedrock beta value that lets a request set thinking.block_binding (Claude 5.5 and later).
+THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
+
 
 @dataclass(frozen=True)
 class ModelProfile:
@@ -49,6 +52,11 @@ class ModelProfile:
             ``to_bedrock_kwargs`` leaves it out. Only the session's agent reads
             it (``factory.assemble_agent``); composers do not, so a text-only
             model must also be ``compose_capable=False``.
+        drop_stale_thinking: Whether requests set
+            ``thinking.block_binding.prefix_mismatch_behavior="drop_block"`` (with its beta
+            value), so a replayed thinking block whose earlier content changed is dropped by
+            Bedrock instead of failing the request. For models that bind thinking blocks to
+            the conversation and reject a mismatch by default (Opus 5.6, Sonnet 5.6).
     """
 
     temperature: float | None = 0.1
@@ -56,6 +64,7 @@ class ModelProfile:
     compose_capable: bool = True
     max_tokens: int | None = 32768
     text_only: bool = False
+    drop_stale_thinking: bool = False
 
     @property
     def caches_system_prompt(self) -> bool:
@@ -84,6 +93,11 @@ class ModelProfile:
             kwargs["cache_config"] = CacheConfig(strategy="auto")
         if self.max_tokens is not None:
             kwargs["max_tokens"] = self.max_tokens
+        if self.drop_stale_thinking:
+            kwargs["additional_request_fields"] = {
+                "anthropic_beta": [THINKING_BINDING_BETA],
+                "thinking": {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
+            }
         return kwargs
 
 
@@ -115,6 +129,19 @@ CLAUDE_HAIKU = ModelProfile(temperature=0.1, cache_strategy="auto", compose_capa
 # (the message is now "The provided request is not valid"), 1.0 and omitted
 # accepted; cachePoint wrote then read a 22,503-token system prefix on both.
 CLAUDE_EXTENDED_THINKING = ModelProfile(temperature=None, cache_strategy="auto")
+
+# Claude whose thinking is always on and bound to the conversation (Opus 5.6, Sonnet 5.6).
+# Each replayed thinking block must follow the same system prompt, tools and earlier messages
+# it was written after; otherwise the request fails with a 400, which Converse reports as
+# "The provided request is not valid" (Opus 5.5 / Sonnet 5.5 let it through on accounts that
+# used Claude on Bedrock before 2026-08-31). drop_block makes Bedrock drop such a block and
+# every later one instead. The agent keeps its system prompt the same for the whole
+# conversation (the time goes with each turn's input, session_runtime.turn_input), so this
+# is the safety net for a history restored from Memory or edited by a hook, and for a block
+# that Strands 1.63 folded from two thinking blocks streamed under one ConverseStream content
+# block index (one reasoningText carrying both signatures; rejected the same way).
+# https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html
+CLAUDE_BOUND_THINKING = ModelProfile(temperature=None, cache_strategy="auto", drop_stale_thinking=True)
 
 # Claude with adaptive thinking (e.g. Opus 4.6). Temperature=1 is required
 # when reasoning is enabled; Strands handles this internally.
@@ -163,10 +190,11 @@ NO_TEMPERATURE_IMPLICIT_CACHE = ModelProfile(temperature=None, cache_strategy="n
 # is accepted.
 #
 # cache_strategy="system": unlike GPT and Kimi K3, this model accepts Bedrock's
-# cachePoint, and it needs one before the part of the system prompt that changes every
-# turn ({now}, then the environment). With a ~4,900-token system prompt whose last line
-# changed between two turns, the second turn read nothing from the cache as one text
-# block, and read 4,870 tokens with a cachePoint before the changing line. Within a turn
+# cachePoint, and it needs one before the per-user part at the end of the system prompt
+# (the environment; the time is no longer in the system prompt, it goes with each turn's
+# input). With a ~4,900-token system prompt whose last line changed between two turns, the
+# second turn read nothing from the cache as one text block, and read 4,870 tokens with a
+# cachePoint before the changing line. Within a turn
 # (the same system prompt, the messages growing), implicit caching read the whole previous
 # request either way, cachePoint or not. "auto" would place that cachePoint too, but
 # Strands 1.63 has no prompt-caching data for this model id, so it would add no cache
@@ -203,8 +231,8 @@ _DEFAULT = CLAUDE_STANDARD
 
 MODEL_PROFILES: dict[str, ModelProfile] = {
     # Anthropic Claude
-    "global.anthropic.claude-opus-5-6": CLAUDE_EXTENDED_THINKING,
-    "global.anthropic.claude-sonnet-5-6": CLAUDE_EXTENDED_THINKING,
+    "global.anthropic.claude-opus-5-6": CLAUDE_BOUND_THINKING,
+    "global.anthropic.claude-sonnet-5-6": CLAUDE_BOUND_THINKING,
     "global.anthropic.claude-opus-5-5": CLAUDE_EXTENDED_THINKING,
     "global.anthropic.claude-sonnet-5-5": CLAUDE_EXTENDED_THINKING,
     "global.anthropic.claude-sonnet-5": CLAUDE_ADAPTIVE_THINKING,
