@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-from sdpm.engine.builder.formatting import TEXT_WARPS
+from sdpm.engine.builder.formatting import TEXT_WARPS, text_outline_problem
 from sdpm.engine.schema.comments import is_comment_element
 from sdpm.engine.schema.lint_chart import lint_chart
 from sdpm.utils.text import broken_link_in_styled_text, unescaped_brace_in_styled_text
@@ -128,6 +128,11 @@ def _lint_common(si: int, ei: int, elem: dict) -> list[dict]:
     if isinstance(preset, str) and preset not in TEXT_WARPS:
         results.append(_diag(si, ei, "invalid-textWarp",
                              f"textWarp preset '{preset}' is not an OOXML warp name."))
+    # textOutline — the builder leaves out one it cannot write
+    outline = elem.get("textOutline")
+    problem = text_outline_problem(outline) if outline else None
+    if problem:
+        results.append(_diag(si, ei, "invalid-textOutline", f"textOutline {problem}."))
     # styled text whose tag holds a bare }
     text = elem.get("text")
     if isinstance(text, str) and unescaped_brace_in_styled_text(text):

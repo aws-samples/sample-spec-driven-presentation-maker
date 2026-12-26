@@ -358,6 +358,8 @@ class PPTXBuilder(
                                 if elem.get("align"):
                                     val = {"text": text, "align": elem["align"]}
                                 self._fill_placeholder(ph, val)
+                            if elem.get("textOutline"):
+                                self._apply_text_outline(ph, elem["textOutline"])
                             # Apply position from elem x/y/width/height
                             pos_val = {}
                             if elem.get("x") is not None:

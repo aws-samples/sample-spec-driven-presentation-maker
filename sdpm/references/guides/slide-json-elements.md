@@ -44,6 +44,7 @@ Expands an external JSON file's elements array. Draw order is controlled by posi
   - Height guide: 1 line = `fontSize × 3.5`, multiple lines = `lines × fontSize × 2.7` (varies with afterSpace etc.)
 - `fontFamily`: the font for Latin letters and digits in this box (omit for the deck's
   `fonts.halfwidth`). CJK text keeps `fonts.fullwidth`; `{{eafont=…}}` names another
+- `textOutline`: outline on the letters, `{"color": "#FFFFFF", "width": 2, "opacity": 1}` (`width` in pt). Half of it covers the letter: put a thick one (20) on a copy of the box behind it
 - `marginTop`: textboxes keep PowerPoint's default top inset (7), so the visual top of the text sits below `y`. Set `marginTop: 0` when the text's top edge must align exactly with `y` (or with a neighbouring shape)
 - Code blocks with syntax highlighting: `code_to_slide` (`slide-json-media`)
 
