@@ -56,6 +56,12 @@ describe("useDeckSurfacePorts", () => {
 
   const ports = (input: Partial<DeckSurfacePortsInput> = {}) => renderHook(() => useDeckSurfacePorts({ ...OPEN, ...input }), { wrapper }).result.current.ports
 
+  it("passes the API's notes through to the slide snapshot", () => {
+    const input = deck({ slides: [{ ...deck().slides[0], notes: "Welcome" }] })
+    expect(snapshotOf(input, null).slides[0].notes).toBe("Welcome")
+    expect(snapshotOf(deck(), null).slides[0].notes).toBeNull()
+  })
+
   it("submitComments creates the review through the API for the open deck", async () => {
     createReview.mockResolvedValue({ id: "20261101-102000-a1b2", message: "[review:20261101-102000-a1b2] …" })
     await expect(ports().submitComments!(submission)).resolves.toEqual({ id: "20261101-102000-a1b2", message: "[review:20261101-102000-a1b2] …" })

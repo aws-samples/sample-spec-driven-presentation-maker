@@ -29,6 +29,7 @@ export interface DeckSummary {
 }
 
 export interface SlidePreview {
+  notes?: string
   slug: string
   previewUrl: string | null
   composeUrl?: string | null

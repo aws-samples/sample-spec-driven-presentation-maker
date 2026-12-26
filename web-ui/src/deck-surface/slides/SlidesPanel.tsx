@@ -11,7 +11,7 @@
  * only the stage needs: what each slide was last drawn with, the drawing going on, the slide
  * waiting for it to end, when the reader last chose.
  *
- * ← → move between slides and S opens the speaker view (the player, with a `speaker` port),
+ * ← → move between slides and S toggles PPTX notes or opens the HTML speaker view,
  * while the focus is in the surface or on the page's body and not in a field; they do nothing
  * while the panel is not shown. The line under the stage says so, and says when an HTML block
  * has the keys instead.
@@ -249,6 +249,9 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
     ? { slide: jump, onState: onPlayerState, onNotes: setNotes, onSpeaker: speaker ? openSpeaker : undefined }
     : null), [playing, jump, onPlayerState, speaker, openSpeaker])
 
+  const [notesOpen, setNotesOpen] = useState(false)
+  const pptx = snapshot.format === "pptx" && slide?.notes !== undefined
+
   /* ── Keys ── */
   const [blockHasKeys, setBlockHasKeys] = useState(false)
   useSurfaceKeys(({ event: e, active: focus }) => {
@@ -257,9 +260,10 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault()
       step(e.key === "ArrowLeft" ? -1 : 1)
-    } else if ((e.key === "s" || e.key === "S") && !e.repeat && !e.shiftKey && player?.onSpeaker) {
+    } else if ((e.key === "s" || e.key === "S") && !e.repeat && !e.shiftKey && (player?.onSpeaker || pptx)) {
       e.preventDefault()
-      player.onSpeaker()
+      if (player?.onSpeaker) player.onSpeaker()
+      else setNotesOpen((open) => !open)
     }
   }, { enabled: active })
   useEffect(() => {
@@ -306,43 +310,62 @@ export function SlidesPanel({ snapshot, ports, active, selected, onSelect, revea
   return (
     <div ref={panelRef} data-surface-slides="" hidden={!content && !active} className={PANEL}>
       <div className={slidesGridClass({ trayOn, content })}>
-        <div data-slide-scroller="" className={STAGE_COLUMN}>
-          <Stage
-            snapshot={snapshot}
-            slug={slide?.slug ?? null}
-            index={index}
-            title={slide ? titles.get(slide.slug) ?? null : null}
-            show={show}
-            player={player}
-            playerRef={frame}
-            reducedMotion={reducedMotion}
-            onDrawing={setDrawing}
-            onBlanked={setBlanked}
-            blocks={running}
-            onPrev={() => step(-1)}
-            onNext={() => step(1)}
-            countButton={countButton}
-            placement={placement}
-          />
-          <p className={KEYS_LINE}>
-            {blockHasKeys ? t("keysInBlock") : (
-              <>
-                <span className={KEYS_ITEM}>
-                  <kbd className={KEY}><ArrowLeft className="h-3 w-3" /></kbd>
-                  <kbd className={KEY}><ArrowRight className="h-3 w-3" /></kbd>
-                  {t("keySlide")}
-                </span>
-                {player?.onSpeaker && (
-                  <span className="inline-flex items-center gap-1">
-                    <kbd className={KEY}>{t("speakerKey")}</kbd>
-                    {t("keySpeaker")}
+        <div data-slide-scroller="" className={STAGE_COLUMN + " @min-[1280px]/surface:flex-row"}>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+            <Stage
+              snapshot={snapshot}
+              slug={slide?.slug ?? null}
+              index={index}
+              title={slide ? titles.get(slide.slug) ?? null : null}
+              show={show}
+              player={player}
+              playerRef={frame}
+              reducedMotion={reducedMotion}
+              onDrawing={setDrawing}
+              onBlanked={setBlanked}
+              blocks={running}
+              onPrev={() => step(-1)}
+              onNext={() => step(1)}
+              countButton={countButton}
+              placement={placement}
+            />
+            <p className={KEYS_LINE}>
+              {blockHasKeys ? t("keysInBlock") : (
+                <>
+                  <span className={KEYS_ITEM}>
+                    <kbd className={KEY}><ArrowLeft className="h-3 w-3" /></kbd>
+                    <kbd className={KEY}><ArrowRight className="h-3 w-3" /></kbd>
+                    {t("keySlide")}
                   </span>
-                )}
-              </>
-            )}
-            {!playing && show.kind === "content" && blanked > 0 && <span>{t("imagesBlanked", { count: blanked })}</span>}
-            {!playing && show.kind === "content" && blocks?.key === entryKey && blocks.changed && <span>{t("blocksChanged")}</span>}
-          </p>
+                  {pptx && (
+                    <button type="button" aria-pressed={notesOpen} aria-label={t("pptxNotes")}
+                      className="inline-flex items-center gap-1 rounded px-1 hover:bg-background-hover aria-pressed:bg-background-hover"
+                      onClick={() => setNotesOpen((open) => !open)}>
+                      <kbd className={KEY}>{t("speakerKey")}</kbd>
+                      {t("pptxNotes")}
+                    </button>
+                  )}
+                  {player?.onSpeaker && (
+                    <span className="inline-flex items-center gap-1">
+                      <kbd className={KEY}>{t("speakerKey")}</kbd>
+                      {t("keySpeaker")}
+                    </span>
+                  )}
+                </>
+              )}
+              {!playing && show.kind === "content" && blanked > 0 && <span>{t("imagesBlanked", { count: blanked })}</span>}
+              {!playing && show.kind === "content" && blocks?.key === entryKey && blocks.changed && <span>{t("blocksChanged")}</span>}
+            </p>
+          </div>
+          {pptx && notesOpen && (
+            <aside aria-label={t("pptxNotes")}
+              className="max-h-40 flex-none overflow-auto rounded-md border border-border p-3 text-sm @min-[1280px]/surface:max-h-none @min-[1280px]/surface:w-64 @min-[1280px]/surface:[contain:size]">
+              <h3 className="mb-2 font-semibold">{t("pptxNotes")}</h3>
+              <p key={slide.slug} className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {slide.notes?.trim() ? slide.notes : t("noPptxNotes")}
+              </p>
+            </aside>
+          )}
         </div>
         <Thumbnails
           slides={slides}
