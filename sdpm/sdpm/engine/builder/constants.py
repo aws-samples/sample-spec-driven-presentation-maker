@@ -63,3 +63,7 @@ ARCH_GROUP_DEFS = {
     "generic":                  ("#7D8998", None,      None,                                     None,         "center"),
     "generic-dashed":           ("#7D8998", "dash",    None,                                     None,         "center"),
 }
+
+#: The links DrawingML knows: on text, on text under the mouse, on a shape under the mouse
+#: (``hlinkClick`` is also a shape's own click). Each names its target by ``r:id``.
+LINK_TAGS = ("hlinkClick", "hlinkMouseOver", "hlinkHover")

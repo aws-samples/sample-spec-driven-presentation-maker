@@ -4,7 +4,7 @@
 import sys
 
 from sdpm.engine.accessibility import write_element_metadata
-from sdpm.engine.builder.constants import ARCH_GROUP_DEFS
+from sdpm.engine.builder.constants import ARCH_GROUP_DEFS, LINK_TAGS
 from sdpm.engine.builder.shape_ids import free_shape_ids, is_raw_xml_element
 from sdpm.engine.schema.comments import is_comment_element
 from sdpm.utils import xml_safe
@@ -116,6 +116,7 @@ class GroupMixin:
             # rIds are meaningless in this package, so add each saved image
             # as a part of the new slide and rewrite r:embed/r:link.
             self._reattach_xml_images(slide, grp_el, elem.get("_groupImages"))
+            self._reattach_xml_links(slide, grp_el, elem.get("_groupLinks"))
             self._apply_text_pipeline_to_injected_xml(grp_el)
             spTree = slide._element.find(qn('p:cSld')).find(qn('p:spTree'))
             spTree.append(grp_el)
@@ -304,6 +305,34 @@ class GroupMixin:
                 if old and old in new_rids:
                     el_ref.set(attr, new_rids[old])
 
+    def _reattach_xml_links(self, slide, xml_el, links_map: dict[str, str] | None) -> None:
+        """Give the links in injected XML relationships of this slide, and drop the rest.
+
+        A link names its target by a relationship of the slide the XML was read from. An
+        address was saved on import and gets a relationship here. A jump to another slide
+        was not, nor was anything by an import from before addresses were saved: such a
+        link is removed, since its ``r:id`` would name nothing on this slide, or something
+        else. One with an empty ``r:id`` ("next slide", "end show") needs no target and stays.
+
+        Args:
+            slide: The slide the XML is injected into.
+            xml_el: The parsed group or shape, changed in place.
+            links_map: ``{rId in the XML: address}``, as the import saved it.
+        """
+        from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+        from pptx.oxml.ns import qn
+        for link in list(xml_el.iter(*(qn(f"a:{tag}") for tag in LINK_TAGS))):
+            old = link.get(qn("r:id"))
+            if not old:
+                continue
+            address = (links_map or {}).get(old)
+            if address:
+                link.set(qn("r:id"), slide.part.relate_to(address, RT.HYPERLINK, is_external=True))
+            else:
+                print(f"Warning: no address saved for a link in imported XML "
+                      f"({link.get('action') or old}) — link dropped", file=sys.stderr)
+                link.getparent().remove(link)
+
     def _add_raw_shape(self, slide, elem):
         """Inject a verbatim shape XML (WordArt-class passthrough)."""
         shape_xml = elem.get("_shapeXml")
@@ -312,6 +341,7 @@ class GroupMixin:
         from pptx.oxml.ns import qn
         sp_el = xml_safe.fromstring(shape_xml)
         self._reattach_xml_images(slide, sp_el, elem.get("_shapeImages"))
+        self._reattach_xml_links(slide, sp_el, elem.get("_shapeLinks"))
         self._apply_text_pipeline_to_injected_xml(sp_el)
         spTree = slide._element.find(qn('p:cSld')).find(qn('p:spTree'))
         spTree.append(sp_el)
