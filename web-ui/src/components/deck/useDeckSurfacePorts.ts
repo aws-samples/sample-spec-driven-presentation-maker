@@ -149,7 +149,7 @@ export function snapshotOf(deck: DeckDetail, owner: string | null): DeckSnapshot
     template: deck.template ?? null,
     slides: deck.slides.map((s) => {
       const url = s.composeUrl ?? s.previewUrl
-      return { slug: s.slug, built: null, stamp: url ? previewIdentity(url) : null }
+      return { slug: s.slug, notes: s.notes ?? null, built: null, stamp: url ? previewIdentity(url) : null }
     }),
     check: null,
     previewEnvironment: null,

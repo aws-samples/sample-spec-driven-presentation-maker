@@ -105,7 +105,13 @@ export interface DeckSnapshot {
 }
 
 /** `built`: whether the slide's file exists (null when unknown). `stamp`: the preview's stamp; a change reloads it. */
-export interface SlideStamp { slug: string; built: boolean | null; stamp: string | null }
+export interface SlideStamp {
+  slug: string
+  built: boolean | null
+  stamp: string | null
+  /** The Web UI passes null for a slide without notes. Hosts without notes support omit this field. */
+  notes?: string | null
+}
 export interface SpecCheck { ok: boolean; errors: string[]; warnings: string[]; slugs: string[] }
 export interface PreviewEnvironment { status: "unavailable"; missing: string[]; install: string; note?: string }
 export interface ScriptWarning { slug: string; kinds: ("navigation" | "popup" | "external-url" | "webrtc")[] }

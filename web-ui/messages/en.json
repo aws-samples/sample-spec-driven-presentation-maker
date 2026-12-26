@@ -814,6 +814,8 @@
       "loadFailed": "Couldn't read this slide",
       "retry": "Retry",
       "imagesBlanked": "{count, plural, one {# image cannot be shown} other {# images cannot be shown}}",
+      "pptxNotes": "Speaker notes",
+      "noPptxNotes": "No speaker notes",
       "keySlide": "slide",
       "speakerKey": "S",
       "keySpeaker": "speaker view",

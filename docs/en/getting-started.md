@@ -297,6 +297,13 @@ slide overview. To get a PDF, open `output.html?print-pdf` and print from the br
 - Slides can run JavaScript. Apache ECharts and D3 are bundled and embedded only in decks
   that use them.
 
+### PPTX speaker notes in the Web UI
+
+In the **Slides** tab, choose **Speaker notes** or press `S` to show or hide the current
+slide's notes. They appear beside the slide on wide screens and below it on smaller screens.
+Notes start hidden. If the deck API returns no notes for a slide, the pane shows
+**No speaker notes**. On the AWS stack, only the deck owner receives notes.
+
 ### HTML decks in the Web UI
 
 On the first chat screen, turn on **Build as HTML** (under **Fast path** / **Review path**)

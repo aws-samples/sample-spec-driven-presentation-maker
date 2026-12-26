@@ -74,6 +74,29 @@ describe.each(PORT_SETS)("SlidesPanel ($name ports)", ({ make }) => {
     expect(thumbs[1].getAttribute("aria-current")).toBe("true")
   })
 
+  it("leaves the notes control out for hosts without notes support", () => {
+    mount()
+    expect(screen.queryByRole("button", { name: "Speaker notes" })).toBeNull()
+  })
+
+  it("keeps PPTX notes hidden until requested and follows the selected slide as plain text", () => {
+    const snap = snapshot({ cover: "1", why: "1", extra: "1" })
+    snap.slides[0].notes = "<b>Hello</b>"
+    snap.slides[1].notes = "  "
+    snap.slides[2].notes = null
+    mount(snap)
+    expect(screen.queryByText("<b>Hello</b>")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Speaker notes" }))
+    expect(screen.getByText("<b>Hello</b>")).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: "ArrowRight" })
+    expect(screen.queryByText("<b>Hello</b>")).toBeNull()
+    expect(screen.getByText("No speaker notes")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Next slide" }))
+    expect(screen.getByText("No speaker notes")).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: "s" })
+    expect(screen.queryByText("No speaker notes")).toBeNull()
+  })
+
   it("← → move between slides, not from a field", async () => {
     mount()
     fireEvent.keyDown(document.body, { key: "ArrowRight" })
@@ -148,6 +171,7 @@ describe("SlidesPanel with an HTML deck", () => {
     const view = renderWithIntl(<Root snap={html} ports={{ ...m.ports, speaker }} />)
     expect(view.container.querySelector('iframe[title="HTML deck: Deck"]')?.getAttribute("sandbox")).toBe("allow-scripts allow-popups allow-popups-to-escape-sandbox")
     fireEvent.click(screen.getByRole("button", { name: "Speaker view" }))
+    expect(screen.queryByRole("button", { name: "Speaker notes" })).toBeNull()
     expect(speaker.open).toHaveBeenCalledTimes(1)
     fireEvent.keyDown(document.body, { key: "s" })
     expect(speaker.open).toHaveBeenCalledTimes(2)

@@ -814,6 +814,8 @@
       "loadFailed": "このスライドを読めませんでした",
       "retry": "再試行",
       "imagesBlanked": "{count, plural, other {画像 # 件を表示できません}}",
+      "pptxNotes": "発表者ノート",
+      "noPptxNotes": "発表者ノートはありません",
       "keySlide": "スライド",
       "speakerKey": "S",
       "keySpeaker": "発表者ビュー",
