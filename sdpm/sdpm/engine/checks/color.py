@@ -1,15 +1,15 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""Colour token discipline check for inline directives.
+"""Colour token discipline checks for inline directives and JSON keys.
 
 Verifies that every colour set inline in a text string (``{{#FF9900:text}}``,
 ``{{bold,#FF9900:text}}``, nested or link forms) is one of the ``#RRGGBB``
 values declared as a custom property in the ``:root`` block of the project's
 active style (specs/art-direction.html).
 
-Only inline directives are checked here: a colour given as a JSON key
-(``fill``, ``color`` and so on) is a separate slice. Like the font-size check,
-this emits warnings only and does not block generation.
+Explicit hex colours in JSON properties (such as ``fill`` and ``fontColor``)
+are checked separately from inline directives. Like the font-size check,
+both checks emit warnings only and do not block generation.
 """
 
 from __future__ import annotations
@@ -26,6 +26,14 @@ _CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
 # `--name: #RRGGBB;` declarations. `var(--other)` references and other value
 # forms (rgb(), 3-digit hex) are not captured.
 _COLOR_TOKEN_RE = re.compile(r"--[\w-]+\s*:\s*(#[0-9A-Fa-f]{6})\s*(?:;|$)", re.MULTILINE)
+
+# Solid colour properties documented in the slide/deck JSON guides.
+_COLOR_KEYS = {
+    "background", "color", "fill", "defaultTextColor", "fontColor", "iconColor",
+    "line", "defaultBackground", "axisColor", "gridlineColor", "fgColor", "bgColor",
+}
+_HEX_COLOR_RE = re.compile(r"#[0-9A-Fa-f]{6}")
+_GRADIENT_KEYS = {"gradient", "textGradient", "lineGradient"}
 
 
 def parse_allowed_colors(art_direction_path: Path) -> set[str]:
@@ -77,6 +85,52 @@ def _walk_inline_colors(node) -> Iterable[tuple[list[str], str]]:
             yield ([], color)
 
 
+def _walk_json_colors(node: object) -> Iterable[tuple[list[str], str]]:
+    """Yield paths and uppercase hex colours for explicit solid colour properties."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in _COLOR_KEYS:
+                if isinstance(value, str) and _HEX_COLOR_RE.fullmatch(value):
+                    yield ([key], value.upper())
+            elif key not in _GRADIENT_KEYS:
+                for path, color in _walk_json_colors(value):
+                    yield ([str(key)] + path, color)
+    elif isinstance(node, list):
+        for i, value in enumerate(node):
+            for path, color in _walk_json_colors(value):
+                yield ([f"[{i}]"] + path, color)
+
+
+def check_json_color_tokens(slides_data: dict, json_path: Path) -> list[str]:
+    """Check explicit solid hex colours in deck and slide JSON against style tokens.
+
+    Returns warnings only; skips non-hex values, gradients and decks without
+    an active style declaring hex colour tokens.
+    """
+    art_direction = find_art_direction(json_path)
+    if art_direction is None:
+        return []
+    allowed = parse_allowed_colors(art_direction)
+    if not allowed:
+        return []
+
+    violations: dict[str, list[str]] = {}
+    for key in ("defaultBackground", "defaultTextColor"):
+        value = slides_data.get(key)
+        if isinstance(value, str) and _HEX_COLOR_RE.fullmatch(value):
+            color = value.upper()
+            if color not in allowed:
+                violations.setdefault(color, []).append(f"deck {key}")
+    for slide_idx, slide in enumerate(slides_data.get("slides", []), start=1):
+        slug = slide.get("id", "")
+        base = f"page{slide_idx:02d}({slug})" if slug else f"page{slide_idx:02d}"
+        for path, color in _walk_json_colors(slide):
+            if color not in allowed:
+                violations.setdefault(color, []).append(base + " " + ".".join(path))
+
+    return _format_warnings(violations, allowed, art_direction, json_path, "JSON")
+
+
 def check_inline_color_tokens(
     slides_data: dict,
     json_path: Path,
@@ -104,6 +158,17 @@ def check_inline_color_tokens(
                 location = base + (" " + ".".join(path) if path else "") + ":inline"
                 violations.setdefault(color, []).append(location)
 
+    return _format_warnings(violations, allowed, art_direction, json_path, "inline")
+
+
+def _format_warnings(
+    violations: dict[str, list[str]],
+    allowed: set[str],
+    art_direction: Path,
+    json_path: Path,
+    kind: str,
+) -> list[str]:
+    """Format grouped warnings consistently for both colour checks."""
     if not violations:
         return []
 
@@ -114,7 +179,7 @@ def check_inline_color_tokens(
         display_path = art_direction.name
     allowed_str = ", ".join(sorted(allowed))
     warnings = [
-        f"inline colour token discipline: allowed colours = [{allowed_str}] "
+        f"{kind} colour token discipline: allowed colours = [{allowed_str}] "
         f"(from {display_path})"
     ]
     for color in sorted(violations):
