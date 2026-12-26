@@ -81,29 +81,43 @@ def _warped_text_is_styled(x_el, through_text_pipeline):
                for rpr in tx_body.iter(f'{{{_NS["a"]}}}rPr'))
 
 
-def _rebased_group_xml(group_xml, off_x, off_y, ch_off_x, ch_off_y, scale_x, scale_y):
-    """``group_xml`` with its own ``grpSpPr/xfrm/off`` taken out of the space it was written in.
+def _rebase_kept_xml(elem: dict, off_x: float, off_y: float, ch_off_x: float, ch_off_y: float,
+                     scale_x: float, scale_y: float) -> None:
+    """Take the XML an element was kept as out of the space it was written in.
 
-    A group kept verbatim carries its ``off`` in the child coordinate space of the group that
-    holds it. Once that group is taken apart, the offset has to become the one its siblings
-    just got — ``off + (own off - chOff) * scale`` — or the whole group lands ``chOff - off``
-    away. Read and written in EMU, where the value is still exact.
+    A group or a shape kept verbatim carries its ``off`` and ``ext`` in the child coordinate
+    space of the group that holds it. Once that group is taken apart, both have to go through
+    what its siblings just went through — ``off + (own off - chOff) * scale`` for the place,
+    ``ext * scale`` for the size — or the element lands ``chOff - off`` away, at the size it
+    had before the group was resized. Read and written in EMU, where the values are still exact.
 
-    Only the group's position changes: ``chOff`` and both extents stay, so the shapes inside
-    keep their coordinates and the whole group moves, which is what a group's ``off`` means.
+    A group's ``chOff`` and ``chExt`` stay, so the shapes inside keep their coordinates and the
+    whole group moves and scales, which is what a group's ``off`` and ``ext`` mean.
+
+    Args:
+        elem: The element as extracted, changed in place. Left alone when it keeps no XML.
+        off_x, off_y: Where the group taken apart sits.
+        ch_off_x, ch_off_y: Where that group's child space starts.
+        scale_x, scale_y: How much the group enlarges its children.
     """
     from lxml import etree as _et
-    try:
-        el = _et.fromstring(group_xml.encode('utf-8'))
-        off = el.find(f'{{{_NS["p"]}}}grpSpPr/{{{_NS["a"]}}}xfrm/{{{_NS["a"]}}}off')
-        if off is None:
-            return group_xml
-        own_x, own_y = int(off.get('x')), int(off.get('y'))
-        off.set('x', str(round(off_x + (own_x - ch_off_x) * scale_x)))
-        off.set('y', str(round(off_y + (own_y - ch_off_y) * scale_y)))
-        return _et.tostring(el, encoding='unicode')
-    except Exception:
-        return group_xml
+    for key, props in (("_groupXml", "grpSpPr"), ("_shapeXml", "spPr")):
+        if not elem.get(key):
+            continue
+        try:
+            el = _et.fromstring(elem[key].encode('utf-8'))
+            xfrm = el.find(f'{{{_NS["p"]}}}{props}/{{{_NS["a"]}}}xfrm')
+            off, ext = (xfrm.find(f'{{{_NS["a"]}}}{tag}') for tag in ('off', 'ext'))
+            own_x, own_y = int(off.get('x')), int(off.get('y'))
+            off.set('x', str(round(off_x + (own_x - ch_off_x) * scale_x)))
+            off.set('y', str(round(off_y + (own_y - ch_off_y) * scale_y)))
+            ext.set('cx', str(round(int(ext.get('cx')) * scale_x)))
+            ext.set('cy', str(round(int(ext.get('cy')) * scale_y)))
+            elem[key] = _et.tostring(el, encoding='unicode')
+        except Exception as e:
+            # Out of place is better than gone, which is what raising here would make it.
+            print(f"Warning: a grouped {elem.get('type')} keeps the position it had inside "
+                  f"its group: {e}", file=sys.stderr)
 
 
 def _extract_raw_shape(shape, output_dir, slide_idx, img_counter):
@@ -493,13 +507,11 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
 
                         sub_elem["x"] = round(abs_x / emu_per_px)
                         sub_elem["y"] = round(abs_y / emu_per_px)
-                        # A child group kept verbatim carries its own ``off``, in THIS
+                        # A child kept verbatim carries its own ``off`` and ``ext``, in THIS
                         # group's child space, and the builder injects that XML as it is. So
-                        # the offset is re-based along with the x/y above.
-                        if sub_elem.get("_groupXml"):
-                            sub_elem["_groupXml"] = _rebased_group_xml(
-                                sub_elem["_groupXml"], group_off_x, group_off_y,
-                                ch_off_x, ch_off_y, scale_x, scale_y)
+                        # they are re-based along with the x/y above.
+                        _rebase_kept_xml(sub_elem, group_off_x, group_off_y,
+                                         ch_off_x, ch_off_y, scale_x, scale_y)
                         sub_elem["width"] = round(sub_shape.width * scale_x / emu_per_px)
                         sub_elem["height"] = round(sub_shape.height * scale_y / emu_per_px)
                         _scale_table_tracks(sub_elem, scale_x, scale_y)
@@ -532,11 +544,9 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
                                         el["x"] = round(new_x / emu_per_px)
                                         el["y"] = round(new_y / emu_per_px)
                                         # Same re-basing as above, one or more levels down:
-                                        # a group kept verbatim is moved by its own ``off``,
+                                        # what is kept verbatim is moved by its own ``off``,
                                         # not by the x/y just written.
-                                        if el.get("_groupXml"):
-                                            el["_groupXml"] = _rebased_group_xml(
-                                                el["_groupXml"], gox, goy, gcx, gcy, sx, sy)
+                                        _rebase_kept_xml(el, gox, goy, gcx, gcy, sx, sy)
                                         if el.get("type") == "freeform":
                                             el["_xEmu"] = round(new_x)
                                             el["_yEmu"] = round(new_y)
