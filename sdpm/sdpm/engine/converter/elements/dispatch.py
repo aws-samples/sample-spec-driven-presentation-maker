@@ -12,7 +12,7 @@ from ..xml_helpers import _extract_fill_from_xml
 from .shapes import extract_line_element, extract_freeform_element, extract_shape_element
 from .textbox import extract_textbox_element
 from .media import (extract_video_element, extract_picture_element,
-                    _extract_blipfill_image, _save_referenced_images,
+                    _extract_blipfill_image, _referenced_links, _save_referenced_images,
                     _image_ext, _save_image_part)
 
 def _shape_needs_raw_passthrough(shape):
@@ -106,14 +106,37 @@ def _rebased_group_xml(group_xml, off_x, off_y, ch_off_x, ch_off_y, scale_x, sca
         return group_xml
 
 
-def _extract_raw_shape(shape, output_dir, slide_idx, img_counter):
-    """Save shape XML verbatim (plus referenced images) for lossless rebuild."""
+def _keep_xml(elem: dict, kind: str, shape, output_dir, slide_idx: int, img_counter: int) -> int:
+    """Keep *shape*'s own XML on *elem*, with the pictures and links it refers to.
+
+    Args:
+        elem: The element as extracted, changed in place.
+        kind: ``"group"`` or ``"shape"``, which names the keys the builder reads:
+            ``_groupXml``, ``_groupImages``, ``_groupLinks``, or the ``_shape`` ones.
+        shape: The group or shape whose XML is kept.
+        output_dir: Where the pictures are saved. Without one, none are.
+        slide_idx: The slide's index, for the names of the saved pictures.
+        img_counter: The number of pictures saved so far on this slide.
+
+    Returns:
+        ``img_counter``, advanced by the pictures saved here.
+    """
     from lxml import etree as _et
-    elem = _base_element(shape, "rawShape")
-    elem["_shapeXml"] = _et.tostring(shape._element, encoding='unicode')
-    rid_map, img_counter = _save_referenced_images(shape, output_dir, slide_idx, img_counter, "raw")
+    elem[f"_{kind}Xml"] = _et.tostring(shape._element, encoding='unicode')
+    rid_map, img_counter = _save_referenced_images(
+        shape, output_dir, slide_idx, img_counter, "grp" if kind == "group" else "raw")
     if rid_map:
-        elem["_shapeImages"] = rid_map
+        elem[f"_{kind}Images"] = rid_map
+    links = _referenced_links(shape)
+    if links:
+        elem[f"_{kind}Links"] = links
+    return img_counter
+
+
+def _extract_raw_shape(shape, output_dir, slide_idx, img_counter):
+    """Save shape XML verbatim (plus referenced images and links) for lossless rebuild."""
+    elem = _base_element(shape, "rawShape")
+    img_counter = _keep_xml(elem, "shape", shape, output_dir, slide_idx, img_counter)
     return elem, img_counter
 
 
@@ -385,13 +408,7 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
             or (scaled and (_has_freeforms(shape) or _subpixel_children(shape)
                             or _child_group_keeps_own_xml(shape))):
         try:
-            from lxml import etree as _et
-            elem["_groupXml"] = _et.tostring(shape._element, encoding='unicode')
-            # Save any images referenced from inside the group XML — see
-            # _save_referenced_images for why the rId mapping is required.
-            rid_map, img_counter = _save_referenced_images(shape, output_dir, slide_idx, img_counter, "grp")
-            if rid_map:
-                elem["_groupImages"] = rid_map
+            img_counter = _keep_xml(elem, "group", shape, output_dir, slide_idx, img_counter)
         except Exception:
             pass
     
@@ -414,8 +431,8 @@ def extract_group_element(shape, theme_colors=None, color_mapping=None, theme_st
             fill_info = _extract_fill_from_xml(grp_sp_pr, theme_colors, color_mapping)
             grp_fill_gradient = fill_info.get("gradient")
             # For gradient grpFill, preserve entire group XML for lossless roundtrip
-            from lxml import etree as _et
-            elem["_groupXml"] = _et.tostring(shape._element, encoding='unicode')
+            if "_groupXml" not in elem:
+                img_counter = _keep_xml(elem, "group", shape, output_dir, slide_idx, img_counter)
     
     # Extract each shape in the group
     for sub_shape in shape.shapes:

@@ -4,6 +4,7 @@
 import sys
 from pathlib import Path
 
+from sdpm.engine.builder.constants import LINK_TAGS
 from ..constants import _NS, _base_element, _add_flip, _hex
 from ..xml_helpers import _extract_line_from_xml, _extract_visual_effects
 
@@ -92,6 +93,29 @@ def _save_referenced_images(shape, output_dir, slide_idx, img_counter, prefix):
         except Exception:
             continue
     return rid_map, img_counter
+
+
+def _referenced_links(shape) -> dict[str, str]:
+    """The addresses a shape's XML links to, for raw XML that is re-injected on rebuild.
+
+    The counterpart of _save_referenced_images: a link names its address by a
+    relationship of the source slide, so without this mapping the injected XML
+    carries a dangling r:id. A jump to another slide has no address of its own and
+    is left out.
+
+    Args:
+        shape: The shape or group whose XML is kept.
+
+    Returns:
+        ``{rId: address}``, empty when there is no link to keep.
+    """
+    links = {}
+    for el_link in shape._element.iter(*(f'{{{_NS["a"]}}}{tag}' for tag in LINK_TAGS)):
+        rid = el_link.get(f'{{{_NS["r"]}}}id')
+        rel = shape.part.rels.get(rid) if rid else None
+        if rel is not None and rel.is_external:
+            links[rid] = rel.target_ref
+    return links
 
 
 def _extract_svg_blob(shape):
