@@ -1,11 +1,14 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
-"""Tests for sdpm.engine.checks.color (inline colour token discipline, #135)."""
+"""Tests for sdpm.engine.checks.color (colour token discipline, #135)."""
 
 from __future__ import annotations
 
+import pytest
+
 from sdpm.engine.checks.color import (
     check_inline_color_tokens,
+    check_json_color_tokens,
     parse_allowed_colors,
 )
 
@@ -109,3 +112,107 @@ def test_unclosed_root_blocks_do_not_make_the_parser_slow(tmp_path):
     start = time.perf_counter()
     assert parse_allowed_colors(path) == set()
     assert time.perf_counter() - start < 2
+
+
+class TestJsonColors:
+    @pytest.mark.parametrize("key", [
+        "background", "color", "fill", "defaultTextColor", "fontColor", "iconColor",
+        "line", "defaultBackground", "axisColor", "gridlineColor", "fgColor", "bgColor",
+    ])
+    def test_solid_colour_keys(self, tmp_path, key):
+        project = _project(tmp_path)
+        data = {"slides": [{}, {"id": "intro", "elements": [{key: "#ff9900"}]}]}
+        assert check_json_color_tokens(data, project) == []
+        data["slides"][1]["elements"][0][key] = "#abcdef"
+        warnings = check_json_color_tokens(data, project)
+        assert warnings == [
+            "JSON colour token discipline: allowed colours = [#161D26, #FF9900, #FFFFFF] "
+            "(from specs/art-direction.html)",
+            f"  #ABCDEF → 1 occurrence(s): page02(intro) elements.[0].{key}",
+        ]
+
+    def test_nested_group_and_table_style_paths(self, tmp_path):
+        data = {"slides": [{"id": "intro", "elements": [
+            {"type": "group", "elements": [{"type": "shape", "fill": "#abcdef"}]},
+            {"type": "table", "style": {"header": {"background": "#ABCDEF"}}},
+        ]}]}
+        warnings = check_json_color_tokens(data, _project(tmp_path))
+        assert warnings[1] == (
+            "  #ABCDEF → 2 occurrence(s): page01(intro) elements.[0].elements.[0].fill, "
+            "page01(intro) elements.[1].style.header.background"
+        )
+
+    def test_deck_defaults_and_slide_overrides(self, tmp_path):
+        data = {
+            "defaultTextColor": "#123456", "defaultBackground": "#ffffff",
+            "slides": [{"defaultTextColor": "#abcdef", "background": "#123456"}],
+        }
+        warnings = check_json_color_tokens(data, _project(tmp_path))
+        assert warnings[1:] == [
+            "  #123456 → 2 occurrence(s): deck defaultTextColor, page01 background",
+            "  #ABCDEF → 1 occurrence(s): page01 defaultTextColor",
+        ]
+
+    @pytest.mark.parametrize("value", [
+        "accent1", "none", "var(--accent)", "rgb(0,0,0)", "#abc", "#abcdef00",
+        "#abcdef extra", "linear-gradient(#abcdef, #123456)", 123, None,
+        {"stops": [{"color": "#abcdef"}]},
+    ])
+    def test_non_solid_hex_values_are_ignored(self, tmp_path, value):
+        data = {"slides": [{"elements": [{"fill": value}]}]}
+        assert check_json_color_tokens(data, _project(tmp_path)) == []
+
+    def test_gradients_and_unrelated_hex_strings_ignored(self, tmp_path):
+        gradient = {"stops": [{"color": "#abcdef"}]}
+        data = {"slides": [{"id": "#abcdef", "elements": [{
+            "text": "#abcdef {{#abcdef:inline}}", "name": "#abcdef",
+            "gradient": gradient, "lineGradient": gradient, "textGradient": gradient,
+        }]}]}
+        project = _project(tmp_path)
+        assert check_json_color_tokens(data, project) == []
+        assert "text:inline" in check_inline_color_tokens(data, project)[1]
+
+    def test_json_and_inline_warnings_are_independent(self, tmp_path):
+        data = {"slides": [{"elements": [{"fill": "#abcdef", "text": "{{#abcdef:x}}"}]}]}
+        project = _project(tmp_path)
+        assert check_json_color_tokens(data, project)[1].endswith("elements.[0].fill")
+        assert check_inline_color_tokens(data, project)[1].endswith("elements.[0].text:inline")
+
+    def test_grouped_warnings_limit_location_samples(self, tmp_path):
+        data = {"slides": [{"elements": [{"fill": "#abcdef"}] * 5}]}
+        warnings = check_json_color_tokens(data, _project(tmp_path))
+        assert warnings[1] == (
+            "  #ABCDEF → 5 occurrence(s): page01 elements.[0].fill, "
+            "page01 elements.[1].fill, page01 elements.[2].fill (+2 more)"
+        )
+
+    def test_missing_style_or_no_tokens(self, tmp_path):
+        data = {"slides": [{"background": "#abcdef"}]}
+        assert check_json_color_tokens(data, tmp_path) == []
+        assert check_json_color_tokens(data, _project(tmp_path, ":root { --fs-body: 16pt; }")) == []
+
+    def test_legacy_json_path(self, tmp_path):
+        project = _project(tmp_path)
+        path = project / "presentation.json"
+        path.write_text("{}", encoding="utf-8")
+        warnings = check_json_color_tokens({"slides": [{"background": "#abcdef"}]}, path)
+        assert "(from specs/art-direction.html)" in warnings[0]
+
+    def test_build_config_emits_warnings_without_blocking(self, tmp_path, template_16x9):
+        import json
+
+        from sdpm.api import _resolve_config
+
+        project = _project(tmp_path)
+        (project / "deck.json").write_text(json.dumps({
+            "template": str(template_16x9),
+            "fonts": {"fullwidth": "Meiryo", "halfwidth": "Arial"},
+            "defaultTextColor": "#ffffff",
+        }), encoding="utf-8")
+        (project / "specs" / "outline.md").write_text("- [intro] Intro\n", encoding="utf-8")
+        (project / "slides").mkdir()
+        (project / "slides" / "intro.json").write_text(json.dumps({
+            "layout": "Blank", "background": "#abcdef", "elements": [],
+        }), encoding="utf-8")
+        config = _resolve_config(project)
+        assert "  #ABCDEF → 1 occurrence(s): page01(intro) background" in config.warnings
