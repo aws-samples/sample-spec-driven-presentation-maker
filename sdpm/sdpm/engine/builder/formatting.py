@@ -5,6 +5,7 @@ import sys
 
 from pptx.dml.color import RGBColor
 from pptx.util import Emu, Pt
+from sdpm.engine.schema.chart_model import is_hex_color, is_number
 from sdpm.engine.schema.defaults import GRADIENT_DEFAULTS
 from sdpm.utils.image import resolve_image_path
 from sdpm.utils.text import is_east_asian_font, is_fullwidth, needs_ja_lang, parse_styled_text
@@ -122,6 +123,32 @@ def apply_text_warp(text_frame, elem) -> bool:
     body_pr.insert(0, prst)
     body_pr.append(etree.Element(qn('a:noAutofit')))
     return True
+
+
+#: The widest line OOXML allows (``ST_LineWidth``, 20116800 EMU), in points.
+_MAX_LINE_WIDTH_PT = 1584
+
+
+def text_outline_problem(outline) -> str | None:
+    """Say why *outline* cannot be written as ``textOutline``, or None when it can.
+
+    The builder, the linter and the importer all ask here, so they agree on what the key
+    holds.
+
+    Args:
+        outline: The value of the key: ``{"color": "#RRGGBB", "width": points}`` with an
+            optional ``opacity`` from 0 to 1. A ``width`` of 0 is the thinnest line there is.
+    """
+    if not isinstance(outline, dict):
+        return f"{outline!r} is not an object with color and width"
+    if not is_hex_color(outline.get("color")):
+        return f"color {outline.get('color')!r} is not #RRGGBB"
+    width, opacity = outline.get("width"), outline.get("opacity", 1)
+    if not is_number(width) or not 0 <= width <= _MAX_LINE_WIDTH_PT:
+        return f"width {width!r} is not a number of points from 0 to {_MAX_LINE_WIDTH_PT}"
+    if not is_number(opacity) or not 0 <= opacity <= 1:
+        return f"opacity {opacity!r} is not a number from 0 to 1"
+    return None
 
 
 #: ``lineCap`` values and the ``a:ln/@cap`` each one writes. OOXML spells the
@@ -726,6 +753,38 @@ class FormattingMixin:
             lin.set('ang', str(_gradient_angle_to_ooxml(gradient.get("angle", 0))))
             lin.set('scaled', '0')
             rPr.insert(0, grad_fill)
+
+    def _apply_text_outline(self, shape, outline) -> None:
+        """Draw an outline around the letters of every run in *shape*.
+
+        ``a:ln`` is the first child of ``CT_TextCharacterProperties``, ahead of the text
+        fill, so this runs after the gradients, which insert their fill at the front too.
+
+        Args:
+            shape: The shape whose text gets the outline.
+            outline: The value of ``textOutline``, see :func:`text_outline_problem`. One
+                that cannot be written is reported and left out.
+        """
+        from lxml import etree
+        from pptx.oxml.ns import qn
+
+        problem = text_outline_problem(outline)
+        if problem:
+            print(f"Warning: textOutline {problem} — ignored", file=sys.stderr)
+            return
+        opacity = outline.get("opacity", 1)
+        for r in shape._element.iter(qn('a:r')):
+            rPr = r.find(qn('a:rPr'))
+            if rPr is None:
+                rPr = etree.Element(qn('a:rPr'))
+                r.insert(0, rPr)
+            ln = etree.Element(qn('a:ln'))
+            ln.set('w', str(round(outline["width"] * 12700)))
+            color = etree.SubElement(etree.SubElement(ln, qn('a:solidFill')), qn('a:srgbClr'))
+            color.set('val', outline["color"][1:7].upper())
+            if opacity < 1:
+                etree.SubElement(color, qn('a:alpha')).set('val', str(round(opacity * 100000)))
+            rPr.insert(0, ln)
 
     def _set_east_asian_font(self, run, typeface):
         """Name the run's East Asian typeface (<a:ea>), beside <a:latin>.

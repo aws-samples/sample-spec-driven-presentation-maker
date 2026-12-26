@@ -354,6 +354,11 @@ class TextboxMixin:
         if grad_runs:
             self._apply_text_gradient_runs(textbox, grad_runs)
 
+        # Apply the outline on the letters, after the fills it goes in front of
+        text_outline = elem.get("textOutline")
+        if text_outline:
+            self._apply_text_outline(textbox, text_outline)
+
         # Re-apply run-level text effects (glow/shadow) saved by the converter
         text_effects = elem.get("_textEffects")
         if text_effects:

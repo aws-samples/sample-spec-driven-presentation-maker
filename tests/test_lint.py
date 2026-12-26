@@ -1199,6 +1199,23 @@ class TestLintCommon:
         ]}])
         assert not any(d["rule"] == "invalid-textWarp" for d in diags)
 
+    # textOutline
+    def test_invalid_textOutline(self):
+        """The builder leaves such an outline out, which only the lint tells the author."""
+        diags = lint([{"elements": [
+            {"type": "textbox", "x": 0, "y": 0, "width": 400, "height": 200,
+             "textOutline": {"color": "white", "width": 2}}
+        ]}])
+        (found,) = [d for d in diags if d["rule"] == "invalid-textOutline"]
+        assert "color 'white'" in found["message"]
+
+    def test_a_textOutline_the_builder_writes_is_not_flagged(self):
+        diags = lint([{"elements": [
+            {"type": "textbox", "x": 0, "y": 0, "width": 400, "height": 200,
+             "textOutline": {"color": "#FFFFFF", "width": 1.5, "opacity": 0.8}}
+        ]}])
+        assert not any(d["rule"] == "invalid-textOutline" for d in diags)
+
     # out-of-bounds
     def test_out_of_bounds_x(self):
         diags = lint([{"elements": [

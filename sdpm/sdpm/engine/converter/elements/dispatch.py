@@ -10,16 +10,18 @@ from sdpm.engine.builder.formatting import TEXT_WARPS, warp_guide_names
 from ..constants import _NS, get_emu_per_px, _base_element, _hex
 from ..xml_helpers import _extract_fill_from_xml
 from .shapes import extract_line_element, extract_freeform_element, extract_shape_element
-from .textbox import extract_textbox_element
+from .textbox import extract_textbox_element, has_text_outline, read_text_outline
 from .media import (extract_video_element, extract_picture_element,
                     _extract_blipfill_image, _save_referenced_images,
                     _image_ext, _save_image_part)
 
-def _shape_needs_raw_passthrough(shape):
+def _shape_needs_raw_passthrough(shape, theme_colors=None, color_mapping=None):
     """WordArt-class decoration the JSON schema can't express.
 
     - prstTxWarp: warped text (arch / circle / wave WordArt)
     - run-level blipFill: characters painted with a picture
+    - run-level ln in a text box: an outline ``textOutline`` cannot hold, such as a dashed
+      one or one on only some of the letters
     """
     try:
         x_el = shape._element
@@ -38,6 +40,9 @@ def _shape_needs_raw_passthrough(shape):
             for rpr in tx_body.iter(f'{{{_NS["a"]}}}rPr'):
                 if rpr.find(f'{{{_NS["a"]}}}blipFill') is not None:
                     return True
+        if shape.shape_type == MSO_SHAPE_TYPE.TEXT_BOX and has_text_outline(shape) \
+                and read_text_outline(shape, theme_colors, color_mapping) is None:
+            return True
     except Exception:
         pass
     return False
@@ -62,7 +67,9 @@ def _warped_text_is_styled(x_el, through_text_pipeline):
 
     On the textbox path the shape still goes verbatim when it carries:
 
-    - ``rPr/a:ln``, an outline around the characters;
+    - ``rPr/a:ln``, an outline around the characters. ``textOutline`` could hold a plain
+      one, but every style in PowerPoint's WordArt gallery writes an ``a:ln``, and some of
+      them fill the letters with a pattern or a theme gradient, which would be lost;
     - ``bodyPr/a:scene3d`` or ``a:sp3d``, 3-D WordArt.
 
     A run-level ``a:effectLst`` (a glow, a shadow) is not listed there: the text
@@ -121,7 +128,7 @@ def _dispatch_shape(shape, theme_colors=None, color_mapping=None, theme_styles=N
     """Dispatch shape extraction by type. Returns (elem, img_counter)."""
     elem = None
     if shape.shape_type in (MSO_SHAPE_TYPE.TEXT_BOX, MSO_SHAPE_TYPE.AUTO_SHAPE,
-                            MSO_SHAPE_TYPE.FREEFORM) and _shape_needs_raw_passthrough(shape):
+                            MSO_SHAPE_TYPE.FREEFORM) and _shape_needs_raw_passthrough(shape, theme_colors, color_mapping):
         return _extract_raw_shape(shape, output_dir, slide_idx, img_counter)
     if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
         elem, img_counter = extract_group_element(shape, theme_colors, color_mapping, theme_styles, output_dir, slide_idx, img_counter, builder_text_color=builder_text_color, slide_background=slide_background)

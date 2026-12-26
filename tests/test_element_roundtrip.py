@@ -20,6 +20,7 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from sdpm.api import generate
 from sdpm.engine.builder.elements.shape import ShapeMixin
+from sdpm.engine.converter.color import extract_theme_colors_and_mapping
 from sdpm.engine.converter.pipeline import pptx_to_json
 from test_roundtrip import _make_deck, _plain_text, _roundtrip
 
@@ -891,6 +892,155 @@ class TestTextboxBox:
         p = sp.text_frame.paragraphs[0]._p
         assert p.find(f"{_A}r/{_A}rPr").get("spc") == "300"
         assert p.find(f"{_A}endParaRPr").get("sz") == "2000"
+
+
+def _ln(attributes: str = 'w="25400"', children: str = "") -> str:
+    """The XML of an ``a:ln``, red unless ``children`` says otherwise."""
+    children = children or '<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>'
+    return f'<a:ln xmlns:a="{_A[1:-1]}" {attributes}>{children}</a:ln>'
+
+
+class TestTextOutline:
+    """An outline around the letters (``rPr/a:ln``), which slide JSON could not ask for."""
+
+    @staticmethod
+    def _lines(sp) -> list[str]:
+        """Each run's ``a:ln``, as canonical XML."""
+        return [etree.canonicalize(etree.tostring(ln, with_tail=False, encoding="unicode"))
+                for ln in sp._element.iterfind(f".//{_A}r/{_A}rPr/{_A}ln")]
+
+    def _read(self, tmp_path: Path, *lines: str | None, text: str = "one {{bold:two}}",
+              geometry: str = "rect") -> tuple[dict, list[str]]:
+        """A text box whose runs carry these ``a:ln``, as it is read back and as it was."""
+        out = tmp_path / "source.pptx"
+        generate(_make_deck(tmp_path, [_textbox(text=text)]), output_path=out)
+        prs = Presentation(str(out))
+        box = prs.slides[0].shapes[0]
+        box._element.spPr.find(f"{_A}prstGeom").set("prst", geometry)
+        for run, line in zip(box.text_frame.paragraphs[0].runs, lines, strict=True):
+            if line:
+                run._r.find(f"{_A}rPr").insert(0, etree.fromstring(line))
+        prs.save(str(out))
+        (back,) = pptx_to_json(out, tmp_path / "read")["slides"][0]["elements"]
+        return back, self._lines(box)
+
+    @pytest.mark.parametrize("props, fill", [
+        ({"fontColor": "#000000"}, "solidFill"), ({"textGradient": GRADIENT}, "gradFill"),
+    ], ids=["solid", "gradient"])
+    def test_every_run_gets_it_ahead_of_the_fill(self, tmp_path, props, fill):
+        """``a:ln`` is the first child of ``CT_TextCharacterProperties``."""
+        (sp,) = _built_shapes(tmp_path, [_textbox(
+            paragraphs=[{"text": "one {{bold:two}}"}, {"text": "three"}], **props,
+            textOutline={"color": "#ffaa00", "width": 1.75, "opacity": 0.5})])
+        properties = [run.find(f"{_A}rPr") for run in sp._element.iter(f"{_A}r")]
+        assert [_tags(r_pr)[:2] for r_pr in properties] == [["ln", fill]] * 3
+        ln = _ln('w="22225"', '<a:solidFill><a:srgbClr val="FFAA00"><a:alpha val="50000"/>'
+                              '</a:srgbClr></a:solidFill>')
+        assert self._lines(sp) == [etree.canonicalize(ln)] * 3
+
+    @pytest.mark.parametrize("outline", [
+        {"color": "#FFFFFF", "width": 20},
+        {"color": "#1A2B3C", "width": 1.75, "opacity": 0.5},
+        {"color": "#FFFFFF", "width": 0},
+        {"color": "#FFFFFF", "width": 0.51969},     # 6600 EMU, which a WordArt style uses
+    ])
+    def test_it_comes_back_and_builds_the_same_again(self, tmp_path, outline):
+        elem = _textbox(text="one {{bold:two}}", textOutline=outline)
+        (first,) = _built_shapes(tmp_path / "first", [elem])
+        back = _one(tmp_path / "back", elem)
+        assert (back["type"], back["textOutline"]) == ("textbox", outline)
+        (second,) = _built_shapes(tmp_path / "second", [back])
+        assert ["alpha" in ln for ln in self._lines(first)] == ["opacity" in outline] * 2
+        assert self._lines(second) == self._lines(first)
+
+    def test_a_theme_colour_is_the_colour_it_stands_for(self, tmp_path):
+        """PowerPoint's WordArt styles write theirs as the first run does."""
+        _built_shapes(tmp_path / "theme", [])
+        accent = extract_theme_colors_and_mapping(tmp_path / "theme" / "out.pptx", 0)[0]["accent5"]
+        by_name = _ln('w="10160"', '<a:solidFill><a:schemeClr val="accent5"/></a:solidFill>'
+                                   '<a:prstDash val="solid"/>')
+        by_value = _ln('w="10160"', f'<a:solidFill><a:srgbClr val="{accent[1:]}"/></a:solidFill>')
+        back, _ = self._read(tmp_path, by_name, by_value)
+        assert back["textOutline"] == {"color": accent, "width": 0.8}
+
+    @pytest.mark.parametrize("attributes, children", [
+        ("", ""),                                   # no width is as thin as 0
+        ('w="0" cap="rnd" cmpd="sng" algn="ctr"',   # what letters draw by default, or not at all
+         '<a:solidFill><a:srgbClr val="FF0000"><a:alpha val="100000"/></a:srgbClr></a:solidFill>'
+         '<a:round/><a:headEnd type="oval"/><a:tailEnd type="oval"/>'),
+    ], ids=["bare", "spelled out"])
+    def test_a_line_that_says_no_more_than_the_key_is_read(self, tmp_path, attributes, children):
+        back, _ = self._read(tmp_path, *[_ln(attributes, children)] * 2)
+        assert back["textOutline"] == {"color": "#FF0000", "width": 0}
+
+    def test_a_space_between_words_does_not_count(self, tmp_path):
+        back, _ = self._read(tmp_path, _ln(), None, _ln(), text="one{{bold: }}two")
+        assert back["textOutline"] == {"color": "#FF0000", "width": 2}
+
+    @pytest.mark.parametrize("line", [_ln('w="0"', " "), _ln('w="9525"', "<a:noFill/>")],
+                             ids=["no fill named", "noFill"])
+    def test_letters_without_an_outline_have_no_key(self, tmp_path, line):
+        """A WordArt style without an outline writes ``<a:ln w="0"/>``."""
+        back, _ = self._read(tmp_path, line, line)
+        assert back["type"] == "textbox" and "textOutline" not in back
+
+    @pytest.mark.parametrize("lines", [
+        (_ln(), None),
+        (_ln(), _ln('w="12700"')),
+        (_ln(children='<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs>'
+                      '<a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst></a:gradFill>'),) * 2,
+        (_ln(children='<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>'
+                      '<a:prstDash val="dash"/>'),) * 2,
+        (_ln(children='<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:miter lim="800000"/>'),) * 2,
+        (_ln('w="25400" cmpd="dbl"'),) * 2,
+        (_ln('w="25400" algn="in"'),) * 2,
+        (_ln(children='<a:solidFill><a:srgbClr val="FF0000"><a:satMod val="50000"/></a:srgbClr>'
+                      '</a:solidFill>'),) * 2,
+        (_ln(children='<a:solidFill><a:prstClr val="red"/></a:solidFill>'),) * 2,
+        (_ln('w="wide"'),) * 2,
+    ], ids=["one run", "two widths", "gradient", "dashed", "mitred", "double", "inset", "saturation",
+            "named colour", "not a width"])
+    def test_an_outline_the_key_cannot_hold_keeps_the_text_box_verbatim(self, tmp_path, lines):
+        """Runs that look alike become one run in slide JSON, so an outline on only some of
+        them has nowhere to go, and picking one for all would change the others."""
+        back, before = self._read(tmp_path, *lines)
+        assert back["type"] == "rawShape"
+        (rebuilt,) = _built_shapes(tmp_path / "again", [back])
+        assert self._lines(rebuilt) == before
+
+    def test_a_text_box_that_comes_back_as_a_shape_keeps_its_outline(self, tmp_path):
+        """A ``shape`` has no ``textOutline``."""
+        back, before = self._read(tmp_path, _ln(), _ln(), geometry="roundRect")
+        assert back["type"] == "rawShape"
+        (rebuilt,) = _built_shapes(tmp_path / "again", [back])
+        assert self._lines(rebuilt) == before
+
+    def test_the_letters_of_a_body_placeholder_have_it_too(self, tmp_path):
+        """A placeholder is filled in a branch of its own, not as a text box is."""
+        deck = _make_deck(tmp_path, [_textbox(paragraphs=[{"text": "one"}, {"text": "two"}], _phIdx=1,
+                                              textOutline={"color": "#FF0000", "width": 2})])
+        slide = deck / "slides" / "s1.json"
+        slide.write_text(slide.read_text().replace('"Blank"', '"Title and Content"'))
+        out = tmp_path / "out.pptx"
+        generate(deck, output_path=out)
+        assert len(self._lines(Presentation(str(out)).slides[0].placeholders[1])) == 2
+        (back,) = pptx_to_json(out, tmp_path / "read")["slides"][0]["elements"]
+        assert (back["_phIdx"], back["textOutline"]) == (1, {"color": "#FF0000", "width": 2})
+
+    @pytest.mark.parametrize("outline, said", [
+        ("#FFFFFF", "'#FFFFFF' is not an object"),
+        ({"width": 2}, "color None"),
+        ({"color": "white", "width": 2}, "color 'white'"),
+        ({"color": "#FFFFFF"}, "width None"),
+        ({"color": "#FFFFFF", "width": "2pt"}, "width '2pt'"),
+        ({"color": "#FFFFFF", "width": -1}, "width -1"),
+        ({"color": "#FFFFFF", "width": 1585}, "width 1585"),
+        ({"color": "#FFFFFF", "width": 2, "opacity": 1.5}, "opacity 1.5"),
+    ])
+    def test_a_value_that_cannot_be_written_is_said_and_left_out(self, tmp_path, capsys, outline, said):
+        (sp,) = _built_shapes(tmp_path, [_textbox(text="t", textOutline=outline)])
+        assert self._lines(sp) == []
+        assert f"Warning: textOutline {said}" in capsys.readouterr().err
 
 
 def _texture(tmp_path: Path, name: str = "texture.png") -> str:

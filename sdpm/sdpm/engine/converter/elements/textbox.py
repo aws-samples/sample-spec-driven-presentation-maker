@@ -3,25 +3,96 @@
 """Textbox extraction (delegates preset-geometry text boxes to shapes)."""
 import json
 
+from sdpm.engine.builder.formatting import text_outline_problem
 from ..constants import _NS, get_emu_per_px, _serialize_lstStyle, _hex, _add_flip
 from ..xml_helpers import (_extract_fill_from_xml, _extract_line_from_xml,
                            _extract_effects_from_xml, _extract_visual_effects)
 from ..text import _extract_styled_text, _detect_font_size, _get_alignment
 from .shapes import extract_shape_element
 
+#: The children of ``a:ln`` that ``textOutline`` covers, the dash only when it is solid. Office
+#: does not draw the line ends on letters (MS-OI29500, 2.1.1212).
+_OUTLINE_CHILDREN = {"solidFill", "prstDash", "round", "headEnd", "tailEnd"}
+#: The colour transforms :func:`_extract_line_from_xml` applies.
+_OUTLINE_COLOR_CHILDREN = {"lumMod", "lumOff", "tint", "shade", "alpha"}
+
+
+def _comes_back_as_shape(shape) -> bool:
+    """Whether a text box is read as a ``shape``: it has a preset geometry, and not ``rect``."""
+    geometry = shape._element.spPr.find(f'.//{{{_NS["a"]}}}prstGeom')
+    return geometry is not None and geometry.get('prst') not in (None, '', 'rect')
+
+
+def _letter_outlines(shape) -> list:
+    """The ``a:ln`` of every run with visible text, None for a run without an outline.
+
+    An ``a:ln`` with no fill counts as none: PowerPoint's WordArt styles write
+    ``<a:ln w="0"/>`` on letters that have no outline.
+    """
+    a = f'{{{_NS["a"]}}}'
+    outlines = []
+    for run in (run for para in shape.text_frame.paragraphs for run in para.runs):
+        if run.text.strip():
+            ln = run._r.find(f'{a}rPr/{a}ln')
+            drawn = ln is not None and any(
+                ln.find(f'{a}{fill}') is not None for fill in ("solidFill", "gradFill", "pattFill"))
+            outlines.append(ln if drawn else None)
+    return outlines
+
+
+def _as_text_outline(ln, theme_colors, color_mapping) -> dict | None:
+    """*ln* as a ``textOutline`` value, or None when the key cannot hold all of it."""
+    children = {child.tag.split('}')[-1]: child for child in ln}
+    fill, dash = children.get("solidFill"), children.get("prstDash")
+    if fill is None or not _OUTLINE_CHILDREN.issuperset(children) \
+            or (dash is not None and dash.get("val", "solid") != "solid") \
+            or ln.get("cmpd", "sng") != "sng" or ln.get("algn", "ctr") != "ctr" \
+            or any(transform.tag.split('}')[-1] not in _OUTLINE_COLOR_CHILDREN
+                   for color in fill for transform in color):
+        return None
+    try:
+        line = _extract_line_from_xml(ln.getparent(), theme_colors, color_mapping)
+    except ValueError:      # a width or an alpha that is not a number
+        return None
+    # `lineWidth` is rounded to 0.1 pt; five decimals give the same EMU back.
+    outline = {"color": line.get("line"), "width": round(line.get("_lineWidthEmu", 0) / 12700, 5)}
+    if line.get("lineOpacity", 1) < 1:
+        outline["opacity"] = line["lineOpacity"]
+    return None if text_outline_problem(outline) else outline
+
+
+def has_text_outline(shape) -> bool:
+    """Whether any letter in *shape* has an outline around it."""
+    return any(ln is not None for ln in _letter_outlines(shape))
+
+
+def read_text_outline(shape, theme_colors=None, color_mapping=None) -> dict | None:
+    """The ``textOutline`` of a text box, when all its letters have the same one.
+
+    Args:
+        shape: The text box.
+        theme_colors: The theme's colours, for an outline that names one of them.
+        color_mapping: The slide master's colour mapping, for the same.
+
+    Returns:
+        The key's value. None when the letters have no outline, when they differ, or when
+        the key cannot hold the one they share (a dash, a gradient). A text box that comes
+        back as a ``shape`` has no such key, so it is None there too.
+    """
+    if _comes_back_as_shape(shape):
+        return None
+    outlines = [None if ln is None else _as_text_outline(ln, theme_colors, color_mapping)
+                for ln in _letter_outlines(shape)]
+    return outlines[0] if outlines and all(o == outlines[0] for o in outlines) else None
+
+
 def extract_textbox_element(shape, theme_colors=None, color_mapping=None, theme_styles=None, is_placeholder=False, builder_text_color=None):
     """Extract textbox as element dict."""
     emu_per_px = get_emu_per_px()
     # Check if it's actually a shape with preset geometry (not a plain textbox)
     try:
-        sp_pr = shape._element.spPr
-        prst_geom = sp_pr.find('.//{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom')
-        if prst_geom is not None:
-            prst = prst_geom.get('prst')
-            # If it has any preset geometry (not just 'rect'), treat as shape
-            if prst and prst != 'rect':
-                # This is a shape with text, not a plain textbox
-                return extract_shape_element(shape, theme_colors, color_mapping, theme_styles, builder_text_color=builder_text_color)
+        if _comes_back_as_shape(shape):
+            return extract_shape_element(shape, theme_colors, color_mapping, theme_styles, builder_text_color=builder_text_color)
     except Exception:
         pass
     
@@ -116,6 +187,10 @@ def extract_textbox_element(shape, theme_colors=None, color_mapping=None, theme_
                 elem["_textGradientRuns"] = grad_runs
     except Exception:
         pass
+
+    text_outline = read_text_outline(shape, theme_colors, color_mapping)
+    if text_outline:
+        elem["textOutline"] = text_outline
 
     # Extract run-level text effects (glow/shadow on the characters). All
     # runs sharing one effectLst is the common case (decorated headline);
