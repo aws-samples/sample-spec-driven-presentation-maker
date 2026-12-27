@@ -31,6 +31,7 @@ from typing import Any
 from sdpm.engine import slide_size_px
 from sdpm.engine.html import decorations as _decorations
 from sdpm.engine.html.textstyle import load_theme, placeholder_type, resolve_placeholder_style
+from sdpm.utils.io import write_text_atomic
 
 CONVERTER_VERSION = "2"
 TEMPLATE_JSON_VERSION = 1
@@ -372,17 +373,6 @@ def _read_info(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def _write_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        tmp.write_text(text, encoding="utf-8", newline="\n")
-        os.replace(tmp, path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
-
-
 def _needs_render(layout: dict) -> bool:
     """A layout needs a LibreOffice render only when it draws more than placeholders."""
     return bool(layout.get("decorations") or layout.get("groundSvg"))
@@ -471,8 +461,9 @@ def load_template_html(
     if info is None or not theme_css or info.get("converterVersion") != CONVERTER_VERSION:
         info = build_template_info(template_path)
         theme_css = build_theme_css(info)
-        _write_atomic(cache_dir / "theme.css", theme_css)
-        _write_atomic(cache_dir / "template.json", template_json_text(info))
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(cache_dir / "theme.css", theme_css)
+        write_text_atomic(cache_dir / "template.json", template_json_text(info))
 
     status: dict | None = None
     if decorations and not decorations_complete(info, cache_dir / "layouts"):
