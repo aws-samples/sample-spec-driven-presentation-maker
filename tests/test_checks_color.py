@@ -172,6 +172,17 @@ class TestJsonColors:
         assert check_json_color_tokens(data, project) == []
         assert "text:inline" in check_inline_color_tokens(data, project)[1]
 
+    def test_shadow_colours_are_exempt_but_glow_is_checked(self, tmp_path):
+        element = {"fill": "#ff9900", "shadow": {"color": "#000000"}}
+        data = {"slides": [{"elements": [element]}]}
+        project = _project(tmp_path)
+        assert check_json_color_tokens(data, project) == []
+
+        element["glow"] = {"color": "#000000"}
+        assert check_json_color_tokens(data, project)[1:] == [
+            "  #000000 → 1 occurrence(s): page01 elements.[0].glow.color",
+        ]
+
     def test_json_and_inline_warnings_are_independent(self, tmp_path):
         data = {"slides": [{"elements": [{"fill": "#abcdef", "text": "{{#abcdef:x}}"}]}]}
         project = _project(tmp_path)

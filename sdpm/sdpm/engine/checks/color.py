@@ -33,7 +33,7 @@ _COLOR_KEYS = {
     "line", "defaultBackground", "axisColor", "gridlineColor", "fgColor", "bgColor",
 }
 _HEX_COLOR_RE = re.compile(r"#[0-9A-Fa-f]{6}")
-_GRADIENT_KEYS = {"gradient", "textGradient", "lineGradient"}
+_SKIP_KEYS = {"gradient", "textGradient", "lineGradient", "shadow"}
 
 
 def parse_allowed_colors(art_direction_path: Path) -> set[str]:
@@ -92,7 +92,7 @@ def _walk_json_colors(node: object) -> Iterable[tuple[list[str], str]]:
             if key in _COLOR_KEYS:
                 if isinstance(value, str) and _HEX_COLOR_RE.fullmatch(value):
                     yield ([key], value.upper())
-            elif key not in _GRADIENT_KEYS:
+            elif key not in _SKIP_KEYS:
                 for path, color in _walk_json_colors(value):
                     yield ([str(key)] + path, color)
     elif isinstance(node, list):
@@ -104,8 +104,8 @@ def _walk_json_colors(node: object) -> Iterable[tuple[list[str], str]]:
 def check_json_color_tokens(slides_data: dict, json_path: Path) -> list[str]:
     """Check explicit solid hex colours in deck and slide JSON against style tokens.
 
-    Returns warnings only; skips non-hex values, gradients and decks without
-    an active style declaring hex colour tokens.
+    Returns warnings only; skips non-hex values, gradients, shadows and decks
+    without an active style declaring hex colour tokens.
     """
     art_direction = find_art_direction(json_path)
     if art_direction is None:
