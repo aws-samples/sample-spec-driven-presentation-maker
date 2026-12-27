@@ -1004,6 +1004,7 @@ def _resolve_config(
         check_font_size_tokens,
         check_includes,
         check_inline_color_tokens,
+        check_json_color_tokens,
         check_overlay_textbox,
     )
 
@@ -1013,6 +1014,7 @@ def _resolve_config(
     # Inline colours ({{#RRGGBB:...}}) must come from the style's colour tokens
     color_warnings = check_inline_color_tokens(data, input_path)
     warnings.extend(color_warnings)
+    warnings.extend(check_json_color_tokens(data, input_path))
 
     # Overlay textbox: textbox stacked on a shape with the same bounding box
     overlay_warnings = check_overlay_textbox(data)

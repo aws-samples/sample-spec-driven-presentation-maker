@@ -1,0 +1,1 @@
+- **JSON-key colour token discipline** (#135). Warns when explicit solid hex colours in deck and slide JSON are not declared in the active style's colour tokens. Local mode and the AWS stack (SdpmRuntime).
