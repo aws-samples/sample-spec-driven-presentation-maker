@@ -5,8 +5,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -260,6 +263,30 @@ def test_failed_render_is_not_cached_as_success(decorated_template: Path, tmp_pa
     monkeypatch.setattr(template.time, "monotonic", lambda: later)
     assert load_template_html(decorated_template, cache_root=tmp_path / "c").decorations_status == failed
     assert len(calls) == 2  # retried once the memo expired
+
+
+def test_two_builds_can_fill_the_cache_at_once(tmp_path: Path, monkeypatch) -> None:
+    """Tool calls run on threads of one process. Neither build moves a file into place before
+    both have written one: with the same temp name for both, the second move finds nothing."""
+    met = threading.Event()
+    both_written = threading.Barrier(2, action=met.set, timeout=30)
+    replace = os.replace
+
+    def replace_together(src, dst) -> None:
+        if not met.is_set():
+            both_written.wait()
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace_together)
+    with ThreadPoolExecutor(2) as pool:
+        first, second = pool.map(
+            lambda _: load_template_html(TEMPLATES_DIR / "blank-light.pptx", cache_root=tmp_path), range(2))
+
+    assert first == second
+    assert sorted(path.name for path in first.dir.iterdir()) == ["template.json", "theme.css"]
+    assert (first.dir / "theme.css").read_text(encoding="utf-8") == first.theme_css
+    cached = json.loads((first.dir / "template.json").read_text(encoding="utf-8"))
+    assert {**cached, "template": "blank-light"} == first.info
 
 
 def test_cache_key_changes_with_converter_version(decorated_template: Path, monkeypatch) -> None:
