@@ -256,6 +256,9 @@ class KBSync:
             slide_id = slide.get("id") or f"slide_{i + 1:02d}"
             keys.append(f"{deck_id}/{slide_id}")
             keys.append(f"{deck_id}/{slide_id}_design")
+        # Slides removed or renamed since the last sync are not in ``slides``: find them by the
+        # deck's metadata, so their vectors are deleted too.
+        keys = list(dict.fromkeys(keys + self._stored_keys(deck_id)))
 
         # delete_vectors accepts max 500 keys per call
         for batch_start in range(0, len(keys), 500):
@@ -268,6 +271,40 @@ class KBSync:
                 )
             except Exception as e:
                 logger.warning("delete_vectors failed: %s", e)
+
+    def _stored_keys(self, deck_id: str) -> list[str]:
+        """The keys of every vector stored for this deck, found by its ``deckId`` metadata.
+
+        S3 Vectors cannot list keys by prefix, so a filtered query is used; the query
+        vector only orders the results. Keys outside ``{deck_id}/`` are never returned.
+        A failed query returns what was found so far (the current slides are still deleted).
+
+        shortcut: a CLASSIC index filters during the search, so a deck whose vectors are a
+        tiny share of a very large index may not be fully found; upgrade to an ENHANCED
+        index (filters first) if that shows up.
+        """
+        prefix = f"{deck_id}/"
+        keys: list[str] = []
+        request: dict[str, Any] = {
+            "vectorBucketName": self._vector_bucket_name,
+            "indexName": self._vector_index_name,
+            "topK": 10000,
+            "queryVector": {"float32": [1.0] + [0.0] * (EMBEDDING_DIMENSION - 1)},
+            "filter": {"deckId": {"$eq": deck_id}},
+        }
+        try:
+            while True:
+                resp = self._s3vectors.query_vectors(**request)
+                keys.extend(
+                    v["key"] for v in resp.get("vectors", []) if v.get("key", "").startswith(prefix)
+                )
+                token = resp.get("nextToken")
+                if not token:
+                    break
+                request["nextToken"] = token
+        except Exception as e:
+            logger.warning("query_vectors failed for %s: %s", deck_id, e)
+        return keys
 
     def search(
         self,

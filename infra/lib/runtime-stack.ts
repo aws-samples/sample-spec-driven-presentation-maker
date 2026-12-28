@@ -183,7 +183,8 @@ export class RuntimeStack extends cdk.Stack {
       );
       runtimeRole.addToPolicy(
         new iam.PolicyStatement({
-          actions: ["s3vectors:PutVectors", "s3vectors:DeleteVectors"],
+          // QueryVectors with a metadata filter also needs GetVectors (KB sync finds a deck's old vectors)
+          actions: ["s3vectors:PutVectors", "s3vectors:DeleteVectors", "s3vectors:QueryVectors", "s3vectors:GetVectors"],
           resources: [
             `arn:aws:s3vectors:${cdk.Aws.REGION}:${cdk.Aws.ACCOUNT_ID}:bucket/${props.vectorBucketName}/index/${props.vectorIndexName}`,
           ],
